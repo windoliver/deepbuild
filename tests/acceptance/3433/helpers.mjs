@@ -11,7 +11,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** The checkout root (tests/acceptance/3433 is three levels down): a twin's product file stands in it. */
 export const CHECKOUT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
-export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** ps's start time of a PID, the same way for every reader; null once no process holds the number. */
 export function startOf(pid) {
@@ -61,7 +60,8 @@ export async function until(ready, ms, step = 100) {
   for (;;) {
     if (ready()) return true;
     if (Date.now() > end) return false;
-    await sleep(step);
+    // deadline: spaces the polls of a wait for an observed condition, bounded by `ms`.
+    await new Promise((done) => setTimeout(done, step));
   }
 }
 
@@ -197,7 +197,8 @@ export async function stoppedLane(t, name, stop) {
   const fixture = laneFixture(box, HANGS);
   const lane = startLane(box, fixture);
   const up = await until(() => recorded(box, fixture.pids).some(({ role }) => role === 'grandchild') || lane.exit !== null, 120_000);
-  await sleep(6_000);
+  // deadline: the window the stop's listing gets to see the running grandchild before the stop (README: Assumptions 4).
+  await new Promise((done) => setTimeout(done, 6_000));
   const procs = recorded(box, fixture.pids);
   const ready = up && lane.exit === null && ['runner', 'file', 'grandchild'].every((role) => procs.some((proc) => proc.role === role && alive(proc)));
   if (!ready) return { ready, lane, fixture, procs, left: procs.filter(alive), records: laneRecords(fixture) };

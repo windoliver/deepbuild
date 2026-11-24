@@ -2,7 +2,7 @@
 // stop leaves nothing running once the run ends (README).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alive, commandOf, dump, ENDS, LANE, laneFixture, laneRecords, recorded, sandbox, sleep, startLane, TEST_FILE, treeOf, until } from './helpers.mjs';
+import { alive, commandOf, dump, ENDS, LANE, laneFixture, laneRecords, recorded, sandbox, startLane, TEST_FILE, treeOf, until } from './helpers.mjs';
 
 test('#3433.cd15df63 a lane run that ends by itself writes its record by its tests, with no stop finding, and leaves no process of the stop running', { timeout: 300_000 }, async (t) => {
   const box = sandbox(t, 'lane-ends');
@@ -11,6 +11,7 @@ test('#3433.cd15df63 a lane run that ends by itself writes its record by its tes
   // Every process seen under the lanes.mjs process while it runs, a stop it starts among them: each joins the sandbox's
   // list, so the test's cleanup reaches it too.
   const tree = [];
+  // deadline: spaces the test's own listings of the run's tree; it ends with the run.
   const watch = setInterval(() => {
     if (lane.exit !== null) return;
     for (const proc of treeOf(lane.child.pid)) if (proc.pid > 1 && !tree.some((seen) => seen.pid === proc.pid && seen.start === proc.start)) {
@@ -40,7 +41,8 @@ test('#3433.cd15df63 a lane run that ends by itself writes its record by its tes
   // The watch saw the run: the lane's own command ran under lanes.mjs.
   assert.ok(tree.some(({ pid }) => procs.some((proc) => proc.role === 'runner' && proc.pid === pid)), `the test saw the lane's command run under lanes.mjs\n${all()}`);
   // 5 s after the run's end, nothing that ran under it, the stop included, still runs.
-  await sleep(5_000);
+  // deadline: the criterion's own window: 5 s after the run ends nothing of it may still run.
+  await new Promise((done) => setTimeout(done, 5_000));
   const left = tree.filter(alive);
   assert.deepEqual(left.map(({ pid }) => `${pid} (${commandOf(pid)})`), [], `processes of the run are still running 5 s after it ended\n${all()}`);
 });

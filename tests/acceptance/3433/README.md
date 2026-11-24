@@ -57,7 +57,11 @@ everything else runs as a process and is read by its output and its files.
 - **perf's line**: `node scripts/perf.mjs '{"status":0,"elapsedMs":1,"cpuMs":1,"peakBytes":1}'` in a fixture
   repository whose `scripts/` is a copy of the checkout's (so a twin's `benchmark.mjs` is the one perf loads), under a
   HOME, cache and throttle table (`DEEP_THROTTLE_TABLE`) of the test's own. The merge base's copy is the first whose
-  checks run past the allowance. Read: the `BLOCKED perf:` verdict up to its `Fix:` line.
+  checks run past the allowance. Read: the `BLOCKED perf:` verdict up to its `Fix:` line. perf takes its own `timed`
+  grant first, and a top-level timed request waits for the 1-minute load to fall below the cores (section 6), as
+  `tests/perf.test.mjs`'s own grant does: on a machine loaded past its cores perf prints nothing within the test's
+  240 s bound, and the test fails at its first assertion with `status null`, which says nothing of the stop. Rerun the
+  file alone then (`BASE-FAILURE.txt`, the second run).
 - **The lane run**: a child `node --input-type=module -e` process, started `detached: true` so it leads a process group
   the test made, that imports the checkout's `scripts/lanes.mjs` and calls
   `runLanes([{ name: 'stop-3433', commands: [[node, '--test', 'tests/fixture-3433.test.mjs']], fix: 'none' }], { cwd })`

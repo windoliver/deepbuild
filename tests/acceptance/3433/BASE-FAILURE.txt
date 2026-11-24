@@ -157,3 +157,17 @@ test at tests/acceptance/3433/perf-line.test.mjs:11:1
 ✖ #3433.0ced7c1d perf's BLOCKED perf line for a copy's checks past their allowance names each process the stop ended, by PID and command (3798.0035ms)
 ✖ #3433.0ced7c1d measureOnce's ETIMEDOUT error names each process the stop ended, by PID and command (10355.745375ms)
 ✖ #3433.0ced7c1d perf's BLOCKED perf line for a copy's checks past their allowance names each process the stop ended, by PID and command (3798.0035ms)
+
+# ---------------------------------------------------------------------------------------------------------------
+# Second run on the merge base, 2026-11-24, after the waits were marked for scripts/wait-ratchet.mjs (no assertion or
+# bound changed). Load averages 37 to 43 on 12 cores. The same five tests fail at the same assertions and
+# #3433.cd15df63 passes, except perf-line.test.mjs: perf's own timed grant waited on the load gate (load >= cores),
+# so perf printed nothing in the 240 s bound and the test failed at its first assertion ("perf printed a BLOCKED perf
+# line ...", status null). A rerun of that file alone at load 37 to 43 did the same. The first run above (light load)
+# is its base result.
+pass #3433.cd15df63 (25289 ms)
+FAIL #3433.d424696d (39533 ms): 15 s after SIGKILL to lanes.mjs's group, processes its command started still run
+FAIL #3433.46eec7ed (39561 ms): 15 s after SIGTERM to lanes.mjs, processes its command started still run
+FAIL #3433.bf4b249a (5337 ms): 2 s after ETIMEDOUT these processes the command started still run: the grandchild
+FAIL #3433.0ced7c1d measureOnce (3126 ms): the ETIMEDOUT error names the lead it stopped ...
+FAIL #3433.0ced7c1d perf (240639 ms): perf printed a BLOCKED perf line ... naming ETIMEDOUT; status null (load gate)
