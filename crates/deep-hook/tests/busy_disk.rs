@@ -171,16 +171,21 @@ fn hooks_spooling_on_a_stalled_disk_leave_one_sync_and_the_spool_s_makers_runnin
                     .unwrap()
             })
             .collect();
-        let spawned = std::time::Instant::now();
-        while spawned.elapsed() < std::time::Duration::from_secs(60)
-            && writers.iter_mut().enumerate().any(|(w, writer)| {
-                !home.join(format!("busy-{w}.bin")).exists()
-                    && matches!(writer.try_wait(), Ok(None))
-            })
-        {
+        let (spawned, mut started) = (std::time::Instant::now(), None);
+        while started.map_or(
+            spawned.elapsed() < std::time::Duration::from_secs(60),
+            |at: std::time::Instant| at.elapsed() < std::time::Duration::from_millis(wait),
+        ) {
+            if started.is_none()
+                && writers.iter_mut().enumerate().all(|(w, writer)| {
+                    home.join(format!("busy-{w}.bin")).exists()
+                        || !matches!(writer.try_wait(), Ok(None))
+                })
+            {
+                started = Some(std::time::Instant::now());
+            }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        std::thread::sleep(std::time::Duration::from_millis(wait));
         let hooks: Vec<_> = (0..20)
             .map(|n| {
                 let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
