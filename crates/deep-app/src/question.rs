@@ -48,6 +48,7 @@ pub const READ_TO_THE_END: &str = "question.read_to_the_end";
 pub const PICTURES_LEFT: &str = "question.pictures_left";
 /// What a press on it is told then.
 pub const LOOK_FIRST: &str = "question.look_first";
+pub const DIFF_LEFT: &str = "question.diff_left";
 
 /// Presentations are numbered across the process, so a card presented again after a relaunch gets a new `seq`.
 static NEXT_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -67,6 +68,7 @@ pub enum Target {
     Page,
     /// The count the options past the ninth fold behind, which shows them (#1808).
     Fold,
+    Lines(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +142,10 @@ pub enum Row {
         hidden: usize,
         label: String,
     },
+    Lines {
+        file: usize,
+        label: String,
+    },
 }
 
 impl Row {
@@ -150,7 +156,8 @@ impl Row {
             Row::Option { label, .. }
             | Row::Step { label, .. }
             | Row::Call { label, .. }
-            | Row::Fold { label, .. } => label,
+            | Row::Fold { label, .. }
+            | Row::Lines { label, .. } => label,
             Row::Send => copy::text("question.send"),
             Row::Undo => copy::text("question.undo"),
             Row::SignIn => copy::text("question.sign_in"),
@@ -286,6 +293,14 @@ pub struct Controller {
     now: u64,
     /// What the window drew of the pictures the card's taste calls judge (#3234).
     pictures: crate::pictures::Pictures,
+    diff: Vec<DiffFile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DiffFile {
+    path: String,
+    lines: Vec<String>,
+    open: bool,
 }
 
 impl Controller {
@@ -330,6 +345,7 @@ impl Controller {
             usage: Vec::new(),
             now,
             pictures: Default::default(),
+            diff: Vec::new(),
         };
         controller.pictures = crate::pictures::Pictures::new(&controller.listed());
         controller.machine.hold(controller.held(), now);
@@ -508,12 +524,35 @@ impl Controller {
         }
     }
 
+    pub fn diff_read(&mut self, files: Vec<(String, String)>, now: u64) {
+        self.diff = files
+            .into_iter()
+            .map(|(path, diff)| DiffFile {
+                path,
+                lines: crate::diff::changed(&diff),
+                open: false,
+            })
+            .collect();
+        self.end = None;
+        self.rehold(now);
+    }
+
+    fn diff_left(&self) -> usize {
+        self.diff
+            .iter()
+            .map(|file| crate::diff::left_out(&file.lines, file.open))
+            .sum()
+    }
+
     /// Why the card can't arm besides its interval and its slot (#1808): options never shown, or an end never shown.
     /// #1808's planted card arms with its fold never opened.
     fn held(&self) -> Option<&'static str> {
-        if self.folded() > 0 && !crate::plain::planted("card-arms-folded") {
+        let at_once = crate::plain::planted("card-arms-at-once");
+        if self.diff_left() > 0 && !at_once {
+            Some(copy::text(DIFF_LEFT))
+        } else if self.folded() > 0 && !crate::plain::planted("card-arms-folded") {
             Some(copy::text(OPEN_THE_FOLD))
-        } else if self.end == Some(false) {
+        } else if self.end == Some(false) && !at_once {
             Some(copy::text(READ_TO_THE_END))
         } else {
             None
@@ -594,12 +633,23 @@ impl Controller {
             // What it shows changed: its end and its fold are to be shown again (#1808).
             self.end = None;
             self.fold_open = false;
+            for file in &mut self.diff {
+                file.open = false;
+            }
             self.machine.hold(self.held(), now);
             self.send_down = None;
             self.send_waiting = None;
             self.holding = None;
             self.record("presented", now);
         }
+    }
+
+    pub fn undo_live(&self) -> bool {
+        self.undoable()
+    }
+
+    pub fn has_receipt(&self) -> bool {
+        self.receipt.is_some()
     }
 
     /// Whether the receipt counts down a yes the hub holds, whose end the record will say (#1101).
@@ -790,6 +840,19 @@ impl Controller {
                     index,
                     label,
                     on: step.on,
+                });
+            }
+        }
+        for (file, diff) in self.diff.iter().enumerate() {
+            rows.push(Row::Text(diff.path.clone()));
+            rows.extend(
+                crate::diff::shown(&diff.lines, diff.open, crate::diff::CUT_AT).map(Row::Text),
+            );
+            let hidden = crate::diff::left_out(&diff.lines, diff.open);
+            if hidden > 0 {
+                rows.push(Row::Lines {
+                    file,
+                    label: crate::diff::more(hidden),
                 });
             }
         }
@@ -1020,6 +1083,18 @@ impl Controller {
                 (Some(page), Phase::Up) if shown => Did::Page(page.clone()),
                 _ => Did::Nothing,
             },
+            Target::Lines(file) => {
+                if let Some(diff) = self
+                    .diff
+                    .get_mut(file)
+                    .filter(|_| phase == Phase::Up && shown)
+                {
+                    diff.open = true;
+                    self.end = None;
+                    self.rehold(now);
+                }
+                Did::Nothing
+            }
             // The count shows the options folded behind it (#1808): it answers nothing.
             Target::Fold => {
                 if phase == Phase::Up && shown && !self.fold_open {
@@ -1247,6 +1322,7 @@ impl Controller {
             .receipt
             .as_ref()
             .is_some_and(|receipt| receipt.held.is_some())
+            && !crate::plain::planted("undo-clears-receipt-only")
         {
             self.undos.push(json!({ "ask": self.model.ask }));
         }

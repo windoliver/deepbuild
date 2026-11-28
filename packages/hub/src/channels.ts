@@ -1,4 +1,4 @@
-// Channels (#65; design: Blocks for plug-ins that do real work, Channel): the hub's side of every way to reach you.
+// Channels (#65; design: Blocks for extensions that do real work, Channel): the hub's side of every way to reach you.
 // A channel plug-in only transports. The hub reads where things go (`channels.json`: each channel's provider, the
 // routes by kind and urgency, quiet hours), renders each open ask as one item per channel, one thread per ask on every
 // channel, sends it, and keeps it current: a refusal comes back to its thread, an answer anywhere closes it everywhere.
@@ -42,7 +42,7 @@ interface Settings { channels: Record<string, Obj>; routes: Route[]; quiet: { fr
  */
 export interface ChannelAsk {
   handle: string; kind: string; may_answer: string | null; question: string; options: { id: string; label: string }[]; status: string; outcome: string; answer: string | null;
-  plan: CardPlan | null; revision: number;
+  plan: CardPlan | null; revision: number; routes: string[];
 }
 /** What the hub gives the channels: its clock and root, the loaded channels, the asks, the record and the answer path. */
 interface ChannelDeps {
@@ -209,7 +209,7 @@ export class Channels {
       c.receivedAt = Date.now();
       const got = await (this.deps.call(c.name, 'receive', null, this.ctx(c.name)) as Promise<ChannelReceived>).catch(() => undefined);
       if (got?.conflict) return this.conflicted(c, got.conflict);
-      for (const key of got?.seen ?? []) this.seen.add(String(key));
+      for (const key of got?.seen ?? []) this.seen.add(this.heard(c.name, String(key)));
       for (const answer of got?.answers ?? []) await this.take(c, answer);
     }
     for (const item of this.due(c)) {
@@ -227,7 +227,7 @@ export class Channels {
   /** The hub's call to the channel's provider: its settings' api, its token added here, bounded. */
   private ctx(name: string): ChannelCtx {
     const entry = this.settings.channels[name] ?? {};
-    const { token: _token, secret: _secret, ...settings } = entry;
+    const { token: _token, secret: _secret, person: _person, ...settings } = entry;
     return {
       settings,
       fetch: async (request: ChannelRequest) => {
@@ -268,7 +268,7 @@ export class Channels {
         continue;
       }
       if (!LIVE.has(ask.status)) continue;
-      if (thread?.sent || this.routed(c, ask, now)) out.push(this.render(c, ask));
+      if (thread?.sent || (this.reaches(c.name, ask) && this.routed(c, ask, now))) out.push(this.render(c, ask));
     }
     return out.filter((item) => {
       const t = c.threads.get(item.thread_key);
@@ -277,14 +277,27 @@ export class Channels {
   }
   /** Whether an open ask goes to this channel now: the first route naming its kind, its quiet hours and its wait. */
   private routed(c: Channel, ask: ChannelAsk, now: number): boolean {
-    const route = this.settings.routes.find((r) => r.kinds.includes(ask.kind));
+    const person = this.personOf(c.name);
+    const shared = !Object.keys(this.settings.channels).some((name) => this.personOf(name) !== null);
+    const route = this.settings.routes.find((r) => r.kinds.includes(ask.kind) && (shared || [...r.to, ...(r.next ?? [])].some((name) => this.personOf(name) === person)));
     if (!route) return false;
     if (this.quiet(now) && !route.urgent) return false;
     if (route.to.includes(c.name)) return true;
-    if (!route.urgent || !(route.next ?? []).includes(c.name) || this.seen.has(ask.handle)) return false;
-    const first = this.firstAt.get(ask.handle);
+    if (!route.urgent || !(route.next ?? []).includes(c.name) || this.seen.has(this.heard(c.name, ask.handle))) return false;
+    const first = this.firstAt.get(this.heard(c.name, ask.handle));
     const wait = duration(route.unseen) ?? 0;
     return first !== undefined && now - first >= wait;
+  }
+  private personOf(name: string): string | null {
+    const person = this.settings.channels[name]?.person;
+    return typeof person === 'string' && person !== '' ? person : null;
+  }
+  private reaches(name: string, ask: ChannelAsk): boolean {
+    const person = this.personOf(name);
+    return person === null || ask.routes.includes(person);
+  }
+  private heard(name: string, handle: string): string {
+    return `${this.personOf(name) ?? ''}\u0000${handle}`;
   }
   private quiet(now: number): boolean {
     const q = this.settings.quiet;
@@ -347,7 +360,7 @@ export class Channels {
       t.sent = item;
       t.key = keyOf(item);
       t.tries = 0;
-      if (item.answerable !== 'closed' && !this.firstAt.has(item.thread_key)) this.firstAt.set(item.thread_key, this.deps.now());
+      if (item.answerable !== 'closed' && !this.firstAt.has(this.heard(c.name, item.thread_key))) this.firstAt.set(this.heard(c.name, item.thread_key), this.deps.now());
       return;
     }
     // A failed send closes the ask everywhere: the planted wrong program.
