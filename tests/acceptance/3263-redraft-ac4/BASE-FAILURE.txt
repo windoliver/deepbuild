@@ -1,0 +1,64 @@
+The file at the base commit a7ae0e804 (its last merge is #3696), before any implementation, on macOS 27.2 (Mac17,10,
+build 26B8119, 18 cores), once, through the machine's throttle, with debug deep-physics fresh in the checkout's
+target/. <checkout> is the worktree; every home folder is written ~ and every temporary folder <tmp>.
+
+  PATH=~/.local/share/fnm/node-versions/v24.22.0/installation/bin:/opt/homebrew/opt/rustup/bin:$PATH \
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/3263-redraft-ac4 --testTimeout=600000 --no-file-parallelism ac04-bridge.test.ts
+
+  started  2026-11-28T05:29:03.562Z   load 86.3 77.0 58.8 (1, 5 and 15 minutes)
+  exit 1   2026-11-28T05:29:07.034Z   load 86.3 77.0 58.8
+
+   RUN  v5.0.5 <checkout>/tests/acceptance/3263-redraft-ac4
+
+   ❯ ac04-bridge.test.ts (2 tests | 2 failed) 2021ms
+
+   Test Files  1 failed (1)
+        Tests  2 failed (2)
+     Duration  2.18s
+
+Both tests fail at an assertion they name, for the reason the criterion gives: the base has no nav.reach to call.
+Its deep-physics takes no call reach and answers it {"ok":false,"code":"bad_input"}, exit 0. Neither failed at
+load. The file's own cargo build found deep-physics fresh and compiled no crate.
+
+ac04-bridge.test.ts > AC4 #3263.a50d3e46 a nav.reach need holds a pair to its bridge: with the bridge's nodes blocked
+no route may join it > AC4 #3263.a50d3e46 on a world with a goal across a gap and one bridge, through: [bridge]
+passes; its twin with a drop link that lands past the bridge fails nav.skipped, naming the pair, a route that stays
+off the bridge and the link; and the same twin with kinds: [walk] passes
+  AssertionError: on the bridge world, nav.reach with needs: [{start, goal, through: [bridge]}] passes: the pair is
+  joined, and with the bridge's nodes blocked no route joins it:
+    nav.reach gave no answer: the reply to the call reach holds no ok: true: {"ok":false,"code":"bad_input"}:
+  expected [ Array(1) ] to deeply equal []
+   ❯ ac04-bridge.test.ts:17:5
+  (after this suite's own search held the bridge world and its twin to what the criterion says of them, and the
+  base's document check admitted the world with no error issue)
+
+ac04-bridge.test.ts > AC4 #3263.a50d3e46 a nav.reach need holds a pair to its bridge: with the bridge's nodes blocked
+no route may join it > AC4 #3263.a50d3e46 on the same fixture, a pair the plain search doesn't join stays one failure
+and its need isn't judged, and a need whose through holds no node of the graph is INCONCLUSIVE, naming it, never PASS
+  AssertionError: the twin with kinds: [drop], over which the plain search doesn't join the pair, fails with one
+  failure that names the pair and isn't nav.skipped, and its need, through: [post], is named nowhere:
+    nav.reach gave no answer: the reply to the call reach holds no ok: true: {"ok":false,"code":"bad_input"}:
+  expected [ Array(1) ] to deeply equal []
+   ❯ ac04-bridge.test.ts:29:5
+  (after this suite's own search held the same fixture, with the post no node lies inside)
+
+What passes on the base, and why it should.
+
+- No test. Before its failing assertion each test holds the fixture by this suite's own writer and search, which
+  read no check, and the first holds the world to the base's document check: the base builds worlds, and the
+  bridge world is one.
+
+What didn't run on the base.
+
+- Past each failing assertion, nothing: no nav.skipped, route or link was judged, kinds: [walk] wasn't read, and no
+  INCONCLUSIVE was read. Those judges ran as a plain node script on replies of the shape each must pass and on
+  wrong ones: 161 cases, none wrong. The base's own reply is among them, and seven wrong checks: one that reads no
+  needs, one that blocks no node, one that follows every link kind whatever kinds says, one that never searches,
+  one that counts no node on an item's top face inside it, one that passes a need with no node to block, and one
+  that judges the need of a pair it doesn't join.
+
+Other runs.
+
+- The file ran once. No test, helper, judge or fixture file changed after it.
+- npx tsc -p tests/acceptance/3263-redraft-ac4/tsconfig.json, once: exit 0, no error.
