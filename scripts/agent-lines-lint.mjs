@@ -3,7 +3,7 @@
 // `DeepBuild `, the form a hub or hook line into a chat takes, and each default rule's reason and next step, which
 // deep-hook puts in its denials. A line that says "your answer", "you said", "once you say", "you typed", "your
 // authority" or "your words" speaks to the person through the agent, and fails. Prints one `FAIL agent lines:
-// <path>:<line>: <string>` line per finding, one `PINNED` line per line a blind suite holds, then `PASS agent lines`;
+// <path>:<line>: <string>` line per finding, then `PASS agent lines`;
 // exit 1 on a finding. `--root <dir>` reads another checkout's code.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -12,11 +12,6 @@ import ts from 'typescript';
 
 /** The words that make "you" the person in a line the agent reads. */
 const PERSON = /\byour answers?\b|\byou said\b|\bonce you say\b|\byou typed\b|\byour (?:authority|words)\b/i;
-/** Lines a blind suite pins: each moves only through that suite's blind redraft (AGENTS.md, Proof), and is printed until then. */
-const PINNED = [
-  { path: 'packages/hub/src/server.ts', text: 'needs your authority in time', suite: "tests/acceptance/1509's GATE_LATE" },
-  { path: 'packages/hub/src/server.ts', text: 'needs your authority failed', suite: "tests/acceptance/1509's GATE_LATE" },
-];
 
 const at = process.argv.indexOf('--root');
 if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
@@ -60,9 +55,7 @@ if (existsSync(rules)) {
   }
 }
 
-const pinned = (l) => PINNED.find((p) => relative(root, l.path) === p.path && l.text.includes(p.text));
-for (const l of lines.filter((l) => PERSON.test(l.text) && pinned(l))) console.log(`PINNED agent lines: ${relative(root, l.path)}:${l.line}: "${l.text}" moves only through the blind redraft of ${pinned(l).suite}`);
-const found = lines.filter((l) => PERSON.test(l.text) && !pinned(l));
+const found = lines.filter((l) => PERSON.test(l.text));
 for (const f of found) console.log(`FAIL agent lines: ${relative(root, f.path)}:${f.line}: "${f.text}" says "${PERSON.exec(f.text)[0]}" of the person`);
 if (found.length) {
   console.log(`  Fix: in a line an agent reads, "you" is the agent: name the person as "the person", and where it waits on an answer, end with the ask's address ask/<id>.`);
