@@ -525,7 +525,7 @@ fn check(
     // #536: a set that reads a logic array is checked as far as the document fixes it.
     let (logic_sets, found) = arrays::sets(doc);
     issues.extend(found);
-    let (found, vectors) = deep_canvas_vector::check(doc, |sha| asset::bytes(store, sha), twin);
+    let (found, vectors) = deep_canvas_vector::check(doc, |sha| asset::stored(store, sha), twin);
     issues.extend(found);
     // #2053: a normal page the size of its image, read from the store.
     issues.extend(asset::page_issues(doc, store));
