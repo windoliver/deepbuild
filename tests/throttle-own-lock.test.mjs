@@ -231,7 +231,7 @@ test('a waiting request that another write dropped from the table is asked again
     writeFileSync(file, JSON.stringify(table));
     rmSync(join(sandbox.table, 'table.lock'));
   };
-  const other = spawn('/usr/bin/sleep', ['300'], { stdio: 'ignore' });
+  const other = spawn('sleep', ['300'], { stdio: 'ignore' });
   sandbox.started.push(other);
   writeFileSync(file, JSON.stringify({ grants: [{ id: 'deadbeefdeadbeef', class: 'timed', pid: other.pid, start: psStart(other.pid), nested: false, window: false, at: Date.now() }], requests: [], seq: 1 }));
   const request = run(sandbox, ['build', '--stall', '30', '--', '/usr/bin/true']);
