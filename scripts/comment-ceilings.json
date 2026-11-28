@@ -107,7 +107,7 @@
   "crates/deep-app/spike_402.rs": 10,
   "crates/deep-app/src/actions.rs": 36,
   "crates/deep-app/src/address.rs": 11,
-  "crates/deep-app/src/agents.rs": 15,
+  "crates/deep-app/src/agents.rs": 13,
   "crates/deep-app/src/answer.rs": 22,
   "crates/deep-app/src/arming.rs": 87,
   "crates/deep-app/src/bound.rs": 24,
