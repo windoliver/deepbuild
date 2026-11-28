@@ -25,12 +25,14 @@ pub struct HubCopy {
     asks: Mutex<HashMap<String, (String, u64)>>,
     /// #1498: the hub's canvas core, as a session's page reads it.
     core: Mutex<Option<Core>>,
+    agents: Option<Value>,
 }
 
 impl HubCopy {
-    pub fn new(events: &[Value], core: Core) -> Arc<HubCopy> {
+    pub fn new(events: &[Value], core: Core, agents: Option<Value>) -> Arc<HubCopy> {
         let copy = HubCopy {
             core: Mutex::new(Some(core)),
+            agents,
             ..HubCopy::default()
         };
         for event in events {
@@ -153,6 +155,7 @@ impl HubCopy {
                 Ok(json!({"session": session, "name": name}))
             }
             "box.say" => Ok(json!({"unread": "A replica drafts nothing."})),
+            "agents.read" => Ok(self.agents.clone().unwrap_or_else(|| json!({}))),
             // #1498: a session's page, its tabs and your input, which the canvas core plays.
             "canvas.user" => self
                 .core(|core| core.user(&params["call"]))

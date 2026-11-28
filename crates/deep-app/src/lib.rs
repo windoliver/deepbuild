@@ -39,6 +39,7 @@ pub mod contact_sheet;
 pub mod copy;
 mod decided;
 pub mod device;
+mod diff;
 pub mod empties;
 #[cfg(feature = "fixtures")]
 pub mod events;

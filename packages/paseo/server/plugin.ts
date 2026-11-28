@@ -8,7 +8,8 @@
 // in only once the agent's own snapshot reads idle (or running, as a steer) with no dialog pending, and never as an
 // interrupt.
 import { execFile } from 'node:child_process';
-import { Answers, deepCommand, hubSocket, sendHook, token, type Obj, type Reply } from './hub.ts';
+import { Guards, type Ruling } from './guards.ts';
+import { Answers, deepCommand, hubSocket, line, sendHook, spool, token, ulid, type Obj, type Reply } from './hub.ts';
 import { plant } from './plant.ts';
 
 interface Snapshot { status?: string; currentModeId?: string | null; pendingPermissions?: { id: string }[]; runtimeInfo?: { sessionId?: string | null } | null; persistence?: { sessionId?: string } | null }
@@ -25,6 +26,7 @@ export interface Server { addHook(name: string, handler: (event: never, context:
 /** The providers that have hooks of their own or an ACP bridge DeepBuild's facts cover, for the planted wrong programs. */
 const NATIVE = new Set(['claude', 'codex', 'pi']);
 const GATED = new Set([...NATIVE, 'copilot']);
+const SPOOLED = new Set(['agent.turn.after', 'agent.permission.before']);
 const POLL_MS = 250;
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 const parsed = (reply: Reply | undefined): Obj => {
@@ -49,7 +51,9 @@ interface Agent {
 
 export function contribute(server: Server): () => void {
   const agents = new Map<string, Agent>();
+  const guards = new Guards();
   let stopped = false;
+  const relayed = (a: Agent): boolean => a.owner !== undefined || NATIVE.has(a.provider);
   const agentOf = (seen: HookAgent | { agentId: string; provider: string; cwd: string }, context?: Context): Agent => {
     const id = 'agentId' in seen ? seen.agentId : seen.id;
     let a = agents.get(id);
@@ -73,7 +77,9 @@ export function contribute(server: Server): () => void {
    * A hook for the agent's session, sent once the one before it is acknowledged; its reply when the hub gives it.
    * Fields that are read when it is sent take their place in that order first.
    */
-  async function hook(a: Agent, event: string, fields: Obj | (() => Promise<Obj>)): Promise<Obj | undefined> {
+  async function hook(a: Agent, event: string, fields: Obj | (() => Promise<Obj>), ruling?: Promise<Ruling | undefined>): Promise<Obj | undefined> {
+    const seq = (BigInt(Date.now()) * 1_000_000n).toString();
+    const id = ulid();
     let acked!: () => void;
     const ack = new Promise<void>((done) => { acked = done; });
     const before = a.sending;
@@ -85,13 +91,19 @@ export function contribute(server: Server): () => void {
       return undefined;
     }
     const payload = { hook_event_name: event, session_id: session, cwd: a.cwd, provider: a.provider, paseo_agent: a.id, bind: a.bind, ...(typeof fields === 'function' ? await fields() : fields) };
-    const reply = parsed(await sendHook(hubSocket(a.cwd), event, payload, acked));
+    const read = await ruling;
+    const request = line({ agent: 'paseo', event, seq, id, pid: process.pid, ppid: process.pid, matched: read?.matched ?? [], ...(read?.notes ? { notes: read.notes } : {}), ...(read?.stage ? { stage: read.stage } : {}), payload });
+    const sent = await sendHook(hubSocket(a.cwd), request, acked);
+    if (!sent.acked && SPOOLED.has(event) && !relayed(a)) {
+      try { spool(request); } catch { process.stderr.write(`deepbuild: could not spool ${id}\n`); }
+    }
+    const reply = parsed(sent.reply);
     if (typeof reply.owner === 'string') {
       a.owner = reply.owner;
       // A session deep-hook gates takes an answer through the plugin only where its own wake can't (#55, AC13).
       if (reply.owner !== 'pi') listen(a, true);
     } else listen(a, false);
-    return reply;
+    return sent.reply ? reply : undefined;
   }
   /** Behind the handler, which returns at once; `hook` keeps them in the order paseo fired them. */
   const later = (work: () => Promise<unknown>): void => { void work().catch(() => undefined); };
@@ -205,10 +217,15 @@ export function contribute(server: Server): () => void {
         }
         const kind = plant === 'other-as-tool' && request.kind === 'other' ? 'tool' : request.kind ?? 'tool';
         const command = typeof request.detail?.command === 'string' ? { command: request.detail.command } : {};
+        const tool = request.name ?? request.title ?? 'unknown';
+        const ruling = a.owner ? undefined : guards.read(tool, { ...command, ...(request.input ?? {}) }, a.cwd);
         const reply = await hook(a, 'agent.permission.before', {
-          request_id: request.id, permission_kind: kind, tool_name: request.name ?? request.title ?? 'unknown', tool_input: request.input ?? command, ...(request.title ? { title: request.title } : {}),
-        });
-        if (!a.owner) await answered(a, request, reply);
+          request_id: request.id, permission_kind: kind, tool_name: tool, tool_input: request.input ?? command, ...(request.title ? { title: request.title } : {}),
+        }, ruling);
+        if (a.owner) return;
+        const denials = (await ruling)?.denials ?? [];
+        const held = denials.length > 0 || plant === 'denies-when-hub-away';
+        await answered(a, request, !reply && held && !relayed(a) ? { decision: 'deny', message: denials.join('\n') || 'DeepBuild denied this.' } : reply);
       });
     },
     'agent.permission.after': ({ agent, requestId, resolution }: { agent: HookAgent; requestId: string; resolution: { behavior?: string } }, context) => {
@@ -243,6 +260,7 @@ export function contribute(server: Server): () => void {
   }));
   return () => {
     stopped = true;
+    guards.stop();
     for (const remove of removers) remove();
     for (const a of agents.values()) a.answers?.close();
     agents.clear();
