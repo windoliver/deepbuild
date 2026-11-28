@@ -213,10 +213,10 @@ function locked(act) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
-    let seen, holder;
+    let seen, holder, text;
     try {
       seen = statSync(mark);
-      holder = JSON.parse(readFileSync(mark, 'utf8'));
+      holder = JSON.parse((text = readFileSync(mark, 'utf8')));
     } catch (error) {
       if (error.code === 'ENOENT') continue;
       throw error;
@@ -224,6 +224,7 @@ function locked(act) {
     if (holder.pid === process.pid || ended(holder)) {
       const aside = `${mark}.gone.${process.pid}`;
       try {
+        if (readFileSync(mark, 'utf8') !== text) continue;
         renameSync(mark, aside);
         // A live lock taken aside by mistake goes back.
         if (statSync(aside).ino !== seen.ino) linkSync(aside, mark);
@@ -432,8 +433,12 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
   };
   for (;;) {
     const grant = look((table, procs) => {
-      const pending = table.requests.find((other) => other.id === request.id);
-      if (!pending) return 'timeout';
+      let pending = table.requests.find((other) => other.id === request.id);
+      if (!pending) {
+        if (request.class === 'turn') return 'timeout';
+        table.requests.push((pending = request));
+        log({ event: 'asked again', class: cls, id: request.id, pid });
+      }
       const now = Date.now();
       if ([...table.grants, ...table.requests].some((other) => other.window && other.id !== request.id)) deadline += now - polled;
       polled = now;
