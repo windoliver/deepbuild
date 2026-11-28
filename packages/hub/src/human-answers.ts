@@ -368,7 +368,7 @@ export class HumanAnswers {
       let answer: string | null = null;
       try { answer = t?.answer ? String(JSON.parse(t.answer)) : null; } catch { answer = t?.answer ?? null; }
       const card = cards.get(row.ask);
-      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1 };
+      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1, routes: row.routes };
     });
   }
 

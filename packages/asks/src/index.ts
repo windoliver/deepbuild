@@ -57,7 +57,7 @@ import { ANSWER_FIELDS, channelMayAnswer, docOf, isAgent, picturesOf, PROVISIONA
 export { channelMayAnswer, type MayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
-import { answeredBy, firstRoute, secondRouteDue } from './routes.js';
+import { answeredBy, APPROVAL_SOURCE, firstRoute, nextRoute, secondRouteDue } from './routes.js';
 import { readThreads } from './chat-threads.js';
 
 /** Waits for every write to settle, then throws the first refusal: a write still under way never outlives the asks' lock. */
@@ -314,7 +314,7 @@ class AsksCore implements Asks {
       if (proposed) await this.options.record.append(asCore(connection), { v: 'targets' in proposed ? 2 : 1, id: ulid(now), kind: 'plan.proposed', ts: now, data: proposed });
       await this.sync();
       const ask = this.asks.get(id)!;
-      const route = isTheirs(data, connection.actor) ? null : await firstRoute(this.sessions.get(ask.session)?.worktree, connection.actor, String(data.question), this.options.plant);
+      const route = isTheirs(data, connection.actor) ? null : await firstRoute({ worktree: this.sessions.get(ask.session)?.worktree, labels: async () => (await this.options.labels?.(ask.session)) ?? [], approval: source === APPROVAL_SOURCE }, connection.actor, String(data.question), this.options.plant);
       if (route) await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.routed', subject: ask.handle, ts: now, data: { ...route, first: null } }).then(() => this.sync());
       if (this.covering(ask).length) ask.consulting = true;
       // A provisional taste call or choice goes on with the recommended option at once.
@@ -734,7 +734,7 @@ class AsksCore implements Asks {
       // A block someone else owns never reaches your inbox; the request drafted for it does.
       return [...this.asks.values()].filter((a) => !a.theirs).map((a) => ({
         ask: a.handle, kind: a.data.kind as AskKind, session: a.session, status: this.status(a),
-        outcome: a.closed?.outcome ?? 'unanswered', closed_at: a.closed?.at ?? null, owner: String(a.data.owner), routes: [...a.routes], age: now - a.created,
+        outcome: a.closed?.outcome ?? 'unanswered', closed_at: a.closed?.at ?? null, owner: String(a.data.owner), routes: [...a.routes], next: nextRoute(a), answered_by: answeredBy(a, (h) => this.asks.get(bare(h)), (d) => this.decisions.get(d)?.ask), age: now - a.created,
         request: a.request ? { ...a.request } : null, decision: a.closed?.decision ?? null, missing: a.closed ? null : a.missing ?? null, words: [...a.words],
         holder: a.fold, folded: !a.closed && this.inFold(a) ? a.folded! : null, actor: a.who.actor, scope: a.who.scope,
       }));
@@ -1181,7 +1181,7 @@ class AsksCore implements Asks {
       saves: ask.saves ?? null,
       receipt: ask.closed?.outcome === 'answered' && ask.closed.answer !== undefined ? { answer: ask.closed.answer, also: [...ask.receiptAlso] } : null,
       targets: (ask.targets ?? []).map((t) => ({ ...t })),
-      routes: [...ask.routes], next: ask.next && ask.routes.length === 1 && !ask.closed ? { to: ask.next, at: ask.created + Math.ceil(((ask.data.deadline as number) - ask.created) / 2) } : null,
+      routes: [...ask.routes], next: nextRoute(ask),
       answered_by: answeredBy(ask, (h) => this.asks.get(bare(h)), (d) => this.decisions.get(d)?.ask),
     };
   }

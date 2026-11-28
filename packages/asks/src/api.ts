@@ -84,6 +84,7 @@ export interface AsksOptions {
    * pinned to; undefined when the evidence lists none. Left out, no answer records its pictures unless the card sent them.
    */
   pictures?: (evidence: string) => string[] | undefined;
+  labels?: (session: string) => Promise<string[]>;
 }
 /** One row of the inbox projection that `deep inbox` and the app read. */
 export interface InboxRow {
@@ -97,6 +98,8 @@ export interface InboxRow {
   closed_at: number | null;
   owner: string;
   routes: string[];
+  next: { to: string; at: number } | null;
+  answered_by: string | null;
   /** How long since it was raised, in ms. */
   age: number;
   /** On a drafted request: the owner it's for, and the block it asks them to clear. null on every other row. */

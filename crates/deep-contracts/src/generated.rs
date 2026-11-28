@@ -49457,12 +49457,13 @@ static RULE_123: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_122
 pub enum AskRoutedDataBecause {
     Owners,
     Approver,
+    Approvers,
     HalfDeadline,
 }
 
 impl AskRoutedDataBecause {
     /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
-    pub const ALL: &'static [Self] = &[Self::Owners, Self::Approver, Self::HalfDeadline];
+    pub const ALL: &'static [Self] = &[Self::Owners, Self::Approver, Self::Approvers, Self::HalfDeadline];
 }
 
 impl Contract for AskRoutedDataBecause {
@@ -49470,6 +49471,7 @@ impl Contract for AskRoutedDataBecause {
         match deep_contracts::string(value, at)? {
             "owners" => Ok(Self::Owners),
             "approver" => Ok(Self::Approver),
+            "approvers" => Ok(Self::Approvers),
             "half_deadline" => Ok(Self::HalfDeadline),
             other => Err(format!("{at}: {other:?} is not one of the listed values")),
         }
@@ -49478,6 +49480,7 @@ impl Contract for AskRoutedDataBecause {
         Value::String(match self {
             Self::Owners => "owners",
             Self::Approver => "approver",
+            Self::Approvers => "approvers",
             Self::HalfDeadline => "half_deadline",
         }.to_string())
     }

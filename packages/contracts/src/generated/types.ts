@@ -6660,7 +6660,7 @@ export interface AskRouted {
     to: string;
     first: string | null;
     next: string | null;
-    because: "owners" | "approver" | "half_deadline";
+    because: "owners" | "approver" | "approvers" | "half_deadline";
   };
   evidence?: Array<string>;
 }
