@@ -117,7 +117,10 @@ fs.linkSync = function (from, to) {
     if (role === 'third' && error.code === 'EEXIST') reach('third-waits');
     throw error;
   }
-  if (role === 'taker' && String(from).includes('table.lock.gone.')) reach('taker-put-back');
+  if (role === 'taker' && String(from).includes('table.lock.gone.')) {
+    fs.writeFileSync(dir + '/put-back', fs.readFileSync(to, 'utf8'));
+    real(dir + '/put-back', dir + '/taker-put-back');
+  }
 };
 const read = fs.readFileSync;
 let reads = 0;
@@ -144,7 +147,7 @@ test('a lock that a take-over of a dead holder puts back after its live owner ga
   assert.ok(await until(() => existsSync(at('taker-judged')), 60_000), `the taker never judged the planted lock's holder gone:\n${taker.out()}`);
   rmSync(join(sandbox.table, 'table.lock'));
   const go = at('go');
-  const holder = run(sandbox, ['build', '--stall', '30', '--', process.execPath, '-e', `const fs = require('node:fs'); const end = Date.now() + 120000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir } });
+  const holder = run(sandbox, ['build', '--stall', '30', '--', process.execPath, '-e', `const fs = require('node:fs'); const end = Date.now() + 300000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir } });
   assert.ok(await until(() => existsSync(at('holder-inside')), 60_000), `the holder never took the lock:\n${holder.out()}`);
   assert.equal(JSON.parse(readFileSync(join(sandbox.table, 'table.lock'), 'utf8')).pid, holder.pid, 'the lock does not name the holder');
   writeFileSync(at('taker-rename'), '');
@@ -153,7 +156,7 @@ test('a lock that a take-over of a dead holder puts back after its live owner ga
   assert.ok(await until(() => existsSync(at('holder-outside')), 60_000), `the holder never gave the lock up and asked again:\n${holder.out()}`);
   writeFileSync(at('taker-return'), '');
   assert.ok(await until(() => existsSync(at('taker-put-back')), 60_000), `the taker never put the lock back:\n${taker.out()}`);
-  assert.equal(JSON.parse(readFileSync(join(sandbox.table, 'table.lock'), 'utf8')).pid, holder.pid, 'the lock put back does not name the holder');
+  assert.equal(JSON.parse(readFileSync(at('taker-put-back'), 'utf8')).pid, holder.pid, 'the lock put back does not name the holder');
   writeFileSync(at('holder-asks-again'), '');
   writeFileSync(go, '');
   assert.ok(await until(() => holder.status !== null && taker.status !== null, 60_000), `60 s after the holder's command ended: holder ${holder.status}, taker ${taker.status}, lock ${existsSync(join(sandbox.table, 'table.lock')) ? readFileSync(join(sandbox.table, 'table.lock'), 'utf8') : 'none'} (holder pid ${holder.pid}):\n${holder.out()}\n${taker.out()}`);
@@ -173,7 +176,7 @@ test('a lock put back on a holder that never asks again does not stop the next r
   rmSync(join(sandbox.table, 'table.lock'));
   const go = at('go');
   writeFileSync(at('holder-asks-again'), '');
-  const holder = run(sandbox, ['test', '--wait', '5', '--', process.execPath, '-e', `const fs = require('node:fs'); fs.writeFileSync(${JSON.stringify(at('holder-runs'))}, ''); const end = Date.now() + 120000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir, T_WRITE: '2', DEEP_THROTTLE_RUN: '0' } });
+  const holder = run(sandbox, ['test', '--wait', '5', '--', process.execPath, '-e', `const fs = require('node:fs'); fs.writeFileSync(${JSON.stringify(at('holder-runs'))}, ''); const end = Date.now() + 300000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir, T_WRITE: '2', DEEP_THROTTLE_RUN: '0' } });
   assert.ok(await until(() => existsSync(at('holder-inside')), 60_000), `the holder never took the lock:\n${holder.out()}`);
   writeFileSync(at('taker-rename'), '');
   assert.ok(await until(() => existsSync(at('taker-renamed')), 60_000), `the taker never moved the lock aside:\n${taker.out()}`);
@@ -201,7 +204,7 @@ test('a take-over whose lock changed hands since it judged the holder gone leave
   rmSync(join(sandbox.table, 'table.lock'));
   const go = at('go');
   writeFileSync(at('holder-asks-again'), '');
-  const holder = run(sandbox, ['test', '--wait', '5', '--', process.execPath, '-e', `const fs = require('node:fs'); const end = Date.now() + 120000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir, DEEP_THROTTLE_RUN: '0' } });
+  const holder = run(sandbox, ['test', '--wait', '5', '--', process.execPath, '-e', `const fs = require('node:fs'); const end = Date.now() + 300000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir, DEEP_THROTTLE_RUN: '0' } });
   assert.ok(await until(() => existsSync(at('holder-inside')), 60_000), `the holder never took the lock:\n${holder.out()}`);
   writeFileSync(at('taker-rename'), '');
   assert.ok(await until(() => existsSync(at('taker-renamed')) || existsSync(at('taker-read-again')), 60_000), `the taker neither moved the lock nor read it again:\n${taker.out()}`);
@@ -239,6 +242,7 @@ test('a waiting request that another write dropped from the table is asked again
   await edit((table) => (table.requests = []));
   assert.ok(await until(() => request.status !== null || JSON.parse(readFileSync(file, 'utf8')).requests.some((entry) => entry.pid === request.pid), 60_000), `the dropped request neither ended nor came back:\n${request.out()}`);
   assert.equal(request.status, null, `the dropped request ended:\n${request.out()}`);
+  assert.ok(logged(sandbox).some((line) => line.event === 'asked again' && line.pid === request.pid), `the log has no line for the request asked again:\n${JSON.stringify(logged(sandbox))}`);
   await edit((table) => (table.grants = []));
   assert.ok(await until(() => request.status !== null, 60_000), `the request never ended:\n${request.out()}`);
   assert.equal(request.status, 0, request.out());
