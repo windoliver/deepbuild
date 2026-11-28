@@ -1,6 +1,6 @@
-export interface SwitchOff { name: string; re: RegExp }
+interface SwitchOff { name: string; re: RegExp }
 
-export const SWITCHES_OFF: readonly SwitchOff[] = [
+const SWITCHES_OFF: readonly SwitchOff[] = [
   { name: '--insecure', re: /(^|\s)--insecure(?=[\s=]|$)/ },
   { name: 'curl -k', re: /\bcurl\b[^|;&\n]*?\s-[A-Za-z]*k[A-Za-z]*(?=\s|$)/ },
   { name: 'NODE_TLS_REJECT_UNAUTHORIZED=0', re: /\bNODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0/ },
