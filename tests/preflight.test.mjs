@@ -27,16 +27,18 @@ const preflight = (cwd) => spawnSync(process.execPath, [join(cwd, 'scripts/prefl
 function fixture(t, steps) {
   const cwd = mkdtempSync(join(tmpdir(), 'deep-preflight-test-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const lanes = steps.map(({ name, error, missing, prelude = 'check started', laterOutput }) => ({
-    name,
-    fix: `Repair ${name}.`,
-    commands: [missing ? [join(cwd, 'missing-executable')] : [process.execPath, '-e', `
+  // Each check's body is a file of its own: whatever the lease prints about the command it runs (a hub that isn't
+  // answering, no built CLI) names that file, never the check's output, on any machine's hub and lease state.
+  const lanes = steps.map(({ name, error, missing, prelude = 'check started', laterOutput }) => {
+    const body = join(cwd, `${name.replace(/\W/g, '-')}.cjs`);
+    if (!missing) writeFileSync(body, `
       require('node:fs').appendFileSync('ran', ${JSON.stringify(`${name}\n`)});
       console.log(${JSON.stringify(prelude)});
       ${error ? `console.error(${JSON.stringify(error)}); process.exitCode = 1;` : ''}
       ${laterOutput ? `console.log(${JSON.stringify(laterOutput)});` : ''}
-    `]],
-  }));
+    `);
+    return { name, fix: `Repair ${name}.`, commands: [missing ? [join(cwd, 'missing-executable')] : [process.execPath, body]] };
+  });
   writeFileSync(join(cwd, 'run.mjs'), `
     import { runLanes } from ${JSON.stringify(runner)};
     process.exitCode = await runLanes(${JSON.stringify(lanes)}, { cwd: process.cwd() });
@@ -252,11 +254,13 @@ test('the unit lane runs each reference-Mac budget file alone, after the paralle
   const root = new URL('../', import.meta.url);
   // A file gated by environmentProblem() times the issue's budget on the reference Mac; a sibling
   // file running beside it starves it, so it ran under its frozen budget inside the lane while
-  // passing on its own.
+  // passing on its own. The owner's ruling on #3066 (efbd08868) moved these to the parallel block, gated or not: each
+  // passed there beside at least four files, and its wrong program failed there at its assertion.
+  const ruledParallel = ['tests/acceptance/237/'];
   const gated = readdirSync(new URL('tests/acceptance/', root), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .flatMap(({ name: issue }) => readdirSync(new URL(`tests/acceptance/${issue}/`, root)).map((file) => `tests/acceptance/${issue}/${file}`))
-    .filter((file) => file.endsWith('.test.ts') && !listed([...byHand, ...ownLane], file)
+    .filter((file) => file.endsWith('.test.ts') && !listed([...byHand, ...ownLane, ...ruledParallel], file)
       && readFileSync(new URL(file, root), 'utf8').includes('environmentProblem()'));
   assert.ok(gated.includes('tests/acceptance/14/budgets.test.ts'), gated.join('\n'));
   const vitest = checks.find(({ name }) => name === 'unit').commands.filter((parts) => parts[1]?.endsWith('vitest.mjs'));
