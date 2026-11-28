@@ -1,8 +1,59 @@
 # Issue 3524: verification status
 
-Part of #3524. AC4 and AC5 remain open; this is not a complete acceptance claim.
+Part of #3524. The pixel-comparison gap is closed. Performance and affected
+checks are waived by the owner, not passed. AC4 still has the pre-existing
+#484 suite exclusions described below.
 
-## PR update
+## Correctness follow-up
+
+On 2026-11-28 the owner requested closing the remaining correctness gaps,
+ignoring acceptance checks requiring low load and the affected check.
+No acceptance test, expected value or planted control was changed.
+
+Both programs were rebuilt successfully under build grants, using an
+isolated base clone and a shared build cache:
+
+- PR program: `f59cf2649f64fd90a77bd4368dd2688bbf06cdf0`, crates tree
+  `b105f83c0372441f401e671b0b92cec990d28399`; binary SHA-256
+  `092af8ca66d3b1fe96ad8e82b0cec67f09e328b728e74cfca72620e82fc782c2`.
+- Matching base: `a84263573140870c68c2e9ad8cca85d2641c40a8`; binary SHA-256
+  `7b9c00481a168388d97ed2b60f7d9b0f16814c23f2897f3b70c7bce8c6ed2f17`.
+
+Current results, superseding the historical missing-pixel comparison below:
+
+| Check | Result |
+| --- | --- |
+| `ac4-frames.test.mjs` | PASS: all 61 forest frames and the crowd frame equal the matching base, drawn in the same test; the center-cull plant fails at frame 0 |
+| `ac1-flag.test.mjs` | PASS: both flag/forest tests on the PR program |
+| `ac2-bound.test.mjs` | New attempt BLOCKED before drawing: another session held the GPU lease; earlier 2/2 PASS is retained as evidence for the unchanged bound implementation and tests, not relabeled as a new pass |
+| `ac3-dispatch.test.mjs` | PASS: 2/2, including #484's unchanged counted-dispatch fixture |
+| `ac4-suite.test.mjs` | PASS for its selected files: crowd, index-order, redraft-1637/forest; its two documented baseline exclusions remain |
+| Scope design | Earlier PASS retained; no new scope-test run |
+| AC5 performance | WAIVED by owner for this delivery; no performance improvement claimed |
+| Affected | WAIVED by owner for this delivery; earlier timeout remains INCONCLUSIVE |
+| wasm32 `deep-player` | NOT RUN; the interrupted runner never reached this optional check |
+
+For the AC2 carry-forward, `git diff --quiet fba476814 HEAD --` returned 0
+for `deep-gpu`'s `seam.rs`, `device.rs`, `structural.rs`, `structural.wgsl`,
+`deep-scene3d-render`'s `cull.rs`, `cull.wgsl`, `deep-gpu-layer`'s `seam.rs`,
+`session3.rs`, and the entire `tests/acceptance/3524/` folder.
+The PR-head attempt is still explicitly BLOCKED, not PASS.
+
+The remaining test runner was interrupted during the selected-suite run.
+That child finished and wrote its complete passing summary; its wrapper's
+JSON record did not receive the exit event. No process from this run
+remained when the session resumed. The one-hour deadline had expired, so
+neither the blocked AC2 attempt nor the unstarted scope/wasm checks were
+retried. See `final-verification.json` for results and selected check output.
+
+The remaining literal whole-suite caveat is not caused by GPU load:
+#484's `forest.test.ts` has a pre-existing base panic, and `taste.test.ts`
+requires a taste record for different baseline pictures. The unchanged
+blind suite excludes these two files. A selected-suite pass is not a
+whole-suite pass; treating these baseline exclusions as non-blocking for
+issue closure requires the owner's acceptance.
+
+## Historical PR update
 
 For PR delivery, main was merged once more at
 `a84263573140870c68c2e9ad8cca85d2641c40a8`. The one conflict was the
