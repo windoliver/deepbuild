@@ -4251,6 +4251,10 @@ export interface AdapterFactsV9 {
       asks: AdapterFactsV9Text;
       modes: AdapterFactsV9TextMap;
       skipping: AdapterFactsV9Texts;
+      skippingBy?: {
+        readBy?: AdapterFactsV9Text;
+        versions: { [key: string]: AdapterFactsV9Texts };
+      };
       nested: AdapterFactsV9Texts;
       home: AdapterFactsV9Text;
       defaultHome: AdapterFactsV9Text;
@@ -6636,6 +6640,27 @@ export interface AskMootV2 {
     because: "signed_in";
     agent: string;
     account: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** ask.routed@1 */
+export interface AskRouted {
+  v: 1;
+  id: string;
+  kind: "ask.routed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    to: string;
+    first: string | null;
+    next: string | null;
+    because: "owners" | "approver" | "approvers" | "half_deadline";
   };
   evidence?: Array<string>;
 }
@@ -9488,6 +9513,27 @@ export interface LandingMade {
     outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "none";
     files: Array<string>;
     open: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
+/** layer.refused@1 */
+export interface LayerRefused {
+  v: 1;
+  id: string;
+  kind: "layer.refused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    doc: string;
+    rev: number;
+    layer: string;
+    reason: string;
   };
   evidence?: Array<string>;
 }
@@ -12813,6 +12859,23 @@ export interface StartApprovalV2 {
         network: boolean;
       };
     } };
+  };
+  evidence?: Array<string>;
+}
+
+/** start.paused@1 */
+export interface StartPaused {
+  v: 1;
+  id: string;
+  kind: "start.paused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
   };
   evidence?: Array<string>;
 }

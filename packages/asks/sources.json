@@ -2560,5 +2560,42 @@
         "decision": "none"
       }
     }
+  },
+  {
+    "source": "approval.needed",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "trusted_path",
+        "question": "Approve commit 0123456789ab's change to tests/acceptance/7/lane.json? A signed approval this run needs.",
+        "options": [
+          {
+            "id": "signed",
+            "label": "I signed and pushed the approval",
+            "decision": "none"
+          },
+          {
+            "id": "later",
+            "label": "Not now",
+            "decision": "none"
+          }
+        ],
+        "recommended": "signed",
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "later",
+        "provisional": false,
+        "owner": "you",
+        "key": "7c1d4f6a8c0e1a3c5e7a9b1d3f5a7c9e1b3d5f7a9c1e3a5c7e9b1d3f5a7c9e1b",
+        "pinned_to": {
+          "kind": "commit",
+          "ref": "0123456789abcdef0123456789abcdef01234567"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
   }
 ]

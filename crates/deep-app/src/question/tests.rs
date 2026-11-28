@@ -637,3 +637,50 @@ fn visible_marks_each_control_direction_and_invisible_character() {
         assert_eq!(visible(&c), c, "U+{n:04X}");
     }
 }
+
+#[test]
+fn a_routed_card_says_who_it_goes_to_next_and_the_second_card_who_had_it_first() {
+    let created = ask(
+        "R",
+        "choice",
+        json!([{"id": "yes", "label": "Yes", "decision": "none"}, {"id": "no", "label": "No", "decision": "none"}]),
+        json!({}),
+    );
+    let routed = |id: &str, to: &str, first: Value, next: Value| {
+        json!({"kind": "ask.routed", "id": id, "writer": "core", "subject": "ask:R", "log_pos": 2,
+            "data": {"to": to, "first": first, "next": next, "because": "owners"}})
+    };
+    let first = vec![
+        created.clone(),
+        routed("R1", "maya", Value::Null, json!("bob")),
+    ];
+    let lines = Controller::present(&first, "ask:R", NOW, SLOT, Faults::default())
+        .unwrap()
+        .lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("also goes to: bob · ")),
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|line| line.starts_with("had it first")),
+        "{lines:?}"
+    );
+    let second = vec![
+        created,
+        routed("R1", "maya", Value::Null, json!("bob")),
+        routed("R2", "bob", json!("maya"), Value::Null),
+    ];
+    let lines = Controller::present(&second, "ask:R", NOW, SLOT, Faults::default())
+        .unwrap()
+        .lines();
+    assert!(
+        lines.contains(&"had it first: maya".to_owned()),
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|line| line.starts_with("also goes to")),
+        "{lines:?}"
+    );
+}
