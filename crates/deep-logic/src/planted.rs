@@ -99,6 +99,8 @@ pub struct Planted {
     pub forks_share_store: bool,
     /// #3612: a fixture's run that checks its piece again for its logic.determinism run.
     pub fixture_checks_piece_twice: bool,
+    pub item_compiles_own_program: bool,
+    pub items_share_instance: bool,
 }
 
 impl Planted {
@@ -124,6 +126,7 @@ impl Planted {
             "refusal_names_first_field" => p.refusal_names_first_field = true,
             "tracker_skips_memory_copy" => p.rewrite.skip_copy_pages = true,
             "tracker_skips_memory_fill" => p.rewrite.skip_fill_pages = true,
+            "store_skips_page_marked_last" => p.rewrite.store_skips_page_marked_last = true,
             "ranges_drop_second_at_step_5000" => p.ranges_drop_second_at_step_5000 = true,
             "ring_drops_oldest" => p.ring_drops_oldest = true,
             "keyframes_held_in_ring" => p.keyframes_held_in_ring = true,
@@ -172,6 +175,8 @@ impl Planted {
             "store_keeps_one_copy_per_page" => p.page_store.overwrites_by_page = true,
             "save_drops_page_map" => p.save_drops_page_map = true,
             "fixture_checks_piece_twice" => p.fixture_checks_piece_twice = true,
+            "item_compiles_own_program" => p.item_compiles_own_program = true,
+            "items_share_instance" => p.items_share_instance = true,
             _ => return None,
         }
         Some(self)

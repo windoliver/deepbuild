@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: hub and stack ports; each test starts a real hub on a temp folder and brings a stack up with deep env up on ports leased from 3000 up, its egress filter on a port of its own, as #1106's suite does" }

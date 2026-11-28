@@ -290,6 +290,7 @@ pub(super) fn placed(
         }
         // #269: a grid image draws its logic grid as one image.
         "grid_image@1" => crate::grid_image::marks(id, params, ctx.palette, pos)?,
+        "sources@1" => crate::sources::marks(id, item, ctx.paints.doc, ctx.palette, pos)?,
         "marks@1" if crate::atlas::is_atlas(params) => {
             let rows = data::rows(
                 id,
@@ -341,8 +342,11 @@ pub(super) fn placed(
             let Some(Value::String(asset)) = params.get("asset") else {
                 return refuse("bad_doc", format!("{path}/params/asset"));
             };
-            if asset.len() != 64 || !asset.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if asset.len() != 64 {
                 return refuse("bad_asset", format!("{path}/params/asset"));
+            }
+            if !deep_canvas::stored::is_name(asset) {
+                return refuse("asset_missing", format!("{path}/params/asset"));
             }
             if params
                 .get("alt")
