@@ -38,3 +38,23 @@ path = "../../tests/acceptance/1397/ledger.rs"
 [[test]]
 name = "acceptance_1397_ablation"
 path = "../../tests/acceptance/1397/ablation.rs"
+
+[[test]]
+name = "acceptance_3799_release"
+path = "../../tests/acceptance/3799/release.rs"
+
+[[test]]
+name = "acceptance_3799_ablation"
+path = "../../tests/acceptance/3799/ablation.rs"
+
+[[test]]
+name = "acceptance_3799_pixels"
+path = "../../tests/acceptance/3799/pixels.rs"
+
+[[test]]
+name = "acceptance_3799_ledger_rows"
+path = "../../tests/acceptance/3799/ledger_rows.rs"
+
+[[example]]
+name = "acceptance_3799_base_pixels"
+path = "../../tests/acceptance/3799/base_pixels.rs"
