@@ -726,7 +726,6 @@ function jobsFor(argv: string[]): { jobs: Jobs; flag?: string } {
   return { jobs: 'none' };
 }
 
-/** The system's code for why `command` can't start (ENOENT, EACCES), found as the shell finds it; none when it can. */
 function unstartable(command: string): string | undefined {
   const paths = command.includes('/') ? [command] : (process.env.PATH ?? '').split(':').filter(Boolean).map((dir) => join(dir, command));
   let code: string | undefined;
@@ -766,8 +765,6 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
     process.stderr.write(`${USAGE}\n`);
     return 2;
   }
-  // A command that can't start says so as the throttle does, BLOCKED with the system's reason, and waits for no slot:
-  // under nice its own exit would read as a failed command (#3340).
   const missing = unstartable(argv[0]!);
   if (missing) {
     process.stderr.write(`BLOCKED deep lease: ${argv[0]} could not start: spawn ${argv[0]} ${missing}\n`);
