@@ -643,6 +643,30 @@
     "text": "它的检查把它退回给了它的智能体，第 {0} 轮，共 {1} 轮",
     "source": "ad515c30398658856733a43760e4376c03fe4ffcb16fb854c832db854ddf13f6"
   },
+  "hub.state_blocked": {
+    "text": "无法检查：检查所需的东西缺失",
+    "source": "07da23063c0c9c601a39c9e82c71264b86a38f8537364742aeb92ee50776f6b7"
+  },
+  "hub.state_inconclusive": {
+    "text": "无法判断：有一项检查没有跑完，或者缺少一个回答",
+    "source": "10394301bc98d8b916ba1a93450b2b607cb07c5fb2e66fbbe7eaab463b90cb1c"
+  },
+  "hub.state_invalid": {
+    "text": "不能算数：给出的证明不成立",
+    "source": "c21a6f0f0c1e13c19bb9959bdec6c31d0eaa56ce7c8862c9686f58a3a7062146"
+  },
+  "hub.state_pass": {
+    "text": "已完成，检查也认可",
+    "source": "be810ecdeaa2dbdb39e914a9998a38b95dee58d0480c993036ac7a1b38ef092d"
+  },
+  "hub.state_sent_back": {
+    "text": "还没完成：有一项检查没有得到预期的结果，智能体正在修复",
+    "source": "3389eac409e5387ca213806e5b752f862524a1356c10ead179a0a3ccfb07750b"
+  },
+  "hub.state_stale": {
+    "text": "检查过，但之后有了改动",
+    "source": "ed5bba65d42657c90d410577bc18ede04447a1de1a79125b28850923e2c7a18b"
+  },
   "hub.task_queued": {
     "text": "它的任务在排队，它的智能体还没有开始",
     "source": "2bdd453afb1e5e8f8f4656b26955e1482daf9b284a67c324bfdea01be3325437"
@@ -861,6 +885,10 @@
     "text": "元素",
     "source": "445929267209c034d1e324834c17e0c8305df3dcb21d1710a639ac6ca08c648b"
   },
+  "kinds.field_first": {
+    "text": "先收到的人",
+    "source": "4ae9b3436fa1c0a6284574bde5652b249d9ed0d74dafc60c7a6c0fb513cf4ea4"
+  },
   "kinds.field_live": {
     "text": "实时",
     "source": "247610f4dedd4ab7247d07dbda19c81ca9817f85820742cad49d407ffae9e4ed"
@@ -872,6 +900,10 @@
   "kinds.field_moved": {
     "text": "已变动",
     "source": "5edd1832df25e2f1a72585c0ee55c1e585e7f4902eb1d15f7abf1c71c1b296ae"
+  },
+  "kinds.field_next": {
+    "text": "也会发给",
+    "source": "df48248e3713c330c0d1fdf1a789a9f7e568f55f988539ec57c3c4a5507e3f06"
   },
   "kinds.field_open": {
     "text": "未完成",
@@ -936,6 +968,10 @@
   "kinds.field_why": {
     "text": "原因",
     "source": "2be23c585f15e5fd3279d0663036dd9f6e634f4225ef326fc83fb874dbb81a0f"
+  },
+  "kinds.goes_next": {
+    "text": "{0} · {1}，如果仍无人回答",
+    "source": "7d6eb245c517d304feb6d5e53f024836a75c80a7c4ab8c1230db384026cf8b7c"
   },
   "kinds.no": {
     "text": "否",
@@ -1094,6 +1130,10 @@
   "open.at": {
     "text": "，时间 {0}",
     "source": "4cd17e0936874c837daa4577931f2100145ad1ef95514e4d78ce093990b876e6"
+  },
+  "open.by": {
+    "text": "，回答者 {0}",
+    "source": "54a518b7aa0b4aaac8721e8c00a9edf47f46d80b209e3b7877c114120e7633fc"
   },
   "open.closed": {
     "text": "{0} {1}{2}{3}{4}。{5}已没有需要回答的内容。",

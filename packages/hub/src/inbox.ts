@@ -20,7 +20,7 @@ const USAGE_CODES = new Set(['handle_syntax', 'not_found', 'enum']);
 /** How far back `deep inbox` lists what was decided for you. */
 const DAY_MS = 86_400_000;
 
-interface Row { opens?: { kind: string; name?: string; command?: string }; ask: string; kind: string; session: string; status: string; outcome: string; closed_at?: number | null; age: number; question: string; options: string[]; plan?: { hash: string; steps: Step[] } | null; decision: string | null; answer?: string | null; folded?: string | null }
+interface Row { opens?: { kind: string; name?: string; command?: string }; ask: string; kind: string; session: string; status: string; outcome: string; closed_at?: number | null; age: number; question: string; options: string[]; plan?: { hash: string; steps: Step[] } | null; decision: string | null; answer?: string | null; folded?: string | null; routes?: string[]; next?: { to: string; at: number } | null; answered_by?: string | null }
 /** A plan's step, as an authority ask shows it (#69). */
 interface Step { does: string; changes: string[]; undo: string; cost: number }
 /** A permission you said yes to in the terminal, offered back as a decision to save (#23). */
@@ -128,6 +128,8 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
     for (const f of inside.get(a.id) ?? []) say(`    folded here: ${line(f)}`);
     const r = extra.get(a.id);
     if (!r) continue;
+    if (r.routes && r.routes.length > 1) say(`    ${r.routes[0]} had it first`);
+    if (r.next) say(`    also goes to ${r.next.to} ${when(r.next.at)} if no one answers`);
     // Where a task sends you, from the trusted path alone (#84).
     if (r.opens) say(`    opens ${r.opens.kind === 'secret' ? `the entry field of ${r.opens.name ?? ''}` : r.opens.command ?? ''}`);
     // Before a yes with authority, what will happen: each step, what it changes, its undo and its cost (#69).
@@ -137,7 +139,7 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   }
   // What was decided for you in the last day (#27), each line led by its label so no reader takes it for an open ask.
   for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'decided_for_you' && r.age < DAY_MS)) {
-    say(`decided for you  ${r.ask}  ${r.decision ?? ''}  ${r.session}  ${elapsed(r.age)}  ${r.question}  → ${r.answer ?? ''}`);
+    say(`decided for you  ${r.ask}  ${r.decision ?? ''}  ${r.session}  ${elapsed(r.age)}  ${r.question}  → ${r.answer ?? ''}${r.answered_by ? `, answered by ${r.answered_by}` : ''}`);
   }
   // What you said yes to in the terminal, offered back: one click saves it as a decision.
   for (const o of (reply.result.offers ?? []) as Offer[]) say(`${o.offer}  offered  ${o.session}  save \`${o.command}\` as a decision for ${o.scope}  (deep inbox save ${o.offer})`);
