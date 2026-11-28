@@ -41,3 +41,18 @@
   - Passing: #2690 3 of 3; #1172 AC3 2 of 2 (on the rerun, with no other window over the app); #1461 AC27; #1810's redraft 6 of 6.
   - #1459 AC6 fails on one bounds difference: a folded ask's title, "Taste ask 3 in folding: go ahead?", is 152 wide in the replica and 242 in the stored trees.
   - The same failure appears at plain main 4c81c192f (the Mac's A/B). It comes from main's #3282, which fits row titles to their room, and main didn't retake the captures. #2880 retakes them at its head (round r6), so they're signed once.
+- `mac-r6-521e87775/` (MacBook Pro Mac18,1, 2026-11-27 21:59 to 11-28 01:19 PST): round r6 at 521e87775, with #3488's `crates/deep-replica/src/live.rs` from c249def30 applied, uncommitted (`r6-applied.txt`, `live-rs-from-3488.patch`).
+  - `deep-live` retook `needs-you`, `sidebar` and `session` with `TZ=UTC`. Each exited 0 at settle frame 8, with focus `card-option:yes`, `card-option:yes` and none (`exits.txt`, `focus.txt`).
+  - The stored folded-ask title node goes from 242 wide to 152 (`live-diff.txt`). These captures are committed in 91cea8a76.
+  - #1459 AC6 (`replica_equals_live_tree`) passes twice (`fix-1459-ac6.txt`, `fix-1459-ac6-again.txt`).
+  - #2690 passes 3 of 3 (`fix-2690.txt`). That step ran by hand, outside the round script, with its screen-lock gate skipped: the script was waiting on a locked screen, and the suite is headless.
+  - The captures come from a deep-live that main doesn't have yet, so #3488 merges before this PR.
+- `mac-r6m-2ce984222/` (MacBook Pro, 2026-11-28 01:19 to 01:32 PST): the head after merging main b1fee208c, without retaking the captures.
+  - #1459 AC6 passes and #2690 passes 3 of 3 (`ac6.txt`, `fix-2690.txt`).
+  - The proof guard passes on 29 commits (`guard.txt`), and the git status is clean.
+- `lanes-7d390d0a5/` (MacBook Pro, 2026-11-28 02:26 to 02:37 PST): `proof.mjs` guard, before and trace at 7d390d0a5.
+  - Guard: PASS (30 commits). Before: 3 of 3. `#2690.50174a03` fails on the merge base, and `#2690.9af6aab5`'s two tests fail on the twins `ask-words-alike` and `plant-draws-kind` (added in 7d390d0a5, each one change to `crates/deep-app/src/list.rs`). Trace: PASS on both criteria.
+  - The lane output gives no failure messages. The failure reason for `#2690.50174a03` is in `mac-35e3fc545/base-2690.txt`.
+  - The disk stop in `status.txt` came after the lanes ended.
+- Not covered by r6 or r6m: #1810's redraft, #1461 AC27 and #1172 AC3 last ran at b48b97b9d (`mac-r5-b48b97b9d/`), before main b1fee208c was merged in.
+- The captures retaken in 91cea8a76 are a guarded fixture, which the issue says must be approved. `deep/approved/a8af93238c37-sk` covers only the earlier retake. The proof guard doesn't check `docs/spikes/338/out/live/`, so it asks for no tag, but 91cea8a76 still waits on the owner's signed approval.
