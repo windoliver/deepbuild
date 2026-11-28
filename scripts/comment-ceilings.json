@@ -1116,7 +1116,7 @@
   "crates/deep-marks-render/tests/raster.rs": 32,
   "crates/deep-marks-render/tests/status.rs": 11,
   "crates/deep-marks-vello/src/lib.rs": 115,
-  "crates/deep-marks-vello/src/tables.rs": 11,
+  "crates/deep-marks-vello/src/tables.rs": 10,
   "crates/deep-motion/src/main.rs": 58,
   "crates/deep-net/src/card.rs": 20,
   "crates/deep-net/src/checks.rs": 46,
