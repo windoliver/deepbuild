@@ -77,3 +77,8 @@ test('the committed web player holds its shaders as this checkout has them, and 
   assert.equal(ran.status, 0, ran.stdout + ran.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(repo, DIST, SHADER_RECORD), 'utf8')), shaderRecord(repo, join(repo, DIST)));
 });
+
+test('the repo rules, which every lint run and the preflight run, report the shader check\'s verdict on this checkout', () => {
+  const ran = spawnSync(process.execPath, [join(repo, 'scripts/repo-rules.mjs')], { cwd: repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  assert.match(ran.stdout, /^PASS player-shaders: each committed set of the web player holds its shaders as the checkout has them$/m);
+});
