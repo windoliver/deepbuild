@@ -1,1 +1,1 @@
-{ "alone": true, "why": "Rust integration tests of deep-canvas-effects: each file is its own cargo test binary built in the shared target dir, and pixels.rs runs every fx@1 graph on the CPU reference 17 times" }
+{ "alone": true, "why": "binary: Rust integration tests of deep-canvas-effects, each file its own cargo test binary built in the shared target dir, and pixels.rs runs every fx@1 graph on the CPU reference 17 times" }
