@@ -1,0 +1,14 @@
+[
+  {"operator": "grid.ground@1", "reason": "Its ray from the camera multiplies the camera's matrices, which no range bounds, so a product can pass f32's range.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "shadow.resolve@1", "reason": "It reprojects through the camera's matrices, which no range bounds, so a product can pass f32's range.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "particles.sparks@1", "reason": "Its motion divides by params whose ranges reach 0 and normalizes a velocity that can be zero.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "wave_field@1", "reason": "It projects through the camera's matrices, which no range bounds, so a product can pass f32's range.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "arc@1", "reason": "It multiplies the camera's matrices, which no range bounds, by params up to 1e9.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "points.video@1", "reason": "Its depth unprojection takes dot products with an inverse matrix no range bounds.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "fx.color_difference_key@1", "reason": "Its matte's smoothstep divides by clip_white less clip_black, two params each in [0, 1], and a range per param can't keep their difference from 0.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "fx.corner_pin@1", "reason": "Its homography@1 step has no transfer in the values stage, and its perspective divide by w meets 0 on the quad's horizon line, which a twisted quad puts on screen.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "fx.four_color_gradient@1", "reason": "Each weight raises a distance in px to blend, up to 8, which passes f32's range past about 66,000 px; a cap would change the far pixels' weights.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "fx.gamma_pedestal_gain@1", "reason": "Its pow raises the straight color, up to 6.5e10 where alpha is 1e-6, to 1/gamma up to 10, which can pass f32's range.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "fx.lens_distort@1", "reason": "It squares a distance over the half diagonal, and with a group's extent down to its 1e-6 guard the ratio's square can pass f32's range.", "owner": "deep-canvas-effects", "ends": "2027-05-31"},
+  {"operator": "fx.selective_color@1", "reason": "Its to_hsl@1 step has no transfer in the values stage, so the hue it reads is unknown.", "owner": "deep-canvas-effects", "ends": "2027-05-31"}
+]

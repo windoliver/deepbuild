@@ -703,8 +703,11 @@ pub fn marks(
         .and_then(Value::as_object)
         .ok_or_else(|| refused("bad_doc", path.as_str()))?;
     let asset = atlas.get("asset").and_then(Value::as_str).unwrap_or("");
-    if asset.len() != 64 || !asset.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if asset.len() != 64 {
         return Err(refused("bad_asset", format!("{path}/asset")));
+    }
+    if !deep_canvas::stored::is_name(asset) {
+        return Err(refused("asset_missing", format!("{path}/asset")));
     }
     let cell = pair(atlas.get("cell"), [0.0, 0.0], &format!("{path}/cell"))?;
     if cell.iter().any(|v| *v < 1.0) {
