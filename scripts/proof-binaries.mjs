@@ -10,7 +10,7 @@ import { acquire, release } from './throttle.mjs';
 const lease = fileURLToPath(new URL('./lease', import.meta.url));
 const buildSupervisor = fileURLToPath(new URL('./proof-bin-build.mjs', import.meta.url));
 const refuseCompile = fileURLToPath(new URL('./proof-refuse-compile.mjs', import.meta.url));
-const refusing = (env) => ({ ...env, RUSTC_WRAPPER: refuseCompile, CARGO_BUILD_JOBS: '1', PATH: `${dirname(process.execPath)}${delimiter}${env.PATH ?? ''}` });
+const refusing = (env) => ({ ...env, RUSTC_WRAPPER: refuseCompile, CARGO_BUILD_JOBS: '1', PATH: `${env.PATH ?? ''}${delimiter}${dirname(process.execPath)}` });
 
 /** A pipe outlives neither SIGTERM nor SIGKILL: its detached owner removes only this run's directory. */
 export function watchBinaries(directory) {
