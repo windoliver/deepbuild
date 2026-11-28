@@ -1,4 +1,4 @@
-# 0023: The hook's line cap, an empty search's note, and where the asset fetch moved
+# 0024: The hook's line cap, an empty search's note, and where the asset fetch moved
 
 Status: accepted. These are the decisions that comments added to main between 2026-11-24 and 2026-11-27 held and that were written nowhere else; the comments are gone, as [0001](0001-code-carries-no-comments.md) asks.
 

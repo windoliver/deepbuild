@@ -4251,6 +4251,10 @@ export interface AdapterFactsV9 {
       asks: AdapterFactsV9Text;
       modes: AdapterFactsV9TextMap;
       skipping: AdapterFactsV9Texts;
+      skippingBy?: {
+        readBy?: AdapterFactsV9Text;
+        versions: { [key: string]: AdapterFactsV9Texts };
+      };
       nested: AdapterFactsV9Texts;
       home: AdapterFactsV9Text;
       defaultHome: AdapterFactsV9Text;
@@ -9488,6 +9492,27 @@ export interface LandingMade {
     outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "none";
     files: Array<string>;
     open: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
+/** layer.refused@1 */
+export interface LayerRefused {
+  v: 1;
+  id: string;
+  kind: "layer.refused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    doc: string;
+    rev: number;
+    layer: string;
+    reason: string;
   };
   evidence?: Array<string>;
 }
