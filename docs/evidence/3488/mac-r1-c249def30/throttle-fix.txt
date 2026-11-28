@@ -1,0 +1,3 @@
+h2-fix-hidden exit=0 after 2 s; hidden after 1.69 s; file ok, jq .focus "card-option:yes"; last line: live $TMPDIR/h-fix-hidden.json: 190 nodes, 0 canvas items 21:59:22 load { 6.57 14.66 17.46 } thermal 0 free KB 62293224 lock 0 front [Windows App]
+h3-fix-hide-show exit=0 after 11 s; hidden after 0.13 s; shown again exit 1; file ok, jq .focus "card-option:yes"; last line: live $TMPDIR/h-fix-hideshow.json: 190 nodes, 0 canvas items 21:59:33 load { 5.94 14.26 17.28 } thermal 0 free KB 62289728 lock 0 front [Windows App]
+h4-fix-front exit=0 after 0 s; not hidden; file ok, jq .focus "card-option:yes"; last line: live $TMPDIR/h-fix-front.json: 190 nodes, 0 canvas items 21:59:33 load { 5.94 14.26 17.28 } thermal 0 free KB 62289420 lock 0 front [Windows App]
