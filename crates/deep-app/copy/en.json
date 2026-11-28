@@ -124,6 +124,14 @@
   "connect.sends_out": "Sends out",
   "connect.sound_no": "no",
   "connect.sound_yes": "yes: a mute or quiet hours stop it",
+  "diff.line_cut": {
+    "one": "{1}… cut · {0} character",
+    "other": "{1}… cut · {0} characters"
+  },
+  "diff.more_lines": {
+    "one": "{0} more line",
+    "other": "{0} more lines"
+  },
   "empties.hub_down": "The hub isn't answering",
   "empties.hub_down_since": "The hub isn't answering since {0}",
   "empties.reading": "reading",
@@ -172,6 +180,12 @@
   "hub.promised_due": "a promised check is due, waiting for its next prompt or stop: \"{0}\"",
   "hub.says_done": "it says done, and its checks have given no result yet",
   "hub.sent_back_round": "its checks sent it back to its agent, round {0} of {1}",
+  "hub.state_blocked": "couldn't be checked: something a check needs is missing",
+  "hub.state_inconclusive": "couldn't tell: a check didn't finish, or an answer is missing",
+  "hub.state_invalid": "can't be counted: the proof offered doesn't hold",
+  "hub.state_pass": "done, and the checks agree",
+  "hub.state_sent_back": "not done yet: a check didn't get what it expected, and the agent is fixing it",
+  "hub.state_stale": "checked, and changed since",
   "hub.task_queued": "its task is queued, and its agent hasn't started it",
   "hub.turn_failed": "its turn ended failed, before it said done",
   "hub.turn_failed_cause": "its turn ended failed, before it said done ({0})",
@@ -325,6 +339,7 @@
   "question.applies_at": "{0} applies at {1}",
   "question.back_sends": "{0} · {1}",
   "question.default_at": "Default: {0} · at {1}",
+  "question.diff_left": "Read each file's diff to the end",
   "question.field": "{0}: {1}",
   "question.holds_escapes": "This holds characters you can't see, each drawn as its escape",
   "question.look_first": "Look at each picture first",

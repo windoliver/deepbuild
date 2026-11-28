@@ -108,7 +108,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { CODEX_BINARY, CLAUDE_BINARY, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, FOREIGN, HOLDS_NO_PROMPT, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, CODEX_BINARY, CLAUDE_BINARY, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, FOREIGN, HOLDS_NO_PROMPT, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -247,6 +247,7 @@ export class Core {
   private host!: Host;
   /** The sessions whose stop a running hub replayed from the spool, to judge once the replay ends (#580). */
   private readonly lateStops: string[] = [];
+  private readonly lateClaims: string[] = [];
   /** env-local's compose kind, with the Docker CLI it found when the hub started (#331). */
   private compose?: ComposeResource;
   /** DeepBuild's own headless jobs (#159): their hooks are theirs, never a session's. */
@@ -840,6 +841,7 @@ export class Core {
       ...(this.options.plant === 'env-holds-lease-for-helper' ? { plant: 'holds-lease-while-taken' as const } : {}),
       ...(this.options.plant === 'standin-value-in-env' || this.options.plant === 'standin-every-host' || this.options.plant === 'run-ca-in-login-keychain' || this.options.plant === 'sandbox-any-loopback'
         || this.options.plant === 'egress-refusals-unrecorded' || this.options.plant === 'egress-refusal-once-per-operation' || this.options.plant === 'egress-refusals-seen-without-run'
+        || this.options.plant === 'wants-every-stand-in'
         || this.options.plant === 'scan-keeps-first-sample' ? { plant: this.options.plant } : {}),
       ...(this.options.leaseMs ? { lease_ms: this.options.leaseMs } : {}),
       ...(this.options.crash ? { crash: this.options.crash } : {}),
@@ -972,9 +974,14 @@ export class Core {
     }
   }
 
+  private judgeLateClaims(): void {
+    for (const session of new Set(this.lateClaims.splice(0))) void this.judging.stopReplayed(session).catch(() => undefined);
+  }
+
   private async recoverRecord(): Promise<void> {
     const extensions = this.extensions!;
     await this.spool.replay();
+    this.judgeLateClaims();
     // The replay is done: the extensions start, and each that can't is unloaded and named.
     await extensions.ready().catch((error: unknown) => process.stderr.write(`deep hub: ${error instanceof Error ? error.message : String(error)}\n`));
     // Your channels (#65): the asks reach you where you said, and each answer a channel returns is checked here.
@@ -1330,6 +1337,7 @@ export class Core {
         }).catch(() => undefined);
         // A stop that missed its acknowledgement has no reply to wait for: the turn it ended is judged now.
         for (const session of this.lateStops.splice(0)) void this.judging.judgeEnded(session).catch(() => undefined);
+        this.judgeLateClaims();
         // What was spooled during the replay, and the files it kept if appends came back, are taken now.
         const kept = this.retake;
         this.retake = false;
@@ -1551,6 +1559,7 @@ export class Core {
     // agent's final message is what the claim cites, for the validity gate (#29).
     if (claimed) this.judging.lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
     if (claimed && replayed) this.lateStops.push(meta.session);
+    else if (replayed && verified && meta.event === 'Stop' && unseenTools(meta.agent)) this.lateClaims.push(meta.session);
     // A stop while a monitor's watch runs isn't final (#997): its claims are made once the watch ends, as this stop
     // reads them now, and its row reads waiting on the watch at every stop, held or not, since its events are the
     // session's next turns.
