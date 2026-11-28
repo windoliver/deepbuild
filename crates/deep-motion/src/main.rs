@@ -459,6 +459,13 @@ fn eval_line(input: &Map<String, Value>) -> Value {
         if let Some(track) = &track {
             frame["input"] = track.clone();
         }
+        if !f.unwritten.is_empty() {
+            frame["errors"] = f
+                .unwritten
+                .iter()
+                .map(|path| json!({"code": "out_of_range", "path": path}))
+                .collect();
+        }
         if !remaps.is_empty() {
             frame["remaps"] = Value::Object(remaps);
         }
