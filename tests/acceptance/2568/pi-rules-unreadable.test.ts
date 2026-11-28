@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC1, AC2, AC3, AC4, ANSWERED_MS, Client, DEEP_HOOK, Pi, bash, before, blocked, cleanup, cutShort, env, inconclusive, nextCall, prompt, setUp, sleep, startHub, stopHub, waitFor,
+  AC1, AC2, AC3, AC4, ANSWERED_MS, Client, DEEP_HOOK, Pi, bash, before, blocked, cleanup, cutShort, env, inconclusive, nextCall, prompt, setUp, startHub, stopHub, waitFor,
   type Ended, type Home, type Line,
 } from './helpers.js';
 
@@ -47,7 +47,9 @@ describe(`${AC1} hub running, rules.json cut to its first 40 bytes`, () => {
   it(`${AC1} a pi tool_call for \`${CALL}\` is blocked, naming rules.json and that it isn't JSON`, async () => {
     const cut = (h: Home) => Buffer.from(h.text, 'utf8').subarray(0, 40).toString('utf8');
     const { h, pi, client } = await spoiledUnderNewHub(cutShort, async (h) => {
-      await sleep(1000);
+      const probe = await Client.open(h.hub);
+      await probe.events();
+      probe.close();
       if (readFileSync(h.rules, 'utf8') !== cut(h)) blocked(`the hub started on the cut rules.json changed it: ${readFileSync(h.rules, 'utf8').slice(0, 300)}`);
     });
     if (readFileSync(h.rules, 'utf8') !== cut(h)) blocked('rules.json wasn\'t the cut file just before the call');
@@ -65,8 +67,8 @@ describe(`${AC2} hub running, setup finished, rules.json removed, a hub that nev
     const { h, pi, client } = await spoiledUnderNewHub((h) => rmSync(h.rules), async (h) => {
       try { await waitFor(() => existsSync(h.rules), 10_000, 'the product-store entry'); rmSync(h.rules); } catch {}
       const probe = await Client.open(h.hub);
+      await probe.events();
       probe.close();
-      await sleep(1000);
       if (existsSync(h.rules)) blocked(`the hub started after the removal wrote rules.json again, so the file can't be gone with that hub running: ${readFileSync(h.rules, 'utf8').slice(0, 300)}`);
     });
     if (existsSync(h.rules)) blocked('rules.json was back just before the call');

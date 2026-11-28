@@ -5,7 +5,8 @@ Proof; no comments), the design sections it links ([Hook protocol (deep-hook and
 [Threats, and what stops each one]) and Dogfooding, `AGENTS.md`, and base commit `2eaaeb0e6` (origin/main), by a job
 that never saw an implementation; none existed, and no other branch, worktree, pull request or session's notes were
 read. The implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job
-(design: Dogfooding).
+(design: Dogfooding). There has been one blind redraft, for the wait ratchet: it changed how the tests wait, not what
+they assert (Redraft, below).
 
 | AC | ID | File (tests) | On the base |
 |---|---|---|---|
@@ -65,7 +66,7 @@ it, and pi loads `fixtures/net.ts` too. Temp folders are kept short so the hub's
   the state the criterion names never reached `deep-hook match`. So each hub-running test makes the state under a
   second hub: a pi session after setup passes a control on the first hub, that hub is stopped by its PID, the file is
   spoiled, and a second hub starts on the same home, which never read it. The file is checked unchanged (AC1) or gone
-  (AC2) a second after a probe connection and again just before the call; otherwise `BLOCKED`.
+  (AC2) after a probe connection the hub has answered (Redraft) and again just before the call; otherwise `BLOCKED`.
 - **AC2, "removed".** The base's hub installs its product-store entry at start (`products.ts`, `secure`), and with no
   `rules.json` that writes a file holding only `no-product-store-write`. That file, if it appears within 10 s of the
   second hub's start, is removed too: the criterion has the file gone, and the hub's own reader never read it.
@@ -128,3 +129,24 @@ a test `INCONCLUSIVE` (above); rerun it alone. Setup picks the newer of `target/
 - **AC4 passes**, as "as today" says. On `twins/blocks-on-every-denial` laid over the base it fails at its assertion,
   naming `git checkout -- a.txt` (blocked by no-discarding-edits' hub-away denial though the hub answered), while AC1,
   AC2 and AC3 pass there. See `twins/README.md`.
+
+## Redraft
+
+One blind redraft, by the same kind of job and on the same base and inputs, answered the wait ratchet's four findings
+(no fixed waits; a new file holds no comments, so no `// deadline:` marker). Each fixed wait now waits for an event:
+
+- **The hub's start** (`helpers.ts`, `startHub`; was a 60 s `setTimeout`). It waits for the hub's first stdout line or
+  its exit, through `waitFor` from `../40/helpers.ts`, bounded at 60 s as before, so a hub that never speaks is still
+  `BLOCKED` with the same words.
+- **The hub's stop** (`helpers.ts`, `stopHub`; was a race with `sleep(10_000)`). It waits for the child's exit (its
+  exit code or signal set), through `waitFor`, bounded at 10 s as before, so a hub that outlives SIGTERM is still
+  `BLOCKED` with the same words.
+- **AC1's and AC2's check of the file under the second hub** (`pi-rules-unreadable.test.ts`; each was `sleep(1000)`).
+  Each now opens a probe connection to the second hub as the cli role and waits for its answer to `events.read` before
+  checking the file. The base's hub calls `rules()`, which writes the file back, synchronously on every connection
+  before its hello, and once at start before it listens (`server.ts`); so once the probe has its hello and a reply, any
+  write the second hub would make at start or on a connection has happened, which a fixed second only hoped for. AC1
+  gains the probe AC2 already had; the README's "after a probe connection" now holds for both.
+
+No criterion, criterion ID, test name, `expect`, expected value, `BLOCKED` or `INCONCLUSIVE` control, twin or fixture
+changed. `BASE-FAILURE.txt` is from the first draft; the base run is redone under the repo's grants.

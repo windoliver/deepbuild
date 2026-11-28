@@ -2,9 +2,9 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLI, Client, NODE, REPO, SCRIPTED, childEnv, cleanup as stopOwned, own, piCli, run, sleep, waitFor, type Line } from '../40/helpers.js';
+import { CLI, Client, NODE, REPO, SCRIPTED, childEnv, cleanup as stopOwned, own, piCli, run, waitFor, type Line } from '../40/helpers.js';
 
-export { Client, NODE, REPO, sleep, waitFor, type Line };
+export { Client, NODE, REPO, waitFor, type Line };
 export const DEEP_HOOK = join(REPO, 'target/debug/deep-hook');
 export const PACKAGE = join(REPO, 'packages/pi');
 const NET = fileURLToPath(new URL('./fixtures/net.ts', import.meta.url));
@@ -52,24 +52,23 @@ export async function startHub(home: string): Promise<Hub> {
   own(child.pid);
   let out = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (out += d));
-  const ready = await new Promise<boolean>((resolve) => {
-    let first = '';
-    const timer = setTimeout(() => resolve(false), 60_000);
-    child.stdout!.setEncoding('utf8').on('data', (d: string) => {
-      out += d;
-      first += d;
-      if (first.includes('\n')) { clearTimeout(timer); resolve(first.includes('"ready":true')); }
-    });
-    child.on('exit', () => { clearTimeout(timer); resolve(false); });
+  let first = '';
+  const heard: { ready?: boolean } = {};
+  child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    out += d;
+    first += d;
+    if (first.includes('\n')) heard.ready ??= first.includes('"ready":true');
   });
-  if (!ready) return blocked(`the hub didn't start: ${out.slice(0, 2000)}`);
+  child.on('exit', () => { heard.ready ??= false; });
+  try { await waitFor(() => heard.ready !== undefined, 60_000, 'the hub\'s first line or its exit'); } catch { heard.ready = false; }
+  if (!heard.ready) return blocked(`the hub didn't start: ${out.slice(0, 2000)}`);
   return { pid: child.pid!, home, socket: join(home, '.deepbuild/hub.sock'), child, output: () => out };
 }
 export async function stopHub(hub: Hub): Promise<void> {
   if (hub.child.exitCode === null && hub.child.signalCode === null) {
-    const exited = new Promise((done) => hub.child.once('exit', done));
+    const exited = (): boolean => hub.child.exitCode !== null || hub.child.signalCode !== null;
     process.kill(hub.pid, 'SIGTERM');
-    await Promise.race([exited, sleep(10_000)]);
+    try { await waitFor(exited, 10_000, 'the hub\'s exit after SIGTERM'); } catch {}
   }
   if (hub.child.exitCode === null && hub.child.signalCode === null) blocked(`the hub (pid ${hub.pid}) didn't stop within 10 s of SIGTERM`);
   if (existsSync(hub.socket)) rmSync(hub.socket, { force: true });
