@@ -1,6 +1,3 @@
-// `deep lease` with a command that can't start (#3340, found by #3587's preflight tests): it says BLOCKED with the
-// system's reason, in the throttle's form, and exits 127, with or without a hub; under nice the command's own exit
-// read as a failed check. A command that can start still runs under the lease.
 import { describe, expect, it } from 'vitest';
 import { deep, withHub } from './hub.js';
 
