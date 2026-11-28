@@ -1,4 +1,4 @@
-# 0019: What the app's 3D view draws, and what it is handed
+# 0023: What the app's 3D view draws, and what it is handed
 
 Status: accepted (#3517). #2494's decision stands: the app's canvas panel draws a 3D writer layer through a GPU-layer view, and a revision the view can't draw shows its reason, never a frame from another path. The issue's Scope says what the view must come to draw, and the suite's README, `tests/acceptance/3517/README.md`, gives the fixture's keys and the planted programs. The decisions below are the ones written nowhere else.
 
