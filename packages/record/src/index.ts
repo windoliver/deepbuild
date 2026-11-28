@@ -24,6 +24,7 @@ export { compareReplay, foldText, parseClaimLine, planHash, PROJECTIONS, testSto
 export type { FoundMessage };
 export { openTrust, type ProjectTrust } from './trust.js';
 export { recordSize } from './storage.js';
+export { SWITCHES_OFF, switchOffIn, type SwitchOff } from './switches-off.js';
 export { RecordError, writerGeneration } from './meta.js';
 export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
 export type { Backend, ClaimLine, Message, SliceEntry, TestStorage };
