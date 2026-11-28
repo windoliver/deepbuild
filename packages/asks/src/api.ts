@@ -96,6 +96,7 @@ export interface InboxRow {
   /** When it closed, in ms, by the event that closed it; null while open. */
   closed_at: number | null;
   owner: string;
+  routes: string[];
   /** How long since it was raised, in ms. */
   age: number;
   /** On a drafted request: the owner it's for, and the block it asks them to clear. null on every other row. */
@@ -137,6 +138,7 @@ export interface Asks {
   notifications(off: boolean): Promise<void>;
   /** Whether one of your batch times has come since the asks were last shown, by your settings as they are now: the hub's beat ticks then, with nothing else due. */
   batchDue(): Promise<boolean>;
+  routeDue(): Promise<boolean>;
   card(ask: string): Promise<Card>;
   needsYou(): Promise<Card[]>;
   holds(session: string, step: Step): Promise<string[]>;

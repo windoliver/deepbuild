@@ -6644,6 +6644,27 @@ export interface AskMootV2 {
   evidence?: Array<string>;
 }
 
+/** ask.routed@1 */
+export interface AskRouted {
+  v: 1;
+  id: string;
+  kind: "ask.routed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    to: string;
+    first: string | null;
+    next: string | null;
+    because: "owners" | "approver" | "half_deadline";
+  };
+  evidence?: Array<string>;
+}
+
 export type AskSourcesPinnedTo = {
   kind: "commit";
   ref: string;
@@ -12817,6 +12838,23 @@ export interface StartApprovalV2 {
         network: boolean;
       };
     } };
+  };
+  evidence?: Array<string>;
+}
+
+/** start.paused@1 */
+export interface StartPaused {
+  v: 1;
+  id: string;
+  kind: "start.paused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
   };
   evidence?: Array<string>;
 }

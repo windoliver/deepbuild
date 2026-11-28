@@ -146,7 +146,7 @@ export class Showing {
     // A block someone else owns never shows: its drafted request does.
     // The same question from another thread shows through the older one's card, and is answered with it.
     // A session's task that joins the shared one is superseded before it could show: the shared task is the card.
-    const waiting = () => this.options.open().filter((a) => !a.shown && !this.inFold(a) && a.later === undefined && !a.theirs && !this.rides(a) && a.pending.superseded === undefined);
+    const waiting = () => this.options.open().filter((a) => !a.shown && !a.consulting && !this.inFold(a) && a.later === undefined && !a.theirs && !this.rides(a) && a.pending.superseded === undefined);
     // A Later that ends shows its ask again, recorded like any showing; so does one that an ask joining the
     // exception since would outlast.
     const now = this.options.now();

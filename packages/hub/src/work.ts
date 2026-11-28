@@ -164,10 +164,11 @@ export class Work {
     await this.o.appendCore('work.run', { ask, step: 'asked', scope: words.slice(0, 2000) }, { subject: ask });
   }
   /** `deep work pause`: no new starts, and running turns finish. */
-  async pause(params: Obj): Promise<{ paused: string[] }> {
+  async pause(params: Obj, actor = 'you'): Promise<{ paused: string[] }> {
     const runs = (await this.runs(params.repo)).filter((r) => !r.paused);
     for (const r of runs) await this.o.appendCore('work.run', { ask: r.ask, step: 'paused', scope: r.scope }, { subject: r.ask });
-    return { paused: runs.map((r) => r.ask) };
+    const starts = typeof params.repo === 'string' && params.repo ? await this.o.starts().pause(params.repo, actor) : [];
+    return { paused: [...new Set([...runs.map((r) => r.ask), ...starts])] };
   }
   /**
    * `deep work show`: each issue's state word and what it waits for, as the record's `work.state` holds them. A standing
