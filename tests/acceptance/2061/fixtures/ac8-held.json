@@ -1,0 +1,198 @@
+{
+  "format": 1,
+  "profile": "board",
+  "title": "Every name held",
+  "description": "Every name held: a board for the acceptance tests of #2061.",
+  "size": [
+    320,
+    200
+  ],
+  "requires": {
+    "modules": {
+      "marks2d": "^1",
+      "vector": "^1",
+      "motion": "^1",
+      "data": "^1"
+    }
+  },
+  "look": {
+    "asset": "board-look@1",
+    "theme": "light"
+  },
+  "assets": {
+    "board-look": {
+      "sha256": "545958593aba08d7ec9baeaa51559a8e0413dc15af588136b1aec2ab8bd6ea07",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Test fixture."
+      }
+    },
+    "counts": {
+      "sha256": "c0973d7df1834ba542247656d3a4996b051483490528a1d1a17d3b465a2efef0",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Test fixture."
+      }
+    }
+  },
+  "channels": {
+    "c": {
+      "target": "items/p/at/pos/0",
+      "type": "f32",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": 10,
+          "interp": "linear"
+        },
+        "k1": {
+          "t": "2s",
+          "value": 90,
+          "interp": "linear"
+        }
+      }
+    }
+  },
+  "drivers": {
+    "d": {
+      "target": "items/p/params/box/3",
+      "expr": "40 + 20 * t",
+      "vars": {
+        "t": "time"
+      }
+    }
+  },
+  "items": {
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Backdrop",
+      "order": "a0",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          200
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      }
+    },
+    "p": {
+      "id": "p",
+      "kind": "rect@1",
+      "name": "Panel",
+      "order": "a1",
+      "params": {
+        "box": [
+          16,
+          40,
+          120,
+          80
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "v": {
+      "id": "v",
+      "kind": "vector@1",
+      "name": "Bars drawing",
+      "order": "a2",
+      "params": {
+        "src": "c0fb5c7c2c0c384af911df70bdab64304f877f2706b1647d3c2ec18550762f87",
+        "size": [
+          120,
+          60
+        ],
+        "colors": {
+          "#000000": "ink"
+        }
+      },
+      "at": {
+        "pos": [
+          180,
+          20,
+          0
+        ]
+      }
+    },
+    "bars": {
+      "id": "bars",
+      "kind": "marks@1",
+      "name": "Bars",
+      "role": "data",
+      "order": "a3",
+      "params": {
+        "mark": "bar",
+        "n": 4,
+        "key": "key",
+        "columns": {
+          "key": {
+            "from": "counts",
+            "column": "key"
+          },
+          "x": {
+            "dtype": "f32",
+            "len": 4,
+            "data": "AACgQQAAcEIAAMhCAAAMQw=="
+          },
+          "x2": {
+            "dtype": "f32",
+            "len": 4,
+            "data": "AABIQgAAtEIAAAJDAAAqQw=="
+          },
+          "y": {
+            "from": "counts",
+            "column": "value"
+          },
+          "y2": {
+            "const": 0
+          }
+        },
+        "encode": {
+          "x": {
+            "column": "x"
+          },
+          "x2": {
+            "column": "x2"
+          },
+          "y": {
+            "column": "y"
+          },
+          "y2": {
+            "column": "y2"
+          },
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          140,
+          0
+        ]
+      }
+    }
+  }
+}

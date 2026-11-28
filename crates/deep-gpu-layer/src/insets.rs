@@ -218,9 +218,10 @@ impl Pictures {
                 .values()
                 .find(|i| i.pointer("/params/src").and_then(Value::as_str) == Some(sha))
                 .and_then(|i| i.pointer("/params/outline/svg")?.as_str());
-            match inlined {
-                Some(svg) => Some(svg.as_bytes().to_vec()),
-                None => std::fs::read(self.store()?.join(sha)).ok(),
+            match (inlined, self.store()) {
+                (Some(svg), _) => Ok(svg.as_bytes().to_vec()),
+                (None, Some(store)) => deep_canvas::stored::read_flat(store, sha),
+                (None, None) => Err(deep_canvas::stored::Unread::Missing),
             }
         };
         let honest = deep_canvas_vector::svg::Twin::Honest;

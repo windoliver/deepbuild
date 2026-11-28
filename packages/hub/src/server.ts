@@ -1009,7 +1009,8 @@ class Hub {
     }
     // A patch the adapter can't read is Codex's deny, with its reason and nothing else.
     if (meta.denied && !this.off) return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: meta.denied } }), stderr: '' });
-    if (meta.event !== 'PreToolUse' || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
+    const before = meta.event === 'PreToolUse' || (meta.agent === 'paseo' && meta.event === 'PermissionRequest');
+    if (!before || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
     // A watch-only session (one past its facts, #1501) gets the reply every session gets under `deep off`: a matched
     // entry is recorded, never a block, but the floor's, which deep-hook applies with no facts and no hub at all.
     const watching = this.off || meta.watchOnly === true;
@@ -1031,7 +1032,8 @@ class Hub {
     const blocks = matched.filter((n) => mode(n) === 'block' && !decided(n) && (!watching || floor(n)));
     if (blocks.length) {
       meta.blockedBy = blocks;
-      return line({ exit: 2, stdout: '', stderr: blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('') });
+      const stderr = blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('');
+      return line({ exit: 2, stdout: meta.agent === 'paseo' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');

@@ -761,7 +761,7 @@ class LocalSupervisor implements Supervisor {
     const creds = spec.credentials ?? [];
     // The egress filter, and node:http, https and tls with it, load only for a run that holds such a credential.
     const egress = creds.some((c) => c.hosts?.length)
-      ? await (await import('./egress.js')).openEgress(creds, (r) => this.filterRefused(spec.run, r), this.options.plant === 'standin-every-host' ? 'standin-every-host' : undefined)
+      ? await (await import('./egress.js')).openEgress(creds, (r) => this.filterRefused(spec.run, r), this.options.plant === 'standin-every-host' || this.options.plant === 'wants-every-stand-in' ? this.options.plant : undefined)
       : undefined;
     const given = Object.fromEntries(creds.flatMap((c) => [
       [c.env, egress?.standIns[c.env] ?? c.value],
