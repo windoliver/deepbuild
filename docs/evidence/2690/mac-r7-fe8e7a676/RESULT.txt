@@ -1,0 +1,8 @@
+Mac r7 at fe8e7a6767b6749b398b814c3d0b7d3d3bba2673 (2026-11-28), fresh GitHub clones, tests under throttle.mjs test grants.
+
+#1461 AC27   PASS     fix-1461-ac27.txt     2 passed | 6 skipped
+#1810 redraft PASS    fix-1810-redraft.txt  6 of 6
+#1172 AC3    BLOCKED  r7b/fix-1172-rows.txt 2 failed of 2, both "BLOCKED: deep-app showed no window in 180000 ms"
+
+#1172 AC3 cause line: no window in 180 s; the screen was unlocked when the gates passed (12:38:14, load 33) and was found locked at the end (12:53:25, load 41, front loginwindow). No sample records when the lock came. BLOCKED is not a pass; the rerun is owed.
+The first r7 clone was removed by the 55 GB disk stop before #1172 ran (exits.txt); r7b is the requeue for #1172 only.

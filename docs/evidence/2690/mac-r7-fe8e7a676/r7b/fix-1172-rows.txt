@@ -1,0 +1,48 @@
+
+ RUN  v5.0.5 ~/mac-runs/d2880r7b
+
+ ❯ tests/acceptance/1172/rows.test.ts (2 tests | 2 failed) 909000ms
+   ❯ #1172 Needs you shows questions and presents their cards (2)
+     × AC3 each row shows its ask's question, and a click on it presents that ask's question card in the window 710349ms
+     × AC3 wrong program: a planted row that shows the ask's handle fails, naming the ask 198360ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1172/rows.test.ts > #1172 Needs you shows questions and presents their cards > AC3 each row shows its ask's question, and a click on it presents that ask's question card in the window
+Error: BLOCKED: deep-app showed no window in 180000 ms: first-frame-ms 294.9
+
+ ❯ blocked tests/acceptance/1172/helpers.ts:35:56
+     33| });
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     37| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ App.launch tests/acceptance/1172/helpers.ts:130:34
+ ❯ rowFailures tests/acceptance/1172/rows.test.ts:15:15
+ ❯ tests/acceptance/1172/rows.test.ts:50:52
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1172/rows.test.ts > #1172 Needs you shows questions and presents their cards > AC3 wrong program: a planted row that shows the ask's handle fails, naming the ask
+Error: BLOCKED: deep-app showed no window in 180000 ms: first-frame-ms 565.7
+
+ ❯ blocked tests/acceptance/1172/helpers.ts:35:56
+     33| });
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     37| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ App.launch tests/acceptance/1172/helpers.ts:130:34
+ ❯ rowFailures tests/acceptance/1172/rows.test.ts:15:15
+ ❯ tests/acceptance/1172/rows.test.ts:57:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:38:15
+   Duration  909.65s (tests 100%)
+
