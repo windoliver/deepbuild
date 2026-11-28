@@ -12,6 +12,15 @@
     "AC5: low-load five-round performance comparison",
     "affected checks"
   ],
+  "closure_decision": {
+    "owner_choice": "Accept Baseline Exceptions",
+    "action": "PR 3800 closes issue 3524 on merge",
+    "non_blocking_baseline_exclusions": [
+      "tests/acceptance/484/forest.test.ts",
+      "tests/acceptance/484/taste.test.ts"
+    ],
+    "excluded_tests_claimed_to_pass": false
+  },
   "builds": [
     {
       "side": "base",

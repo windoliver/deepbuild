@@ -1,8 +1,9 @@
 # Issue 3524: verification status
 
-Part of #3524. The pixel-comparison gap is closed. Performance and affected
-checks are waived by the owner, not passed. AC4 still has the pre-existing
-#484 suite exclusions described below.
+Ready to close #3524 on PR merge with the owner's explicit exceptions.
+The pixel-comparison gap is closed. Performance and affected checks are
+waived by the owner, not passed. The owner also accepted AC4's pre-existing
+#484 suite exclusions as non-blocking; those tests are not claimed to pass.
 
 ## Correctness follow-up
 
@@ -50,8 +51,10 @@ The remaining literal whole-suite caveat is not caused by GPU load:
 #484's `forest.test.ts` has a pre-existing base panic, and `taste.test.ts`
 requires a taste record for different baseline pictures. The unchanged
 blind suite excludes these two files. A selected-suite pass is not a
-whole-suite pass; treating these baseline exclusions as non-blocking for
-issue closure requires the owner's acceptance.
+whole-suite pass. After seeing this result, the owner selected
+"Accept Baseline Exceptions": record these exclusions and have PR #3800
+close #3524 on merge, alongside the performance/affected waivers.
+No test, golden, recorded taste decision or expected value was changed.
 
 ## Historical PR update
 
