@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: each test starts a hub on a home of its own and stops and starts it, with #55's paseo stand-in and deep setup, as tests/acceptance/55 and 3429 run; hubs of other suites would meet them"}

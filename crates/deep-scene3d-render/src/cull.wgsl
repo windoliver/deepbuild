@@ -198,3 +198,12 @@ fn occlude(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     flags[r] = keep;
 }
+
+@group(0) @binding(9) var<storage, read> compacted_count: array<u32>;
+@group(0) @binding(10) var<storage, read> compacted_rows: array<u32>;
+@group(0) @binding(11) var<storage, read_write> draw_args: array<u32>;
+
+@compute @workgroup_size(1)
+fn draw_count() {
+    draw_args[1] = min(compacted_count[0], arrayLength(&compacted_rows));
+}

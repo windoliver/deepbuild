@@ -1261,9 +1261,7 @@ impl<'a> Hub<'a> {
         form: &mut Value,
     ) -> Result<(), deep_marks_vello::tables::Refused> {
         match form {
-            Value::Object(map) => {
-                deep_marks_vello::tables::tables(map, Some(&self.scenario.evidence))
-            }
+            Value::Object(map) => deep_marks_vello::tables::tables(map, self.tables_store()),
             _ => Ok(()),
         }
     }
@@ -1273,9 +1271,7 @@ impl<'a> Hub<'a> {
     pub(crate) fn inline_programs(&self, form: &mut Value) {
         self.sandbox.fill(&self.startup.sealed, form);
         let root = &self.scenario.evidence;
-        deep_play::logic::inline_programs(form, &|sha| {
-            std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok()
-        });
+        deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
     }
 
     /// Each `vector@1` item's imported outline, inlined from the evidence store as
@@ -1285,14 +1281,9 @@ impl<'a> Hub<'a> {
         let Value::Object(map) = form else {
             return Vec::new();
         };
-        let root = &self.scenario.evidence;
         let (issues, imported) = deep_canvas_vector::check(
             map,
-            |sha| {
-                (sha.len() == 64)
-                    .then(|| std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok())
-                    .flatten()
-            },
+            |sha| self.stored(sha),
             deep_canvas_vector::svg::Twin::Honest,
         );
         let Some(Value::Object(items)) = map.get_mut("items") else {
@@ -1307,10 +1298,7 @@ impl<'a> Hub<'a> {
                     .pointer("/params/src")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                if let Some(bytes) = (src.len() == 64)
-                    .then(|| std::fs::read(root.join(&src[..2]).join(&src[2..])).ok())
-                    .flatten()
-                {
+                if let Ok(bytes) = self.stored(src) {
                     outline["svg"] = Value::String(String::from_utf8_lossy(&bytes).into_owned());
                 }
                 if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
@@ -1882,6 +1870,7 @@ impl<'a> Hub<'a> {
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
                 issues.append(&mut probe_issues);
+                self.plant_indexed_targets(&doc, &mut issues);
                 self.plant_axis_titles(&doc, &mut issues);
                 blocked.extend(self.missing_in_claim(show, &mut issues, &mut skipped));
                 // #488's planted check takes every sample rate from 8 to 192 kHz and refuses

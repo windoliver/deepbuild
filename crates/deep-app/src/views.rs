@@ -268,6 +268,7 @@ pub struct Shipped {
     /// The Agents page's model, as the hub last gave it (`agents.read`), and the sync whose diff it shows.
     pub(crate) agents: Option<serde_json::Value>,
     pub(crate) reviewing: Option<String>,
+    pub(crate) diff_open: std::collections::BTreeSet<usize>,
     /// Whether the Agents page's model is polled now: only while the page is shown (#2661).
     agents_polled: bool,
     _agents_poll: Option<Task<()>>,
@@ -514,6 +515,7 @@ impl Shipped {
             popped: false,
             agents: None,
             reviewing: None,
+            diff_open: Default::default(),
             agents_polled: false,
             _agents_poll: None,
             age_tick: None,

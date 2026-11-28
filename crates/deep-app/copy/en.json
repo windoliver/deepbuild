@@ -124,6 +124,14 @@
   "connect.sends_out": "Sends out",
   "connect.sound_no": "no",
   "connect.sound_yes": "yes: a mute or quiet hours stop it",
+  "diff.line_cut": {
+    "one": "{1}… cut · {0} character",
+    "other": "{1}… cut · {0} characters"
+  },
+  "diff.more_lines": {
+    "one": "{0} more line",
+    "other": "{0} more lines"
+  },
   "empties.hub_down": "The hub isn't answering",
   "empties.hub_down_since": "The hub isn't answering since {0}",
   "empties.reading": "reading",
@@ -325,6 +333,7 @@
   "question.applies_at": "{0} applies at {1}",
   "question.back_sends": "{0} · {1}",
   "question.default_at": "Default: {0} · at {1}",
+  "question.diff_left": "Read each file's diff to the end",
   "question.field": "{0}: {1}",
   "question.holds_escapes": "This holds characters you can't see, each drawn as its escape",
   "question.look_first": "Look at each picture first",
