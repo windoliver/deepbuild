@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openAsks } from '@deepbuild/asks';
 import { openRecord, type RecordStore } from '@deepbuild/record';
@@ -25,13 +24,26 @@ describe('a person\'s own channels', () => {
       routes: [{ kinds: ['choice'], to: ['phone'] }, { kinds: ['choice'], to: ['bob-chat'] }],
     }));
     const sent = new Map<string, string[]>();
+    const passes = new Map<string, number>();
+    let look = (): void => undefined;
+    const until = (met: () => boolean): Promise<void> => new Promise((resolve) => {
+      // deadline: a send or a pass that never comes fails at the expects below, naming what was sent, not as the test's timeout
+      const bound = setTimeout(resolve, 10_000);
+      look = () => { if (met()) { clearTimeout(bound); resolve(); } };
+      look();
+    });
     const nothing = async (): Promise<void> => undefined;
     const channels = new Channels({
       root: dir, hub: 'test-hub', now: Date.now, devices: new Devices(join(dir, 'devices.json')),
       loaded: () => [{ name: 'phone', kind: 'device', steps: true }, { name: 'bob-chat', kind: 'chat', steps: false }],
       call: async (name, op, item) => {
-        if (op === 'receive') return { answers: [], seen: [], conflict: null };
+        if (op === 'receive') {
+          passes.set(name, (passes.get(name) ?? 0) + 1);
+          look();
+          return { answers: [], seen: [], conflict: null };
+        }
         sent.set(name, [...(sent.get(name) ?? []), item!.thread_key]);
+        look();
         return { outcome: 'delivered', ack: `${name}:${item!.thread_key}` };
       },
       asks: async () => [ask('ask:MAYA', ['maya']), ask('ask:BOB', ['bob']), ask('ask:BOTH', ['maya', 'bob']), ask('ask:OWNER', [])],
@@ -39,8 +51,9 @@ describe('a person\'s own channels', () => {
     });
     channels.start();
     try {
-      for (let i = 0; i < 40 && (sent.get('phone')?.length ?? 0) < 4; i++) await sleep(100);
-      await sleep(600);
+      await until(() => (sent.get('phone')?.length ?? 0) >= 4 && (sent.get('bob-chat')?.length ?? 0) >= 2);
+      const sentAt = new Map(passes);
+      await until(() => ['phone', 'bob-chat'].every((name) => (passes.get(name) ?? 0) >= (sentAt.get(name) ?? 0) + 2));
     } finally {
       channels.stop();
     }
