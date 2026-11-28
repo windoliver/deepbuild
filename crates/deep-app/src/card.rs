@@ -177,9 +177,15 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let slot = crate::arming::Slot { rect, visible };
     let events = crate::record::history();
     let now = crate::views::now();
-    let Some(controller) = Controller::present(&events, ask, now, slot, Default::default()) else {
+    let Some(mut controller) = Controller::present(&events, ask, now, slot, Default::default())
+    else {
         return;
     };
+    if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
+        if let Some(files) = sync_diff(ask) {
+            controller.diff_read(files, now);
+        }
+    }
     let shown = cx.new(|cx| {
         let bounds = Bounds::default();
         let mut card = Card::new(
@@ -196,6 +202,27 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     // An ask opened takes the keyboard to its card, until you move it elsewhere (#1462).
     LET_GO.with(|l| l.set(false));
     SHOWN.with(|cell| *cell.borrow_mut() = Some((ask.to_owned(), shown)));
+}
+
+fn sync_diff(ask: &str) -> Option<Vec<(String, String)>> {
+    let model = crate::record::call("agents.read", serde_json::json!({}))?;
+    let sync = model["syncs"]
+        .as_array()?
+        .iter()
+        .find(|s| s["ask"] == ask)?;
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+    Some(
+        sync["files"]
+            .as_array()?
+            .iter()
+            .map(|f| {
+                (
+                    crate::agents::home_path(&text(&f["path"])),
+                    text(&f["diff"]),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// The card an ask's page shows, with its ask.
@@ -570,6 +597,7 @@ impl Card {
             Target::SignIn => "card-sign-in".to_owned(),
             Target::Page => "card-price-page".to_owned(),
             Target::Fold => "card-fold".to_owned(),
+            Target::Lines(file) => format!("card-lines:{file}"),
         })
     }
 
@@ -592,6 +620,7 @@ impl Card {
                         Row::SignIn => Some(Target::SignIn),
                         Row::Page(_) => Some(Target::Page),
                         Row::Fold { .. } => Some(Target::Fold),
+                        Row::Lines { file, .. } => Some(Target::Lines(*file)),
                         Row::Text(_) | Row::Call { .. } => None,
                     })
                     .collect()
@@ -887,6 +916,7 @@ impl Card {
             Row::SignIn => (Some(Control::Main), Some(Target::SignIn)),
             Row::Page(_) => (Some(Control::Plain), Some(Target::Page)),
             Row::Fold { .. } => (Some(Control::Plain), Some(Target::Fold)),
+            Row::Lines { file, .. } => (Some(Control::Plain), Some(Target::Lines(*file))),
         };
         // Each control keyed by what it is, never its place (#1462); a line by its place.
         let id: ElementId = match target.and_then(|target| self.id_of(target)) {

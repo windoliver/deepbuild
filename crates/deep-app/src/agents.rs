@@ -7,14 +7,10 @@ use serde_json::json;
 use crate::address::Address;
 use crate::chrome::{sizes, Typed as _};
 use crate::views::{control, heading, label, observed, Control, Shipped};
-use crate::{chrome, copy, text};
-
-/// The diff lines the Agents page shows of each file, and the width a line is cut to, in points.
-const DIFF_LINES: usize = 8;
-const DIFF_WIDTH: f32 = 1060.;
+use crate::{chrome, copy, diff, text};
 
 /// A path as the Agents page shows it: under your home as `~/...`.
-fn home_path(path: &str) -> String {
+pub(crate) fn home_path(path: &str) -> String {
     match std::env::var("HOME") {
         // copy-exception: an environment variable's name
         Ok(home) if !home.is_empty() && path.starts_with(&format!("{home}/")) => {
@@ -243,6 +239,7 @@ pub(crate) fn agents_page(
                     ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.reviewing = Some(id.clone());
+                        this.diff_open.clear();
                         cx.notify();
                     })),
                 )
@@ -252,7 +249,7 @@ pub(crate) fn agents_page(
         .reviewing
         .as_ref()
         .and_then(|id| waiting.iter().find(|s| s["id"] == id.as_str()))
-        .map(|s| review_panel(s, &name_of, chrome, cx));
+        .map(|s| review_panel(s, &view.diff_open, &name_of, chrome, cx));
     // Whether each agent's sessions reach DeepBuild, from its newest agent.reach (#2019): one waiting for its first
     // session says so, and one whose sessions can't reach DeepBuild says why, with its fix.
     let reach = crate::record::with_view(|view| view.table().agents().to_vec())
@@ -323,6 +320,7 @@ pub(crate) fn agents_page(
 /// One sync's diff, file by file, each with the agents that read it, then Apply, which opens its ask.
 fn review_panel(
     sync: &serde_json::Value,
+    opened: &std::collections::BTreeSet<usize>,
     name_of: &dyn Fn(&str) -> String,
     chrome: &chrome::Chrome,
     cx: &mut Context<Shipped>,
@@ -330,13 +328,20 @@ fn review_panel(
     let ask = sync["ask"].as_str().unwrap_or_default().to_owned();
     let refused = sync["refused"].as_array().cloned().unwrap_or_default();
     let files = sync["files"].as_array().cloned().unwrap_or_default();
-    // A diff line holds one row: a longer one ends in an ellipsis inside its block.
+    let alone = crate::plain::planted("line-ellipsis-alone");
+    let stops = crate::plain::planted("panel-stops-at-8");
+    let s = sizes();
+    let width = f32::from(s.lane - (s.space(2) + s.space(1) + s.hairline * 2.) * 2.);
     let mono = |text: &str| text::Label {
         family: deep_text_gpui::Role::Mono.family(),
-        width: Some(DIFF_WIDTH),
-        max_lines: Some(1),
+        width: Some(width),
+        max_lines: alone.then_some(1),
         ..text::Label::new(text)
     };
+    let advance = f32::from(text::measure(&mono(&"0".repeat(10))).width) / 10.;
+    let fits = ((width / advance.max(1.)) as usize)
+        .saturating_sub(1)
+        .max(1);
     let blocks = files.iter().enumerate().map(|(i, f)| {
         let readers: Vec<String> = f["agents"]
             .as_array()
@@ -349,14 +354,33 @@ fn review_panel(
             [one] => copy::fill("views.read_by", &[one]),
             [first, rest @ ..] => copy::fill("views.read_by_both", &[first, &rest.join(", ")]),
         };
-        let lines: Vec<String> = f["diff"]
-            .as_str()
-            .unwrap_or_default()
-            .lines()
-            .skip(2)
-            .take(DIFF_LINES)
-            .map(str::to_owned)
-            .collect();
+        let raw = f["diff"].as_str().unwrap_or_default();
+        let changed = diff::changed(raw);
+        let open = opened.contains(&i);
+        let hidden = diff::left_out(&changed, open);
+        let lines: Vec<String> = if stops {
+            raw.lines()
+                .skip(2)
+                .take(diff::SHOWN_LINES)
+                .map(str::to_owned)
+                .collect()
+        } else if alone {
+            changed[..changed.len() - hidden].to_vec()
+        } else {
+            diff::shown(&changed, open, fits).collect()
+        };
+        let more = (hidden > 0 && !stops).then(|| {
+            control(
+                ("agents-diff-more", i),
+                Control::Plain,
+                diff::more(hidden),
+                chrome,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.diff_open.insert(i);
+                cx.notify();
+            }))
+        });
         div()
             .flex()
             .flex_col()
@@ -390,7 +414,8 @@ fn review_panel(
                             Some(found) => div().child(drawn).child(found).into_any_element(),
                             None => drawn,
                         }
-                    })),
+                    }))
+                    .children(more),
             )
     });
     let refusals = refused.iter().enumerate().map(|(i, r)| {
