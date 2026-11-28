@@ -2,7 +2,7 @@
 // DeepBuild is set up yet, what setup says once it has run, and the Node path setup leaves in files that must outlive
 // the next Node upgrade. Each runs the built CLI in a temporary home, or the function a file names, never a stand-in.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
