@@ -25,7 +25,7 @@ test("a root holding the app's source alone is linted against this checkout's ta
 });
 
 test('a checkout that lost its copy tables fails, naming where they should be', (t) => {
-  const root = rootWith(t, 'src', 'Cargo.toml');
+  const root = rootWith(t, 'src', 'tests');
   const ran = lint(root);
   assert.equal(ran.status, 1, ran.stdout + ran.stderr);
   assert.match(ran.stderr, new RegExp(`^FAIL copy: no copy tables at ${join(root, APP, 'copy').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
