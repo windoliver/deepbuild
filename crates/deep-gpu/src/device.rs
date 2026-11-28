@@ -267,13 +267,7 @@ pub struct Device {
 /// that validation is a compute pass, nothing on a device that runs none, and on the noop
 /// adapter's limits its setup asserts as soon as a pass draws indirect (#1903's 4,000 items).
 fn noop(desc: &wgpu::DeviceDescriptor<'_>) -> (wgpu::Device, wgpu::Queue) {
-    let mut instance = wgpu::InstanceDescriptor::new_without_display_handle();
-    instance.backends = wgpu::Backends::NOOP;
-    instance.backend_options.noop = wgpu::NoopBackendOptions::enabled();
-    instance
-        .flags
-        .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
-    let instance = wgpu::Instance::new(instance);
+    let (instance, _) = seam::instance(wgpu::Backends::NOOP);
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .expect("the noop backend has an adapter");
