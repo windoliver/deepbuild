@@ -55,6 +55,7 @@ mod marks2d;
 mod op_transition;
 mod opframe;
 mod parity;
+mod passes;
 mod particles;
 mod physics;
 mod plugin;
@@ -64,6 +65,7 @@ mod reference;
 mod regions;
 mod relation;
 mod reseed;
+mod saved_frame;
 mod scene;
 mod sea;
 mod seam;
@@ -1046,9 +1048,14 @@ impl Planted {
             "raster_lists_nothing" => Planted::RasterListsNothing,
             _ => {
                 let named = deep_canvas_scene3d::spans::PLANTED.iter().map(|p| p.0);
-                let named = named.chain(particles::PLANTED).chain(frames::PLANTED);
-                let mut named = named.chain(deep_scene3d_render::cull::PLANTED);
-                Planted::Named(named.find(|p| *p == name)?)
+                Planted::Named(
+                    named
+                        .chain(particles::PLANTED)
+                        .chain(frames::PLANTED)
+                        .chain(passes::planted_names())
+                        .chain(deep_scene3d_render::cull::PLANTED)
+                        .find(|p| *p == name)?,
+                )
             }
         })
     }
