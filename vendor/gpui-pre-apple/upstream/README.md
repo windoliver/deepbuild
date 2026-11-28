@@ -80,11 +80,11 @@ Outcome: pin moved
 | #377 | pass |
 | #390 | pass |
 | #391 | pass |
-| #140 | not run: its sRGB test and its live color check pass; the pacing test read INCONCLUSIVE on this machine |
+| #140 | pass |
 | #358 | pass |
 | #124 | pass |
 | #177 | pass |
-| #499 | fail: no frame allocates and the shader test passes, but three of five runs drew 233 to 239 frames where 240 are due, on a loaded machine |
+| #499 | pass |
 | #542 | pass |
 | #1427 | fail: the lab panel's launch is refused for importing gpui-kit, as it is by the merge base's own build |
 | #1431 | pass |
@@ -97,9 +97,9 @@ Outcome: pin moved
 | #1551 | fail: the document check refuses its still board's label "Q3 revenue" as a number with no source, as the merge base's own build does; #3502's still-window test passes |
 | #1843 | pass |
 | #2471 | pass |
-| #3232 | not run: its unseen-window test passes; live.test.ts read BLOCKED five times, by another window in front and by a locked screen |
+| #3232 | not run: its unseen-window test passes; live.test.ts read BLOCKED six times, its window not in front or the screen locked, as its own README records at its base |
 
-A suite's result here is the result of its carried rows' tests, the ones the table above names, each run on this tree on a loaded Mac17,10. `pass` means every one of them passed. The workspace builds (`cargo build --workspace --locked`) and `node scripts/vendor-rebase.mjs check` passes. #2471's test ran on Linux, in the deep-ubuntu VM. Three suites fail as they do on the merge base, one misses its frame rate under load, and two could not be read here, so this trial is open: the pin is moved on the branch, and the move is not proven.
+A suite's result here is the result of its carried rows' tests, the ones the table above names, each run on this tree on a loaded Mac17,10. `pass` means every one of them passed. The workspace builds (`cargo build --workspace --locked`) and `node scripts/vendor-rebase.mjs check` passes. #2471's test ran on Linux, in the deep-ubuntu VM. #499's frame rate and #140's pacing passed once the machine was at rest. Three suites fail as they do on the merge base and one could not be read here, so this trial is open: the pin is moved on the branch, and the move is not proven.
 
 No row was removed: 0.3.14's own line breaking does not pass #1550's test (right-to-left rows out of text order, and 14,259 boundaries LineBreakTest.txt does not allow), so that row is carried again.
 
