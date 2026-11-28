@@ -327,8 +327,6 @@ pub(crate) struct RowDrawn {
     twin: Option<(String, String)>,
     word: String,
     drawn_word: String,
-    /// The sentence its state reads as on a plain surface (#3495), whole, and as its slot draws it once the list's
-    /// width is known: what fits between the title and the word, cut from its end; none where no character fits.
     sentence: Option<(String, Option<String>)>,
     flag: Option<(String, String)>,
     time: String,
@@ -389,8 +387,6 @@ impl RowDrawn {
         };
         // The state word the hub wrote, in the language shown (#2403).
         let word = states::shown(&row.word);
-        // The list's rows are a plain surface (#3495): a state that has a sentence leads with it, then its word. The
-        // planted view writes a sentence of its own for BLOCKED, where the one table's goes.
         let sentence = if row.word == "BLOCKED" && crate::plain::planted("view-own-sentence") {
             Some("its checks couldn't run".to_owned()) // copy-exception: planted wrong program
         } else {
@@ -513,8 +509,6 @@ impl RowDrawn {
                 None => fitted(window, &title, room, weight),
             })
         };
-        // The sentence takes the room between the title and the word (#3495): what the title as drawn leaves, less the
-        // step before it, cut from its end where that is less than it needs. Where no character fits, none is drawn.
         let sentence = sentence.map(|sentence| {
             let fits = roomy.zip(cut.as_deref()).and_then(|((_, room), cut)| {
                 let short = (twin.as_ref()).map_or(px(0.), |(_, short)| wide(short, weight).ceil());
@@ -524,7 +518,6 @@ impl RowDrawn {
             });
             (sentence, fits)
         });
-        // #3495's planted row makes room for a sentence that doesn't fit whole by cutting its state word.
         let drawn_word = match &sentence {
             Some((whole, fits))
                 if fits.as_deref() != Some(whole.as_str())
@@ -646,7 +639,6 @@ pub(crate) fn row_element(
         .child(
             // Each slot the row's full height, so the slots read in the row's order, left to right.
             row_slot(id, "title", title.clone())
-                // Beside a sentence that is drawn the title is as wide as its words, and the sentence takes the rest.
                 .map(|slot| match &drawn.sentence {
                     Some((_, Some(_))) => slot.flex_none(),
                     _ => slot.flex_1().min_w_0(),
@@ -685,8 +677,6 @@ pub(crate) fn row_element(
                     (None, false) => fit(slot, title, drawn.cut.clone()),
                 }),
         )
-        // The sentence its state reads as on a plain surface (#3495), between the title and the word, in the word's
-        // ink: what fits of it. Where nothing of it does, its slot stays in the tree with no width.
         .children(drawn.sentence.as_ref().map(|(sentence, fits)| {
             let slot = row_slot(id, "sentence", sentence.clone())
                 .h_full()

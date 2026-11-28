@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// The lint lane's check of what a state reads as on a plain surface (#3495): contracts/plain-states.json, the one closed
-// table, held to the design. Each word of the table under States people see has its row there and the table holds no
-// other; and no sentence holds a word its state's row in the design says never to call it, or a word
-// contracts/plain-words.json lists, found as the plain words lane finds one: whole, in any case, with a plural ending.
-// Each sentence is also the English of a `hub.` entry of the app's table (crates/deep-app/copy/en.json), which is how
-// the app draws it in another language. One `FAIL plain states: ...` line per finding, or `PASS plain states`; exit 1
-// on a finding, 2 when a file it reads can't be read. `--table <file>` points it at another copy of the table.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +9,6 @@ const blocked = (why) => { console.log(`BLOCKED plain states: ${why}`); process.
 const read = (path, what) => { try { return readFileSync(path, 'utf8'); } catch (e) { return blocked(`${what} can't be read: ${e.message}`); } };
 if (!file || file.startsWith('--')) blocked('--table takes a file');
 
-// The design's table: the first one under States people see, a word and the words never to call it in each row.
 const design = read(new URL('docs/technical-design.md', root), 'docs/technical-design.md');
 const section = design.slice(design.indexOf('\n### States people see\n'));
 const rows = section.slice(section.indexOf('\n| Word on every surface |')).split('\n').slice(3);
@@ -35,7 +27,6 @@ let states;
 try { states = JSON.parse(read(file, file)).states; } catch (e) { blocked(`${file} isn't JSON: ${e.message}`); }
 if (!states || typeof states !== 'object' || Array.isArray(states)) blocked(`${file} holds no states object`);
 
-/** Whether `text` holds `word` whole, in any case, or with a plural ending (crates/deep-app/src/plain.rs: holds). */
 function holds(text, word) {
   const [t, w] = [text.toLowerCase(), word.toLowerCase()];
   const joins = (c) => c !== undefined && /[a-z0-9]/.test(c);

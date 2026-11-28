@@ -47,7 +47,6 @@ function planted(rows: Row[]): Row[] {
   if (plant === 'status-unread-flipped') return rows.map((r) => ({ ...r, unread: !r.unread }));
   // #2018's: a BLOCKED row that names neither whom it waits for nor the evidence it leaves open.
   if (plant === 'blocked-bare') return rows.map((r) => (r.word === 'BLOCKED' ? { ...r, why: '', waits_on: null } : r));
-  // #3495's: a BLOCKED row whose word holds its sentence, where the word is the state's code.
   if (plant === 'word-holds-sentence') return rows.map((r) => (r.word === 'BLOCKED' ? { ...r, word: `${sentenceOf(r.word)} · ${r.word}` } : r));
   return rows;
 }
@@ -81,9 +80,6 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
     // read the same as, and a verdict that isn't PASS or FAIL says whom it waits for and its evidence after its word.
     // Its one flag beside its word (#2019), with the fix where one clears it.
     const flag = r.flag ? `${r.flag.code}: ${r.flag.text}${r.flag.fix ? `. ${r.flag.fix}` : ''}` : '';
-    // `deep` alone is a plain surface (#3495): a state that has a sentence leads with it, then its word. `deep status`
-    // is detail, and reads the word as before. The planted wrong programs print the word alone, as the merge base
-    // did, or a sentence of their own before working, which has none.
     const plant = activePlant();
     const sentence = o.detail || plant === 'print-word-alone' ? undefined : plant === 'working-has-sentence' && r.word === 'working' ? 'the agent is at work' : sentenceOf(r.word);
     out.push(`  ${r.title}  ${r.agent ?? 'agent'}  ${[sentence, r.word, flag, r.why].filter(Boolean).join(' · ')}${age(r)}`);

@@ -266,8 +266,7 @@ mod lane {
     }
 
     /// Each session's row on the page: its session, the top and bottom of what it draws, and its left edge, in device
-    /// pixels. A row starts at the node that carries its session's ID (#1459), whatever its name leads with (#3495),
-    /// and runs to the next row's.
+    /// pixels. A row starts at the node with its session's ID (#1459, #3495) and runs to the next row's.
     fn rows(page: &Snapshot, sessions: &[String]) -> Vec<(String, i64, i64, i64)> {
         let nodes = page.flatten();
         let mut rows: Vec<(String, i64, i64, i64)> = sessions
