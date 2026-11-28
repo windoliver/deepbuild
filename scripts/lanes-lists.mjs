@@ -957,3 +957,9 @@ for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   for (const file of lists?.timed ?? []) if (!timed.includes(file)) timed.push(file), fromLaneFiles.timed.push(file);
   for (const file of lists?.slow ?? []) if (!slow.includes(file)) slow.push(file), fromLaneFiles.slow.push(file);
 }
+
+Object.assign(redrafted, Object.fromEntries([
+  ...['npx', 'lockfile', 'manifest', 'registry', 'hub-down', 'old-version'].map((name) => [`tests/acceptance/1509/${name}.test.ts`, 'tests/acceptance/1509-redraft-1813/']),
+  ...['week', 'adapter', 'typed', 'mode-guard', 'dependency', 'cloud', 'hub-down', 'plants'].map((name) => [`tests/acceptance/23/permissions/${name}.test.ts`, 'tests/acceptance/23/permissions-redraft-1813/']),
+]));
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-1813/')));
