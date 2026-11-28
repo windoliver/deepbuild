@@ -1,9 +1,6 @@
 {
   "counted": 34,
   "refused": {
-    "feature_absent: look/drawn": [
-      "tests/acceptance/3517/fixtures/look-box.json"
-    ],
     "feature_absent: overlay.frame@1": [
       "tests/acceptance/378/fixtures/anchored.json"
     ],

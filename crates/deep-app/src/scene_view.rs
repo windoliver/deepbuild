@@ -19,6 +19,7 @@ use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Assets, Labels};
+use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
 use deep_gpu::device::{Backend, Gpu};
@@ -27,7 +28,7 @@ use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
 use gpui_kit::{px, size, Bounds, Pixels, Window};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// Flicks a second (canvas primitives: Time and the flick).
 const FLICKS: u128 = 705_600_000;
@@ -36,6 +37,8 @@ const FLICKS: u128 = 705_600_000;
 pub(crate) const PATH: Path = Path::ZeroCopy;
 
 const HOSTED: [&str; 3] = ["arrange@1", "overlay.view@1", "overlay.frame@1"];
+
+const ASSET: &str = "/look/asset";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reason {
@@ -282,7 +285,12 @@ impl SceneView {
 }
 
 /// A view, what it shares with its renderer, and the effects of its post stage.
-type Opened = (View, Arc<Mutex<Shared>>, Arc<Mutex<Effects>>);
+type Opened = (
+    View,
+    Arc<Mutex<Shared>>,
+    Arc<Mutex<Effects>>,
+    Arc<Mutex<Frame3>>,
+);
 
 /// The view on the app's device: three slots handed off zero copy, drawn by scene3d's render module.
 fn open() -> Result<Opened, String> {
@@ -293,7 +301,9 @@ fn open() -> Result<Opened, String> {
         Default::default(),
         Default::default(),
     )));
-    lock(&shared).post = Some(Box::new(Post(fx.clone())));
+    let drawn = Arc::new(Mutex::new(Frame3::default()));
+    let post = Post3::new(Box::new(Post(fx.clone())), drawn.clone(), fx.clone());
+    lock(&shared).post = Some(Box::new(post));
     let config = Config {
         path: PATH,
         slots: 3,
@@ -304,6 +314,7 @@ fn open() -> Result<Opened, String> {
         View::new(gpu, config, Box::new(module), Pool::new(1))?,
         shared,
         fx,
+        drawn,
     ))
 }
 
@@ -348,9 +359,8 @@ struct Dressed {
 }
 
 fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
-    let asset = "/look/asset";
-    let unfit = |code: &str| Reason::from(format!("{code}: {}", &asset[1..]));
-    let named = doc.pointer(asset).and_then(Value::as_str);
+    let unfit = |code: &str| Reason::from(format!("{code}: {}", &ASSET[1..]));
+    let named = doc.pointer(ASSET).and_then(Value::as_str);
     #[cfg(feature = "canvas-fixture")]
     let named = named.filter(|_| !crate::canvas_fixture::draws_default_look());
     let Some(name) = named else {
@@ -389,7 +399,6 @@ fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
         .filter(|t| *t != "seeded");
     let part = [
         (operator.is_some(), "look/finish"),
-        (look.drawn.is_some(), "look/drawn"),
         (dirt.is_some(), "look/bloom/dirt"),
     ];
     match part.iter().find(|(has, _)| *has) {
@@ -427,7 +436,7 @@ fn evaluated(
     offsets: &Offsets,
     labels: &mut Labels,
     read: Assets<'_>,
-) -> Result<(Staged, bool), Reason> {
+) -> Result<(Staged, Frame3, bool), Reason> {
     let fills = Fills::of(self::held()?, None);
     let posed = deep_canvas_motion::shots::posed(&held.doc, t);
     #[cfg(feature = "canvas-fixture")]
@@ -456,8 +465,10 @@ fn evaluated(
     if let Some((_, what)) = hosted.iter().find(|(has, _)| *has) {
         return Err(absent(what));
     }
+    let over = frame3(doc, &frame.look, &Map::new(), &frame.scene, false, false)
+        .map_err(|r| format!("bad_look: {}", r["path"].as_str().unwrap_or(&ASSET[1..])))?;
     deep_scene3d_render::readouts_as_labels(&mut frame.scene);
-    Ok((frame, posed.is_some()))
+    Ok((frame, over, posed.is_some()))
 }
 
 pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
@@ -473,7 +484,7 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
 /// the view go.
 fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) {
-    let (mut view, shared, fx) = match open() {
+    let (mut view, shared, fx, over) = match open() {
         Ok(opened) => opened,
         Err(why) => {
             lock(&told).reason = Some(why.into());
@@ -515,9 +526,10 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
             let size = fitted(&held.doc, room);
             view.resize(size);
             let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-            let (frame_at, posed) = evaluated(held, t, px, &offsets, &mut labels, &read)?;
+            let (frame_at, drawn, posed) = evaluated(held, t, px, &offsets, &mut labels, &read)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
+            *lock(&over) = drawn;
             if let Some(renderer) = lock(&shared).renderer.as_mut() {
                 renderer.core.want = frame_at.want;
             }

@@ -956,8 +956,6 @@
   "crates/deep-gpu/tests/footprint_purgeable.rs": 3,
   "crates/deep-gpu/tests/footprint_realloc.rs": 6,
   "crates/deep-gpu/tests/noop.rs": 16,
-  "crates/deep-groups-render/src/drawn.rs": 57,
-  "crates/deep-groups-render/src/drawn.wgsl": 61,
   "crates/deep-groups-render/src/frame2.rs": 19,
   "crates/deep-groups-render/src/groups.rs": 100,
   "crates/deep-groups-render/src/groups.wgsl": 12,
