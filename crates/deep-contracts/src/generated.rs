@@ -71954,7 +71954,7 @@ pub struct LayerRefusedData {
 impl Contract for LayerRefusedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["doc", "rev", "layer", "reason"])?;
-        deep_contracts::check_member(members, at, "doc", &RULE_161)?;
+        deep_contracts::check_member(members, at, "doc", &RULE_162)?;
         deep_contracts::check_member(members, at, "rev", &RULE_4)?;
         deep_contracts::check_member(members, at, "layer", &RULE_6)?;
         deep_contracts::check_member(members, at, "reason", &RULE_6)?;
