@@ -1355,7 +1355,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                                 json!({
                                     "frame_seq": f.seq, "rev": f.rev, "predicted_ns": f.predicted,
                                     "presented_ns": at, "refresh_ns": st.clock.pace_ns.round(),
-                                    "drawable_wait_ns": waits.get(&f.seq).copied().unwrap_or(0),
+                                    "drawable_wait_ns": waits.get(&f.seq).copied(),
                                 })
                             })
                             .collect();
