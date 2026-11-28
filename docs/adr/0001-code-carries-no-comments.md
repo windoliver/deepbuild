@@ -59,7 +59,9 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0018](0018-moved-for-size-canvas.md): what the canvas code moved for size said in comments: deep-show, deep-canvas, deep-gpu-layer and deep-scene3d-render
 - [0019](0019-store-marks-its-page-inline.md): a store's page mark with no call where the bitmap is one word, and its planted rewrite
 - [0021](0021-a-budgets-work.md): the work a budget's run reports
-- [0022](0022-gpui-paths-are-outlines.md): how the app's crates hand a mesh, a stroke and a large glyph to GPUI's outline paths
+- [0022](0022-drawn-passes-moved.md): what the drawn passes said in comments, moved to deep-effects-render for the app's 3D view
+- [0023](0023-app-3d-view.md): what the app's 3D view draws, what the hub hands it, and the count of what it refuses
+- [0024](0024-gpui-paths-are-outlines.md): how the app's crates hand a mesh, a stroke and a large glyph to GPUI's outline paths
 
 ## Open
 
