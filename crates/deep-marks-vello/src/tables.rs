@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use deep_canvas_marks::key::sha256_hex;
 use serde_json::{json, Map, Value};
+
+use crate::fetched;
 
 /// Why a table column can't be read: a code and the field's path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,21 +54,17 @@ pub fn tables(doc: &mut Map<String, Value>, evidence: Option<&Path>) -> Result<(
             let Some(hash) = assets[&asset]["sha256"].as_str() else {
                 return Err(refused("ref_unresolved", format!("{path}/from")));
             };
-            // The evidence store keeps a file as `<first 2 hex>/<other 62 hex>` (packages/evidence).
             let file = evidence
-                .filter(|_| hash.len() == 64)
-                .and_then(|e| std::fs::read(e.join(&hash[..2]).join(&hash[2..])).ok())
-                .ok_or_else(|| refused("asset_missing", format!("{path}: {hash}")))?;
-            if sha256_hex(&file) != hash {
-                return Err(refused("asset_mismatch", format!("{path}: {hash}")));
-            }
+                .ok_or(deep_canvas::stored::Unread::Missing)
+                .and_then(|e| deep_canvas::stored::read(e, hash))
+                .map_err(|unread| refused(unread.code(), format!("{path}: {hash}")))?;
             let record = evidence
                 .and_then(|e| std::fs::read(e.join("tables").join(format!("{hash}.json"))).ok())
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
                 .ok_or_else(|| refused("asset_missing", format!("{path}: {hash}")))?;
             let probed = record["probe"]["table"]["columns"].as_array();
+            let probed = probed.and_then(|c| c.iter().find(|c| c["name"] == field.as_str()));
             let dtype = probed
-                .and_then(|c| c.iter().find(|c| c["name"] == field.as_str()))
                 .and_then(|c| c["dtype"].as_str())
                 .ok_or_else(|| refused("ref_unresolved", format!("{path}/column")))?;
             let cells = record["cells"][&field]
@@ -92,9 +89,11 @@ pub fn tables(doc: &mut Map<String, Value>, evidence: Option<&Path>) -> Result<(
                     "raw": deep_canvas::base64::encode(raw.as_bytes()),
                     "file": deep_canvas::base64::encode(bytes),
                 });
-                if derived.lineage.is_some() {
+                if let Some(lineage) = &derived.lineage {
                     let key = keys.and_then(|k| k.get(i)).and_then(|c| c["raw"].as_str());
                     out["from"] = derived.from(key.unwrap_or(""));
+                    out["wrote"] =
+                        json!(fetched::wrote(&record, lineage, &field, key.unwrap_or("")));
                 }
                 traced.push(out);
             }
@@ -109,6 +108,9 @@ pub fn tables(doc: &mut Map<String, Value>, evidence: Option<&Path>) -> Result<(
                 json!(deep_canvas::base64::encode(&out))
             };
             let mut trace = json!({"table": asset, "column": field, "source": record["source"], "cells": traced});
+            trace["unit"] = probed.map_or(Value::Null, |c| c["unit"].clone());
+            trace["files"] = json!(fetched::files(&record, hash, evidence));
+            trace["show"] = column.get("show").cloned().unwrap_or(Value::Null);
             if derived.lineage.is_some() {
                 trace["weakest"] = json!(derived.weakest);
             }
@@ -163,10 +165,7 @@ impl Derived {
             });
         }
         let hash = record["lineage"].as_str()?;
-        let bytes = evidence
-            .filter(|_| hash.len() == 64)
-            .and_then(|e| std::fs::read(e.join(&hash[..2]).join(&hash[2..])).ok())
-            .filter(|b| sha256_hex(b) == hash)?;
+        let bytes = deep_canvas::stored::read(evidence?, hash).ok()?;
         let lineage: Value = serde_json::from_slice(&bytes).ok()?;
         let weakest = if Self::inputs(&lineage).any(|(_, sha)| {
             depth >= DEPTH
@@ -209,6 +208,7 @@ impl Derived {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deep_canvas_marks::key::sha256_hex;
 
     fn put_blob(root: &Path, bytes: &[u8]) -> String {
         let sha = sha256_hex(bytes);

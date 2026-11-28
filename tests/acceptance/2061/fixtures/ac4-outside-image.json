@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "image-2061",
+  "profile": "board",
+  "title": "An image named outside the store",
+  "description": "An image named outside the store: a board for the acceptance tests of #2061.",
+  "size": [
+    320,
+    200
+  ],
+  "layers": {
+    "main": {
+      "writer": "agent-a",
+      "title": "Main",
+      "order": "a0"
+    }
+  },
+  "items": {
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Backdrop",
+      "order": "a0",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          200
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      },
+      "layer": "main"
+    },
+    "pic": {
+      "id": "pic",
+      "kind": "image@1",
+      "name": "Picture",
+      "order": "a1",
+      "params": {
+        "asset": "../outside-image-2061-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.png",
+        "box": [
+          20,
+          20,
+          80,
+          80
+        ],
+        "fit": "fill",
+        "alt": "A red square"
+      },
+      "layer": "main"
+    }
+  }
+}

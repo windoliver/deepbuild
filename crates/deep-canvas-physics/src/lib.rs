@@ -13,6 +13,7 @@ pub mod fast;
 pub mod golden;
 pub mod kit;
 pub mod module;
+pub mod nav;
 pub mod occurrence;
 pub mod pairs;
 pub mod query;
