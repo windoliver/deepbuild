@@ -19,9 +19,6 @@ import { fileURLToPath } from 'node:url';
 // the admitted builds and runs run at once (#3221, #3549).
 const LIMITS = process.platform === 'darwin' ? { build: 4, 'bay-pair': 1, test: 2, timed: 1 } : { build: 6, 'bay-pair': 3, test: 6, timed: 1 };
 const CLASSES = Object.keys(LIMITS);
-// The main watch's tick's own slot (#1333), apart from the classes the machine's work shares and its samples count: the
-// builds and tests asked under it pass through, so they never wait in line behind the machine's, and a second tick
-// waits for the first.
 const SLOTS = { ...LIMITS, watch: 1 };
 const POLL_MS = 200;
 // A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours.
