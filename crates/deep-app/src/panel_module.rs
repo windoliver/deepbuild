@@ -380,9 +380,35 @@ fn imports(source: &str) -> Vec<Import> {
     }
     let line = |at: usize| 1 + ends.partition_point(|&end| end <= at);
     let called: std::collections::BTreeSet<usize> = calls.iter().map(|&(at, _)| at).collect();
+    let mut solid_end = vec![0; code.len() + 1];
+    let mut last = 0;
+    for (at, character) in code.char_indices() {
+        solid_end[at] = last;
+        if !character.is_whitespace() {
+            last = at + character.len_utf8();
+        }
+    }
+    solid_end[code.len()] = last;
+    let mut statement_ends: Vec<usize> = ["import", "export"]
+        .into_iter()
+        .flat_map(|word| {
+            code.match_indices(word)
+                .filter(|&(at, _)| {
+                    !code[..at].chars().next_back().is_some_and(ident)
+                        && !code[at + word.len()..].chars().next().is_some_and(ident)
+                })
+                .map(move |(at, _)| at + word.len())
+        })
+        .collect();
+    statement_ends.sort_unstable();
+    let statement = |head: &str| {
+        let count = statement_ends.partition_point(|&end| end <= head.len());
+        count.checked_sub(1).map(|last| statement_ends[last])
+    };
+    let mut taken = std::collections::BTreeSet::new();
     let mut found: Vec<(usize, Import)> = Vec::new();
     for &(start, end) in &strings {
-        let before = code[..start].trim_end();
+        let before = &code[..solid_end[start]];
         let text = &source[start + 1..end - 1];
         let specifier = if text.contains('\\') || text.contains(|c: char| c.is_ascii_control()) {
             Err(Unread::Spelled)
@@ -393,6 +419,17 @@ fn imports(source: &str) -> Vec<Import> {
             let Some(statement) = statement(head) else {
                 continue;
             };
+            if !taken.insert(statement) {
+                found.push((
+                    start,
+                    Import {
+                        specifier: Err(Unread::Spelled),
+                        line: line(start),
+                        names: None,
+                    },
+                ));
+                continue;
+            }
             named(&head[statement..])
         } else if keyword_end(before, "import").is_some() {
             Some(Vec::new())
@@ -423,7 +460,7 @@ fn imports(source: &str) -> Vec<Import> {
         names: None,
     };
     for &start in &templates {
-        let before = code[..start].trim_end();
+        let before = &code[..solid_end[start]];
         let named_here = keyword_end(before, "from").is_some_and(|head| statement(head).is_some())
             || keyword_end(before, "import").is_some();
         if named_here {
@@ -431,11 +468,12 @@ fn imports(source: &str) -> Vec<Import> {
         }
     }
     let starts: BTreeMap<usize, usize> = strings.iter().copied().collect();
+    let template_starts: std::collections::BTreeSet<usize> = templates.iter().copied().collect();
     let bytes = code.as_bytes();
     let token = |mut at: usize| {
         while bytes.get(at).is_some_and(|&b| space(b) || line_end(b))
             && !starts.contains_key(&at)
-            && !templates.contains(&at)
+            && !template_starts.contains(&at)
         {
             at += 1;
         }
@@ -459,7 +497,7 @@ fn imports(source: &str) -> Vec<Import> {
         let after = token(end);
         let argument = match bytes.get(after) {
             Some(b'(') => token(after + 1),
-            _ if word == "require" && templates.contains(&after) => after,
+            _ if word == "require" && template_starts.contains(&after) => after,
             _ => continue,
         };
         if bytes.get(after) == Some(&b'(')
@@ -497,13 +535,6 @@ fn method(before: &str, code: &[u8], source: &[u8], close: usize) -> bool {
         at += 1;
     }
     source.get(at) == Some(&b'{') && code.get(at) == Some(&b'{')
-}
-
-fn statement(head: &str) -> Option<usize> {
-    ["import", "export"]
-        .iter()
-        .filter_map(|keyword| keyword_start(head, keyword).map(|at| at + keyword.len()))
-        .max()
 }
 
 /// The names an import clause takes by name (`{ A, B as C }` gives A and B), or `None` when it takes more.
@@ -578,6 +609,7 @@ fn scan(source: &str) -> Scan {
     let mut words: [&str; 2] = ["", ""];
     let mut after_dot = false;
     let mut new_line = false;
+    let mut unclosed = std::collections::HashSet::new();
     let blank = |code: &mut Vec<u8>, from: usize, to: usize| {
         for byte in &mut code[from..to] {
             if *byte != b'\n' {
@@ -627,11 +659,15 @@ fn scan(source: &str) -> Scan {
                 (words, after_dot, new_line) = keep(line);
             }
             b'/' => {
-                let regex = regex_end(bytes, at);
                 let reading = if before == Before::Value && was_new_line {
                     Before::Either
                 } else {
                     before
+                };
+                let regex = if reading == Before::Value {
+                    None
+                } else {
+                    regex_end(bytes, at, &mut unclosed)
                 };
                 let starts_regex = match reading {
                     Before::Value => false,
@@ -835,17 +871,25 @@ fn scan(source: &str) -> Scan {
     done(code, strings, templates, calls, None)
 }
 
-fn regex_end(bytes: &[u8], at: usize) -> Option<usize> {
+fn regex_end(
+    bytes: &[u8],
+    at: usize,
+    unclosed: &mut std::collections::HashSet<(usize, bool)>,
+) -> Option<usize> {
     let mut class = false;
     let mut end = at + 1;
+    let mut passed = Vec::new();
     loop {
-        if end >= bytes.len() || terminator(bytes, end) > 0 {
+        if end >= bytes.len() || terminator(bytes, end) > 0 || unclosed.contains(&(end, class)) {
+            unclosed.extend(passed);
             return None;
         }
+        passed.push((end, class));
         match bytes[end] {
             b'\\' => {
                 end += 1;
                 if end < bytes.len() && terminator(bytes, end) > 0 {
+                    unclosed.extend(passed);
                     return None;
                 }
             }
@@ -909,14 +953,6 @@ fn ident(c: char) -> bool {
 fn keyword_end<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     let head = text.strip_suffix(word)?;
     (!head.chars().next_back().is_some_and(ident)).then_some(head)
-}
-
-/// Where the last `word` in `text` starts as a whole word.
-fn keyword_start(text: &str, word: &str) -> Option<usize> {
-    text.rmatch_indices(word).map(|(at, _)| at).find(|&at| {
-        !text[..at].chars().next_back().is_some_and(ident)
-            && !text[at + word.len()..].chars().next().is_some_and(ident)
-    })
 }
 
 /// Edit distance, to name the catalog name a misspelt one is closest to.
@@ -1178,6 +1214,60 @@ mod tests {
             started.elapsed()
         );
         assert!(!found.is_empty() && found.iter().all(|i| i.specifier.is_err()));
+    }
+
+    fn read_in_one_pass(source: &str) -> Vec<Import> {
+        let started = std::time::Instant::now();
+        let found = imports(source);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(10),
+            "{:?}",
+            started.elapsed()
+        );
+        found
+    }
+
+    #[test]
+    fn string_literals_are_read_in_one_pass() {
+        assert!(read_in_one_pass(&"\"a\"\n".repeat(100_000)).is_empty());
+    }
+
+    #[test]
+    fn slashes_that_never_close_are_read_in_one_pass() {
+        assert!(read_in_one_pass(&"a/[=/[".repeat(50_000)).is_empty());
+    }
+
+    #[test]
+    fn names_after_a_from_with_no_statement_are_read_in_one_pass() {
+        assert!(read_in_one_pass(&"x from\"a\"\n".repeat(50_000)).is_empty());
+    }
+
+    #[test]
+    fn a_statement_takes_one_module_name_and_later_ones_are_refused_in_one_pass() {
+        let source = format!("import {{ }} from \"a\"{}", " } from \"a\"".repeat(50_000));
+        let found = read_in_one_pass(&source);
+        assert_eq!(found.len(), 50_001);
+        assert_eq!(found[0].specifier, Ok("a".to_owned()));
+        assert!(found[1..]
+            .iter()
+            .all(|i| i.specifier == Err(Unread::Spelled)));
+    }
+
+    #[test]
+    fn templates_before_a_call_are_read_in_one_pass() {
+        let source = format!(
+            "{}require{}(\"x\")",
+            "`a`;".repeat(50_000),
+            " ".repeat(500_000)
+        );
+        assert_eq!(
+            read_in_one_pass(&source),
+            vec![Import {
+                specifier: Ok("x".to_owned()),
+                line: 1,
+                names: None,
+            }]
+        );
     }
 
     #[test]
