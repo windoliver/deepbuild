@@ -7,7 +7,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Event, type RecordStore } from '@deepbuild/record';
 import type { JobRecord, Runner } from '@deepbuild/runner';
-import type { Supervisor } from '@deepbuild/supervisor';
+import type { Supervisor, Used } from '@deepbuild/supervisor';
 import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
@@ -199,10 +199,10 @@ export class JobTools {
     return paramsOf(held.descriptor.schema.params, value);
   }
 
-  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void): Promise<Record<string, Uint8Array>> {
+  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
     const { folder, held } = this.jobTool(tool, kind);
     if (held.provider && !call) throw Error(`${tool} calls ${held.provider}, so its run needs its submission key and call journal`);
-    return this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call } : undefined, stop, watch);
+    return this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call } : undefined, stop, watch, usage);
   }
 
   async jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }> {
@@ -256,7 +256,7 @@ export class JobTools {
    * that calls a provider is also given `call` (#1923), and may reach that one host and write its call journal's folder.
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
-  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void): Promise<Record<string, Uint8Array>> {
+  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
     const input = Buffer.from(JSON.stringify({ params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) }));
     // A tool off the machine (#1924): one POST of the same object to its URL, answered the same way.
     if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', input.toString('utf8')));
@@ -297,6 +297,8 @@ export class JobTools {
       if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
       if (exit.code !== 0) throw Error(`${tool.tool} exited ${exit.code ?? exit.signal}`);
     } finally {
+      const used = usage && supervisor.used(run);
+      if (used) usage(used);
       stop?.removeEventListener('abort', end);
       await supervisor.cleanup(run).catch(() => undefined);
     }
@@ -327,6 +329,12 @@ export class JobTools {
       if (!ext.jobKinds.has(kind)) refuse(`${entry.id}'s manifest declares the job kind ${kind}, which its code doesn't register`);
       try { kinds[kind] = kindOf(kind, ext.jobKinds.get(kind)); } catch (e) { refuse(message(e)); }
     }
+    const plugin = entry.id.slice(entry.id.indexOf('/') + 1);
+    const listed = new Set(Object.values(kinds).flatMap((k) => k.output_checks));
+    for (const check of manifest.checks ?? []) {
+      const own = check.startsWith(`ext.${plugin}.`) || (manifest.replaces ?? []).includes(check) || Object.keys(kinds).some((k) => check.startsWith(k) && '_.'.includes(check[k.length] ?? ''));
+      if (!own && !listed.has(check) && !ext.released) refuse(`${entry.id}'s manifest names the check ${check}, which is neither its own name nor an output check of a job kind it registers`);
+    }
     const tools: HeldJobs['tools'] = [];
     for (const { kind, tool, host, provider } of manifest.job_tools ?? []) {
       const raw = ext.jobTools.find((t) => t.kind === kind && (t.tool as { tool?: unknown } | null)?.tool === tool);
@@ -344,6 +352,8 @@ export class JobTools {
         const why = await this.coreQualifies(held.qualification.core, kind, tool, descriptor, entry.folder);
         if (why) return refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification: ${why}, and it doesn't join ${kind}`);
       }
+      const unknown = (descriptor.outputs ?? []).filter((o) => !Object.hasOwn(held.outputs, o));
+      if (unknown.length) refuse(`${entry.id}'s tool ${tool} names the outputs ${unknown.join(', ')}, which ${kind} doesn't declare`);
       // A fixture runs on the tools whose own params take it (#3035), so a kind of several formats qualifies each
       // tool on its format's fixtures; a tool that takes none of them has nothing to qualify on.
       const fixtures = held.qualification.fixtures.filter((f) => takes(descriptor.params, paramsOf(held.schema.params, f.params)));
@@ -382,7 +392,7 @@ export interface Answer { handle: string; value: unknown; cites: string[]; as_of
 const HANDLE = /^[a-z]+:.+$/;
 
 /** The plug-in's request, held to deep.runner.run's shape; a call that isn't refuses naming what is wrong. */
-export function jobRequest(given: unknown): JobRequest {
+function jobRequest(given: unknown): JobRequest {
   const r = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>;
   const refuse = (why: string): never => { throw Error(`deep.runner.run: ${why}`); };
   if (typeof r.prompt !== 'string' || !r.prompt) refuse('a job has a prompt');
@@ -394,7 +404,7 @@ export function jobRequest(given: unknown): JobRequest {
 }
 
 /** What the agent reads: what DeepBuild asks of every job, each input's content by its handle, then the plug-in's prompt as given. */
-export function jobPrompt(piece: string, inputs: { handle: string; content: unknown }[], prompt: string): string {
+function jobPrompt(piece: string, inputs: { handle: string; content: unknown }[], prompt: string): string {
   return [
     `DeepBuild runs this job for the plug-in ${piece}. Use only the inputs below; read no file and call no tool.`,
     'Answer with one JSON object and nothing else: {"value": <your answer>, "cites": [<the handles below your answer rests on>]}.',

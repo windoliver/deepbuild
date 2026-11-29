@@ -7,25 +7,27 @@ import { ulid } from '@deepbuild/record/ids';
 import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import { canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
+import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, refreshIndex, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type HeldAtLoad, type LearnedChange, type LearnedLoad, type Message, type Placing, type SliceEntry, type Transcripts } from './learned.js';
+import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
 import type { Statement } from 'better-sqlite3';
-import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type SyncCall, type TestStorage } from './storage.js';
+import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type TestStorage } from './storage.js';
 import { metaOf, RecordError } from './meta.js';
 
 export { compareReplay, foldText, parseClaimLine, planHash, PROJECTIONS, testStorage, ulid };
 export type { FoundMessage };
 export { openTrust, type ProjectTrust } from './trust.js';
-export { RecordError, writerGeneration, type RecordErrorCode } from './meta.js';
-export type { Comparison, Measure, MeasureResult, ReplayPlan, ReplayResult, ReplayRun, TaskPair, Variant } from './replay.js';
-export type { Backend, ClaimLine, HeldAtLoad, LearnedLoad, Message, Resolved, SliceEntry, Storage, SyncCall, TestStorage };
+export { recordSize } from './storage.js';
+export { switchOffIn } from './switches-off.js';
+export { RecordError, writerGeneration } from './meta.js';
+export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
+export type { Backend, ClaimLine, Message, SliceEntry, TestStorage, TranscriptReader, Turn };
 
 /** What the hub's socket proved about a writer's connection (#16 proves it; the record only reads it). */
 export interface Connection {
@@ -87,6 +89,7 @@ export interface RecordOptions {
   now: () => number;
   storage?: Storage;
   evidence?: EvidenceStore;
+  readers?: readonly TranscriptReader[];
   contentFree?: boolean;
   /** Commit each stream event in its own commit, in its append call, so the durable write points depend only on the events (the hub, #16). */
   commitEach?: boolean;
@@ -94,10 +97,17 @@ export interface RecordOptions {
   migrations?: readonly Migration[];
   /** A planted wrong program; only tests set it. #1014's: the turn walk takes a subagent's stop as a turn end. */
   plant?: 'turn-closes-at-child-stop';
+  /**
+   * Told how far the open's rebuild is, when a projection's columns differ (#3544): before each page of the replay and
+   * once the last is applied, the events replayed so far and the events in the log; once it has committed, nothing.
+   */
+  replaying?: (at?: Replaying) => void;
 }
+/** A replay of the log under way: the events replayed so far, and the events in the log. */
+export interface Replaying { replayed: number; events: number }
 export interface Row { [column: string]: unknown }
 export interface Table { name: string; primaryKey: string[]; rows: Row[] }
-export interface TurnView { turn: number | null; stopped: boolean; events: string[] }
+interface TurnView { turn: number | null; stopped: boolean; events: string[] }
 export interface SessionView { id: string; status: string; readings: string[]; turns: TurnView[] }
 
 export interface RecordStore {
@@ -267,7 +277,6 @@ CREATE TABLE IF NOT EXISTS receipts (device TEXT NOT NULL, request TEXT NOT NULL
 `;
 
 type Obj = { [key: string]: JsonValue };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Each event kind's schema versions in `entries`, added to `into`: a kind's list is replaced, never changed in place. */
 function versionsOf(entries: readonly SchemaEntry[], into: Map<string, number[]>): Map<string, number[]> {
   for (const { schema } of entries) {
@@ -353,17 +362,19 @@ class SqliteRecord implements RecordStore {
   private unclean = false;
   private next = 1;
   private blockEnd = 1;
-  private readonly transcripts: Transcripts = new Map();
-  private readonly placing: Placing = new Map();
+  private readonly transcripts: Transcripts;
+  private readonly placing: Placing;
   /** The rollback running now, which the next one waits for. */
   private rolling: Promise<unknown> = Promise.resolve();
   /** The archive index's refresh running now (#1515), which the next one waits for, and a close too. */
   private indexing: Promise<void> = Promise.resolve();
-  /** Set when a projection an older version made had other columns: the open replays the log before any read. */
-  readonly stale: boolean;
+  /** The first projection an older version made with other columns, when one had: the open replays the log before any read. */
+  readonly stale: string | undefined;
 
   constructor(private readonly options: RecordOptions, backend: Backend) {
     this.backend = backend;
+    this.transcripts = new Transcripts(options.readers ?? []);
+    this.placing = new Placing(options.readers ?? []);
     this.db = backend.open(options.path);
     // The version first, before any DDL: a record a newer version wrote is refused as it was found.
     const hasMeta = this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get();
@@ -944,6 +955,27 @@ class SqliteRecord implements RecordStore {
 
   /** Drops every projection and replays the log in log_pos order, migrating each event first. */
   async rebuild(): Promise<void> {
+    await this.replay();
+  }
+
+  /**
+   * The open's rebuild, for a projection whose columns differ (#3544). `replaying` hears how far it is, and it leaves
+   * one reading in `meta`, inside its one commit: the table, the events replayed and the time it took.
+   */
+  async rebuildStale(): Promise<void> {
+    const { now, replaying } = this.options;
+    const events = (this.db.prepare('SELECT count(*) AS n FROM events').get() as { n: number }).n;
+    const began = now();
+    await this.replay((replayed) => replaying?.({ replayed, events }), (replayed) => {
+      replaying?.({ replayed, events });
+      const kept = JSON.parse((this.stmt("SELECT value FROM meta WHERE key = 'rebuilds'").get() as { value: string } | undefined)?.value ?? '[]') as unknown[];
+      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale, events: replayed, ms: now() - began }]));
+    });
+    replaying?.();
+  }
+
+  /** `rebuild`'s one commit. `paged` hears the events replayed so far before each page is read, and `done` all of them once the last is applied. */
+  private async replay(paged?: (replayed: number) => void, done?: (replayed: number) => void): Promise<void> {
     await this.settle();
     // A page at a time, read whole before it is applied: SQLite refuses writes while a cursor on the same
     // connection is open, and a million-event log must not be held in memory at once.
@@ -953,7 +985,9 @@ class SqliteRecord implements RecordStore {
         this.projector.drop();
         const from = this.lifecycleFrom();
         let after = 0;
+        let replayed = 0;
         for (;;) {
+          paged?.(replayed);
           const rows = page.all(after, REPLAY_PAGE) as StoredRow[];
           for (const row of rows) {
             const e = toEvent(row);
@@ -963,8 +997,10 @@ class SqliteRecord implements RecordStore {
             }, e.log_pos >= from);
             after = e.log_pos;
           }
+          replayed += rows.length;
           if (rows.length < REPLAY_PAGE) break;
         }
+        done?.(replayed);
       });
     } finally {
       this.projector.forget();
@@ -1037,7 +1073,7 @@ class SqliteRecord implements RecordStore {
 
   indexTranscripts(): Promise<void> {
     // One refresh at a time; each commits a session's rows on its own, so appends go between them.
-    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
+    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, this.options.readers ?? [], sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
     return this.indexing;
   }
 
@@ -1172,9 +1208,9 @@ export interface RecordReader {
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
   close(): void;
 }
-export function openRecordReader(options: { path: string; evidence?: EvidenceStore }): RecordReader {
+export function openRecordReader(options: { path: string; evidence?: EvidenceStore; readers?: readonly TranscriptReader[] }): RecordReader {
   const db = openReadOnly(options.path);
-  const transcripts: Transcripts = new Map();
+  const transcripts = new Transcripts(options.readers ?? []);
   return {
     resolve: (handle) => resolveHandle(db, options.evidence, transcripts, handle),
     transcript: (session) => sessionTranscript(db, options.evidence, transcripts, session),
@@ -1195,7 +1231,7 @@ export async function openRecord(options: RecordOptions): Promise<RecordStore> {
   if (!isBackend(storage)) throw new RecordError('storage', `storage ${storage.name} is not one the record can write through`);
   const record = new SqliteRecord(options, storage);
   // A projection remade with new columns is filled again from the log, before recovery reads the tables.
-  if (record.stale) await record.rebuild();
+  if (record.stale) await record.rebuildStale();
   record.start();
   return record;
 }

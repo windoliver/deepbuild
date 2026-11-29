@@ -4,17 +4,19 @@
 // is; `--json` prints the rows. Every clock time is in your time zone.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { call, clock, notAnswering, notAnsweringSince, Unanswered } from './client.js';
+import { call, clock, notAnswering, notAnsweringSince, Unanswered, type Reply } from './client.js';
 import { StaleHub } from './generations.js';
 import { controlToken, hubAddress, installedRoot, rootOf } from './paths.js';
+import { sentenceOf } from './plain-states.js';
 import { activePlant } from './plant.js';
 import { elapsed } from './promises.js';
+import { rebuilding, replayingOf, type Replaying } from './replay.js';
 import type { Row, Why } from './rows.js';
 import { SECTION } from './sections.js';
 import { visible } from './visible.js';
 
 /** What deep status shows under a session's row (status.ts: StatusRow, less what the row holds). */
-export interface Detail { note?: string; verdict?: string; readings?: string[]; calls?: string[]; commits?: string[]; turn?: { calls: number; failed: number } }
+interface Detail { note?: string; verdict?: string; readings?: string[]; calls?: string[]; commits?: string[]; turn?: { calls: number; failed: number } }
 /** A read of the list: its rows at a log_pos, each session's detail when asked, and when the hub stopped answering if it did. */
 interface Read { log_pos: number; rows: Row[]; detail?: Record<string, Detail>; down?: number; explained?: Why; /** A drain holding session starts (#2974), in the hub's words. */ paused?: string }
 
@@ -45,6 +47,7 @@ function planted(rows: Row[]): Row[] {
   if (plant === 'status-unread-flipped') return rows.map((r) => ({ ...r, unread: !r.unread }));
   // #2018's: a BLOCKED row that names neither whom it waits for nor the evidence it leaves open.
   if (plant === 'blocked-bare') return rows.map((r) => (r.word === 'BLOCKED' ? { ...r, why: '', waits_on: null } : r));
+  if (plant === 'word-holds-sentence') return rows.map((r) => (r.word === 'BLOCKED' ? { ...r, word: `${sentenceOf(r.word)} · ${r.word}` } : r));
   return rows;
 }
 
@@ -77,7 +80,9 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
     // read the same as, and a verdict that isn't PASS or FAIL says whom it waits for and its evidence after its word.
     // Its one flag beside its word (#2019), with the fix where one clears it.
     const flag = r.flag ? `${r.flag.code}: ${r.flag.text}${r.flag.fix ? `. ${r.flag.fix}` : ''}` : '';
-    out.push(`  ${r.title}  ${r.agent ?? 'agent'}  ${[r.word, flag, r.why].filter(Boolean).join(' · ')}${age(r)}`);
+    const plant = activePlant();
+    const sentence = o.detail || plant === 'print-word-alone' ? undefined : plant === 'working-has-sentence' && r.word === 'working' ? 'the agent is at work' : sentenceOf(r.word);
+    out.push(`  ${r.title}  ${r.agent ?? 'agent'}  ${[sentence, r.word, flag, r.why].filter(Boolean).join(' · ')}${age(r)}`);
     const d = o.detail?.[r.id];
     if (!d) continue;
     for (const line of [d.note, ...(d.readings ?? [])]) if (line) out.push(`      ${line}`);
@@ -113,7 +118,7 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
  * Why a session reads as it does (#2018), as text: its name, the one sentence, the row of the state table that
  * matched, each record fact that row read (event kind, time and log_pos), and each row above it with the fact it lacked.
  */
-export function whyText(w: Why, now = Date.now()): string {
+function whyText(w: Why, now = Date.now()): string {
   const out = [`${w.title}${w.project ? ` · ${w.project}` : ''}`, `${w.word}: ${w.why}`, `The state table's row that matched: ${w.rule}, which reads ${w.word}.`, w.facts.length ? 'Each record fact it read:' : 'It read no record fact.'];
   for (const f of w.facts) out.push(`  ${f.kind}  ${when(f.ts, now)}  log_pos ${f.log_pos}`);
   if (w.lacked.length) out.push('Each row above it, and the fact it lacked:');
@@ -192,9 +197,33 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
   }
 }
 
+/** How long the list is waited for before the hub's health is asked whether its record replays (#3544). */
+const LIST_WAIT_MS = 400;
+/**
+ * The hub's answer to the list's call, or how far its record's replay is (#3544). A hub reads no list until a replay
+ * ends, and its health says at once that one runs: so a call unanswered after LIST_WAIT_MS asks the health beside it,
+ * and a replay ends the wait for the list.
+ */
+async function listed(at: { socket: string; token: string }, method: string, params: Record<string, unknown>): Promise<Reply | Replaying> {
+  const gone = new AbortController();
+  const list = call(at.socket, at.token, method, params, undefined, gone.signal);
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    if (await Promise.race([list, new Promise<void>((slow) => { timer = setTimeout(slow, LIST_WAIT_MS); })])) return await list;
+    const health = call(at.socket, at.token, 'hub.health', {}, undefined, gone.signal).then((reply) => ('result' in reply ? replayingOf(reply.result) : undefined), () => undefined);
+    return (await Promise.race([list.then(() => undefined, () => undefined), health])) ?? (await list);
+  } finally {
+    clearTimeout(timer);
+    // Whichever call is still unanswered is given up, with its connection.
+    list.catch(() => undefined);
+    gone.abort();
+  }
+}
+
 /**
  * `deep` (`detail` false) and `deep status` (true), each with `--json`: 0 read from the hub, 3 from its database or not
- * at all. `deep status <session> --why` prints why that session reads as it does (#2018), 2 when no session has that ID.
+ * at all, or from a hub whose record replays, which it says in one sentence (#3544). `deep status <session> --why`
+ * prints why that session reads as it does (#2018), 2 when no session has that ID.
  */
 export async function listCommand(args: readonly string[], detail: boolean, setUp: () => Promise<number> = async () => 0): Promise<number> {
   const name = detail ? 'deep status' : 'deep';
@@ -224,7 +253,7 @@ export async function listCommand(args: readonly string[], detail: boolean, setU
     }
     const rows = planted(read.rows);
     if (json) process.stdout.write(`${JSON.stringify({ log_pos: read.log_pos, rows, ...(read.paused ? { paused: read.paused } : {}) })}\n`);
-    else process.stdout.write(listText(rows, { ...(read.detail ? { detail: read.detail } : {}), ...(read.paused ? { paused: read.paused } : {}), ...(read.down !== undefined ? { down: hubDown(read.down) } : {}) }));
+    else process.stdout.write(listText(rows, { ...(detail ? { detail: read.detail ?? {} } : {}), ...(read.paused ? { paused: read.paused } : {}), ...(read.down !== undefined ? { down: hubDown(read.down) } : {}) }));
   };
   // A clone of a project this machine joined reads that project's hub over the network (#1338), as its person.
   const { joinedFor, remoteCall } = await import('./remote.js');
@@ -252,7 +281,12 @@ export async function listCommand(args: readonly string[], detail: boolean, setU
   /** What the hub said when it refused this read, or another failure's own words; none for a hub that isn't answering. */
   let why: string | undefined;
   try {
-    const reply = await call(at.socket, at.token, method, params);
+    const reply = await listed(at, method, params);
+    // No list and no count can be read while the record replays: its database holds the tables as they were.
+    if ('replayed' in reply) {
+      process.stderr.write(`${rebuilding(reply)}\n`);
+      return unread;
+    }
     if ('result' in reply) {
       const read = reply.result as unknown as Read;
       if (activePlant() === 'stale-before-ask' && session === undefined) read.rows = await staleBeforeAsk(read.rows, [join(dirname(at.socket), 'ledger.db'), rootOf(installedRoot()).ledger].find((p) => existsSync(p)));

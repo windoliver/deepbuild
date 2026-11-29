@@ -197,6 +197,11 @@ fn time_of(time: crate::list::Time, now: u64) -> String {
             states::span(age)
         }
         crate::list::Time::At(at) => states::moment(at, now),
+        crate::list::Time::Left(until) => {
+            let left = until.saturating_sub(now);
+            states::changes_after(left % 1000 + 1);
+            states::span(left.div_ceil(1000) * 1000)
+        }
     }
 }
 
@@ -322,6 +327,7 @@ pub(crate) struct RowDrawn {
     twin: Option<(String, String)>,
     word: String,
     drawn_word: String,
+    sentence: Option<(String, Option<String>)>,
     flag: Option<(String, String)>,
     time: String,
     second: Option<String>,
@@ -336,6 +342,7 @@ pub(crate) struct RowDrawn {
     pub(crate) timed: bool,
     /// #1808's planted row draws its title whole, over the slots to its right.
     under: bool,
+    undo: bool,
 }
 
 impl RowDrawn {
@@ -380,6 +387,15 @@ impl RowDrawn {
         };
         // The state word the hub wrote, in the language shown (#2403).
         let word = states::shown(&row.word);
+        let sentence = if row.word == "BLOCKED" && crate::plain::planted("view-own-sentence") {
+            Some("its checks couldn't run".to_owned()) // copy-exception: planted wrong program
+        } else {
+            states::sentence(&row.word)
+        };
+        let said = match &sentence {
+            Some(sentence) => format!("{sentence} · {word}"),
+            None => word.to_owned(),
+        };
         let name = if ask {
             if reach.not_notified(&row.id) {
                 copy::fill("views.not_notified", &[&title])
@@ -394,14 +410,14 @@ impl RowDrawn {
             // A verdict that isn't PASS or FAIL never reads as the bare word (#2018): the row is one line, so its name
             // holds whom it waits for and the evidence it leaves open.
             format!(
-                "{} {title} · {word} · {}",
+                "{} {title} · {said} · {}",
                 states::glyph(row.entry),
                 copy::hub(&row.why)
             )
         } else if let Some(line) = &line {
-            format!("{} {title} · {word} · {line}", states::glyph(row.entry))
+            format!("{} {title} · {said} · {line}", states::glyph(row.entry))
         } else {
-            format!("{} {title} · {word}", states::glyph(row.entry))
+            format!("{} {title} · {said}", states::glyph(row.entry))
         };
         // Its one flag beside its word (#2019), with what it says: the row is one line, so its name holds the rest.
         let name = match &row.flag {
@@ -493,6 +509,24 @@ impl RowDrawn {
                 None => fitted(window, &title, room, weight),
             })
         };
+        let sentence = sentence.map(|sentence| {
+            let fits = roomy.zip(cut.as_deref()).and_then(|((_, room), cut)| {
+                let short = (twin.as_ref()).map_or(px(0.), |(_, short)| wide(short, weight).ceil());
+                let left = room - wide(cut, weight).ceil() - short - s.space(1);
+                let fits = fitted(window, &sentence, left, FontWeight::NORMAL);
+                (fits != "…").then_some(fits)
+            });
+            (sentence, fits)
+        });
+        let drawn_word = match &sentence {
+            Some((whole, fits))
+                if fits.as_deref() != Some(whole.as_str())
+                    && crate::plain::planted("row-cuts-word") =>
+            {
+                format!("{}…", drawn_word.chars().take(4).collect::<String>())
+            }
+            _ => drawn_word,
+        };
         RowDrawn {
             id,
             ask,
@@ -507,6 +541,7 @@ impl RowDrawn {
             twin,
             word: word.to_owned(),
             drawn_word,
+            sentence,
             flag: (row.flag.as_ref()).map(|flag| (flag.code.clone(), flag.text.clone())),
             time,
             second,
@@ -515,6 +550,7 @@ impl RowDrawn {
             rtl,
             timed,
             under,
+            undo: matches!(row.time, Some(crate::list::Time::Left(_))),
         }
     }
 }
@@ -603,8 +639,10 @@ pub(crate) fn row_element(
         .child(
             // Each slot the row's full height, so the slots read in the row's order, left to right.
             row_slot(id, "title", title.clone())
-                .flex_1()
-                .min_w_0()
+                .map(|slot| match &drawn.sentence {
+                    Some((_, Some(_))) => slot.flex_none(),
+                    _ => slot.flex_1().min_w_0(),
+                })
                 .h_full()
                 .flex()
                 .items_center()
@@ -639,6 +677,23 @@ pub(crate) fn row_element(
                     (None, false) => fit(slot, title, drawn.cut.clone()),
                 }),
         )
+        .children(drawn.sentence.as_ref().map(|(sentence, fits)| {
+            let slot = row_slot(id, "sentence", sentence.clone())
+                .h_full()
+                .flex()
+                .items_center()
+                .text_color(chrome.ink_secondary);
+            match fits {
+                Some(fits) => slot
+                    .flex_1()
+                    .min_w_0()
+                    .pl(s.space(1))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(fits.clone()),
+                None => slot.flex_none().w(px(0.)).overflow_hidden(),
+            }
+        }))
         .child(
             row_slot(id, "word", drawn.word.clone())
                 .flex_none()
@@ -649,6 +704,22 @@ pub(crate) fn row_element(
                 .text_color(chrome.ink_secondary)
                 .child(drawn.drawn_word.clone()),
         )
+        .children(drawn.undo.then(|| {
+            let ask = id.to_owned();
+            row_slot(id, "undo", copy::text("question.undo").to_owned())
+                .role(Role::Button)
+                .flex_none()
+                .h_full()
+                .flex()
+                .items_center()
+                .pl(s.space(1))
+                .text_color(chrome.ink_primary)
+                .child(copy::text("question.undo"))
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    crate::card::undo_ask(&ask, window, cx);
+                })
+        }))
         // The flag, at most one, in the right slot beside the word (#2019): never a state, so in the word's ink.
         .children(drawn.flag.as_ref().map(|(code, text)| {
             row_slot(id, "flag", format!("{code}: {text}"))
@@ -791,6 +862,8 @@ pub(crate) fn needs_you_heading(
             .gap(sizes().space(1))
             .text_color(chrome.ink_secondary)
             .font_weight(FontWeight::NORMAL)
+            // The asks waiting as new beside a presented card (#3232), on the count's row, so no row moves.
+            .children(crate::said::new_beside())
             .child(
                 // As tall as the control beside it, so the two sit on one line in reading order.
                 observed("sidebar-count")
@@ -889,6 +962,7 @@ pub(crate) fn page_title(
                     .items_center()
                     .gap(s.space(2))
                     .child(count_back(chrome))
+                    .children(crate::said::new_beside())
             },
         )
         .child(div().flex_1().min_w_0().child(inner))
