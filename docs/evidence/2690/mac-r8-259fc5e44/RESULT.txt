@@ -1,0 +1,6 @@
+#2880 r8: #1172 rows.test.ts (AC3) at 259fc5e44edcafc5b2406a11ca78e6fa51b7aa28. Mac18,1, macOS 27.2.1, on AC power. 2026-11-29 PST.
+PASS: Tests 2 passed (2), exit 0. Vitest start 01:18:34, duration 544.67 s. Load 36 at the test script's start, 13 at the end.
+Screen: unlocked and uncovered in every sample. 44 samples every 15 s from 01:16:37 to 01:27:30. No lock, no Claude window on screen in any sample. Frontmost was Terminal before and between the test apps (no test app running), then deep-app-plain and deep-app-plant-handle-rows while they ran. HID idle time rose steadily from 253 s to 907 s, so no keyboard or mouse input during the run.
+Head: cd588f75139940a0e981915cbb7bda83a9122ce4 (the PR's head at reporting time) differs from 259fc5e44 in 26 files, all under docs/evidence/ (GitHub compare). So the code and tests run here are the same as at cd588f751.
+Started on the owner's own word, given directly (owner-word.txt). Setup through throttle.mjs build; the test waited for the test grant until 01:18:34. The clone was deleted after the run.
+Rule (fixed 2026-11-28 before the run, unchanged): "non-test app frontmost" counts only when a deep-app test app is running in that sample and the one before; a lock or a Claude window on screen counts in every sample, test app or not. Any counting sample makes the run INVALID whatever its exit, a pass included.
