@@ -14,7 +14,7 @@
       "id": "fx.levels@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Levels: each of rgb through the monotone cubic from (in_black, out_black) to (in_white, out_white), the line between them, held at its ends past either; alpha kept. The four are fixed when the pass is checked.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "in_black": {"type": "f32", "unit": "level", "from": {"param": "in_black"}, "range": [0.0, 1.0], "default": 0.1},
         "in_white": {"type": "f32", "unit": "level", "from": {"param": "in_white"}, "range": [0.0, 1.0], "default": 0.9},
         "out_black": {"type": "f32", "unit": "level", "from": {"param": "out_black"}, "range": [0.0, 1.0], "default": 0.0},
@@ -44,7 +44,7 @@
       "id": "fx.curves@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Curves: each of rgb through the monotone cubic over points, 2 to 16 of [in, out] with in rising, held at its ends past either; alpha kept. The points are fixed when the pass is checked.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "points": {"type": "array<vec2<f32>, 16>", "unit": "level", "from": {"param": "points"}, "range": [0.0, 1.0], "default": [[0.0, 0.0], [0.25, 0.15], [0.75, 0.85], [1.0, 1.0]]}
       },
       "steps": {
@@ -71,7 +71,7 @@
       "id": "fx.brightness_contrast@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Brightness and contrast: rgb scaled about middle grey by contrast, then lifted by brightness; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "brightness": {"type": "f32", "unit": "linear", "from": {"param": "brightness"}, "range": [-1.0, 1.0], "default": 0.1},
         "contrast": {"type": "f32", "unit": "ratio", "from": {"param": "contrast"}, "range": [0.0, 4.0], "default": 1.25}
       },
@@ -96,7 +96,7 @@
       "id": "fx.exposure@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Exposure: the color's rgb times 2 to the power of stops; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "stops": {"type": "f32", "unit": "stops", "from": {"param": "stops"}, "range": [-8.0, 8.0], "default": 0.75}
       },
       "steps": {
@@ -118,7 +118,7 @@
       "id": "fx.gamma_pedestal_gain@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Gamma, pedestal and gain: rgb to the power 1 / gamma, times gain, plus pedestal; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "gamma": {"type": "f32", "unit": "exponent", "from": {"param": "gamma"}, "range": [0.1, 10.0], "default": 1.4},
         "pedestal": {"type": "f32", "unit": "linear", "from": {"param": "pedestal"}, "range": [-1.0, 1.0], "default": 0.02},
         "gain": {"type": "f32", "unit": "ratio", "from": {"param": "gain"}, "range": [0.0, 8.0], "default": 1.1}
@@ -145,7 +145,7 @@
       "id": "fx.channel_mixer@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Channel mixer: each output channel a weighted sum of the color's rgb and one, by a column-major matrix; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "weights": {"type": "mat4x4<f32>", "unit": "weights", "from": {"param": "weights"}, "range": [-2.0, 2.0], "default": [0.8, 0.1, 0.1, 0.0, 0.2, 0.7, 0.1, 0.0, 0.0, 0.2, 0.9, 0.0, 0.0, 0.0, 0.0, 1.0]}
       },
       "steps": {
@@ -168,7 +168,7 @@
       "id": "fx.black_white@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Black and white: grey from the channels by their weights; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "red": {"type": "f32", "unit": "weight", "from": {"param": "red"}, "range": [-2.0, 2.0], "default": 0.3},
         "green": {"type": "f32", "unit": "weight", "from": {"param": "green"}, "range": [-2.0, 2.0], "default": 0.59},
         "blue": {"type": "f32", "unit": "weight", "from": {"param": "blue"}, "range": [-2.0, 2.0], "default": 0.11}
@@ -193,7 +193,7 @@
       "id": "fx.tint@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Tint: black mapped to one color and white to another by luminance, mixed in by amount; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "black": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "black"}, "range": [0.0, 16.0], "default": [0.05, 0.02, 0.1]},
         "white": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "white"}, "range": [0.0, 16.0], "default": [1.0, 0.95, 0.8]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 1.0], "default": 1.0}
@@ -218,7 +218,7 @@
       "id": "fx.tritone@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Tritone: shadows, midtones and highlights each mapped to a color by luminance, mixed in by amount; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "shadows": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "shadows"}, "range": [0.0, 16.0], "default": [0.02, 0.03, 0.12]},
         "midtones": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "midtones"}, "range": [0.0, 16.0], "default": [0.55, 0.3, 0.2]},
         "highlights": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "highlights"}, "range": [0.0, 16.0], "default": [1.0, 0.95, 0.85]},
@@ -253,7 +253,7 @@
       "id": "fx.gradient_map@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Gradient map: luminance, biased so midpoint lands halfway, mapped along a gradient from one color to another, mixed in by amount; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "from_color": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "from_color"}, "range": [0.0, 16.0], "default": [0.0, 0.05, 0.3]},
         "to_color": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "to_color"}, "range": [0.0, 16.0], "default": [1.0, 0.85, 0.3]},
         "midpoint": {"type": "f32", "unit": "luminance", "from": {"param": "midpoint"}, "range": [0.01, 0.99], "default": 0.35},
@@ -283,7 +283,7 @@
       "id": "fx.selective_color@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Selective color: colors whose hue lies within width of hue are turned by hue_shift, their saturation scaled and their lightness lifted, fading out at the range's edge; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "hue": {"type": "f32", "unit": "turns", "from": {"param": "hue"}, "range": [0.0, 1.0], "default": 0.0},
         "width": {"type": "f32", "unit": "turns", "from": {"param": "width"}, "range": [0.01, 0.5], "default": 0.12},
         "hue_shift": {"type": "f32", "unit": "turns", "from": {"param": "hue_shift"}, "range": [-1.0, 1.0], "default": 0.33},
@@ -333,7 +333,7 @@
       "id": "fx.vibrance@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Vibrance: saturation raised most where the color is least saturated; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [-1.0, 4.0], "default": 0.6}
       },
       "steps": {
@@ -371,7 +371,7 @@
       "id": "fx.invert@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Invert: rgb to one less itself, mixed in by amount; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 1.0], "default": 1.0}
       },
       "steps": {
@@ -393,7 +393,7 @@
       "id": "fx.leave_color@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Leave color: every color but those within tolerance of color drained to grey by amount, the edge softened over softness; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "color": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "color"}, "range": [0.0, 16.0], "default": [0.8, 0.1, 0.1]},
         "tolerance": {"type": "f32", "unit": "linear", "from": {"param": "tolerance"}, "range": [0.0, 2.0], "default": 0.25},
         "softness": {"type": "f32", "unit": "linear", "from": {"param": "softness"}, "range": [0.001, 2.0], "default": 0.15},
@@ -410,7 +410,11 @@
         "s8_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "color"}},
         "s9_length": {"op": "length@1", "args": {"x": "s8_sub"}},
         "s10_add": {"op": "add@1", "args": {"a": "tolerance", "b": "softness"}},
-        "s11_smoothstep": {"op": "smoothstep@1", "args": {"lo": "tolerance", "hi": "s10_add", "x": "s9_length"}},
+        "s11_span": {"op": "sub@1", "args": {"a": "s10_add", "b": "tolerance"}},
+        "s11_width": {"op": "max@1", "args": {"a": "s11_span", "b": 1e-06}},
+        "s11_from": {"op": "sub@1", "args": {"a": "s9_length", "b": "tolerance"}},
+        "s11_t": {"op": "div@1", "args": {"a": "s11_from", "b": "s11_width"}},
+        "s11_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s11_t"}},
         "s12_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s11_smoothstep"}},
         "s13_compose": {"op": "compose@1", "args": {"x": "s7_luminance", "y": "s7_luminance", "z": "s7_luminance"}},
         "s14_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s12_sub"}},
@@ -426,7 +430,7 @@
       "id": "fx.directional_blur@1", "kind": "pass", "origin": "pack", "grow": 16,
       "about": "Directional blur: the mean of taps samples along direction, a share of the group's bounds, centred on the pixel.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "direction": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "direction"}, "range": [-0.25, 0.25], "default": [0.03, 0.01]},
         "taps": {"type": "u32", "unit": "samples", "from": {"param": "taps"}, "range": [2.0, 12.0], "default": 9}
@@ -436,12 +440,13 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_convert": {"op": "convert@1", "args": {"x": "taps", "to": "f32"}},
         "s8_sub": {"op": "sub@1", "args": {"a": "s7_convert", "b": 1.0}},
         "s9_max": {"op": "max@1", "args": {"a": "s8_sub", "b": 1.0}},
-        "s10_mul": {"op": "mul@1", "args": {"a": "direction", "b": "s4_split"}},
+        "s10_mul": {"op": "mul@1", "args": {"a": "direction", "b": "s4_extent"}},
         "s11_repeat": {"op": "repeat@1", "args": {"count": "taps", "index": "s11_repeat_i", "accumulate": {"s11_repeat_sum": [0.0, 0.0, 0.0, 0.0]}, "body": {"s11_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s11_repeat_i", "to": "f32"}}, "s11_repeat_b2_div": {"op": "div@1", "args": {"a": "s11_repeat_b1_convert", "b": "s9_max"}}, "s11_repeat_b3_sub": {"op": "sub@1", "args": {"a": "s11_repeat_b2_div", "b": 0.5}}, "s11_repeat_b4_mul": {"op": "mul@1", "args": {"a": "s10_mul", "b": "s11_repeat_b3_sub"}}, "s11_repeat_b5_add": {"op": "add@1", "args": {"a": "s1_screen_uv", "b": "s11_repeat_b4_mul"}}, "s11_repeat_b6_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s11_repeat_b5_add", "lod": 0.0}}, "s11_repeat_sum": {"op": "add@1", "args": {"a": "s11_repeat_sum", "b": "s11_repeat_b6_sample"}}}}},
         "s12_div": {"op": "div@1", "args": {"a": "s11_repeat.s11_repeat_sum", "b": "s7_convert"}}
       },
@@ -452,7 +457,7 @@
       "id": "fx.radial_blur@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Radial blur: the mean of taps samples from the pixel toward center, as far as amount of the way.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 1.0], "default": 0.15},
@@ -463,13 +468,14 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_convert": {"op": "convert@1", "args": {"x": "taps", "to": "f32"}},
         "s8_sub": {"op": "sub@1", "args": {"a": "s7_convert", "b": 1.0}},
         "s9_max": {"op": "max@1", "args": {"a": "s8_sub", "b": 1.0}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "center"}},
-        "s11_repeat": {"op": "repeat@1", "args": {"count": "taps", "index": "s11_repeat_i", "accumulate": {"s11_repeat_sum": [0.0, 0.0, 0.0, 0.0]}, "body": {"s11_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s11_repeat_i", "to": "f32"}}, "s11_repeat_b2_div": {"op": "div@1", "args": {"a": "s11_repeat_b1_convert", "b": "s9_max"}}, "s11_repeat_b3_mul": {"op": "mul@1", "args": {"a": "amount", "b": "s11_repeat_b2_div"}}, "s11_repeat_b4_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s11_repeat_b3_mul"}}, "s11_repeat_b5_mul": {"op": "mul@1", "args": {"a": "s10_sub", "b": "s11_repeat_b4_sub"}}, "s11_repeat_b6_add": {"op": "add@1", "args": {"a": "center", "b": "s11_repeat_b5_mul"}}, "s11_repeat_b7_mul": {"op": "mul@1", "args": {"a": "s11_repeat_b6_add", "b": "s4_split"}}, "s11_repeat_b8_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s11_repeat_b7_mul"}}, "s11_repeat_b9_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s11_repeat_b8_add", "lod": 0.0}}, "s11_repeat_sum": {"op": "add@1", "args": {"a": "s11_repeat_sum", "b": "s11_repeat_b9_sample"}}}}},
+        "s11_repeat": {"op": "repeat@1", "args": {"count": "taps", "index": "s11_repeat_i", "accumulate": {"s11_repeat_sum": [0.0, 0.0, 0.0, 0.0]}, "body": {"s11_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s11_repeat_i", "to": "f32"}}, "s11_repeat_b2_div": {"op": "div@1", "args": {"a": "s11_repeat_b1_convert", "b": "s9_max"}}, "s11_repeat_b3_mul": {"op": "mul@1", "args": {"a": "amount", "b": "s11_repeat_b2_div"}}, "s11_repeat_b4_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s11_repeat_b3_mul"}}, "s11_repeat_b5_mul": {"op": "mul@1", "args": {"a": "s10_sub", "b": "s11_repeat_b4_sub"}}, "s11_repeat_b6_add": {"op": "add@1", "args": {"a": "center", "b": "s11_repeat_b5_mul"}}, "s11_repeat_b7_mul": {"op": "mul@1", "args": {"a": "s11_repeat_b6_add", "b": "s4_extent"}}, "s11_repeat_b8_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s11_repeat_b7_mul"}}, "s11_repeat_b9_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s11_repeat_b8_add", "lod": 0.0}}, "s11_repeat_sum": {"op": "add@1", "args": {"a": "s11_repeat_sum", "b": "s11_repeat_b9_sample"}}}}},
         "s12_div": {"op": "div@1", "args": {"a": "s11_repeat.s11_repeat_sum", "b": "s7_convert"}}
       },
       "outputs": {"color": "s12_div", "blend": "replace"},
@@ -479,7 +485,7 @@
       "id": "fx.channel_blur@1", "kind": "pass", "origin": "pack", "grow": 6,
       "about": "Channel blur: red, green and blue each the mean of 5 samples along angle, each over its own radius; alpha the widest channel's.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "red": {"type": "f32", "unit": "px", "from": {"param": "red"}, "range": [0.0, 64.0], "default": 6.0},
         "green": {"type": "f32", "unit": "px", "from": {"param": "green"}, "range": [0.0, 64.0], "default": 0.0},
         "blue": {"type": "f32", "unit": "px", "from": {"param": "blue"}, "range": [0.0, 64.0], "default": 3.0},
@@ -509,7 +515,7 @@
       "id": "fx.bilateral_blur@1", "kind": "pass", "origin": "pack", "grow": 4,
       "about": "Bilateral blur: a 3 by 3 Gaussian over radius whose taps count less the further their color is from the pixel's, so edges past threshold stay.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [0.5, 32.0], "default": 4.0},
         "threshold": {"type": "f32", "unit": "linear", "from": {"param": "threshold"}, "range": [0.01, 4.0], "default": 0.6}
       },
@@ -520,17 +526,18 @@
         "s4_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
         "s5_mul": {"op": "mul@1", "args": {"a": "threshold", "b": "threshold"}},
         "s6_div": {"op": "div@1", "args": {"a": -0.5, "b": "s5_mul"}},
-        "s7_repeat": {"op": "repeat@1", "args": {"count": 3, "index": "s7_repeat_j", "accumulate": {"s7_repeat_sum": [0.0, 0.0, 0.0, 0.0], "s7_repeat_total": 0.0}, "body": {"s7_repeat_b1_repeat": {"op": "repeat@1", "args": {"count": 3, "index": "s7_repeat_b1_repeat_i", "accumulate": {"s7_repeat_b1_repeat_sum": [0.0, 0.0, 0.0, 0.0], "s7_repeat_b1_repeat_total": 0.0}, "body": {"s7_repeat_b1_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s7_repeat_b1_repeat_i", "to": "f32"}}, "s7_repeat_b1_repeat_b2_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b1_convert", "b": 1.0}}, "s7_repeat_b1_repeat_b3_convert": {"op": "convert@1", "args": {"x": "s7_repeat_j", "to": "f32"}}, "s7_repeat_b1_repeat_b4_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b3_convert", "b": 1.0}}, "s7_repeat_b1_repeat_b5_compose": {"op": "compose@1", "args": {"x": "s7_repeat_b1_repeat_b2_sub", "y": "s7_repeat_b1_repeat_b4_sub"}}, "s7_repeat_b1_repeat_b6_mul": {"op": "mul@1", "args": {"a": "s7_repeat_b1_repeat_b5_compose", "b": "s3_div"}}, "s7_repeat_b1_repeat_b7_add": {"op": "add@1", "args": {"a": "s1_screen_uv", "b": "s7_repeat_b1_repeat_b6_mul"}}, "s7_repeat_b1_repeat_b8_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s7_repeat_b1_repeat_b7_add", "lod": 0.0}}, "s7_repeat_b1_repeat_b9_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b8_sample", "b": "s4_sample"}}, "s7_repeat_b1_repeat_b10_dot": {"op": "dot@1", "args": {"a": "s7_repeat_b1_repeat_b9_sub", "b": "s7_repeat_b1_repeat_b9_sub"}}, "s7_repeat_b1_repeat_b11_mul": {"op": "mul@1", "args": {"a": "s7_repeat_b1_repeat_b10_dot", "b": "s6_div"}}, "s7_repeat_b1_repeat_b12_dot": {"op": "dot@1", "args": {"a": "s7_repeat_b1_repeat_b5_compose", "b": "s7_repeat_b1_repeat_b5_compose"}}, "s7_repeat_b1_repeat_b13_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b11_mul", "b": "s7_repeat_b1_repeat_b12_dot"}}, "s7_repeat_b1_repeat_b14_exp": {"op": "exp@1", "args": {"x": "s7_repeat_b1_repeat_b13_sub"}}, "s7_repeat_b1_repeat_b15_mul": {"op": "mul@1", "args": {"a": "s7_repeat_b1_repeat_b8_sample", "b": "s7_repeat_b1_repeat_b14_exp"}}, "s7_repeat_b1_repeat_sum": {"op": "add@1", "args": {"a": "s7_repeat_b1_repeat_sum", "b": "s7_repeat_b1_repeat_b15_mul"}}, "s7_repeat_b1_repeat_total": {"op": "add@1", "args": {"a": "s7_repeat_b1_repeat_total", "b": "s7_repeat_b1_repeat_b14_exp"}}}}}, "s7_repeat_sum": {"op": "add@1", "args": {"a": "s7_repeat_sum", "b": "s7_repeat_b1_repeat.s7_repeat_b1_repeat_sum"}}, "s7_repeat_total": {"op": "add@1", "args": {"a": "s7_repeat_total", "b": "s7_repeat_b1_repeat.s7_repeat_b1_repeat_total"}}}}},
-        "s8_div": {"op": "div@1", "args": {"a": "s7_repeat.s7_repeat_sum", "b": "s7_repeat.s7_repeat_total"}}
+        "s7_repeat": {"op": "repeat@1", "args": {"count": 3, "index": "s7_repeat_j", "accumulate": {"s7_repeat_sum": [0.0, 0.0, 0.0, 0.0], "s7_repeat_total": 0.0}, "body": {"s7_repeat_b1_repeat": {"op": "repeat@1", "args": {"count": 3, "index": "s7_repeat_b1_repeat_i", "accumulate": {"s7_repeat_b1_repeat_sum": [0.0, 0.0, 0.0, 0.0], "s7_repeat_b1_repeat_total": 0.0}, "body": {"s7_repeat_b1_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s7_repeat_b1_repeat_i", "to": "f32"}}, "s7_repeat_b1_repeat_b2_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b1_convert", "b": 1.0}}, "s7_repeat_b1_repeat_b3_convert": {"op": "convert@1", "args": {"x": "s7_repeat_j", "to": "f32"}}, "s7_repeat_b1_repeat_b4_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b3_convert", "b": 1.0}}, "s7_repeat_b1_repeat_b5_compose": {"op": "compose@1", "args": {"x": "s7_repeat_b1_repeat_b2_sub", "y": "s7_repeat_b1_repeat_b4_sub"}}, "s7_repeat_b1_repeat_b6_mul": {"op": "mul@1", "args": {"a": "s7_repeat_b1_repeat_b5_compose", "b": "s3_div"}}, "s7_repeat_b1_repeat_b7_add": {"op": "add@1", "args": {"a": "s1_screen_uv", "b": "s7_repeat_b1_repeat_b6_mul"}}, "s7_repeat_b1_repeat_b8_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s7_repeat_b1_repeat_b7_add", "lod": 0.0}}, "s7_repeat_b1_repeat_b9_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b8_sample", "b": "s4_sample"}}, "s7_repeat_b1_repeat_b10_dot": {"op": "dot@1", "args": {"a": "s7_repeat_b1_repeat_b9_sub", "b": "s7_repeat_b1_repeat_b9_sub"}}, "s7_repeat_b1_repeat_b11_mul": {"op": "mul@1", "args": {"a": "s7_repeat_b1_repeat_b10_dot", "b": "s6_div"}}, "s7_repeat_b1_repeat_b12_dot": {"op": "dot@1", "args": {"a": "s7_repeat_b1_repeat_b5_compose", "b": "s7_repeat_b1_repeat_b5_compose"}}, "s7_repeat_b1_repeat_b13_sub": {"op": "sub@1", "args": {"a": "s7_repeat_b1_repeat_b11_mul", "b": "s7_repeat_b1_repeat_b12_dot"}}, "s7_repeat_b1_repeat_b13_min": {"op": "min@1", "args": {"a": "s7_repeat_b1_repeat_b13_sub", "b": 0.0}}, "s7_repeat_b1_repeat_b14_exp": {"op": "exp@1", "args": {"x": "s7_repeat_b1_repeat_b13_min"}}, "s7_repeat_b1_repeat_b15_mul": {"op": "mul@1", "args": {"a": "s7_repeat_b1_repeat_b8_sample", "b": "s7_repeat_b1_repeat_b14_exp"}}, "s7_repeat_b1_repeat_sum": {"op": "add@1", "args": {"a": "s7_repeat_b1_repeat_sum", "b": "s7_repeat_b1_repeat_b15_mul"}}, "s7_repeat_b1_repeat_total": {"op": "add@1", "args": {"a": "s7_repeat_b1_repeat_total", "b": "s7_repeat_b1_repeat_b14_exp"}}}}}, "s7_repeat_sum": {"op": "add@1", "args": {"a": "s7_repeat_sum", "b": "s7_repeat_b1_repeat.s7_repeat_b1_repeat_sum"}}, "s7_repeat_total": {"op": "add@1", "args": {"a": "s7_repeat_total", "b": "s7_repeat_b1_repeat.s7_repeat_b1_repeat_total"}}}}},
+        "s7_weight": {"op": "max@1", "args": {"a": "s7_repeat.s7_repeat_total", "b": 1.0}},
+        "s8_div": {"op": "div@1", "args": {"a": "s7_repeat.s7_repeat_sum", "b": "s7_weight"}}
       },
       "outputs": {"color": "s8_div", "blend": "replace"},
-      "cost": {"ns_per_px": 0.0911}, "resolution": "full"
+      "cost": {"ns_per_px": 0.0928}, "resolution": "full"
     },
     "fx.compound_blur@1": {
       "id": "fx.compound_blur@1", "kind": "pass", "origin": "pack", "grow": 8,
       "about": "Compound blur: the mean of 8 samples on a spiral whose radius is radius times the pixel's own luminance, so bright areas blur most.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [0.0, 64.0], "default": 8.0}
       },
       "steps": {
@@ -551,7 +558,7 @@
       "id": "fx.sharpen@1", "kind": "pass", "origin": "pack", "grow": 1,
       "about": "Sharpen: the pixel pushed away from the mean of its four neighbours by amount, held between nothing and its alpha.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 8.0], "default": 2.0}
       },
       "steps": {
@@ -590,7 +597,7 @@
       "id": "fx.unsharp@1", "kind": "pass", "origin": "pack", "grow": 4,
       "about": "Unsharp mask: the pixel pushed away from the mean of 8 samples within radius by amount, where they differ by more than threshold.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [0.5, 64.0], "default": 4.0},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 4.0], "default": 1.0},
         "threshold": {"type": "f32", "unit": "luminance", "from": {"param": "threshold"}, "range": [0.0, 1.0], "default": 0.0}
@@ -622,7 +629,7 @@
       "id": "fx.bulge@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Bulge: the picture within radius of center swelled by amount, or pinched below zero, fading to none at the radius.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [1.0, 2048.0], "default": 48.0},
@@ -633,9 +640,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "center", "b": "s7_mul"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s8_mul"}},
@@ -659,7 +667,7 @@
       "id": "fx.twirl@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Twirl: the picture turned about center by angle, fading to none at radius, a share of the group's bounds.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 2.0},
         "radius": {"type": "f32", "unit": "uv", "from": {"param": "radius"}, "range": [0.01, 2.0], "default": 0.45},
@@ -670,8 +678,9 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "center"}},
         "s8_length": {"op": "length@1", "args": {"x": "s7_sub"}},
         "s9_div": {"op": "div@1", "args": {"a": "s8_length", "b": "radius"}},
@@ -692,7 +701,7 @@
         "s24_add": {"op": "add@1", "args": {"a": "s21_mul", "b": "s23_mul"}},
         "s25_compose": {"op": "compose@1", "args": {"x": "s19_sub", "y": "s24_add"}},
         "s26_add": {"op": "add@1", "args": {"a": "center", "b": "s25_compose"}},
-        "s27_mul": {"op": "mul@1", "args": {"a": "s26_add", "b": "s4_split"}},
+        "s27_mul": {"op": "mul@1", "args": {"a": "s26_add", "b": "s4_extent"}},
         "s28_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s27_mul"}},
         "s29_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s28_add", "lod": 0.0}}
       },
@@ -703,7 +712,7 @@
       "id": "fx.ripple@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Ripple: rings about center that push the picture out and in by amplitude, one ring every wavelength.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "amplitude": {"type": "f32", "unit": "px", "from": {"param": "amplitude"}, "range": [0.0, 128.0], "default": 4.0},
@@ -715,9 +724,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "center", "b": "s7_mul"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s8_mul"}},
@@ -743,7 +753,7 @@
       "id": "fx.wave_warp@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Wave warp: a wave travelling along angle that slides the picture across it by amplitude, one wave every wavelength.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "amplitude": {"type": "f32", "unit": "px", "from": {"param": "amplitude"}, "range": [0.0, 128.0], "default": 5.0},
         "wavelength": {"type": "f32", "unit": "px", "from": {"param": "wavelength"}, "range": [1.0, 2048.0], "default": 32.0},
@@ -755,8 +765,9 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_cos": {"op": "cos@1", "args": {"x": "angle"}},
         "s8_sin": {"op": "sin@1", "args": {"x": "angle"}},
         "s9_compose": {"op": "compose@1", "args": {"x": "s7_cos", "y": "s8_sin"}},
@@ -764,7 +775,7 @@
         "s11_neg": {"op": "neg@1", "args": {"x": "s10_split"}},
         "s12_split": {"op": "split@1", "args": {"x": "s9_compose", "pick": "x"}},
         "s13_compose": {"op": "compose@1", "args": {"x": "s11_neg", "y": "s12_split"}},
-        "s14_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s14_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s15_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s14_mul"}},
         "s16_dot": {"op": "dot@1", "args": {"a": "s15_mul", "b": "s9_compose"}},
         "s17_mul": {"op": "mul@1", "args": {"a": "s16_dot", "b": 6.283185307179586}},
@@ -785,7 +796,7 @@
       "id": "fx.polar@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Polar: the picture read by angle and distance about center instead of across and down, mixed in by amount.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 1.0], "default": 1.0}
@@ -795,10 +806,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "center"}},
-        "s8_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s8_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s7_sub", "b": "s8_mul"}},
         "s10_add": {"op": "add@1", "args": {"a": "s9_mul", "b": [0.0, 0.001]}},
         "s11_split": {"op": "split@1", "args": {"x": "s8_mul", "pick": "x"}},
@@ -814,7 +826,7 @@
         "s21_div": {"op": "div@1", "args": {"a": "s20_length", "b": "s14_mul"}},
         "s22_compose": {"op": "compose@1", "args": {"x": "s19_add", "y": "s21_div"}},
         "s23_mix": {"op": "mix@1", "args": {"a": "s6_div", "b": "s22_compose", "t": "amount"}},
-        "s24_mul": {"op": "mul@1", "args": {"a": "s23_mix", "b": "s4_split"}},
+        "s24_mul": {"op": "mul@1", "args": {"a": "s23_mix", "b": "s4_extent"}},
         "s25_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s24_mul"}},
         "s26_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s25_add", "lod": 0.0}}
       },
@@ -825,7 +837,7 @@
       "id": "fx.spherize@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Spherize: the picture within radius of center wrapped over a sphere by amount.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [1.0, 2048.0], "default": 48.0},
@@ -836,9 +848,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "center", "b": "s7_mul"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s8_mul"}},
@@ -863,7 +876,7 @@
       "id": "fx.mirror@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Mirror: the picture on one side of the line through center at angle laid over the other, turned over.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 0.0}
@@ -873,9 +886,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "center", "b": "s7_mul"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s8_mul"}},
@@ -900,7 +914,7 @@
       "id": "fx.offset@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Offset: the picture slid by shift within the group's bounds, what leaves one edge coming back at the other.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "shift": {"type": "vec2<f32>", "unit": "px", "from": {"param": "shift"}, "range": [-4096.0, 4096.0], "default": [24.0, 12.0]}
       },
@@ -909,13 +923,14 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_div": {"op": "div@1", "args": {"a": "shift", "b": "s7_mul"}},
         "s9_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "s8_div"}},
         "s10_fract": {"op": "fract@1", "args": {"x": "s9_sub"}},
-        "s11_mul": {"op": "mul@1", "args": {"a": "s10_fract", "b": "s4_split"}},
+        "s11_mul": {"op": "mul@1", "args": {"a": "s10_fract", "b": "s4_extent"}},
         "s12_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s11_mul"}},
         "s13_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s12_add", "lod": 0.0}}
       },
@@ -926,7 +941,7 @@
       "id": "fx.corner_pin@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Corner pin: the picture's four corners moved to quad's, top left, top right, bottom right and bottom left as shares of the group's bounds, and everything between by the homography they fix.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "quad": {"type": "array<vec2<f32>, 4>", "unit": "uv", "from": {"param": "quad"}, "range": [-4.0, 4.0], "default": [[0.1, 0.05], [0.95, 0.15], [0.85, 0.9], [0.05, 0.8]]}
       },
@@ -935,8 +950,9 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_homography": {"op": "homography@1", "args": {"quad": "quad"}},
         "s8_const": {"op": "const@1", "args": {"value": [1.0, 0.0, 0.0], "type": "vec3<f32>"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s7_homography", "b": "s8_const"}},
@@ -957,12 +973,12 @@
         "s24_div": {"op": "div@1", "args": {"a": "s22_split", "b": "s23_split"}},
         "s25_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s24_div"}},
         "s26_min": {"op": "min@1", "args": {"a": "s24_div", "b": "s25_sub"}},
-        "s27_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s27_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s28_mul": {"op": "mul@1", "args": {"a": "s26_min", "b": "s27_mul"}},
         "s29_div": {"op": "div@1", "args": {"a": 0.5, "b": "s27_mul"}},
         "s30_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s29_div"}},
         "s31_clamp": {"op": "clamp@1", "args": {"x": "s24_div", "lo": "s29_div", "hi": "s30_sub"}},
-        "s32_mul": {"op": "mul@1", "args": {"a": "s31_clamp", "b": "s4_split"}},
+        "s32_mul": {"op": "mul@1", "args": {"a": "s31_clamp", "b": "s4_extent"}},
         "s33_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s32_mul"}},
         "s34_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s33_add", "lod": 0.0}},
         "s35_split": {"op": "split@1", "args": {"x": "s28_mul", "pick": "x"}},
@@ -975,13 +991,13 @@
         "s42_mul": {"op": "mul@1", "args": {"a": "s34_sample", "b": "s41_mul"}}
       },
       "outputs": {"color": "s42_mul", "blend": "replace"},
-      "cost": {"ns_per_px": 0.0669}, "resolution": "full"
+      "cost": {"ns_per_px": 0.0673}, "resolution": "full"
     },
     "fx.displacement_map@1": {
       "id": "fx.displacement_map@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Displacement map: each pixel read from as far left or right as its own red is from half, and up or down as its green is, in px, less where it covers less; between texels it weighs the four around.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "horizontal": {"type": "f32", "unit": "px", "from": {"param": "horizontal"}, "range": [-256.0, 256.0], "default": 12.0},
         "vertical": {"type": "f32", "unit": "px", "from": {"param": "vertical"}, "range": [-256.0, 256.0], "default": 12.0}
       },
@@ -1029,7 +1045,7 @@
       "id": "fx.turbulent_displace@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Turbulent displace: the picture pushed about by seeded noise of size, as far as amount; evolution moves through the noise.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "amount": {"type": "f32", "unit": "px", "from": {"param": "amount"}, "range": [0.0, 256.0], "default": 8.0},
         "size": {"type": "f32", "unit": "px", "from": {"param": "size"}, "range": [1.0, 2048.0], "default": 40.0},
@@ -1041,9 +1057,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s9_div": {"op": "div@1", "args": {"a": "s8_mul", "b": "size"}},
         "s10_mul": {"op": "mul@1", "args": {"a": "evolution", "b": 0.37}},
@@ -1060,13 +1077,13 @@
         "s21_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s20_add", "lod": 0.0}}
       },
       "outputs": {"color": "s21_sample", "blend": "replace"},
-      "cost": {"ns_per_px": 0.0676}, "resolution": "full"
+      "cost": {"ns_per_px": 0.068}, "resolution": "full"
     },
     "fx.lens_distort@1": {
       "id": "fx.lens_distort@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Lens distortion: the picture pushed out from center by amount times the squared distance, as a share of the half diagonal; below zero it pulls in.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [-1.0, 1.0], "default": 0.3}
@@ -1076,9 +1093,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "center", "b": "s7_mul"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s8_mul"}},
@@ -1102,7 +1120,7 @@
       "id": "fx.magnify@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Magnify: the picture within radius of center enlarged by magnification, the lens's edge softened over feather.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [1.0, 2048.0], "default": 32.0},
@@ -1114,16 +1132,21 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "center", "b": "s7_mul"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s8_mul"}},
         "s11_length": {"op": "length@1", "args": {"x": "s10_sub"}},
         "s12_div": {"op": "div@1", "args": {"a": 1.0, "b": "magnification"}},
         "s13_sub": {"op": "sub@1", "args": {"a": "radius", "b": "feather"}},
-        "s14_smoothstep": {"op": "smoothstep@1", "args": {"lo": "s13_sub", "hi": "radius", "x": "s11_length"}},
+        "s14_span": {"op": "sub@1", "args": {"a": "radius", "b": "s13_sub"}},
+        "s14_width": {"op": "max@1", "args": {"a": "s14_span", "b": 1e-06}},
+        "s14_from": {"op": "sub@1", "args": {"a": "s11_length", "b": "s13_sub"}},
+        "s14_t": {"op": "div@1", "args": {"a": "s14_from", "b": "s14_width"}},
+        "s14_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s14_t"}},
         "s15_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s14_smoothstep"}},
         "s16_mix": {"op": "mix@1", "args": {"a": 1.0, "b": "s12_div", "t": "s15_sub"}},
         "s17_mul": {"op": "mul@1", "args": {"a": "s10_sub", "b": "s16_mix"}},
@@ -1139,7 +1162,7 @@
       "id": "fx.bend@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Bend: the picture bowed across angle by amount at its middle, its two ends held.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "amount": {"type": "f32", "unit": "px", "from": {"param": "amount"}, "range": [-512.0, 512.0], "default": 12.0},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 0.0}
@@ -1149,15 +1172,16 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_cos": {"op": "cos@1", "args": {"x": "angle"}},
         "s8_sin": {"op": "sin@1", "args": {"x": "angle"}},
         "s9_compose": {"op": "compose@1", "args": {"x": "s7_cos", "y": "s8_sin"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": 0.5}},
         "s11_dot": {"op": "dot@1", "args": {"a": "s10_sub", "b": "s9_compose"}},
         "s12_mul": {"op": "mul@1", "args": {"a": "s11_dot", "b": 2.0}},
-        "s13_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s13_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s14_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s13_mul"}},
         "s15_split": {"op": "split@1", "args": {"x": "s9_compose", "pick": "y"}},
         "s16_neg": {"op": "neg@1", "args": {"x": "s15_split"}},
@@ -1179,7 +1203,7 @@
       "id": "fx.page_turn@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Page turn: the picture folded back along a line that crosses it toward angle as progress goes from 0 to 1, the folded part shown turned over and dimmed by shade, and nothing past the fold.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "progress": {"type": "f32", "unit": "ratio", "from": {"param": "progress"}, "range": [0.0, 1.0], "default": 0.3},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 0.0},
@@ -1190,12 +1214,13 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_cos": {"op": "cos@1", "args": {"x": "angle"}},
         "s8_sin": {"op": "sin@1", "args": {"x": "angle"}},
         "s9_compose": {"op": "compose@1", "args": {"x": "s7_cos", "y": "s8_sin"}},
-        "s10_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s10_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s11_abs": {"op": "abs@1", "args": {"x": "s9_compose"}},
         "s12_dot": {"op": "dot@1", "args": {"a": "s10_mul", "b": "s11_abs"}},
         "s13_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s10_mul"}},
@@ -1241,7 +1266,7 @@
       "id": "fx.find_edges@1", "kind": "pass", "origin": "pack", "grow": 1,
       "about": "Find edges: the luminance gradient's magnitude from the four neighbours, times amount; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 4.0], "default": 1.0}
       },
       "steps": {
@@ -1281,7 +1306,7 @@
       "id": "fx.emboss@1", "kind": "pass", "origin": "pack", "grow": 2,
       "about": "Emboss: middle grey lifted or lowered by how much brighter the picture is height further along angle than behind, times amount; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 0.785},
         "height": {"type": "f32", "unit": "px", "from": {"param": "height"}, "range": [0.25, 32.0], "default": 2.0},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 8.0], "default": 2.0}
@@ -1316,7 +1341,7 @@
       "id": "fx.mosaic@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Mosaic: the group's bounds as cells across and down, each the color at its centre.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "cells": {"type": "f32", "unit": "cells", "from": {"param": "cells"}, "range": [1.0, 512.0], "default": 12.0}
       },
@@ -1325,14 +1350,15 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "cells"}},
         "s8_add": {"op": "add@1", "args": {"a": "s7_mul", "b": 0.0001}},
         "s9_floor": {"op": "floor@1", "args": {"x": "s8_add"}},
         "s10_add": {"op": "add@1", "args": {"a": "s9_floor", "b": 0.5}},
         "s11_div": {"op": "div@1", "args": {"a": "s10_add", "b": "cells"}},
-        "s12_mul": {"op": "mul@1", "args": {"a": "s11_div", "b": "s4_split"}},
+        "s12_mul": {"op": "mul@1", "args": {"a": "s11_div", "b": "s4_extent"}},
         "s13_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s12_mul"}},
         "s14_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s13_add", "lod": 0.0}}
       },
@@ -1343,7 +1369,7 @@
       "id": "fx.posterize@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Posterize: each of rgb rounded to one of levels steps; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "levels": {"type": "f32", "unit": "steps", "from": {"param": "levels"}, "range": [2.0, 64.0], "default": 6.0}
       },
       "steps": {
@@ -1367,7 +1393,7 @@
       "id": "fx.threshold@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Threshold: white where luminance is above level, black elsewhere; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "level": {"type": "f32", "unit": "luminance", "from": {"param": "level"}, "range": [0.0, 1.0], "default": 0.5}
       },
       "steps": {
@@ -1391,7 +1417,7 @@
       "id": "fx.scatter@1", "kind": "pass", "origin": "pack", "grow": 3,
       "about": "Scatter: each pixel read from a seeded place within amount of it, a whole number of px away.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "amount": {"type": "f32", "unit": "px", "from": {"param": "amount"}, "range": [0.0, 64.0], "default": 3.0},
         "seed": {"type": "u32", "from": "seed"}
@@ -1401,9 +1427,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s9_add": {"op": "add@1", "args": {"a": "s8_mul", "b": 0.25}},
         "s10_floor": {"op": "floor@1", "args": {"x": "s9_add"}},
@@ -1433,7 +1460,7 @@
       "id": "fx.roughen_edges@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Roughen edges: coverage eaten back to the coverage found as far as border away, in a direction seeded noise of scale gives, with nothing past the group's bounds, so an edge frays within border of where it was.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "border": {"type": "f32", "unit": "px", "from": {"param": "border"}, "range": [0.0, 256.0], "default": 6.0},
         "scale": {"type": "f32", "unit": "px", "from": {"param": "scale"}, "range": [1.0, 1024.0], "default": 10.0},
@@ -1444,10 +1471,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
-        "s8_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s8_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s8_mul"}},
         "s10_div": {"op": "div@1", "args": {"a": "s9_mul", "b": "scale"}},
         "s11_noise": {"op": "noise@1", "args": {"p": "s10_div", "seed": "seed"}},
@@ -1489,7 +1517,7 @@
       "id": "fx.motion_tile@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Motion tile: the group's bounds filled with tiles copies of the picture across and down about center, slid sideways by phase.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "tiles": {"type": "f32", "unit": "tiles", "from": {"param": "tiles"}, "range": [1.0, 64.0], "default": 3.0},
@@ -1500,15 +1528,16 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "center"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "s7_sub", "b": "tiles"}},
         "s9_add": {"op": "add@1", "args": {"a": "s8_mul", "b": 0.5}},
         "s10_compose": {"op": "compose@1", "args": {"x": "phase", "y": 0.0}},
         "s11_add": {"op": "add@1", "args": {"a": "s9_add", "b": "s10_compose"}},
         "s12_fract": {"op": "fract@1", "args": {"x": "s11_add"}},
-        "s13_mul": {"op": "mul@1", "args": {"a": "s12_fract", "b": "s4_split"}},
+        "s13_mul": {"op": "mul@1", "args": {"a": "s12_fract", "b": "s4_extent"}},
         "s14_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s13_mul"}},
         "s15_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s14_add", "lod": 0.0}}
       },
@@ -1519,7 +1548,7 @@
       "id": "fx.kaleida@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Kaleida: the picture about center folded into segments wedges, each the mirror of the next.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "segments": {"type": "f32", "unit": "wedges", "from": {"param": "segments"}, "range": [2.0, 64.0], "default": 6.0},
@@ -1530,9 +1559,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "center", "b": "s7_mul"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s10_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s8_mul"}},
@@ -1562,7 +1592,7 @@
       "id": "fx.glass@1", "kind": "pass", "origin": "pack", "grow": 4,
       "about": "Glass: each pixel read from where its own luminance's slope points, taken across softness to either side, amount px for a slope of one.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "amount": {"type": "f32", "unit": "px", "from": {"param": "amount"}, "range": [-512.0, 512.0], "default": 24.0},
         "softness": {"type": "f32", "unit": "px", "from": {"param": "softness"}, "range": [0.5, 32.0], "default": 3.0}
       },
@@ -1601,7 +1631,7 @@
       "id": "fx.cartoon@1", "kind": "pass", "origin": "pack", "grow": 1,
       "about": "Cartoon: the picture smoothed over its 3 by 3 neighbours, its rgb rounded to levels steps, and inked dark where the luminance slope passes threshold, as hard as edge; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "levels": {"type": "f32", "unit": "steps", "from": {"param": "levels"}, "range": [2.0, 64.0], "default": 5.0},
         "threshold": {"type": "f32", "unit": "luminance", "from": {"param": "threshold"}, "range": [0.0, 4.0], "default": 0.25},
         "edge": {"type": "f32", "unit": "ratio", "from": {"param": "edge"}, "range": [0.0, 64.0], "default": 4.0}
@@ -1690,7 +1720,7 @@
       "id": "fx.four_color_gradient@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Four-color gradient: four colors, each at its point in the group's bounds, mixed at every pixel by its distance to each to the power blend, laid over the picture by opacity.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "point_1": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "point_1"}, "range": [-1.0, 2.0], "default": [0.1, 0.1]},
         "point_2": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "point_2"}, "range": [-1.0, 2.0], "default": [0.9, 0.1]},
@@ -1708,10 +1738,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "point_1"}},
-        "s8_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s8_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s7_sub", "b": "s8_mul"}},
         "s10_length": {"op": "length@1", "args": {"x": "s9_mul"}},
         "s11_pow": {"op": "pow@1", "args": {"a": "s10_length", "b": "blend"}},
@@ -1757,7 +1788,7 @@
       "id": "fx.cell_pattern@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Cell pattern: seeded cells of size, each pixel as bright as it is far from its cell's point times contrast, laid over the picture by opacity.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "size": {"type": "f32", "unit": "px", "from": {"param": "size"}, "range": [1.0, 2048.0], "default": 24.0},
         "contrast": {"type": "f32", "unit": "ratio", "from": {"param": "contrast"}, "range": [0.0, 8.0], "default": 1.4},
@@ -1769,9 +1800,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s9_div": {"op": "div@1", "args": {"a": "s8_mul", "b": "size"}},
         "s10_cells": {"op": "cells@1", "args": {"p": "s9_div", "seed": "seed"}},
@@ -1789,7 +1821,7 @@
       "id": "fx.checkerboard@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Checkerboard: squares across the group's bounds in two colors, laid over the picture by opacity.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "squares": {"type": "f32", "unit": "squares", "from": {"param": "squares"}, "range": [1.0, 256.0], "default": 8.0},
         "color_a": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "color_a"}, "range": [0.0, 16.0], "default": [0.9, 0.9, 0.9]},
@@ -1801,9 +1833,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s9_split": {"op": "split@1", "args": {"x": "s7_mul", "pick": "x"}},
         "s10_div": {"op": "div@1", "args": {"a": "s9_split", "b": "squares"}},
@@ -1827,7 +1860,7 @@
       "id": "fx.light_rays@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Light rays: what is brighter than threshold streaked away from center over reach of the distance, tinted by color and added by intensity.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "reach": {"type": "f32", "unit": "ratio", "from": {"param": "reach"}, "range": [0.0, 1.0], "default": 0.4},
@@ -1840,10 +1873,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "center"}},
-        "s8_repeat": {"op": "repeat@1", "args": {"count": 9, "index": "s8_repeat_i", "accumulate": {"s8_repeat_sum": [0.0, 0.0, 0.0, 0.0]}, "body": {"s8_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s8_repeat_i", "to": "f32"}}, "s8_repeat_b2_div": {"op": "div@1", "args": {"a": "s8_repeat_b1_convert", "b": 8.0}}, "s8_repeat_b3_mul": {"op": "mul@1", "args": {"a": "reach", "b": "s8_repeat_b2_div"}}, "s8_repeat_b4_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s8_repeat_b3_mul"}}, "s8_repeat_b5_mul": {"op": "mul@1", "args": {"a": "s7_sub", "b": "s8_repeat_b4_sub"}}, "s8_repeat_b6_add": {"op": "add@1", "args": {"a": "center", "b": "s8_repeat_b5_mul"}}, "s8_repeat_b7_mul": {"op": "mul@1", "args": {"a": "s8_repeat_b6_add", "b": "s4_split"}}, "s8_repeat_b8_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s8_repeat_b7_mul"}}, "s8_repeat_b9_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s8_repeat_b8_add", "lod": 0.0}}, "s8_repeat_b10_split": {"op": "split@1", "args": {"x": "s8_repeat_b9_sample", "pick": "a"}}, "s8_repeat_b11_mul": {"op": "mul@1", "args": {"a": "threshold", "b": "s8_repeat_b10_split"}}, "s8_repeat_b12_sub": {"op": "sub@1", "args": {"a": "s8_repeat_b9_sample", "b": "s8_repeat_b11_mul"}}, "s8_repeat_b13_max": {"op": "max@1", "args": {"a": "s8_repeat_b12_sub", "b": 0.0}}, "s8_repeat_sum": {"op": "add@1", "args": {"a": "s8_repeat_sum", "b": "s8_repeat_b13_max"}}}}},
+        "s8_repeat": {"op": "repeat@1", "args": {"count": 9, "index": "s8_repeat_i", "accumulate": {"s8_repeat_sum": [0.0, 0.0, 0.0, 0.0]}, "body": {"s8_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s8_repeat_i", "to": "f32"}}, "s8_repeat_b2_div": {"op": "div@1", "args": {"a": "s8_repeat_b1_convert", "b": 8.0}}, "s8_repeat_b3_mul": {"op": "mul@1", "args": {"a": "reach", "b": "s8_repeat_b2_div"}}, "s8_repeat_b4_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s8_repeat_b3_mul"}}, "s8_repeat_b5_mul": {"op": "mul@1", "args": {"a": "s7_sub", "b": "s8_repeat_b4_sub"}}, "s8_repeat_b6_add": {"op": "add@1", "args": {"a": "center", "b": "s8_repeat_b5_mul"}}, "s8_repeat_b7_mul": {"op": "mul@1", "args": {"a": "s8_repeat_b6_add", "b": "s4_extent"}}, "s8_repeat_b8_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s8_repeat_b7_mul"}}, "s8_repeat_b9_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s8_repeat_b8_add", "lod": 0.0}}, "s8_repeat_b10_split": {"op": "split@1", "args": {"x": "s8_repeat_b9_sample", "pick": "a"}}, "s8_repeat_b11_mul": {"op": "mul@1", "args": {"a": "threshold", "b": "s8_repeat_b10_split"}}, "s8_repeat_b12_sub": {"op": "sub@1", "args": {"a": "s8_repeat_b9_sample", "b": "s8_repeat_b11_mul"}}, "s8_repeat_b13_max": {"op": "max@1", "args": {"a": "s8_repeat_b12_sub", "b": 0.0}}, "s8_repeat_sum": {"op": "add@1", "args": {"a": "s8_repeat_sum", "b": "s8_repeat_b13_max"}}}}},
         "s9_div": {"op": "div@1", "args": {"a": "s8_repeat.s8_repeat_sum", "b": 9.0}},
         "s10_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
         "s11_split": {"op": "split@1", "args": {"x": "s9_div", "pick": "rgb"}},
@@ -1858,13 +1892,13 @@
         "s20_compose": {"op": "compose@1", "args": {"x": "s15_add", "y": "s19_clamp"}}
       },
       "outputs": {"color": "s20_compose", "blend": "replace"},
-      "cost": {"ns_per_px": 0.078}, "resolution": "full"
+      "cost": {"ns_per_px": 0.0784}, "resolution": "full"
     },
     "fx.light_sweep@1": {
       "id": "fx.light_sweep@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Light sweep: a band of light width wide through center, across angle, added to the picture where it has coverage, by intensity.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 0.6},
@@ -1877,10 +1911,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
-        "s8_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s8_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s8_mul"}},
         "s10_mul": {"op": "mul@1", "args": {"a": "center", "b": "s8_mul"}},
         "s11_sub": {"op": "sub@1", "args": {"a": "s9_mul", "b": "s10_mul"}},
@@ -1891,7 +1926,8 @@
         "s16_div": {"op": "div@1", "args": {"a": "s15_dot", "b": "width"}},
         "s17_split": {"op": "split@1", "args": {"x": "s7_sample", "pick": "rgb"}},
         "s18_mul": {"op": "mul@1", "args": {"a": "s16_div", "b": "s16_div"}},
-        "s19_neg": {"op": "neg@1", "args": {"x": "s18_mul"}},
+        "s18_square": {"op": "max@1", "args": {"a": "s18_mul", "b": 0.0}},
+        "s19_neg": {"op": "neg@1", "args": {"x": "s18_square"}},
         "s20_exp": {"op": "exp@1", "args": {"x": "s19_neg"}},
         "s21_mul": {"op": "mul@1", "args": {"a": "s20_exp", "b": "intensity"}},
         "s22_split": {"op": "split@1", "args": {"x": "s7_sample", "pick": "a"}},
@@ -1908,7 +1944,7 @@
       "id": "fx.light_burst@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Light burst: the picture streaked away from center over reach of the distance and added to itself by intensity.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "center": {"type": "vec2<f32>", "unit": "uv", "from": {"param": "center"}, "range": [-1.0, 2.0], "default": [0.5, 0.5]},
         "reach": {"type": "f32", "unit": "ratio", "from": {"param": "reach"}, "range": [0.0, 1.0], "default": 0.5},
@@ -1919,10 +1955,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "center"}},
-        "s8_repeat": {"op": "repeat@1", "args": {"count": 9, "index": "s8_repeat_i", "accumulate": {"s8_repeat_sum": [0.0, 0.0, 0.0, 0.0]}, "body": {"s8_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s8_repeat_i", "to": "f32"}}, "s8_repeat_b2_div": {"op": "div@1", "args": {"a": "s8_repeat_b1_convert", "b": 8.0}}, "s8_repeat_b3_mul": {"op": "mul@1", "args": {"a": "reach", "b": "s8_repeat_b2_div"}}, "s8_repeat_b4_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s8_repeat_b3_mul"}}, "s8_repeat_b5_mul": {"op": "mul@1", "args": {"a": "s7_sub", "b": "s8_repeat_b4_sub"}}, "s8_repeat_b6_add": {"op": "add@1", "args": {"a": "center", "b": "s8_repeat_b5_mul"}}, "s8_repeat_b7_mul": {"op": "mul@1", "args": {"a": "s8_repeat_b6_add", "b": "s4_split"}}, "s8_repeat_b8_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s8_repeat_b7_mul"}}, "s8_repeat_b9_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s8_repeat_b8_add", "lod": 0.0}}, "s8_repeat_sum": {"op": "add@1", "args": {"a": "s8_repeat_sum", "b": "s8_repeat_b9_sample"}}}}},
+        "s8_repeat": {"op": "repeat@1", "args": {"count": 9, "index": "s8_repeat_i", "accumulate": {"s8_repeat_sum": [0.0, 0.0, 0.0, 0.0]}, "body": {"s8_repeat_b1_convert": {"op": "convert@1", "args": {"x": "s8_repeat_i", "to": "f32"}}, "s8_repeat_b2_div": {"op": "div@1", "args": {"a": "s8_repeat_b1_convert", "b": 8.0}}, "s8_repeat_b3_mul": {"op": "mul@1", "args": {"a": "reach", "b": "s8_repeat_b2_div"}}, "s8_repeat_b4_sub": {"op": "sub@1", "args": {"a": 1.0, "b": "s8_repeat_b3_mul"}}, "s8_repeat_b5_mul": {"op": "mul@1", "args": {"a": "s7_sub", "b": "s8_repeat_b4_sub"}}, "s8_repeat_b6_add": {"op": "add@1", "args": {"a": "center", "b": "s8_repeat_b5_mul"}}, "s8_repeat_b7_mul": {"op": "mul@1", "args": {"a": "s8_repeat_b6_add", "b": "s4_extent"}}, "s8_repeat_b8_add": {"op": "add@1", "args": {"a": "s3_split", "b": "s8_repeat_b7_mul"}}, "s8_repeat_b9_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s8_repeat_b8_add", "lod": 0.0}}, "s8_repeat_sum": {"op": "add@1", "args": {"a": "s8_repeat_sum", "b": "s8_repeat_b9_sample"}}}}},
         "s9_div": {"op": "div@1", "args": {"a": "s8_repeat.s8_repeat_sum", "b": 9.0}},
         "s10_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
         "s11_split": {"op": "split@1", "args": {"x": "s10_sample", "pick": "rgb"}},
@@ -1937,13 +1974,13 @@
         "s20_compose": {"op": "compose@1", "args": {"x": "s14_add", "y": "s19_clamp"}}
       },
       "outputs": {"color": "s20_compose", "blend": "replace"},
-      "cost": {"ns_per_px": 0.0642}, "resolution": "full"
+      "cost": {"ns_per_px": 0.0646}, "resolution": "full"
     },
     "fx.noise@1": {
       "id": "fx.noise@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Noise: seeded per-pixel noise of amount added to rgb, keyed by the pixel's place in the group's bounds and the item's seed; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "amount": {"type": "f32", "unit": "linear", "from": {"param": "amount"}, "range": [0.0, 1.0], "default": 0.1},
         "seed": {"type": "u32", "from": "seed"}
@@ -1953,9 +1990,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s9_add": {"op": "add@1", "args": {"a": "s8_mul", "b": 0.25}},
         "s10_floor": {"op": "floor@1", "args": {"x": "s9_add"}},
@@ -1983,7 +2021,7 @@
       "id": "fx.dust_scratches@1", "kind": "pass", "origin": "pack", "grow": 2,
       "about": "Dust and scratches: a pixel whose luminance is further than threshold from the mean of its 8 neighbours radius away, in whole px, takes that mean.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [0.5, 32.0], "default": 2.0},
         "threshold": {"type": "f32", "unit": "luminance", "from": {"param": "threshold"}, "range": [0.0, 1.0], "default": 0.15}
       },
@@ -2048,7 +2086,7 @@
       "id": "fx.set_channels@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Set channels: red, green, blue and alpha each taken from a channel of the color: 0 red, 1 green, 2 blue, 3 alpha, 4 luminance, 5 full on, 6 off. A texel with no coverage stays empty.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "red": {"type": "u32", "unit": "channel", "from": {"param": "red"}, "range": [0.0, 6.0], "default": 2},
         "green": {"type": "u32", "unit": "channel", "from": {"param": "green"}, "range": [0.0, 6.0], "default": 1},
         "blue": {"type": "u32", "unit": "channel", "from": {"param": "blue"}, "range": [0.0, 6.0], "default": 0},
@@ -2129,7 +2167,7 @@
       "id": "fx.arithmetic@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Arithmetic: value combined with rgb by mode: 0 add, 1 subtract, 2 multiply, 3 difference, 4 min, 5 max, 6 screen; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "mode": {"type": "u32", "unit": "mode", "from": {"param": "mode"}, "range": [0.0, 6.0], "default": 0},
         "value": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "value"}, "range": [-16.0, 16.0], "default": [0.2, 0.0, 0.1]}
       },
@@ -2173,7 +2211,7 @@
       "id": "fx.minimax@1", "kind": "pass", "origin": "pack", "grow": 2,
       "about": "Minimax: each channel the least, or with mode 1 the greatest, of its 5 by 5 neighbours.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "mode": {"type": "u32", "unit": "mode", "from": {"param": "mode"}, "range": [0.0, 1.0], "default": 1}
       },
       "steps": {
@@ -2190,7 +2228,7 @@
       "id": "fx.linear_color_key@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Linear color key: coverage dropped where the color is within tolerance of key, back to full over softness; what is keyed out is left empty.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "key": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "key"}, "range": [0.0, 16.0], "default": [0.0, 1.0, 0.0]},
         "tolerance": {"type": "f32", "unit": "linear", "from": {"param": "tolerance"}, "range": [0.0, 2.0], "default": 0.15},
         "softness": {"type": "f32", "unit": "linear", "from": {"param": "softness"}, "range": [0.001, 2.0], "default": 0.1}
@@ -2205,7 +2243,11 @@
         "s7_add": {"op": "add@1", "args": {"a": "tolerance", "b": "softness"}},
         "s8_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "key"}},
         "s9_length": {"op": "length@1", "args": {"x": "s8_sub"}},
-        "s10_smoothstep": {"op": "smoothstep@1", "args": {"lo": "tolerance", "hi": "s7_add", "x": "s9_length"}},
+        "s10_span": {"op": "sub@1", "args": {"a": "s7_add", "b": "tolerance"}},
+        "s10_width": {"op": "max@1", "args": {"a": "s10_span", "b": 1e-06}},
+        "s10_from": {"op": "sub@1", "args": {"a": "s9_length", "b": "tolerance"}},
+        "s10_t": {"op": "div@1", "args": {"a": "s10_from", "b": "s10_width"}},
+        "s10_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s10_t"}},
         "s11_mul": {"op": "mul@1", "args": {"a": "s2_sample", "b": "s10_smoothstep"}}
       },
       "outputs": {"color": "s11_mul", "blend": "replace"},
@@ -2215,7 +2257,7 @@
       "id": "fx.color_difference_key@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Color difference key: coverage from how far the screen's channel (0 green, 1 blue) stands above the mean of the other two, times gain, clipped between clip_black and clip_white; what is keyed out is left empty.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "screen": {"type": "u32", "unit": "screen", "from": {"param": "screen"}, "range": [0.0, 1.0], "default": 0},
         "gain": {"type": "f32", "unit": "ratio", "from": {"param": "gain"}, "range": [0.0, 16.0], "default": 2.0},
         "clip_black": {"type": "f32", "unit": "ratio", "from": {"param": "clip_black"}, "range": [0.0, 1.0], "default": 0.1},
@@ -2255,7 +2297,7 @@
       "id": "fx.luma_key@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Luma key: the color kept where its luminance is above threshold, softened over softness, as premultiplied coverage.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "threshold": {"type": "f32", "unit": "luminance", "from": {"param": "threshold"}, "range": [0.0, 1.0], "default": 0.5},
         "softness": {"type": "f32", "unit": "luminance", "from": {"param": "softness"}, "range": [0.001, 1.0], "default": 0.15}
       },
@@ -2268,7 +2310,11 @@
         "s6_div": {"op": "div@1", "args": {"a": "s4_split", "b": "s5_max"}},
         "s7_add": {"op": "add@1", "args": {"a": "threshold", "b": "softness"}},
         "s8_luminance": {"op": "luminance@1", "args": {"rgb": "s6_div"}},
-        "s9_smoothstep": {"op": "smoothstep@1", "args": {"lo": "threshold", "hi": "s7_add", "x": "s8_luminance"}},
+        "s9_span": {"op": "sub@1", "args": {"a": "s7_add", "b": "threshold"}},
+        "s9_width": {"op": "max@1", "args": {"a": "s9_span", "b": 1e-06}},
+        "s9_from": {"op": "sub@1", "args": {"a": "s8_luminance", "b": "threshold"}},
+        "s9_t": {"op": "div@1", "args": {"a": "s9_from", "b": "s9_width"}},
+        "s9_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s9_t"}},
         "s10_mul": {"op": "mul@1", "args": {"a": "s2_sample", "b": "s9_smoothstep"}}
       },
       "outputs": {"color": "s10_mul", "blend": "replace"},
@@ -2278,7 +2324,7 @@
       "id": "fx.spill_suppressor@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Spill suppressor: the screen's channel (0 green, 1 blue) pulled down toward the mean of the other two by amount; alpha kept.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "screen": {"type": "u32", "unit": "screen", "from": {"param": "screen"}, "range": [0.0, 1.0], "default": 0},
         "amount": {"type": "f32", "unit": "ratio", "from": {"param": "amount"}, "range": [0.0, 1.0], "default": 1.0}
       },
@@ -2320,7 +2366,7 @@
       "id": "fx.key_light@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Key light: coverage dropped by how far the color leans to color's channels over the others, times gain, and that lean taken out of what is kept by despill; what is keyed out is left empty.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "color": {"type": "vec3<f32>", "unit": "linear rgb", "from": {"param": "color"}, "range": [0.0, 16.0], "default": [0.0, 1.0, 0.0]},
         "gain": {"type": "f32", "unit": "ratio", "from": {"param": "gain"}, "range": [0.0, 16.0], "default": 2.0},
         "despill": {"type": "f32", "unit": "ratio", "from": {"param": "despill"}, "range": [0.0, 1.0], "default": 1.0}
@@ -2376,7 +2422,7 @@
       "id": "fx.choker@1", "kind": "pass", "origin": "pack", "grow": 2,
       "about": "Choker: coverage redrawn from the mean coverage within radius, its edge moved in by choke, or out below zero, and softened over softness.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "radius": {"type": "f32", "unit": "px", "from": {"param": "radius"}, "range": [0.5, 32.0], "default": 2.0},
         "choke": {"type": "f32", "unit": "ratio", "from": {"param": "choke"}, "range": [-1.0, 1.0], "default": 0.3},
         "softness": {"type": "f32", "unit": "ratio", "from": {"param": "softness"}, "range": [0.01, 1.0], "default": 0.2}
@@ -2396,20 +2442,24 @@
         "s12_sub": {"op": "sub@1", "args": {"a": "s10_add", "b": "s11_mul"}},
         "s13_mul": {"op": "mul@1", "args": {"a": "softness", "b": 0.5}},
         "s14_add": {"op": "add@1", "args": {"a": "s10_add", "b": "s13_mul"}},
-        "s15_smoothstep": {"op": "smoothstep@1", "args": {"lo": "s12_sub", "hi": "s14_add", "x": "s8_div"}},
+        "s15_span": {"op": "sub@1", "args": {"a": "s14_add", "b": "s12_sub"}},
+        "s15_width": {"op": "max@1", "args": {"a": "s15_span", "b": 1e-06}},
+        "s15_from": {"op": "sub@1", "args": {"a": "s8_div", "b": "s12_sub"}},
+        "s15_t": {"op": "div@1", "args": {"a": "s15_from", "b": "s15_width"}},
+        "s15_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s15_t"}},
         "s16_split": {"op": "split@1", "args": {"x": "s2_sample", "pick": "a"}},
         "s17_max": {"op": "max@1", "args": {"a": "s16_split", "b": 1e-06}},
         "s18_div": {"op": "div@1", "args": {"a": "s15_smoothstep", "b": "s17_max"}},
         "s19_mul": {"op": "mul@1", "args": {"a": "s2_sample", "b": "s18_div"}}
       },
       "outputs": {"color": "s19_mul", "blend": "replace"},
-      "cost": {"ns_per_px": 0.0626}, "resolution": "full"
+      "cost": {"ns_per_px": 0.0638}, "resolution": "full"
     },
     "fx.gradient_wipe@1": {
       "id": "fx.gradient_wipe@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Gradient wipe: the picture taken away along angle across the group's bounds as progress goes from 0 to 1, its edge softened over feather.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "progress": {"type": "f32", "unit": "ratio", "from": {"param": "progress"}, "range": [0.0, 1.0], "default": 0.4},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 0.0},
@@ -2420,8 +2470,9 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
         "s8_cos": {"op": "cos@1", "args": {"x": "angle"}},
         "s9_sin": {"op": "sin@1", "args": {"x": "angle"}},
@@ -2433,12 +2484,17 @@
         "s15_split": {"op": "split@1", "args": {"x": "s10_compose", "pick": "y"}},
         "s16_abs": {"op": "abs@1", "args": {"x": "s15_split"}},
         "s17_add": {"op": "add@1", "args": {"a": "s14_abs", "b": "s16_abs"}},
-        "s18_div": {"op": "div@1", "args": {"a": "s12_dot", "b": "s17_add"}},
+        "s17_reach": {"op": "max@1", "args": {"a": "s17_add", "b": 0.5}},
+        "s18_div": {"op": "div@1", "args": {"a": "s12_dot", "b": "s17_reach"}},
         "s19_add": {"op": "add@1", "args": {"a": "s18_div", "b": 0.5}},
         "s20_neg": {"op": "neg@1", "args": {"x": "feather"}},
         "s21_mix": {"op": "mix@1", "args": {"a": "s20_neg", "b": 1.0, "t": "progress"}},
         "s22_add": {"op": "add@1", "args": {"a": "s21_mix", "b": "feather"}},
-        "s23_smoothstep": {"op": "smoothstep@1", "args": {"lo": "s21_mix", "hi": "s22_add", "x": "s19_add"}},
+        "s23_span": {"op": "sub@1", "args": {"a": "s22_add", "b": "s21_mix"}},
+        "s23_width": {"op": "max@1", "args": {"a": "s23_span", "b": 1e-06}},
+        "s23_from": {"op": "sub@1", "args": {"a": "s19_add", "b": "s21_mix"}},
+        "s23_t": {"op": "div@1", "args": {"a": "s23_from", "b": "s23_width"}},
+        "s23_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s23_t"}},
         "s24_mul": {"op": "mul@1", "args": {"a": "s7_sample", "b": "s23_smoothstep"}}
       },
       "outputs": {"color": "s24_mul", "blend": "replace"},
@@ -2448,7 +2504,7 @@
       "id": "fx.radial_wipe@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Radial wipe: the picture shown where the angle about center is past progress, its edge feathered.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "progress": {"type": "f32", "unit": "ratio", "from": {"param": "progress"}, "range": [0.0, 1.0], "default": 0.4},
         "feather": {"type": "f32", "unit": "turns", "from": {"param": "feather"}, "range": [0.001, 1.0], "default": 0.05},
@@ -2459,8 +2515,9 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "center"}},
         "s8_split": {"op": "split@1", "args": {"x": "s7_sub", "pick": "y"}},
         "s9_split": {"op": "split@1", "args": {"x": "s7_sub", "pick": "x"}},
@@ -2479,7 +2536,7 @@
       "id": "fx.block_dissolve@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Block dissolve: the picture taken away block by block in a seeded order as progress goes from 0 to 1, each block fading over feather.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "progress": {"type": "f32", "unit": "ratio", "from": {"param": "progress"}, "range": [0.0, 1.0], "default": 0.4},
         "block": {"type": "f32", "unit": "px", "from": {"param": "block"}, "range": [1.0, 1024.0], "default": 8.0},
@@ -2491,10 +2548,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
-        "s8_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s8_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s8_mul"}},
         "s10_div": {"op": "div@1", "args": {"a": "s9_mul", "b": "block"}},
         "s11_add": {"op": "add@1", "args": {"a": "s10_div", "b": 0.001}},
@@ -2508,7 +2566,11 @@
         "s19_neg": {"op": "neg@1", "args": {"x": "feather"}},
         "s20_mix": {"op": "mix@1", "args": {"a": "s19_neg", "b": 1.0, "t": "progress"}},
         "s21_add": {"op": "add@1", "args": {"a": "s20_mix", "b": "feather"}},
-        "s22_smoothstep": {"op": "smoothstep@1", "args": {"lo": "s20_mix", "hi": "s21_add", "x": "s18_rand"}},
+        "s22_span": {"op": "sub@1", "args": {"a": "s21_add", "b": "s20_mix"}},
+        "s22_width": {"op": "max@1", "args": {"a": "s22_span", "b": 1e-06}},
+        "s22_from": {"op": "sub@1", "args": {"a": "s18_rand", "b": "s20_mix"}},
+        "s22_t": {"op": "div@1", "args": {"a": "s22_from", "b": "s22_width"}},
+        "s22_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s22_t"}},
         "s23_mul": {"op": "mul@1", "args": {"a": "s7_sample", "b": "s22_smoothstep"}}
       },
       "outputs": {"color": "s23_mul", "blend": "replace"},
@@ -2518,7 +2580,7 @@
       "id": "fx.venetian_blinds@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Venetian blinds: the picture taken away in strips of width across angle, each strip closing as progress goes from 0 to 1, its edge softened over feather.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "progress": {"type": "f32", "unit": "ratio", "from": {"param": "progress"}, "range": [0.0, 1.0], "default": 0.4},
         "width": {"type": "f32", "unit": "px", "from": {"param": "width"}, "range": [1.0, 2048.0], "default": 16.0},
@@ -2530,10 +2592,11 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
-        "s8_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s8_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s9_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s8_mul"}},
         "s10_cos": {"op": "cos@1", "args": {"x": "angle"}},
         "s11_sin": {"op": "sin@1", "args": {"x": "angle"}},
@@ -2544,7 +2607,11 @@
         "s16_neg": {"op": "neg@1", "args": {"x": "feather"}},
         "s17_mix": {"op": "mix@1", "args": {"a": "s16_neg", "b": 1.0, "t": "progress"}},
         "s18_add": {"op": "add@1", "args": {"a": "s17_mix", "b": "feather"}},
-        "s19_smoothstep": {"op": "smoothstep@1", "args": {"lo": "s17_mix", "hi": "s18_add", "x": "s15_fract"}},
+        "s19_span": {"op": "sub@1", "args": {"a": "s18_add", "b": "s17_mix"}},
+        "s19_width": {"op": "max@1", "args": {"a": "s19_span", "b": 1e-06}},
+        "s19_from": {"op": "sub@1", "args": {"a": "s15_fract", "b": "s17_mix"}},
+        "s19_t": {"op": "div@1", "args": {"a": "s19_from", "b": "s19_width"}},
+        "s19_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s19_t"}},
         "s20_mul": {"op": "mul@1", "args": {"a": "s7_sample", "b": "s19_smoothstep"}}
       },
       "outputs": {"color": "s20_mul", "blend": "replace"},
@@ -2554,7 +2621,7 @@
       "id": "fx.light_wipe@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Light wipe: the picture taken away along angle as progress goes from 0 to 1, with a band of light of color on the edge, feather wide, added by intensity.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "progress": {"type": "f32", "unit": "ratio", "from": {"param": "progress"}, "range": [0.0, 1.0], "default": 0.4},
         "angle": {"type": "f32", "unit": "rad", "from": {"param": "angle"}, "range": [-12.6, 12.6], "default": 0.0},
@@ -2567,8 +2634,9 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
         "s7_sample": {"op": "sample@1", "args": {"tex": "src", "uv": "s1_screen_uv", "lod": 0.0}},
         "s8_cos": {"op": "cos@1", "args": {"x": "angle"}},
         "s9_sin": {"op": "sin@1", "args": {"x": "angle"}},
@@ -2580,17 +2648,23 @@
         "s15_split": {"op": "split@1", "args": {"x": "s10_compose", "pick": "y"}},
         "s16_abs": {"op": "abs@1", "args": {"x": "s15_split"}},
         "s17_add": {"op": "add@1", "args": {"a": "s14_abs", "b": "s16_abs"}},
-        "s18_div": {"op": "div@1", "args": {"a": "s12_dot", "b": "s17_add"}},
+        "s17_reach": {"op": "max@1", "args": {"a": "s17_add", "b": 0.5}},
+        "s18_div": {"op": "div@1", "args": {"a": "s12_dot", "b": "s17_reach"}},
         "s19_add": {"op": "add@1", "args": {"a": "s18_div", "b": 0.5}},
         "s20_neg": {"op": "neg@1", "args": {"x": "feather"}},
         "s21_mix": {"op": "mix@1", "args": {"a": "s20_neg", "b": 1.0, "t": "progress"}},
         "s22_add": {"op": "add@1", "args": {"a": "s21_mix", "b": "feather"}},
-        "s23_smoothstep": {"op": "smoothstep@1", "args": {"lo": "s21_mix", "hi": "s22_add", "x": "s19_add"}},
+        "s23_span": {"op": "sub@1", "args": {"a": "s22_add", "b": "s21_mix"}},
+        "s23_width": {"op": "max@1", "args": {"a": "s23_span", "b": 1e-06}},
+        "s23_from": {"op": "sub@1", "args": {"a": "s19_add", "b": "s21_mix"}},
+        "s23_t": {"op": "div@1", "args": {"a": "s23_from", "b": "s23_width"}},
+        "s23_smoothstep": {"op": "smoothstep@1", "args": {"lo": 0.0, "hi": 1.0, "x": "s23_t"}},
         "s24_sub": {"op": "sub@1", "args": {"a": "s19_add", "b": "s21_mix"}},
         "s25_div": {"op": "div@1", "args": {"a": "s24_sub", "b": "feather"}},
         "s26_mul": {"op": "mul@1", "args": {"a": "s7_sample", "b": "s23_smoothstep"}},
         "s27_mul": {"op": "mul@1", "args": {"a": "s25_div", "b": "s25_div"}},
-        "s28_neg": {"op": "neg@1", "args": {"x": "s27_mul"}},
+        "s27_square": {"op": "max@1", "args": {"a": "s27_mul", "b": 0.0}},
+        "s28_neg": {"op": "neg@1", "args": {"x": "s27_square"}},
         "s29_exp": {"op": "exp@1", "args": {"x": "s28_neg"}},
         "s30_mul": {"op": "mul@1", "args": {"a": "s29_exp", "b": "intensity"}},
         "s31_split": {"op": "split@1", "args": {"x": "s7_sample", "pick": "a"}},
@@ -2606,7 +2680,7 @@
       "id": "fx.slice_shift@1", "kind": "pass", "origin": "pack", "grow": 0,
       "about": "Slice shift: horizontal strips of the picture, from count's least to its most of them, each a height in its range and moved sideways by a shift in its range, to either side, in whole px; each keeps to its own band of the height, so none meets another. They are drawn anew only at each step of time, from the seed and the step's index, never from playback.",
       "inputs": {
-        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}},
+        "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "bounds": {"type": "vec4<f32>", "unit": "uv", "from": {"param": "bounds"}, "range": [-4096.0, 4096.0], "default": [0.0, 0.0, 1.0, 1.0]},
         "count": {"type": "vec2<u32>", "unit": "strips", "from": {"param": "count"}, "range": [0.0, 16.0], "default": [2, 4]},
         "height": {"type": "vec2<f32>", "unit": "px", "from": {"param": "height"}, "range": [1.0, 4096.0], "default": [10.0, 35.0]},
@@ -2619,9 +2693,10 @@
         "s2_screen_size": {"op": "screen_size@1"},
         "s3_split": {"op": "split@1", "args": {"x": "bounds", "pick": "xy"}},
         "s4_split": {"op": "split@1", "args": {"x": "bounds", "pick": "zw"}},
+        "s4_extent": {"op": "max@1", "args": {"a": "s4_split", "b": 1e-06}},
         "s5_sub": {"op": "sub@1", "args": {"a": "s1_screen_uv", "b": "s3_split"}},
-        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_split"}},
-        "s7_mul": {"op": "mul@1", "args": {"a": "s4_split", "b": "s2_screen_size"}},
+        "s6_div": {"op": "div@1", "args": {"a": "s5_sub", "b": "s4_extent"}},
+        "s7_mul": {"op": "mul@1", "args": {"a": "s4_extent", "b": "s2_screen_size"}},
         "s8_mul": {"op": "mul@1", "args": {"a": "s6_div", "b": "s7_mul"}},
         "s9_add": {"op": "add@1", "args": {"a": "s8_mul", "b": 0.25}},
         "s10_floor": {"op": "floor@1", "args": {"x": "s9_add"}},

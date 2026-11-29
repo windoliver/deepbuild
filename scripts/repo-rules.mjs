@@ -411,7 +411,6 @@ function checkFlags(files) {
   if (results.length === before) report('PASS', 'v8-flags', 'no file under packages/ calls setFlagsFromString');
 }
 
-// #3528: a tracked file a merge or patch tool leaves behind, outside the vendored crates, which publish their own.
 function checkLeftovers() {
   const leftovers = git('ls-files', '-z', '--cached').split('\0').filter((path) => /\.(?:orig|rej)$/.test(path) && !path.startsWith('vendor/'));
   for (const path of leftovers) report('FAIL', 'leftovers', `${path} is a tracked .orig or .rej file`, fixes.leftover);

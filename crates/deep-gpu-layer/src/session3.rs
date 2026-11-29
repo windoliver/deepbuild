@@ -136,6 +136,13 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             reversed: p == Some(Planted::CompactInReverse),
             row_as_element: p == Some(Planted::RowAsElement),
             occlusion_by_centre: p == Some(Planted::OcclusionByCentre),
+            compact_writes_rows_plus_one: matches!(
+                p,
+                Some(Planted::Named(
+                    "compact_rows_plus_one" | "draw_count_unbounded"
+                ))
+            ),
+            draw_takes_count_unbounded: p == Some(Planted::Named("draw_count_unbounded")),
         },
         ids_by_compacted_place: p == Some(Planted::IdsByCompactedRow),
         count_read_back: p == Some(Planted::CountReadBack),
