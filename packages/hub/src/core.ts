@@ -412,7 +412,7 @@ export class Core {
     this.now = () => options.clock.start + (Date.now() - options.clock.real);
     this.durable = options.vfs ? testVfs(options.vfs) : disk;
     this.devices = new Devices(this.root.devices);
-    this.confirmer = new Confirmer({ devices: this.devices, key: this.root.confirmKey, ...(options.confirm !== undefined ? { stub: options.confirm } : {}), ...(options.polkit !== undefined ? { polkit: options.polkit } : {}), ...(options.plant ? { plant: options.plant } : {}) });
+    this.confirmer = new Confirmer({ devices: this.devices, key: this.root.confirmKey, ...(options.confirm !== undefined ? { stub: options.confirm } : {}), ...(options.polkit !== undefined ? { polkit: options.polkit } : {}), ...(options.hello !== undefined ? { hello: options.hello } : {}), ...(options.plant ? { plant: options.plant } : {}) });
     // deep-hook's spool in a folder: this machine's own, or one brought here from a host, whose hooks carry its name (#999).
     this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => this.tryNetwork(drafts, meta, tries), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
     this.spool = this.spoolAt(this.root.spool);

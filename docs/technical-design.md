@@ -2723,6 +2723,7 @@ Every number says whether it is measured, with its date, machine and method, a t
 
 macOS comes first; Linux and Windows follow without a redesign. Everything that differs by platform sits behind one interface each, with a version per platform:
   - the local socket: a Unix socket with mode 0600, or a named pipe limited to your user. The pipe stands for the socket's path (#1355): it is named `deepbuild-` and the first 32 hex digits of the SHA-256 of that path in lower case, as the hub and deep-hook both compute it, and the hub narrows its access list to you alone before it takes a connection, since Windows makes a pipe everyone can read;
+  - the OS confirming you: deep-confirm's Secure Enclave key on macOS, polkit on Linux, and on Windows a key Windows Hello holds for DeepBuild, which signs each confirmation's challenge once you confirm (#1355). The hub counts only a signature the key setup recorded verifies, never a program's exit, and with no key recorded nothing it would confirm counts;
   - the secret store: the Keychain, the Secret Service, or Credential Manager;
   - process ownership: process groups or job objects, each process with a run token and its start time, plus fork watching on macOS and, on Linux, a marker directory in the run's own mount namespace, which every process of the run keeps through fork, exec, setsid and an empty environment, and the sandbox's parent process as the run's subreaper (#70);
   - copy-on-write staging: APFS, btrfs or XFS, or ReFS;

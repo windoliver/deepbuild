@@ -15,6 +15,7 @@ import type { Devices } from './trusted.js';
 import { startOf, ulid } from './wire.js';
 
 const HELPER = fileURLToPath(new URL('./deep-confirm', import.meta.url));
+const HELLO = fileURLToPath(new URL('./deep-hello.exe', import.meta.url));
 const CODESIGN = '/usr/bin/codesign';
 const PKCHECK = '/usr/bin/pkcheck';
 /** The action native/dev.deepbuild.confirm.policy declares: your own password each time, never kept. */
@@ -71,7 +72,7 @@ export class Confirmer {
    * `stub` is DEEP_HUB_TEST_CONFIRM and `polkit` DEEP_HUB_TEST_POLKIT, the program run in pkcheck's place, which only
    * tests set; `key` where deep-confirm keeps its enclave-wrapped key.
    */
-  constructor(private readonly o: { devices: Devices; key: string; stub?: string; polkit?: string; plant?: string }) {}
+  constructor(private readonly o: { devices: Devices; key: string; stub?: string; polkit?: string; hello?: string; plant?: string }) {}
 
   private helperEnv(): NodeJS.ProcessEnv {
     return { ...process.env, DEEP_CONFIRM_KEY: this.o.key };
@@ -93,6 +94,7 @@ export class Confirmer {
       return said.trim() === 'confirmed' ? undefined : 'the prompt was cancelled';
     }
     if (process.platform === 'linux') return this.polkit(subject);
+    if (process.platform === 'win32') return this.hello(words, subject);
     if (process.platform !== 'darwin') return `the hub can't ask ${process.platform} to confirm you yet`;
     const device = this.o.devices.enclave();
     if (!device?.requirement) return 'deep-confirm has no key set up; deep setup sets one up';
@@ -110,6 +112,18 @@ export class Confirmer {
     if (!failed) return undefined;
     if ((failed as { code?: unknown }).code === 3) return 'the prompt was cancelled';
     return `polkit didn't confirm you${stderr.trim() ? `: ${stderr.trim().slice(0, 200)}` : ''}`;
+  }
+
+  private async hello(words: string, subject: Subject): Promise<string | undefined> {
+    const device = this.o.devices.enclave();
+    if (!device) return 'Windows Hello holds no key for DeepBuild yet; deep setup makes one';
+    const bytes = canonicalize({ v: 1, ask: subject.handle, revision: subject.revision, words, nonce: randomBytes(32).toString('base64url') });
+    const { stdout, stderr } = await ran(this.o.hello ?? HELLO, ['sign'], { env: this.helperEnv(), input: Buffer.concat([bytes, Buffer.from('\n')]) });
+    const reply = replyOf(stdout);
+    if (reply?.error === 'cancelled') return 'the Windows Hello prompt was cancelled';
+    if (typeof reply?.error === 'string') return `Windows Hello didn't confirm you: ${reply.error}`;
+    if (typeof reply?.signature !== 'string') return `Windows Hello gave no proof${stderr.trim() ? `: ${stderr.trim().slice(0, 200)}` : ''}`;
+    return helloVerifies(device.public_key, bytes, reply.signature) ? undefined : `the proof Windows Hello returned doesn't cover this confirmation of ${subject.handle} at ${subject.revision}`;
   }
 
   /** deep-confirm's signature, made once you confirm, over a challenge for this confirmation alone, by the key `point`. */
@@ -143,6 +157,14 @@ export class Confirmer {
     if (why) return why;
     this.o.devices.enroll({ device: `device:${ulid(at)}`, name: 'deep-confirm on this Mac', kind: 'enclave', public_key: key, requirement, paired: at });
     return undefined;
+  }
+}
+
+function helloVerifies(spki: string, bytes: Uint8Array, signature: string): boolean {
+  try {
+    return verify('sha256', bytes, createPublicKey({ key: Buffer.from(spki, 'base64url'), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64url'));
+  } catch {
+    return false;
   }
 }
 
