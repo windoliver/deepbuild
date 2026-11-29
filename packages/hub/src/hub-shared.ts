@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 import { availableParallelism, loadavg } from 'node:os';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { readFacts } from '@deepbuild/adapters';
 
@@ -205,7 +205,7 @@ export function inCheckout(cwd: string, path: string, what: string): string {
   const file = join(cwd, path);
   let folder = dirname(file);
   while (!existsSync(folder)) folder = dirname(folder);
-  if (!`${realpathSync(folder)}/`.startsWith(`${realpathSync(cwd)}/`) || !`${file}/`.startsWith(`${cwd}/`)) throw Error(`${what} ${path} lies outside its checkout`);
+  if (!`${realpathSync(folder)}${sep}`.startsWith(`${realpathSync(cwd)}${sep}`) || !`${file}${sep}`.startsWith(`${cwd}${sep}`)) throw Error(`${what} ${path} lies outside its checkout`);
   return file;
 }
 /** An approved file of a run, written into its checkout from its bytes (#322): never through a link the snapshot holds, at its folder or at its temporary name. */
