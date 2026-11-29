@@ -12,14 +12,14 @@ const BUILDS = 'tests/fixture-warm/self-build.test.mjs';
 const ONE_BUILD_AT_A_TIME = { memory: 0, load: 0, cores: 4 };
 const SHORT_WAIT = { DEEP_TEST_GRANT_WAIT: '1' };
 
-function planted(t) {
+function planted(t, selfBuilds = true) {
   const box = sandbox(t);
   readings(box, ONE_BUILD_AT_A_TIME);
   const token = `fixture-a ${randomBytes(6).toString('hex')}`;
   const fx = fixture(box, {
     ...workspace(box, { 'fixture-a': prints(token), 'fixture-b': prints('fixture-b') }),
     [READS]: binDirReading(READS, 'fixture-a'),
-    [BUILDS]: selfBuilding(BUILDS, 'fixture-b'),
+    ...(selfBuilds ? { [BUILDS]: selfBuilding(BUILDS, 'fixture-b') } : {}),
   });
   return { box, fx, token };
 }
@@ -108,4 +108,18 @@ test('a run whose worktree is built but whose shards are not asks for its build 
   assert.deepEqual(buildGrants(box, from), [], `the run with built shards took a build grant\n${all}`);
   const roots = new Set(record(fx).filter((event) => event.event === 'start').slice(-2).map((event) => event.root));
   assert.ok([...roots].every((root) => root.startsWith(join(box.home, 'deepbuild-shards'))) && roots.size === 2, `the last run's tests did not run each in a shard: ${[...roots].join(', ')}\n${all}`);
+});
+
+test('a run whose tests only read a binary through DEEP_BIN_DIR builds it once on an unbuilt tree, and takes no build grant once it is built', TEST, async (t) => {
+  const { box, fx, token } = planted(t, false);
+  const cold = await affected(box, fx, [READS]);
+  assert.equal(cold.status, 0, `the first run, which builds the binary, failed\n${evidence(cold, box, fx)}`);
+  assert.equal(buildGrants(box, 0).length, 1, `the first run did not take its one build grant\n${evidence(cold, box, fx)}`);
+  await everyBuildSlotHeld(box);
+  const from = throttleLog(box).length;
+  const warm = await affected(box, fx, [READS], SHORT_WAIT);
+  const all = evidence(warm, box, fx);
+  assert.equal(warm.status, 0, all);
+  assert.deepEqual(buildGrants(box, from), [], `the run on the built tree took a build grant\n${all}`);
+  assert.deepEqual(printed(fx), [token, token], `the binary did not run in both runs from the run's own build\n${all}`);
 });
