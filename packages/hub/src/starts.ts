@@ -20,6 +20,7 @@ import { parents } from './children.js';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { registry } from './hookmap.js';
 import { refusal, Refused, ulid, type Plant } from './wire.js';
+import { repoOf } from './paths.js';
 import { ROLES, type Rule } from './work-rule.js';
 
 type Obj = Record<string, unknown>;
@@ -63,7 +64,7 @@ interface StartsOptions {
   supervisor: () => Supervisor;
   asks: () => Asks;
   raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
-  appendCore(kind: string, data: Obj, extra?: { subject?: string; v?: number }): Promise<void>;
+  appendCore(kind: string, data: Obj, extra?: { subject?: string; v?: number }, who?: { actor?: string; project?: string }): Promise<void>;
   /** The agent session whose process is above the caller's, or undefined: the peer check. */
   agentAbove(peer: Caller['peer']): Promise<string | undefined>;
   /** The most used live plan window of the account an agent runs on in a home, in percent. */
@@ -312,6 +313,23 @@ export class Starts {
     });
   }
 
+  async pause(repo: string, actor: string): Promise<string[]> {
+    const project = repoOf(repo);
+    const rows = (await this.o.raw(`SELECT DISTINCT json_extract(data, '$.repo') AS repo FROM events WHERE kind = 'start.approval'`)) as { repo: string }[];
+    const runs = (await Promise.all(rows.filter((r) => project !== undefined && repoOf(r.repo) === project).map((r) => this.approvals(r.repo)))).flat();
+    const paused: string[] = [];
+    for (const run of runs) {
+      if (await this.pausedBy(run.ask) !== undefined) continue;
+      await this.o.appendCore('start.paused', {}, { subject: run.ask }, { actor, ...(project ? { project } : {}) });
+      paused.push(run.ask);
+    }
+    return paused;
+  }
+  private async pausedBy(ask: string): Promise<{ actor: string; ts: number } | undefined> {
+    const [row] = (await this.o.raw(`SELECT actor, ts FROM events WHERE kind = 'start.paused' AND subject = ? ORDER BY log_pos LIMIT 1`, [ask])) as { actor: string; ts: number }[];
+    return row;
+  }
+
   // ---- The start.
 
   /** A refusal, recorded with its caller and bound. */
@@ -433,6 +451,8 @@ export class Starts {
   /** The first bound of an approval a start falls outside, or undefined when it fits. */
   private async outside(a: Approval, issue: number, agent: string, mode: string, asks: string): Promise<{ bound: string; reason: string } | undefined> {
     if (a.until !== null && this.o.now() >= a.until) return { bound: 'end', reason: `The run ${a.ask} approved ended at ${new Date(a.until).toISOString()}, so issue ${issue} doesn't start.` };
+    const paused = await this.pausedBy(a.ask);
+    if (paused) return { bound: 'end', reason: `${paused.actor} paused the run ${a.ask} at ${new Date(paused.ts).toISOString()}, so issue ${issue} doesn't start.` };
     // A standing run's issue (#1335) is in it once the run found it meets the rule and ready, and recorded its state.
     if (a.rule) {
       const [joined] = (await this.o.raw(`SELECT 1 AS x FROM events WHERE kind = 'work.state' AND subject = ? AND json_extract(data, '$.issue') = ? LIMIT 1`, [a.ask, issue])) as unknown[];

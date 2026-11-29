@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; five files draw on Metal under the machine's GPU lease, and ac3-dispatch and ac4-suite each run files of tests/acceptance/484/, which build deep-gpu with cargo" }

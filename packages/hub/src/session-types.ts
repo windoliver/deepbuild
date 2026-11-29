@@ -43,7 +43,7 @@ export interface Live {
    * stop, and what starts its slow checks whatever the loop does: a claim made in the turn, or your words since the
    * last turn end.
    */
-  turnFrom?: string; due?: { at: number; what: 'wake-up' | 'cron' } | null; claimedInTurn?: boolean; words?: 'words' | 'answer' | undefined;
+  turnFrom?: string; turnServer?: string; turnSender?: string | undefined; due?: { at: number; what: 'wake-up' | 'cron' } | null; claimedInTurn?: boolean; words?: 'words' | 'answer' | undefined;
   /**
    * Its turns as the verdict line judges them (#83): the turn's count and whether the stop rule reads its stop as a
    * claim; the newest claim the line reads and the turn it was made in; the line last delivered to the chat, so
@@ -105,7 +105,7 @@ export interface Routes {
 export interface CutOff { key: string; label: string; send: boolean; pr: boolean }
 
 /** Your words sent from the app into a session (#340), by the delivery's request ID. */
-export interface Note { session: string; text: string; request: string }
+export interface Note { session: string; text: string; request: string; from?: string }
 
 /**
  * Where a session's transcript is judged from after a restart, and the calls whose hooks reached the hub past there;
