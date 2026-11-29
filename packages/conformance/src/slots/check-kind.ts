@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
 import { fail, Finding, RUN_OUTCOMES } from '../slot-types.js';
+import { grace } from '../kit-judge.js';
 import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec, Failure, Fixture, PlantedFill, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '../slot-types.js';
 import { list, object, text, word } from './shared.js';
 
@@ -369,8 +370,6 @@ function materialize(suite: Suite): { input: CheckInput; cleanup(): void } {
 
 // ---- The judge -----------------------------------------------------------------------------------------
 
-/** The grace past the deadline before a result is late: the kill and the report take a moment. */
-const grace = (deadline: number): number => Math.max(100, deadline);
 
 function hold(answer: unknown, expected: Expected, deadline: number, elapsed: number): void {
   const r = object('the result', answer);

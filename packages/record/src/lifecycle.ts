@@ -9,6 +9,7 @@
 // An attempt, a waiver and a session binding have no state column here; their tables are walked by the
 // enumerator and recorded logs are read back against them (scripts/lifecycle.mjs).
 import { machines, type JsonValue, type Machine, type MachineMove } from '@deepbuild/contracts';
+import { isAgent, YOURS } from './rules.js';
 
 type Obj = { [key: string]: JsonValue };
 /** The event as the gate reads it. */
@@ -23,7 +24,6 @@ interface Target { table: string; object: string; state: string; row: Record<str
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const bare = (v: unknown): string | null => (typeof v === 'string' ? v.replace(/^[a-z_]+:/, '') : null);
-const isAgent = (writer: string): boolean => writer === 'hook' || writer.startsWith('mcp:');
 /** move.refused@1's bound on a name: an object named by long text is cut, never left to fail its commit. */
 const cap = (text: string): string => (text.length > 8192 ? text.slice(0, 8192) : text);
 
@@ -38,7 +38,7 @@ const table = (object: string): Machine => {
 const GUARDS: Readonly<Record<string, (e: Moving, row: Record<string, unknown>, read: ReadRow) => boolean>> = {
   core: (e) => e.writer === 'core',
   not_agent: (e) => !isAgent(e.writer),
-  trusted_path: (e) => e.writer === 'app' || e.writer === 'cli',
+  trusted_path: (e) => YOURS.has(e.writer),
   // A projection reads no clock: that the deadline passed comes from the core's event that says so.
   past_deadline: (e) => e.writer === 'core',
   // The record holds a release to events already in the log. With none to cite, only the core (the leases kernel,
