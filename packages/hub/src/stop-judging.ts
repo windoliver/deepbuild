@@ -896,13 +896,25 @@ export class StopJudging {
     await this.judgeEnded(session);
   }
 
+  async stopReplayed(session: string): Promise<void> {
+    const live = this.options.state().live.get(session);
+    if (live && !live.judged) {
+      const [made] = (await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'claim.made' AND log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop') AND log_pos > COALESCE((SELECT MAX(e.log_pos) FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND e.log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop')), 0) ORDER BY log_pos DESC LIMIT 1`, [session, session, session, session]).catch(() => [])) as { id: string }[];
+      if (made) {
+        this.claimed(session, `claim:${made.id}`);
+        live.judged = true;
+      }
+    }
+    await this.judgeEnded(session);
+  }
+
   /** Judges a turn that ended with no stop's reply to hold: its claim is made, its fast lane runs and its slow checks start. */
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working') return;
     live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd)))().catch((): string[] => []);
     live.deferred = undefined;
-    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd } as HookMeta)).catch(() => undefined);
+    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
     live.judged = false;
     if (!judged?.claim) return;

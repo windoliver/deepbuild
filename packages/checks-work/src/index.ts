@@ -9,7 +9,7 @@ import { kitFor } from './kit.js';
 import { runWork } from './run.js';
 import type { WorkFill, WorkKind, WorkSpec } from './types.js';
 
-export type { DataSpec, Draft, DraftedRequirement, DocumentSpec, EarlyQuestion, JsonType, MessageSpec, ServiceSpec, WorkFill, WorkKind, WorkSpec } from './types.js';
+export type { DataSpec, Draft, DraftedRequirement, DocumentSpec, JsonType, MessageSpec, ServiceSpec, WorkFill, WorkKind, WorkSpec } from './types.js';
 export { draftChecks } from './draft.js';
 
 /** Each kind's budget per run: local work, so no cost; a service check's requests take the longest. */
@@ -34,7 +34,6 @@ export function workFill(kind: WorkKind): WorkFill {
 /** The kind's own check.kind@1 kit, run by the conformance package's runKit. */
 export const workKit = (kind: WorkKind): ReturnType<typeof kitFor> => kitFor(kind, () => workFill(kind));
 
-/** The plug-in: registers each kind it holds. */
 export default function register(deep: { registerCheck(type: string, runner: WorkFill['run']): void }): void {
   for (const kind of workKinds()) deep.registerCheck(kind, workFill(kind).run);
 }
