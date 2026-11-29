@@ -3,12 +3,19 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The native helper (native/helper.c), built beside the package's JavaScript. */
 export const HELPER = fileURLToPath(new URL('../dist/helper', import.meta.url));
 
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+const WINDOWS = process.platform === 'win32';
+
+export async function sameCommandLine(argv: readonly string[]): Promise<number[]> {
+  const listed = await run(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.CommandLine }"]);
+  return listed.split(/\r?\n/).filter((line) => line.slice(line.indexOf(' ') + 1).replaceAll('"', '').trim() === argv.join(' ')).map((line) => Number(line.slice(0, line.indexOf(' '))));
+}
 
 export const ownPipe = (pipe: string): Promise<void> => new Promise((done, fail) => {
   execFile(HELPER, ['own-pipe', pipe], { windowsHide: true }, (error, _stdout, stderr) => (error ? fail(Error(stderr.trim() || error.message)) : done()));
@@ -71,6 +78,7 @@ export async function groupCpu(pgid: number): Promise<string | null> {
  */
 export function startNow(pid: number): string {
   try {
+    if (WINDOWS) return execFileSync(HELPER, ['procs', String(pid)], { encoding: 'utf8', windowsHide: true }).trim().split(/\s+/)[3] ?? '';
     return execFileSync('/bin/ps', ['-p', String(pid), '-o', 'lstart='], { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8' }).trim();
   } catch {
     return '';
@@ -80,7 +88,7 @@ export function startNow(pid: number): string {
 export async function table(pids?: readonly number[]): Promise<Map<number, Proc>> {
   if (pids && !pids.length) return new Map();
   const which = pids ? ['-p', pids.join(',')] : ['-A'];
-  const out = await run('/bin/ps', [...which, '-o', 'pid=,ppid=,pgid=,lstart=']);
+  const out = WINDOWS ? await run(HELPER, ['procs', ...(pids ?? []).map(String)]) : await run('/bin/ps', [...which, '-o', 'pid=,ppid=,pgid=,lstart=']);
   const procs = new Map<number, Proc>();
   for (const line of out.split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
@@ -91,6 +99,7 @@ export async function table(pids?: readonly number[]): Promise<Map<number, Proc>
 
 /** The SHA-256 of the run token in a process's environment: null when it has none, undefined when it can't be read. */
 export async function tokenOf(pid: number): Promise<string | null | undefined> {
+  if (WINDOWS) return null;
   try {
     if (process.platform === 'linux') {
       // The environment as the kernel keeps it, NUL between variables; `ps` on Linux shows none of it.
