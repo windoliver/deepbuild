@@ -27,6 +27,7 @@ pub fn adapter(gpu: &Gpu, reply: &mut Value) {
     );
     o.insert("withheld".into(), json!(c.withheld));
     o.insert("quirks".into(), json!({"digest": c.quirks}));
+    o.insert("instance_flags".into(), json!(c.instance_flags.bits()));
 }
 
 /// `{"call": "gated", "feature"}`: every fixture the table lists for a gated feature, on this

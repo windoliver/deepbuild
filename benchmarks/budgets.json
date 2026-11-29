@@ -259,6 +259,7 @@
       "limits": {},
       "initialReason": "Issue #16 first measurement: the merge base has no hub. One process spawns `deep hub run` on a temp home and waits for its socket's hello, then stops it, so p50 includes Node's start twice; the issue's 500 ms cold start stays in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
+        "#3439.40137b0c",
         "#3438.ac71a3bd"
       ]
     },
@@ -273,6 +274,7 @@
       "limits": {},
       "initialReason": "Issue #16 first measurement: the merge base has no hub. One process starts the hub on a temp home and sends 1,000 PreToolUse requests, one connection each as deep-hook makes them, then stops it; the issue's 2 ms p95 round trip stays in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
+        "#3439.40137b0c",
         "#3438.ac71a3bd"
       ]
     },
@@ -291,6 +293,7 @@
       "initialReason": "Issue #16 first measurement: the merge base has no hub. One process starts the hub on a temp home and leaves it idle for seven seconds, reading its CPU and resident memory; the issue's 0.5% idle CPU and 150 MB with 30 days of history stay in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#2646.0e7e5ac3",
+        "#3439.9382967d",
         "#3548.4bf12cec",
         "#3438.ac71a3bd"
       ]
@@ -1036,6 +1039,9 @@
         "terminal-60hz"
       ],
       "margin": 0.5,
+      "criteria": [
+        "#3441.e80d0654"
+      ],
       "limits": {},
       "initialReason": "Issue #402 first measurement: the merge base has no terminals. One process installs a plug-in whose panel shows a terminal's cell grid, feeds the terminal 600 numbered lines, one every 1/60 s, through `deep-show run` on the virtual clock, and reads its updates, failing unless every update is presented in a frame of its own; p50 includes Node's and the binary's start. The issue's 60 updates a second stays in tests/acceptance/402/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
@@ -1156,7 +1162,8 @@
       },
       "initialReason": "Issue #854 first measurement: the merge base has no idle reading. Issue #1551: a release deep-show live holds the still fixture document in the app's real, shown window, from the moment it settles, for 60 s of the real clock a run, reading the frames it presented, the request-frame callbacks its display link ran, its wakeups and its CPU from its own process (proc_pid_rusage), and whether AppKit showed the window throughout; five runs after a warm-up one, so the command takes over six minutes. A run whose window was hidden, covered or on a sleeping display reads INCONCLUSIVE, and so does a headless one. A wakeup is a package-idle wakeup (Activity Monitor's Idle Wake Ups); interrupt wakeups are kept as a reading, since a process that has drawn with Metal takes about 22 a minute from the driver whatever it does. canvas.mjs judge holds frames on any machine and wakeups and CPU on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
       "criteria": [
-        "#854.022ea575"
+        "#854.022ea575",
+        "#3441.e80d0654"
       ]
     },
     {
@@ -2126,7 +2133,8 @@
       },
       "initialReason": "Issue #556 first measurement: the merge base has no grid.reach. On release builds, on two deep-drive replicas, #555's playtest of its crawler (the playtest plug-in's grid.reach kit fixture), 4 bots × 20 runs of 4,000 steps, each run then replayed: crawler_80_runs_s, held to 300 s; rules.legal over those 80 runs: legal_added_s, held to 60 s; grid.reach's own searches over 200 recorded floors (200 descender runs of 2 steps): reach_200_floors_s, held to 1 s; five runs after a warm-up, judged on a reference Mac. idle_work counts the steps at which the crawler played with no play interface and no bot spends other fuel than deep-logic's own bake of it, judged anywhere: a piece with no play interface gains no work.",
       "criteria": [
-        "#556.eb50d272"
+        "#556.eb50d272",
+        "#3263.530bc8ce"
       ]
     },
     {
@@ -2533,6 +2541,54 @@
       "initialReason": "Issue #3529 first measurement (#3529.50c3d51b): the merge base has no task that times a canvas core's first reply. One process starts a fresh release deep-show canvas, gives it the shipped packs as the hub stages them and waits for its answer to packs, the hub's first call of a core, which it gives once every pack is checked; the run fails unless every pack is installed. So p50 is the first reply with Node's start and the release build's freshness check, and peak memory is the core's after that reply; the command's last line reports the reply's own time and the core's resident memory as readings. The criterion's 500 ms less than the merge base is drafted, and a task the merge base lacks has no base side in its own window: this change's comparison is one reading on each build, in its pull request. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#3529.50c3d51b"
+      ]
+    },
+    {
+      "id": "skill-audit-200",
+      "command": [
+        "node",
+        "benchmarks/skill-audit.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #3235 first measurement (#3235.8aac6e47): the merge base's skill audit reads two reasons, and this change adds a third read from each page's fenced code and every script, with the agents' facts' prompt-skipping flags. One process makes a git repository holding a 200-file skill (a SKILL.md, 150 notes pages of 40 lines each with fenced code and 49 scripts of 40 lines), starts the hub in a temp home and times six agents.propose calls for it as the app, the first a warm-up; each plan must name all 200 files. p50 includes the repository's making and the hub's start. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3235.8aac6e47"
+      ]
+    },
+    {
+      "id": "logic-writes",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/3530/ac3-writes.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "writes_ns_per_fuel": 0.5
+      },
+      "initialReason": "Issue #3530 first measurement (#3530.9355f915): the merge base follows every store of a logic item's program with a call to the page tracker and has no such task. #3445's twin that mostly writes, 64 stores in the 203 instructions of an iteration and 23,600 iterations a step (4,790,807 fuel), as a logic item's program; the vitest file runs the blind acceptance test itself, which reads a release deep-logic's live view of the twin and of its one-iteration twin, a step a frame, takes a reading as the record's is taken (the least eval_ns of ten steps less the least of ten of the one-iteration twin, over the fuel between them), six times with the first left out, and judges the five against 0.5 ns per fuel unit, twice the record's 0.25, by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. #3445 read the merge base at 0.622, 2.49 times the record. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#3530.9355f915"
+      ]
+    },
+    {
+      "id": "logic-metering",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/3530/ac4-metering.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "app_times_record": 1.5,
+        "web_times_record": 1.5
+      },
+      "initialReason": "Issue #3530 first measurement (#3530.80a29246): the merge base has no such task. The metering benchmark, whose program stores once in the 40 instructions of an iteration, rewritten with the store's page marked without a call; the vitest file runs the blind acceptance test itself, which runs node benchmarks/logic.mjs once (a release deep-logic's five readings in the app and five in headless Chrome) and judges each host's five as multiples of the record, crates/deep-logic/metering.json, against 1.5 by scripts/benchmark.mjs's judgeLimit (PASS only on the record's reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#3530.80a29246"
       ]
     }
   ]
