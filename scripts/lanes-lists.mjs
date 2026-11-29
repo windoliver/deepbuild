@@ -999,3 +999,4 @@ Object.assign(redrafted, Object.fromEntries([
 redrafted['tests/acceptance/2495/closure/report-handle.test.ts'] = 'tests/acceptance/2495-redraft-1894/';
 for (const file of ['format', 'names', 'rows']) redrafted[`tests/acceptance/1894/${file}.test.ts`] = 'tests/acceptance/1894-redraft-tags/';
 byHand.push(...Object.keys(redrafted).filter((path) => /-redraft-(?:1894|tags)\/$/.test(redrafted[path]) && path.startsWith('tests/acceptance/') && !byHand.includes(path)));
+byHand.push('tests/acceptance/3371/ac3-compose.long.test.ts');
