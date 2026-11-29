@@ -30,6 +30,7 @@ What changed, and nothing else:
 | `afterRun`, which both tests call first | starts the run and reads the store | first asserts that `@deepbuild/adapters` exports `transcriptReaders`. The base has no such export, so each test of the file fails there, at an assertion, before the eval is run: AC1 too, which passes on the base otherwise, and a new tagged test that passes on the merge base is failed by the proof lanes |
 | Paths | `../../1108/helpers.ts`, `../../112/helpers.ts`, the repo four folders up | `../1108/helpers.ts`, `../112/helpers.ts`, the repo three folders up: the file is at this folder's top level |
 | Comments | | dropped; one empty `catch` that held only a comment now holds `continue`, which does the same |
+| Timers | a 20 s limit on the hub's ready line, `sleep(10_000)` raced against the hub's exit on stop, a 240 s kill of the script: counted by the original's row of 4 in `scripts/wait-ceilings.json` | the same three limits and values, each marked `// deadline: <why>`, as a new file starts the wait ratchet at zero. The ratchet takes no marker on a `sleep(…)` call, so the stop's race holds its timer in place (`new Promise<void>((r) => setTimeout(r, 10_000))`) and the one-use `sleep` helper is gone: the same wait, bounded the same |
 
 Both helper files are imported unchanged. `1108/helpers.ts`'s `world` opens no record (its `archivedTasksOf` does, and
 this file doesn't call it). `112/helpers.ts`'s `startSession`, `learn`, `layerRow`, `handleOf` and `said` take the

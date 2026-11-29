@@ -16,7 +16,6 @@ const AC2 = idOf('A `learn.widened` change by the local-first rule that cites th
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const CLI = join(REPO, 'packages/cli/dist/main.js');
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 
 afterAll(cleanup);
@@ -30,6 +29,7 @@ async function startHub(root: string, home: string) {
   child.stderr.on('data', (d: Buffer) => { err += d; });
   const ready = await new Promise<boolean>((res) => {
     let out = '';
+    // deadline: a hub that prints no ready line in 20 s is BLOCKED, not waited on; the line itself ends the wait
     const timer = setTimeout(() => res(false), 20_000);
     child.stdout.on('data', (d: Buffer) => {
       out += d;
@@ -40,7 +40,8 @@ async function startHub(root: string, home: string) {
     void exit.then(() => res(false));
   });
   if (!ready) { child.kill('SIGKILL'); throw Error(`BLOCKED: the hub didn't start (deep hub run --root): ${err.slice(0, 1000)}`); }
-  return { stop: async () => { child.kill('SIGTERM'); await Promise.race([exit, sleep(10_000)]); if (child.exitCode === null) child.kill('SIGKILL'); } };
+  // deadline: stop waits for the hub's exit, 10 s at most before it is killed by PID
+  return { stop: async () => { child.kill('SIGTERM'); await Promise.race([exit, new Promise<void>((r) => setTimeout(r, 10_000))]); if (child.exitCode === null) child.kill('SIGKILL'); } };
 }
 
 const runScript = (env: NodeJS.ProcessEnv, input: string) => new Promise<{ code: number | null; out: string; err: string }>((res) => {
@@ -48,6 +49,7 @@ const runScript = (env: NodeJS.ProcessEnv, input: string) => new Promise<{ code:
   let out = '', err = '';
   child.stdout.on('data', (d: Buffer) => { out += d; });
   child.stderr.on('data', (d: Buffer) => { err += d; });
+  // deadline: a script still running after 240 s is killed; its close ends the wait
   const timer = setTimeout(() => child.kill('SIGKILL'), 240_000);
   child.on('close', (code) => { clearTimeout(timer); res({ code, out, err }); });
 });
