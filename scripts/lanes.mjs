@@ -100,7 +100,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/18/binding/', 'tests/acceptance/18/mapping/callers.test.ts', 'tests/acceptance/18/mapping/failures.test.ts', 'tests/acceptance/18/mapping/loops.test.ts',
     'tests/acceptance/18/mapping/mcp.test.ts', 'tests/acceptance/18/mapping/prompts.test.ts', 'tests/acceptance/18/mapping/record.test.ts',
     'tests/acceptance/18/mapping/replies.test.ts', 'tests/acceptance/453/', 'tests/acceptance/1633/', 'packages/hub/test/reopened-items.test.ts', 'tests/acceptance/46/',
-    'packages/github/test/', 'tests/acceptance/2078/', 'tests/acceptance/2218/', 'tests/acceptance/2648/', 'tests/acceptance/167/', 'tests/acceptance/1328/',
+    'packages/github/test/github.test.ts', 'tests/acceptance/2078/', 'tests/acceptance/2218/', 'tests/acceptance/2648/', 'tests/acceptance/167/', 'tests/acceptance/1328/',
     'tests/acceptance/18/install/coexist.test.ts', 'tests/acceptance/18/install/disable.test.ts', 'tests/acceptance/18/install/install.test.ts',
     'tests/acceptance/18/install/stophold.test.ts', 'tests/acceptance/18/install/tamper.test.ts', 'tests/acceptance/18/install/waiter.test.ts', 'tests/acceptance/19/',
     'tests/acceptance/629/', 'tests/acceptance/25/routes/', 'tests/acceptance/25/fallbacks/', 'tests/acceptance/321/', 'tests/acceptance/303/', 'tests/acceptance/344/',
@@ -161,6 +161,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1181/', 'tests/acceptance/1834/', 'tests/acceptance/2035/', 'tests/acceptance/2288/', 'tests/acceptance/2748/', 'tests/acceptance/1500/',
     'tests/acceptance/1500-oracle/', 'tests/acceptance/3234/', 'tests/acceptance/3234-redraft-ac3/', 'tests/acceptance/2039-oracle/',
     'tests/acceptance/1881-redraft-2047/', 'tests/acceptance/96-redraft-1412/',
+    'tests/acceptance/3799/',
   ],
   timing: [
     'tests/acceptance/2513-redraft-2047/',
@@ -184,6 +185,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1801/', 'tests/acceptance/2760-redraft-ac8/', 'tests/acceptance/2777/', 'tests/acceptance/553/',
     'tests/acceptance/980-redraft-ac9/', 'tests/acceptance/2317/', 'tests/acceptance/2740/',
     'tests/acceptance/3405/',
+    'tests/acceptance/1340/',
   ],
   'shared: Docker': [
     'tests/acceptance/580/', 'tests/acceptance/238/', 'tests/acceptance/1255/', 'tests/acceptance/194/', 'tests/acceptance/531/', 'tests/acceptance/532/', 'tests/acceptance/190/',
@@ -251,6 +253,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/139-redraft-2062/',
     ...['1731-redraft-3525', '1820-redraft-3525', '154-redraft-3525', '154-redraft-3525b', '154-oracle-redraft-3525', '154-oracle-redraft-redraft-3525',
       '155-oracle-redraft-3525', '2123-redraft-3525', '2898-redraft-3525'].map((folder) => `tests/acceptance/${folder}/`),
+    'tests/acceptance/3570/',
   ],
   'shared: memory': ['tests/acceptance/2645/'],
   'shared: the cores': ['tests/acceptance/2227/'],
