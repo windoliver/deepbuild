@@ -47,7 +47,7 @@ fn issue(
 /// `twin` is the importer, honest or planted.
 pub fn check(
     doc: &Map<String, Value>,
-    bytes: impl Fn(&str) -> Option<Vec<u8>>,
+    bytes: impl Fn(&str) -> Result<Vec<u8>, deep_canvas::stored::Unread>,
     twin: Twin,
 ) -> (Vec<Issue>, BTreeMap<String, Imported>) {
     let mut issues = Vec::new();
@@ -75,15 +75,18 @@ pub fn check(
             ));
             continue;
         };
-        let Some(found) = bytes(src) else {
-            issues.push(Issue::error(
-                "asset_missing",
-                id,
-                src_path,
-                json!(src),
-                "No stored SVG has this sha256.",
-            ));
-            continue;
+        let found = match bytes(src) {
+            Ok(found) => found,
+            Err(unread) => {
+                let what = match unread {
+                    deep_canvas::stored::Unread::Missing => "No stored SVG has this sha256.",
+                    deep_canvas::stored::Unread::Mismatch => {
+                        "The stored SVG's bytes don't hash to this sha256."
+                    }
+                };
+                issues.push(Issue::error(unread.code(), id, src_path, json!(src), what));
+                continue;
+            }
         };
         let classes: Vec<String> = params
             .get("parts")
@@ -382,11 +385,7 @@ mod typeset_tests {
     }
 
     fn codes(alt: Option<&str>) -> Vec<&'static str> {
-        let (issues, _) = check(
-            &doc(alt),
-            |_| Some(FORMULA.as_bytes().to_vec()),
-            Twin::Honest,
-        );
+        let (issues, _) = check(&doc(alt), |_| Ok(FORMULA.as_bytes().to_vec()), Twin::Honest);
         issues.iter().map(|i| i.code).collect()
     }
 
