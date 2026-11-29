@@ -1,0 +1,5 @@
+22:58:00 front [Windows App] testapp=no 
+22:58:15 front [Windows App] testapp=no 
+22:58:30 front [Windows App] testapp=no 
+22:58:45 front [Windows App] testapp=no 
+22:59:00 front [Claude] testapp=no BAD: Claude window on screen
