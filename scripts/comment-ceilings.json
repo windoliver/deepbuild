@@ -177,7 +177,7 @@
   "crates/deep-app/src/question/faults.rs": 13,
   "crates/deep-app/src/question/look.rs": 3,
   "crates/deep-app/src/question/tests.rs": 13,
-  "crates/deep-app/src/record.rs": 200,
+  "crates/deep-app/src/record.rs": 194,
   "crates/deep-app/src/rows.rs": 121,
   "crates/deep-app/src/rules.rs": 14,
   "crates/deep-app/src/said.rs": 71,

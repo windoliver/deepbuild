@@ -24,6 +24,8 @@ use sha2::{Digest, Sha256};
 use crate::hub::{HubClient, HubError};
 use crate::states::{closes, handle, Table};
 
+mod opening;
+
 /// Once a session holds this many open asks, its further asks fold into one exception.
 pub const FOLD_AFTER: usize = 5;
 
@@ -465,45 +467,6 @@ pub struct RecordReader {
 }
 
 impl RecordReader {
-    /// A reader that hasn't tried the hub yet: its first [`poll`](RecordReader::poll) connects.
-    pub fn unopened(socket: &Path, token_file: &Path) -> RecordReader {
-        RecordReader {
-            socket: socket.to_path_buf(),
-            token_file: Some(token_file.to_path_buf()),
-            ..RecordReader::default()
-        }
-    }
-
-    /// Issue #1172: as [`RecordReader::unopened`], for the window: its sidebar and session pages read the folded
-    /// record, so each new read also folds what the record held before the app or the hub started. Issue #41: it
-    /// calls nothing on a hub whose hello doesn't cover what the app calls.
-    pub fn unopened_folded(socket: &Path) -> RecordReader {
-        RecordReader {
-            socket: socket.to_path_buf(),
-            folds: true,
-            checks: true,
-            ..RecordReader::default()
-        }
-    }
-
-    /// Connects as the app, does its reads and subscribes after the `log_pos` they reflect.
-    pub fn open(socket: &Path, token_file: &Path) -> Result<RecordReader, HubError> {
-        let mut reader = RecordReader::unopened(socket, token_file);
-        reader.connect()?;
-        Ok(reader)
-    }
-
-    /// As [`RecordReader::open`], folded as [`RecordReader::unopened_folded`] is.
-    pub fn open_folded(socket: &Path, token_file: &Path) -> Result<RecordReader, HubError> {
-        let mut reader = RecordReader {
-            folds: true,
-            checks: true,
-            ..RecordReader::unopened(socket, token_file)
-        };
-        reader.connect()?;
-        Ok(reader)
-    }
-
     /// Tells the hub the app's notification setting, now if connected and on every connection after.
     fn report(&mut self, setting: &'static str) {
         if self.setting != Some(setting) {
@@ -596,9 +559,7 @@ impl RecordReader {
     /// Connects, redoing the reads when the hub's start ID isn't the view's, and subscribes after the view's
     /// `log_pos`.
     fn connect(&mut self) -> Result<(), HubError> {
-        let token_file =
-            (self.token_file.clone()).unwrap_or_else(|| crate::hub::token(&self.socket));
-        let token = std::fs::read_to_string(token_file)?;
+        let token = self.token()?;
         let mut client = HubClient::connect(&self.socket)?;
         if self.checks {
             let covered = client.covers_app();
@@ -1066,8 +1027,6 @@ pub fn history() -> Vec<Value> {
     })
 }
 
-#[cfg(test)]
-mod token_test;
 #[cfg(test)]
 mod tests {
     use super::*;
