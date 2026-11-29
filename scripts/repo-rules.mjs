@@ -29,9 +29,10 @@ const fixes = {
   security: 'Keep SECURITY.md linking this repository\'s private report form, keep that link in .github/ISSUE_TEMPLATE/config.yml\'s contact_links with a name and an about, each key on one line, and keep the one line ending <!-- security rule --> the same in CONTRIBUTING.md and SECURITY.md, editing both together.',
 };
 const cardHeadings = 'What it is for|Where new code goes|What it may import|Deviations'.split('|');
-// Each pattern's match is the reported value; a home path's placeholders and shared folders don't match.
+// Each pattern's match is the reported value; a home path's placeholders and shared folders don't match, nor does a
+// folder under a record's <tmp>, such as a test's own HOME, which names nobody.
 const kinds = [
-  ['home path', /(?<![\w.-])(?:\/Users\/(?!Shared\/)|\/home\/)[\w.-]+\/|(?<![\w.-])[A-Za-z]:(\\{1,2})Users\1(?!Public\1)[\w.-]+\1/g],
+  ['home path', /(?<![\w.-]|<tmp>)(?:\/Users\/(?!Shared\/)|\/home\/)[\w.-]+\/|(?<![\w.-])[A-Za-z]:(\\{1,2})Users\1(?!Public\1)[\w.-]+\1/g],
   ['private key', /-----BEGIN[A-Z0-9 ]* PRIVATE KEY(?: BLOCK)?-----/g],
   ['GitHub token', /gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{22,}/g],
   ['API key', /(?<![\w-])sk-[\w-]{20,}/g],
