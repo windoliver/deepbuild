@@ -48,19 +48,19 @@ export function roomForTest(held, readings, now = Date.now(), run = false, ceili
 }
 
 /**
- * Every process, by pid: its parent and its start time, which tells a holder from a later process given its number.
+ * Every process, by pid: its parent, whether it exited unreaped, and its start, which tells a holder from a later process.
  * ps prints the start in its own zone and language, so every reader asks for the same ones. ps reads every process,
  * so a listing serves two seconds unless a fresh one is asked for.
  */
 let listed = null;
 function processes({ fresh = false } = {}) {
   if (!fresh && listed && performance.now() - listed.at < 2_000) return listed.procs;
-  const listing = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,lstart='], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
+  const listing = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,lstart='], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
   if (listing.status !== 0) throw Error(`ps failed: ${listing.stderr.trim()}`);
   const table = new Map();
   for (const line of listing.stdout.split('\n')) {
-    const [, pid, ppid, start] = line.match(/^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/) ?? [];
-    if (pid) table.set(Number(pid), { ppid: Number(ppid), start });
+    const [, pid, ppid, stat, start] = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/) ?? [];
+    if (pid) table.set(Number(pid), { ppid: Number(ppid), start, exited: stat.startsWith('Z') });
   }
   listed = { procs: table, at: performance.now() };
   return table;
@@ -79,9 +79,9 @@ const gone = (pid) => {
     return error.code === 'ESRCH';
   }
 };
-// A process ps listed is alive while its start is the one recorded; one it missed started since, and is alive while
-// its number is.
-const alive = (procs, { pid, start }) => (procs.has(pid) ? procs.get(pid).start === start : !gone(pid));
+// A process ps listed is alive while its start is the one recorded and it hasn't exited, reaped or not; one it missed
+// started since, and is alive while its number is.
+const alive = (procs, { pid, start }) => (procs.has(pid) ? procs.get(pid).start === start && !procs.get(pid).exited : !gone(pid));
 // Gone only by a fresh listing: in an older one, a number since taken by a new process reads as another's.
 const ended = (entry) => !alive(processes(), entry) && !alive(processes({ fresh: true }), entry);
 /** This process and its ancestors, nearest first: what a DEEP_THROTTLE or DEEP_PERF_LOCK holder is verified against. */
@@ -203,7 +203,8 @@ function locked(act) {
       throw error;
     }
   };
-  write(mine, JSON.stringify({ pid: process.pid, start: processes().get(process.pid).start }));
+  const held = JSON.stringify({ pid: process.pid, start: processes().get(process.pid).start });
+  write(mine, held);
   const { ino } = statSync(mine);
   for (;;) {
     try {
@@ -212,17 +213,18 @@ function locked(act) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
-    let seen, holder;
+    let seen, holder, text;
     try {
       seen = statSync(mark);
-      holder = JSON.parse(readFileSync(mark, 'utf8'));
+      holder = JSON.parse((text = readFileSync(mark, 'utf8')));
     } catch (error) {
       if (error.code === 'ENOENT') continue;
       throw error;
     }
-    if (ended(holder)) {
+    if (holder.pid === process.pid || ended(holder)) {
       const aside = `${mark}.gone.${process.pid}`;
       try {
+        if (readFileSync(mark, 'utf8') !== text) continue;
         renameSync(mark, aside);
         // A live lock taken aside by mistake goes back.
         if (statSync(aside).ino !== seen.ino) linkSync(aside, mark);
@@ -234,7 +236,9 @@ function locked(act) {
     }
     sleep(2 + Math.random() * 8);
   }
+  let own;
   try {
+    own = openSync(mine, 'r+');
     rmSync(mine, { force: true });
     // A run killed before it took the lock leaves its file to link from, and one killed in a write its new table.
     for (const name of readdirSync(folder())) {
@@ -270,6 +274,13 @@ function locked(act) {
       if (statSync(mark).ino === ino) rmSync(mark, { force: true });
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
+    } finally {
+      if (own !== undefined) {
+        try {
+          writeSync(own, JSON.stringify({ pid: process.pid, start: '' }).padEnd(held.length), 0);
+        } catch {}
+        closeSync(own);
+      }
     }
   }
 }
@@ -422,8 +433,12 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
   };
   for (;;) {
     const grant = look((table, procs) => {
-      const pending = table.requests.find((other) => other.id === request.id);
-      if (!pending) return 'timeout';
+      let pending = table.requests.find((other) => other.id === request.id);
+      if (!pending) {
+        if (request.class === 'turn') return 'timeout';
+        table.requests.push((pending = request));
+        log({ event: 'asked again', class: cls, id: request.id, pid });
+      }
       const now = Date.now();
       if ([...table.grants, ...table.requests].some((other) => other.window && other.id !== request.id)) deadline += now - polled;
       polled = now;
