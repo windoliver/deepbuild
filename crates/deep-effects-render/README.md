@@ -8,13 +8,15 @@ The effects module's render side on the GPU layer (#380): each shipped operator'
 
 - `src/compile.rs`: reading, checking, validating and caching an operator's WGSL. `src/runner.rs`: one checked operator's pipeline and bind groups on wgpu.
 - `src/frame.rs`: the effects chain inside scene3d's post passes, and the `Planted` wrong programs.
+- `src/drawn.rs`: a drawn look's passes (`drawn.wgsl`): a frame's `Page`, the 2D passes and a drawing look's 3D post pass (`Post3`, `frame3`), moved here from deep-groups-render for #3517 so the app's 3D view draws them; deep-groups-render re-exports them.
 - `src/glow.rs`: the glow's mip-chain plan, shared by the frame, the GPU run and the CPU reference. `src/reference.rs`: a shipped pass against its CPU reference in f64.
 - No tests here: tests/acceptance/380 proves it through `deep-gpu` (crates/deep-gpu-layer).
+- Each WGSL file here has its analytic fixture, CPU reference and planted twin in deep-gpu-layer's `src/passes/` (#1428); a new WGSL file or string needs its row in `crates/deep-gpu-layer/fixtures/passes.json`.
 - An operator's graph, checks and WGSL emitter belong in deep-canvas-effects, which touches no GPU.
 
 ## What it may import
 
-A render crate on the GPU layer: deep-canvas-effects, deep-gpu and deep-scene3d-render through their crate roots, deep-canvas-motion for the motion program a document's composed operators are evaluated with (`src/docops.rs`), plus naga, wgpu, wgpu-profiler and serde_json. No GPUI and no app crate.
+A render crate on the GPU layer: deep-canvas-effects, deep-gpu and deep-scene3d-render through their crate roots, deep-canvas-motion for the motion program a document's composed operators are evaluated with (`src/docops.rs`), deep-canvas-drawn and deep-canvas-marks for a drawn look's fields and mediums (`src/drawn.rs`), plus naga, wgpu, wgpu-profiler, serde_json and image. No GPUI and no app crate.
 
 ## Deviations
 

@@ -5,6 +5,7 @@ pub mod closed;
 pub mod cloud;
 pub mod compile;
 pub mod docops;
+pub mod drawn;
 pub mod frame;
 pub mod glow;
 pub mod look_ops;
