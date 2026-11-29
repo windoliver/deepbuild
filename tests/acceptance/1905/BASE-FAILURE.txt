@@ -1,0 +1,99 @@
+Base run of tests/acceptance/1905 at 84146ee88 (origin/main merge base), 2026-11-29T23:18Z, node v24.22.0
+$ node --test --test-concurrency=1 'tests/acceptance/1905/*.test.mjs'
+
+✖ #1905.dfe4d327 AC1: each named rule has one definition in the packages that spelled it, and the copies are named (244.451125ms)
+✖ #1905.d9c49b8b AC2: every doctor code in the contract has a fix line of its own in DOCTOR_FIXES (3.606ms)
+✔ #1905.6f3b1f79 AC3: each package's type-check passes (504381.843333ms)
+ℹ 37 packages type-checked
+ℹ tests 3
+ℹ suites 0
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 504871.666625
+
+✖ failing tests:
+
+test at tests/acceptance/1905/ac1-one-definition.test.mjs:39:1
+✖ #1905.dfe4d327 AC1: each named rule has one definition in the packages that spelled it, and the copies are named (244.451125ms)
+  AssertionError [ERR_ASSERTION]: rules spelled more than once, or not where the issue puts them:
+  isAgent, the agent writer predicate: 4 definitions, one wanted: packages/asks/src/answers.ts:20, packages/budget/src/index.ts:109, packages/record/src/lifecycle.ts:26, packages/record/src/projections.ts:394
+  the { app, cli } writer set: 5 definitions, one wanted: packages/asks/src/answers.ts:8, packages/budget/src/index.ts:95, packages/buying/src/index.ts:54, packages/record/src/learned.ts:46, packages/record/src/lifecycle.ts:41
+  the coverage bound Math.max(2 * lines, 50): 2 definitions, one wanted: packages/asks/src/decision-keys.ts:152, packages/resolver-decisions/src/index.ts:67
+  letters, a session or project ID by its letters and digits: 4 definitions, one wanted: packages/asks/src/model.ts:142, packages/record/src/learned.ts:663, packages/record/src/projections.ts:278, packages/resolver-decisions/src/index.ts:29
+  the kit helper hold: 4 definitions, one wanted: packages/checks-host/src/kit.ts:191, packages/checks-numbers/src/kit.ts:70, packages/checks-review/src/kit.ts:96, packages/checks-work/src/kit.ts:207
+  the kit helper grace: 5 definitions, one wanted: packages/conformance/src/slots/check-kind.ts:373, packages/checks-host/src/kit.ts:182, packages/checks-numbers/src/kit.ts:62, packages/checks-review/src/kit.ts:88, packages/checks-work/src/kit.ts:199
+  the kit helper broke: 4 definitions, one wanted: packages/checks-host/src/kit.ts:183, packages/checks-numbers/src/kit.ts:63, packages/checks-review/src/kit.ts:89, packages/checks-work/src/kit.ts:200
+  the kit helper planted: 4 definitions, one wanted: packages/checks-host/src/kit.ts:240, packages/checks-numbers/src/kit.ts:99, packages/checks-review/src/kit.ts:122, packages/checks-work/src/kit.ts:241
+  the kit helper OUTCOMES, the seven run outcomes: 5 definitions, one wanted: packages/conformance/src/slot-types.ts:12, packages/checks-host/src/kit.ts:21, packages/checks-numbers/src/kit.ts:17, packages/checks-review/src/kit.ts:18, packages/checks-work/src/kit.ts:23
+  + actual - expected
+  
+  + [
+  +   'isAgent, the agent writer predicate: 4 definitions, one wanted: packages/asks/src/answers.ts:20, packages/budget/src/index.ts:109, packages/record/src/lifecycle.ts:26, packages/record/src/projections.ts:394',
+  +   'the { app, cli } writer set: 5 definitions, one wanted: packages/asks/src/answers.ts:8, packages/budget/src/index.ts:95, packages/buying/src/index.ts:54, packages/record/src/learned.ts:46, packages/record/src/lifecycle.ts:41',
+  +   'the coverage bound Math.max(2 * lines, 50): 2 definitions, one wanted: packages/asks/src/decision-keys.ts:152, packages/resolver-decisions/src/index.ts:67',
+  +   'letters, a session or project ID by its letters and digits: 4 definitions, one wanted: packages/asks/src/model.ts:142, packages/record/src/learned.ts:663, packages/record/src/projections.ts:278, packages/resolver-decisions/src/index.ts:29',
+  +   'the kit helper hold: 4 definitions, one wanted: packages/checks-host/src/kit.ts:191, packages/checks-numbers/src/kit.ts:70, packages/checks-review/src/kit.ts:96, packages/checks-work/src/kit.ts:207',
+  +   'the kit helper grace: 5 definitions, one wanted: packages/conformance/src/slots/check-kind.ts:373, packages/checks-host/src/kit.ts:182, packages/checks-numbers/src/kit.ts:62, packages/checks-review/src/kit.ts:88, packages/checks-work/src/kit.ts:199',
+  +   'the kit helper broke: 4 definitions, one wanted: packages/checks-host/src/kit.ts:183, packages/checks-numbers/src/kit.ts:63, packages/checks-review/src/kit.ts:89, packages/checks-work/src/kit.ts:200',
+  +   'the kit helper planted: 4 definitions, one wanted: packages/checks-host/src/kit.ts:240, packages/checks-numbers/src/kit.ts:99, packages/checks-review/src/kit.ts:122, packages/checks-work/src/kit.ts:241',
+  +   'the kit helper OUTCOMES, the seven run outcomes: 5 definitions, one wanted: packages/conformance/src/slot-types.ts:12, packages/checks-host/src/kit.ts:21, packages/checks-numbers/src/kit.ts:17, packages/checks-review/src/kit.ts:18, packages/checks-work/src/kit.ts:23'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-1850-pi-50ms-cc39d5/tests/acceptance/1905/ac1-one-definition.test.mjs:48:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'isAgent, the agent writer predicate: 4 definitions, one wanted: packages/asks/src/answers.ts:20, packages/budget/src/index.ts:109, packages/record/src/lifecycle.ts:26, packages/record/src/projections.ts:394', 'the { app, cli } writer set: 5 definitions, one wanted: packages/asks/src/answers.ts:8, packages/budget/src/index.ts:95, packages/buying/src/index.ts:54, packages/record/src/learned.ts:46, packages/record/src/lifecycle.ts:41', 'the coverage bound Math.max(2 * lines, 50): 2 definitions, one wanted: packages/asks/src/decision-keys.ts:152, packages/resolver-decisions/src/index.ts:67', 'letters, a session or project ID by its letters and digits: 4 definitions, one wanted: packages/asks/src/model.ts:142, packages/record/src/learned.ts:663, packages/record/src/projections.ts:278, packages/resolver-decisions/src/index.ts:29', 'the kit helper hold: 4 definitions, one wanted: packages/checks-host/src/kit.ts:191, packages/checks-numbers/src/kit.ts:70, packages/checks-review/src/kit.ts:96, packages/checks-work/src/kit.ts:207', 'the kit helper grace: 5 definitions, one wanted: packages/conformance/src/slots/check-kind.ts:373, packages/checks-host/src/kit.ts:182, packages/checks-numbers/src/kit.ts:62, packages/checks-review/src/kit.ts:88, packages/checks-work/src/kit.ts:199', 'the kit helper broke: 4 definitions, one wanted: packages/checks-host/src/kit.ts:183, packages/checks-numbers/src/kit.ts:63, packages/checks-review/src/kit.ts:89, packages/checks-work/src/kit.ts:200', 'the kit helper planted: 4 definitions, one wanted: packages/checks-host/src/kit.ts:240, packages/checks-numbers/src/kit.ts:99, packages/checks-review/src/kit.ts:122, packages/checks-work/src/kit.ts:241', 'the kit helper OUTCOMES, the seven run outcomes: 5 definitions, one wanted: packages/conformance/src/slot-types.ts:12, packages/checks-host/src/kit.ts:21, packages/checks-numbers/src/kit.ts:17, packages/checks-review/src/kit.ts:18, packages/checks-work/src/kit.ts:23' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1905/ac2-doctor-fixes.test.mjs:27:1
+✖ #1905.d9c49b8b AC2: every doctor code in the contract has a fix line of its own in DOCTOR_FIXES (3.606ms)
+  AssertionError [ERR_ASSERTION]: doctor codes in packages/contracts/schemas/doctor.item@1.json with no fix line in DOCTOR_FIXES (packages/conformance/src/planted.ts), so their planted cases carry the fallback "See deep doctor.": job_failing, notifications_off, not_loaded, handler_set_aside, footprint_unknown, proofs_unreadable, hook_outside_contract, source_unresolved
+  + actual - expected
+  
+  + [
+  +   'job_failing',
+  +   'notifications_off',
+  +   'not_loaded',
+  +   'handler_set_aside',
+  +   'footprint_unknown',
+  +   'proofs_unreadable',
+  +   'hook_outside_contract',
+  +   'source_unresolved'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-1850-pi-50ms-cc39d5/tests/acceptance/1905/ac2-doctor-fixes.test.mjs:33:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'job_failing', 'notifications_off', 'not_loaded', 'handler_set_aside', 'footprint_unknown', 'proofs_unreadable', 'hook_outside_contract', 'source_unresolved' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+---- The type-error twin, AC3 only: a scratch copy of packages/, tsconfig.json and this suite (no top-level adapters/ folder, which is why packages/adapters and packages/cli also fail there: TS2307 on ../../../adapters/index.mjs, a copy artifact, not the twin), with twins/type-error/lines.json laid over packages/conformance/src/families.ts
+$ node --test tests/acceptance/1905/ac3-type-check.test.mjs   (filtered)
+✖ #1905.6f3b1f79 AC3: each package's type-check passes (258050.514166ms)
+ℹ pass 0
+ℹ fail 1
+✖ failing tests:
+✖ #1905.6f3b1f79 AC3: each package's type-check passes (258050.514166ms)
+  AssertionError [ERR_ASSERTION]: type-checks that fail:
+  packages/adapters (exit 2): packages/adapters/src/facts.ts(6,39): error TS2307: Cannot find module '../../../adapters/index.mjs' or its corresponding type declarations. | packages/adapters/src/facts.ts(42,43): error TS7031: Binding element 'kind' implicitly has an 'any' type. | packages/adapters/src/facts.ts(42,49): error TS7031: Binding element 'data' implicitly has an 'any' type. | packages/adapters/src/facts.ts(42,55): error TS7031: Binding element 'rule' implicitly has an 'any' type. | packages/adapters/src/facts.ts(45,24): error TS7006: Parameter 'event' implicitly has an 'any' type.
+  packages/cli (exit 2): packages/cli/src/main.ts(59,42): error TS2307: Cannot find module '../../../adapters/index.mjs' or its corresponding type declarations. | packages/cli/src/main.ts(61,32): error TS7031: Binding element 'events' implicitly has an 'any' type. | packages/cli/src/main.ts(61,40): error TS7031: Binding element 'verified' implicitly has an 'any' type. | packages/cli/src/main.ts(61,52): error TS7006: Parameter 'index' implicitly has an 'any' type.
+  packages/conformance (exit 2): packages/conformance/src/families.ts(75,9): error TS2322: Type 'string' is not assignable to type 'number'.
