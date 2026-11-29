@@ -947,6 +947,8 @@ redrafted['tests/acceptance/1352-redraft-3402/ac1-section.test.mjs'] = 'tests/ac
 byHand.push('tests/acceptance/1352-redraft-3402/ac1-section.test.mjs');
 redrafted['tests/acceptance/2790/purpose.test.ts'] = 'tests/acceptance/2790-redraft-3413/';
 byHand.push('tests/acceptance/2790/purpose.test.ts');
+redrafted['tests/acceptance/1688/ac1-clean.test.mjs'] = 'tests/acceptance/1688-redraft-ac1/';
+byHand.push('tests/acceptance/1688/ac1-clean.test.mjs');
 
 byHand.push('tests/acceptance/2813-redraft-ac2/branch.test.mjs');
 
@@ -976,6 +978,9 @@ byHand.push('tests/acceptance/2665/lowering.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/1503/inline.test.ts': 'tests/acceptance/1503-redraft-defaults/', 'tests/acceptance/1676/spellings.test.ts': 'tests/acceptance/1676-redraft-defaults/', 'tests/acceptance/1662/ac1-tree.test.ts': 'tests/acceptance/1662-redraft-config/' });
 byHand.push('tests/acceptance/1503/inline.test.ts', 'tests/acceptance/1676/spellings.test.ts', 'tests/acceptance/1662/ac1-tree.test.ts');
 
+Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptance/567-redraft-1715/' });
+byHand.push('tests/acceptance/567/fast.test.ts');
+
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
   try { text = readFileSync(join(root, entry, 'lane.json'), 'utf8'); } catch {}
@@ -983,6 +988,16 @@ for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   for (const file of lists?.timed ?? []) if (!timed.includes(file)) timed.push(file), fromLaneFiles.timed.push(file);
   for (const file of lists?.slow ?? []) if (!slow.includes(file)) slow.push(file), fromLaneFiles.slow.push(file);
 }
+
+Object.assign(redrafted, Object.fromEntries([
+  ['1098', 'criteria'], ['1098', 'plants'], ['112', 'widen'], ['20', 'growth'], ['2365', 'tail'], ['2365', 'rewrite'], ['355', 'outside'], ['355', 'pages'], ['355', 'scope'],
+  ...['base', 'budgets', 'drafting', 'evidence', 'proof-redraft', 'rollback', 'scope'].map((file) => ['62', file]), ['62-sweep-2047', 'rebuild'],
+  ['63', 'install'], ['63', 'quotes'], ['63', 'outside'], ['723', 'load'], ['723', 'loosening'], ['723', 'proof'],
+  ['344', 'sets'], ['3460', 'scope'], ['2365-redraft-ac4', 'rewritten'], ['2495-redraft-3245', 'report'], ['1098-redraft-1830', 'budgets'],
+].map(([suite, file]) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-redraft-1894/`])));
+redrafted['tests/acceptance/2495/closure/report-handle.test.ts'] = 'tests/acceptance/2495-redraft-1894/';
+for (const file of ['format', 'names', 'rows']) redrafted[`tests/acceptance/1894/${file}.test.ts`] = 'tests/acceptance/1894-redraft-tags/';
+byHand.push(...Object.keys(redrafted).filter((path) => /-redraft-(?:1894|tags)\/$/.test(redrafted[path]) && path.startsWith('tests/acceptance/') && !byHand.includes(path)));
 
 Object.assign(redrafted, Object.fromEntries([
   ...['npx', 'lockfile', 'manifest', 'registry', 'hub-down', 'old-version'].map((name) => [`tests/acceptance/1509/${name}.test.ts`, 'tests/acceptance/1509-redraft-1813/']),
