@@ -2450,11 +2450,14 @@ name = "deep-effects-render"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
+ "deep-canvas-drawn",
  "deep-canvas-effects",
+ "deep-canvas-marks",
  "deep-canvas-motion",
  "deep-canvas-scene3d",
  "deep-gpu",
  "deep-scene3d-render",
+ "image",
  "naga 30.0.1",
  "serde_json",
  "wgpu 30.0.1",

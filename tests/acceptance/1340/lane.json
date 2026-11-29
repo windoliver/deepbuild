@@ -1,0 +1,1 @@
+{ "alone": true, "why": "every test starts hubs of its own under /tmp/dh1340-*, steps their virtual clocks by hours and starts stand-in agents under an approved run, and pause.test.ts times starts against a 10 s bound", "timed": ["pause.test.ts"], "slow": ["route.test.ts", "second.test.ts", "pause.test.ts", "note.test.ts"] }
