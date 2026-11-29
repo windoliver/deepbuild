@@ -273,44 +273,55 @@ fn scripts(dir: &Path) -> Result<Vec<PathBuf>, String> {
         name if name.is_empty() => ".".to_owned(),
         name => name,
     };
-    let unread = |path: &Path, why: String| {
-        format!("{}: {why}, so the check can't read the panel", name(path))
-    };
     while let Some(folder) = open.pop() {
         folders += 1;
-        let entries =
-            std::fs::read_dir(&folder).map_err(|error| unread(&folder, error.to_string()))?;
+        let entries = std::fs::read_dir(&folder).map_err(|error| {
+            format!(
+                "{}: {error}, so the check can't read the panel",
+                name(&folder)
+            )
+        })?;
         let mut paths = Vec::new();
         for entry in entries {
             paths.push(
                 entry
-                    .map_err(|error| unread(&folder, error.to_string()))?
+                    .map_err(|error| {
+                        format!(
+                            "{}: {error}, so the check can't read the panel",
+                            name(&folder)
+                        )
+                    })?
                     .path(),
             );
         }
         paths.sort();
         for path in paths {
             if !path.file_name().is_some_and(|name| name.is_ascii()) {
-                return Err(unread(
-                    &path,
-                    "its name holds a character past ASCII".to_owned(),
+                return Err(format!(
+                    "{}: its name holds a character past ASCII, so the check can't read the panel",
+                    name(&path)
                 ));
             }
             if name(&path).eq_ignore_ascii_case(MODULE) {
-                return Err(unread(
-                    &path,
-                    format!("it would load in place of the \"{MODULE}\" DeepBuild serves"),
+                return Err(format!(
+                    "{}: it would load in place of the \"{MODULE}\" DeepBuild serves, so the check can't read the panel",
+                    name(&path)
                 ));
             }
             let kind = std::fs::metadata(&path)
-                .map_err(|error| unread(&path, error.to_string()))?
+                .map_err(|error| {
+                    format!(
+                        "{}: {error}, so the check can't read the panel",
+                        name(&path)
+                    )
+                })?
                 .file_type();
             if kind.is_dir() {
                 open.push(path);
             } else if !kind.is_file() {
-                return Err(unread(
-                    &path,
-                    "it is neither a file nor a folder".to_owned(),
+                return Err(format!(
+                    "{}: it is neither a file nor a folder, so the check can't read the panel",
+                    name(&path)
                 ));
             } else if script(&path.to_string_lossy()) && path != dir.join(SERVED) {
                 found.push(path);
@@ -1396,8 +1407,8 @@ mod tests {
     #[test]
     fn property_any_text_scans_to_code_of_the_same_shape() {
         let alphabet = [
-            "/", "\"", "'", "`", "${", "{", "}", "(", ")", "[", "]", "\\", "\n", "*", " ", "a",
-            "1", ".", "+", "import", "require", "if", "of", "return", "é", "=", "#", "\r",
+            "/", "\"", "'", "`", "$\u{7b}", "{", "}", "(", ")", "[", "]", "\\", "\n", "*", " ",
+            "a", "1", ".", "+", "import", "require", "if", "of", "return", "é", "=", "#", "\r",
             "\u{2028}", "\u{a0}", "...", "++", "for", "await",
         ];
         let mut seed = Seeded(0xdeb);
