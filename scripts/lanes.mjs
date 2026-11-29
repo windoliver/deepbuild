@@ -461,7 +461,7 @@ export const releaseLanes = [
   {
     // #567's: the spine's exit, a seeded false "done" in a real session held, sent back naming its check, and its line in the chat.
     name: 'spine exit',
-    commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/567', 'session.live.test.ts']],
+    commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/567/redraft-1715-live', 'session.live.test.ts']],
     fix: 'Repair what the failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` or a Claude Code version the adapter facts cover.',
   },
   {
