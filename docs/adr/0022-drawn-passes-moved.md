@@ -1,0 +1,104 @@
+# 0022: What the drawn passes said in comments, moved to deep-effects-render
+
+Status: accepted (#3517). The drawn passes moved from `crates/deep-groups-render/src/` to `crates/deep-effects-render/src/drawn.rs` and `drawn.wgsl`, so the app's 3D view draws a drawing look through the post stage render-back's frames go through: the app can't depend on `deep-groups-render`, which reaches the app again through `deep-marks-render` and `deep-replica`. `deep-groups-render`'s `drawn` re-exports them, and keeps `frame3` taking its own planted programs. A file at a new path starts with no comments (0001). Each note below is what a comment on the moved code said, in the order the file holds it, named by the symbol under it where it had one. Nothing here is a new decision.
+
+## `crates/deep-effects-render/src/drawn.rs`
+
+- A drawn look's passes on the GPU layer (issue #149; canvas primitives: Look `look@1`: paper; light; drawn fills; Paint: noise fill): the ground from the paper field, one item's coverage laid through its medium, and relief over a finished layer. Each pass is a full-frame fragment pass scissored to what it can touch. What a pixel shows is a pure function of the look, the camera, the seeds and that pixel's place on the page.
+- `Tooth`: A tooth as the field reads it.
+- An image's name and its gray rows, value ÷ 255, in place of the kind.
+- `Sheet`: What the ground draws of a look's paper, beyond its field.
+- How far pits darken the sheet.
+- `[x0, y0, x1, y1]` with `[darkness, width]`.
+- `Page`: One frame's page: where its pixels land on the paper, and the paper.
+- The field moves with the camera: any anchor but the frame.
+- Pixel to world u, whatever the paper's anchor: what a world-anchored dither reads.
+- Toward the light, on the page.
+- `(from the layer's own coverage, strength)`.
+- Each collection's members, which a target and a resist read.
+- A backlit screen's lamps this frame, in the page's u.
+- `gray`: A gray PNG's rows, value ÷ 255. The file is read by its content, whatever its name (#1561: a file of the evidence store is named by its hash alone).
+- `of`: A frame's page under `look`, seen through `view`.
+- A frame-anchored sheet stays where the pixels are.
+- `textured`: Whether the paper draws more than its role's flat color (#1561): a tooth or an age mark.
+- `seen_through`: The same paper with this frame's camera and lamps.
+- `_`: `TEETH` names the kinds in the order deep_canvas_drawn builds them.
+- `Drawn`: The passes on one device, and the tiles they read.
+- `last`: The last ground drawn, by what it reads, so a still camera pays for it once.
+- `tile`: A filterable tile with its mips, repeating.
+- `half_float`: An f32 in 0..1 as an IEEE half, by rounding.
+- `tile_of`: The tile of `t`, made once per kind and seed, or per image.
+- `bind`: The pass's bind group: its words, the tile and what it reads.
+- `pass`: One pass into `into`, bound to these views and scissored to `rect`.
+- `ground`: The ground of `page` as a texture of its own: paper with its tooth and age, in the layer's space. A still camera draws it once.
+- `sheet_words`: The ground's words.
+- `medium`: `cover`, one item's coverage, laid through `m` into `into`, within `rect`. `soft` is that coverage blurred, `resist` what resists it; `places`, in 3D, each pixel's field position; `linear` a 3D layer's space.
+- `medium_words`: A medium's words, in the space `flags` names.
+- `relief`: The layer `cover` shaded by the page's relief into `into`.
+- `size`: The layer's own size: a look drawn at a crop of the frame (#463) is smaller.
+- `blit`: `from` resampled into `into`, a target of any size.
+- `Three`: The 3D passes, made on the first drawn frame in depth.
+- `Rim3`: A rim on a surface: its direction toward it, how strong and its color, linear.
+- `Frame3`: What a 3D frame lays over its lit surfaces.
+- Each item's mediums, in draw order.
+- Each target's name, resolution, and its items with what each writes.
+- `Target3`: A collection target in 3D, as an operator input reads it.
+- `Recorded`: One recorded 3D pass.
+- `inverse`: A 4 × 4 column-major matrix's inverse.
+- `view3`: The bind group a 3D pass's second set takes.
+- `job3`: The 3D frame's passes, recorded later on its encoder, over the target `scratch`, which goes back to the linear target once they're done.
+- `ground3_words`: The ground's words in a 3D frame.
+- `DRAWN_PASS`: The pass a 3D frame's mediums and paper run as.
+- `Post3`: The 3D frame's passes around the shipped effects: its mediums and paper first, on the lit surfaces, then the chain.
+- `frame3`: What a drawing look lays over this frame's surfaces.
+
+## `crates/deep-effects-render/src/drawn.wgsl`
+
+- `U`: A drawn look's passes (canvas primitives: Look `look@1`: paper; drawn fills; light; Paint: noise fill). `paper` draws the ground from the paper field; `medium` lays one item's coverage through its fill or line; `relief` shades a finished layer from a height field. What a pixel shows is a pure function of where it lands on the page, the seeds and the zoom, never of playback. In a 2D layer colors are premultiplied and sRGB-encoded; in a 3D layer, premultiplied linear light.
+- `m`: Pixel to field: scale in x, offset in yz, zoom in w.
+- `span`: The tile's side in u at one `scale`: an image's in its pixels, a kind's in teeth.
+- `tooth`: scale px, depth, texels per tooth, 1 when fine octaves fade.
+- `light`: Light toward, on the page: x, y; sin elevation; dry.
+- `press`: Pressure, or -1; relief strength; seed offset in the grain's u.
+- `kind`: Medium kind, item seed, the count of `list`, flags: 1 there's a tooth, 2 a 3D surface, 4 linear light.
+- `GRAIN_TEETH`: The grain's side in teeth and texels, as deep_canvas_drawn::tooth builds it.
+- `read`: The tooth's tile at `p` u, teeth `scale` u across, at the mip one screen pixel covers.
+- `fine`: The grain's four channels at `p`, teeth `scale` u across.
+- `tooth_at`: The tooth at `p`. Each octave is a fixed pattern on the page, half the size and a fifth the weight of the one before: it fades in over the octave of zoom before it, and out three octaves after, so detail neither swims nor pops and most of the field outlives any step of a zoom. At zoom 1 the tooth is the design's scale alone; zooming out, each coarser octave takes over from the last.
+- Fine detail fades toward a mean tooth instead of bringing in finer octaves.
+- `to_segment`: Page-space distance to the segment a to b.
+- A tooth shades the sheet a little: pits catch less light than peaks.
+- `q`: Stains: at most one soft ring a cell, seeded, in their role.
+- `sheet`: The sheet repeats along the world, so a long dolly stays on paper.
+- `n`: Folds and creases: dark along their line.
+- `speck`: Foxing: rust specks where the cells run close.
+- Craquelure: thin dark lines where two cells meet.
+- `inner`: A plate mark: a pressed rectangle's edge, inset from the sheet.
+- `edge`: Tarnish: a ramp creeping in from the sheet's edge.
+- `n`: Tape: pale strips over the sheet.
+- `lamps`: A backlit screen: dim but for the pools of light its lamps throw through it.
+- A surface has no coverage edge of its own to blur.
+- The layer's own size: a look drawn at a crop of the frame (#463) samples its own.
+- `tone_at`: How lit a pixel is, 0..1: a 2D item's dome under the look's light, or a 3D surface's own light.
+- `dots`: Round dots a seeded lattice holds: `density` of its cells, radii r0 to r1 px, stretched along `deg`.
+- `e`: Ragged: the edge breaks where the fine grain falls.
+- `out`: A squeezed edge prints darker: the share of a ring of neighbors outside the shape.
+- `density`: Pigment pools toward the edge, and settles into the tooth's pits.
+- A surface has no edge to pool toward, so its pigment drifts in slow patches.
+- `tone`: A little grain in the tone, so a band of hatching frays instead of ending on a ruled edge.
+- `d`: Outline: contour lines of the shape's blurred coverage, so they follow its form.
+- `corner4`: One corner's gradient in 4D, dotted with the offset from it.
+- `noise4`: Gradient noise on a 4D lattice, about -1..1; `lattice` reads the corners' own values instead.
+- `BAYER4`: Paint: dither fill: the 4 × 4 Bayer matrix, deep_canvas_marks::print's BAYER4, and its 8 × 8.
+- `dither_fill`: An ordered dither between adjacent stops: a pixel takes the next stop where its matrix entry, read at its world (or frame) pixel, is below the step of its gradient or tone. The step and the entry are integers, so every GPU draws the same pixels, and nothing reads time.
+- `wide`: #463: as wide as the 3D strokes reader makes it (scene3d strokes::lay): from a third of its length, round when its size range is one size.
+- `lit`: Lamps add light in proportion to a collection's transmission, in linear light, filtered by its own hue and never past white, so the light is exactly proportional to the transmission.
+- `height`: `relief` reads the height field by its slope against the light, in the layer's own space.
+- `blit`: `blit` resamples `soft` into a target of its own size: a collection target at its resolution.
+- `V`: In 3D a medium lays over the lit surface of the one item `v.ids.x` names, and the paper shows where nothing draws. The field lies on the surface: a point's two longest axes, in u.
+- `eye`: The eye, and the target's px to the frame's in w.
+- `rim`: A rim's direction toward it, its width as a share of a turn, in `rim.w`; its color follows.
+- `paper3`: Where nothing draws, the paper: its field on the plane z = 0 where each ray lands.
+- `view`: A rim: the surface's edge, leaning toward its direction, in its role.
+- `light`: The ground takes the surface's light, so what a medium leaves bare reads as lit paper.
+- `target3`: A collection's target in 3D: its pressure, or full coverage, where its item draws.
