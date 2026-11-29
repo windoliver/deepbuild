@@ -54,5 +54,36 @@
   - Guard: PASS (30 commits). Before: 3 of 3. `#2690.50174a03` fails on the merge base, and `#2690.9af6aab5`'s two tests fail on the twins `ask-words-alike` and `plant-draws-kind` (added in 7d390d0a5, each one change to `crates/deep-app/src/list.rs`). Trace: PASS on both criteria.
   - The lane output gives no failure messages. The failure reason for `#2690.50174a03` is in `mac-35e3fc545/base-2690.txt`.
   - The disk stop in `status.txt` came after the lanes ended.
-- Not covered by r6 or r6m: #1810's redraft, #1461 AC27 and #1172 AC3 last ran at b48b97b9d (`mac-r5-b48b97b9d/`), before main b1fee208c was merged in.
-- The captures retaken in 91cea8a76 are a guarded fixture, which the issue says must be approved. `deep/approved/a8af93238c37-sk` covers only the earlier retake. The proof guard doesn't check `docs/spikes/338/out/live/`, so it asks for no tag, but 91cea8a76 still waits on the owner's signed approval.
+- After r6 and r6m, #1810's redraft, #1461 AC27 and #1172 AC3 were owed again at the final head. r7 to r9 below read them.
+- The owner approved 91cea8a76, the captures retaken in r6: tag `deep/approved/91cea8a76a99-sk` is a good signature against `.deepbuild/approvers`. The guard passes on it.
+- `guard-122d07fa9.txt`: the proof guard after the history squash: PASS (22 commits). `reissue-tokens.txt`: the blind suite was reissued with its comments removed, with code tokens identical (1368 before and after).
+- `mac-r7-fe8e7a676/` (MacBook Pro, 2026-11-28):
+  - #1461 AC27 passes: 2 passed, 6 skipped.
+  - #1810's redraft passes 6 of 6.
+  - #1172 AC3 is BLOCKED in `r7b/`: no window in 180 s, and the screen was found locked at the end. Not a pass.
+- `mac-r7f-259fc5e44/` (`r7e/`, `r7f/`): #1172 AC3 at 259fc5e44, INVALID by cover. A Claude window was on screen within a minute, so each run was stopped by PID before any test app launched. No verdict.
+- `mac-r8-259fc5e44/` (2026-11-29, on the owner's own word):
+  - #1172 AC3 passes 2 of 2.
+  - All 44 screen samples are clean under the rule fixed before the run (`RULE.txt`, `samples.txt`).
+  - The merger ruled that r8 stands. Main was merged afterwards (c90c47d72), so the final head needed a further round.
+- `mac-r9-9c345d6ae/` (MacBook Pro, 2026-11-29): the head 9c345d6ae, where the twins became lines.json. Merge base 2d588ffee; origin/main c1527ce75 and 9d4fd09b0 (`RESULT.txt`).
+  - Passing:
+    - #1810's redraft: 6 of 6.
+    - #1461 AC27: 2 passed, 6 skipped.
+    - #1459 AC6: 1 passed.
+    - Guard: PASS (39 commits).
+    - Before: 3 of 3. `#2690.50174a03` fails on the merge base; `#2690.9af6aab5` fails on `ask-words-alike`, and its wrong-program test on `plant-draws-kind`.
+    - Trace: PASS on both criteria.
+  - #1172 AC3 passes 2 of 2 in the owner's window, with all 28 samples clean under the fixed rule.
+  - Gap: "away 25 min" was the Mac session's reading of the owner's "Y", not the owner's own words. The merger ruled the run stands.
+- `linux-landing-9c345d6ae/` (the Spark, at 9c345d6ae, merge base 2d588ffee). It proves no pass for #2690: its suites build deep-replica, which renders on macOS only.
+  - `p2880c/`: affected.mjs on 190 paths under its own 60 min bound, at load 78.
+    - Result: FAIL, with 87 new, 78 failing on main, 505 inconclusive or blocked, and 948 passed.
+    - The lint lane: 34 of 40 steps pass, and every failing line names main's files.
+  - `q2880/` part a: the 11 lines that need a control, each run alone. `CONTROL.md`: the 7 that fail at the head fail the same way at the merge base, so they are main's.
+  - `q2880/` part b: the 33 unrun files that can reach `rows.rs`. 7 files pass and 26 fail. 69 of the 70 failing tests are BLOCKED on macOS only. The 70th is #1455 AC4 doctor, a `<tree>` vs `<tmp>` path in a redacted line that `rows.rs` can't reach; it had no control at the merge base.
+  - None of this is a pass for #2690's criteria. Those are r9's.
+- `landing-b8d94e44f/lint/`: the lint lane at the landing merge b8d94e44f (origin/main 84146ee88), without its three building steps.
+  - 32 of 39 steps pass.
+  - Every failing line names a file outside this PR's diff. `rows.rs` passes rustfmt.
+- Between r9's head 9c345d6ae and b8d94e44f, the merge with main changed nothing under `crates/deep-app`, `crates/deep-replica` or `vendor`: `git diff --stat 2d588ffee 84146ee88 -- crates/deep-app crates/deep-replica vendor` is empty. Main did change `crates/deep-hook` (`deep-hook match` moved to `matching.rs`, and #1813's agent lines in `default-rules.json`) and `packages/hub` (answers, questions, server and others). `packages/hub/src/rows.ts` and `packages/contracts` are unchanged.

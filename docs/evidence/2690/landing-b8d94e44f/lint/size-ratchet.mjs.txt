@@ -1,0 +1,20 @@
+FAIL size: benchmarks/canvas.mjs: 1515 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/card.rs: 1585 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/question.rs: 1574 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/record.rs: 1505 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/views.rs: 3594 lines, over its ceiling of 3523
+  Fix: Bring the file to 3523 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: crates/deep-replica/src/drive/mod.rs: 2271 lines, over its ceiling of 2263
+  Fix: Bring the file to 2263 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: packages/extension-host/src/host.ts: 3207 lines, over its ceiling of 3150
+  Fix: Bring the file to 3150 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: packages/hub/src/core.ts: 2624 lines, over its ceiling of 2615
+  Fix: Bring the file to 2615 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: packages/hub/src/server.ts: 1502 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: packages/hub/src/stop-judging.ts: 1502 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
