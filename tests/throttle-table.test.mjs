@@ -42,10 +42,10 @@ const until = async (found, ms) => {
 };
 
 /** Starts `throttle.mjs <args>` outside any test run, with `home` as HOME; its pid and exit status land in files. */
-function outside(dir, name, args) {
+function outside(dir, name, args, env = {}) {
   const pid = join(dir, `${name}.pid`), status = join(dir, `${name}.status`);
   const script = '( "$@" > "$OUT" 2>&1 & echo $! > "$PID"; wait $!; echo $? > "$STATUS" ) &';
-  spawn('/bin/sh', ['-c', script, 'sh', process.execPath, throttle, ...args], { detached: true, stdio: 'ignore', env: { ...clean(join(dir, 'home')), OUT: join(dir, `${name}.out`), PID: pid, STATUS: status } }).unref();
+  spawn('/bin/sh', ['-c', script, 'sh', process.execPath, throttle, ...args], { detached: true, stdio: 'ignore', env: { ...clean(join(dir, 'home')), ...env, OUT: join(dir, `${name}.out`), PID: pid, STATUS: status } }).unref();
   return { status: () => (existsSync(status) && readFileSync(status, 'utf8').trim() ? Number(readFileSync(status, 'utf8')) : null), pid: () => Number(readFileSync(pid, 'utf8')), out: () => readFileSync(join(dir, `${name}.out`), 'utf8') };
 }
 
@@ -84,6 +84,25 @@ test('inside a test run, a request with a sandbox HOME keeps that HOME\'s table,
   assert.ok(existsSync(log), 'the sandbox HOME got no table: the request went to the machine\'s');
   const id = request.stdout.trim().split(':')[1];
   assert.ok(readFileSync(log, 'utf8').split('\n').some((line) => line.includes('"event":"granted"') && line.includes(id)), 'the sandbox table\'s log has no grant for the request');
+});
+
+test('outside a test run, a request whose sandbox HOME already holds a test\'s table keeps that table, as a test\'s orphaned child does: the machine\'s log never names it', async (t) => {
+  const dir = sandbox(t, () => kill(join(dir, 'orphan.pid')));
+  const home = join(dir, 'home');
+  const readings = join(dir, 'readings.json');
+  writeFileSync(readings, JSON.stringify({ memory: 2 ** 40, load: 0, cores: 4 }));
+  const env = { DEEP_THROTTLE_READINGS: readings };
+  const made = spawnSync(process.execPath, [throttle, 'build', '--wait', '0.05', '--', '/bin/echo', 'in the test run'], { encoding: 'utf8', env: { ...clean(home), ...env } });
+  assert.equal(made.status, 0, made.stdout + made.stderr);
+  const log = join(home, '.deepbuild', 'throttle', 'log');
+  assert.ok(existsSync(log), 'the request inside the test run made no table under the sandbox HOME');
+  const from = existsSync(machineLog) ? statSync(machineLog).size : 0;
+  const orphan = outside(dir, 'orphan', ['build', '--wait', '0.05', '--', '/bin/echo', 'orphaned'], env);
+  assert.ok(await until(() => orphan.status() !== null, 60_000), 'the orphaned request never ended');
+  assert.equal(orphan.status(), 0, orphan.out());
+  const names = (line) => line.includes(`"pid":${orphan.pid()},`) || line.includes(`"pid":${orphan.pid()}}`);
+  assert.ok(readFileSync(log, 'utf8').split('\n').some((line) => names(line) && line.includes('"event":"granted"')), `the sandbox table's log has no grant for the orphaned request:\n${orphan.out()}`);
+  assert.ok(!(existsSync(machineLog) ? readFileSync(machineLog, 'utf8').slice(from) : '').split('\n').some(names), 'the machine\'s log names the orphaned request');
 });
 
 // A hung holder on a table of the test's own: a command that ignores SIGTERM, held past a bound of seconds while a
