@@ -161,6 +161,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1181/', 'tests/acceptance/1834/', 'tests/acceptance/2035/', 'tests/acceptance/2288/', 'tests/acceptance/2748/', 'tests/acceptance/1500/',
     'tests/acceptance/1500-oracle/', 'tests/acceptance/3234/', 'tests/acceptance/3234-redraft-ac3/', 'tests/acceptance/2039-oracle/',
     'tests/acceptance/1881-redraft-2047/', 'tests/acceptance/96-redraft-1412/',
+    'tests/acceptance/3799/',
   ],
   timing: [
     'tests/acceptance/2513-redraft-2047/',
@@ -184,6 +185,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1801/', 'tests/acceptance/2760-redraft-ac8/', 'tests/acceptance/2777/', 'tests/acceptance/553/',
     'tests/acceptance/980-redraft-ac9/', 'tests/acceptance/2317/', 'tests/acceptance/2740/',
     'tests/acceptance/3405/',
+    'tests/acceptance/1340/',
   ],
   'shared: Docker': [
     'tests/acceptance/580/', 'tests/acceptance/238/', 'tests/acceptance/1255/', 'tests/acceptance/194/', 'tests/acceptance/531/', 'tests/acceptance/532/', 'tests/acceptance/190/',
