@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use deep_canvas_marks::key::sha256_hex;
 use deep_canvas_marks::paint::Adjust;
 use deep_canvas_marks::scene::{AtlasCell, ImageFit};
 use deep_images::animated::Animation;
@@ -46,20 +45,16 @@ pub fn images() -> &'static Images {
 
 /// The bytes of `hash` in the store, checked against it; `path` names the field that asked.
 fn read(store: Option<&Path>, hash: &str, path: &str) -> Result<Vec<u8>, Value> {
-    let Some(store) = store else {
-        return Err(refused("asset_missing", &format!("{path}: {hash}")));
-    };
-    let bytes = std::fs::read(store.join(hash))
-        .map_err(|_| refused("asset_missing", &format!("{path}: {hash}")))?;
-    if sha256_hex(&bytes) != hash {
-        return Err(refused("asset_mismatch", &format!("{path}: {hash}")));
-    }
-    Ok(bytes)
+    stored(store, hash).map_err(|unread| refused(unread.code(), &format!("{path}: {hash}")))
 }
 
-/// The bytes of `hash` in the store, checked against it, if it holds them: a vector's SVG (#398).
+pub fn stored(store: Option<&Path>, hash: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+    deep_canvas::stored::read_flat(store.ok_or(deep_canvas::stored::Unread::Missing)?, hash)
+}
+
+/// The bytes of `hash` in the store, checked against it, if it holds them.
 pub fn bytes(store: Option<&Path>, hash: &str) -> Option<Vec<u8>> {
-    read(store, hash, "").ok()
+    stored(store, hash).ok()
 }
 
 /// Every mark set column of `doc` whose `data` is `{sidecar: sha256}`, read from the store, checked
@@ -569,4 +564,23 @@ impl Kept {
         self.drawn_bytes = 0;
         self.levels.clear();
     }
+}
+
+pub fn vertical_plant(name: &str) -> Option<deep_text::vertical::Planted> {
+    let none = deep_text::vertical::Planted::default();
+    Some(match name {
+        "vertical_laid_horizontal" => deep_text::vertical::Planted {
+            horizontal: true,
+            ..none
+        },
+        "never_turns" => deep_text::vertical::Planted {
+            never_turns: true,
+            ..none
+        },
+        "skips_vert" => deep_text::vertical::Planted {
+            skips_vert: true,
+            ..none
+        },
+        _ => return None,
+    })
 }

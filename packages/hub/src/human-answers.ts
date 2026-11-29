@@ -19,6 +19,7 @@ import { typed } from './visible.js';
 import { type Reach } from './could-do.js';
 
 import { type Root } from './paths.js';
+import { personOf } from './people.js';
 
 import { Teardowns } from './teardowns.js';
 
@@ -38,9 +39,10 @@ import type { HumanControlPort } from './human-control-port.js';
 import { about, sinceView } from './receipts.js';
 
 /** The events that close or open an ask itself, as its table names them (ask.machine@1): what an undo from a view can't go past. */
+const REACHED = new Set(['shown', 'later', 'folded']);
 const ASK_MOVES = ['ask.answered', 'ask.defaulted', 'default.undone', 'ask.cancelled', 'ask.escalated', 'ask.moot', 'ask.superseded'];
 
-export interface HumanAnswersOptions {
+interface HumanAnswersOptions {
  settings: CoreOptions;
  services: {
 readonly asks: Asks;
@@ -81,8 +83,8 @@ export class HumanAnswers {
    * settled, by when each settled; `rest`, the older settled asks no page has held, and `next`, the cursor whose `page`
    * reads them, 25 at a time. `deep inbox` lists the open ones.
    */
-  async inbox(params: Obj = {}): Promise<Obj> {
-    const all = await this.options.services.asks.inbox();
+  async inbox(params: Obj = {}, person?: string): Promise<Obj> {
+    const all = (await this.options.services.asks.inbox()).filter((r) => person === undefined || (r.routes.includes(person) && (r.closed_at !== null || REACHED.has(r.status))));
     const from = params.page === undefined ? undefined : cursorAt(params.page);
     const older = all.filter((r) => r.closed_at !== null && (!from || r.closed_at < from.at || (r.closed_at === from.at && r.ask < from.id)))
       .sort((a, b) => b.closed_at! - a.closed_at! || (a.ask < b.ask ? 1 : -1));
@@ -119,9 +121,9 @@ export class HumanAnswers {
       }),
       rest, next: rest && last ? cursorOf(last.closed_at!, last.ask) : null,
       // Permissions you said yes to in the terminal, offered back as decisions to save: never asks (#23).
-      offers: await this.options.delivery().openOffers(),
+      offers: person === undefined ? await this.options.delivery().openOffers() : [],
       // The open asks' rows, as every reader of the list holds them (#1463).
-      rows: (await listRows((q) => raw(q))).filter((p) => p.row.id.startsWith('ask:')).map((p) => p.row) as unknown as Obj[],
+      rows: (await listRows((q) => raw(q))).filter((p) => p.row.id.startsWith('ask:') && (person === undefined || all.some((r) => r.ask === p.row.id))).map((p) => p.row) as unknown as Obj[],
     };
   }
 
@@ -162,7 +164,8 @@ export class HumanAnswers {
     if (!row) throw new Refused(refusal('not_found', '/params/ask', `No ask ${handle}; answer an ask deep inbox lists.`, handle));
     // A channel's answer with an account link (#65) is the asks core's as `channel`: that ask alone, never a decision.
     const writer = channel?.proof === 'account_link' ? 'channel' : context.role === 'app' ? 'app' : 'cli';
-    const answered = (): Promise<void> => this.options.services.asks.answer(this.options.events.connection(writer), handle, input).catch((error: unknown) => { throw asRefused(error); });
+    const person = personOf(context.role);
+    const answered = (): Promise<void> => this.options.services.asks.answer(this.options.events.connection(writer, person ? { actor: person, ...(row.project ? { project: row.project } : {}) } : {}), handle, input).catch((error: unknown) => { throw asRefused(error); });
     // A closed ask takes no answer: the asks core records the refusal, and there's nothing to confirm you for. The
     // first answer appended stands, and the refusal names it and where it came from (#65).
     if (row.status !== 'open' && row.status !== 'later') {
@@ -195,9 +198,9 @@ export class HumanAnswers {
     }
     // From the CLI, the OS prompt that just confirmed you is the click an approval binds (#321): its token is minted here,
     // for an approval only, so any other answer is handed on as its twin from the app is (#34).
-    if (context.role === 'cli' && chosen?.decision === 'allow' && input.token === undefined) input.token = `os-confirm:${ulid(this.options.services.now())}`;
+    if ((context.role === 'cli' || person) && chosen?.decision === 'allow' && input.token === undefined) input.token = `os-confirm:${ulid(this.options.services.now())}`;
     // `deep inbox answer` names an option, and its prompt named the plan the card shows: an approval binds that one (#69).
-    if (context.role === 'cli' && chosen?.decision === 'allow' && input.plan_hash === undefined) input.plan_hash = (await this.options.services.asks.card(handle)).plan?.hash ?? null;
+    if ((context.role === 'cli' || person) && chosen?.decision === 'allow' && input.plan_hash === undefined) input.plan_hash = (await this.options.services.asks.card(handle)).plan?.hash ?? null;
     const data = JSON.parse(row.data) as Obj;
     // "The agent can do it" sends the task back with the tools the check found (#84).
     if (chosen?.id === 'agent' && data.kind === 'unblock' && row.session) input.words = this.toolsFound(await this.options.judging().reachOfSession(row.session));
@@ -365,7 +368,7 @@ export class HumanAnswers {
       let answer: string | null = null;
       try { answer = t?.answer ? String(JSON.parse(t.answer)) : null; } catch { answer = t?.answer ?? null; }
       const card = cards.get(row.ask);
-      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1 };
+      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1, routes: row.routes };
     });
   }
 
