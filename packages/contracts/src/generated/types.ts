@@ -6644,6 +6644,27 @@ export interface AskMootV2 {
   evidence?: Array<string>;
 }
 
+/** ask.routed@1 */
+export interface AskRouted {
+  v: 1;
+  id: string;
+  kind: "ask.routed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    to: string;
+    first: string | null;
+    next: string | null;
+    because: "owners" | "approver" | "approvers" | "half_deadline";
+  };
+  evidence?: Array<string>;
+}
+
 export type AskSourcesPinnedTo = {
   kind: "commit";
   ref: string;
@@ -9492,6 +9513,27 @@ export interface LandingMade {
     outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "none";
     files: Array<string>;
     open: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
+/** layer.refused@1 */
+export interface LayerRefused {
+  v: 1;
+  id: string;
+  kind: "layer.refused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    doc: string;
+    rev: number;
+    layer: string;
+    reason: string;
   };
   evidence?: Array<string>;
 }
@@ -12817,6 +12859,23 @@ export interface StartApprovalV2 {
         network: boolean;
       };
     } };
+  };
+  evidence?: Array<string>;
+}
+
+/** start.paused@1 */
+export interface StartPaused {
+  v: 1;
+  id: string;
+  kind: "start.paused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
   };
   evidence?: Array<string>;
 }

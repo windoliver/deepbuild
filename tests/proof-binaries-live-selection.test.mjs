@@ -30,9 +30,9 @@ for (const excludes of [false, true]) test(`${excludes ? 'Vitest exclude' : 'pat
   // Mutate only the isolated copied program; the command and exact same assertions stay fixed.
   const path = excludes ? 'scripts/proof-binaries.mjs' : 'scripts/lanes.mjs';
   const source = readFileSync(join(box.repo,path),'utf8');
-  const before = excludes ? "...args.slice(at + 2), '--filesOnly'" : 'selected.flatMap((lane) => lane.commands).flatMap';
-  const after = excludes ? "...args.slice(at + 2).filter((arg, i, rest) => arg !== '--exclude' && rest[i - 1] !== '--exclude'), '--filesOnly'" : 'lanes.flatMap((lane) => lane.commands).flatMap';
-  assert.ok(source.includes(before), 'the copied selector has the planted seam');
+  const before = excludes ? "...args.slice(at + 2), '--filesOnly'" : 'selected.flatMap((lane) => lane.commands.map(runOf)).flatMap';
+  const after = excludes ? "...args.slice(at + 2).filter((arg, i, rest) => arg !== '--exclude' && rest[i - 1] !== '--exclude'), '--filesOnly'" : 'lanes.flatMap((lane) => lane.commands.map(runOf)).flatMap';
+  if (source.split(before).length !== 2) throw new Error(`BROKEN FIXTURE: ${path} holds the plant's anchor text ${source.split(before).length - 1} times, not once; bring the anchor in this test up to date, the selector is not at fault`);
   write(box.repo,path,source.replace(before,after));
   assert.throws(()=>check(box),{code:'ERR_ASSERTION'},'the same selected-run check rejects a selector that includes the real binary consumer');
 });
