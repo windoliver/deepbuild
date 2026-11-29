@@ -2,15 +2,15 @@ import { open, type FileHandle } from 'node:fs/promises';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-export interface LiveTurn { uuid: string; from: number; calls: string[]; at?: number }
-export interface LiveTranscript {
+interface LiveTurn { uuid: string; from: number; calls: string[]; at?: number }
+interface LiveTranscript {
   transcript: string; read: number; turn: LiveTurn | undefined; closed: LiveTurn[];
   prompts: Map<string, Obj>; entries: Obj[]; results?: string[]; grewAt?: number;
   queued?: { text: string; taken: boolean }[];
 }
 const TRANSCRIPT_STEP = 64 * 1024 * 1024;
 const TURN_ENTRIES = 5_000;
-export interface LiveTranscriptOptions { plant: string | undefined; now: () => number }
+interface LiveTranscriptOptions { plant: string | undefined; now: () => number }
 export class LiveTranscriptReader {
   constructor(private readonly options: LiveTranscriptOptions) {}
 

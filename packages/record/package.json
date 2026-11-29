@@ -26,5 +26,8 @@
     "@deepbuild/contracts": "0.0.0",
     "@deepbuild/evidence": "0.0.0",
     "better-sqlite3": "13.0.3"
+  },
+  "devDependencies": {
+    "@deepbuild/adapters": "0.0.0"
   }
 }

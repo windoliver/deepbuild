@@ -13,5 +13,8 @@
   "scripts": { "build": "tsc -p tsconfig.json && node ../../scripts/built-escapes.mjs dist" },
   "dependencies": {
     "@deepbuild/record": "0.0.0"
+  },
+  "devDependencies": {
+    "@deepbuild/adapters": "0.0.0"
   }
 }
