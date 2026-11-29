@@ -24,7 +24,6 @@ export const BASE = process.env.DEEP_1880_BASE || (() => {
 })();
 
 type Obj = Record<string, any>;
-export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export function coveredVersion(facts: 'claude-code' | 'codex'): string {
   const versions = (JSON.parse(readFileSync(join(REPO, 'adapters', `${facts}.facts.json`), 'utf8')) as { versions: string[] }).versions;
@@ -104,7 +103,7 @@ export async function startHub(h: Home): Promise<Hub> {
   await new Promise((resolve, reject) => {
     hub.stdout.once('data', resolve);
     hub.once('exit', () => reject(Error('the hub exited before it was ready')));
-    timer = setTimeout(() => reject(Error("the hub wasn't ready within 30 s")), 30_000);
+    timer = setTimeout(() => reject(Error("the hub wasn't ready within 30 s")), 30_000); // deadline: bounds the wait for the hub's ready line at 30 s
   }).finally(() => clearTimeout(timer));
   hub.stdout.resume();
   return {
@@ -112,7 +111,9 @@ export async function startHub(h: Home): Promise<Hub> {
       if (hub.exitCode !== null || hub.signalCode !== null) return;
       const exited = new Promise((r) => hub.once('exit', r));
       hub.kill('SIGTERM');
-      await Promise.race([exited, sleep(60_000)]);
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([exited, new Promise((r) => { timer = setTimeout(r, 60_000); })]); // deadline: bounds the wait for the hub's exit after SIGTERM at 60 s
+      clearTimeout(timer);
     },
   };
 }
@@ -124,7 +125,7 @@ export function hubCall(h: Home, method: string, params: Obj = {}, timeoutMs = 6
     const sock = net.connect(socket);
     let buffer = '';
     let step = 0;
-    const timer = setTimeout(() => { sock.destroy(); reject(Error(`no reply to ${method} within ${timeoutMs} ms`)); }, timeoutMs);
+    const timer = setTimeout(() => { sock.destroy(); reject(Error(`no reply to ${method} within ${timeoutMs} ms`)); }, timeoutMs); // deadline: bounds the wait for the hub's reply to one call
     sock.setEncoding('utf8');
     sock.on('error', (e) => { clearTimeout(timer); reject(e); });
     sock.on('data', (chunk: string) => {
