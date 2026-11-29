@@ -17,6 +17,7 @@ const fixes = {
   stale: `Remove the allowedFindings entry, or correct its path, kind or sha256.`,
   dep: `Remove it, or add it to ${config} with why the task needs it.`,
   config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why.`,
+  flags: 'Remove the call: Node takes a V8 flag only when the process launches, so whoever launches Node passes it, as `deep hub start` passes --expose-gc.',
   read: 'Make the file readable, or remove it.',
   git: 'Install git and run this from a git checkout.',
   cargo: 'Install Rust with Cargo, which preflight already needs.',
@@ -388,6 +389,25 @@ function checkSecurity(files) {
     report('PASS', 'security', `${securityFiles.security} names the private report form, ${securityFiles.chooser} links it, and ${securityFiles.contributing} and ${securityFiles.security} state the rule in the same words`);
 }
 
+function checkFlags(files) {
+  const before = results.length;
+  for (const path of files) {
+    if (!path.startsWith('packages/') || !/\.[cm]?[jt]sx?$/.test(path)) continue;
+    let text;
+    try {
+      text = readText(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT') report('BLOCKED', 'v8-flags', `${path} cannot be read (${error.code ?? error.message})`, fixes.read);
+      continue;
+    }
+    if (!text?.includes('setFlagsFromString')) continue;
+    text.split('\n').forEach((line, index) => {
+      if (line.includes('setFlagsFromString') && !/^\s*(\/\/|\/?\*)/.test(line)) report('FAIL', 'v8-flags', `${path}:${index + 1}: setFlagsFromString, which sets a V8 flag after the process has started`, fixes.flags);
+    });
+  }
+  if (results.length === before) report('PASS', 'v8-flags', 'no file under packages/ calls setFlagsFromString');
+}
+
 function checkLeftovers() {
   const leftovers = git('ls-files', '-z', '--cached').split('\0').filter((path) => /\.(?:orig|rej)$/.test(path) && !path.startsWith('vendor/'));
   for (const path of leftovers) report('FAIL', 'leftovers', `${path} is a tracked .orig or .rej file`, fixes.leftover);
@@ -485,6 +505,7 @@ if (files) {
   else checkDeps(files, rules.listed);
   checkCards(files);
   checkSecurity(files);
+  checkFlags(files);
   checkLeftovers();
   noteSize();
 }
