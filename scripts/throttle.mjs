@@ -117,14 +117,16 @@ const testRunner = (args) => {
 /**
  * The table's folder (#2744): the machine's, under the user's home from the password database, so a HOME of a run's
  * own never splits it. Only inside a test run, read from the process table, does a request keep a table of its own:
- * DEEP_THROTTLE_TABLE's folder, or else its HOME's. Outside a test run, DEEP_THROTTLE_TABLE is refused, never read.
+ * DEEP_THROTTLE_TABLE's folder, or else its HOME's. Outside one, a HOME that already holds a test's table keeps it.
  */
 let chosen;
 function folder() {
   if (chosen) return chosen;
   const inTest = [...commands(ancestors()).values()].some(testRunner);
+  const machine = join(userInfo().homedir, '.deepbuild', 'throttle'), home = join(homedir(), '.deepbuild', 'throttle');
+  if (!inTest && !process.env.DEEP_THROTTLE_TABLE && existsSync(home) && realpathSync(home) !== (existsSync(machine) ? realpathSync(machine) : machine)) return (chosen = home);
   if (!inTest && process.env.DEEP_THROTTLE_TABLE) throw Error('DEEP_THROTTLE_TABLE is read only inside a test run (node --test or vitest); unset it to use the machine\'s table');
-  return (chosen = inTest ? process.env.DEEP_THROTTLE_TABLE || join(homedir(), '.deepbuild', 'throttle') : join(userInfo().homedir, '.deepbuild', 'throttle'));
+  return (chosen = inTest ? process.env.DEEP_THROTTLE_TABLE || home : machine);
 }
 
 /**
