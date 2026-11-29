@@ -66,8 +66,11 @@ use crate::shell::{self, glob, lexical, real, same_name, Arg, Run, Unread};
 mod deps;
 mod forge;
 mod paths;
+mod peers;
 
 use forge::{gh, merge_read, merges, opens_pr, posts_comment, pushes};
+pub use peers::peer_of;
+use peers::{peer_pid, pgid};
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
 pub struct Call {
@@ -1099,42 +1102,6 @@ fn pids(run: &Run) -> Vec<i64> {
         k += 1;
     }
     out
-}
-
-/// The PID of the process at the other end of the Unix socket at `path`, by the OS's peer credentials.
-fn peer_pid(path: &Path) -> Option<i64> {
-    use std::os::fd::AsRawFd;
-    let stream = std::os::unix::net::UnixStream::connect(path).ok()?;
-    peer_of(stream.as_raw_fd())
-}
-
-/// The PID of the process at the other end of the connected Unix socket `fd`, by the OS's peer credentials: what
-/// `deep-hook peer` tells the hub of a connection the hub hands it (#2070).
-pub fn peer_of(fd: i32) -> Option<i64> {
-    extern "C" {
-        fn getsockopt(fd: i32, level: i32, name: i32, value: *mut u8, len: *mut u32) -> i32;
-    }
-    // macOS: SOL_LOCAL, LOCAL_PEERPID; Linux: SOL_SOCKET, SO_PEERCRED, whose ucred starts with the pid.
-    let (level, name) = if cfg!(target_os = "macos") {
-        (0, 2)
-    } else {
-        (1, 17)
-    };
-    let mut value = [0u8; 12];
-    let mut len = value.len() as u32;
-    // SAFETY: the buffer outlives the call and `len` says its size.
-    let ok = unsafe { getsockopt(fd, level, name, value.as_mut_ptr(), &mut len) } == 0;
-    let pid = i32::from_ne_bytes([value[0], value[1], value[2], value[3]]);
-    (ok && pid > 0).then_some(i64::from(pid))
-}
-
-fn pgid(pid: i64) -> Option<i64> {
-    extern "C" {
-        fn getpgid(pid: i32) -> i32;
-    }
-    // SAFETY: getpgid only reads its argument.
-    let group = unsafe { getpgid(i32::try_from(pid).ok()?) };
-    (group > 0).then_some(i64::from(group))
 }
 
 /// Whether a run has the effect `class`; top-level-folder is the call's, not a run's.

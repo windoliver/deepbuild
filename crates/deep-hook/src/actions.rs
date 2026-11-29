@@ -6,12 +6,14 @@
 //! it, presenting the agent that started it as its parent. With the hub away a call is answered within a second that
 //! the hub is unreachable, never with a success.
 
+use crate::local::Local;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
-use std::process::{Command, ExitCode};
+#[cfg(unix)]
+use std::process::Command;
+use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -167,9 +169,16 @@ fn too_large() -> Value {
     ])
 }
 
-/// The agent that started this server, by PID and start time as `ps -o lstart=` prints it.
+#[cfg(windows)]
 fn parent() -> (u32, String) {
-    let pid = std::os::unix::process::parent_id();
+    let pid = crate::local::parent_id();
+    (pid, crate::local::windows::started(pid))
+}
+
+/// The agent that started this server, by PID and start time as `ps -o lstart=` prints it.
+#[cfg(unix)]
+fn parent() -> (u32, String) {
+    let pid = crate::local::parent_id();
     let start = Command::new("ps")
         .args(["-o", "lstart=", "-p", &pid.to_string()])
         .env("LC_ALL", "C")
@@ -239,7 +248,7 @@ impl Hub {
         let (tx, rx) = mpsc::channel();
         let connecting = Arc::clone(&self.connecting);
         let started = thread::Builder::new().spawn(move || {
-            let tried = UnixStream::connect(path);
+            let tried = Local::connect(path);
             connecting.store(false, Ordering::SeqCst);
             let _ = tx.send(tried);
         });
