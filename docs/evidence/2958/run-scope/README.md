@@ -24,3 +24,26 @@ comm -23 lanes-only.txt owed-lanes-read.txt > not-run-lanes-mechanics.txt
 `affected.mjs --list` printed no WIDE or INCONCLUSIVE line for either selection. Its cargo selection for the PR's own paths is deep-app, deep-gpu-layer, deep-groups-render, deep-marks-render, deep-panel-host, deep-replica, deep-show and deep-text-render; the whole change adds deep-logic and deep-scene3d-render, reached only through the lane lists, and they are not run on the same ground.
 
 Why the cut: the lanes-lists.mjs edit is data, one `redrafted` entry and one `byHand` entry for `tests/acceptance/3481/hub-check.test.ts` (commit b6e692b21, owner-tagged), plus the merge keeping main's entries beside it. A test that reads those lists by name can see it; one that imports the lanes only to run its own files runs the same files as before.
+
+## The cargo tests of deep-logic and deep-scene3d-render: not run, per crate
+
+The top coordinator's condition: a crate's tests are not run only if (1) `affected.mjs` reaches it only through `scripts/lanes-lists.mjs` and (2) no file of the crate, and no workspace crate it depends on (normal, build and dev edges), is in the PR's diff against the merge base, the end merge included. Both hold for both crates.
+
+(1) Reach, with and without `scripts/lanes-lists.mjs` in the changed set (the `cargo test` lines of `all.txt` and `own.txt` above):
+
+```
+with:    parallel cargo test: deep-app deep-gpu-layer deep-groups-render deep-logic deep-marks-render deep-panel-host deep-replica deep-scene3d-render deep-show deep-text-render
+without: parallel cargo test: deep-app deep-gpu-layer deep-groups-render deep-marks-render deep-panel-host deep-replica deep-show deep-text-render
+```
+
+(2) The crates the PR changes, and each crate's workspace dependencies:
+
+```sh
+git diff --name-only origin/main...HEAD | grep '^crates/' | cut -d/ -f1-2 | sort -u
+cargo tree --locked --offline -p <crate> -e normal,build,dev --prefix none --no-dedupe | grep '(/'   # workspace crates only, paths made relative
+```
+
+PR-changed crates: crates/deep-app crates/deep-replica 
+
+- deep-logic, itself and its workspace dependencies (`cargo-tree-deep-logic.txt`): deep-canvas deep-canvas-sandbox deep-catalog deep-logic deep-sandbox-wasmtime ; none is deep-app or deep-replica.
+- deep-scene3d-render, itself and its workspace dependencies (`cargo-tree-deep-scene3d-render.txt`): deep-canvas deep-canvas-drawn deep-canvas-effects deep-canvas-marks deep-canvas-motion deep-canvas-scene3d deep-canvas-seams deep-gpu deep-scene3d-render deep-text ; none is deep-app or deep-replica.
