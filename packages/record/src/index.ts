@@ -12,14 +12,13 @@ import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, refreshIndex, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
+import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
 import type { Statement } from 'better-sqlite3';
 import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type TestStorage } from './storage.js';
 import { metaOf, RecordError } from './meta.js';
-import { YOURS } from './rules.js';
 
 export { compareReplay, foldText, parseClaimLine, planHash, PROJECTIONS, testStorage, ulid };
 export type { FoundMessage };

@@ -8,7 +8,7 @@ import type { EvidenceStore } from '@deepbuild/evidence';
 import type { Statement } from 'better-sqlite3';
 import { compareReplay, type Comparison, type ReplayResult } from './replay.js';
 import { switchOffIn } from './switches-off.js';
-import { letters, YOURS } from './rules.js';
+import { letters, TRUSTED } from './rules.js';
 import type { Db } from './storage.js';
 import { StringDecoder } from 'node:string_decoder';
 
@@ -44,6 +44,7 @@ export function parseClaimLine(line: string): ClaimLine | undefined {
   }
 }
 /** The writers whose learn.rolled_back takes a change out of force: you, through the app or the CLI, and the core. */
+export const YOURS: ReadonlySet<string> = new Set(Object.keys(TRUSTED));
 export const ROLLERS = new Set([...YOURS, 'core']);
 /** The learn.* kinds that change what is in force, which the core checks. */
 export const CHECKED = new Set(['learn.applied', 'learn.widened']);

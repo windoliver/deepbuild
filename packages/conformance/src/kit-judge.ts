@@ -1,7 +1,7 @@
 import { fail, Finding, RUN_OUTCOMES, type CheckResult, type PlantedFill, type RunOutcome, type SlotFill } from './slot-types.js';
 
-export interface KitRule { id: string; message: string; code: string }
-export interface Held { outcome: RunOutcome; failures: CheckResult['failures']; shown: string }
+interface KitRule { id: string; message: string; code: string }
+interface Held { outcome: RunOutcome; failures: CheckResult['failures']; shown: string }
 
 export const grace = (deadline: number): number => Math.max(100, deadline);
 export const broke = (rule: KitRule, detail: string): Finding => fail(rule.message, [rule.code], detail);

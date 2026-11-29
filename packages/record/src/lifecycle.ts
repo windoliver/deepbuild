@@ -9,7 +9,8 @@
 // An attempt, a waiver and a session binding have no state column here; their tables are walked by the
 // enumerator and recorded logs are read back against them (scripts/lifecycle.mjs).
 import { machines, type JsonValue, type Machine, type MachineMove } from '@deepbuild/contracts';
-import { isAgent, YOURS } from './rules.js';
+import { YOURS } from './learned.js';
+import { isAgent } from './rules.js';
 
 type Obj = { [key: string]: JsonValue };
 /** The event as the gate reads it. */

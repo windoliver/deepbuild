@@ -4,8 +4,8 @@
 // replaying the log rebuilds them all (design: One event log, with tables built from it).
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Statement } from 'better-sqlite3';
-import { CHECKED, judge, parseClaimLine, ROLLERS, type LearnedChange } from './learned.js';
-import { isAgent, letters, YOURS } from './rules.js';
+import { CHECKED, judge, parseClaimLine, ROLLERS, YOURS, type LearnedChange } from './learned.js';
+import { isAgent, letters } from './rules.js';
 import { gate, type Refusal } from './lifecycle.js';
 import type { Db } from './storage.js';
 
