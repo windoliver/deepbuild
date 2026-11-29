@@ -294,7 +294,9 @@ fn closed(events: &[serde_json::Value], handle: &str) -> Option<String> {
             chrono::Local.timestamp_millis_opt(ms as i64).single()
         })
         .map(|at| copy::fill("open.at", &[&at.format("%H:%M")]))
-        .unwrap_or_default();
+        .unwrap_or_default()
+        + &crate::reached::answered_by(events, handle)
+            .map_or_else(String::new, |by| copy::fill("open.by", &[&by]));
     // A taste call answered where none of the pictures it judges was drawn says so (#3234); #3234's planted page reads it
     // as an answer from the card.
     let unseen = end["data"]["pictures"].as_array().is_some_and(|pictures| {
@@ -781,6 +783,13 @@ pub fn next(cx: &mut App) {
         }
         None => show_page(Kind::Home, "home", window, cx),
     });
+}
+
+pub fn focus_list(cx: &mut App) {
+    let Some(window) = selection(cx).window else {
+        return;
+    };
+    let _ = window.update(cx, |_, window, cx| views::focus_list(window, cx));
 }
 
 thread_local! {
