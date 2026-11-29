@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 // the admitted builds and runs run at once (#3221, #3549).
 const LIMITS = process.platform === 'darwin' ? { build: 4, 'bay-pair': 1, test: 2, timed: 1 } : { build: 6, 'bay-pair': 3, test: 6, timed: 1 };
 const CLASSES = Object.keys(LIMITS);
-const POLL_MS = 200, LEND_MS = 1_000;
+const POLL_MS = 200, LEND_MS = 1_000, TORN_MS = 5_000;
 // A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours.
 const HOLD = 720;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -206,6 +206,7 @@ function locked(act) {
   const held = JSON.stringify({ pid: process.pid, start: processes().get(process.pid).start });
   write(mine, held);
   const { ino } = statSync(mine);
+  let torn;
   for (;;) {
     try {
       linkSync(mine, mark);
@@ -219,7 +220,11 @@ function locked(act) {
       holder = JSON.parse((text = readFileSync(mark, 'utf8')));
     } catch (error) {
       if (error.code === 'ENOENT') continue;
-      throw error;
+      if (!(error instanceof SyntaxError)) throw error;
+      if (torn?.text !== text) torn = { text, at: Date.now() };
+      else if (Date.now() - torn.at > TORN_MS) throw error;
+      sleep(2 + Math.random() * 8);
+      continue;
     }
     if (holder.pid === process.pid || ended(holder)) {
       const aside = `${mark}.gone.${process.pid}`;
