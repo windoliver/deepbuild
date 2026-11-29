@@ -11,8 +11,9 @@ import test from 'node:test';
 import { AC3, HOME, git, root } from './helpers.mjs';
 
 // The secrets rule's home path pattern (`kinds` in scripts/repo-rules.mjs), written out: a macOS /Users/<name>/ that
-// isn't Shared, a Linux /home/<name>/, and a Windows C:\Users\<name>\ that isn't Public.
-const HOME_PATH = new RegExp(String.raw`(?<![\w.-])(?:\/Users\/(?!Shared\/)|\/home\/)[\w.-]+\/|(?<![\w.-])[A-Za-z]:(\\{1,2})Users\1(?!Public\1)[\w.-]+\1`, 'g');
+// isn't Shared, a Linux /home/<name>/, and a Windows C:\Users\<name>\ that isn't Public. A folder under a record's <tmp>,
+// such as a test's own HOME, is none.
+const HOME_PATH = new RegExp(String.raw`(?<![\w.-]|<tmp>)(?:\/Users\/(?!Shared\/)|\/home\/)[\w.-]+\/|(?<![\w.-])[A-Za-z]:(\\{1,2})Users\1(?!Public\1)[\w.-]+\1`, 'g');
 // A macOS home folder spelled with dashes, as a scratchpad or project folder's name holds it: -Users-<name>-.
 const DASHED = new RegExp(String.raw`(?<![\w.-])-Users-(?!Shared-)[A-Za-z0-9_]+-`, 'g');
 
@@ -26,12 +27,12 @@ test(`${AC3} AC3: no base-failure or run record under tests/acceptance/ holds a 
   // The scan finds each form, built from parts so this file holds none, and passes each redacted form.
   const homes = [
     `    at holds (file://${HOME}dev/deepbuild/tests/acceptance/1/a.test.mjs:12:5)`,
-    `{"bay":"<tmp>${['', 'home', 'fixture-user', ''].join('/')}1/base"}`,
+    `{"bay":"${['', 'home', 'fixture-user', ''].join('/')}1/base"}`,
     `cwd ${['C:', 'Users', 'fixture-user', ''].join('\\')}dev`,
     ` RUN  v5.0.5 /private/tmp/agent-1/${['', 'Users', 'fixture', 'user', 'dev'].join('-')}-worktrees`,
   ];
   for (const line of homes) assert.equal(scan(line).length, 1, `the scan misses a home path in a planted line (its value is left out here)`);
-  for (const line of ['    at holds (file://~/dev/deepbuild/a.test.mjs:12:5)', '{"bay":"<tmp>/1/base"}', `${['', 'Users', 'Shared', ''].join('/')}fixtures`])
+  for (const line of ['    at holds (file://~/dev/deepbuild/a.test.mjs:12:5)', '{"bay":"<tmp>/1/base"}', `{"bay":"<tmp>${['', 'home', 'fixture-user', ''].join('/')}1/base"}`, `${['', 'Users', 'Shared', ''].join('/')}fixtures`])
     assert.deepEqual(scan(line), [], `the scan finds a home path in a redacted line: ${line}`);
 
   const listed = new Set(git(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'tests/acceptance').split('\0').filter(Boolean));
