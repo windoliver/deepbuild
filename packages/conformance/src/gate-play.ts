@@ -10,7 +10,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFacts } from '@deepbuild/adapters';
 
@@ -52,7 +52,7 @@ export class Owned {
     while ([...this.pids].some(alive) && Date.now() < deadline) await sleep(50);
     for (const pid of this.pids) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
     this.pids.clear();
-    for (const dir of this.dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of this.dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
   }
 }
 function alive(pid: number): boolean {
@@ -64,7 +64,8 @@ function alive(pid: number): boolean {
 function worldEnv(home: string, extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) if (!BILLING.test(key) && key !== 'NODE_OPTIONS') env[key] = value;
-  Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), PATH: `${dirname(NODE)}:${process.env.PATH ?? '/usr/bin:/bin'}`, LC_ALL: 'C' });
+  Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), PATH: [dirname(NODE), process.env.PATH ?? '/usr/bin:/bin'].join(delimiter), LC_ALL: 'C' });
+  if (process.platform === 'win32') Object.assign(env, { USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData', 'Local'), APPDATA: join(home, 'AppData', 'Roaming') });
   for (const [key, value] of Object.entries(extra)) { if (value === undefined) delete env[key]; else env[key] = value; }
   return env;
 }
@@ -124,7 +125,7 @@ export function makeWorld(owned: Owned, base: string, o: { drafts?: unknown[] | 
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'gk-')));
   owned.dirs.push(tmp);
   const home = join(tmp, 'h');
-  const root = join(home, '.deepbuild');
+  const root = process.platform === 'win32' ? join(home, 'AppData', 'Local', 'DeepBuild') : join(home, '.deepbuild');
   mkdirSync(join(home, '.claude'), { recursive: true });
   mkdirSync(root, { recursive: true, mode: 0o700 });
   writeFileSync(join(root, 'rules.json'), readFileSync(RULES, 'utf8'));
@@ -135,7 +136,8 @@ export function makeWorld(owned: Owned, base: string, o: { drafts?: unknown[] | 
   for (const path of withPlatformPackages(o.installs ?? [])) {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     // A clone where the file system makes one: -c is macOS's clonefile flag, which GNU cp refuses (#2955).
-    execFileSync('/bin/cp', [...(process.platform === 'darwin' ? ['-cR'] : ['-R', '--reflink=auto']), join(REPO, path), join(repo, path)]);
+    if (process.platform === 'win32') cpSync(join(REPO, path), join(repo, path), { recursive: true });
+    else execFileSync('/bin/cp', [...(process.platform === 'darwin' ? ['-cR'] : ['-R', '--reflink=auto']), join(REPO, path), join(repo, path)]);
   }
   git(repo, ['init', '-q', '-b', 'main']);
   git(repo, ['add', '-A']);
@@ -152,7 +154,7 @@ export interface Hub { pid: number; socket: string; root: string; exit: Promise<
 /** `deep hub run` on the world, with the test seams and any setting the play adds. Throws BLOCKED when it doesn't start. */
 export async function startHub(owned: Owned, w: World, env: Record<string, string | undefined> = {}): Promise<Hub> {
   const child = spawn(NODE, [CLI, 'hub', 'run'], {
-    cwd: REPO, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: REPO, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     env: worldEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_GITHUB: w.github, DEEP_HUB_PLANT: process.env.DEEP_HUB_PLANT, ...env }),
   });
   owned.add(child.pid);
