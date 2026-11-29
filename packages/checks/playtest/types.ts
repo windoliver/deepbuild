@@ -1,4 +1,4 @@
-// The playtest's shapes (canvas primitives: Check input: playtest; Check input: plug-in reads).
+// The playtest's shapes (canvas primitives: Check input: playtest; Check input: extension reads).
 import type { PlayIface } from './iface.ts';
 
 /** A policy: data, like a tour. Keys set controls at their times; each pick sets its control every `every` seconds to a value drawn by hash(the run's seed, the control, the step). A value may name a play interface's action on that control (#555). */
@@ -22,6 +22,8 @@ export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | Mo
 export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'> };
 
 export interface Goal { name: string; when: string; each?: boolean }
+export interface Always { name: string; when: string }
+export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */
 export type Span = number | { steps: number };
 
@@ -34,6 +36,8 @@ export interface PlaytestInput {
   span?: Span;
   stuck?: { measure: string; by?: number; within?: Span };
   goals?: Goal[];
+  always?: Always[];
+  order?: Order[];
   frames?: { every?: number };
   piece_seed?: 'own' | 'run';
   /** #1047: a save of the piece, by its asset ID: each run starts at its step, once logic.layout has checked it against the piece. */
@@ -44,7 +48,7 @@ export interface PlaytestInput {
   soak?: { bot: Bot; steps: number; every?: number; limits: { memory?: number; save?: number; step?: number } };
 }
 
-/** What `deep.canvas.play` answers (Check input: plug-in reads). */
+/** What `deep.canvas.play` answers (Check input: extension reads). */
 export interface PlayAnswer {
   steps: number;
   /** One step's length, in flicks. */

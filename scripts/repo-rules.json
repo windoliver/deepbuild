@@ -353,6 +353,14 @@
           "spec": "* path=../deep-marks-raster",
           "why": "Issue #1498: the replica's copy of the hub's canvas core: render-back's raster."
         },
+        "deep-marks-vello": {
+          "spec": "* path=../deep-marks-vello",
+          "why": "Issue #3575: the replica's copy of the hub's canvas core reads a document's table columns from its evidence folder, as the hub's render-back does."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #3605: a shell screen's driven data values written where its templates read them, as the scheduler writes them, so a level select's chapter counts show the shell's done."
+        },
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #1498: the replica's copy of the hub's canvas core: the shaper."
@@ -450,6 +458,12 @@
         "better-sqlite3": {
           "spec": "13.0.3",
           "why": "Issue #14: the SQLite driver behind the record's storage interface, as the issue names it: exact 64-bit integers, WAL and synchronous per commit."
+        }
+      },
+      "devDependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: the record's tests read archived Claude Code, Codex, pi and Cursor transcripts through the shipped agents' readers, which their adapters own; the record's sources import no adapter."
         }
       }
     },
@@ -606,6 +620,10 @@
         "@deepbuild/leases": {
           "spec": "0.0.0",
           "why": "Issue #237: the hub holds the kernel's one lease table, opened on its record, with env-local's kinds declared in it, and the supervisor leases every run's keys through it."
+        },
+        "@deepbuild/otlp": {
+          "spec": "0.0.0",
+          "why": "Issue #1852: the running hub starts the OTLP receiver with its own record writer and stops it with the hub."
         },
         "@deepbuild/record": {
           "spec": "0.0.0",
@@ -1922,6 +1940,18 @@
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #483: the motion program a document's composed operators are evaluated through at a time, with how long each value holds."
+        },
+        "deep-canvas-drawn": {
+          "spec": "* path=../deep-canvas-drawn",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a drawn look's light, paper, lines and media as read and checked. Already in the workspace tree."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a frame's 2D view and the mediums an item's paint lays. Already in the workspace tree."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. The version already in the tree."
         }
       }
     },
@@ -2049,6 +2079,12 @@
           "spec": "0.0.0",
           "why": "Issue #355: the wiki's claims are learned changes in the record, whose quotes, scope and rollback the core checks; sources are read through record.resolve and kept with record.keep."
         }
+      },
+      "devDependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: the wiki's tests quote archived session transcripts, which the record reads only through the shipped agents' readers, which their adapters own."
+        }
       }
     },
     "packages/workspaces/package.json": {
@@ -2065,6 +2101,10 @@
     },
     "packages/reading/package.json": {
       "dependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: a session handle's transcript is read in turns by the shipped agents' readers, which their adapters own; the record reads no format itself."
+        },
         "@deepbuild/contracts": {
           "spec": "0.0.0",
           "why": "Issue #63: a reading job's answer is checked against reading.answer@1 before any finding is read."
@@ -2913,6 +2953,42 @@
         }
       }
     },
+    "spikes/3031/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../crates/deep-canvas",
+          "why": "Spike #3031: the viewer's offsets a frame is evaluated with, at their defaults."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../crates/deep-canvas-scene3d",
+          "why": "Spike #3031: evaluates each fixture's document into the scene a frame draws."
+        },
+        "deep-effects-render": {
+          "spec": "* path=../../crates/deep-effects-render",
+          "why": "Spike #3031: the shipped pairing of the evaluations at t ± s/2 that motion blur by velocity draws from."
+        },
+        "deep-gpu": {
+          "spec": "* path=../../crates/deep-gpu",
+          "why": "Spike #3031: the app's device, opened as the app opens it, and its allocated size."
+        },
+        "deep-scene3d-render": {
+          "spec": "* path=../../crates/deep-scene3d-render",
+          "why": "Spike #3031: the renderer whose frames are read, through its public entry."
+        },
+        "wgpu": {
+          "spec": "=30.0.1",
+          "why": "Spike #3031: the wgpu the app pins, with its API trace on; outside the workspace with its own lockfile, so the trace feature never reaches the app."
+        },
+        "pollster": {
+          "spec": "^0.4",
+          "why": "Spike #3031: blocks on wgpu's device request in the headless reader."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #3031: reads the documents and writes the reader's rows, keys in order."
+        }
+      }
+    },
     "docs/spikes/3444/own-device/Cargo.toml": {
       "dependencies": {
         "wgpu": {
@@ -3303,6 +3379,18 @@
         }
       }
     },
+    "tests/acceptance/3605/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #3605's blind suite: its own assembler for the fixtures, #851's suite's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #3605's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
     "tests/acceptance/2700/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -3324,6 +3412,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2700: the probe prints what it saw as one JSON line, with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/2130/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2130: the acceptance suite's seven Rust files call the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2130: the suite's files build documents and manifests with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
         }
       }
     }

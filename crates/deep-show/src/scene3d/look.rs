@@ -61,10 +61,7 @@ impl Hub<'_> {
         let name = doc.pointer("/look/asset")?.as_str()?;
         let id = name.split('@').next()?;
         let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
-        let root = &self.scenario.evidence;
-        let bytes = (sha.len() == 64)
-            .then(|| std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok())
-            .flatten()?;
+        let bytes = self.stored(sha).ok()?;
         Some((sha.to_string(), bytes))
     }
 

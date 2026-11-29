@@ -76,6 +76,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         },
         dof: deep_scene3d_render::dof::Planted {
             linear_coc: p == Some(Planted::CocLinearInDistance),
+            reads_shared_before_write: p == Some(Planted::DofReadsSharedBeforeWrite),
         },
         local_tone: deep_scene3d_render::local_tone::Planted {
             edge_blind: p == Some(Planted::LocalBaseIgnoresEdges),
@@ -135,6 +136,13 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             reversed: p == Some(Planted::CompactInReverse),
             row_as_element: p == Some(Planted::RowAsElement),
             occlusion_by_centre: p == Some(Planted::OcclusionByCentre),
+            compact_writes_rows_plus_one: matches!(
+                p,
+                Some(Planted::Named(
+                    "compact_rows_plus_one" | "draw_count_unbounded"
+                ))
+            ),
+            draw_takes_count_unbounded: p == Some(Planted::Named("draw_count_unbounded")),
         },
         ids_by_compacted_place: p == Some(Planted::IdsByCompactedRow),
         count_read_back: p == Some(Planted::CountReadBack),
@@ -192,7 +200,11 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
     Planted3 {
         single_sample: matches!(
             p,
-            Some(Planted::SingleSampleTargets | Planted::ClaimsMsaaOverSingleSample)
+            Some(
+                Planted::SingleSampleTargets
+                    | Planted::ClaimsMsaaOverSingleSample
+                    | Planted::EnvironmentTextureRace
+            )
         ),
         resolve_accumulates: p == Some(Planted::ResolveAccumulatesFrames),
         missing_lobe_turned_on: p == Some(Planted::MissingLobeTurnedOn),

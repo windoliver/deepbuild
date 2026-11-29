@@ -9,6 +9,7 @@ import { basename, dirname, join } from 'node:path';
 import { controlToken, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
 import { notAnswered, Unanswered } from './client.js';
 import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
+import { COLLECTOR } from './settle.js';
 import { line } from './wire.js';
 
 const LABEL = 'com.deepbuild.hub';
@@ -29,6 +30,7 @@ const STEP_MS = 10;
 const ASK_MS = 1000;
 /** The file limit the login service raises the hub's to: a connection per hook in flight, the record, evidence and runs. */
 const FILES = 8192;
+export const PROCESS_TYPE = 'Interactive';
 type Obj = Record<string, unknown>;
 
 interface Connection {
@@ -262,6 +264,8 @@ function definition(program: string[], logs: string): { file: string; text: stri
     <key>NumberOfFiles</key>
     <integer>${FILES}</integer>
   </dict>
+  <key>ProcessType</key>
+  <string>${PROCESS_TYPE}</string>
   <key>EnvironmentVariables</key>
   <dict>
     ${Object.entries(env).map(([k, v]) => `<key>${xml(k)}</key>\n    <string>${xml(v)}</string>`).join('\n    ')}
@@ -426,7 +430,7 @@ export async function startHub(options: { root?: string; cli: string; quiet?: bo
   // An installed version's login service runs the versions folder's current link, which every update keeps, never a
   // version's own folder (#41); a checkout's runs its own CLI through Node.
   const installed = options.root ? undefined : installedPrograms(root.dir);
-  const program = installed ? [installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
+  const program = installed ? [installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
   if (options.root) {
     // A dev hub: in a session of its own, so its terminal's hangup never reaches it.
     const log = openSync(join(root.logs, 'hub.log'), 'a', 0o600);
