@@ -11,7 +11,7 @@ const DAY_MS = 86_400_000;
 
 export const signingHeld = (blockedBy: readonly string[] | undefined): boolean => (blockedBy ?? []).some((rule) => SIGNING_RULES.has(rule));
 
-export interface ApprovalNeed { worktree: string; connection: Connection; now: number; asks: Asks }
+interface ApprovalNeed { worktree: string; connection: Connection; now: number; asks: Asks }
 
 export async function askForApproval(o: ApprovalNeed): Promise<string | null> {
   const said = async (...args: string[]): Promise<string> => (await git('git', ['-C', o.worktree, ...args], { maxBuffer: 1 << 24 })).stdout.trim();
