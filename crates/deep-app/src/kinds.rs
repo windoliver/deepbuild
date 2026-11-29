@@ -463,6 +463,7 @@ impl Model {
                 field(&mut fields, "kinds.field_changes", &data["changes"]);
             }
         }
+        fields.extend(crate::reached::fields(events, ask, now));
         let past = match kind {
             Kind::Taste => past_calls(events, ask),
             _ => Vec::new(),

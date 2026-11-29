@@ -31,6 +31,11 @@ export async function turnOn(host: RouteHost, id: string, routes: string[]): Pro
   return { address: `127.0.0.1:${(server.address() as AddressInfo).port}` };
 }
 async function serve(host: RouteHost, ext: Ext, chosen: Set<string>, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (req.headers.origin !== undefined || req.headers['sec-fetch-site'] !== undefined || req.headers.host !== `127.0.0.1:${req.socket.localPort}`) {
+    req.resume();
+    res.writeHead(403).end();
+    return;
+  }
   const path = (req.url ?? '/').split('?')[0]!;
   const route = `${req.method} ${path}`;
   if (!chosen.has(route) || !ext.ask || (await host.revoked(ext))) {
