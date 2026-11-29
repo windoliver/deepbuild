@@ -1001,3 +1001,4 @@ for (const file of ['format', 'names', 'rows']) redrafted[`tests/acceptance/1894
 byHand.push(...Object.keys(redrafted).filter((path) => /-redraft-(?:1894|tags)\/$/.test(redrafted[path]) && path.startsWith('tests/acceptance/') && !byHand.includes(path)));
 byHand.push('tests/acceptance/3371/ac3-compose.long.test.ts');
 byHand.push('tests/acceptance/1355/');
+byHand.push('tests/proof/1355/');
