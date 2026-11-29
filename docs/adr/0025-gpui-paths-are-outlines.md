@@ -1,4 +1,4 @@
-# 0024: GPUI paths are outlines
+# 0025: GPUI paths are outlines
 
 Status: accepted (#3502). From gpui-pre 0.3.11 a GPUI path is an outline that GPUI fills by its winding at each pixel; before, it was a list of triangles drawn under multisampling. The carried-patch table, `vendor/gpui-pre-apple/upstream/README.md`, lists what the vendored trees carry. The decisions below are how the app's own crates hand their geometry to an outline.
 

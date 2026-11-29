@@ -59,7 +59,7 @@ import { GateRunner, type KeptRow } from './gate-runner.js';
 import { loopHoldFor, resolvePeerSender } from './peer-sender.js';
 import { Siblings } from './siblings.js';
 import { groupUnder } from './children.js';
-import { deepHook, repoOf, rootOf, type Root } from './paths.js';
+import { deepHook, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
 import { OWNER, People, scopeOf } from './people.js';
 
 import type { WikiBuild } from './knowledge-port.js';
@@ -140,6 +140,7 @@ export class Core {
   private flags!: SessionFlags;
   private mcp!: McpOperations;
   private control!: HubControl;
+  private telemetry?: Promise<{ close(): Promise<void> } | void>;
   private wireAnswerDelivery(): void {
     const readstopping = () => this.stopping;
     const readabandoned = () => this.abandoned;
@@ -701,7 +702,7 @@ export class Core {
       // The asks core plays its own planted programs: #2646's, and #1101's of the hold.
       errorTurnHook: (agent) => adapterOf(agent)?.caps.errorTurnHook === true,
       // The pictures a taste call's evidence lists, from the manifest in the evidence store (#3234).
-      pictures: (evidence) => picturesListed(this.root.evidence, evidence), ...(this.options.plant === 'asks-without-tool-before' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
+      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
     });
     await this.delivery.continues();
     this.askingSoon();
@@ -728,7 +729,7 @@ export class Core {
       const held = asks.heldUntil();
       if (held !== null && held <= this.now()) return true;
       if (this.now() - looked >= 60_000 && (await this.record.raw(`SELECT 1 FROM asks WHERE status = 'open' AND batch_id IS NULL LIMIT 1`)).length) { looked = this.now(); return true; }
-      return (await asks.batchDue()) || (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1`, [this.now()])).length > 0; // or a batch time of yours came: the tick shows what waited for it (#22)
+      return (await asks.batchDue()) || (await asks.routeDue()) || (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1`, [this.now()])).length > 0; // or a batch time of yours came: the tick shows what waited for it (#22)
     };
     // The hook programs are checked at start and every 10 minutes on the hub's clock (#993): no hook arrives to say they can't run.
     await this.hookPrograms().catch(() => undefined);
@@ -897,7 +898,7 @@ export class Core {
     this.sessionStarts = new Starts({
       credentials: this.providers.forge,
       root: this.root.dir, socket: this.root.socket, lock: this.root.lock, loginPath: () => this.config().loginPath, now: this.now, plant: this.options.plant,
-      supervisor: () => this.supervisor, asks: () => asks, raw: this.raw, appendCore: (kind, data, extra) => this.appendCore(kind, data, extra),
+      supervisor: () => this.supervisor, asks: () => asks, raw: this.raw, appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who),
       agentAbove: (peer) => this.state.agentAbove(peer), windowUsed: (agent, home) => this.runner.windowUsed(agent as JobSpec['agent'], home),
       forge: this.options.forge, agentsApp: () => this.forgeApp('agents'), gateToken: (repo) => this.gateToken(repo),
     });
@@ -1049,10 +1050,9 @@ export class Core {
       record: this.record, root: this.root, store: this.store, runner: this.runner, asks, now: this.now, archive: async () => { await archiving; await archivePass(); },
       core: this.connection('core'), cli: this.connection('cli'), plant: this.options.plant, held: this.options.held,
     });
-    this.timers.push(setInterval(archivePass, HOUR));
     this.github = this.openGitHub();
-    this.timers.push(setInterval(() => void this.github?.pass(), GITHUB_PASS_MS));
-    this.timers.push(setInterval(() => void this.spaces.driftAll(), DRIFT_MS));
+    this.timers.push(setInterval(archivePass, HOUR), setInterval(() => void this.github?.pass(), GITHUB_PASS_MS), setInterval(() => void this.spaces.driftAll(), DRIFT_MS));
+    if (!this.options.safe && real(this.root.dir) === real(rootOf(installedRoot()).dir)) this.telemetry = this.providers.telemetry({ record: this.record, connection: this.connection('ext:otlp') }).catch((error: unknown) => void process.stderr.write(`deep hub: the OTLP receiver didn't start, so the hub runs without it: ${error instanceof Error ? error.message : String(error)}\n`));
     // While appends fail, a small synced write is tried every quarter second; the gates come back with it.
     this.timers.push(setInterval(() => { if (this.blocked && !this.lost && this.durable.probe(this.root.dir)) { this.blocked = undefined; this.replayLate(true); } }, 250));
     // Between session starts, a removed or weakened entry of ours in an agent's own file goes back at once.
@@ -1710,7 +1710,7 @@ export class Core {
     const before = drafts.find((d) => d.kind === 'tool.before');
     if (before && call) {
       const { label, send } = callOf(before.data as Obj, effectEntries(this.root.dir));
-      if (meta.blockedBy?.length) this.denied(session, call, { guard: meta.blockedBy.join(', '), label: label.slice(0, 2000) });
+      if (meta.blockedBy?.length) { this.denied(session, call, { guard: meta.blockedBy.join(', '), label: label.slice(0, 2000) }); void settled.then(() => this.holds.signing(meta)).catch((e: unknown) => process.stderr.write(`deep hub: ${call}'s approval ask was not raised: ${e instanceof Error ? e.message : String(e)}\n`)); }
       const command = before.data.kind === 'shell' && typeof before.data.command === 'string' ? before.data.command : undefined;
       if (send && meta.call) (this.turnSends.get(session) ?? this.turnSends.set(session, new Map()).get(session)!).set(call, { key: sendKey(meta.call.tool, command, meta.call.input), label, done: false });
     }
@@ -2583,7 +2583,7 @@ export class Core {
     await this.state.recordStates().catch(() => undefined);
     this.transcripts.writeCursors();
     this.canvasSide.close();
-    await this.replicas.close();
+    await Promise.all([this.replicas.close(), this.telemetry?.then((receiver) => receiver?.close())]);
     this.runs.stopAll();
     // Runs on hosts go on there; only this hub's followers of them stop, and the next hub follows them again (#1942).
     this.hosts.close();
