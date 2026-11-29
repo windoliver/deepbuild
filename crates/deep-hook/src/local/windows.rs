@@ -24,7 +24,7 @@ const ERROR_IO_PENDING: u32 = 997;
 const WAIT_OBJECT_0: u32 = 0;
 const WAIT_TIMEOUT: u32 = 258;
 const INFINITE: u32 = u32::MAX;
-const TH32CS_SNAPPROCESS: u32 = 2;
+const PROCESS_BASIC_INFORMATION: u32 = 0;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 const BUSY_PIPE_WAIT_MS: u32 = 50;
@@ -40,17 +40,14 @@ struct Overlapped {
 }
 
 #[repr(C)]
-struct ProcessEntry {
-    size: u32,
-    usage: u32,
-    pid: u32,
-    default_heap: usize,
-    module: u32,
-    threads: u32,
-    parent: u32,
-    priority: i32,
-    flags: u32,
-    exe: [u16; 260],
+#[derive(Default)]
+struct BasicInformation {
+    exit_status: usize,
+    environment_block: usize,
+    affinity: usize,
+    base_priority: usize,
+    pid: usize,
+    parent: usize,
 }
 
 #[repr(C)]
@@ -73,6 +70,17 @@ struct FileInformation {
     links: u32,
     index_high: u32,
     index_low: u32,
+}
+
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtQueryInformationProcess(
+        process: Handle,
+        class: u32,
+        information: *mut c_void,
+        length: u32,
+        returned: *mut u32,
+    ) -> i32;
 }
 
 #[link(name = "kernel32")]
@@ -114,10 +122,7 @@ extern "system" {
     fn WaitForSingleObject(handle: Handle, ms: u32) -> u32;
     fn WaitNamedPipeW(name: *const u16, ms: u32) -> i32;
     fn GetLastError() -> u32;
-    fn GetCurrentProcessId() -> u32;
-    fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> Handle;
-    fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry) -> i32;
-    fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry) -> i32;
+    fn GetCurrentProcess() -> Handle;
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
     fn GetProcessTimes(
         process: Handle,
@@ -349,25 +354,20 @@ impl Write for Pipe {
 }
 
 pub fn parent_id() -> u32 {
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if invalid(snapshot) {
-            return 0;
-        }
-        let me = GetCurrentProcessId();
-        let mut entry: ProcessEntry = std::mem::zeroed();
-        entry.size = std::mem::size_of::<ProcessEntry>() as u32;
-        let mut parent = 0;
-        let mut more = Process32FirstW(snapshot, &mut entry);
-        while more != 0 {
-            if entry.pid == me {
-                parent = entry.parent;
-                break;
-            }
-            more = Process32NextW(snapshot, &mut entry);
-        }
-        CloseHandle(snapshot);
-        parent
+    let mut me = BasicInformation::default();
+    let read = unsafe {
+        NtQueryInformationProcess(
+            GetCurrentProcess(),
+            PROCESS_BASIC_INFORMATION,
+            (&raw mut me).cast(),
+            std::mem::size_of::<BasicInformation>() as u32,
+            null_mut(),
+        )
+    };
+    if read == 0 {
+        me.parent as u32
+    } else {
+        0
     }
 }
 
