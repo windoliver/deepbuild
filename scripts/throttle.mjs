@@ -362,14 +362,7 @@ function grantable(table, procs, request, seen) {
   if (blockers(table, procs, request).length) return false;
   // A top-level request waits for load below the cores, as the log shows. A nested one, in a chain that holds a grant
   // and waits on it, doesn't, so two nested chains finish in their waits on a loaded machine.
-  if (request.nested) return true;
-  const ownTable = own();
-  return loadAdmitsTimed(ownTable, ownTable ? readings() : null, { load: loadavg()[0], cores: cpus().length });
-}
-
-export function loadAdmitsTimed(ownTable, read, machine) {
-  if (!ownTable) return machine.load < machine.cores;
-  return !read || read.load < read.cores;
+  return request.nested || loadavg()[0] < cpus().length;
 }
 
 // The holders the last timed request to time out waited on, or a stalled one's of its class, for its INCONCLUSIVE line.
