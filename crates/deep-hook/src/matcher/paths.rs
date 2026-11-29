@@ -1,10 +1,21 @@
 //! How a `write:` or `read:` entry reads the paths a call writes or reads: by a file tool, a patch, the shell or an MCP
 //! call's arguments (#1848), each path and each glob as written and as its links and `..` resolve.
 
-use std::path::Path;
+use std::path::{Path, MAIN_SEPARATOR};
 
 use super::{command_of, glob_path, Call, Hit};
 use crate::shell::{lexical, real, same_name};
+
+fn spelled(text: &str) -> String {
+    if !cfg!(windows) {
+        return same_name(text);
+    }
+    let slashed = text.replace(MAIN_SEPARATOR, "/");
+    slashed
+        .strip_prefix("//?/")
+        .unwrap_or(&slashed)
+        .to_lowercase()
+}
 
 impl Call {
     /// A hit when a path this call writes (`kind` is `write`) or reads matches one of `rest`'s globs and none of its
@@ -61,8 +72,10 @@ impl Call {
             Some(rest) => format!("{}/{rest}", self.home.display()),
             None if pattern == "~" => self.home.display().to_string(),
             None => pattern.to_string(),
-        };
-        let anchored = pattern.starts_with('/');
+        }
+        .replace(MAIN_SEPARATOR, "/");
+        let anchored =
+            pattern.starts_with('/') || (cfg!(windows) && pattern.as_bytes().get(1) == Some(&b':'));
         let mut patterns = vec![pattern.clone()];
         // The file a config path links to is guarded as the config is: the glob's literal part, resolved.
         if anchored {
@@ -83,7 +96,7 @@ impl Call {
         patterns
             .iter()
             .map(|p| {
-                let p = same_name(p);
+                let p = spelled(p);
                 if anchored {
                     p
                 } else {
@@ -103,7 +116,7 @@ impl Call {
         };
         forms
             .iter()
-            .map(|form| same_name(&form.to_string_lossy()))
+            .map(|form| spelled(&form.to_string_lossy()))
             .collect()
     }
 }
