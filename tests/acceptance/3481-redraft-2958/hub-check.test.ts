@@ -45,7 +45,7 @@ function runHubCheck(app: string, home: string): Promise<Ran> {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, CHECK_MS);
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, CHECK_MS); // deadline: bounds deep-app --hub-check's run at CHECK_MS
     child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
     child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
     child.on('error', (error) => { clearTimeout(timer); done({ code: null, signal: null, timedOut, stdout, stderr: `${stderr}${error.message}` }); });
@@ -65,7 +65,7 @@ function hubAcceptsAppToken(socket: string, token: string): Promise<boolean> {
     let got = '';
     let said = false;
     const finish = (accepted: boolean) => { clearTimeout(timer); sock.destroy(); done(accepted); };
-    const timer = setTimeout(() => finish(false), 30_000);
+    const timer = setTimeout(() => finish(false), 30_000); // deadline: bounds the wait for the hub's reply to the app's hello at 30 s
     sock.on('error', () => finish(false));
     sock.on('close', () => finish(false));
     sock.setEncoding('utf8').on('data', (d: string) => {

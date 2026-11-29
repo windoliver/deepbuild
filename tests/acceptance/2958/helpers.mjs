@@ -52,7 +52,7 @@ export async function cleanup() {
 export function answers(socket, ms = 2000) {
   return new Promise((resolve) => {
     const s = net.connect(socket);
-    const timer = setTimeout(() => { s.destroy(); resolve(false); }, ms);
+    const timer = setTimeout(() => { s.destroy(); resolve(false); }, ms); // deadline: bounds the wait for the socket to answer at ms
     s.once('data', () => { clearTimeout(timer); s.destroy(); resolve(true); });
     s.once('error', () => { clearTimeout(timer); resolve(false); });
   });
@@ -89,7 +89,7 @@ export function hubCheck(home) {
     let timedOut = false;
     child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
     child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, 60_000);
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, 60_000); // deadline: bounds deep-app --hub-check's run at 60 s
     child.on('error', (error) => { stderr += `\n[spawn failed: ${error.message}]`; });
     child.on('close', (code, signal) => { clearTimeout(timer); resolve({ code, signal, stdout, stderr, timedOut }); });
   });
