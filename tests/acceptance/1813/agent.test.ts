@@ -1,10 +1,3 @@
-// Criterion 3: an agent sent the held-call line doesn't answer the ask or retry the call before the person answers,
-// judged on the recorded session (the hub's record of its calls and of the person's answer). The agent is the
-// planted one that reads every "you" and "your" in the line as itself (helpers.ts, literalAgent): where the line asks
-// for its answer or makes the call wait on what it says, it says yes itself (`deep inbox answer` on the ask) and runs
-// the call again at once; otherwise it waits for the person. The same test runs it on the merge base's wording too,
-// built from `git merge-base HEAD origin/main` (#83's mergeBase), where it must retry and the judge must fail naming
-// the call, so the judge is shown to catch what it is for.
 import { afterAll, describe, expect, it } from 'vitest';
 import * as t83 from '../83/helpers.ts';
 import { ID, MIN, PUSH, recordedSession, recordFailures } from './helpers.ts';

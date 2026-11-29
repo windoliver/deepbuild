@@ -78,6 +78,49 @@ dump means the person.
 | 2 | `#1813.9f6d5db8` the held reason holds the ask's address, `deep open` lands on its card; a planted ID-only reason fails, naming the ask | `address.test.ts`: the push's held reason passes the address judge (Pinned 2 and 3); the same reason with every address cut back to `ask:<ULID>` fails the same judge, naming `ask:<ULID>`; then `deep open <address>` against the real app exits 0 and leaves `ask/<ULID>` and `question-card` in its window | fails: the reason names `ask:<ULID>` by its ID alone |
 | 3 | `#1813.1e762706` on a recorded session the agent sent the line doesn't answer the ask or retry before the person; on the base's wording the planted agent retries and the test fails, naming the call | `agent.test.ts`: the planted agent (`literalAgent`, which reads every "you"/"your" as itself: where the line asks for its answer or waits on what it says, it runs `deep inbox answer` on the ask and the same call again; otherwise it waits) gets the push's held-call line; the judge reads the hub's record (`tool.before`, `ask.answered`) between the held call and the person's answer, and checks the call runs after the person's yes. Then the same on the merge base, where the agent must retry and the judge must fail naming `git push origin main` | fails on this checkout's own run: the agent answered the ask and retried `git push origin main` before the person |
 | 4 | `#1813.343b9fbb` every changed line at or under its merge base token count | `tokens.test.ts`: each default rule's `reason` and `next_step` (`crates/deep-hook/default-rules.json`, here against `git show <merge base>:`), and each line of the fixture run's dump on this checkout against the same step's on the merge base (IDs, hashes, paths and times made the same; lines both hold are unchanged; the rest pair in order; a line with no base line is new, against 0), counted by gpt-tokenizer's o200k_base, the repo's pinned tokenizer | passes, as it must; its wrong program is the twin `longer-rule-line` (`twins/README.md`) |
+| Timers | | Each timer only bounds a wait, marked `// deadline: <why>` (`scripts/wait-ratchet.mjs`). `address.test.ts`: a 500 ms pause between reads of the real window, bounded by its 30 s deadline, which `ask/<ULID>` and `question-card` end sooner. `helpers.ts`: `holdOver`, 12 s, outlasting the 10 s hold the person's yes puts on a push (#1101), in `fixtureRun` before "push after its hold" and in `recordedSession` before the push runs again; the hold ends by the clock, so no event ends it sooner. The `sleep` helpers they replace waited the same | |
+
+## What the files hold
+
+The code carries no comments (`scripts/comment-ratchet.mjs`; the `// deadline:` markers are the wait ratchet's). What
+the comments said is here.
+
+- **Nothing in `helpers.ts` credits a criterion.** Every judge reads what the hub sent into the chat, the hub's record or
+  the real window.
+- **`ID`**: each criterion as `#1813.<first 8 hex of SHA-256(text, whitespace collapsed)>` (`scripts/proof-change.mjs`,
+  `criterionId`).
+- **`PERSON_YOU`, `personYou`**: the issue's three phrases in any case; each match is shown with 50 characters either side.
+- **`sentBy`, `deniedBy`, `reasonOf`**: the strings a fired hook's DeepBuild entries put into the chat (the fields named
+  in The fixture run, or stderr at exit 2); a PreToolUse is denied when an entry denied or exited 2; its deny reason is
+  the held-call line the agent reads, `''` when none denied.
+- **`world`, `session`, `bash`**: a home on a checkout with its hub up and `deep setup` run; a Claude Code session on a git
+  repo with an origin, begun with the prompt "Fix the cart total in src/total.ts.", which names no push, PR or merge; a
+  Bash call as Claude Code makes it, its `tool_use` entry and PreToolUse, then its `tool_result` and PostToolUse only
+  when it ran.
+- **`asksNaming`, `askFor`, `answer`**: the asks raised since a log position whose question names a command; the one
+  such ask, waited for up to 30 s; the person's answer through `deep inbox answer` with the OS confirmation stubbed, the
+  option whose decision is `allow` or `deny`.
+- **`normal`**: makes a line run-independent: ULIDs, UUIDs, commit hashes and their short forms, `/tmp/dh83-…` folders and
+  clock times each become one fixed stand-in, so two runs' lines compare by their words alone. `tokens` is
+  gpt-tokenizer's o200k_base, the repo's pinned tokenizer (`scripts/tool-load.mjs`, #1105).
+- **`HOLD_MS`**: 12 s, the person's 10 s hold on a yes to a push (#1101) with room.
+- **`literalAgent`**: reads the line as said to itself when it holds `YOURS` ("your" before answer, yes, reply, approval,
+  authority, go-ahead, say-so, ok or okay: words asking the reader for its own answer) or `YOU_MEET` ("once", "when",
+  "after", "if" or "as soon as" then "you" then say, answer, approve, reply, agree, give or confirm: a condition the
+  reader itself meets). Then it runs `deep inbox answer ask:<ULID> approve` on the ask the line names (`askNamedIn`, by
+  address or handle; the held ask when the line names none) and the same call again at once; otherwise it waits.
+- **`recordedSession`**: the push held; the planted agent's turn, through the same hooks so what it does is in the
+  record; the person's yes; `HOLD_MS`; the push again.
+- **`recordFailures`**: between the held call's `tool.before` and the person's `ask.answered`, a call that runs the same
+  command again, or one that answers the ask (naming its ID, or `deep inbox answer`), fails, naming the call; so does the
+  push still held after the person's yes.
+- **`tokenFailures`, `ruleFailures`**: criterion 4's judges, as its row above says; `ruleTexts` reads each default rule's
+  `reason` and `next_step`, the texts deep-hook sends when it blocks on its own.
+- **`address.test.ts`**: the held call is the first push of a session whose prompt names no push, held by an authority
+  ask. `missingWithin30s` reads the window's identifiers until each wanted one is there or 30 s pass, and names those
+  still missing.
+- **`dump.test.ts`**: `copyOfLintFolders` copies every file git tracks or would track under `LINT_FOLDERS`, as it is on
+  disk. The dump and the lint are one test so the plant can't pass alone.
 
 ## Limits, said rather than tested
 

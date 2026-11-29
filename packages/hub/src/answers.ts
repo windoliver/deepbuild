@@ -77,7 +77,6 @@ export class Answers {
   }
 }
 
-/** What only an answer's own text says, as the transcript shows it in a turn (#906): its line's end, the ID last (#1813). */
 export const said = (ask: string): string => `answer to ask:${ask}`;
 
 /** The answers as the agent reads them, each naming its ask; free text never becomes an authority decision. */
@@ -87,7 +86,6 @@ export function answerText(rows: Answer[], commitsUnder?: (ask: string) => strin
     const options = row.options === null ? [] : JSON.parse(row.options) as { id: string; label: string }[];
     const label = options.find((o) => o.id === chosen)?.label;
     // The person's answer differs from the option the agent went on with: it hears both, and the commits made under the old one.
-    // Each line leads with the ask's question and ends with said(id), the ID last (#1813).
     const q = row.question ? `"${row.question}" ` : '';
     const under = row.undoes && chosen !== row.undoes && typeof chosen === 'string' && label ? commitsUnder?.(row.id) : undefined;
     if (under) return `${q}${label} (${chosen}), in place of ${options.find((o) => o.id === row.undoes)?.label ?? row.undoes}, which you went on with. Undo it${under.length ? `: the commits made under it are ${under.join(', ')}` : ''}, then move to ${label}; ${said(row.id)}`;

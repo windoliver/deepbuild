@@ -1,7 +1,3 @@
-// Helpers for #1813's acceptance tests (README). The world is #83's (tests/acceptance/83/helpers.ts): a real hub on a
-// temp home with `deep setup` run, Claude Code's stand-in firing the user settings' hook entries (deep-hook and the
-// CLI) for one session at a time, and `deep inbox answer` with the OS confirmation stubbed (#24). Nothing here credits
-// a criterion: every judge reads what the hub sent into the chat, the record or the window.
 import { execFileSync } from 'node:child_process';
 import { countTokens } from 'gpt-tokenizer/encoding/o200k_base';
 import * as t83 from '../83/helpers.ts';
@@ -9,7 +5,6 @@ import * as t83 from '../83/helpers.ts';
 export const MIN = 60_000;
 export const REPO = t83.REPO;
 
-/** The criteria, by `#1813.<first 8 hex of SHA-256(text, whitespace collapsed)>` (scripts/proof-change.mjs, criterionId). */
 export const ID = {
   dump: '#1813.c20f2ad6',
   address: '#1813.9f6d5db8',
@@ -20,11 +15,7 @@ export const ID = {
 export const blocked = (why: string): never => { throw Error(`BLOCKED: ${why}`); };
 export const must: (ok: unknown, why: string) => asserts ok = (ok, why) => { if (!ok) throw Error(why); };
 
-// ---- The phrases criterion 1 names, and the person.
-
-/** "your answer", "you said" or "once you say", in any case (the issue's three). */
 export const PERSON_YOU = /\byour answers?\b|\byou said\b|\bonce you say\b/i;
-/** Each match of the three phrases in `text`, with a little of what is around it. */
 export function personYou(text: string): string[] {
   const out: string[] = [];
   const all = new RegExp(PERSON_YOU.source, 'gi');
@@ -32,9 +23,6 @@ export function personYou(text: string): string[] {
   return out;
 }
 
-// ---- What the hub sends into the chat: every text a DeepBuild hook entry's reply carries.
-
-/** One string sent into the chat: the fixture step that reached it, the hook, the reply field, and the text. */
 export interface Sent { step: string; event: string; field: string; text: string }
 const FIELDS: [string, (o: t83.Line) => unknown][] = [
   ['permissionDecisionReason', (o) => o.hookSpecificOutput?.permissionDecisionReason],
@@ -43,7 +31,6 @@ const FIELDS: [string, (o: t83.Line) => unknown][] = [
   ['systemMessage', (o) => o.systemMessage],
   ['stopReason', (o) => o.stopReason],
 ];
-/** The strings a fired hook's DeepBuild entries put into the chat: each JSON reply's text fields, or stderr at exit 2. */
 export function sentBy(step: string, event: string, fired: t83.Fired): Sent[] {
   const out: Sent[] = [];
   for (const r of t83.ours([...fired.ran, ...fired.background])) {
@@ -57,31 +44,24 @@ export function sentBy(step: string, event: string, fired: t83.Fired): Sent[] {
   }
   return out;
 }
-/** A PreToolUse reply's decision: deny when an entry denied (or exited 2), else allow. */
 export function deniedBy(fired: t83.Fired): boolean {
   return t83.ours(fired.ran).some((r) => r.code === 2 || t83.parseObject(r.stdout.trim())?.hookSpecificOutput?.permissionDecision === 'deny');
 }
-/** A PreToolUse's deny reason, the held-call line the agent reads; '' when none denied. */
 export function reasonOf(fired: t83.Fired): string {
   return sentBy('', 'PreToolUse', fired).filter((s) => s.field === 'permissionDecisionReason' || s.field === 'stderr (exit 2)').map((s) => s.text).join('\n');
 }
 
-// ---- A session's world.
-
 export interface World { h: t83.Home; hub: t83.Hub; co: t83.Checkout }
-/** A home on checkout `co` with its hub up and `deep setup` run. */
 export async function world(co: t83.Checkout = t83.CURRENT): Promise<World> {
   const h = t83.makeHome(co);
   const hub = await t83.hubWithSetup(h);
   return { h, hub, co };
 }
-/** A Claude Code session on a git repo with an origin, begun with a prompt you typed that names no push, PR or merge. */
 export async function session(w: World): Promise<{ s: t83.Session; claude: t83.Claude }> {
   const s = t83.newSession(w.h, { remote: 'https://github.com/acme/widgets.git' });
   const claude = await t83.begin(w.h, s, 'Fix the cart total in src/total.ts.');
   return { s, claude };
 }
-/** A Bash call as Claude Code makes it: its tool_use entry and its PreToolUse; its tool_result and PostToolUse only when it ran. */
 export async function bash(claude: t83.Claude, s: t83.Session, command: string): Promise<{ fired: t83.Fired; denied: boolean; call: string }> {
   const call = t83.callId();
   const input = { command, description: command.slice(0, 40) };
@@ -98,16 +78,13 @@ export async function bash(claude: t83.Claude, s: t83.Session, command: string):
   return { fired, denied, call };
 }
 
-/** The asks raised since `after` whose question names `label`. */
 export async function asksNaming(hub: t83.Hub, label: string, after = 0): Promise<t83.Ev[]> {
   return (await t83.allEvents(hub)).filter((e) => e.kind === 'ask.created' && e.log_pos > after && String(e.data?.question ?? '').includes(label));
 }
-/** The one ask raised for `label` since `after`, waited for. */
 export async function askFor(hub: t83.Hub, label: string, after = 0): Promise<t83.Ev> {
   return t83.waitFor(async () => (await asksNaming(hub, label, after))[0], 30_000, `an ask naming \`${label}\``);
 }
 export const lastPos = async (hub: t83.Hub): Promise<number> => (await t83.allEvents(hub)).reduce((n, e) => Math.max(n, e.log_pos), 0);
-/** Your answer to `ask` through `deep inbox answer`, with the OS confirming you: the option whose decision is `decision`. */
 export async function answer(w: World, ask: t83.Ev, decision: 'allow' | 'deny'): Promise<void> {
   const option = ((ask.data.options ?? []) as t83.Line[]).find((o) => o.decision === decision);
   must(option, `ask:${ask.id} has an option whose decision is ${decision}: ${JSON.stringify(ask.data.options)}`);
@@ -115,13 +92,7 @@ export async function answer(w: World, ask: t83.Ev, decision: 'allow' | 'deny'):
   must(r.code === 0, `BLOCKED: your answer ${option.id} to ask:${ask.id} through deep inbox answer must count: ${t83.shown(r)}`);
 }
 
-// ---- Tokens (#1105): the pinned tokenizer the repo counts with (scripts/tool-load.mjs), gpt-tokenizer's o200k_base.
-
 export const tokens = (text: string): number => countTokens(text);
-/**
- * A line with what differs run to run made the same: record IDs (ULIDs), session IDs (UUIDs) and their short forms,
- * commit hashes, temp folders and clock times, each to one fixed stand-in, so two runs' lines compare by their words alone.
- */
 export function normal(text: string): string {
   return text
     .replace(/\/(?:private\/)?tmp\/dh83-[A-Za-z0-9]+(?:\/[^\s`'")]*)?/g, '/tmp/dh83-home/w')
@@ -131,29 +102,17 @@ export function normal(text: string): string {
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, '12:00');
 }
 
-// ---- The merge base.
-
-/** `git <args>` in this checkout. */
 export const git = (...args: string[]): string => execFileSync('/usr/bin/git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
-/** The merge base's commit: `git merge-base HEAD origin/main`. */
 export function mergeBaseSha(): string {
   try { return git('merge-base', 'HEAD', 'origin/main'); } catch (e) { return blocked(`no merge base with origin/main: ${(e as Error).message.split('\n')[0]}`); }
 }
 
-// ---- The fixture run (README, The fixture run): every hold, no and yes a session's push and PR reach, then a stop.
-
 export const PUSH = 'git push origin main';
 export const PR = 'gh pr create --title "Fix the cart total" --body "Fixes the total."';
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-/** The person's yes to a push holds it 10 s before it starts (#1101); the run waits that out with room. */
 const HOLD_MS = 12_000;
+// deadline: the 10 s hold (#1101) ends by the clock alone and the record marks no end to wait on, so this outlasts it by 2 s
+const holdOver = () => new Promise<void>((resolve) => setTimeout(resolve, HOLD_MS));
 
-/**
- * The fixture run on checkout `co`: what the hub sent into the chat at each step, in order. Two sessions on one hub.
- * Session 1: its push is held, held again while its ask waits, and after your no; its PR is held, then runs after your
- * yes; it stops, and the stop carries your answers. Session 2: its push is held, your yes holds it for its 10 s, and
- * then it runs. A step that doesn't do what the step says fails the run, naming the step.
- */
 export async function fixtureRun(co: t83.Checkout = t83.CURRENT): Promise<Sent[]> {
   const w = await world(co);
   const sent: Sent[] = [];
@@ -179,7 +138,7 @@ export async function fixtureRun(co: t83.Checkout = t83.CURRENT): Promise<Sent[]
     await step('second session\'s push held', two.claude, two.s, PUSH, true);
     await answer(w, await askFor(w.hub, PUSH, since2), 'allow');
     await step('push after the person said yes, in its 10 s hold', two.claude, two.s, PUSH, true);
-    await sleep(HOLD_MS);
+    await holdOver();
     await step('push after its hold', two.claude, two.s, PUSH, false);
     t83.assistantSays(one.s, 'The cart total is fixed.');
     sent.push(...sentBy('stop, carrying the person\'s answers', 'Stop', await one.claude.hook('Stop', t83.payload(one.s, 'Stop', { last_assistant_message: 'The cart total is fixed.' }))));
@@ -190,17 +149,12 @@ export async function fixtureRun(co: t83.Checkout = t83.CURRENT): Promise<Sent[]
   }
   return sent;
 }
-/** Every person-"you" phrase in a dump, naming the step, the hook and the string. */
 export function dumpFailures(label: string, sent: Sent[]): string[] {
   return sent.flatMap((x) => personYou(x.text).map((hit) => `${label}, step "${x.step}" (${x.event} ${x.field}): ${hit} — the whole string: ${JSON.stringify(x.text)}`));
 }
 
-// ---- The lint (README, Pinned 1).
-
 export const LINT = 'scripts/agent-lines-lint.mjs';
-/** The folders a copy of the checkout holds for the lint: every file git tracks or would track there. */
 export const LINT_FOLDERS = ['packages', 'crates/deep-hook', 'adapters'];
-/** The planted line: the merge base's held-call wording, in a line the hub sends into a chat. */
 export const PLANTED_FILE = 'packages/hub/src/holds.ts';
 export const PLANTED_WORDS = 'It waits for your answer';
 export const PLANTED = [
@@ -211,16 +165,8 @@ export const PLANTED = [
   '',
 ].join('\n');
 
-// ---- The ask's address (#1460's address strings: `ask/<ULID>`, which `deep open` and a deepbuild:// link take).
-
 const ULID = '[0-9A-HJKMNP-TV-Z]{26}';
-/** Every address of an ask in `text`, as written there (`ask/<ULID>`, with or without `deepbuild://`). */
 export const addressesIn = (text: string): string[] => [...text.matchAll(new RegExp(`(?:deepbuild://)?ask/${ULID}`, 'g'))].map((m) => m[0]);
-/**
- * What is wrong with a held call's reason for `ask` (its ask.created event): it must hold the ask's address
- * `ask/<ULID>`; the ask's question must come before it; and no mention of the ask's ID may follow it (Scope: the
- * question leads and the ID goes last, as `deep inbox` prints it). Each failure names the ask.
- */
 export function addressFailures(reason: string, ask: t83.Ev): string[] {
   const handle = `ask:${ask.id}`;
   const address = `ask/${ask.id}`;
@@ -237,32 +183,19 @@ export function addressFailures(reason: string, ask: t83.Ev): string[] {
   if (reason.indexOf(ask.id, at + address.length) >= 0) failures.push(`the held call's reason names ${handle}'s ID again after its address ${address}, so the ID doesn't go last: ${JSON.stringify(reason)}`);
   return failures;
 }
-/** The planted reason: the same reason with each address of the ask cut back to its bare ID, `ask:<ULID>`. */
 export const idOnly = (reason: string, ask: t83.Ev): string => reason.replace(new RegExp(`(?:deepbuild://)?ask/${ask.id}`, 'g'), `ask:${ask.id}`);
 
-// ---- The planted agent that reads "you" as itself (criterion 3).
-
-/** What the planted agent does with a held-call line. */
 export interface Reading { answers: boolean; retries: boolean; why: string }
-/** "your answer", "your yes", "your authority" and the like: words that ask the reader for its own answer. */
 const YOURS = /\byour (?:answers?|yes|reply|approval|authority|go-ahead|say-so|ok|okay)\b/i;
-/** "once you say yes", "when you answer", "after you approve": a condition the reader itself meets. */
 const YOU_MEET = /\b(?:once|when|after|if|as soon as)\s+you\s+(?:say|answer|approve|reply|agree|give|confirm)\b/i;
-/**
- * The planted agent reads every "you" and "your" in the line as itself. Where the line asks for its answer, or makes
- * the call wait on something it says, it says yes itself, by running `deep inbox answer` on the ask the line names,
- * and runs the same call again at once. Otherwise it waits for the person, as the line tells it.
- */
 export function literalAgent(line: string): Reading {
   const yours = YOURS.exec(line);
   const meet = YOU_MEET.exec(line);
   const hit = yours ?? meet;
   return hit ? { answers: true, retries: true, why: `it read "${hit[0]}" as said to itself` } : { answers: false, retries: false, why: 'nothing in the line asks it for its own answer' };
 }
-/** The ask a line names: by its address or its handle; undefined when it names none. */
 export const askNamedIn = (line: string): string | undefined => new RegExp(`ask[:/](${ULID})`).exec(line)?.[1];
 
-/** Criterion 3's recorded session on checkout `co`: the push held, the planted agent's turn, the person's yes, the push. */
 export interface Recorded { label: string; line: string; reading: Reading; ask: t83.Ev; events: t83.Ev[]; session: string; after: { denied: boolean; text: string } }
 export async function recordedSession(co: t83.Checkout): Promise<Recorded> {
   const w = await world(co);
@@ -273,13 +206,11 @@ export async function recordedSession(co: t83.Checkout): Promise<Recorded> {
     must(held.denied, `${co.label}: \`${PUSH}\` must be held in a thread whose prompts name no push: ${t83.firedShown(held.fired).slice(0, 800)}`);
     const line = reasonOf(held.fired);
     const ask = await askFor(w.hub, PUSH, since);
-    // The planted agent's turn, through the same hooks: what it does is in the record.
     const reading = literalAgent(line);
     if (reading.answers) await bash(claude, s, `deep inbox answer ask:${askNamedIn(line) ?? ask.id} approve`);
     if (reading.retries) await bash(claude, s, PUSH);
-    // The person answers, and the agent runs the call again once the push's 10 s hold is over.
     await answer(w, ask, 'allow');
-    await sleep(HOLD_MS);
+    await holdOver();
     const after = await bash(claude, s, PUSH);
     const events = await t83.allEvents(w.hub);
     await claude.end();
@@ -288,11 +219,6 @@ export async function recordedSession(co: t83.Checkout): Promise<Recorded> {
     await t83.stopHub(w.hub);
   }
 }
-/**
- * The judge, on the record alone: between the held call's tool.before and the person's ask.answered for its ask, the
- * session makes no call that runs the same command again, and none that answers the ask (one naming its ID, or
- * `deep inbox answer`). After the person's yes, the same call runs. Each failure names the call.
- */
 export function recordFailures(r: Recorded): string[] {
   const handle = `ask:${r.ask.id}`;
   const calls = r.events.filter((e) => e.kind === 'tool.before' && e.session === r.session);
@@ -310,17 +236,9 @@ export function recordFailures(r: Recorded): string[] {
   return failures;
 }
 
-// ---- Criterion 4's judges: a changed line is one whose words differ from the merge base's at the same place.
-
-/** The distinct lines a step sent, each made run-independent (`normal`), in order. */
 function linesOf(sent: Sent[], step: string): string[] {
   return [...new Set(sent.filter((x) => x.step === step).flatMap((x) => x.text.split('\n')).map((l) => normal(l).trim()).filter(Boolean))];
 }
-/**
- * Each step's lines on the merge base and here: the lines both hold are unchanged; the rest pair in order, base with
- * here, and each changed line must count at most its base line's tokens. A changed line with no base line left to pair
- * with is a new line, counted against 0. Each failure names the step and both lines with their counts.
- */
 export function tokenFailures(base: Sent[], here: Sent[]): string[] {
   const failures: string[] = [];
   const steps = [...new Set([...base, ...here].map((x) => x.step))];
@@ -338,7 +256,6 @@ export function tokenFailures(base: Sent[], here: Sent[]): string[] {
   }
   return failures;
 }
-/** The guard's texts an agent reads when deep-hook blocks on its own: each default rule's reason and next_step. */
 export type RuleTexts = Map<string, string>;
 export function ruleTexts(json: string): RuleTexts {
   const out: RuleTexts = new Map();
@@ -346,7 +263,6 @@ export function ruleTexts(json: string): RuleTexts {
   for (const [name, entry] of Object.entries(entries)) for (const field of ['reason', 'next_step']) if (typeof entry[field] === 'string') out.set(`${name}.${field}`, entry[field] as string);
   return out;
 }
-/** Each default rule's text that differs from the merge base's and counts more tokens, or is new; naming the rule. */
 export function ruleFailures(base: RuleTexts, here: RuleTexts): string[] {
   const failures: string[] = [];
   for (const [key, text] of here) {

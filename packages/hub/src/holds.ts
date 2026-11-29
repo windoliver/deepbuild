@@ -27,11 +27,8 @@ import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const key = (v: unknown) => sha256Hex(canonicalize(v as JsonValue));
-/** An ask's address, `ask/<id>`, which `deep open` and a click open (#1460): where the person answers it. */
 export const address = (handle: string): string => `ask/${handle.replace(/^ask:/, '')}`;
-/** A held call's line to its agent (#1813): the ask's question first, then where the person answers it, the ID last. */
 const holding = (question: string, handle: string): string => `DeepBuild is holding this: ${question} Run the same call again once the person says yes at ${address(handle)}.`;
-/** A held line after a guard's own `DeepBuild denied this` lead, which needs no second one. */
 const unled = (line: string): string => line.replace(/^DeepBuild is holding this: /, '');
 
 

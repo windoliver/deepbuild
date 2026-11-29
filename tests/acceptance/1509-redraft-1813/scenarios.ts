@@ -4,7 +4,7 @@ import {
   AC1, AC2, AC3, AC4, AC5, AC6, NPX_LATEST, NPX_LOCKED, NPX_NEW, NPX_OLD, NPX_UNLOCKED, NPX_UNREAD, PACKAGE, SPELLINGS,
   agentReads, allEvents, asksNaming, asksShown, bash, changeOf, checkEntry, claimOf, closingOf, dependencyEntries, fail, fixturePackages,
   handleOf, Inconclusive, json, label, lastPos, lateHook, makeWorld, must, newSession, postToolUse, preTool, preToolUse, questionOf,
-  sessionStart, shown, sleep, startHub, startRegistry, stop, stopHub, typed,
+  sessionStart, shown, startHub, startRegistry, stop, stopHub, typed,
   type Call, type Ev, type Hub, type Line, type Session,
 } from '../1509/helpers.ts';
 
@@ -20,14 +20,19 @@ export async function held(hub: Hub, s: Session, call: Call, name: string, who: 
   const reads = agentReads(r);
   if (preTool(r) !== 'deny') {
     if (await lateHook(hub, r, id)) throw new Inconclusive(`${who} deep-hook decided \`${label(call)}\` alone, the hub's acknowledgement having come late, so the hub never decided it (${shown(r)})`);
-    await sleep(1500);
-    const raised = await asksNaming(hub, since, [name]);
+    let raised: Ev[];
+    const settled = Date.now() + 1500;
+    while (!(raised = await asksNaming(hub, since, [name])).length && Date.now() < settled) {
+      // deadline: looks for an ask naming the call only to name it in the failure, every 250 ms for 1.5 s at most
+      await new Promise<void>((r) => setTimeout(r, 250));
+    }
     fail(`${who} \`${label(call)}\` must be held with an ask naming ${name}: its PreToolUse let it run (${preTool(r)})${raised.length ? `, though ${asksShown(raised)}` : `, and no ask names ${name}`} (${shown(r)})`);
   }
   if (GATE_LATE.test(reads)) throw new Inconclusive(`${who} the hub's gate didn't decide \`${label(call)}\` within its hold: ${JSON.stringify(reads)}`);
   let ask: Ev | undefined;
   const deadline = Date.now() + 30_000;
-  while (!(ask = (await asksNaming(hub, since, [name]))[0]) && Date.now() < deadline) await sleep(250);
+  // deadline: polls every 250 ms until an ask naming the call is raised, 30 s at most
+  while (!(ask = (await asksNaming(hub, since, [name]))[0]) && Date.now() < deadline) await new Promise<void>((r) => setTimeout(r, 250));
   if (!ask) {
     const other = (await allEvents(hub)).filter((e) => e.kind === 'ask.created' && e.log_pos > since);
     fail(`${who} \`${label(call)}\` must be held with an ask naming ${name}: it was denied (${shown(r)}), but no ask raised since names ${name}${other.length ? `; the asks raised: ${asksShown(other)}` : ''}`);
@@ -46,14 +51,22 @@ export async function runsNoAsk(hub: Hub, s: Session, call: Call, names: readonl
   const reads = agentReads(r);
   if (preTool(r) === 'deny') {
     if (GATE_LATE.test(reads)) throw new Inconclusive(`${who} the hub's gate didn't decide \`${label(call)}\` within its hold: ${JSON.stringify(reads)}`);
-    await sleep(1500);
-    const raised = await asksNaming(hub, since, words);
+    let raised: Ev[];
+    const settled = Date.now() + 1500;
+    while (!(raised = await asksNaming(hub, since, words)).length && Date.now() < settled) {
+      // deadline: looks for the ask holding the call only to name it in the failure, every 250 ms for 1.5 s at most
+      await new Promise<void>((r) => setTimeout(r, 250));
+    }
     fail(`${who} \`${label(call)}\` must run with no ask: it was held${raised.length ? ` by ${asksShown(raised)}` : ''} (${shown(r)})`);
   }
   if (await lateHook(hub, r, id)) throw new Inconclusive(`${who} deep-hook decided \`${label(call)}\` alone, the hub's acknowledgement having come late, so the hub never decided it (${shown(r)})`);
   await postToolUse(s, call, id);
-  await sleep(3000);
-  const raised = await asksNaming(hub, since, words);
+  let raised: Ev[];
+  const quiet = Date.now() + 3000;
+  while (!(raised = await asksNaming(hub, since, words)).length && Date.now() < quiet) {
+    // deadline: watches 3 s for an ask the run raised, every 250 ms; the first one ends the wait
+    await new Promise<void>((r) => setTimeout(r, 250));
+  }
   must(!raised.length, `${who} \`${label(call)}\` must run with no ask: it ran, but ${asksShown(raised)}`);
 }
 
@@ -194,7 +207,8 @@ export async function hubStopped(o: Run = {}): Promise<void> {
     while (Date.now() < until) {
       events = await allEvents(hub);
       if (before(today.id) && before(call.id)) break;
-      await sleep(500);
+      // deadline: polls every 500 ms until both calls' tool.before are recorded, 60 s at most
+      await new Promise<void>((r) => setTimeout(r, 500));
     }
     const a = before(today.id);
     const b = before(call.id);
@@ -232,7 +246,8 @@ export async function oldVersionRuns(o: Run = {}): Promise<void> {
         if (sentence.includes('some-pkg') && sentence.includes('1.0.0')) break;
       }
       if (Date.now() > deadline) break;
-      await sleep(1000);
+      // deadline: polls every 1 s until the change's sentence names some-pkg 1.0.0, 30 s at most
+      await new Promise<void>((r) => setTimeout(r, 1_000));
     }
     if (!change) throw Error(`BLOCKED: changes.read must answer for ${claim}, the change whose sentence the return card leads with; it didn't in 30 s`);
     must(sentence.includes('some-pkg') && sentence.includes('1.0.0'), `AC6 ${AC6} the return card's what-changed line must name some-pkg 1.0.0, which ran straight from the registry: changes.read's change.sentence for ${claim} reads ${JSON.stringify(sentence)}`);

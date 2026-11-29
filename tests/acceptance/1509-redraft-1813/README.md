@@ -31,7 +31,7 @@ is that redraft.
 
 ## What changed from `../1509/`
 
-`scenarios.ts` here is `../1509/scenarios.ts` with three changes; every other helper comes from `../1509/helpers.ts`
+`scenarios.ts` here is `../1509/scenarios.ts` with four changes; every other helper comes from `../1509/helpers.ts`
 unchanged.
 
 1. **The held line names the ask's address.** `held` requires what the agent reads to hold `ask/<id>` of the ask that
@@ -42,6 +42,16 @@ unchanged.
    time" and "checking whether … needs … authority failed", whatever word stands for whose authority: "your", "the
    person's", or none.
 3. Its messages say "the person's answer" where `../1509/` said "your answer".
+4. **Timers.** `../1509/` waits with `sleep(…)` six times; a new file starts the wait ratchet
+   (`scripts/wait-ratchet.mjs`) at zero, and the ratchet takes no marker on a `sleep(…)` call. Each wait is now a
+   timer in place (`new Promise<void>((r) => setTimeout(r, ms))`), marked `// deadline: <why>`, and `sleep` is no
+   longer imported. What each bounds: in `held`, the 250 ms steps of the 30 s wait for an ask naming the call, and,
+   when the call ran, a 1.5 s look (250 ms steps) for an ask naming it, read only for the failure's words; in
+   `runsNoAsk`, when the call was held, the same 1.5 s look for the failure's words, and, when it ran, a 3 s watch
+   (250 ms steps) for an ask it raised, which the first such ask ends; in AC5, the 500 ms steps of the 60 s wait for
+   both calls' `tool.before`; in AC6, the 1 s steps of the 30 s wait for the change's sentence. The 1.5 s and 3 s
+   reads were one read after a fixed sleep; each now reads until an ask shows or its time is up, then judges the same
+   condition with the same message.
 
 The test files are `../1509/`'s with their header comments dropped (AGENTS.md: no comments) and their helpers imported
 from `../1509/helpers.ts`.

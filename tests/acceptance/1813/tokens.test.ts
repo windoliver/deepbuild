@@ -1,10 +1,3 @@
-// Criterion 4: every changed line's token count is at or under its count on the merge base (`git merge-base HEAD
-// origin/main`), counted by the repo's pinned tokenizer (gpt-tokenizer's o200k_base, as scripts/tool-load.mjs counts).
-// The lines: what the hub sent into the chat at each step of the fixture run (README, The fixture run), run on the
-// merge base built (#83's mergeBase) and on this checkout, with IDs, paths and times made the same; and the default
-// rules' reason and next_step, which deep-hook sends when it blocks on its own, read from each side's
-// crates/deep-hook/default-rules.json. A line the merge base doesn't send is new, counted against 0 (Scope: no new line).
-// The merge base can't fail this against itself; its wrong program is the twin `longer-rule-line` (twins.json).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';

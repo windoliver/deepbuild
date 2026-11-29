@@ -1,16 +1,8 @@
-// Who a line in a chat talks to (#1813): in text DeepBuild sends to an agent, "you" is the agent and the person is "the
-// person". Reads every such string: each string literal or template in the hub's sources and deep-hook's that starts
-// `DeepBuild `, the form a hub or hook line into a chat takes, and each default rule's reason and next step, which
-// deep-hook puts in its denials. A line that says "your answer", "you said", "once you say", "you typed", "your
-// authority" or "your words" speaks to the person through the agent, and fails. Prints one `FAIL agent lines:
-// <path>:<line>: <string>` line per finding, then `PASS agent lines`;
-// exit 1 on a finding. `--root <dir>` reads another checkout's code.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
-/** The words that make "you" the person in a line the agent reads. */
 const PERSON = /\byour answers?\b|\byou said\b|\bonce you say\b|\byou typed\b|\byour (?:authority|words)\b/i;
 
 const at = process.argv.indexOf('--root');
@@ -24,7 +16,6 @@ const files = (dir, ext) => !existsSync(dir) ? [] : readdirSync(dir).flatMap((na
   return statSync(path).isDirectory() ? files(path, ext) : ext.test(name) && !name.endsWith('.d.ts') ? [path] : [];
 });
 
-/** Each line a source sends: its text, ${…} for each value, and the line it starts on. */
 const lines = [];
 for (const path of files(join(root, 'packages/hub/src'), /\.ts$/)) {
   const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);

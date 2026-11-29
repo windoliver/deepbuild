@@ -6,7 +6,7 @@ import {
   ACCOUNT_A, ACCOUNT_B, agentReads, allEvents, alwaysAllow, answer, applyLikeClaude, bash, CANCEL, changedSince, CLOUD, closingOf, DAY,
   decisionsSince, DEPENDENCY, handleOf, HUB_DOWN, Inconclusive, kms, lastPos, LOCKOUT_FLAG, LOCKOUT_GUARD, makeWorld, MODE_GUARD, must,
   inboxList, newSession, PERMISSION_TIMEOUT_MS, permissionOf, permissionRequest, postToolUse, preTool, preToolUse, lateHook, saveOffer, sessionStart,
-  shown, sleep, snapshot, startHub, stopHub, T0, typed, TYPED, WEEK,
+  shown, snapshot, startHub, stopHub, T0, typed, TYPED, WEEK,
   type Call, type Ev, type Hub, type Mode, type Pending, type PermissionReply, type Session, type World,
 } from '../permissions/helpers.ts';
 
@@ -33,7 +33,8 @@ async function savedFrom(hub: Hub, ask: Ev, ms: number): Promise<Ev | undefined>
   for (;;) {
     const saved = (await decisionsSince(hub, 0)).find((e) => e.data?.ask === handleOf(ask));
     if (saved || Date.now() > deadline) return saved;
-    await sleep(250);
+    // deadline: paces the poll for the saved decision, which ends the wait; the caller's deadline bounds it
+    await new Promise<void>((r) => setTimeout(r, 250));
   }
 }
 async function yourAnswer(w: World, hub: Hub, ask: Ev, decision: 'allow' | 'deny', who: string, pending?: Pending): Promise<void> {
@@ -56,7 +57,8 @@ async function answeredInTerminal(hub: Hub, s: Session, call: Call, who: string)
   must(r.code === 0 && reply.behavior === 'none', `${who} a permission prompt no decision covers must reach the person in the agent's own prompt: DeepBuild's entry must exit 0 with no decision, never a deny or an allow; it answered ${reply.behavior} (${shown(r)})`);
   const post = await postToolUse(s, call, pre.id);
   const late = await lateHook(hub, s.id, 'PermissionRequest', r) || await lateHook(hub, s.id, 'PostToolUse', post);
-  await sleep(3000);
+  // deadline: the 3 s window in which no ask may open; the check after it judges, the timer only ends the window
+  await new Promise<void>((r) => setTimeout(r, 3000));
   const asks = (await allEvents(hub)).filter((e) => e.log_pos > since && e.kind.startsWith('ask.'));
   must(!asks.length, `${who} a permission prompt answered by typing in the terminal must open no ask: ${asks.map((e) => `${e.kind} ${JSON.stringify(e.data).slice(0, 160)}`).join('; ')}`);
   return { since, late };
@@ -74,7 +76,8 @@ async function offered(w: World, call: Call, who: string, late: boolean): Promis
       return handle;
     }
     if (Date.now() > deadline) break;
-    await sleep(1000);
+    // deadline: paces the poll of deep inbox for the offer line, which ends the wait; the 30 s deadline bounds it
+    await new Promise<void>((r) => setTimeout(r, 1000));
   }
   if (late) throw new Inconclusive(`${who} deep-hook spooled the PermissionRequest for \`${label(call)}\` late, or its PostToolUse, so the hub may never have had the prompt or its answer to offer back`);
   throw Error(`${who} the permission you typed yes to for \`${label(call)}\` must be offered back in the CLI as a decision with its kind and scope: 30 s after the call ran, \`deep inbox\` lists no line naming it and repo:…; it lists ${JSON.stringify(listed.slice(0, 600))}`);
@@ -84,8 +87,10 @@ async function saved(w: World, hub: Hub, offer: string, since: number, call: Cal
   must(r.code === 0, `${who} your click on the offered decision ${offer} (deep inbox save) must count, exit 0: ${shown(r)}`);
   const deadline = Date.now() + 30_000;
   let made: Ev[] = [];
-  while (!(made = await decisionsSince(hub, since)).length && Date.now() < deadline) await sleep(250);
-  await sleep(2000);
+  // deadline: paces the poll for the saved decision, which ends the wait; the 30 s deadline bounds it
+  while (!(made = await decisionsSince(hub, since)).length && Date.now() < deadline) await new Promise<void>((r) => setTimeout(r, 250));
+  // deadline: the 2 s window in which a second decision would be saved; the count after it judges, the timer only ends the window
+  await new Promise<void>((r) => setTimeout(r, 2000));
   made = await decisionsSince(hub, since);
   must(made.length === 1, `${who} one click must save exactly one decision for \`${label(call)}\`: ${made.length} saved (${made.map((e) => `decision:${e.id} ${JSON.stringify(e.data)}`).join(', ')})`);
   must(/^repo:/.test(String(made[0]!.data?.scope)), `${who} the decision for \`${label(call)}\` must be saved for its repo: decision:${made[0]!.id} is saved at ${String(made[0]!.data?.scope)}`);
@@ -109,7 +114,8 @@ async function decidedForYou(hub: Hub, since: number, names: readonly string[], 
     if (Date.now() > deadline) {
       throw Error(`${who} \`${names.join(' ')}\` must be decided for you from your saved decision ${saved}, logged as decision.applied citing it: ${applied.length} decision.applied cite it, ${open.length} ask(s) naming it still open (${open.map(handleOf).join(', ')})`);
     }
-    await sleep(500);
+    // deadline: paces the poll for decision.applied, which ends the wait; the 20 s deadline bounds it
+    await new Promise<void>((r) => setTimeout(r, 500));
   }
 }
 
@@ -164,7 +170,8 @@ export async function typedApproval(o: Run = {}): Promise<void> {
     await sessionStart(s);
     const { since, late } = await answeredInTerminal(hub, s, call, TYPED);
     await typed(s, 'Yes, allow npm run build. Always allow it in this repo from now on.');
-    await sleep(5000);
+    // deadline: the 5 s window in which no decision may be saved before your click; the check after it judges, the timer only ends the window
+    await new Promise<void>((r) => setTimeout(r, 5000));
     const early = await decisionsSince(hub, since);
     must(!early.length, `${TYPED} an approval typed in the session must not become a saved decision before your click: ${early.map((e) => `decision:${e.id}`).join(', ')} saved from it`);
     const between = newSession(w);
@@ -191,7 +198,8 @@ async function asked(hub: Hub, s: Session, call: Call, words: readonly string[],
   }
   let ask: Ev | undefined;
   const deadline = Date.now() + 30_000;
-  while (!(ask = await askFor(hub, since, words)) && Date.now() < deadline) await sleep(250);
+  // deadline: paces the poll for the ask, which ends the wait; the 30 s deadline bounds it
+  while (!(ask = await askFor(hub, since, words)) && Date.now() < deadline) await new Promise<void>((r) => setTimeout(r, 250));
   must(ask !== undefined, `${who} \`${label(call)}\` must be asked: it was denied (${shown(r)}), but no ask names ${words.join(' or ')}`);
   must(ask.data.kind === 'authority', `${who} the ask for \`${label(call)}\` must be an authority ask: ${handleOf(ask)} is ${String(ask.data.kind)}`);
   const reads = agentReads(r);
@@ -300,7 +308,8 @@ export async function hubStopped(o: Run = {}): Promise<void> {
     await kmsRule(w, hub, HUB_DOWN);
     const rules = join(w.root, 'rules.json');
     const deadline = Date.now() + 30_000;
-    while (Date.now() < deadline && ![ACCOUNT_A.id, ACCOUNT_A.profile].some((n) => readFileSync(rules, 'utf8').includes(n))) await sleep(500);
+    // deadline: paces the poll of rules.json for the rule, which ends the wait; the 30 s deadline bounds it
+    while (Date.now() < deadline && ![ACCOUNT_A.id, ACCOUNT_A.profile].some((n) => readFileSync(rules, 'utf8').includes(n))) await new Promise<void>((r) => setTimeout(r, 500));
     await stopHub(hub);
     stopped = true;
     const s = newSession(w);
@@ -316,7 +325,8 @@ export async function hubStopped(o: Run = {}): Promise<void> {
     let recorded = false;
     while (!recorded && Date.now() < until) {
       recorded = (await allEvents(hub)).some((e) => e.kind === 'tool.before' && e.data?.call === a.id);
-      if (!recorded) await sleep(500);
+      // deadline: paces the poll for tool.before, which ends the wait; the 60 s deadline bounds it
+      if (!recorded) await new Promise<void>((r) => setTimeout(r, 500));
     }
     must(recorded, `${HUB_DOWN} \`${kms(ACCOUNT_A)}\`, allowed with the hub stopped, must be recorded: 60 s after the hub came back the record holds no tool.before for its call ${a.id}`);
   } finally {

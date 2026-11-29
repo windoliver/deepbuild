@@ -1,8 +1,3 @@
-// Criterion 1: no string the hub sends into a chat says "your answer", "you said" or "once you say" of the person, and
-// one lint-lane check reads every such string (README, Pinned 1). Two halves in one test, so the plant can't pass
-// alone: the dump of the fixture run (README, The fixture run), where every hold, no and yes reached is answered by the
-// person alone, so each of the three phrases there means the person; and the lint, which passes the checkout's
-// sources and fails a copy of them holding a planted "It waits for your answer", naming the string and its file.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,8 +11,7 @@ afterAll(async () => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 }, 60_000);
 
-/** A copy of the checkout's lint folders, every file git tracks or would track there, as it is on disk. */
-function copy(): string {
+function copyOfLintFolders(): string {
   const root = mkdtempSync('/tmp/dd1813-lint-');
   made.push(root);
   for (const file of git('ls-files', '-c', '-o', '--exclude-standard', '--', ...LINT_FOLDERS).split('\n').filter(Boolean)) {
@@ -43,7 +37,7 @@ describe(`AC1 ${ID.dump} A dump of every string the hub sends into a chat, on th
     if (!existsSync(join(REPO, LINT))) failures.push(`${LINT} doesn't exist (README, Pinned 1): no check reads every string the hub sends into a chat`);
     else {
       if (!readFileSync(join(REPO, 'scripts/lanes.mjs'), 'utf8').includes(LINT)) failures.push(`scripts/lanes.mjs's lint lane doesn't run ${LINT}`);
-      const root = copy();
+      const root = copyOfLintFolders();
       const clean = lint(root);
       if (clean.code !== 0) failures.push(`the lint fails the checkout's own strings (exit ${clean.code}): ${clean.out.slice(0, 1200)}`);
       appendFileSync(join(root, PLANTED_FILE), PLANTED);
