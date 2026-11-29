@@ -3,7 +3,8 @@
 use std::env;
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
-use std::process::{Command, ExitCode};
+use std::os::windows::process::CommandExt;
+use std::process::{Command, ExitCode, Stdio};
 use std::ptr::null_mut;
 
 type Handle = *mut c_void;
@@ -28,6 +29,13 @@ const JOB_MEMBERS_READ_AT_ONCE: usize = 4096;
 const TH32CS_SNAPPROCESS: u32 = 2;
 const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 const PROGRAM_DID_NOT_START: u8 = 127;
+const SECURITY_CAPABILITIES_ATTRIBUTE: usize = 0x0002_0009;
+const EXTENDED_STARTUPINFO_PRESENT: u32 = 0x0008_0000;
+const STARTF_USESTDHANDLES: u32 = 0x0100;
+const INFINITE: u32 = u32::MAX;
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const STD_HANDLES: [u32; 3] = [-10i32 as u32, -11i32 as u32, -12i32 as u32];
+const BOX_USAGE: &str = "helper box <name> [--read <path>]... [--write <path>]... -- <program> [argument ...]";
 
 #[repr(C)]
 #[derive(Default)]
@@ -75,6 +83,37 @@ struct FileTime {
     high: u32,
 }
 
+#[repr(C)]
+struct SecurityCapabilities {
+    container: *mut c_void,
+    capabilities: *mut c_void,
+    count: u32,
+    reserved: u32,
+}
+
+#[repr(C)]
+struct StartupInfo {
+    size: u32,
+    reserved: *mut u16,
+    desktop: *mut u16,
+    title: *mut u16,
+    position_and_fill: [u32; 7],
+    flags: u32,
+    show_window: u16,
+    reserved_bytes: u16,
+    reserved_more: *mut u8,
+    standard: [Handle; 3],
+    attributes: *mut c_void,
+}
+
+#[repr(C)]
+struct ProcessInformation {
+    process: Handle,
+    thread: Handle,
+    pid: u32,
+    tid: u32,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcess() -> Handle;
@@ -91,6 +130,13 @@ extern "system" {
     fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry) -> i32;
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
     fn GetProcessTimes(process: Handle, created: *mut FileTime, exited: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+    fn GetStdHandle(which: u32) -> Handle;
+    fn InitializeProcThreadAttributeList(list: *mut c_void, count: u32, flags: u32, size: *mut usize) -> i32;
+    fn UpdateProcThreadAttribute(list: *mut c_void, flags: u32, attribute: usize, value: *mut c_void, size: usize, previous: *mut c_void, returned: *mut usize) -> i32;
+    fn CreateProcessW(application: *const u16, command: *mut u16, process: *mut c_void, thread: *mut c_void, inherit: i32, flags: u32, environment: *mut c_void, folder: *const u16, startup: *mut StartupInfo, made: *mut ProcessInformation) -> i32;
+    fn WaitForSingleObject(handle: Handle, ms: u32) -> u32;
+    fn GetExitCodeProcess(process: Handle, code: *mut u32) -> i32;
+    fn LocalFree(memory: *mut c_void) -> *mut c_void;
 }
 
 #[link(name = "advapi32")]
@@ -101,6 +147,14 @@ extern "system" {
     fn InitializeAcl(acl: *mut c_void, length: u32, revision: u32) -> i32;
     fn AddAccessAllowedAce(acl: *mut c_void, revision: u32, mask: u32, sid: *mut c_void) -> i32;
     fn SetSecurityInfo(handle: Handle, kind: u32, info: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
+    fn ConvertSidToStringSidW(sid: *mut c_void, text: *mut *mut u16) -> i32;
+}
+
+#[link(name = "userenv")]
+extern "system" {
+    fn DeriveAppContainerSidFromAppContainerName(name: *const u16, sid: *mut *mut c_void) -> i32;
+    fn CreateAppContainerProfile(name: *const u16, shown: *const u16, description: *const u16, capabilities: *mut c_void, count: u32, sid: *mut *mut c_void) -> i32;
+    fn DeleteAppContainerProfile(name: *const u16) -> i32;
 }
 
 fn failed(call: &str) -> String {
@@ -166,10 +220,7 @@ fn own_pipe(name: &str) -> Result<u8, String> {
     Ok(0)
 }
 
-fn run_in_job(name: &str, argv: &[String]) -> Result<u8, String> {
-    let Some((program, arguments)) = argv.split_first() else {
-        return Err("helper job <name> -- <program> [argument ...]".to_string());
-    };
+fn join_job(name: &str) -> Result<(), String> {
     unsafe {
         let job = CreateJobObjectW(null_mut(), wide(name).as_ptr());
         if invalid(job) {
@@ -184,13 +235,128 @@ fn run_in_job(name: &str, argv: &[String]) -> Result<u8, String> {
             return Err(failed(&format!("joining the job object {name}")));
         }
     }
-    match Command::new(program).args(arguments).status() {
+    Ok(())
+}
+
+fn run_in_job(name: &str, argv: &[String]) -> Result<u8, String> {
+    let Some((program, arguments)) = argv.split_first() else {
+        return Err("helper job <name> -- <program> [argument ...]".to_string());
+    };
+    join_job(name)?;
+    match Command::new(program).args(arguments).creation_flags(CREATE_NO_WINDOW).status() {
         Ok(status) => Ok(status.code().unwrap_or(1).clamp(0, 255) as u8),
         Err(error) => {
             eprintln!("{program} did not start: {error}");
             Ok(PROGRAM_DID_NOT_START)
         }
     }
+}
+
+fn as_one_argument(argument: &str) -> String {
+    if !argument.is_empty() && !argument.contains([' ', '\t', '"']) {
+        return argument.to_string();
+    }
+    let mut quoted = String::from('"');
+    let mut backslashes = 0usize;
+    for c in argument.chars() {
+        if c == '\\' {
+            backslashes += 1;
+            continue;
+        }
+        let written = if c == '"' { backslashes * 2 + 1 } else { backslashes };
+        quoted.extend(std::iter::repeat_n('\\', written));
+        backslashes = 0;
+        quoted.push(c);
+    }
+    quoted.extend(std::iter::repeat_n('\\', backslashes * 2));
+    quoted.push('"');
+    quoted
+}
+
+fn container_of(name: &str) -> Result<(*mut c_void, String), String> {
+    unsafe {
+        let mut sid: *mut c_void = null_mut();
+        let named = wide(name);
+        if CreateAppContainerProfile(named.as_ptr(), named.as_ptr(), named.as_ptr(), null_mut(), 0, &mut sid) != 0 {
+            let derived = DeriveAppContainerSidFromAppContainerName(named.as_ptr(), &mut sid);
+            if derived != 0 || sid.is_null() {
+                return Err(format!("no AppContainer could be made or found as {name}: {derived:#x}"));
+            }
+        }
+        let mut text: *mut u16 = null_mut();
+        if ConvertSidToStringSidW(sid, &mut text) == 0 {
+            return Err(failed("ConvertSidToStringSidW"));
+        }
+        let length = (0..).take_while(|&at| *text.add(at) != 0).count();
+        let spelled = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        LocalFree(text.cast());
+        Ok((sid, spelled))
+    }
+}
+
+fn access(path: &str, container: &str, rights: Option<&str>) -> Result<(), String> {
+    let inherited = if std::path::Path::new(path).is_dir() { "(OI)(CI)" } else { "" };
+    let change = match rights {
+        Some(rights) => ["/grant".to_string(), format!("*{container}:{inherited}({rights})")],
+        None => ["/remove".to_string(), format!("*{container}")],
+    };
+    let done = Command::new("icacls").arg(path).args(&change).arg("/Q").creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    match done {
+        Ok(status) if status.success() => Ok(()),
+        _ => Err(format!("icacls could not {} the run's AppContainer on {path}", if rights.is_some() { "grant" } else { "remove" })),
+    }
+}
+
+fn start_contained(container: *mut c_void, argv: &[String]) -> Result<u8, String> {
+    let mut command = wide(&argv.iter().map(|argument| as_one_argument(argument)).collect::<Vec<_>>().join(" "));
+    unsafe {
+        let mut size = 0usize;
+        InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
+        let mut attributes = vec![0u64; size.div_ceil(8)];
+        if InitializeProcThreadAttributeList(attributes.as_mut_ptr().cast(), 1, 0, &mut size) == 0 {
+            return Err(failed("InitializeProcThreadAttributeList"));
+        }
+        let mut capabilities = SecurityCapabilities { container, capabilities: null_mut(), count: 0, reserved: 0 };
+        if UpdateProcThreadAttribute(attributes.as_mut_ptr().cast(), 0, SECURITY_CAPABILITIES_ATTRIBUTE, (&raw mut capabilities).cast(), std::mem::size_of::<SecurityCapabilities>(), null_mut(), null_mut()) == 0 {
+            return Err(failed("UpdateProcThreadAttribute"));
+        }
+        let mut startup: StartupInfo = std::mem::zeroed();
+        startup.size = std::mem::size_of::<StartupInfo>() as u32;
+        startup.flags = STARTF_USESTDHANDLES;
+        startup.standard = STD_HANDLES.map(|which| GetStdHandle(which));
+        startup.attributes = attributes.as_mut_ptr().cast();
+        let mut made: ProcessInformation = std::mem::zeroed();
+        if CreateProcessW(std::ptr::null(), command.as_mut_ptr(), null_mut(), null_mut(), 1, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, null_mut(), std::ptr::null(), &mut startup, &mut made) == 0 {
+            eprintln!("{}", failed(&format!("starting {} in the run's AppContainer", argv[0])));
+            return Ok(PROGRAM_DID_NOT_START);
+        }
+        WaitForSingleObject(made.process, INFINITE);
+        let mut code = 1u32;
+        GetExitCodeProcess(made.process, &mut code);
+        CloseHandle(made.thread);
+        CloseHandle(made.process);
+        Ok(code.min(255) as u8)
+    }
+}
+
+fn run_contained(name: &str, words: &[String]) -> Result<u8, String> {
+    let cut = words.iter().position(|word| word == "--").ok_or(BOX_USAGE)?;
+    let (grants, argv) = (&words[..cut], &words[cut + 1..]);
+    if argv.is_empty() || grants.len() % 2 != 0 {
+        return Err(BOX_USAGE.to_string());
+    }
+    join_job(name)?;
+    let (container, spelled) = container_of(name)?;
+    let held: Vec<(&str, &str)> = grants.chunks(2).map(|pair| (pair[1].as_str(), if pair[0] == "--write" { "M" } else { "RX" })).collect();
+    for (path, rights) in &held {
+        access(path, &spelled, Some(rights))?;
+    }
+    let ended = start_contained(container, argv);
+    for (path, _) in &held {
+        access(path, &spelled, None)?;
+    }
+    unsafe { DeleteAppContainerProfile(wide(name).as_ptr()) };
+    ended
 }
 
 fn members(name: &str) -> Vec<usize> {
@@ -260,9 +426,10 @@ fn main() -> ExitCode {
     let done = match (args.get(1).map(String::as_str), args.get(2)) {
         (Some("own-pipe"), Some(name)) => own_pipe(name),
         (Some("job"), Some(name)) if args.get(3).map(String::as_str) == Some("--") => run_in_job(name, &args[4..]),
+        (Some("box"), Some(name)) => run_contained(name, &args[3..]),
         (Some("scan"), _) => scan(&args[2..]),
         (Some("procs"), _) => processes(&args[2..]),
-        _ => Err("usage: helper own-pipe <pipe> | job <name> -- <program> [argument ...] | scan [name ...] | procs [pid ...]".to_string()),
+        _ => Err(format!("usage: helper own-pipe <pipe> | job <name> -- <program> [argument ...] | {BOX_USAGE} | scan [name ...] | procs [pid ...]")),
     };
     match done {
         Ok(code) => ExitCode::from(code),
