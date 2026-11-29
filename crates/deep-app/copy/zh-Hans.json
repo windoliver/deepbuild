@@ -439,6 +439,18 @@
     "text": "是：静音或勿扰时段会让它停下",
     "source": "0ab788fab6d7bb840bd90638d12a260b9c495ca1179458831f705e45e6c45df9"
   },
+  "diff.line_cut": {
+    "text": {
+      "other": "{1}… 已截断 · 共 {0} 个字符"
+    },
+    "source": "207ad0929d629a8fd6b8b7eada183023b8dc4383c6ce188d4281e88702604fd7"
+  },
+  "diff.more_lines": {
+    "text": {
+      "other": "还有 {0} 行"
+    },
+    "source": "e6506a50cfad206ff35d7af5e6c9b5ca7414c62f97c41b40cc5ffd69e870d1e4"
+  },
   "empties.hub_down": {
     "text": "中枢没有响应",
     "source": "a1d82a6828abb769e306dd353c8888a9538ece1a7bb1b95e9eaaf87e0ba2a18b"
@@ -631,6 +643,30 @@
     "text": "它的检查把它退回给了它的智能体，第 {0} 轮，共 {1} 轮",
     "source": "ad515c30398658856733a43760e4376c03fe4ffcb16fb854c832db854ddf13f6"
   },
+  "hub.state_blocked": {
+    "text": "无法检查：检查所需的东西缺失",
+    "source": "07da23063c0c9c601a39c9e82c71264b86a38f8537364742aeb92ee50776f6b7"
+  },
+  "hub.state_inconclusive": {
+    "text": "无法判断：有一项检查没有跑完，或者缺少一个回答",
+    "source": "10394301bc98d8b916ba1a93450b2b607cb07c5fb2e66fbbe7eaab463b90cb1c"
+  },
+  "hub.state_invalid": {
+    "text": "不能算数：给出的证明不成立",
+    "source": "c21a6f0f0c1e13c19bb9959bdec6c31d0eaa56ce7c8862c9686f58a3a7062146"
+  },
+  "hub.state_pass": {
+    "text": "已完成，检查也认可",
+    "source": "be810ecdeaa2dbdb39e914a9998a38b95dee58d0480c993036ac7a1b38ef092d"
+  },
+  "hub.state_sent_back": {
+    "text": "还没完成：有一项检查没有得到预期的结果，智能体正在修复",
+    "source": "3389eac409e5387ca213806e5b752f862524a1356c10ead179a0a3ccfb07750b"
+  },
+  "hub.state_stale": {
+    "text": "检查过，但之后有了改动",
+    "source": "ed5bba65d42657c90d410577bc18ede04447a1de1a79125b28850923e2c7a18b"
+  },
   "hub.task_queued": {
     "text": "它的任务在排队，它的智能体还没有开始",
     "source": "2bdd453afb1e5e8f8f4656b26955e1482daf9b284a67c324bfdea01be3325437"
@@ -734,6 +770,10 @@
   "installed.agents": {
     "text": "智能体",
     "source": "279b44d2ab4b40c0fc132f8f3051293544cca91de9c8aa14f2cd29adb132b0ee"
+  },
+  "installed.decided": {
+    "text": "已决定",
+    "source": "30ba702eee51c2a58e8237ce27c7d2caa308ce1341c50226149c40b1ea79d5df"
   },
   "installed.didnt_load": {
     "text": "{0} 没有加载：{1}",
@@ -845,6 +885,10 @@
     "text": "元素",
     "source": "445929267209c034d1e324834c17e0c8305df3dcb21d1710a639ac6ca08c648b"
   },
+  "kinds.field_first": {
+    "text": "先收到的人",
+    "source": "4ae9b3436fa1c0a6284574bde5652b249d9ed0d74dafc60c7a6c0fb513cf4ea4"
+  },
   "kinds.field_live": {
     "text": "实时",
     "source": "247610f4dedd4ab7247d07dbda19c81ca9817f85820742cad49d407ffae9e4ed"
@@ -856,6 +900,10 @@
   "kinds.field_moved": {
     "text": "已变动",
     "source": "5edd1832df25e2f1a72585c0ee55c1e585e7f4902eb1d15f7abf1c71c1b296ae"
+  },
+  "kinds.field_next": {
+    "text": "也会发给",
+    "source": "df48248e3713c330c0d1fdf1a789a9f7e568f55f988539ec57c3c4a5507e3f06"
   },
   "kinds.field_open": {
     "text": "未完成",
@@ -920,6 +968,10 @@
   "kinds.field_why": {
     "text": "原因",
     "source": "2be23c585f15e5fd3279d0663036dd9f6e634f4225ef326fc83fb874dbb81a0f"
+  },
+  "kinds.goes_next": {
+    "text": "{0} · {1}，如果仍无人回答",
+    "source": "7d6eb245c517d304feb6d5e53f024836a75c80a7c4ab8c1230db384026cf8b7c"
   },
   "kinds.no": {
     "text": "否",
@@ -1079,6 +1131,10 @@
     "text": "，时间 {0}",
     "source": "4cd17e0936874c837daa4577931f2100145ad1ef95514e4d78ce093990b876e6"
   },
+  "open.by": {
+    "text": "，回答者 {0}",
+    "source": "54a518b7aa0b4aaac8721e8c00a9edf47f46d80b209e3b7877c114120e7633fc"
+  },
   "open.closed": {
     "text": "{0} {1}{2}{3}{4}。{5}已没有需要回答的内容。",
     "source": "7a258272fc9ed2af798da398286128b0bde67a019829d7c47db7ce786e8dbc69"
@@ -1172,6 +1228,10 @@
   "question.default_at": {
     "text": "默认：{0} · {1} 生效",
     "source": "14b1857fae9dade75836409ad71f6c40a319e1b9dc01028d0c0431a37087f8c6"
+  },
+  "question.diff_left": {
+    "text": "先把每个文件的差异读到最后",
+    "source": "f5f0d652f46cb275b04342debed06f8a0aca3d8e9bb8b2fa14b300806d4ffa31"
   },
   "question.field": {
     "text": "{0}：{1}",
@@ -1679,6 +1739,18 @@
   "views.close": {
     "text": "关闭",
     "source": "7d9eb7acb13e24625c404401d8e88b2350e32162455885f18276cf802f7701ed"
+  },
+  "views.decided": {
+    "text": "已决定",
+    "source": "30ba702eee51c2a58e8237ce27c7d2caa308ce1341c50226149c40b1ea79d5df"
+  },
+  "views.decided_empty": {
+    "text": "你回答的、采用默认值的以及替你决定的请求，一经决定就会显示在这里。",
+    "source": "682f9d125e9efc00c129e2541bb221947ed5f665004fd73c734e6400be6597c5"
+  },
+  "views.decided_row": {
+    "text": "{0} · {1} · {2}",
+    "source": "21ca73aa725638b8e9e359e1cf712f748b68d6ed9e42c7de1ff2ee6f45cd65d2"
   },
   "views.enforced_by": {
     "text": "执行方",

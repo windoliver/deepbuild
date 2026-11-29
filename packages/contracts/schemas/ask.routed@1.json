@@ -1,0 +1,129 @@
+{
+  "title": "ask.routed@1",
+  "description": "An open ask reached a person (#1340; design: One hub for a project, Who approves what): the first, from the repo's .deepbuild/owners.json and then the task's approver, when it was raised; the next in that order once it was unanswered at half its deadline. A second route for an open ask, never an escalation: the ask can still be answered and still takes its default at its deadline. Only the core appends it.",
+  "x-since": "R1",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "ask.routed"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^ask:[0-9A-Za-z]+$",
+      "description": "The ask this event is about."
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,38}$",
+          "description": "Who it reached now: a person on the project, as person.add named them, or the hub's owner, you.",
+          "maxLength": 8192
+        },
+        "first": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9-]{0,38}$",
+          "description": "Who had it first, on the second route; null on the first.",
+          "maxLength": 8192
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9-]{0,38}$",
+          "description": "Who it goes to at half its deadline, unanswered; null when no one is next.",
+          "maxLength": 8192
+        },
+        "because": {
+          "type": "string",
+          "enum": [
+            "owners",
+            "approver",
+            "approvers",
+            "half_deadline"
+          ],
+          "description": "owners: a rule of .deepbuild/owners.json matched a path its session changed or a label of the issue it works on; approver: none did, so its task's approver; approvers: a signed approval its run needs, to the people .deepbuild/approvers lists at the merge base; half_deadline: unanswered at half its deadline.",
+          "x-closure": {
+            "closed": "each value is a route the design names",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        }
+      },
+      "required": [
+        "to",
+        "first",
+        "next",
+        "because"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "subject",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}
