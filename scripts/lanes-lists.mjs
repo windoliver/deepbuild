@@ -1000,4 +1000,13 @@ redrafted['tests/acceptance/2495/closure/report-handle.test.ts'] = 'tests/accept
 for (const file of ['format', 'names', 'rows']) redrafted[`tests/acceptance/1894/${file}.test.ts`] = 'tests/acceptance/1894-redraft-tags/';
 byHand.push(...Object.keys(redrafted).filter((path) => /-redraft-(?:1894|tags)\/$/.test(redrafted[path]) && path.startsWith('tests/acceptance/') && !byHand.includes(path)));
 byHand.push('tests/acceptance/3371/ac3-compose.long.test.ts');
+
+Object.assign(redrafted, Object.fromEntries([
+  ...['npx', 'lockfile', 'manifest', 'registry', 'hub-down', 'old-version'].map((name) => [`tests/acceptance/1509/${name}.test.ts`, 'tests/acceptance/1509-redraft-1813/']),
+  ...['week', 'adapter', 'typed', 'mode-guard', 'dependency', 'cloud', 'hub-down', 'plants'].map((name) => [`tests/acceptance/23/permissions/${name}.test.ts`, 'tests/acceptance/23/permissions-redraft-1813/']),
+]));
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-1813/')));
+
+Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
+byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
