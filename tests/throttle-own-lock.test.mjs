@@ -247,3 +247,16 @@ test('a waiting request that another write dropped from the table is asked again
   assert.ok(await until(() => request.status !== null, 60_000), `the request never ended:\n${request.out()}`);
   assert.equal(request.status, 0, request.out());
 });
+
+test('a request that reads the table lock halfway through its holder giving it up reads it again and is served once the lock is gone', async (t) => {
+  const sandbox = box(t);
+  const mark = join(sandbox.table, 'table.lock');
+  writeFileSync(mark, `${JSON.stringify({ pid: process.pid, start: '' })}      Nov 29 09:05:09 2026"}`);
+  const request = run(sandbox, ['build', '--wait', '30', '--', '/usr/bin/true']);
+  assert.ok(await until(() => existsSync(`${mark}.${request.pid}`) || request.status !== null, 60_000), `the request never reached the lock:\n${request.out()}`);
+  await new Promise((pause) => setTimeout(pause, 500));
+  rmSync(mark, { force: true });
+  assert.ok(await until(() => request.status !== null, 60_000), `the request never ended:\n${request.out()}`);
+  assert.equal(request.status, 0, request.out());
+  assert.deepEqual(grants(sandbox), [], 'the request left its grant in the table');
+});
