@@ -10,6 +10,10 @@ export const HELPER = fileURLToPath(new URL('../dist/helper', import.meta.url));
 
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
+export const ownPipe = (pipe: string): Promise<void> => new Promise((done, fail) => {
+  execFile(HELPER, ['own-pipe', pipe], { windowsHide: true }, (error, _stdout, stderr) => (error ? fail(Error(stderr.trim() || error.message)) : done()));
+});
+
 function run(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(file, args, { env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {

@@ -9,7 +9,7 @@
 import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
-import { hubAddress } from './paths.js';
+import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
 import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
@@ -104,7 +104,7 @@ class Hub {
       } catch {
         return resolve(false);
       }
-      const sock = net.connect(address);
+      const sock = net.connect(endpoint(address));
       const reader = new Lines();
       let greeted = false;
       const fail = () => {

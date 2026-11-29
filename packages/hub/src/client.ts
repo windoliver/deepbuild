@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
-import { hubControl, installedRoot, rootOf, rootToken } from './paths.js';
+import { endpoint, hubControl, installedRoot, rootOf, rootToken } from './paths.js';
 import { checkCompat, type Hello } from './compat.js';
 import { refusedGeneration, StaleHub } from './generations.js';
 import { CONTRACT, startOf, type Refusal } from './wire.js';
@@ -89,7 +89,7 @@ export async function withPrompt<T>(work: () => Promise<T>): Promise<T> {
 /** One call on the hub's socket with the cli role; rejects only when the hub can't be reached or doesn't answer, or once `gone` gives it up. */
 export async function call(socket: string, token: string, method: string, params: Obj, peer?: { pid: number; start: string }, gone?: AbortSignal): Promise<Reply> {
   return new Promise((resolve, reject) => {
-    const sock = net.connect(socket);
+    const sock = net.connect(endpoint(socket));
     gone?.addEventListener('abort', () => sock.destroy());
     let buffer = '';
     let hello = false;

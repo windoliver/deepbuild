@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, openSync, realpathSync, rmSync, watch, writeFile
 import net from 'node:net';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { controlToken, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
+import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
 import { notAnswered, Unanswered } from './client.js';
 import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
 import { COLLECTOR } from './settle.js';
@@ -45,7 +45,7 @@ interface Connection {
 /** A connection's lines, read one at a time, and the peer's close without a polling delay. */
 function connect(path: string, timeoutMs = 2000): Promise<Connection> {
   return new Promise((resolve, reject) => {
-    const sock = net.connect(path);
+    const sock = net.connect(endpoint(path));
     const lines: Obj[] = [];
     const waiting: { wake(o: Obj): void; stop(e: Error): void }[] = [];
     let buffer = '';
