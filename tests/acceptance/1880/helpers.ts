@@ -100,7 +100,7 @@ export async function startHub(h: Home): Promise<Hub> {
   let stderr = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => { stderr = (stderr + d).slice(-20_000); });
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error(`the hub wasn't ready within 20 s: ${stderr}`)), 20_000);
+    const timer = setTimeout(() => reject(Error(`the hub wasn't ready within 20 s: ${stderr}`)), 20_000); // deadline: bounds the wait for the hub's ready line at 20 s
     child.stdout!.once('data', () => { clearTimeout(timer); resolve(); });
     child.once('exit', () => { clearTimeout(timer); reject(Error(`the hub exited before it was ready: ${stderr}`)); });
   });
@@ -110,10 +110,13 @@ export async function startHub(h: Home): Promise<Hub> {
   let buf = '';
   const lines: Obj[] = [];
   sock.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i)) as Obj); buf = buf.slice(i + 1); } });
-  const until = async <T>(f: () => T | undefined, ms: number): Promise<T> => {
-    const end = Date.now() + ms;
-    for (;;) { const v = f(); if (v) return v; if (Date.now() > end) throw Error('no answer from the hub'); await sleep(50); }
-  };
+  const until = <T>(f: () => T | undefined, ms: number): Promise<T> => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { done(); reject(Error('no answer from the hub')); }, ms); // deadline: bounds the wait for the hub's line at ms
+    const done = () => { clearTimeout(timer); sock.off('data', check); };
+    const check = () => { const v = f(); if (v) { done(); resolve(v); } };
+    sock.on('data', check);
+    check();
+  });
   await until(() => lines[0], 10_000);
   sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token })}\n`);
   await until(() => lines.find((l) => l.role), 10_000);
@@ -132,7 +135,7 @@ export async function startHub(h: Home): Promise<Hub> {
       if (child.exitCode !== null || child.signalCode !== null) return;
       const gone = new Promise((r) => child.once('exit', r));
       child.kill('SIGTERM');
-      const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {  } }, 30_000);
+      const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {  } }, 30_000); // deadline: bounds the wait for the hub's exit after SIGTERM at 30 s, then SIGKILL
       await gone;
       clearTimeout(timer);
     },
