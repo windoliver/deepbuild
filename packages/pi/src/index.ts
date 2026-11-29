@@ -518,7 +518,7 @@ export default function deepbuild(pi: Pi): void {
     const reply = await hook('tool_call', {
       ...call, tool_use_id: String(event.toolCallId),
       ...(event.parentToolCallId ? { parent_tool_use_id: String(event.parentToolCallId) } : {}),
-    }, typeof ruling === 'string' ? undefined : ruling, when);
+    }, typeof ruling === 'string' ? undefined : ruling, { at: when.at, start: performance.now() });
     // A call deep-hook didn't read never passes for one that matched nothing, whatever the hub says. pi fires no result
     // for a call it blocks here, so this one's end is said, or the hub keeps it as running.
     if (ruling === 'unread' || ruling === 'unparsed' || (typeof ruling === 'object' && ruling.rules_unread)) {

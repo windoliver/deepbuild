@@ -249,6 +249,47 @@ describe('guards on a pi call', () => {
     await heldForRules((file) => rmSync(file), 'was removed after setup', true);
   }, 90_000);
 
+  it('a removed rules.json the hub takes past the acknowledgement window to put back leaves the call the hub\'s to decide', async () => {
+    const w = await world([bash('touch ran.txt')]);
+    const file = join(w.home, '.deepbuild/rules.json');
+    const shipped = readFileSync(file);
+    w.hub.child.kill();
+    await new Promise((done) => w.hub.child.once('exit', done));
+    const socket = join(w.home, '.deepbuild/hub.sock');
+    rmSync(socket, { force: true });
+    let putBack = 0;
+    const timers = new Set<NodeJS.Timeout>();
+    const hub = createServer((sock) => {
+      sock.on('error', () => undefined);
+      const hello = (): void => void sock.write('{"v":1,"hello":"hub","features":[]}\n');
+      if (existsSync(file)) hello();
+      else timers.add(setTimeout(() => { // deadline: the hub puts the removed file back this long after deep-hook asks, past pi's 50 ms to acknowledge
+        if (sock.destroyed) return;
+        writeFileSync(file, shipped); putBack++; hello();
+      }, 150));
+      let buffer = '';
+      sock.setEncoding('utf8').on('data', (chunk: string) => {
+        buffer += chunk;
+        if (!buffer.includes('\n')) return;
+        const { id, event } = JSON.parse(buffer.slice(0, buffer.indexOf('\n'))) as Line;
+        buffer = '';
+        timers.add(setTimeout(() => { // deadline: the hub acknowledges this long after it reads a call, as a hub busy recording one does
+          if (sock.destroyed) return;
+          sock.write(`${JSON.stringify({ ack: id, hold_until_ms: Date.now() + 1000 })}\n`);
+          sock.end(`${JSON.stringify(event === 'tool_call' ? { exit: 2, stdout: '', stderr: 'the hub says no\n' } : { exit: 0, stdout: '', stderr: '' })}\n`);
+        }, 10));
+      });
+    });
+    await new Promise<void>((done) => hub.listen(socket, done));
+    onTestFinished(() => { timers.forEach(clearTimeout); void hub.close(); });
+    rmSync(file);
+    const end = await run(w.pi);
+    if (putBack === 0) throw Error('INCONCLUSIVE: deep-hook never waited for the hub to put rules.json back; rerun');
+    expect(end.isError, said(end)).toBe(true);
+    expect(said(end)).toContain('the hub says no');
+    expect(existsSync(join(w.cwd, 'ran.txt')), 'the call the hub refused ran').toBe(false);
+  }, 90_000);
+
   it('in a home with no setup, a hub that refuses a call is still obeyed', async () => {
     const tmp = tempDir();
     const home = join(tmp, 'h');
