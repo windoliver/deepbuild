@@ -109,6 +109,22 @@ pub fn shown(word: &str) -> &str {
     }
 }
 
+pub fn sentence(word: &str) -> Option<String> {
+    static SENTENCES: OnceLock<Value> = OnceLock::new();
+    let table = SENTENCES.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../contracts/plain-states.json"))
+            .expect("contracts/plain-states.json is JSON")
+    });
+    table["states"][word].as_str().map(copy::hub)
+}
+
+pub fn plain(word: &str, words: &str) -> String {
+    match sentence(word) {
+        Some(sentence) => format!("{sentence} · {words}"),
+        None => words.to_owned(),
+    }
+}
+
 /// Which table a state's words come from: the language shown, or English for what DeepBuild sends to an agent (#2403).
 #[derive(Clone, Copy)]
 enum Said {
