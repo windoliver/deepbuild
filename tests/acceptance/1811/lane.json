@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-drive (plain and with env-plants, each with deep-app/test-confirm) with cargo into this checkout's target/ in a grant of the build throttle and copies it out, then starts real hubs and draws in replicas", "slow": ["panel.test.ts", "card.test.ts", "shown.test.ts"] }
