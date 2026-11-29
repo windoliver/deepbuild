@@ -30,7 +30,7 @@ imports `CURRENT` from `../83/helpers.ts`, so the lanes place the CLI and `deep-
 
 ## Wrong programs (`twins.json`, `twins/`)
 
-Each twin is a full copy of one product file at the base with a one-line plant marked `planted (#2669.a691df86)`:
+Each twin plants one line of one product file, kept as that line's find and wrong forms in the twin's `lines.json` (the line form, `tests/acceptance/1832/README.md`):
 
 | Twin | File | Plant | Fails |
 |---|---|---|---|
