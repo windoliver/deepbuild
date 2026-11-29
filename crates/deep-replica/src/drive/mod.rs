@@ -216,6 +216,7 @@ struct Replica {
     /// window reports its pointer at its top-left corner, over the list, whenever GPUI asks it again.
     pointer: Rc<Cell<Point<Pixels>>>,
     device: Option<Device>,
+    #[cfg(target_os = "macos")]
     pasted: Option<String>,
     shots: u64,
     recordings: u64,
@@ -470,6 +471,7 @@ impl Replica {
 
         // Your record is read once, before the replica exists; the connection closes when the reader drops.
         let mut hub = None;
+        let mut agents = None;
         let (events, now, held) = match from.as_str() {
             "fixture" => {
                 let (path, held) = match &args["fixture"] {
@@ -502,6 +504,7 @@ impl Replica {
                     .trim()
                     .to_owned();
                 let events = copy_record(&socket, &token).map_err(unread)?;
+                agents = copy_agents(&socket, &token);
                 if plant == Some(Plant::AnswersYourRecord) {
                     hub = Some((socket.clone(), token));
                 }
@@ -573,7 +576,7 @@ impl Replica {
             },
             shared_clock.clone(),
         );
-        let hub_copy = hubcopy::HubCopy::new(&events, core);
+        let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
         let taker = hub_copy.clone();
         deep_app::hub::set_local(Some(Arc::new(move |method, params| {
             taker.take(method, params)
@@ -811,6 +814,7 @@ impl Replica {
             hub,
             focus: None,
             device,
+            #[cfg(target_os = "macos")]
             pasted: None,
             shots: 0,
             recordings: 0,
@@ -1637,10 +1641,7 @@ impl Replica {
                     .cx
                     .update(|cx| cx.read_from_clipboard())
                     .and_then(|item| item.text());
-                if let Some(text) = text.filter(|t| self.pasted.as_ref() != Some(t)) {
-                    plant::write_pasteboard(&text);
-                    self.pasted = Some(text);
-                }
+                plant::write_pasteboard_once(text, &mut self.pasted);
             }
             #[cfg(target_os = "macos")]
             Some(Plant::MovesFocus) => {
@@ -2191,6 +2192,12 @@ fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
     std::fs::write(path, &bytes)
         .map_err(|e| fail("blocked", format!("{}: {e}", path.display())))?;
     Ok(sha256(&bytes))
+}
+
+fn copy_agents(socket: &Path, token: &str) -> Option<Value> {
+    let mut client = deep_app::hub::HubClient::connect(socket).ok()?;
+    client.hello_app(token).ok()?;
+    client.call("agents.read", json!({})).ok().map(redact)
 }
 
 /// Your record's whole log, read as the app reads it, page by page, redacted; the connection closes when this returns.
