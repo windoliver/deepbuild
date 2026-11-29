@@ -22,6 +22,7 @@ import { countMcp, OWN_SERVERS, toolLists, type Listed } from './mcp-servers.js'
 import { namedIn, pushBranches, type Named } from './named.js';
 import { offerPlan, type Effect } from './questions.js';
 import type { About } from './standing.js';
+import { askForApproval, signingHeld } from './approval-asks.js';
 import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
@@ -437,6 +438,9 @@ export class Holds {
   }
 
   /** At a session's start: each server's tool list recorded, its new or changed tools held by one ask for the update. */
+  async signing(meta: HookMeta): Promise<void> {
+    if (signingHeld(meta.blockedBy)) await askForApproval({ worktree: meta.cwd, asks: this.o.asks(), connection: this.o.connection(meta.session, meta.agent), now: this.o.now() });
+  }
   async listed(session: string, agent: string, cwd: string): Promise<void> {
     for (const list of await toolLists(cwd)) {
       const before = await this.lists(list.server);

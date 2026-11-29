@@ -1,0 +1,12 @@
+{
+  "crates/deep-scene3d-render/src/cull.wgsl": [
+    {
+      "find": [
+        "        if p.centers == 0u {"
+      ],
+      "wrong": [
+        "        if p.centers != 0u {"
+      ]
+    }
+  ]
+}
