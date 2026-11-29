@@ -1,7 +1,7 @@
 import { open, type FileHandle } from 'node:fs/promises';
 
+import { isRecord as isObj } from '@deepbuild/contracts/json';
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 interface LiveTurn { uuid: string; from: number; calls: string[]; at?: number }
 interface LiveTranscript {
   transcript: string; read: number; turn: LiveTurn | undefined; closed: LiveTurn[];

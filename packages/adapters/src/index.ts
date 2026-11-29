@@ -13,7 +13,7 @@ export { transcriptReaders } from './transcripts.js';
 
 export type {
   Adapter, AdapterCaps, AdapterEvent, AdapterParts, AdapterRegistry, DoctorItem, Drift, HookOutput, HookRequestLine, JsonObject, Mapped, PermissionAnswer, Reading,
-  SessionRoute, Skill, StopCause, StopReading, TurnUsage, Unsupported,
+  SessionRoute, StopCause, TurnUsage,
 } from './types.js';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
