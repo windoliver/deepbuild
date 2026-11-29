@@ -457,11 +457,12 @@ export function composeKind(dir: string): ResourceKind & { dir: string; guarded:
   rmSync(join(dir, 'bin'), { recursive: true, force: true });
   mkdirSync(cwd, { recursive: true });
   mkdirSync(join(dir, 'bin'));
-  symlinkSync(docker, join(dir, 'bin', 'docker'));
+  const linksNeedNoPrivilege = process.platform !== 'win32';
+  if (linksNeedNoPrivilege) symlinkSync(docker, join(dir, 'bin', 'docker'));
   mkdirSync(join(dir, 'home'), { recursive: true });
   mkdirSync(join(dir, 'docker', 'cli-plugins'), { recursive: true });
   writeFileSync(join(dir, 'docker', 'config.json'), '{}\n');
-  if (tools.plugin) symlinkSync(tools.plugin, join(dir, 'docker', 'cli-plugins', 'docker-compose'));
+  if (linksNeedNoPrivilege && tools.plugin) symlinkSync(tools.plugin, join(dir, 'docker', 'cli-plugins', 'docker-compose'));
   // Read when a step runs, so the hub asks Docker for its daemon only once a compose stack is wanted.
   const step = (script: string) => ({
     argv: ['/bin/sh', '-c', script, docker], cwd,

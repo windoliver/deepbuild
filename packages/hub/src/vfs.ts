@@ -49,6 +49,7 @@ export const disk: Durable = {
 };
 
 type Db = Database.Database;
+const FLUSH_NEEDS_WRITE = process.platform === 'win32';
 
 /** Replaces a state file atomically; callers that need durability use writeSynced. */
 export function writeAtomic(path: string, bytes: Uint8Array): void {
@@ -83,7 +84,8 @@ export function keepAside(path: string, bytes: Uint8Array, now: number): string 
 
 /** Syncs the file or folder at `path`: its bytes, or for a folder the names in it. */
 export function syncPath(path: string): void {
-  const fd = openSync(path, 'r');
+  if (FLUSH_NEEDS_WRITE && statSync(path).isDirectory()) return;
+  const fd = openSync(path, FLUSH_NEEDS_WRITE ? 'r+' : 'r');
   try {
     fsyncSync(fd);
   } finally {
@@ -93,7 +95,8 @@ export function syncPath(path: string): void {
 
 /** Syncs the file or folder at `path` without holding up the thread. */
 export async function synced(path: string): Promise<void> {
-  const handle = await open(path, 'r');
+  if (FLUSH_NEEDS_WRITE && statSync(path).isDirectory()) return;
+  const handle = await open(path, FLUSH_NEEDS_WRITE ? 'r+' : 'r');
   try {
     await handle.sync();
   } finally {
