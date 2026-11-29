@@ -106,7 +106,7 @@ export interface Routes {
 export interface CutOff { key: string; label: string; send: boolean; pr: boolean }
 
 /** Your words sent from the app into a session (#340), by the delivery's request ID. */
-export interface Note { session: string; text: string; request: string }
+export interface Note { session: string; text: string; request: string; from?: string }
 
 /**
  * Where a session's transcript is judged from after a restart, and the calls whose hooks reached the hub past there;
