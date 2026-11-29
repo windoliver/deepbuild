@@ -119,7 +119,7 @@ export const slow = [
   'tests/acceptance/182/ac6-readers.test.ts', 'tests/acceptance/182/ac7-refusals.test.ts',
   'tests/acceptance/1871/taste.test.ts', 'tests/acceptance/1879/floor.test.ts',
   'tests/acceptance/190/ac07-no-links.test.ts', 'tests/acceptance/191/ac11-fast-bodies.test.ts',
-  'tests/acceptance/191/ac8-budgets.test.ts', 'tests/acceptance/1918/ac4-scene-lab.test.ts',
+  'tests/acceptance/191/ac8-budgets.test.ts',
   'tests/acceptance/1919/ac3-shapes-mode.test.ts', 'tests/acceptance/1921/ac1-scale-out-of-physics.test.ts',
   'tests/acceptance/2026-redraft-ac3/replay.test.ts', 'tests/acceptance/211/ac6-provider-fuel.test.ts',
   'tests/acceptance/213/ac1-hit-scan.test.ts', 'tests/acceptance/2205/spec-checks.test.ts',
