@@ -535,14 +535,21 @@ function run(logs, label, command, args, env = {}, cwd = root) {
         }
       }, Math.min(10_000, IDLE_MIN * 10_000));
     }
-    child.on('error', (error) => { clearInterval(watch); stoppers.delete(stop); live.delete(child); closeSync(descriptor); done({ label, log, status: null, output: String(error) }); });
-    child.on('close', async (status) => {
+    let ended = false;
+    const end = (result) => {
+      if (ended) return;
+      ended = true;
       clearInterval(watch);
       stoppers.delete(stop);
-      await idle?.killed;
       live.delete(child);
       closeSync(descriptor);
-      done({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });
+      done(result);
+    };
+    child.on('error', (error) => end({ label, log, status: null, output: String(error) }));
+    child.on('close', async (status) => {
+      clearInterval(watch);
+      await idle?.killed;
+      end({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });
     });
   });
 }
