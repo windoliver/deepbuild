@@ -1,0 +1,12 @@
+{
+  "packages/paseo/server/plant.ts": [
+    {
+      "find": [
+        "export const plant: string | undefined = process.env.DEEP_PASEO_PLANT || undefined;"
+      ],
+      "wrong": [
+        "export const plant: string | undefined = 'denies-when-hub-away';"
+      ]
+    }
+  ]
+}
