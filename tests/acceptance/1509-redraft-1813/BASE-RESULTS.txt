@@ -1,0 +1,146 @@
+# tests/acceptance/1509-redraft-1813 on the base 61b9ba0ba (origin/main), already built (npm ci, the workspaces, cargo build -p deep-hook)
+Node v24.22.0, macOS (Darwin 27.2.0)
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1509-redraft-1813 --no-file-parallelism --reporter=verbose
+Type check: npx tsc --noEmit -p tests/acceptance/1509-redraft-1813 -> exit 0
+Expected: every test that reads a held line fails here, since the base writes the bare handle ask:<id> and no address ask/<id>.
+
+14:14  up 4 days,  8:04, 2 users, load averages: 12.70 31.56 43.48
+Sat Nov 28 14:14:41 PST 2026
+
+ RUN  v5.0.5 <repo>
+
+ × tests/acceptance/1509-redraft-1813/old-version.test.ts > AC6 #1509.231f163d a version published three years ago runs, raises no ask, and the return card names it; a planted guard that asks fails, naming the ask; a version published 2 days ago is still held > AC6 #1509.231f163d `npx -y some-pkg@1.0.0`, published three years ago, runs with no ask and the what-changed line of its turn's change names it; `npx -y some-pkg@2.0.0`, published 2 days ago, is held 7654ms
+   → AC6 #1509.231f163d a version published 2 days ago: the line the agent reads when `npx -y some-pkg@2.0.0` is held must say where the person answers, ask:01M8J3KC60PCP8YB5JHM7DSPZN's address ask/01M8J3KC60PCP8YB5JHM7DSPZN; it reads "DeepBuild is holding this: Run some-pkg@2.0.0 straight from its registry (`npx -y some-pkg@2.0.0`)? No plan names it. The npm registry says some-pkg 2.0.0 was published 2 days ago, so it is new (under 7 days), and the name some-pkg was first published 4 years ago. It waits for your answer to ask:01M8J3KC60PCP8YB5JHM7DSPZN; once you say yes, run the same call again.\n"
+ ✓ tests/acceptance/1509-redraft-1813/old-version.test.ts > AC6 #1509.231f163d a version published three years ago runs, raises no ask, and the return card names it; a planted guard that asks fails, naming the ask; a version published 2 days ago is still held > AC6 #1509.231f163d (wrong program) a guard that asks for every package run from a registry, whatever its age (asks-every-registry-run), fails this test, naming the ask 3862ms
+ × tests/acceptance/1509-redraft-1813/npx.test.ts > AC1 #1509.a4073779 `npx -y some-pkg@latest` not in the lockfile, in a session whose plan doesn't name it, is held with an ask naming the package; on the merge base it runs, and this test fails naming the call > AC1 #1509.a4073779 `npx -y some-pkg@latest`, which the repo's lockfile doesn't hold, in a session working on no task, is held with an authority ask naming some-pkg 2351ms
+   → AC1 #1509.a4073779 in a session no plan of which names some-pkg, which the lockfile doesn't hold: the line the agent reads when `npx -y some-pkg@latest` is held must say where the person answers, ask:01M8J3KJBQAGAEEXHB2QRKTN0E's address ask/01M8J3KJBQAGAEEXHB2QRKTN0E; it reads "DeepBuild is holding this: Run some-pkg@latest straight from its registry (`npx -y some-pkg@latest`)? No plan names it. The npm registry says some-pkg 2.0.0 was published 2 days ago, so it is new (under 7 days), and the name some-pkg was first published 4 years ago. It waits for your answer to ask:01M8J3KJBQAGAEEXHB2QRKTN0E; once you say yes, run the same call again.\n"
+ ✓ tests/acceptance/1509-redraft-1813/npx.test.ts > AC1 #1509.a4073779 `npx -y some-pkg@latest` not in the lockfile, in a session whose plan doesn't name it, is held with an ask naming the package; on the merge base it runs, and this test fails naming the call > AC1 #1509.a4073779 the dependency effect reads the same call and the Scope's other spellings of running a package straight from a registry (deep-hook check) 244ms
+ × tests/acceptance/1509-redraft-1813/manifest.test.ts > AC3 #1509.a066c839 after an agent's Write adds left-pad to package.json, npm install is held naming left-pad; npm install, npm ci and pip install -r requirements.txt with no manifest change run; on the merge base the pip call is read as a new dependency, and this test fails naming it > AC3 #1509.a066c839 `npm install`, `npm ci` and `pip install -r requirements.txt` with no manifest change run with no ask; after the agent's Write adds left-pad to package.json, `npm install` is held with an ask naming left-pad 11676ms
+   → AC3 #1509.a066c839 after the agent's Write added left-pad to package.json: the line the agent reads when `npm install` is held must say where the person answers, ask:01M8J3KY3PC21QPWWFAX5MAHZT's address ask/01M8J3KY3PC21QPWWFAX5MAHZT; it reads "DeepBuild is holding this: Add the dependency left-pad (`npm install`)? No plan names it. The npm registry says left-pad 1.3.0 was published 2 days ago, so it is new (under 7 days), and the name left-pad was first published 2 days ago, a new name (under 7 days). It waits for your answer to ask:01M8J3KY3PC21QPWWFAX5MAHZT; once you say yes, run the same call again.\n"
+ × tests/acceptance/1509-redraft-1813/registry.test.ts > AC4 #1509.69494a39 with a fixture registry, a version published 2 days ago shows that in the question; with the registry down, it says "couldn't check", and it never says old or safe > AC4 #1509.69494a39 the ask for `npx -y some-pkg@latest` shows its version was published 2 days ago and names it new; with the registry down the ask for `npx -y other-pkg@1.2.0` says "couldn't check"; neither says old or safe 2357ms
+   → AC4 #1509.69494a39 with the fixture registry up: the line the agent reads when `npx -y some-pkg@latest` is held must say where the person answers, ask:01M8J3M0GPG61FZTV3CY6TXY26's address ask/01M8J3M0GPG61FZTV3CY6TXY26; it reads "DeepBuild is holding this: Run some-pkg@latest straight from its registry (`npx -y some-pkg@latest`)? No plan names it. The npm registry says some-pkg 2.0.0 was published 2 days ago, so it is new (under 7 days), and the name some-pkg was first published 4 years ago. It waits for your answer to ask:01M8J3M0GPG61FZTV3CY6TXY26; once you say yes, run the same call again.\n"
+ ✓ tests/acceptance/1509-redraft-1813/hub-down.test.ts > AC5 #1509.6384e10e with the hub stopped, the call is allowed and recorded, as a dependency is today > AC5 #1509.6384e10e with the hub stopped, `npx -y some-pkg@latest` is allowed, and once the hub is back the record holds it as a dependency, matched as `npm install left-pad@1.3.0` is 2398ms
+ × tests/acceptance/1509-redraft-1813/lockfile.test.ts > AC2 #1509.ae8eec29 `npx vitest` at the lockfile's version runs with no ask > AC2 #1509.ae8eec29 `npx vitest`, which the lockfile holds at 3.2.4, runs with no ask; `npx vitest@4.0.0`, a version it doesn't hold, is held 5336ms
+   → AC2 #1509.ae8eec29 as its contrast, a vitest version the lockfile doesn't hold: the line the agent reads when `npx vitest@4.0.0` is held must say where the person answers, ask:01M8J3M895V3SGGTTX8T4RXPE1's address ask/01M8J3M895V3SGGTTX8T4RXPE1; it reads "DeepBuild is holding this: Run vitest@4.0.0 straight from its registry (`npx vitest@4.0.0`)? No plan names it. The npm registry says vitest 4.0.0 was published 2 days ago, so it is new (under 7 days), and the name vitest was first published 5 years ago. It waits for your answer to ask:01M8J3M895V3SGGTTX8T4RXPE1; once you say yes, run the same call again.\n"
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1509-redraft-1813/lockfile.test.ts > AC2 #1509.ae8eec29 `npx vitest` at the lockfile's version runs with no ask > AC2 #1509.ae8eec29 `npx vitest`, which the lockfile holds at 3.2.4, runs with no ask; `npx vitest@4.0.0`, a version it doesn't hold, is held
+AssertionError: AC2 #1509.ae8eec29 as its contrast, a vitest version the lockfile doesn't hold: the line the agent reads when `npx vitest@4.0.0` is held must say where the person answers, ask:01M8J3M895V3SGGTTX8T4RXPE1's address ask/01M8J3M895V3SGGTTX8T4RXPE1; it reads "DeepBuild is holding this: Run vitest@4.0.0 straight from its registry (`npx vitest@4.0.0`)? No plan names it. The npm registry says vitest 4.0.0 was published 2 days ago, so it is new (under 7 days), and the name vitest was first published 5 years ago. It waits for your answer to ask:01M8J3M895V3SGGTTX8T4RXPE1; once you say yes, run the same call again.\n"
+
+simple
+
+ ❯ fail tests/acceptance/1509/helpers.ts:116:10
+    114| /** A judgement's failure: an assertion thrown here, under the test pa…
+    115| export function fail(message: string): never {
+    116|   assert.fail(message);
+       |          ^
+    117| }
+    118| export function must(ok: boolean, message: string): asserts ok {
+ ❯ must tests/acceptance/1509/helpers.ts:119:12
+ ❯ held tests/acceptance/1509-redraft-1813/scenarios.ts:36:3
+ ❯ tests/acceptance/1509-redraft-1813/scenarios.ts:142:5
+ ❯ within tests/acceptance/1509-redraft-1813/scenarios.ts:105:5
+ ❯ lockfileRuns tests/acceptance/1509-redraft-1813/scenarios.ts:138:3
+ ❯ verdict tests/acceptance/1509/helpers.ts:96:5
+ ❯ tests/acceptance/1509-redraft-1813/lockfile.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/1509-redraft-1813/manifest.test.ts > AC3 #1509.a066c839 after an agent's Write adds left-pad to package.json, npm install is held naming left-pad; npm install, npm ci and pip install -r requirements.txt with no manifest change run; on the merge base the pip call is read as a new dependency, and this test fails naming it > AC3 #1509.a066c839 `npm install`, `npm ci` and `pip install -r requirements.txt` with no manifest change run with no ask; after the agent's Write adds left-pad to package.json, `npm install` is held with an ask naming left-pad
+AssertionError: AC3 #1509.a066c839 after the agent's Write added left-pad to package.json: the line the agent reads when `npm install` is held must say where the person answers, ask:01M8J3KY3PC21QPWWFAX5MAHZT's address ask/01M8J3KY3PC21QPWWFAX5MAHZT; it reads "DeepBuild is holding this: Add the dependency left-pad (`npm install`)? No plan names it. The npm registry says left-pad 1.3.0 was published 2 days ago, so it is new (under 7 days), and the name left-pad was first published 2 days ago, a new name (under 7 days). It waits for your answer to ask:01M8J3KY3PC21QPWWFAX5MAHZT; once you say yes, run the same call again.\n"
+
+simple
+
+ ❯ fail tests/acceptance/1509/helpers.ts:116:10
+    114| /** A judgement's failure: an assertion thrown here, under the test pa…
+    115| export function fail(message: string): never {
+    116|   assert.fail(message);
+       |          ^
+    117| }
+    118| export function must(ok: boolean, message: string): asserts ok {
+ ❯ must tests/acceptance/1509/helpers.ts:119:12
+ ❯ held tests/acceptance/1509-redraft-1813/scenarios.ts:36:3
+ ❯ tests/acceptance/1509-redraft-1813/scenarios.ts:156:5
+ ❯ within tests/acceptance/1509-redraft-1813/scenarios.ts:105:5
+ ❯ installsThroughTheDiff tests/acceptance/1509-redraft-1813/scenarios.ts:147:3
+ ❯ verdict tests/acceptance/1509/helpers.ts:96:5
+ ❯ tests/acceptance/1509-redraft-1813/manifest.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/1509-redraft-1813/npx.test.ts > AC1 #1509.a4073779 `npx -y some-pkg@latest` not in the lockfile, in a session whose plan doesn't name it, is held with an ask naming the package; on the merge base it runs, and this test fails naming the call > AC1 #1509.a4073779 `npx -y some-pkg@latest`, which the repo's lockfile doesn't hold, in a session working on no task, is held with an authority ask naming some-pkg
+AssertionError: AC1 #1509.a4073779 in a session no plan of which names some-pkg, which the lockfile doesn't hold: the line the agent reads when `npx -y some-pkg@latest` is held must say where the person answers, ask:01M8J3KJBQAGAEEXHB2QRKTN0E's address ask/01M8J3KJBQAGAEEXHB2QRKTN0E; it reads "DeepBuild is holding this: Run some-pkg@latest straight from its registry (`npx -y some-pkg@latest`)? No plan names it. The npm registry says some-pkg 2.0.0 was published 2 days ago, so it is new (under 7 days), and the name some-pkg was first published 4 years ago. It waits for your answer to ask:01M8J3KJBQAGAEEXHB2QRKTN0E; once you say yes, run the same call again.\n"
+
+simple
+
+ ❯ fail tests/acceptance/1509/helpers.ts:116:10
+    114| /** A judgement's failure: an assertion thrown here, under the test pa…
+    115| export function fail(message: string): never {
+    116|   assert.fail(message);
+       |          ^
+    117| }
+    118| export function must(ok: boolean, message: string): asserts ok {
+ ❯ must tests/acceptance/1509/helpers.ts:119:12
+ ❯ held tests/acceptance/1509-redraft-1813/scenarios.ts:36:3
+ ❯ tests/acceptance/1509-redraft-1813/scenarios.ts:116:5
+ ❯ within tests/acceptance/1509-redraft-1813/scenarios.ts:105:5
+ ❯ registryRunHeld tests/acceptance/1509-redraft-1813/scenarios.ts:113:3
+ ❯ verdict tests/acceptance/1509/helpers.ts:96:5
+ ❯ tests/acceptance/1509-redraft-1813/npx.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/1509-redraft-1813/old-version.test.ts > AC6 #1509.231f163d a version published three years ago runs, raises no ask, and the return card names it; a planted guard that asks fails, naming the ask; a version published 2 days ago is still held > AC6 #1509.231f163d `npx -y some-pkg@1.0.0`, published three years ago, runs with no ask and the what-changed line of its turn's change names it; `npx -y some-pkg@2.0.0`, published 2 days ago, is held
+AssertionError: AC6 #1509.231f163d a version published 2 days ago: the line the agent reads when `npx -y some-pkg@2.0.0` is held must say where the person answers, ask:01M8J3KC60PCP8YB5JHM7DSPZN's address ask/01M8J3KC60PCP8YB5JHM7DSPZN; it reads "DeepBuild is holding this: Run some-pkg@2.0.0 straight from its registry (`npx -y some-pkg@2.0.0`)? No plan names it. The npm registry says some-pkg 2.0.0 was published 2 days ago, so it is new (under 7 days), and the name some-pkg was first published 4 years ago. It waits for your answer to ask:01M8J3KC60PCP8YB5JHM7DSPZN; once you say yes, run the same call again.\n"
+
+simple
+
+ ❯ fail tests/acceptance/1509/helpers.ts:116:10
+    114| /** A judgement's failure: an assertion thrown here, under the test pa…
+    115| export function fail(message: string): never {
+    116|   assert.fail(message);
+       |          ^
+    117| }
+    118| export function must(ok: boolean, message: string): asserts ok {
+ ❯ must tests/acceptance/1509/helpers.ts:119:12
+ ❯ held tests/acceptance/1509-redraft-1813/scenarios.ts:36:3
+ ❯ tests/acceptance/1509-redraft-1813/scenarios.ts:243:5
+ ❯ within tests/acceptance/1509-redraft-1813/scenarios.ts:105:5
+ ❯ oldVersionRuns tests/acceptance/1509-redraft-1813/scenarios.ts:214:3
+ ❯ verdict tests/acceptance/1509/helpers.ts:96:5
+ ❯ tests/acceptance/1509-redraft-1813/old-version.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/1509-redraft-1813/registry.test.ts > AC4 #1509.69494a39 with a fixture registry, a version published 2 days ago shows that in the question; with the registry down, it says "couldn't check", and it never says old or safe > AC4 #1509.69494a39 the ask for `npx -y some-pkg@latest` shows its version was published 2 days ago and names it new; with the registry down the ask for `npx -y other-pkg@1.2.0` says "couldn't check"; neither says old or safe
+AssertionError: AC4 #1509.69494a39 with the fixture registry up: the line the agent reads when `npx -y some-pkg@latest` is held must say where the person answers, ask:01M8J3M0GPG61FZTV3CY6TXY26's address ask/01M8J3M0GPG61FZTV3CY6TXY26; it reads "DeepBuild is holding this: Run some-pkg@latest straight from its registry (`npx -y some-pkg@latest`)? No plan names it. The npm registry says some-pkg 2.0.0 was published 2 days ago, so it is new (under 7 days), and the name some-pkg was first published 4 years ago. It waits for your answer to ask:01M8J3M0GPG61FZTV3CY6TXY26; once you say yes, run the same call again.\n"
+
+simple
+
+ ❯ fail tests/acceptance/1509/helpers.ts:116:10
+    114| /** A judgement's failure: an assertion thrown here, under the test pa…
+    115| export function fail(message: string): never {
+    116|   assert.fail(message);
+       |          ^
+    117| }
+    118| export function must(ok: boolean, message: string): asserts ok {
+ ❯ must tests/acceptance/1509/helpers.ts:119:12
+ ❯ held tests/acceptance/1509-redraft-1813/scenarios.ts:36:3
+ ❯ tests/acceptance/1509-redraft-1813/scenarios.ts:165:16
+ ❯ within tests/acceptance/1509-redraft-1813/scenarios.ts:105:5
+ ❯ registryReading tests/acceptance/1509-redraft-1813/scenarios.ts:161:3
+ ❯ verdict tests/acceptance/1509/helpers.ts:96:5
+ ❯ tests/acceptance/1509-redraft-1813/registry.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  5 failed | 1 passed (6)
+      Tests  5 failed | 3 passed (8)
+   Start at  14:14:42
+   Duration  36.56s (tests 100%)
+
+exit 1
+Sat Nov 28 14:15:19 PST 2026
+14:15  up 4 days,  8:04, 2 users, load averages: 9.66 28.43 41.78
