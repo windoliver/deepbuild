@@ -29,6 +29,8 @@ mod escapes;
 mod faults;
 pub use faults::Faults;
 mod look;
+mod row;
+pub use row::Row;
 
 /// The card's least size, in window points, tall enough for a batch of four with its switches (it draws about 525
 /// tall): a slot smaller than this, or than the card as drawn, never arms.
@@ -107,96 +109,6 @@ pub enum Did {
     SignIn(String),
     /// The plan line was pressed (#1349): the shell opens the maker's price page, from the app's own facts.
     Page(String),
-}
-
-/// One row the card draws: a line of text, or a control with its label.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Row {
-    Text(String),
-    Option {
-        index: usize,
-        label: String,
-        focused: bool,
-    },
-    Step {
-        index: usize,
-        label: String,
-        on: bool,
-    },
-    Send,
-    Undo,
-    /// A row of the batched taste card (#1345): its ask, its lines, and the lines as one label; armed once the card
-    /// is and each picture its own evidence lists was shown (#3234).
-    Call {
-        ask: String,
-        label: String,
-        lines: Vec<String>,
-        armed: bool,
-    },
-    /// A sign-in task's one button (#1349).
-    SignIn,
-    /// A sign-in task's plan line (#1349), which opens the maker's price page.
-    Page(String),
-    /// The options past the ninth, folded behind their count until it's pressed (#1808).
-    Fold {
-        hidden: usize,
-        label: String,
-    },
-    Lines {
-        file: usize,
-        label: String,
-    },
-}
-
-impl Row {
-    /// The row's words, what an assistive client reads.
-    pub fn label(&self) -> &str {
-        match self {
-            Row::Text(text) | Row::Page(text) => text,
-            Row::Option { label, .. }
-            | Row::Step { label, .. }
-            | Row::Call { label, .. }
-            | Row::Fold { label, .. }
-            | Row::Lines { label, .. } => label,
-            Row::Send => copy::text("question.send"),
-            Row::Undo => copy::text("question.undo"),
-            Row::SignIn => copy::text("question.sign_in"),
-        }
-    }
-
-    /// The row with its words through [`visible`].
-    fn marked(self) -> Row {
-        match self {
-            Row::Text(text) => Row::Text(visible(&text)),
-            Row::Page(text) => Row::Page(visible(&text)),
-            Row::Option {
-                index,
-                label,
-                focused,
-            } => Row::Option {
-                index,
-                label: visible(&label),
-                focused,
-            },
-            Row::Step { index, label, on } => Row::Step {
-                index,
-                label: visible(&label),
-                on,
-            },
-            Row::Call {
-                ask,
-                label,
-                lines,
-                armed,
-            } => Row::Call {
-                ask,
-                label: visible(&label),
-                lines: lines.iter().map(|line| visible(line)).collect(),
-                armed,
-            },
-            row => row,
-        }
-    }
 }
 
 /// Issue #1510: text from the record as the card draws it. A question quotes the call, so the call chooses its
