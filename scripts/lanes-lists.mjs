@@ -994,4 +994,5 @@ Object.assign(redrafted, Object.fromEntries([
   ['344', 'sets'], ['3460', 'scope'], ['2365-redraft-ac4', 'rewritten'], ['2495-redraft-3245', 'report'], ['1098-redraft-1830', 'budgets'],
 ].map(([suite, file]) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-redraft-1894/`])));
 redrafted['tests/acceptance/2495/closure/report-handle.test.ts'] = 'tests/acceptance/2495-redraft-1894/';
-byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-1894/') && !byHand.includes(path)));
+for (const file of ['format', 'names', 'rows']) redrafted[`tests/acceptance/1894/${file}.test.ts`] = 'tests/acceptance/1894-redraft-tags/';
+byHand.push(...Object.keys(redrafted).filter((path) => /-redraft-(?:1894|tags)\/$/.test(redrafted[path]) && path.startsWith('tests/acceptance/') && !byHand.includes(path)));
