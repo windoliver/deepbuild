@@ -1,6 +1,7 @@
 use std::process::Command;
 
-mod waiters;
+#[cfg(target_os = "linux")]
+mod clone;
 
 const RULES: &str = r#"{"v":1,"entries":{"no-kill-by-name":{"match":"shell:pkill *","scope":"all_repos","mode":"block","reason":"r","next_step":"n","fail_closed":true}}}"#;
 const PKILL: &[u8] = br#"{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"pkill -f node"}}"#;
@@ -923,6 +924,66 @@ fn the_shipped_rules_carry_a_workflow_dispatch_to_the_authority_gate() {
     }
 }
 
+/// The waiter under an agent with `flag` in its argv: a shell that runs it as its child and stays (`exit $?` keeps the
+/// shell from exec'ing it), with the Stop payload on stdin and no hub. With `entry_shell` the agent runs it the way
+/// Claude Code runs an entry, as a lone command under `/bin/sh -c`, which dash keeps as the waiter's parent and macOS's
+/// sh execs (#992). The agent leads a process group of its own. Returns the agent and when it started.
+fn waiter_under(
+    home: &std::path::Path,
+    flag: &str,
+    entry_shell: bool,
+) -> (std::process::Child, std::time::Instant) {
+    use std::io::Write;
+    use std::os::unix::process::CommandExt;
+    let bin = env!("CARGO_BIN_EXE_deep-hook");
+    let waiter = if entry_shell {
+        format!("/bin/sh -c ''\\''{bin}'\\'' claude-code waiter'; exit $?")
+    } else {
+        format!("'{bin}' claude-code waiter; exit $?")
+    };
+    let mut agent = Command::new("/bin/sh")
+        .args(["-c", &waiter, "claude", flag])
+        .env_clear()
+        .env("HOME", home)
+        .stdin(std::process::Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let mut stdin = agent.stdin.take().unwrap();
+    stdin
+        .write_all(br#"{"session_id":"s668","cwd":"/tmp","hook_event_name":"Stop"}"#)
+        .unwrap();
+    drop(stdin);
+    (agent, std::time::Instant::now())
+}
+
+#[test]
+fn a_print_mode_agents_waiter_exits_at_once() {
+    // `claude -p` waits for its async Stop entries before it exits, and a waiter waits for its agent to exit: a print
+    // run has no later turn to wake, so its waiter must not wait, hub or no hub (#668).
+    let home = short_home("print");
+    for flag in ["-p", "--print"] {
+        let (mut agent, started) = waiter_under(&home, flag, false);
+        let exited = exit_within(&mut agent, started, std::time::Duration::from_secs(3));
+        assert_eq!(
+            exited.and_then(|s| s.code()),
+            Some(0),
+            "under `claude {flag}` the waiter must exit 0 at once; it was still waiting after 3 s"
+        );
+    }
+    // An interactive agent's waiter keeps waiting for an answer to wake its session.
+    let (mut agent, _) = waiter_under(&home, "--model", false);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    let waiting = agent.try_wait().unwrap().is_none();
+    let _ = agent.kill();
+    let _ = agent.wait();
+    std::fs::remove_dir_all(&home).unwrap();
+    assert!(
+        waiting,
+        "under an interactive `claude` the waiter must keep waiting"
+    );
+}
+
 #[test]
 fn a_hook_the_agent_runs_through_sh_names_the_agent_as_its_parent() {
     // Claude Code runs a hook entry as `/bin/sh -c <command>`; dash, Linux's /bin/sh, stays as the hook's parent
@@ -952,6 +1013,50 @@ fn a_hook_the_agent_runs_through_sh_names_the_agent_as_its_parent() {
     assert!(
         spooled.contains(&format!("\"ppid\":{},", std::process::id())),
         "the spooled request names this process as the agent: {spooled}"
+    );
+}
+
+extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+/// SIGKILLs the process group `leader` leads, by the syscall: `/usr/bin/kill -KILL -<pgid>` without `--` reads the
+/// group as -1 on Linux and ends every process of the user.
+fn kill_group(leader: u32) {
+    let pgid = i32::try_from(leader).unwrap();
+    assert!(pgid > 1, "a process group to end, not {pgid}");
+    // SAFETY: kill(2) takes plain integers; a negative pid names one process group.
+    unsafe { kill(-pgid, 9) };
+}
+
+#[test]
+fn a_print_runs_waiter_under_its_entrys_shell_exits_at_once() {
+    // `claude -p` -> `/bin/sh -c '<waiter>'` -> the waiter: where the entry's shell stays, as dash does, the print run is
+    // the shell's parent, not the waiter's (#668, #992).
+    let home = short_home("printsh");
+    let (mut agent, started) = waiter_under(&home, "-p", true);
+    let exited = exit_within(&mut agent, started, std::time::Duration::from_secs(3));
+    // Timed out, the agent is gone but its group isn't: the entry's shell and the waiter still in it go too.
+    if exited.is_none() {
+        kill_group(agent.id());
+    }
+    // An interactive agent's waiter, under its entry's shell too, keeps waiting for an answer to wake its session.
+    let (mut interactive, _) = waiter_under(&home, "--model", true);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    let waiting = interactive.try_wait().unwrap().is_none();
+    if waiting {
+        kill_group(interactive.id());
+    }
+    let _ = interactive.wait();
+    let _ = std::fs::remove_dir_all(&home);
+    assert_eq!(
+        exited.and_then(|s| s.code()),
+        Some(0),
+        "under `claude -p` and its entry's shell the waiter must exit 0 at once; it was still waiting after 3 s"
+    );
+    assert!(
+        waiting,
+        "under an interactive `claude` and its entry's shell the waiter must keep waiting"
     );
 }
 
@@ -1247,98 +1352,6 @@ fn a_call_naming_links_that_loop_is_ruled_by_what_matches_with_the_hub_away() {
     }
     let _ = std::fs::remove_dir_all(&home);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// `deep-hook clone <from> <to>`, its exit code and stderr.
-#[cfg(target_os = "linux")]
-fn clone_tree(from: &std::path::Path, to: &std::path::Path) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .arg("clone")
-        .arg(from)
-        .arg(to)
-        .output()
-        .unwrap();
-    (
-        out.status.code(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-    )
-}
-
-/// A folder of what staging meets: a file, an executable, a subfolder and a link.
-#[cfg(target_os = "linux")]
-fn tree(at: &std::path::Path) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(at.join("sub")).unwrap();
-    std::fs::write(at.join("a.txt"), "a\n").unwrap();
-    std::fs::write(at.join("run.sh"), "#!/bin/sh\n").unwrap();
-    std::fs::set_permissions(at.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::fs::write(at.join("sub/b.bin"), vec![7u8; 1 << 16]).unwrap();
-    std::os::unix::fs::symlink("a.txt", at.join("link")).unwrap();
-}
-
-/// Staging on Linux (#70): a reflink clone where the file system can make one, and exit 3 where it can't, so the
-/// command becomes an ask there and is never run against a plain copy.
-#[test]
-#[cfg(target_os = "linux")]
-fn a_folder_is_cloned_copy_on_write_where_the_file_system_can_and_exits_3_where_it_cannot() {
-    use std::os::unix::fs::PermissionsExt;
-    let cow = std::path::PathBuf::from(
-        std::env::var("DEEP_TEST_COW_DIR").unwrap_or_else(|_| "/var/tmp".into()),
-    );
-    let dir = cow.join(format!("deep-hook-clone-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("probe"), "p").unwrap();
-    let reflinks = Command::new("cp")
-        .arg("--reflink=always")
-        .arg(dir.join("probe"))
-        .arg(dir.join("probe.copy"))
-        .status()
-        .unwrap()
-        .success();
-    if !reflinks {
-        let _ = std::fs::remove_dir_all(&dir);
-        panic!("BLOCKED: {} can't make a reflink copy; set DEEP_TEST_COW_DIR to a folder on btrfs or XFS with reflink", cow.display());
-    }
-    tree(&dir.join("from"));
-    let (code, err) = clone_tree(&dir.join("from"), &dir.join("to"));
-    assert_eq!(code, Some(0), "clone on {}: {err}", cow.display());
-    let to = dir.join("to");
-    assert_eq!(std::fs::read(to.join("a.txt")).unwrap(), b"a\n");
-    assert_eq!(
-        std::fs::read(to.join("sub/b.bin")).unwrap(),
-        vec![7u8; 1 << 16]
-    );
-    assert_eq!(
-        std::fs::read_link(to.join("link")).unwrap(),
-        std::path::PathBuf::from("a.txt"),
-        "a link stays a link"
-    );
-    assert_eq!(
-        std::fs::metadata(to.join("run.sh"))
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-        0o755
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-
-    let shm = std::path::PathBuf::from(format!("/dev/shm/deep-hook-clone-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&shm);
-    tree(&shm.join("from"));
-    let (code, err) = clone_tree(&shm.join("from"), &shm.join("to"));
-    let left = shm.join("to").exists();
-    let _ = std::fs::remove_dir_all(&shm);
-    assert_eq!(
-        code,
-        Some(3),
-        "tmpfs makes no copy-on-write copy, so clone must exit 3: {err}"
-    );
-    assert!(
-        !left,
-        "a clone that can't be copy-on-write leaves nothing at the target"
-    );
 }
 
 #[test]

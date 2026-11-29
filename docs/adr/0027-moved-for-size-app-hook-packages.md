@@ -31,11 +31,9 @@ Status: accepted (#3719, and main's size findings at fc09a09cb on `crates/deep-h
 
 ## deep-hook's tests
 
-- **A print run's waiter must not wait (#668, #992).** `crates/deep-hook/tests/waiters/mod.rs`.
-  - `waiter_under` runs the waiter under an agent with `flag` in its argv: a shell that runs it as its child and stays (`exit $?` keeps the shell from exec'ing it), with the Stop payload on stdin and no hub. With `entry_shell` the agent runs it the way Claude Code runs an entry, as a lone command under `/bin/sh -c`, which dash keeps as the waiter's parent and macOS's sh execs (#992). The agent leads a process group of its own. It returns the agent and when it started.
-  - `claude -p` waits for its async Stop entries before it exits, and a waiter waits for its agent to exit: a print run has no later turn to wake, so its waiter must not wait, hub or no hub (#668). An interactive agent's waiter keeps waiting for an answer to wake its session, under its entry's shell too.
-  - Where the entry's shell stays, as dash does, the chain is `claude -p` -> `/bin/sh -c '<waiter>'` -> the waiter, and the print run is the shell's parent, not the waiter's (#668, #992).
-  - `kill_group` SIGKILLs the process group `leader` leads, by the syscall: `/usr/bin/kill -KILL -<pgid>` without `--` reads the group as -1 on Linux and ends every process of the user. kill(2) takes plain integers; a negative pid names one process group. Timed out, the agent is gone but its group isn't: the entry's shell and the waiter still in it go too.
+- **Staging clones copy-on-write or not at all (#70).** `crates/deep-hook/tests/clone/mod.rs`.
+  - `clone_tree` runs `deep-hook clone <from> <to>` and returns its exit code and stderr; `tree` lays out a folder of what staging meets: a file, an executable, a subfolder and a link.
+  - Staging on Linux makes a reflink clone where the file system can make one, and exits 3 where it can't, so the command becomes an ask there and is never run against a plain copy.
 
 ## The extension host's routes
 
