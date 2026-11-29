@@ -3,11 +3,11 @@ import type { JsonValue } from '@deepbuild/contracts';
 type Obj = { [key: string]: JsonValue };
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export interface Turn {
+interface Turn {
   id: string; text: string; outside: boolean; role?: string; tool?: string;
   of?: string; error?: boolean;
 }
-export interface TranscriptReader { start(): (line: unknown, n: number, piece: number) => Turn | undefined }
+interface TranscriptReader { start(): (line: unknown, n: number, piece: number) => Turn | undefined }
 
 const OUTSIDE = /^(WebFetch|WebSearch|Glob|Grep|Task|Agent|mcp__.+)$/;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
