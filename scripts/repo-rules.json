@@ -3602,6 +3602,18 @@
       "kind": "API key",
       "sha256": "533983d7c2f80a6f023d94767711b12a3536d38aa44c3ed852052b69375b4e37",
       "why": "Issue #2651's blind suite: a made-up refresh token (dh2651FAKE) written into a temp home's credentials file; no real credential."
+    },
+    {
+      "path": "tests/acceptance/1880/helpers.ts",
+      "kind": "API key",
+      "sha256": "ee427d9537676663dbe9750bc60eff3d0214cae72781325837791669075884e2",
+      "why": "Issue #1880's blind suite: a made-up access token (dh1880FAKE) written into a temp home's credentials file; no real credential."
+    },
+    {
+      "path": "tests/acceptance/1880/helpers.ts",
+      "kind": "API key",
+      "sha256": "a1aaf7b53e651b355952f3798dca5dec5998b588868db44448c4b702e4d4e4fc",
+      "why": "Issue #1880's blind suite: a made-up refresh token (dh1880FAKE) written into a temp home's credentials file; no real credential."
     }
   ]
 }
