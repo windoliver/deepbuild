@@ -342,8 +342,11 @@ pub(super) fn placed(
             let Some(Value::String(asset)) = params.get("asset") else {
                 return refuse("bad_doc", format!("{path}/params/asset"));
             };
-            if asset.len() != 64 || !asset.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if asset.len() != 64 {
                 return refuse("bad_asset", format!("{path}/params/asset"));
+            }
+            if !deep_canvas::stored::is_name(asset) {
+                return refuse("asset_missing", format!("{path}/params/asset"));
             }
             if params
                 .get("alt")
