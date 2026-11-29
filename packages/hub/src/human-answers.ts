@@ -42,7 +42,7 @@ import { about, sinceView } from './receipts.js';
 const REACHED = new Set(['shown', 'later', 'folded']);
 const ASK_MOVES = ['ask.answered', 'ask.defaulted', 'default.undone', 'ask.cancelled', 'ask.escalated', 'ask.moot', 'ask.superseded'];
 
-export interface HumanAnswersOptions {
+interface HumanAnswersOptions {
  settings: CoreOptions;
  services: {
 readonly asks: Asks;
