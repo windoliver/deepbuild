@@ -212,6 +212,11 @@ pub fn check(dir: &Path) -> Result<(), String> {
                         "{at} has a `/` that reads as either a division or a regex literal, and the two readings see different imports, so the check can't read them; write it so it reads only one way"
                     ));
                 }
+                Err(Unread::SecondFrom) => {
+                    return Err(format!(
+                        "{at} has a second `from` and string after one `import` or `export`, so the check can't read which module the statement names; an import names one module"
+                    ));
+                }
             };
             if TOOLKIT.contains(&specifier) {
                 return Err(format!(
@@ -356,6 +361,7 @@ enum Unread {
     Spelled,
     Slash,
     Character,
+    SecondFrom,
 }
 
 fn imports(source: &str) -> Vec<Import> {
@@ -423,7 +429,7 @@ fn imports(source: &str) -> Vec<Import> {
                 found.push((
                     start,
                     Import {
-                        specifier: Err(Unread::Spelled),
+                        specifier: Err(Unread::SecondFrom),
                         line: line(start),
                         names: None,
                     },
@@ -433,8 +439,8 @@ fn imports(source: &str) -> Vec<Import> {
             named(&head[statement..])
         } else if keyword_end(before, "import").is_some() {
             Some(Vec::new())
-        } else if let Some(call) = before.strip_suffix('(') {
-            let call = call.trim_end();
+        } else if before.ends_with('(') {
+            let call = &code[..solid_end[before.len() - 1]];
             let word = ["import", "require"]
                 .into_iter()
                 .find(|word| keyword_end(call, word).is_some());

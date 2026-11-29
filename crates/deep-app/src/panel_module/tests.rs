@@ -273,7 +273,13 @@ fn a_statement_takes_one_module_name_and_later_ones_are_refused_in_one_pass() {
     assert_eq!(found[0].specifier, Ok("a".to_owned()));
     assert!(found[1..]
         .iter()
-        .all(|i| i.specifier == Err(Unread::Spelled)));
+        .all(|i| i.specifier == Err(Unread::SecondFrom)));
+}
+
+#[test]
+fn strings_after_one_parenthesis_are_read_in_one_pass() {
+    let source = format!("{}({}", " ".repeat(300_000), "\"a\"".repeat(100_000));
+    assert!(read_in_one_pass(&source).is_empty());
 }
 
 #[test]
