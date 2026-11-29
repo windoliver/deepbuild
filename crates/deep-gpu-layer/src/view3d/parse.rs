@@ -240,10 +240,10 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     ) {
         for item in items.values_mut() {
             let src = match (item["kind"].as_str(), item.pointer("/params/src")) {
-                (Some("vector@1"), Some(Value::String(src))) if src.len() == 64 => src.clone(),
+                (Some("vector@1"), Some(Value::String(src))) => src.clone(),
                 _ => continue,
             };
-            let Ok(bytes) = std::fs::read(store.join(&src[..2]).join(&src[2..])) else {
+            let Ok(bytes) = deep_canvas::stored::read(store, &src) else {
                 continue;
             };
             if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {

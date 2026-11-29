@@ -26,8 +26,8 @@ export interface Egress {
   env: Record<string, string>;
   close(): Promise<void>;
 }
-/** Tests only: the planted filter that substitutes a stand-in on every allowed host. */
-type EgressPlant = 'standin-every-host';
+/** Tests only: the planted filters that substitute a stand-in on every allowed host, or want every one of a host's stand-ins. */
+type EgressPlant = 'standin-every-host' | 'wants-every-stand-in';
 
 /** Headers that steer where a request goes or say where it came from: a stand-in there could be logged or bounced elsewhere. */
 const ROUTING = /^(host|forwarded|via|referer|origin|x-forwarded-.*|x-original-.*|x-rewrite-url|x-host|x-http-method-override)$/i;
@@ -168,6 +168,7 @@ export async function openEgress(credentials: Credential[], refused: (r: Refusal
       const body = Buffer.concat(chunks);
       const headers = [...req.rawHeaders];
       const text = body.toString('latin1');
+      const carried = new Set<string>();
       for (const c of held) {
         if (count(req.url ?? '', c.standIn)) return deny('stand-in-in-url', c.env);
         if (count(text, c.standIn)) return deny('stand-in-in-body', c.env);
@@ -185,7 +186,10 @@ export async function openEgress(credentials: Credential[], refused: (r: Refusal
         if (!c.hosts.has(target) && plant !== 'standin-every-host') return deny('stand-in-to-other-host', c.env);
         if (c.methods && !c.methods.has(req.method ?? '')) return deny('stand-in-method', c.env);
         headers[at] = headers[at]!.replace(c.standIn, () => c.value);
+        carried.add(c.env);
       }
+      const owners = held.filter((c) => c.hosts.has(target));
+      if (!carried.size || (plant === 'wants-every-stand-in' && owners.some((c) => !carried.has(c.env)))) return deny('no-stand-in', owners.map((c) => c.env).join(' or '));
       const out: string[] = [];
       for (let i = 0; i < headers.length; i += 2) if (!HOP.test(headers[i]!)) out.push(headers[i]!, headers[i + 1]!);
       if (body.length || req.headers['content-length'] !== undefined) out.push('content-length', String(body.length));
