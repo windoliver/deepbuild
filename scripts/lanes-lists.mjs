@@ -981,6 +981,14 @@ byHand.push('tests/acceptance/1503/inline.test.ts', 'tests/acceptance/1676/spell
 
 Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptance/567-redraft-1715/' });
 byHand.push('tests/acceptance/567/fast.test.ts');
+for (const name of ['crash', 'misjudge']) {
+  redrafted[`tests/acceptance/1334-redraft-2565/${name}.test.mjs`] = 'tests/acceptance/1334-redraft-2570/';
+  byHand.push(`tests/acceptance/1334-redraft-2565/${name}.test.mjs`);
+}
+for (const file of ['2570/exiting', '2570/start', '2570-redraft-ac1/exiting', '2570-redraft-4/exiting', '2570-redraft-4/start']) {
+  redrafted[`tests/acceptance/${file}.test.mjs`] = 'tests/acceptance/2570-redraft-5/';
+  byHand.push(`tests/acceptance/${file}.test.mjs`);
+}
 
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
