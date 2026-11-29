@@ -1,0 +1,6 @@
+#3488 Mac window runs r2 at f40b532328dbf430302002f963a2f4d3495463f8 (b46e0f1f4 = this + docs/evidence only). Machine: Mac18,1 (MacBook Pro), macOS per machine.txt. 2026-11-28 PST.
+12:26-12:30, load 48-66, deep-live --view needs-you under throttle.mjs test, TZ=UTC. Screen: lock 0 and front not loginwindow in every exits.txt sample (start and end of each run); no sample inside the kept-hidden 120 s.
+kept hidden (h5 attempt 3): hidden 0.27 s after launch, never shown: exit 1 after 120 s, no file, "deep-live: no capture in 120 s, still waiting for its first frames".
+hide then show (h8 attempt 5): hidden at 0.35 s, still running with no file 3 s later, shown at 10 s: exit 0 after 11 s, .focus "card-option:yes".
+plain (h7): exit 0 in under 1 s, .focus "card-option:yes".
+Not counted (capture finished before the hide took hold; each exit 0, focus "card-option:yes"): h5 attempts 1, 2; h8 attempts 1-4; h6 (deep-live had exited before the show step; vis-err.txt).
