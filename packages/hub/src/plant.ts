@@ -56,6 +56,7 @@ export type Plant =
   | 'listen-without-members'
   // #1840: a person's deep_search that reads every decision, whatever scope it was saved at.
   | 'search-decisions-unfiltered'
+  | 'route-by-words' | 'note-as-owner-prompt'
   | 'writer-from-payload' | 'unlink-before-lock' | 'accept-stops-at-emfile' | 'ends-binding' | 'git-in-hook-handler' | 'commit-on-event-loop'
   // #3220's: a scan that keeps a run's first sample as its peak, an unread tree's peak recorded as 0, a check run on a key
   // admitted on its class's constant, on no number, on the pool alone or on one run's peak, and an agent's heavy command
@@ -133,6 +134,7 @@ export type Plant =
   // #2018's: a `--why` built from a reading of its own, a BLOCKED row that names no one and no evidence, and a
   // reading that tries the stale row before needs you.
   | 'why-second-reading' | 'blocked-bare' | 'stale-before-ask'
+  | 'print-word-alone' | 'working-has-sentence' | 'word-holds-sentence'
   // #2019's: a reading that never reads a model-call retry, a FAIL read as sent back with no hold delivered, and a repeat
   // detector keyed on the command alone, one that notifies at every repeat, and one that raises an ask.
   | 'retry-reads-working' | 'sent-back-without-hold' | 'repeat-by-command' | 'repeat-notifies-each' | 'repeat-raises-ask'
@@ -147,6 +149,7 @@ export type Plant =
   // #2399's: a supervisor that records no refusal of a run's egress filter, one per operation whatever the target, or
   // keeps what it recorded without the run.
   | 'egress-refusals-unrecorded' | 'egress-refusal-once-per-operation' | 'egress-refusals-seen-without-run'
+  | 'wants-every-stand-in'
   | 'runs-disk-bytes'
   // #148's: a sync that writes each file as it plans it, replaces from the plan you were shown, keeps a file's original
   // again before each write, renames without flushing the folder, writes entries unchecked against the agent's facts, and
@@ -367,8 +370,10 @@ export type Plant =
   | 'reads-every-row' | 'page-hook-frame-per-event' | 'query-per-row'
   // #2060's: a key with no reading of the programs its check's command names, one that holds the run's own link to each,
   // one whose base run's holds none, and a reader that skips a program it can't find.
-  | 'key-leaves-out-programs' | 'key-holds-program-link' | 'program-readings-head-only' | 'skips-absent-program';
+  | 'key-leaves-out-programs' | 'key-holds-program-link' | 'program-readings-head-only' | 'skips-absent-program'
+  | 'loop-holds-receiver-alone' | 'names-other-session-for-unreported-address' | 'channel-without-count';
 const PLANTS: readonly string[] = [
+  'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
   'statusline-user-settings-only', 'window-unknown-as-zero', 'window-carried-from-other-repo', 'sends-block-whole',
   'doctor-sums-per-file', 'doctor-counts-lines-only',
@@ -405,6 +410,7 @@ const PLANTS: readonly string[] = [
   'status-omits-commit', 'doctor-misses-hooks', 'on-stays-off',
   'status-second-order', 'status-own-word', 'status-unread-flipped', 'deep-second-count', 'inbox-no-default', 'inbox-adds-unread', 'status-row-leak', 'inbox-labels-only', 'needs-you-counts-defaulted',
   'why-second-reading', 'blocked-bare', 'stale-before-ask',
+  'print-word-alone', 'working-has-sentence', 'word-holds-sentence',
   'retry-reads-working', 'sent-back-without-hold', 'repeat-by-command', 'repeat-notifies-each', 'repeat-raises-ask',
   'doctor-healthy-fix',
   'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'claim-on-tool-calls',
@@ -453,7 +459,7 @@ const PLANTS: readonly string[] = [
   'starts-on-every-green-stop', 'holds-every-loop-check', 'holds-claim-stop-for-loop', 'words-only-at-turn-start',
   'no-grace-window', 'holds-background-without-limit', 'caps-from-first-stop', 'rechecks-facts-at-stops-only', 'monitor-unread',
   'standin-value-in-env', 'env-loads-by-value', 'standin-every-host', 'run-ca-in-login-keychain',
-  'egress-refusals-unrecorded', 'egress-refusal-once-per-operation', 'egress-refusals-seen-without-run',
+  'egress-refusals-unrecorded', 'egress-refusal-once-per-operation', 'egress-refusals-seen-without-run', 'wants-every-stand-in',
   'waiting-first', 'ask-from-notification', 'waiting-as-working', 'legacy-readings-unread', 'legacy-table-skipped',
   'criteria-from-github-api', 'role-from-comment-text', 'every-author-collaborator', 'app-membership-as-collaborator',
   'spec-only-judges-early-claim', 'lint-number-only', 'lock-before-any-check',
@@ -482,7 +488,7 @@ const PLANTS: readonly string[] = [
   'installs-other-agent', 'closes-on-return',
   'drafted-spec-only', 'bootstrap-commands-only', 'failures-as-fail',
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',
-  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'search-decisions-unfiltered',
+  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
   'job-second-call', 'job-joiner-cancels-job', 'job-host-down-done', 'job-speech-tools-enum',

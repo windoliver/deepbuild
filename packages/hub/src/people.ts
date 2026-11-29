@@ -128,3 +128,5 @@ export function inviteOf(text: string): InviteText | string {
   } catch { /* below */ }
   return 'the invite is cut or altered: copy it again, whole';
 }
+
+export const personOf = (role: string): string | undefined => (role.startsWith('person:') ? role.slice('person:'.length) : undefined);

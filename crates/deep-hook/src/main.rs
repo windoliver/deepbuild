@@ -28,26 +28,19 @@ mod actions;
 mod cow;
 mod heavy;
 mod heavy_entry;
+mod matching;
 mod remote;
+mod session_start;
 mod spool_file;
 mod tool_paths;
 
 use cow::clone;
 use heavy_entry::heavy_entry;
+use matching::matching;
 
 /// How long the hub has to acknowledge a request, from the hook's start: the 20 ms the hub has to acknowledge
 /// once it reads it. The rest of the design's 50 ms is for the process to start, decide, spool and exit.
 const ACK_BUDGET: Duration = Duration::from_millis(20);
-
-/// The environment variables that make an agent bill an API account instead of your plan. SessionStart
-/// reports whether each is set, never its value.
-const BILLING_KEYS: &[&str] = &[
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-    "CLAUDE_CODE_USE_BEDROCK",
-    "CLAUDE_CODE_USE_VERTEX",
-    "OPENAI_API_KEY",
-];
 
 // A release build refuses the planted programs' feature (#1408).
 #[cfg(all(feature = "env-plants", not(debug_assertions)))]
@@ -639,53 +632,6 @@ fn read_fields(called: Option<&matcher::Call>, matched: &[(&Guard, matcher::Hit)
     format!("{notes}{stage}")
 }
 
-/// `deep-hook match`: for an agent that runs its hooks in its own process, where a process per call would cost too
-/// much. Each line on stdin is a tool hook's JSON; each line out is what `forward` would have sent the hub of it,
-/// `{"matched":[...],"notes"?,"stage"?}`, and its `"denials"` for the hub away. rules.json is read for every call, so
-/// an entry added mid-session holds the next one. A line it can't read is `{"unread":true}`: that call was checked
-/// against nothing. It ends when stdin closes.
-fn matching() -> ExitCode {
-    let mut out = io::stdout().lock();
-    for input in io::stdin().lock().lines() {
-        let Ok(input) = input else { break };
-        let parsed = parse(&input).ok();
-        if let Some(Value::String(cwd)) = parsed.as_ref().and_then(|p| member(p, "cwd")) {
-            set_cwd(PathBuf::from(cwd));
-        }
-        let reply = match rules() {
-            _ if parsed.is_none() => "{\"unread\":true,\"matched\":[],\"denials\":[]}".to_string(),
-            Err(why) => format!(
-                "{{\"matched\":[],\"denials\":[{}]}}",
-                quoted(&format!(
-                    "DeepBuild blocked this: ~/.deepbuild/rules.json {why}, so its guards can't be checked while the hub doesn't answer. Fix that file, then retry."
-                ))
-            ),
-            Ok(rules) => {
-                let called = parsed.as_ref().and_then(|p| call(p, &rules.classes));
-                let matched = met(&rules.guards, called.as_ref());
-                let names = matched
-                    .iter()
-                    .map(|(g, _)| quoted(&g.name))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                let denied = denials(&matched, covered(called.as_ref(), &rules))
-                    .iter()
-                    .map(|d| quoted(d))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                format!(
-                    "{{\"matched\":[{names}]{},\"denials\":[{denied}]}}",
-                    read_fields(called.as_ref(), &matched)
-                )
-            }
-        };
-        if writeln!(out, "{reply}").and_then(|()| out.flush()).is_err() {
-            break;
-        }
-    }
-    ExitCode::SUCCESS
-}
-
 // ---- The exchange with the hub.
 
 /// What the hub's reply came to, or how deep-hook came to act as it does with the hub away.
@@ -1268,26 +1214,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             )
         })
         .unwrap_or_default();
-    // At SessionStart, whether each billing key is set in the environment the agent gave this process.
-    let billing = if event == "SessionStart" {
-        let keys = BILLING_KEYS
-            .iter()
-            .map(|key| {
-                // A key counts when set; a CLAUDE_CODE_USE_ switch only when on, as Claude Code reads it.
-                let value = env::var(key).unwrap_or_default().to_ascii_lowercase();
-                let set = if key.starts_with("CLAUDE_CODE_USE_") {
-                    matches!(value.as_str(), "1" | "true" | "yes" | "on")
-                } else {
-                    !value.is_empty()
-                };
-                format!("\"{key}\":{set}")
-            })
-            .collect::<Vec<_>>()
-            .join(",");
-        format!(",\"billing\":{{{keys}}}")
-    } else {
-        String::new()
-    };
+    let billing = session_start::session_start_fields(event);
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
     let line = |on: &[&str]| {

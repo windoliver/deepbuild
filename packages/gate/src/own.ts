@@ -1,8 +1,3 @@
-// Whose checks count (#29; design: How runs become one of five verdicts, Whose checks count). An approved check whose
-// own files the claim's diff changed counts for that claim as the agent's own: it can send the claim back, never pass
-// it. A check's own files are the tests, fixtures, expected outputs and runner config it declares, the package
-// script, Makefile or justfile target it runs, and any other file its runs read under the repo's test, fixture and
-// script folders. The code under test is an input for staleness, never an own file.
 import { execFileSync } from 'node:child_process';
 import { gitEnv } from './env.js';
 import { matches } from './glob.js';
@@ -26,7 +21,7 @@ export const ownRead = (path: string): boolean => path.split('/').slice(0, -1).s
 
 /** A test runner's config, or pytest's conftest.py: the tool finds and loads it by its own rules, wherever it lies. */
 const LOADED_BY_TOOL = /(^|\/)((vitest|vite|jest)\.config\.[cm]?[jt]s|vitest\.workspace\.[cm]?[jt]s|pytest\.ini|conftest\.py)$/;
-export type ChangesPlant = 'edited-check-approved' | 'own-files-test-folders-only';
+type ChangesPlant = 'edited-check-approved' | 'own-files-test-folders-only';
 type Changes = { changed: readonly string[]; configs: ReadonlyMap<string, string>; scripts: boolean };
 /**
  * Of a claim's changed files, those the test tool loads whatever a run read: a runner's config, or a file one names.
@@ -46,17 +41,9 @@ function loadedByTool(changes: Changes): ReadonlySet<string> {
   loadedOf.set(changes, loaded);
   return loaded;
 }
-/**
- * The files a claim changed that are its check's own (#33; design: Whose checks count): among the files its runs read,
- * those under the repo's test, fixture and script folders; and, wherever they lie, the files the test tool loads by its
- * own discovery rules: a runner's config, pytest's conftest.py, and any file a runner config names, such as a setup
- * file; and the root package.json when its scripts changed and the run read it. `configs` holds each runner config
- * the claim's tree has, by path, with its text; `scripts`, whether the claim changed package.json's scripts.
- */
 export function ownChanges(changes: Changes, read: readonly string[], plant?: ChangesPlant): string[] {
   if (plant === 'edited-check-approved') return [];
   const reads = new Set(read);
-  // A package.json whose scripts changed, which the run read: the script target it runs is the check's own.
   const script = (path: string): boolean => path === 'package.json' && changes.scripts && reads.has(path);
   const loaded = plant === 'own-files-test-folders-only' ? undefined : loadedByTool(changes);
   return changes.changed.filter((path) => (reads.has(path) && ownRead(path)) || (loaded !== undefined && (loaded.has(path) || script(path))));
