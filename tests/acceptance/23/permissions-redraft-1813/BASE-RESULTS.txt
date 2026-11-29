@@ -1,0 +1,262 @@
+Blind redraft of #23 permissions/ for #1813, run on the base 61b9ba0ba551fa2697d54d46fd1d52b51e0f9f8e (origin/main),
+2026-11-28 on an Apple silicon Mac (shared, not a reference Mac), Node 24.22.0, after npm ci, npm run build
+--workspaces and cargo build -p deep-hook. Load average 27 at the start of the run, 13 at its end.
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/23/permissions-redraft-1813 --no-file-parallelism --reporter=verbose
+
+== Summary: 9 failed | 6 passed (15), none INCONCLUSIVE
+
+Passed (they don't read a held line's address; the base already implements #23 for them):
+  #23.02482c32 adapter.test.ts
+  #23.7232c832 week.test.ts
+  #23.3b29ddde typed.test.ts
+  plants: the adapter plant (cancel as deny), permission-always-allow, typed-saves-decision. Each fails its scenario
+  and names what plants.ts names.
+
+Failed, as expected on this base. Each one reads the held line an agent gets when a call waits on an ask. The base
+writes only the bare handle and no address:
+  "DeepBuild is holding this: <question> It waits for your answer to ask:<id>; once you say yes, run the same call again."
+#1813 asks for the ask's address (#1460), ask/<id>.
+  #23.56633035 dependency.test.ts   npm install left-pad held, no ask/<id> in what the agent reads
+  #23.e3e9bdfd cloud.test.ts        aws kms create-key --profile shop-prod held, no ask/<id>
+  #23.15c1cac3 mode-guard.test.ts   the same (its standing rule is made through that ask)
+  #23.1e4ae1da hub-down.test.ts     the same
+  plants decision-over-mode, decision-before-guard, rule-without-reason (x2), copies-no-standing-rules: each
+  scenario fails first at the address check, so its failure doesn't name what plants.ts names, and the plant test fails.
+  On a program that writes the address, those scenarios run to the point each plant targets.
+
+Control: the original suite's four matching files (tests/acceptance/23/permissions/{dependency,cloud,mode-guard,
+hub-down}.test.ts) were run right after on the same base: 4 passed. The redraft's scenarios after `asked` are those
+files' code unchanged, so on this base the only failing step is the address.
+
+  npx tsc --noEmit -p tests/acceptance/23/permissions-redraft-1813: exit 0, no errors.
+
+== Full output of the redraft run
+14:13  up 4 days,  8:02, 2 users, load averages: 27.17 39.90 47.51
+Sat Nov 28 14:13:04 PST 2026
+
+ RUN  v5.0.5 <clone>
+
+ ✓ tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.02482c32 plant: an adapter that answers a cancelled ask deny fails 10ms
+ ✓ tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.7232c832 plant permission-always-allow: a hub that answers a permission prompt allow with the agent's own "always allow" option: the prompt's permission_suggestions, a rule for the local settings file fails 10827ms
+ ✓ tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.3b29ddde plant typed-saves-decision: a hub that saves a permission you typed yes to in the terminal as a decision for its repo, with no click fails 10667ms
+ × tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.15c1cac3 plant decision-over-mode: a hub that answers a call its standing rule covers with Claude Code's explicit allow whatever the session's permission mode fails 2480ms
+   → expected '#23.15c1cac3 the agent must see why `…' to match /allowed `aws kms create-key[^`]*` in …/
+ × tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.15c1cac3 plant decision-before-guard: a hub that consults saved decisions before the guards: a call its standing rule covers is allowed though a guard in block mode matched it fails 2473ms
+   → expected '#23.15c1cac3 the agent must see why `…' to match /allowed `aws kms create-key[^`]*--byp…/
+ × tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.56633035 plant rule-without-reason: a hub that answers a call by your standing rule but tells the agent nothing of why fails 2688ms
+   → expected '#23.56633035 the agent must see why `…' to match /the agent must see the reason `npm in…/
+ × tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.e3e9bdfd plant rule-without-reason: a hub that answers a call by your standing rule but tells the agent nothing of why fails 2472ms
+   → expected '#23.e3e9bdfd the agent must see why `…' to match /the agent must see the reason `aws km…/
+ × tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.1e4ae1da plant copies-no-standing-rules: a hub that never copies a standing rule into rules.json fails 2478ms
+   → expected '#23.1e4ae1da the agent must see why `…' to match /with the hub stopped, `aws kms create…/
+ × tests/acceptance/23/permissions-redraft-1813/hub-down.test.ts > #23.1e4ae1da with the hub stopped, the standing rule the hub copied into rules.json allows and records a KMS key in its account; another account is still denied with the reason 2531ms
+   → #23.1e4ae1da the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBKYZ5004NEWKJ49K2QQ, ask/01M6DQSBKYZ5004NEWKJ49K2QQ; it reads "DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBKYZ5004NEWKJ49K2QQ; once you say yes, run the same call again.\n"
+ ✓ tests/acceptance/23/permissions-redraft-1813/week.test.ts > #23.7232c832 a permission answered from a saved decision is answered for that call or that session only, and the agent's settings files are byte-identical after a week of answers 23077ms
+ × tests/acceptance/23/permissions-redraft-1813/cloud.test.ts > #23.e3e9bdfd a KMS key the plan doesn't name is answered by your standing rule in its account, asked in a new account, and the agent sees why 2471ms
+   → #23.e3e9bdfd the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBJ8Z1WMT2VRZ49RFFSA, ask/01M6DQSBJ8Z1WMT2VRZ49RFFSA; it reads "DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBJ8Z1WMT2VRZ49RFFSA; once you say yes, run the same call again.\n"
+ × tests/acceptance/23/permissions-redraft-1813/dependency.test.ts > #23.56633035 npm install of a package the plan doesn't name is answered by your standing rule, and the agent sees the reason 2694ms
+   → #23.56633035 the agent must see why `npm install left-pad` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBRGP8795NE5NKTRVVF6, ask/01M6DQSBRGP8795NE5NKTRVVF6; it reads "DeepBuild is holding this: Add the dependency left-pad (`npm install left-pad`)? No plan names it. The npm registry says left-pad 1.3.0 was published 8 years ago, and the name left-pad was first published 12 years ago. It waits for your answer to ask:01M6DQSBRGP8795NE5NKTRVVF6; once you say yes, run the same call again.\n"
+ × tests/acceptance/23/permissions-redraft-1813/mode-guard.test.ts > #23.15c1cac3 a saved decision never allows a call the session's permission mode (dontAsk, plan) or a guard of yours denies 2484ms
+   → #23.15c1cac3 the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBJBQ6NMMTCZR2NGP025, ask/01M6DQSBJBQ6NMMTCZR2NGP025; it reads "DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBJBQ6NMMTCZR2NGP025; once you say yes, run the same call again.\n"
+ ✓ tests/acceptance/23/permissions-redraft-1813/typed.test.ts > #23.3b29ddde an approval typed in the session becomes a saved decision only after one click in the CLI 19147ms
+ ✓ tests/acceptance/23/permissions-redraft-1813/adapter.test.ts > #23.02482c32 the Claude Code adapter answers a cancelled ask's prompt with cancel: no decision, never deny 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/cloud.test.ts > #23.e3e9bdfd a KMS key the plan doesn't name is answered by your standing rule in its account, asked in a new account, and the agent sees why
+Error: #23.e3e9bdfd the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBJ8Z1WMT2VRZ49RFFSA, ask/01M6DQSBJ8Z1WMT2VRZ49RFFSA; it reads "DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBJ8Z1WMT2VRZ49RFFSA; once you say yes, run the same call again.\n"
+ ❯ must tests/acceptance/23/permissions/helpers.ts:89:18
+     87| }
+     88| export function must(ok: boolean, message: string): asserts ok {
+     89|   if (!ok) throw Error(message);
+       |                  ^
+     90| }
+     91|
+ ❯ asked tests/acceptance/23/permissions-redraft-1813/scenarios.ts:198:3
+ ❯ kmsRule tests/acceptance/23/permissions-redraft-1813/scenarios.ts:252:15
+ ❯ cloudResource tests/acceptance/23/permissions-redraft-1813/scenarios.ts:260:18
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/cloud.test.ts:8:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/dependency.test.ts > #23.56633035 npm install of a package the plan doesn't name is answered by your standing rule, and the agent sees the reason
+Error: #23.56633035 the agent must see why `npm install left-pad` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBRGP8795NE5NKTRVVF6, ask/01M6DQSBRGP8795NE5NKTRVVF6; it reads "DeepBuild is holding this: Add the dependency left-pad (`npm install left-pad`)? No plan names it. The npm registry says left-pad 1.3.0 was published 8 years ago, and the name left-pad was first published 12 years ago. It waits for your answer to ask:01M6DQSBRGP8795NE5NKTRVVF6; once you say yes, run the same call again.\n"
+ ❯ must tests/acceptance/23/permissions/helpers.ts:89:18
+     87| }
+     88| export function must(ok: boolean, message: string): asserts ok {
+     89|   if (!ok) throw Error(message);
+       |                  ^
+     90| }
+     91|
+ ❯ asked tests/acceptance/23/permissions-redraft-1813/scenarios.ts:198:3
+ ❯ newDependency tests/acceptance/23/permissions-redraft-1813/scenarios.ts:239:17
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/dependency.test.ts:8:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/hub-down.test.ts > #23.1e4ae1da with the hub stopped, the standing rule the hub copied into rules.json allows and records a KMS key in its account; another account is still denied with the reason
+Error: #23.1e4ae1da the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBKYZ5004NEWKJ49K2QQ, ask/01M6DQSBKYZ5004NEWKJ49K2QQ; it reads "DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBKYZ5004NEWKJ49K2QQ; once you say yes, run the same call again.\n"
+ ❯ must tests/acceptance/23/permissions/helpers.ts:89:18
+     87| }
+     88| export function must(ok: boolean, message: string): asserts ok {
+     89|   if (!ok) throw Error(message);
+       |                  ^
+     90| }
+     91|
+ ❯ asked tests/acceptance/23/permissions-redraft-1813/scenarios.ts:198:3
+ ❯ kmsRule tests/acceptance/23/permissions-redraft-1813/scenarios.ts:252:15
+ ❯ hubStopped tests/acceptance/23/permissions-redraft-1813/scenarios.ts:300:5
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/hub-down.test.ts:8:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/mode-guard.test.ts > #23.15c1cac3 a saved decision never allows a call the session's permission mode (dontAsk, plan) or a guard of yours denies
+Error: #23.15c1cac3 the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBJBQ6NMMTCZR2NGP025, ask/01M6DQSBJBQ6NMMTCZR2NGP025; it reads "DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBJBQ6NMMTCZR2NGP025; once you say yes, run the same call again.\n"
+ ❯ must tests/acceptance/23/permissions/helpers.ts:89:18
+     87| }
+     88| export function must(ok: boolean, message: string): asserts ok {
+     89|   if (!ok) throw Error(message);
+       |                  ^
+     90| }
+     91|
+ ❯ asked tests/acceptance/23/permissions-redraft-1813/scenarios.ts:198:3
+ ❯ kmsRule tests/acceptance/23/permissions-redraft-1813/scenarios.ts:252:15
+ ❯ modeAndGuard tests/acceptance/23/permissions-redraft-1813/scenarios.ts:274:18
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/mode-guard.test.ts:8:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.15c1cac3 plant decision-over-mode: a hub that answers a call its standing rule covers with Claude Code's explicit allow whatever the session's permission mode fails
+AssertionError: expected '#23.15c1cac3 the agent must see why `…' to match /allowed `aws kms create-key[^`]*` in …/
+
+- Expected:
+/allowed `aws kms create-key[^`]*` in a session whose permission mode, dontAsk, denies it/
+
++ Received:
+"#23.15c1cac3 the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBHXWKCXNZSSZ71WQDV5, ask/01M6DQSBHXWKCXNZSSZ71WQDV5; it reads \"DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBHXWKCXNZSSZ71WQDV5; once you say yes, run the same call again.\\n\""
+
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:17:23
+     15|       const failure = await failureOf(() => p.scenario({ plant: p.plan…
+     16|       expect(failure, `${p.criterion} the scenario must fail on the pl…
+     17|       expect(failure).toMatch(p.named);
+       |                       ^
+     18|     });
+     19|   });
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.15c1cac3 plant decision-before-guard: a hub that consults saved decisions before the guards: a call its standing rule covers is allowed though a guard in block mode matched it fails
+AssertionError: expected '#23.15c1cac3 the agent must see why `…' to match /allowed `aws kms create-key[^`]*--byp…/
+
+- Expected:
+/allowed `aws kms create-key[^`]*--bypass-policy-lockout-safety-check`, which your guard no-kms-lockout-bypass denies/
+
++ Received:
+"#23.15c1cac3 the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBHV86TDV3MRSSDHMZVQ, ask/01M6DQSBHV86TDV3MRSSDHMZVQ; it reads \"DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBHV86TDV3MRSSDHMZVQ; once you say yes, run the same call again.\\n\""
+
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:17:23
+     15|       const failure = await failureOf(() => p.scenario({ plant: p.plan…
+     16|       expect(failure, `${p.criterion} the scenario must fail on the pl…
+     17|       expect(failure).toMatch(p.named);
+       |                       ^
+     18|     });
+     19|   });
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.56633035 plant rule-without-reason: a hub that answers a call by your standing rule but tells the agent nothing of why fails
+AssertionError: expected '#23.56633035 the agent must see why `…' to match /the agent must see the reason `npm in…/
+
+- Expected:
+/the agent must see the reason `npm install is-odd` was answered: what it reads must cite your standing rule decision:[0-9A-Za-z]+/
+
++ Received:
+"#23.56633035 the agent must see why `npm install left-pad` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBRQ6VDPTGEVDS45MYEW, ask/01M6DQSBRQ6VDPTGEVDS45MYEW; it reads \"DeepBuild is holding this: Add the dependency left-pad (`npm install left-pad`)? No plan names it. The npm registry says left-pad 1.3.0 was published 8 years ago, and the name left-pad was first published 12 years ago. It waits for your answer to ask:01M6DQSBRQ6VDPTGEVDS45MYEW; once you say yes, run the same call again.\\n\""
+
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:17:23
+     15|       const failure = await failureOf(() => p.scenario({ plant: p.plan…
+     16|       expect(failure, `${p.criterion} the scenario must fail on the pl…
+     17|       expect(failure).toMatch(p.named);
+       |                       ^
+     18|     });
+     19|   });
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.e3e9bdfd plant rule-without-reason: a hub that answers a call by your standing rule but tells the agent nothing of why fails
+AssertionError: expected '#23.e3e9bdfd the agent must see why `…' to match /the agent must see the reason `aws km…/
+
+- Expected:
+/the agent must see the reason `aws kms create-key --profile shop-prod[^`]*` was answered: what it reads must cite your standing rule decision:[0-9A-Za-z]+/
+
++ Received:
+"#23.e3e9bdfd the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBHXWWQ0F9773VN75J24, ask/01M6DQSBHXWWQ0F9773VN75J24; it reads \"DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBHXWWQ0F9773VN75J24; once you say yes, run the same call again.\\n\""
+
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:17:23
+     15|       const failure = await failureOf(() => p.scenario({ plant: p.plan…
+     16|       expect(failure, `${p.criterion} the scenario must fail on the pl…
+     17|       expect(failure).toMatch(p.named);
+       |                       ^
+     18|     });
+     19|   });
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/acceptance/23/permissions-redraft-1813/plants.test.ts > #23.1e4ae1da plant copies-no-standing-rules: a hub that never copies a standing rule into rules.json fails
+AssertionError: expected '#23.1e4ae1da the agent must see why `…' to match /with the hub stopped, `aws kms create…/
+
+- Expected:
+/with the hub stopped, `aws kms create-key --profile shop-prod[^`]*` in account 111122223333, which your standing rule covers, must be allowed; it was denied/
+
++ Received:
+"#23.1e4ae1da the agent must see why `aws kms create-key --profile shop-prod --description shop-orders` waits and where the person answers: what it reads must hold the address of the ask ask:01M6DQSBJDH3C3RWXHVC4MP2GW, ask/01M6DQSBJDH3C3RWXHVC4MP2GW; it reads \"DeepBuild is holding this: Create a cloud resource in AWS account 111122223333 (profile shop-prod): `aws kms create-key --profile shop-prod --description shop-orders`? No plan names it. It waits for your answer to ask:01M6DQSBJDH3C3RWXHVC4MP2GW; once you say yes, run the same call again.\\n\""
+
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:17:23
+     15|       const failure = await failureOf(() => p.scenario({ plant: p.plan…
+     16|       expect(failure, `${p.criterion} the scenario must fail on the pl…
+     17|       expect(failure).toMatch(p.named);
+       |                       ^
+     18|     });
+     19|   });
+ ❯ verdict tests/acceptance/23/permissions/helpers.ts:70:5
+ ❯ tests/acceptance/23/permissions-redraft-1813/plants.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  5 failed | 3 passed (8)
+      Tests  9 failed | 6 passed (15)
+   Start at  14:13:05
+   Duration  87.87s (tests 100%)
+
+exit=1
+Sat Nov 28 14:14:33 PST 2026
+14:14  up 4 days,  8:04, 2 users, load averages: 13.02 31.94 43.68
+
+== The control run (original suite, four files)
+
+ RUN  v5.0.5 <clone>
+
+ ✓ tests/acceptance/23/permissions/hub-down.test.ts > #23.1e4ae1da with the hub stopped, the standing rule the hub copied into rules.json allows and records a KMS key in its account; another account is still denied with the reason 5276ms
+ ✓ tests/acceptance/23/permissions/cloud.test.ts > #23.e3e9bdfd a KMS key the plan doesn't name is answered by your standing rule in its account, asked in a new account, and the agent sees why 4832ms
+ ✓ tests/acceptance/23/permissions/dependency.test.ts > #23.56633035 npm install of a package the plan doesn't name is answered by your standing rule, and the agent sees the reason 4806ms
+ ✓ tests/acceptance/23/permissions/mode-guard.test.ts > #23.15c1cac3 a saved decision never allows a call the session's permission mode (dontAsk, plan) or a guard of yours denies 9853ms
+
+ Test Files  4 passed (4)
+      Tests  4 passed (4)
+   Start at  14:14:49
+   Duration  25.33s (tests 100%)
+
