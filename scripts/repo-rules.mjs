@@ -389,8 +389,6 @@ function checkSecurity(files) {
     report('PASS', 'security', `${securityFiles.security} names the private report form, ${securityFiles.chooser} links it, and ${securityFiles.contributing} and ${securityFiles.security} state the rule in the same words`);
 }
 
-// Node's own words on v8.setFlagsFromString after the VM has started: it may crash, lose data or do nothing (#3439).
-// Any line of code under packages/ that names it fails, so a call through another name or a member fails too.
 function checkFlags(files) {
   const before = results.length;
   for (const path of files) {
@@ -399,7 +397,6 @@ function checkFlags(files) {
     try {
       text = readText(path);
     } catch (error) {
-      // A tracked file deleted from the working tree is skipped.
       if (error.code !== 'ENOENT') report('BLOCKED', 'v8-flags', `${path} cannot be read (${error.code ?? error.message})`, fixes.read);
       continue;
     }
