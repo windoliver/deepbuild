@@ -1,0 +1,5 @@
+Control on main fb429acdbddf428caf680b1209879daf49cf3b77 (2026-11-29, Spark), unit m3488, one build grant: npm ci + TS build, cargo build -p deep-hook -j 1 (RUSTC_WRAPPER empty), then tests on CPUs 16-19, load 225-235.
+Files: the 9 test files that failed in p3488r (#3488 at b46e0f1f4) with no main-side reading from that day.
+vitest: 4 failed | 8 passed (12): 2331 hub-down line, 2563 shellWords vs /bin/sh, 992 AC4 x2 (expected undefined to be 'needs you').
+node: 9 failed | 29 passed (38): 3139 AC3 (4 home paths in 2 records), 337 x2 (panel main.js hash; cargo test --workspace in no preflight lane), 338 x3 (panel hashes), affected (vitest reporter, {failures:[],passed:[]}), listed-failures (RUN unit), takes-timed (files not in lanes.mjs timed list).
+The same 13 tests fail in p3488r with the same assertions, so they are main's, not #3488's.

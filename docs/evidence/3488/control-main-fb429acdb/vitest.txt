@@ -1,0 +1,131 @@
+
+ RUN  v5.0.5 /var/tmp/prq/m3488/tree
+
+ ❯ tests/acceptance/992/notification.test.ts (3 tests | 2 failed) 15720ms
+   ❯ AC4 #992.f70129f6 (3)
+     × AC4 #992.f70129f6: an idle-prompt notification after a waiting session clears its waiting, opening no ask and writing no evidence 3161ms
+     × AC4 #992.f70129f6: a permission-prompt notification with no PermissionRequest sets waiting, opening no ask and writing no evidence 8381ms
+     ✓ AC4 #992.f70129f6: a planted adapter that opens an ask from a notification fails, naming the hook 3061ms
+stdout | tests/acceptance/2331/inbox.test.ts > #2331.04651a1b > #2331.04651a1b: deep inbox, the hub up, writes each ask's default and its time and constructs no date or number formatter
+deep inbox:
+Merge the tax fix in the morning?  choice  shop  bbe9139d-d04c-447a-8b60-0afbb7202135  1h  If you don't answer: Wait a day, tomorrow at 07:05  ask:01M8K0GBG0ACY4WC0PD0QFK6GG
+    answer with yes, wait (Wait a day)
+Which header colour on the login page?  taste  shop  bbe9139d-d04c-447a-8b60-0afbb7202135  1h  If you don't answer: Blue header, on Wed 2 Dec at 09:05  ask:01M8K0GBG0JM689TGYJWD2GV7R
+    answer with blue (Blue header), green (Green header)
+Ship the cart page today?  choice  shop  bbe9139d-d04c-447a-8b60-0afbb7202135  1h  If you don't answer: No, at 16:40  ask:01M8K0GBG0XS97Y9FQX0J0WRCA
+    answer with yes, no
+3 asks need you
+
+
+stdout | tests/acceptance/2331/inbox.test.ts > #2331.04651a1b > #2331.04651a1b: deep inbox, the hub down, says since when, writes each ask's default and its time, and constructs no date or number formatter
+deep inbox, the hub stopped:
+The hub isn't answering, since 13:45; start it with deep hub start. This is the list its database holds.
+Merge the tax fix in the morning?  a choice  shop  bbe9139d-d04c-447a-8b60-0afbb7202135  1h  If you don't answer: Wait a day, tomorrow at 07:05  ask:01M8K0GBG0ACY4WC0PD0QFK6GG
+    answer with yes, wait (Wait a day)
+Which header colour on the login page?  a taste call  shop  bbe9139d-d04c-447a-8b60-0afbb7202135  1h  If you don't answer: Blue header, on Wed 2 Dec at 09:05  ask:01M8K0GBG0JM689TGYJWD2GV7R
+    answer with blue (Blue header), green (Green header)
+Ship the cart page today?  a choice  shop  bbe9139d-d04c-447a-8b60-0afbb7202135  1h  If you don't answer: No, at 16:40  ask:01M8K0GBG0XS97Y9FQX0J0WRCA
+    answer with yes, no
+3 asks need you
+
+
+ ❯ tests/acceptance/2331/inbox.test.ts (2 tests | 1 failed) 9928ms
+   ❯ #2331.04651a1b (2)
+     ✓ #2331.04651a1b: deep inbox, the hub up, writes each ask's default and its time and constructs no date or number formatter 8736ms
+     × #2331.04651a1b: deep inbox, the hub down, says since when, writes each ask's default and its time, and constructs no date or number formatter 948ms
+ ❯ tests/acceptance/2563/judges.test.ts (7 tests | 1 failed) 4235ms
+   ❯ judges (7)
+     ✓ shellWords reads quoting as a POSIX shell does, and refuses what would expand or run 5ms
+     × shellWords agrees with /bin/sh on the forms it reads 59ms
+     ✓ givesOption: the ID alone, or after --, and nothing else 0ms
+     ✓ printedForms: the base prints a typed-back form of the dash ID alone, and of none of the others 1656ms
+     ✓ printedForms: forms a fix might print are found, in more than one format 1577ms
+     ✓ printedForms: a form printed with another ask, or not printed, isn't found 853ms
+     ✓ refusalFailures: a refusal naming the ID and why passes; one that lacks either fails 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2331/inbox.test.ts > #2331.04651a1b > #2331.04651a1b: deep inbox, the hub down, says since when, writes each ask's default and its time, and constructs no date or number formatter
+AssertionError: deep inbox's first line says the hub isn't answering and since when, as today: "The hub isn't answering, since 13:45; start it with deep hub start. This is the list its database holds."; one of ["The hub isn't answering, since 11:59; this is the list its database holds.","The hub isn't answering, since 12:00; this is the list its database holds.","The hub isn't answering, since 12:01; this is the list its database holds."] …: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/2331/inbox.test.ts:124:189
+    122|     const first = run.ran.stdout.split('\n')[0] ?? '';
+    123|     const lines = [...since].map((c) => `The hub isn't answering, sinc…
+    124|     expect(lines.includes(first), `deep inbox's first line says the hu…
+       |                                                                                                                                                                                             ^
+    125|     expect(defaultFailures(run.ran.stdout, asks, [run.before, run.afte…
+    126|     expect(formatterFailures(run.records), 'the date and number format…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/2563/judges.test.ts > judges > shellWords agrees with /bin/sh on the forms it reads
+AssertionError: $'esc\x1bkey': expected [ '$esc\x1bkey' ] to deeply equal [ 'esc\u001bkey' ]
+
+- Expected
++ Received
+
+  [
+-   "esckey",
++   "$esc\\x1bkey",
+  ]
+
+ ❯ tests/acceptance/2563/judges.test.ts:50:42
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/992/notification.test.ts > AC4 #992.f70129f6 > AC4 #992.f70129f6: an idle-prompt notification after a waiting session clears its waiting, opening no ask and writing no evidence
+AssertionError: tests/acceptance/992/fixtures/sessions/permission-terminal-closed: session 0992c105-0000-4000-8000-00000000c105 waits at its permission prompt before the idle prompt:
+no repo
+  Use the Bash tool to run: touch closed.txt  claude-code  needs you · a permission prompt waits on you, 1s
+1 session
+0 asks need you
+: expected undefined to be 'needs you' // Object.is equality
+
+- Expected:
+"needs you"
+
++ Received:
+undefined
+
+ ❯ tests/acceptance/992/notification.test.ts:74:137
+     72|       const rp = await replay(waiting);
+     73|       const pre = statusOf(await deepStatus(rp.h), rp.session);
+     74|       expect(pre.state, `${label(waiting)}: session ${rp.session} wait…
+       |                                                                                                                                         ^
+     75|       const failures = await judged(rp, idle);
+     76|       const read = await statusWithin(rp.h, rp.session, WITHIN, (s) =>…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/992/notification.test.ts > AC4 #992.f70129f6 > AC4 #992.f70129f6: a permission-prompt notification with no PermissionRequest sets waiting, opening no ask and writing no evidence
+AssertionError: tests/acceptance/992/fixtures/sessions/permission-answered: session 0992a115-0000-4000-8000-00000000a115, in its Write call with no PermissionRequest, then the Notification hook (notification_type permission_prompt): it reads no row in deep status 5 s on, not needs you:
+no repo
+  Use the Write tool to create notes.md in this folder containing the single word one.  claude-code  needs you · a permission prompt waits on you, 6s
+1 session
+0 asks need you
+: expected undefined to be 'needs you' // Object.is equality
+
+- Expected:
+"needs you"
+
++ Received:
+undefined
+
+ ❯ tests/acceptance/992/notification.test.ts:99:354
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  4 failed | 8 passed (12)
+   Start at  00:14:55
+   Duration  32.73s (tests 93%, transform 6%, import 1%)
+
