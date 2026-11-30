@@ -20,7 +20,7 @@ These hold in the core and every extension:
 - Use the smallest test on real components: end-to-end for what users see, fast tests for logic, property tests for parsers and numbers. Mock only at boundaries you don't own.
 - Never edit, skip, weaken, special-case, re-record or delete failing tests, goldens or checks to finish, or retry until green; change one that covers a criterion only by an approved proposal. If they can't pass, stop and report `BLOCKED`.
 - Run relevant checks once per meaningful change, and after a correction only the ones it reaches: name the corrected paths and cite the earlier run for the rest. Full preflight needs a task or release reason. Docs-only edits need diff review, not code tests.
-- Run the tests your change adds or edits and the ones beside the code it changes (its package's or crate's, a script's own in `tests/`), not whole neighbouring suites. Rerun each failing file once at the merge base: one that fails there too is main's, listed and not proven. Suites further off are the main watch's and the release preflight's: `node scripts/affected.mjs --list <path ...>` names them, and a PR owes no run of them. The summary line of a full `affected.mjs` run is not a result: don't run it for one or cite it.
+- Run the tests your change adds or edits and those beside the code it changes, not whole neighbouring suites. Rerun a failing file once at the merge base: failing there too, it is main's, listed and not proven. Further suites are the main watch's and the release preflight's: don't run or cite a full `affected.mjs` run (`--list` shows its reach).
 - A PR says `Closes #n` only when every acceptance criterion in the issue is proven. Otherwise it says `Part of #n` and lists what's open.
 
 ## Delivery
