@@ -7,7 +7,7 @@ import type { ContractIssue, JsonValue, Schema } from '@deepbuild/contracts';
 import { isObject, OPERATIONS, shippedIn } from './facts.js';
 import type { Adapter, AdapterRegistry, Drift, JsonObject } from './types.js';
 
-export { ADAPTERS, factsAdapter, factsFiles, readFacts } from './facts.js';
+export { ADAPTERS, factsAdapter, factsFiles, FOREIGN, readFacts } from './facts.js';
 export { LiveTranscriptReader } from './live-transcript.js';
 export { transcriptReaders } from './transcripts.js';
 

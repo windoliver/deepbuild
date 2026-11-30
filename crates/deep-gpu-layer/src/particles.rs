@@ -38,6 +38,10 @@ pub(crate) fn evaluate_sourced(
     assets: deep_canvas_scene3d::scene::Assets<'_>,
     outlines: deep_canvas_scene3d::scene::Outlines<'_>,
 ) -> Result<Scene, Value> {
+    let outlines = deep_canvas_scene3d::scene::Outlines {
+        clock_ms: Some(&clock_ms),
+        ..outlines
+    };
     // #3036's planted plate keeps its surface from the last frame this process drew.
     let keeps = outlines.planted == Some(deep_canvas_scene3d::tracks::KEEPS_LAST_FRAME);
     let kept = outlines.memo.filter(|_| keeps);
@@ -52,6 +56,15 @@ pub(crate) fn evaluate_sourced(
     }
     follow_effects(&mut scene, doc)?;
     Ok(scene)
+}
+
+pub(crate) fn clock_ms() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1e3
 }
 
 /// The particle path's plants under `--planted`: the CPU and table switches, the kernel's flag

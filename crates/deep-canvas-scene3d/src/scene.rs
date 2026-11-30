@@ -8,7 +8,7 @@
 //! Box, cylinder and sphere are unit meshes, 1 m across and centred on the item's origin, scaled
 //! by `size`; a cylinder's axis is +Y.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::ops::Index;
 use std::sync::Arc;
 
@@ -946,6 +946,7 @@ pub struct Scene {
     pub probes: Vec<crate::probe::Probe>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
+    pub covers: Vec<crate::cover::Cover>,
     /// #462: each box, cylinder and sphere item's shape and world matrix (its size applied) at t,
     /// drawn or not, by ID: the world-space volumes a look region's mask names.
     pub volumes: BTreeMap<String, (Shape, [[f64; 4]; 3])>,
@@ -994,56 +995,6 @@ impl Scene {
         let solids = self.layers.iter_mut().flat_map(|l| &mut l.solids);
         for m in solids.filter_map(|s| s.material.as_mut()) {
             m.lobes.dispersion = 0.0;
-        }
-    }
-
-    /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
-    /// read from the unwelded mesh, or drawn over what is in front of them; and #1640's
-    /// (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`).
-    pub fn plant_edges(
-        &mut self,
-        unwelded: bool,
-        over: bool,
-        (planted, memo): (Option<&str>, &Memo),
-    ) {
-        let spans = planted.and_then(crate::spans::Planted::named);
-        for line in self.layers.iter_mut().flat_map(|l| &mut l.lines) {
-            let Some(mut edges) = line.edges.clone() else {
-                continue;
-            };
-            // #1782's: a line with a hidden style reads its spans from the planted program.
-            if spans.is_some() && edges.hidden.is_some() {
-                if let Some(h) = Arc::make_mut(&mut edges).hidden.as_mut() {
-                    h.planted = spans;
-                }
-                line.edges = Some(edges.clone());
-            }
-            if let (crate::geom::EdgeKind::Crease { angle, border, .. }, Some(name)) =
-                (edges.kind, planted)
-            {
-                if matches!(name, "crease_below_angle" | "edges_derive_every_frame")
-                    || name == crate::geom::PLANTED_SHARED
-                {
-                    let materials = edges.materials.as_deref().map(Vec::as_slice);
-                    let (list, derived) = edges
-                        .mesh
-                        .crease_set(angle, border, materials, planted, memo);
-                    let source = EdgesOf {
-                        list,
-                        derived,
-                        ..(*edges).clone()
-                    };
-                    line.segments = source.segments(true);
-                    line.edges = Some(Arc::new(source));
-                }
-            }
-            if planted == Some("edges_dash_other_space") {
-                line.dash_world = !line.world;
-            }
-            if unwelded {
-                line.segments = edges.segments(false);
-            }
-            line.over |= over;
         }
     }
 }
@@ -1212,13 +1163,13 @@ pub(crate) struct Items<'a> {
     written: &'a Map<String, Value>,
     /// Each item as evaluated, and for an object nothing writes, its index in the program: its
     /// transform is its `TRANSFORM` slots from there.
-    entries: HashMap<&'a str, (&'a Value, Option<usize>)>,
+    entries: BTreeMap<&'a str, (&'a Value, Option<usize>)>,
     slots: &'a [f64],
     /// #2013: each item a `rest_on` rested on true shapes, with its own position and rotation
     /// as solved.
     rested: BTreeMap<String, (Vec3, Vec3)>,
     /// #504: each assembly's world transform at this state, by ID.
-    assemblies: HashMap<String, Affine3>,
+    assemblies: BTreeMap<String, Affine3>,
 }
 
 impl<'a> Items<'a> {
@@ -1231,8 +1182,8 @@ impl<'a> Items<'a> {
         state: &'a State,
         program: &Program,
     ) -> Self {
-        let slot: HashMap<_, _> = program.items.iter().map(String::as_str).zip(0..).collect();
-        let mut entries = HashMap::with_capacity(doc.len());
+        let slot: BTreeMap<_, _> = program.items.iter().map(String::as_str).zip(0..).collect();
+        let mut entries = BTreeMap::new();
         let mut copies = written.iter().peekable();
         for (id, item) in doc {
             let at = slot.get(id.as_str()).copied().filter(|_| item.is_object());
@@ -1837,7 +1788,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
-    let mut protos: HashMap<String, Vec<Solid>> = HashMap::new();
+    let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
     let mut instancers: Vec<(usize, String)> = Vec::new();
@@ -1847,6 +1798,7 @@ pub(crate) fn evaluate_compiled(
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
+    let mut covers = Vec::new();
     for layer_id in &order {
         let Some(list) = by_layer.get_mut(layer_id) else {
             continue;
@@ -2221,16 +2173,13 @@ pub(crate) fn evaluate_compiled(
                     if layer.solids.len() == before {
                         continue;
                     }
+                    let last = layer.solids.last().expect("just pushed");
+                    covers.extend(last.cover(k, params, &whole, &items, look)?);
                     // #224: a surface's grid lines, along its mesh's edges.
                     if k == "surface@1" {
-                        let solid = layer.solids.last().expect("just pushed");
-                        let built = whole.clone().or_else(|| solid.mesh.clone());
-                        let built = built.expect("a built mesh");
-                        if let Some(l) =
-                            crate::surface::grid_line(id, &built, params, look, solid.model)?
-                        {
-                            layer.lines.push(l);
-                        }
+                        let built = whole.as_ref().or(last.mesh.as_ref()).expect("a built mesh");
+                        let line = crate::surface::grid_line(id, built, params, look, last.model);
+                        layer.lines.extend(line?);
                     }
                     // #2017: a plate with levels draws as its tiles, each at the level its error
                     // projected at the view chooses; one split by material draws whole.
@@ -2567,8 +2516,8 @@ pub(crate) fn evaluate_compiled(
         }
         // #2017: a prototype whose sway weighs each vertex by its height, batched on the GPU,
         // sways as a shear of each element's place, so every element keeps the one rest mesh.
-        type Sheared = HashMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
-        let mut sheared: Sheared = HashMap::new();
+        type Sheared = BTreeMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
+        let mut sheared: Sheared = BTreeMap::new();
         for e in elements {
             let Some(solids) = protos.get(&of[e.proto]) else {
                 return refused("ref_unresolved", format!("{path}/of"));
@@ -2870,6 +2819,7 @@ pub(crate) fn evaluate_compiled(
         read_normal: false,
         probes,
         tints: crate::tints::tints(map, look, t)?,
+        covers,
         volumes,
         stroked: BTreeMap::new(),
         pictures: insets.pictures,
@@ -2910,6 +2860,7 @@ pub(crate) fn evaluate_compiled(
                 &plates,
                 w.level,
                 (crate::shore::Planted::None, &kept),
+                outlines.clock_ms,
             )?);
         }
         // #968: the flow sampled over the plates.

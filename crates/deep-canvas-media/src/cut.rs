@@ -818,7 +818,7 @@ mod tests {
             for n in a..b {
                 let t = n as f64 / RATE as f64;
                 samples[n as usize] +=
-                    (0.5 * (std::f64::consts::TAU * 1000.0 * t + 0.3).sin()) as f32;
+                    (0.5 * deep_canvas::ops::sin(std::f64::consts::TAU * 1000.0 * t + 0.3)) as f32;
             }
         }
         Sound {

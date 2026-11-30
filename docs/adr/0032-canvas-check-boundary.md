@@ -1,0 +1,51 @@
+# 0032: What a canvas check takes from its host
+
+Status: accepted (#2381). The canvas lint refuses state a check could carry between runs, threads and the machine's core count, and files outside a crate. Each note below is a decision #2381's groups settled by moving a value to the host, with the file and the symbol it governs. Code that moved for size starts with no comments (0001), so what its comments said is here too.
+
+## deep-canvas
+
+- **The document check runs on the host's pool, and starts no thread.** `crates/deep-canvas/src/document/chunks.rs`, `in_chunks`, `in_threads`, `copy_of` and `each_index`; `crates/deep-canvas/src/document/packs.rs`, `Packs::pool`. The pool is #857's `schedule::Pool`, which the check's options carry.
+  - `SPLIT_FROM` is the items a document holds before its per-item work splits (#306 AC8: a 10,000-item document checks in under 50 ms). Below it, threads cost more than they save.
+  - `in_chunks` splits into one chunk per thread the pool lends, its performance cores up to `MOST_CHUNKS`. With no pool it splits into `MOST_CHUNKS` chunks and runs them in turn on the caller's thread.
+  - Each chunk's work is the same whatever runs it, and the results join in order, so the findings are the same for any thread count.
+  - `in_threads` gives each chunk a slot of its own, which one job alone locks. A chunk the pool leaves unrun runs on the caller, so no chunk's findings go missing.
+  - `copy_of` copies a document's items to lower in chunks, in their order.
+  - `each_index` runs a pack field's entries (#1172's preset sweeps), a chunk of indexes per thread the pool lends, and on the caller's thread with no pool.
+- **A pack field's check is lent the pack check's pool.** `crates/deep-canvas/src/document/packs/module_fields.rs`, `PackField`. It is `fn(&Value, Option<&dyn Pool>)`. `run_check` in `packs.rs` takes the pool beside `left`, and `Packs::admit` lends its own. `Ran`, the count of kit runs and field checks, sits in the same file.
+- **A module's planted wrong program travels in the check's options.** `crates/deep-canvas/src/document/packs.rs`, `Planted::module`; `crates/deep-canvas/src/registry/rules.rs`, `PlantedRule`, `Registrar::planted_rule` and `Sealed::planted_rules_for`; `crates/deep-canvas/src/document/expands.rs`, `Request::module`.
+  - No module keeps a switch of its own. A scenario names the program, the host puts it in the options, and the module's checks and expansions read it there.
+  - `Rule` keeps its three arguments, which #2700's acceptance probe registers through. A rule that reads the program registers as a `PlantedRule`, which takes it as a fourth.
+  - `Sealed::rules_for` gives every module's check over items of a kind, with its module; `planted_rules_for` gives those that read the program.
+- **craft@1's table is parsed by its caller.** `crates/deep-canvas/src/craft.rs`, `checks`, `check` and `Name`. `checks` parses `craft.json` on each call, so a caller that reads the table more than once holds what it returns. A `Name` borrows from the compiled-in text, so it outlives the parsed table; a name is a plain string there, with no escapes, so its quoted spelling is the name.
+
+## deep-canvas-media
+
+- **The media module's planted program has no static.** `crates/deep-canvas-media/src/module.rs`, `linked_fields`, `av_link` and `av_link_strip`; `crates/deep-canvas-media/src/cut.rs`, `plan`, `lower` and `Plants::of`. Under `av_link_compares_start_only` or `av_link_start_only` the av-link check compares `start` alone. `cut::plan` and `cut::lower` take the program from their caller, and `cut.words`'s expansion from its request. deep-show reads its own scenario for the rest of `PLANTED`.
+- **A preset sweep runs on the pool it is lent.** `crates/deep-canvas-media/src/synth/mod.rs`, `presets_field_with`.
+
+## deep-canvas-effects
+
+- **The shipped step functions are built by the read that calls one.** `crates/deep-canvas-effects/src/graph.rs`, `Shipped`, `inline_with`. A read or an inlining holds them, and builds them the first time it looks one up, so an operator that calls none never builds them. `inline_with` is `inline_functions` with the functions its caller already holds.
+- **chrome-fx@1's manifest is the host's input.** `crates/deep-canvas-effects/src/chrome_fx.rs`, `library`; `crates/deep-app/src/chrome_fx.rs` and `crates/deep-effects-render/src/chrome.rs`, `PACK`. The two hosts include `packs/chrome-fx-1.0.0/pack.json` where it is, and `library` takes it.
+
+## deep-canvas-sandbox
+
+- **The operator table is written out from the pinned parser's list.** `crates/deep-canvas-sandbox/src/operators.rs`, `classify`. It holds one arm per `@proposal Op => visit_name` entry of wasmparser 0.258.3's `for_each_operator!`, with the features the crate builds it with, so it is plain code the canvas lint reads, not a macro's expansion.
+  - An operator the table doesn't list reaches the last arm, whose `unknown` proposal needs every feature and is refused by name.
+  - A new pin means writing the table out again from the new list. `tests/sandbox-operators.test.mjs` holds the table to the pinned parser's list.
+
+## deep-canvas-scene3d
+
+- **What evaluation derives once per content key is kept in a memo the host owns.** `crates/deep-canvas-scene3d/src/memo.rs`, `Memo`; `crates/deep-canvas-scene3d/src/label.rs`, `Labels::sharing`, `Labels::memo` and `Labels::twin`.
+  - The memo holds #1640's crease sets by their key (positions, triangles, angle and `border`), at most 64; IES tables by the hash of their bytes; #268's shore fields, the oldest first, at most `shore::KEPT`; and #2017's tiles by (mesh hash, tile cells, levels), the oldest first, at most 4.
+  - Each entry is a pure function of its key, so an evaluation reads the same from a cold memo as from a warm one.
+  - `Labels` carries the memo, since every evaluation already takes one. A host that evaluates through several `Labels` shares one memo between them with `Labels::sharing`, and `twin` gives another `Labels` over the same memo.
+  - `Mesh::edge_list` derives a crease set directly, since it has no memo; `Mesh::crease_set`, which the frame calls, takes it.
+- **The planted edges moved for size.** `crates/deep-canvas-scene3d/src/scene/rest.rs`, `Scene::plant_edges`. They are #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines read from the unwelded mesh, or drawn over what is in front of them; and #1640's (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`). Under #1782's, a line with a hidden style reads its spans from the planted program. It takes the memo in a pair with the planted name.
+- **The planted shore field takes the memo too.** `crates/deep-canvas-scene3d/src/shore.rs`, `Scene::plant_shore_from_centre` and `field`, which takes it in a pair with its planted program.
+
+## The hosts
+
+- **deep-gpu owns one memo for the run.** `crates/deep-gpu-layer/src/main.rs`, `App::memo`. Every `Labels` its calls make shares it, so a set, field or tile derived for one call is read by the next.
+- **deep-show lends its hub's packs the scheduler's pool.** `crates/deep-show/src/packs.rs`, `lent`; `crates/deep-show/src/jobs.rs`, `evaluate`. A job copy's packs follow its own pool. A big document's check splits across those threads (#306 AC8).
+- **deep-show reads the media module's planted program from its scenario.** `crates/deep-show/src/mixdown.rs`, `planted_of` and `export_planted`; `crates/deep-show/src/synth.rs`, `Plants::of`; `crates/deep-show/src/export/run.rs`, `Hub::export_inner`, for #502's planted normalizer and sidecar writer.
