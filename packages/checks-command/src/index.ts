@@ -173,7 +173,7 @@ function linkPrograms(runner: string, checkout: string, bin: string): { roots: s
       }
       continue;
     }
-    if (existsSync(join(bin, name))) continue;
+    if (existsSync(join(bin, name)) || (WINDOWS && TOOLS.includes(name))) continue;
     const at = programAt(name);
     if (at === undefined) continue;
     if (inVenv(at)) { refused.push(name); continue; }

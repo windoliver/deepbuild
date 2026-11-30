@@ -77,7 +77,7 @@ export function firstLine(path: string): string {
  */
 function traced(program: string, args: string[], cwd: string, path: string, trust: Required<Trust>, depth = 0): boolean {
   const name = nameOf(program);
-  let at = programPath(program, cwd, path);
+  const at = programPath(program, cwd, path);
   if (at === null) return false;
   if (readsNothing(at) || readsNothing(realOf(at))) return true;
   // Node and Python by the name of the file they are, never by the name of a link to it.
@@ -87,8 +87,8 @@ function traced(program: string, args: string[], cwd: string, path: string, trus
     if (text === DOES_NOTHING_ON_WINDOWS) return true;
     const stoodFor = STANDS_FOR_A_PROGRAM.exec(text)?.[1];
     if (stoodFor !== undefined) return depth === 0 && traced(stoodFor, args, cwd, path, trust, depth + 1);
-    if (real === null || depth > 0 || !existsSync(at.slice(0, -4))) return false;
-    at = at.slice(0, -4);
+    const npmsOwn = join(resolve(at, '..'), 'node_modules', 'npm', 'bin', `${name}-cli.js`);
+    return real !== null && depth === 0 && (name === 'npm' || name === 'npx') && existsSync(npmsOwn) && traced('node', [npmsOwn, ...args], cwd, path, trust, depth + 1);
   }
   if (name === 'node' || real === 'node') return trust.node && real === 'node';
   let head = '';
