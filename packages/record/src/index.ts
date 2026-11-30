@@ -11,7 +11,7 @@ import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } fro
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
-import { findMessages, foldText, refreshIndex, touched, type FoundMessage } from './archive.js';
+import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
 import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
@@ -20,10 +20,11 @@ import type { Statement } from 'better-sqlite3';
 import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type TestStorage } from './storage.js';
 import { metaOf, RecordError } from './meta.js';
 
-export { compareReplay, foldText, parseClaimLine, planHash, PROJECTIONS, testStorage, ulid };
+export { compareReplay, foldText, holdsWords, indexTerms, parseClaimLine, planHash, PROJECTIONS, queryWords, spaceless, testStorage, ulid };
 export type { FoundMessage };
 export { openTrust, type ProjectTrust } from './trust.js';
 export { recordSize } from './storage.js';
+export { boundFor, isAgent, letters, TRUSTED } from './rules.js';
 export { switchOffIn } from './switches-off.js';
 export { RecordError, writerGeneration } from './meta.js';
 export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
@@ -120,7 +121,7 @@ export interface RecordStore {
    * through the kind index, which suits a few rare kinds; `most` says the kinds are most of the log, so it is walked in
    * order and each event's kind tested, where seeking them would sort every later event of theirs for each page (#2646).
    */
-  read(query: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean }): Promise<Event[]>;
+  read(query: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { through: number; of: readonly { kinds: readonly string[]; sessions: readonly string[] }[] } }): Promise<Event[]>;
   table(name: string): Promise<Table>;
   session(id: string): Promise<SessionView | undefined>;
   rebuild(): Promise<void>;
@@ -182,11 +183,11 @@ export interface RecordStore {
  * the first page, so the other kinds are scanned once and never decoded, and what lands after the head is read next
  * time. Every fold that follows the log with a cursor reads it this way.
  */
-export async function readSince(record: RecordStore, cursor: number, kinds: readonly string[], each: (event: Event) => void): Promise<number> {
+export async function readSince(record: RecordStore, cursor: number, kinds: readonly string[], each: (event: Event) => void, of?: readonly { kinds: readonly string[]; sessions: readonly string[] }[]): Promise<number> {
   const [row] = (await record.raw('SELECT max(log_pos) AS head FROM events')) as { head: number | bigint | null }[];
   const head = Number(row?.head ?? 0);
   for (;;) {
-    const page = await record.read({ after: cursor, limit: 1000, kinds });
+    const page = await record.read({ after: cursor, limit: 1000, kinds, ...(of ? { only: { through: head, of } } : {}) });
     for (const e of page) each(e);
     if (page.length) cursor = page[page.length - 1]!.log_pos;
     if (page.length < 1000) return Math.max(cursor, head);
@@ -264,6 +265,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id, log_pos);
 CREATE INDEX IF NOT EXISTS events_session_bounds ON events (session_id, log_pos) WHERE kind IN ('session.start', 'session.end');
 CREATE INDEX IF NOT EXISTS events_kind ON events (kind, log_pos);
+CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 CREATE INDEX IF NOT EXISTS events_session_gone ON events (session_id, log_pos) WHERE kind = 'session.gone';
 CREATE INDEX IF NOT EXISTS events_run_key ON events (json_extract(data, '$.key.id')) WHERE kind = 'run.finished';
 CREATE INDEX IF NOT EXISTS events_run_stem ON events (json_extract(data, '$.key.stem')) WHERE kind = 'run.finished';
@@ -925,10 +927,11 @@ class SqliteRecord implements RecordStore {
 
   // ---- Reads.
 
-  async read({ after, limit = 1000, kinds, most }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean }): Promise<Event[]> {
-    const only = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
-    const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${only} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
-      .all(after, ...(kinds ? [JSON.stringify(kinds)] : []), limit) as StoredRow[];
+  async read({ after, limit = 1000, kinds, most, only }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { through: number; of: readonly { kinds: readonly string[]; sessions: readonly string[] }[] } }): Promise<Event[]> {
+    const of = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
+    const within = (only?.of ?? []).map(() => ` AND (${most ? '+' : ''}kind NOT IN (SELECT value FROM json_each(?)) OR session_id IS NULL OR session_id IN (SELECT value FROM json_each(?)) OR log_pos > ?)`).join('');
+    const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${of}${within} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
+      .all(after, ...(kinds ? [JSON.stringify(kinds)] : []), ...(only?.of ?? []).flatMap((f) => [JSON.stringify(f.kinds), JSON.stringify(f.sessions), only!.through]), limit) as StoredRow[];
     return rows.map(toEvent);
   }
 
@@ -1206,6 +1209,8 @@ export interface RecordReader {
   /** As RecordStore's: through the index the hub keeps, and each session it doesn't hold from its transcript (#1515). */
   findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]>;
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
+  raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
+  backup(path: string): Promise<void>;
   close(): void;
 }
 export function openRecordReader(options: { path: string; evidence?: EvidenceStore; readers?: readonly TranscriptReader[] }): RecordReader {
@@ -1222,6 +1227,8 @@ export function openRecordReader(options: { path: string; evidence?: EvidenceSto
     ],
     findMessages: (terms, sessions) => findMessages(db, terms, sessions, (session) => sessionTranscript(db, options.evidence, transcripts, session)),
     touched: async (file, cwd) => touched(db, file, cwd),
+    raw: async (sql, params = []) => db.prepare(sql).all(...params),
+    backup: async (path) => { await db.backup(path); },
     close: () => db.close(),
   };
 }
@@ -1249,14 +1256,6 @@ function syncFolder(dir: string): void {
 /** A backup made ready to put in place of the record: `put` swaps it in, `discard` drops it and leaves the record. */
 export interface PreparedRestore { generation: number; put(): void; discard(): void }
 
-/**
- * What a restore of the backup at `from` takes away from the record at `to` (#3459), read before the OS asks you:
- * `none` where no record is there; `later` where the record holds the backup's last event at its log position, so the
- * backup is an earlier copy of it, with how many events it holds past that one and the newest one's time; `earlier`
- * where the backup holds the record's last event at its position, so the restore takes no event away; `other` where
- * neither holds the other's last, so the backup wasn't taken from it, with how many events it holds. Both files are
- * only read.
- */
 export type RestoreLoss = { kind: 'none' } | { kind: 'later'; events: number; newest?: number } | { kind: 'earlier' } | { kind: 'other'; events: number };
 type Last = { id: string; log_pos: number } | undefined;
 const lastOf = (db: Db): Last => db.prepare('SELECT id, log_pos FROM events ORDER BY log_pos DESC LIMIT 1').get() as Last;
@@ -1264,7 +1263,6 @@ const holds = (db: Db, e: NonNullable<Last>): boolean => db.prepare('SELECT 1 FR
 export function restoreLoss(from: string, to: string): RestoreLoss {
   if (!existsSync(to)) return { kind: 'none' };
   const hasEvents = (db: Db) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'events'").get() !== undefined;
-  // A read-only connection to a file in WAL mode makes its -wal and -shm; those it made in the backup's folder go again.
   const made = [`${from}-wal`, `${from}-shm`].filter((f) => !existsSync(f));
   let backup: Db | undefined;
   try {
@@ -1286,7 +1284,6 @@ export function restoreLoss(from: string, to: string): RestoreLoss {
         }
         const after = last?.log_pos ?? 0;
         const past = Number((record.prepare('SELECT count(*) AS n FROM events WHERE log_pos > ?').get(after) as { n: number }).n);
-        // The newest is the one appended last, by its log position, whatever time its writer gave it.
         const newest = record.prepare('SELECT ts FROM events WHERE log_pos > ? ORDER BY log_pos DESC LIMIT 1').get(after) as { ts: number } | undefined;
         return { kind: 'later', events: past, ...(newest ? { newest: Number(newest.ts) } : {}) };
       } finally {
@@ -1301,11 +1298,9 @@ export function restoreLoss(from: string, to: string): RestoreLoss {
   }
 }
 
-/** The backup's file readied beside the record at `to`, as `prepare` left it there, so a swap cut off midway finishes. */
 const readied = (to: string, tmp: string, generation: number, discard: () => void): PreparedRestore => ({
   generation,
   put() {
-    // The replaced record's WAL would otherwise be read as the restored one's.
     for (const f of [`${to}-wal`, `${to}-shm`]) rmSync(f, { force: true });
     renameSync(tmp, to);
     syncFolder(dirname(to));
@@ -1313,10 +1308,6 @@ const readied = (to: string, tmp: string, generation: number, discard: () => voi
   discard,
 });
 
-/**
- * The restore a cut left midway at `to` (#3459): the readied backup still beside the record, or, where it was already
- * put in place, the record as it is, with nothing left to put. Neither file is changed until `put`.
- */
 export function resumeRestore(to: string): PreparedRestore {
   const tmp = `${to}.restoring`;
   const discard = () => { for (const f of [tmp, `${tmp}-wal`, `${tmp}-shm`]) rmSync(f, { force: true }); };

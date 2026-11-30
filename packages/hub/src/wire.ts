@@ -9,7 +9,7 @@ export const VERSION = 1;
 /** The features the hub lists in its hello; a client turns off any of its own the hub doesn't list. */
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
-  'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user',
+  'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
 ];
@@ -304,7 +304,7 @@ export interface CoreOptions {
   forge?: string;
   /** The package registry a dependency's reading is read from in place of the public ones, from DEEP_HUB_TEST_REGISTRY; only tests set it (#1509). */
   registry?: string;
-  /** The planted sorter's file, from DEEP_HUB_TEST_SORTER: the questions it answers "proceed" and its rule; only tests set it. */
+  /** The planted sorter, from DEEP_HUB_TEST_SORTER: JSON, or a file's absolute path holding it (its rule, and "answer": "proceed" for every question or the questions it answers "proceed"), else the rule for every question; only tests set it. */
   sorter?: string;
   /** The definitions handed to the kernel, from DEEP_HUB_TEST_DRAFTS: by a prompt's text or a work item's ID; only tests set it. */
   drafts?: string;

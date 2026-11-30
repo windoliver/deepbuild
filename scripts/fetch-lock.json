@@ -314,6 +314,20 @@
       "sha256": "234c011d07f7a7c8420ad3a1b692e71ec5b5a62a4626b07bc8d20a332eb3b1a8",
       "size": 12804471,
       "credit": "git 2.56.1's source, the v2.56.1 tag of github.com/git/git (GPL-2.0, COPYING), built into the app's runtime folder as a program of its own (#1349)"
+    },
+    {
+      "path": "advisories/rustsec-advisory-db.tar.gz",
+      "url": "https://codeload.github.com/rustsec/advisory-db/tar.gz/05e4504a7e156a2c313ce29dd5b4c15cd76ce1dc",
+      "sha256": "9bb6fd254469336f079611410289f8863f93e9d2b0fb916a51dd16fccfa7dae4",
+      "size": 624094,
+      "credit": "RustSec Advisory Database (github.com/rustsec/advisory-db), dedicated to the public domain under CC0-1.0"
+    },
+    {
+      "path": "advisories/github-advisory-database.tar.gz",
+      "url": "https://codeload.github.com/github/advisory-database/tar.gz/e79873e2e072bc72801cf766a3ddb14325111bbd",
+      "sha256": "b03df79f9d85d7f0523d611cc53f54d4ddef41d64c8a6c14a827e93a877b7bda",
+      "size": 152239537,
+      "credit": "GitHub Advisory Database (github.com/github/advisory-database), CC-BY 4.0"
     }
   ]
 }

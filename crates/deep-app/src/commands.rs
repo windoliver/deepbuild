@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use crate::address::{Address, Place};
 use crate::{chrome, copy};
 
+const LOOKUP_POLL: std::time::Duration = std::time::Duration::from_millis(4);
+
 // The keys that move ⌘K's selection: up and down.
 actions!(deepbuild, [SelectUp, SelectDown]);
 
@@ -141,6 +143,51 @@ pub enum Entry {
     Action {
         name: String,
     },
+    Hit(Hit),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub handle: String,
+    pub address: Option<Address>,
+    pub names_reference: bool,
+    pub name: String,
+    pub context: String,
+}
+
+fn hits_of(found: &Value) -> Vec<Hit> {
+    let references_only = crate::plain::planted("commandk-references-only");
+    found["hits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|hit| !references_only || hit["by"] == "reference")
+        .map(|hit| {
+            let said = |key: &str| hit[key].as_str().unwrap_or_default().to_owned();
+            let state = said("word");
+            let about: Vec<String> = [
+                said("title"),
+                said("agent"),
+                said("repo"),
+                crate::states::shown(&state).to_owned(),
+            ]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect();
+            let context = said("context");
+            Hit {
+                handle: said("handle"),
+                address: hit["address"].as_str().and_then(|a| a.parse().ok()),
+                names_reference: hit["by"] == "reference",
+                name: if about.is_empty() {
+                    context.clone()
+                } else {
+                    format!("{} — {context}", about.join(" · "))
+                },
+                context,
+            }
+        })
+        .collect()
 }
 
 impl Entry {
@@ -153,6 +200,7 @@ impl Entry {
             | Entry::Preference { name, .. } => name,
             // An action's name is its identity; ⌘K shows and matches its words in the language shown (#2403).
             Entry::Action { name } => crate::actions::label(name),
+            Entry::Hit(hit) => &hit.name,
         }
     }
 
@@ -165,7 +213,8 @@ impl Entry {
             Entry::Command { .. }
             | Entry::Open { .. }
             | Entry::Preference { .. }
-            | Entry::Action { .. } => None,
+            | Entry::Action { .. }
+            | Entry::Hit(_) => None,
         }
     }
 }
@@ -273,7 +322,16 @@ pub struct Palette {
     /// Where focus goes back to once it hides: what had it before ⌘K.
     back: Option<FocusHandle>,
     open: Open,
+    asked: u64,
+    asking: String,
+    found: Option<Found>,
     _changed: Subscription,
+}
+
+#[derive(Default)]
+struct Found {
+    hits: Vec<Hit>,
+    nothing_names: Option<String>,
 }
 
 impl Palette {
@@ -289,6 +347,7 @@ impl Palette {
         let changed = cx.subscribe(&query, |this: &mut Self, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 this.selected = 0;
+                this.find(cx);
                 cx.notify();
             }
         });
@@ -302,6 +361,9 @@ impl Palette {
             selected: 0,
             back: None,
             open,
+            asked: 0,
+            asking: String::new(),
+            found: None,
             _changed: changed,
         };
         palette.mount(cx);
@@ -393,6 +455,52 @@ impl Palette {
             .collect()
     }
 
+    fn find(&mut self, cx: &mut Context<Self>) {
+        let query = self.query.read(cx).value().trim().to_owned();
+        if query == self.asking {
+            return;
+        }
+        self.asking = query.clone();
+        self.asked += 1;
+        self.found = None;
+        if query.is_empty() {
+            return;
+        }
+        let asked = self.asked;
+        let (sent, answer) = std::sync::mpsc::channel();
+        if std::thread::Builder::new()
+            .spawn(move || {
+                let _ = sent.send(crate::hub::call_app("find.read", json!({"query": query})));
+            })
+            .is_err()
+        {
+            self.found = Some(Found::default());
+            return;
+        }
+        cx.spawn(async move |palette, cx| {
+            let found = loop {
+                match answer.try_recv() {
+                    Ok(found) => break found.unwrap_or_default(),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        cx.background_executor().timer(LOOKUP_POLL).await
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break Value::Null,
+                }
+            };
+            let _ = palette.update(cx, |palette, cx| {
+                if asked != palette.asked {
+                    return;
+                }
+                palette.found = Some(Found {
+                    hits: hits_of(&found),
+                    nothing_names: found["none"].as_str().map(copy::hub),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// The hits for the query now, in ⌘K's order.
     fn ranked(&self, cx: &App) -> Vec<Entry> {
         let query = self.query.read(cx).value().to_string();
@@ -403,9 +511,13 @@ impl Palette {
                 .filter(|entry| matches!(entry, Entry::Preference { .. }))
                 .collect();
         }
-        rank(&query, &listed, &self.recent)
+        let hits = self.found.iter().flat_map(|found| found.hits.iter());
+        let (named, worded): (Vec<&Hit>, Vec<&Hit>) = hits.partition(|hit| hit.names_reference);
+        named
             .into_iter()
-            .cloned()
+            .map(|hit| Entry::Hit(hit.clone()))
+            .chain(rank(&query, &listed, &self.recent).into_iter().cloned())
+            .chain(worded.into_iter().map(|hit| Entry::Hit(hit.clone())))
             .collect()
     }
 
@@ -431,8 +543,10 @@ impl Palette {
     }
 
     fn choose(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
-        self.recent.retain(|name| name != entry.name());
-        self.recent.insert(0, entry.name().to_owned());
+        if !matches!(entry, Entry::Hit(_)) {
+            self.recent.retain(|name| name != entry.name());
+            self.recent.insert(0, entry.name().to_owned());
+        }
         self.hide(window, cx);
         let address = match &entry {
             // A command runs, and a preference opens the box with its change drafted: neither is a page.
@@ -454,6 +568,13 @@ impl Palette {
                     .map_or_else(|| address.clone(), |(handle, _)| Address::ask(handle))
             }
             Entry::Open { address, .. } => address.clone(),
+            Entry::Hit(hit) => {
+                let Some(address) = hit.address.clone() else {
+                    return;
+                };
+                crate::open::found(&hit.handle, &hit.context, cx);
+                address
+            }
             Entry::Page { page, value, .. } => Address {
                 place: Place::Page,
                 id: page.clone(),
@@ -498,7 +619,16 @@ impl Render for Palette {
         let query = self.query.read(cx).value().to_string();
         let ranked = self.ranked(cx);
         let selected = self.selected.min(ranked.len().saturating_sub(1));
-        let none = ranked.is_empty() && !query.trim().is_empty();
+        let none = self
+            .found
+            .as_ref()
+            .filter(|_| ranked.is_empty() && !query.trim().is_empty())
+            .map(|found| {
+                found
+                    .nothing_names
+                    .clone()
+                    .unwrap_or_else(|| copy::text("commands.no_match").to_owned())
+            });
         div()
             .id("commands")
             .key_context("Commands")
@@ -549,13 +679,13 @@ impl Render for Palette {
                             .h(sizes().title.line + sizes().space(2))
                             .child(Input::new(&self.query)),
                     )
-                    .children(none.then(|| {
+                    .children(none.map(|none| {
                         crate::views::observed("command-none")
                             .role(Role::Label)
-                            .aria_label(copy::text("commands.no_match"))
+                            .aria_label(none.clone())
                             .px(sizes().space(1))
                             .text_color(chrome.ink_secondary)
-                            .child(copy::text("commands.no_match"))
+                            .child(none)
                     }))
                     .child(
                         crate::views::observed("command-list")
@@ -570,7 +700,13 @@ impl Render for Palette {
                             .children(ranked.into_iter().enumerate().map(|(at, entry)| {
                                 let name = entry.name().to_owned();
                                 let key = shown_key(&entry);
-                                crate::views::observed(("command", at))
+                                let id = match &entry {
+                                    Entry::Hit(hit) => {
+                                        ElementId::Name(format!("hit:{}", hit.handle).into())
+                                    }
+                                    _ => ("command", at).into(),
+                                };
+                                crate::views::observed(id)
                                     .role(Role::ListBoxOption)
                                     .aria_label(name.clone())
                                     .when_some(key.clone(), |hit, key| hit.aria_value(key))

@@ -121,7 +121,7 @@ impl Hub<'_> {
         let out =
             std::env::temp_dir().join(format!("deep-show-map-{}-{sha}-{role}", std::process::id()));
         let job = json!({"op": "transcode", "path": path, "role": role, "alpha_cutoff": of.cutoff,
-                         "bc": cfg!(target_os = "macos"), "out": out});
+                         "bc": cfg!(target_os = "macos") && of.block_format(), "out": out});
         let (reply, _) = self.media_job(DECODE_WORKER, job);
         let side = |k: usize| u32::try_from(reply["size"][k].as_u64()?).ok();
         let (Some(format), Some(w), Some(h), Some(mips)) = (

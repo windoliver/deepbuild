@@ -18,6 +18,15 @@ export interface FoundMessage extends Message { session: string }
  */
 export const foldText = (text: string): string => text.toLowerCase().replace(/ς/g, 'σ');
 
+export const queryWords = (text: string): string[] => text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+export const spaceless = (word: string): boolean => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(word);
+export const holdsWords = (text: string, wanted: readonly string[]): boolean => {
+  const have = new Set(queryWords(text));
+  const lower = text.normalize('NFC').toLowerCase();
+  return wanted.every((w) => (spaceless(w) ? lower.includes(w) : have.has(w)));
+};
+export const indexTerms = (wanted: readonly string[]): string[][] => wanted.map((w) => [...new Set([foldText(w), foldText(w.normalize('NFD'))])]);
+
 const DDL = `
 CREATE VIRTUAL TABLE IF NOT EXISTS archive_text USING fts5(folded, content = '', contentless_delete = 1, tokenize = 'trigram case_sensitive 1');
 CREATE TABLE IF NOT EXISTS archive_messages (id INTEGER PRIMARY KEY, session TEXT NOT NULL, n INTEGER NOT NULL) STRICT;

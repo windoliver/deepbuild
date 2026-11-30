@@ -13,7 +13,6 @@ export function freeBytes(path: string): number {
   return s.bavail * s.bsize;
 }
 
-/** The bytes a folder's files hold. */
 export async function sizeOf(dir: string): Promise<number> {
   let bytes = 0;
   const walk = async (at: string): Promise<void> => {

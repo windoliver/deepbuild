@@ -1,11 +1,9 @@
-// Who may answer an ask, and what an answer may carry: the trusted path, the one check of what an ask declared may
-// answer it, the kinds typed text may answer, an answer's fields, and the writers that speak for an agent.
+// Who may answer an ask, and what an answer may carry: the one check of what an ask declared may answer it, the
+// kinds typed text may answer and an answer's fields.
 
 import type { JsonValue } from '@deepbuild/contracts';
 import { AskRefused, isObj, type Ask } from './model.js';
 
-/** The trusted path: the question card and `deep inbox answer`. Every other writer is an agent's or the core's. */
-export const TRUSTED: Readonly<Record<string, 'card' | 'inbox'>> = { app: 'card', cli: 'inbox' };
 /**
  * The one check of that declaration: whether a channel you verified may answer the ask, as its account link does
  * (#65), that ask alone. An ask the record holds from before asks declared it takes the trusted path alone.
@@ -16,8 +14,6 @@ export const SHA256 = /^[0-9a-f]{64}$/;
 export const PROVISIONAL_KINDS = new Set(['taste', 'choice']);
 /** Kinds typed text can answer: questions that need no authority. An unblock closes only on its check. */
 export const TYPED_KINDS = new Set(['taste', 'choice', 'exception', 'definition']);
-/** Writers that speak for an agent: none of them closes an ask. */
-export const isAgent = (writer: string): boolean => writer === 'hook' || writer.startsWith('mcp:');
 
 /** The document `doc:<id>` a pin to one of its revisions, `doc:<id>@<rev>`, names; undefined for another pin. */
 export const docOf = (pin: { kind?: unknown; ref?: unknown } | undefined): string | undefined => {
