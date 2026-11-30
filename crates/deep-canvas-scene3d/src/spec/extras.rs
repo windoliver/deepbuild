@@ -138,6 +138,16 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
                 json!([]),
             )
             .takes("[{grid: <logic>.<name>, size: [cols, rows: u16], origin?: [m, m], cell?: m, roles: [role | none] ≤ 16, opacity?: 0..1}] ≤ 2"),
+            p(
+                "cover",
+                "[cover] ≤ 4",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!([]),
+            )
+            .takes("[{material: ID, where?: {slope?: {min?, max?}, height?: {min?, max?}, curvature?: {min?, max?}, aspect?: {direction: deg, min?, max?}}, blend?: m, projection?: uv | triplanar | auto, modify?: [{kind: wet | dust, where?, amount: 0..1}] ≤ 2}] ≤ 4"),
             crate::tracks::param(),
         ],
         _ => Vec::new(),

@@ -14,7 +14,7 @@ use deep_canvas::camera::Vec3;
 use crate::scene::{num, Camera, Depth, Refused};
 
 mod chains;
-use chains::map_use;
+use chains::{cover_uses, map_use};
 pub use chains::{Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
@@ -284,6 +284,7 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     for i in scene.layers.iter().flat_map(|l| &l.images) {
         map_use(&mut out, &i.asset, "base_color", None);
     }
+    cover_uses(&mut out, &scene.covers);
     out
 }
 
