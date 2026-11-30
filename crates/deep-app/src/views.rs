@@ -1311,7 +1311,7 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
         .flex()
         .flex_col()
         .children(notice)
-        .children(claim)
+        .children(crate::open::at_labels(claim, page.message))
         .child(div().flex_1().min_h_0().w_full().child(drawn));
     match page.address {
         Some(address) => observed(ElementId::Name(address.into()))

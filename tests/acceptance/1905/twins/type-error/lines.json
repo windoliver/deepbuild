@@ -1,0 +1,14 @@
+{
+  "packages/conformance/src/families.ts": [
+    {
+      "find": [
+        "export function codeFamilies(schemas?: readonly SchemaEntry[]): CodeFamily[] {"
+      ],
+      "wrong": [
+        "export function codeFamilies(schemas?: readonly SchemaEntry[]): CodeFamily[] {",
+        "  const zorvanthicPlanted: number = 'a string, not a number';",
+        "  void zorvanthicPlanted;"
+      ]
+    }
+  ]
+}

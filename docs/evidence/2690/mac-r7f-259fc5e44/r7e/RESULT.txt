@@ -1,0 +1,3 @@
+#2880 r7e: #1172 rows.test.ts at 259fc5e44edcafc5b2406a11ca78e6fa51b7aa28. Machine: Mac18,1 (MacBook Pro), macOS per machine.txt. 2026-11-28 PST.
+INVALID by cover. Test started 22:58:00 (unlocked, no Claude window, load 22); the 22:59:00 sample showed a Claude window on screen; stopped by PID after 60 s, before any test app launched. No counts, no verdict. samples.txt has every sample.
+Rule (fixed before r7e, unchanged): "non-test app frontmost" counts only when a deep-app test app is running in that sample and the one before; a lock or a Claude window on screen counts in every sample, test app or not. Any counting sample makes the run INVALID whatever its exit, a pass included.
