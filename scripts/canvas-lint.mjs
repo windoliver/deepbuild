@@ -10,7 +10,7 @@
 // closure (from a registry or a git source, transitive ones included, since a listed crate's API
 // hands on what its own dependencies compute; not build or dev dependencies, which never ship in
 // checked output, and not path crates, which join the scope themselves, workspace members or
-// not) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
+// not, but for a release kept under vendor/ that the listing names: docs/adr/0038) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
 // why, and the exact version the audit read: a listing is an audit of that package's source,
 // which the lint never scans (it's outside the scope), so the entry pins the version, a resolved
 // version that differs fails until the listing is re-audited and bumped, and one crate resolved
@@ -123,7 +123,7 @@ function readList() {
 // The scope crates, the workspace and path crates in their closure, and every third-party
 // package their normal-dependency closure resolves, from one cargo metadata run with the
 // resolve graph.
-function readScope() {
+function readScope(list) {
   const result = cargo(['metadata', '--format-version', '1']);
   if (result.status !== 0) throw Error(`cargo metadata exited ${result.status}: ${result.stderr.trim().split('\n').at(-1)}`);
   const metadata = JSON.parse(result.stdout);
@@ -143,7 +143,8 @@ function readScope() {
     // the crate just the same, and it's listed nowhere. A sourced package is listed instead, and
     // keyed by package, not name: Cargo can resolve one crate at two versions for two crates in
     // scope, and each version is its own source to audit.
-    if (members.has(id) || !pkg.source) closure.add(id);
+    const kept = !pkg.source && !members.has(id) && Object.hasOwn(list, pkg.name) && relativeFile(pkg.manifest_path).startsWith('vendor/');
+    if (members.has(id) || (!pkg.source && !kept)) closure.add(id);
     else thirdParty.set(id, { name: pkg.name, version: pkg.version, via: null });
     for (const dep of nodes.get(id).deps) {
       // Build and dev dependencies never ship in checked output; the rest of the closure does,
@@ -505,8 +506,8 @@ function clippyRun(cargoArgs, base, own = null) {
 
 try {
   if (!existsSync(join(root, 'Cargo.toml'))) throw Error(`${root} has no Cargo.toml`);
-  const { crates, scope, thirdParty } = readScope();
   const { list, error } = readList();
+  const { crates, scope, thirdParty } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
   else {
