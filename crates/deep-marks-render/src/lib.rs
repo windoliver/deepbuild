@@ -595,6 +595,7 @@ fn check(
             lowered = Some(items);
         }
     }
+    annotations::check(doc, &vectors, ctx, &mut issues, &mut lowered);
     let ok = !issues.iter().any(|i| i.severity == "error");
     if let (true, Some(look)) = (ok, look) {
         let mut drawn = doc.clone();
@@ -1470,6 +1471,7 @@ pub fn main() {
     let _ = out.flush();
 }
 
+mod annotations;
 mod arrays;
 mod asset;
 mod counting;

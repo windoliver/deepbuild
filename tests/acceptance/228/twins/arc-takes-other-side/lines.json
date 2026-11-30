@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-marks/src/annotate.rs": [
+    {
+      "find": [
+        "    if a.other {"
+      ],
+      "wrong": [
+        "    if !a.other {"
+      ]
+    }
+  ]
+}

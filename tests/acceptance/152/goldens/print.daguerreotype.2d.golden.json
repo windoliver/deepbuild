@@ -1,0 +1,10 @@
+{
+ "fixture": "print.daguerreotype.2d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "8daa24c7b1c648ba0fda1a494dbbb6ef444fa31d4ba5f68521797bda4b234e8b"
+}

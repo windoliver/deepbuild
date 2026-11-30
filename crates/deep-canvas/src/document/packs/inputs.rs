@@ -1,8 +1,11 @@
 //! A recipe input's value check: whether a param an instance writes is a value of its input.
 
-use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
-use super::{Input, Recipe};
+use serde_json::{json, Map, Value};
+
+use super::{Input, Recipe, Template};
+use crate::document::Issue;
 
 /// Why `value` is no value of `input`, if it isn't.
 pub(in crate::document) fn input_fault(input: &Input, value: &Value) -> Option<String> {
@@ -88,4 +91,56 @@ pub(super) fn named(
         out.push((format!("{name}_params"), p));
     }
     out
+}
+
+pub(super) fn soft_faults(input: &Input, at: &str) -> Vec<Issue> {
+    let (lo, hi) = (input.min.unwrap_or(f64::NEG_INFINITY), input.max.unwrap_or(f64::INFINITY));
+    let numeric = matches!(input.ty.as_str(), "number" | "integer");
+    [("soft_min", input.soft.0), ("soft_max", input.soft.1)]
+        .into_iter()
+        .filter_map(|(name, v)| Some((name, v?)))
+        .filter(|&(_, v)| {
+            let crossed = input.soft.0.zip(input.soft.1).is_some_and(|(a, b)| a > b);
+            !numeric || crossed || !(lo..=hi).contains(&v)
+        })
+        .map(|(name, v)| {
+            Issue::envelope(
+                "out_of_range",
+                format!("{at}/{name}"),
+                json!(v),
+                &format!("a soft range lies within the hard range {lo} to {hi} of a number input"),
+            )
+        })
+        .collect()
+}
+
+pub(in crate::document) fn soft_outside(input: &Input, value: &Value) -> bool {
+    value.as_f64().is_some_and(|n| {
+        input.soft.0.is_some_and(|lo| n < lo) || input.soft.1.is_some_and(|hi| n > hi)
+    })
+}
+
+pub(super) fn values(
+    fields: &Map<String, Value>,
+    (inputs, lets): (&BTreeMap<String, Input>, &[(String, Template)]),
+    path: &str,
+    issues: &mut Vec<Issue>,
+) -> Vec<(String, Template)> {
+    let Some(given) = fields.get("outputs").and_then(|o| o.get("values")) else {
+        return Vec::new();
+    };
+    let at = format!("{path}/outputs/values");
+    let values = super::read_lets(Some(given), &at, issues);
+    let (kept, taken): (Vec<_>, Vec<_>) = values
+        .into_iter()
+        .partition(|(n, _)| !inputs.contains_key(n) && !lets.iter().any(|(l, _)| l == n));
+    for (n, _) in taken {
+        issues.push(Issue::envelope(
+            "out_of_range",
+            format!("{at}/{n}"),
+            json!(n),
+            "an output value is named as an input or a let of the recipe",
+        ));
+    }
+    kept
 }
