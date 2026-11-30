@@ -1,0 +1,37 @@
+
+ RUN  v5.0.5 /var/tmp/prq/i2958/tree
+
+ ❯ tests/acceptance/2958-redraft/hub-check.test.ts (2 tests | 1 failed | 1 skipped) 8102ms
+   ↓ #2958.9c0089ca with hub.address at a hub run with --root in another folder, deep-app --hub-check is answered by that hub as the app, with no refusal
+   × #2958.db948145 with no config, deep-app --hub-check reaches the installed hub as before 7885ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2958-redraft/hub-check.test.ts > #2958.db948145 with no config, deep-app --hub-check reaches the installed hub as before
+AssertionError: deep-app --hub-check with no config.json, the installed hub running at /tmp/dh16-M1R1hz/h/.deepbuild/hub.sock:
+exit 1
+stdout: ""
+stderr: "deep-app: the hub at /tmp/dh16-M1R1hz/h/.deepbuild/app/hub.sock didn't answer: Io(Os { code: 2, kind: NotFound, message: \"No such file or directory\" })\n": expected '' to match /^hub ok/m
+
+- Expected:
+/^hub ok/m
+
++ Received:
+""
+
+ ❯ tests/acceptance/2958-redraft/hub-check.test.ts:106:25
+    104|   expect(r.signal, why).toBeNull();
+    105|   expect(`${r.stdout}${r.stderr}`, why).not.toMatch(/refused/);
+    106|   expect(r.stdout, why).toMatch(/^hub ok/m);
+       |                         ^
+    107|   expect(r.code, why).toBe(0);
+    108| }, BUILD_MS);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  02:16:37
+   Duration  8.22s (tests 100%)
+
