@@ -926,7 +926,7 @@ function loadReport(samples, torn) {
     const high = listed.filter((entry) => entry.load > entry.cores);
     const runnable = new Map([...CLASSES.map((cls) => [cls, 0]), ['outside', 0]]);
     for (const entry of high) {
-      for (const grant of entry.grants) runnable.set(grant.class, runnable.get(grant.class) + grant.runnable);
+      for (const grant of entry.grants) runnable.set(grant.class, (runnable.get(grant.class) ?? 0) + grant.runnable);
       runnable.set('outside', runnable.get('outside') + entry.outside.runnable);
     }
     const all = [...runnable.values()].reduce((sum, n) => sum + n, 0);
@@ -938,7 +938,7 @@ function loadReport(samples, torn) {
     // The load by what was held in the minute, above the cores or not: the most minutes first.
     const held = new Map();
     for (const entry of listed) {
-      const what = CLASSES.filter((cls) => entry.grants.some((grant) => grant.class === cls)).join(' and ') || 'nothing';
+      const what = Object.keys(SLOTS).filter((cls) => entry.grants.some((grant) => grant.class === cls)).join(' and ') || 'nothing';
       held.set(what, [...held.get(what) ?? [], entry]);
     }
     const of = apportion(new Map([...held].map(([what, minutes]) => [what, minutes.length])), listed.length);

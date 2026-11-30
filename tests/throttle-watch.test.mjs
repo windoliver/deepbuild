@@ -55,3 +55,23 @@ test('a second watch waits for the first: the class has one slot', async (t) => 
   assert.equal(second.status, 3, `a second watch should get no grant: ${second.stdout}${second.stderr}`);
   assert.match(second.stdout, /INCONCLUSIVE no grant: no watch grant came within 0.05 min/);
 });
+
+test('the load report counts a watch grant\'s runnable threads and names the minute it was held', (t) => {
+  const { dir, run } = box(t);
+  const grant = { id: 1, class: 'watch', pid: 1, cpu: 3, compile: 3, node: 0, other: 0, gpu: 0, procs: 2, threads: 4, runnable: 3 };
+  const sample = { at: 0, load: 5, cores: 2, busy: 2, idle: 0, grants: [grant], outside: { compile: 0, node: 0, other: 1, gpu: 0, procs: 1, threads: 1, runnable: 1 }, top: [], gpuTop: [], runTop: [], waiting: {} };
+  writeFileSync(join(dir, 'table', 'load.log'), `${JSON.stringify(sample)}\n`);
+  const report = run(['load', '--report']);
+  assert.equal(report.status, 0, `${report.stdout}${report.stderr}`);
+  assert.match(report.stdout, /^runnable watch 3\.00, 75\.0%$/m);
+  assert.match(report.stdout, /^runnable outside 1\.00, 25\.0%$/m);
+  assert.match(report.stdout, /^held watch: 1 of 1 minutes, 100\.0%/m);
+});
+
+test('a timed request waits for a held watch grant', async (t) => {
+  const { run, hold } = box(t);
+  await hold('watch');
+  const timed = run(['timed', '--wait', '0.05', '--', 'true']);
+  assert.equal(timed.status, 3, `timed should get no grant beside a watch: ${timed.stdout}${timed.stderr}`);
+  assert.match(timed.stdout, /INCONCLUSIVE no grant: no timed grant came within 0.05 min/);
+});
