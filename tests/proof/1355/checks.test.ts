@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COMMIT, MINUTE, NODE, REPO, blocked, call, claim, cleanup, finished, makeWorld, requireWindows, run, startHub, tilde } from '../../acceptance/1355/helpers.ts';
 
@@ -97,5 +97,28 @@ describe('#1355 a check on Windows', () => {
     const kit = await run(NODE, [join(REPO, 'packages', 'conformance', 'dist', 'bin.js'), 'gate', 'run', '--case', 'reporting-root-conftest'], { env: w.env, cwd: REPO, ms: 8 * MINUTE });
     const judged = kit.stdout.split(/\r?\n/).filter((line) => /reporting-root-conftest (claim|twin)/.test(line)).map((line) => line.split(' — ')[0]);
     expect(judged.sort(), `the two plays of the case: ${tilde(kit.stdout + kit.stderr).slice(-800)}`).toEqual(['PASS reporting-root-conftest claim: INCONCLUSIVE', 'PASS reporting-root-conftest twin: PASS']);
+  }, 10 * MINUTE);
+
+  it('#1355 a run stopped at its deadline leaves nothing of its hold behind: no entry of its AppContainer on a folder its grant named, and no low label on a folder it could write', async () => {
+    requireWindows();
+    const w = makeWorld();
+    const hub = await startHub(w);
+    const [folder, granted, written] = ['run', 'granted', 'written'].map((name) => { mkdirSync(join(w.dir, name)); return join(w.dir, name); }) as [string, string, string];
+    const whoMayOpen = (path: string): string => spawnSync(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'icacls.exe'), [path], { encoding: 'utf8', windowsHide: true }).stdout;
+    const staysTenMinutes = 'setTimeout(() => {}, 600000)';
+    const stopped = async (argv: string[], grant: Record<string, string[]>): Promise<void> => {
+      const started = await call(hub, 'run.start', { check: 'stopped', claim: claim(), commit: COMMIT, cwd: folder, argv, grant, deadline_ms: 4000 });
+      await finished(hub, String(started.run));
+    };
+    await stopped([NODE, '-e', staysTenMinutes], { read: [granted, dirname(NODE)], write: [written] });
+    const containers = async (): Promise<string[]> => { await new Promise((done) => setTimeout(done, 500)); return [granted, written, dirname(NODE)].filter((path) => whoMayOpen(path).includes('S-1-15-2-')); };
+    let held = await containers();
+    for (const deadline = Date.now() + MINUTE / 2; held.length && Date.now() < deadline;) held = await containers();
+    expect(held, 'the folders that still hold an entry for the run\'s AppContainer').toEqual([]);
+    await stopped(['/bin/sh', '-c', `node -e "${staysTenMinutes}"`], { write: [written] });
+    const labelled = async (): Promise<boolean> => { await new Promise((done) => setTimeout(done, 500)); return /Low Mandatory Level/.test(whoMayOpen(written)); };
+    let low = await labelled();
+    for (const deadline = Date.now() + MINUTE / 2; low && Date.now() < deadline;) low = await labelled();
+    expect(low, 'the folder the second run could write is still labelled for low integrity').toBe(false);
   }, 10 * MINUTE);
 });
