@@ -88,13 +88,13 @@ describe('#236.d19f1cac Budgets, on the reference Mac in the local preflight, co
 
   it('#236.d19f1cac a sandboxed check\'s start, from start to exit, adds under 300 ms at p95 to a bare start of the same program (five runs of 20 after a warm-up)', async (ctx: TestContext) => {
     const { status, shown } = await judged('sandbox setup added per check, p95 of a supervised /usr/bin/true less p95 of a bare one', fiveRuns());
-    if (status === 'FAIL') throw Error(`${ID} FAIL ${shown}`);
+    expect(status, `${ID} FAIL ${shown}`).not.toBe('FAIL');
     if (status !== 'PASS') ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 900_000);
 
   it('#236.d19f1cac a planted setup that spends 450 ms more on each check reads FAIL on the same runs', async (ctx: TestContext) => {
     const { status, shown } = await judged('the planted slow setup', fiveRuns('slow-setup'));
-    if (status === 'PASS') throw Error(`${ID} the planted setup that spends 450 ms more per check must read FAIL, not PASS: ${shown}`);
+    expect(status, `${ID} the planted setup that spends 450 ms more per check must read FAIL, not PASS: ${shown}`).not.toBe('PASS');
     if (status !== 'FAIL') ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 900_000);
 });
