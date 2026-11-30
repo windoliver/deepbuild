@@ -13,6 +13,7 @@ import type { Adapter, AdapterParts, AdapterRegistry, JsonObject } from './types
  * read their payloads, but their events are recorded under their own agent, never as Claude Code's.
  */
 export const ADAPTERS: Readonly<Record<string, string>> = { 'claude-code': 'claude', claude: 'claude', codex: 'codex', cursor: 'claude', grok: 'claude', pi: 'pi', paseo: 'paseo' };
+export const FOREIGN: ReadonlySet<string> = new Set(['cursor', 'grok']);
 
 export const OPERATIONS = ['readUsage', 'classifyStop', 'skills'] as const;
 export const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);

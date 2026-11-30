@@ -216,6 +216,7 @@ struct Replica {
     /// window reports its pointer at its top-left corner, over the list, whenever GPUI asks it again.
     pointer: Rc<Cell<Point<Pixels>>>,
     device: Option<Device>,
+    #[cfg(target_os = "macos")]
     pasted: Option<String>,
     shots: u64,
     recordings: u64,
@@ -576,6 +577,10 @@ impl Replica {
             shared_clock.clone(),
         );
         let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        hub_copy.answers_as(&hub_state);
+        if from == "record_copy" {
+            hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
+        }
         let taker = hub_copy.clone();
         deep_app::hub::set_local(Some(Arc::new(move |method, params| {
             taker.take(method, params)
@@ -813,6 +818,7 @@ impl Replica {
             hub,
             focus: None,
             device,
+            #[cfg(target_os = "macos")]
             pasted: None,
             shots: 0,
             recordings: 0,
@@ -1252,7 +1258,7 @@ impl Replica {
             for _ in 0..events {
                 let delta = ScrollDelta::Pixels(point(px(0.), px(-dy)));
                 self.input(
-                    ScrollWheelEvent {
+                    ScrollEvent {
                         position,
                         delta,
                         ..Default::default()
@@ -1316,7 +1322,7 @@ impl Replica {
                 if keys.is_empty() {
                     return Err(fail("refused", "act press needs its keys, as space-separated keystrokes"));
                 }
-                if let Some(bad) = keys.iter().find(|k| Keystroke::parse(k).is_err()) {
+                if let Some(bad) = keys.iter().find(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_err()) {
                     return Err(fail("refused", format!("{bad:?} is no keystroke")));
                 }
                 for key in keys {
@@ -1329,7 +1335,7 @@ impl Replica {
                 self.input(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input());
                 for _ in 0..SCROLL_FRAMES {
                     let delta = ScrollDelta::Pixels(point(px(-dx / SCROLL_FRAMES as f32), px(-dy / SCROLL_FRAMES as f32)));
-                    self.input(ScrollWheelEvent { position, delta, ..Default::default() }.to_platform_input());
+                    self.input(ScrollEvent { position, delta, ..Default::default() }.to_platform_input());
                     self.tick();
                 }
             }
@@ -1639,10 +1645,7 @@ impl Replica {
                     .cx
                     .update(|cx| cx.read_from_clipboard())
                     .and_then(|item| item.text());
-                if let Some(text) = text.filter(|t| self.pasted.as_ref() != Some(t)) {
-                    plant::write_pasteboard(&text);
-                    self.pasted = Some(text);
-                }
+                plant::write_pasteboard_once(text, &mut self.pasted);
             }
             #[cfg(target_os = "macos")]
             Some(Plant::MovesFocus) => {
@@ -1668,11 +1671,7 @@ impl Replica {
             ));
         }
         self.hub_state = state.to_owned();
-        deep_app::record::set_local_hub(match state {
-            "stopped" => deep_app::record::LocalHub::Stops,
-            "slow" => deep_app::record::LocalHub::Slow,
-            _ => deep_app::record::LocalHub::Answers,
-        });
+        self.hub_copy.answers_as(state);
         self.tick();
         Ok(json!({"hub": state}))
     }

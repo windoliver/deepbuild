@@ -1,5 +1,5 @@
 // The per-machine throttle table (docs/parallel-proof.md, section 6): a host-local lock table under the user's
-// ~/.deepbuild/throttle/, whatever HOME says, that grants build, bay pair, test and timed by class, so a neighbour's build never runs
+// ~/.deepbuild/throttle/, whatever HOME says, that grants build, bay pair, test, timed and watch by class, so a neighbour's build never runs
 // while a budget is timed. `throttle.mjs <class> [--wait <min> | --stall <min>] -- <command>` acquires, runs, releases and exits
 // with the child's status, or ends a command held past its `--hold` bound while another request waits; acquire and release serve the scripts that hold a grant themselves. `throttle.mjs window`
 // asks for a budget window (section 12a): once one is due, a timed grant that waits for every slot to empty, around budget-window.mjs.
@@ -19,7 +19,8 @@ import { fileURLToPath } from 'node:url';
 // the admitted builds and runs run at once (#3221, #3549).
 const LIMITS = process.platform === 'darwin' ? { build: 4, 'bay-pair': 1, test: 2, timed: 1 } : { build: 6, 'bay-pair': 3, test: 6, timed: 1 };
 const CLASSES = Object.keys(LIMITS);
-const POLL_MS = 200;
+const SLOTS = { ...LIMITS, watch: 1 };
+const POLL_MS = 200, LEND_MS = 1_000;
 // A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours.
 const HOLD = 720;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -48,19 +49,19 @@ export function roomForTest(held, readings, now = Date.now(), run = false, ceili
 }
 
 /**
- * Every process, by pid: its parent and its start time, which tells a holder from a later process given its number.
+ * Every process, by pid: its parent, whether it exited unreaped, and its start, which tells a holder from a later process.
  * ps prints the start in its own zone and language, so every reader asks for the same ones. ps reads every process,
  * so a listing serves two seconds unless a fresh one is asked for.
  */
 let listed = null;
 function processes({ fresh = false } = {}) {
   if (!fresh && listed && performance.now() - listed.at < 2_000) return listed.procs;
-  const listing = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,lstart='], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
+  const listing = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,lstart='], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
   if (listing.status !== 0) throw Error(`ps failed: ${listing.stderr.trim()}`);
   const table = new Map();
   for (const line of listing.stdout.split('\n')) {
-    const [, pid, ppid, start] = line.match(/^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/) ?? [];
-    if (pid) table.set(Number(pid), { ppid: Number(ppid), start });
+    const [, pid, ppid, stat, start] = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/) ?? [];
+    if (pid) table.set(Number(pid), { ppid: Number(ppid), start, exited: stat.startsWith('Z') });
   }
   listed = { procs: table, at: performance.now() };
   return table;
@@ -79,9 +80,9 @@ const gone = (pid) => {
     return error.code === 'ESRCH';
   }
 };
-// A process ps listed is alive while its start is the one recorded; one it missed started since, and is alive while
-// its number is.
-const alive = (procs, { pid, start }) => (procs.has(pid) ? procs.get(pid).start === start : !gone(pid));
+// A process ps listed is alive while its start is the one recorded and it hasn't exited, reaped or not; one it missed
+// started since, and is alive while its number is.
+const alive = (procs, { pid, start }) => (procs.has(pid) ? procs.get(pid).start === start && !procs.get(pid).exited : !gone(pid));
 // Gone only by a fresh listing: in an older one, a number since taken by a new process reads as another's.
 const ended = (entry) => !alive(processes(), entry) && !alive(processes({ fresh: true }), entry);
 /** This process and its ancestors, nearest first: what a DEEP_THROTTLE or DEEP_PERF_LOCK holder is verified against. */
@@ -117,14 +118,27 @@ const testRunner = (args) => {
 /**
  * The table's folder (#2744): the machine's, under the user's home from the password database, so a HOME of a run's
  * own never splits it. Only inside a test run, read from the process table, does a request keep a table of its own:
- * DEEP_THROTTLE_TABLE's folder, or else its HOME's. Outside a test run, DEEP_THROTTLE_TABLE is refused, never read.
+ * DEEP_THROTTLE_TABLE's folder, or else its HOME's, which lists each requester's processes below the runner; outside one, only a request with a listed ancestor alive, a test's orphan, keeps it.
  */
 let chosen;
 function folder() {
   if (chosen) return chosen;
-  const inTest = [...commands(ancestors()).values()].some(testRunner);
-  if (!inTest && process.env.DEEP_THROTTLE_TABLE) throw Error('DEEP_THROTTLE_TABLE is read only inside a test run (node --test or vitest); unset it to use the machine\'s table');
-  return (chosen = inTest ? process.env.DEEP_THROTTLE_TABLE || join(homedir(), '.deepbuild', 'throttle') : join(userInfo().homedir, '.deepbuild', 'throttle'));
+  const procs = processes({ fresh: true }), mine = chain(procs, process.pid), lines = commands(mine);
+  const runner = mine.findIndex((pid) => lines.has(pid) && testRunner(lines.get(pid)));
+  const machine = join(userInfo().homedir, '.deepbuild', 'throttle'), home = join(homedir(), '.deepbuild', 'throttle'), tree = join(home, 'test-tree');
+  const named = (pid) => `${pid} ${procs.get(pid).start}`;
+  if (runner < 0 && !process.env.DEEP_THROTTLE_TABLE && existsSync(tree)) {
+    const listed = new Set(readFileSync(tree, 'utf8').split('\n'));
+    if (mine.some((pid) => listed.has(named(pid)))) return (chosen = home);
+  }
+  if (runner < 0 && process.env.DEEP_THROTTLE_TABLE) throw Error('DEEP_THROTTLE_TABLE is read only inside a test run (node --test or vitest); unset it to use the machine\'s table');
+  if (runner < 0) return (chosen = machine);
+  const real = (path) => (existsSync(path) ? realpathSync(path) : path);
+  if (!process.env.DEEP_THROTTLE_TABLE && real(homedir()) !== real(userInfo().homedir)) {
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    appendFileSync(tree, `${mine.slice(0, runner).map(named).join('\n')}\n`);
+  }
+  return (chosen = process.env.DEEP_THROTTLE_TABLE || home);
 }
 
 /**
@@ -203,8 +217,11 @@ function locked(act) {
       throw error;
     }
   };
-  write(mine, JSON.stringify({ pid: process.pid, start: processes().get(process.pid).start }));
+  const held = JSON.stringify({ pid: process.pid, start: processes().get(process.pid).start });
+  write(mine, held);
   const { ino } = statSync(mine);
+  const TORN_READS = 5;
+  let torn;
   for (;;) {
     try {
       linkSync(mine, mark);
@@ -212,17 +229,22 @@ function locked(act) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
-    let seen, holder;
+    let seen, holder, text;
     try {
       seen = statSync(mark);
-      holder = JSON.parse(readFileSync(mark, 'utf8'));
+      holder = JSON.parse((text = readFileSync(mark, 'utf8')));
     } catch (error) {
       if (error.code === 'ENOENT') continue;
-      throw error;
+      if (!(error instanceof SyntaxError)) throw error;
+      torn = torn?.text === text ? { text, reads: torn.reads + 1 } : { text, reads: 1 };
+      if (torn.reads >= TORN_READS) throw error;
+      sleep(2 + Math.random() * 8);
+      continue;
     }
-    if (ended(holder)) {
+    if (holder.pid === process.pid || ended(holder)) {
       const aside = `${mark}.gone.${process.pid}`;
       try {
+        if (readFileSync(mark, 'utf8') !== text) continue;
         renameSync(mark, aside);
         // A live lock taken aside by mistake goes back.
         if (statSync(aside).ino !== seen.ino) linkSync(aside, mark);
@@ -234,7 +256,9 @@ function locked(act) {
     }
     sleep(2 + Math.random() * 8);
   }
+  let own;
   try {
+    own = openSync(mine, 'r+');
     rmSync(mine, { force: true });
     // A run killed before it took the lock leaves its file to link from, and one killed in a write its new table.
     for (const name of readdirSync(folder())) {
@@ -270,6 +294,13 @@ function locked(act) {
       if (statSync(mark).ino === ino) rmSync(mark, { force: true });
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
+    } finally {
+      if (own !== undefined) {
+        try {
+          writeSync(own, JSON.stringify({ pid: process.pid, start: '' }).padEnd(held.length), 0);
+        } catch {}
+        closeSync(own);
+      }
     }
   }
 }
@@ -342,6 +373,7 @@ function grantable(table, procs, request, seen) {
   if (request.class !== 'timed') {
     if (!request.nested && draining) return false;
     if (request.class === 'bay-pair') return held < LIMITS['bay-pair'];
+    if (request.class === 'watch') return held < SLOTS.watch;
     // A build under no grant is admitted as a run is, without the load (#3549). Only the request first in line under
     // its ceiling comes this far, so a line of builds, each looking five times a second, doesn't read the machine.
     if (request.class === 'build') return roomForTest(slots, readings(), Date.now(), true, LIMITS.build);
@@ -365,11 +397,11 @@ let blocked = [];
  * and is released with it. With `turns` false it takes no turn of the pool inside an admitted run either, as
  * scripts/lease asks (#3238). The grant's `token` is what DEEP_THROTTLE carries to the holder's descendants. A wait doesn't
  * run down while a window is open: a window outlasts a wait, and only its end decides when the next build starts.
- * A build or plain test from a chain that holds no grant is admitted in the wait, then takes a turn of the pool with no
- * limit, as a run of one job (#3549, #3694): its grant names that turn as `turn`, and release gives both back.
+ * A build or plain test from a chain that holds no grant is admitted in the wait, then takes a turn of the pool, a run
+ * of one job (#3549, #3694): a test with no limit, a build on the same bound but for two lending rounds (#3660).
  */
 export function acquire(cls, { wait = 30, stall, window = false, run, turns = true } = {}) {
-  if (!LIMITS[cls]) throw Error(`no throttle class ${cls}; the classes are ${CLASSES.join(', ')}`);
+  if (!SLOTS[cls]) throw Error(`no throttle class ${cls}; the classes are ${Object.keys(SLOTS).join(', ')}`);
   const pid = process.pid;
   // A readings variable the table can't take is refused before anything is asked.
   readings();
@@ -397,7 +429,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       table.requests.push(entry);
       return entry;
     }
-    const entry = { id, class: cls, pid, start, nested: held.length > 0, window, limit: LIMITS[cls], seq: seq(), ...cls === 'test' && run !== undefined && { run: true, disk: run } };
+    const entry = { id, class: cls, pid, start, nested: held.length > 0, window, limit: SLOTS[cls], seq: seq(), ...cls === 'test' && run !== undefined && { run: true, disk: run } };
     table.requests.push(entry);
     return entry;
   });
@@ -407,6 +439,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
   if (request.class === 'turn') deadline = Infinity;
   // An admitted build's or plain test's grant, while it waits for its turn (#3549, #3694).
   let admission = null;
+  const build = () => (cls === 'build' ? admission : null);
   // A full disk leaves the table as it was (#2869): a waiting request's look whose write fails with ENOSPC is one more
   // look with no grant, and the request keeps its place. Once the wait has run out the ENOSPC is thrown, marked
   // `waited`, rather than no grant returned: the request it couldn't take out of the table stays there until this
@@ -422,27 +455,33 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
   };
   for (;;) {
     const grant = look((table, procs) => {
-      const pending = table.requests.find((other) => other.id === request.id);
-      if (!pending) return 'timeout';
+      let pending = table.requests.find((other) => other.id === request.id);
+      if (!pending) {
+        if (request.class === 'turn') return 'timeout';
+        table.requests.push((pending = request));
+        log({ event: 'asked again', class: cls, id: request.id, pid });
+      }
       const now = Date.now();
       if ([...table.grants, ...table.requests].some((other) => other.window && other.id !== request.id)) deadline += now - polled;
       polled = now;
-      // A grant of the class taken or given back since the last look starts a stall's bound again; a turn has no bound.
-      if (stall !== undefined && pending.class !== 'turn') {
-        const held = table.grants.filter((other) => other.class === cls).map((other) => other.id).sort().join();
+      // A grant of the class, or an admitted build's turn of the pool (#3660), changing hands starts a stall again.
+      const kind = pending.class === 'turn' ? 'turn' : cls;
+      if (stall !== undefined && (kind !== 'turn' || build())) {
+        const held = table.grants.filter((other) => other.class === kind).map((other) => other.id).sort().join();
         if (held !== hands) deadline = now + bound;
         hands = held;
       }
       const seen = pending.class === 'test' ? readings() : undefined;
       if (!grantable(table, procs, pending, seen)) {
-        if (now <= deadline) return null;
+        if (now <= deadline || (build() && now - admission.at < 2 * LEND_MS)) return null;
         table.requests.splice(table.requests.indexOf(pending), 1);
+        if (build()) table.grants = table.grants.filter((other) => other.id !== admission.id);
         // A drain that timed out names what it waited on. A top-level one marks it too, so the next drain doesn't stop
         // the machine on it, but only while nothing is marked: a holder that started while drains were off isn't one
         // that blocked a drain, and once the marked ones end, drains stop new grants again.
         // A stalled request names the holders of its class, and a timed one, outside its chain.
         const mine = chain(procs, pid);
-        const named = cls === 'timed' ? blockers(table, procs, pending) : stall !== undefined ? table.grants.filter((grant) => (grant.class === cls || grant.class === 'timed') && !mine.includes(grant.pid)) : [];
+        const named = cls === 'timed' ? blockers(table, procs, pending) : stall !== undefined ? table.grants.filter((grant) => (grant.class === kind || grant.class === 'timed') && !mine.includes(grant.pid)) : [];
         const lines = named.length ? commands(named.map((grant) => grant.pid)) : new Map();
         if (cls === 'timed' && !pending.window && !pending.nested && !table.grants.some((grant) => grant.blocked)) for (const grant of named) grant.blocked = true;
         blocked = named.map(({ class: held, id, pid: holder, at }) => ({ class: held, id, pid: holder, at: at ? new Date(at).toISOString() : 'an unknown time', command: lines.get(holder) ?? '' }));
@@ -456,7 +495,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
         return entry;
       }
       const taken = new Set(table.grants.filter((other) => other.class === cls).map((other) => other.index));
-      const index = Array.from({ length: LIMITS[cls] }, (_, k) => k + 1).find((k) => !taken.has(k));
+      const index = Array.from({ length: SLOTS[cls] }, (_, k) => k + 1).find((k) => !taken.has(k));
       // A build or test in the table was asked under no grant: an admission, a plain one a run of one job (#3549, #3694).
       const one = cls === 'build' || (cls === 'test' && !pending.run);
       const entry = { id: request.id, class: cls, pid, start: request.start, nested: request.nested, window, index, at: now, ...(pending.run || one) && { run: true, used: 0 }, ...one && { one } };
@@ -470,17 +509,18 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       table.requests.push(turn);
       return { admitted: entry, turn };
     });
-    // Once the table holds the admission, the wait is for the turn, with no limit; a write that failed asks again.
+    // Once the table holds the admission, the wait is for the turn, on its bound (#3660); a failed write asks again.
     if (grant?.admitted) {
       admission = grant.admitted;
       request = grant.turn;
-      deadline = Infinity;
+      if (!build()) deadline = Infinity;
       continue;
     }
     if (grant === 'timeout') {
       // The request is out of the table, so a log line a full disk refuses changes nothing.
+      const asking = build() ?? request;
       try {
-        log({ event: 'timeout', class: cls, id: request.id, pid, ...stall !== undefined ? { stall } : { wait }, ...!request.nested && { waited: Date.now() - asked }, ...blocked.length ? { blockers: blocked } : {} });
+        log({ event: 'timeout', class: cls, id: asking.id, pid, ...stall !== undefined ? { stall } : { wait }, ...!asking.nested && { waited: Date.now() - asked }, ...blocked.length ? { blockers: blocked } : {} });
       } catch (error) {
         if (error.code !== 'ENOSPC') throw error;
       }
@@ -909,7 +949,7 @@ function loadReport(samples, torn) {
     const high = listed.filter((entry) => entry.load > entry.cores);
     const runnable = new Map([...CLASSES.map((cls) => [cls, 0]), ['outside', 0]]);
     for (const entry of high) {
-      for (const grant of entry.grants) runnable.set(grant.class, runnable.get(grant.class) + grant.runnable);
+      for (const grant of entry.grants) runnable.set(grant.class, (runnable.get(grant.class) ?? 0) + grant.runnable);
       runnable.set('outside', runnable.get('outside') + entry.outside.runnable);
     }
     const all = [...runnable.values()].reduce((sum, n) => sum + n, 0);
@@ -921,7 +961,7 @@ function loadReport(samples, torn) {
     // The load by what was held in the minute, above the cores or not: the most minutes first.
     const held = new Map();
     for (const entry of listed) {
-      const what = CLASSES.filter((cls) => entry.grants.some((grant) => grant.class === cls)).join(' and ') || 'nothing';
+      const what = Object.keys(SLOTS).filter((cls) => entry.grants.some((grant) => grant.class === cls)).join(' and ') || 'nothing';
       held.set(what, [...held.get(what) ?? [], entry]);
     }
     const of = apportion(new Map([...held].map(([what, minutes]) => [what, minutes.length])), listed.length);
@@ -1029,8 +1069,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] !== 'l
   const stall = given.get('--stall'), hold = given.get('--hold') ?? HOLD;
   let wait = given.get('--wait') ?? 30;
   const flags = window ? ['--wait'] : ['--wait', '--stall', '--hold', '--turns'];
-  if (!LIMITS[cls] || !command.length || options.length !== 2 * given.size || (given.has('--wait') && given.has('--stall')) || ![...given].every(([flag, value]) => flags.includes(flag) && value >= 0)) {
-    console.log(`BLOCKED throttle: usage: throttle.mjs <${CLASSES.join('|')}> [--wait <min> | --stall <min>] [--hold <min>] [--turns 0] -- <command>, throttle.mjs window [--wait <min>], or throttle.mjs load [--report]`);
+  if (!SLOTS[cls] || !command.length || options.length !== 2 * given.size || (given.has('--wait') && given.has('--stall')) || ![...given].every(([flag, value]) => flags.includes(flag) && value >= 0)) {
+    console.log(`BLOCKED throttle: usage: throttle.mjs <${Object.keys(SLOTS).join('|')}> [--wait <min> | --stall <min>] [--hold <min>] [--turns 0] -- <command>, throttle.mjs window [--wait <min>], or throttle.mjs load [--report]`);
     process.exit(2);
   }
   // A run's admission names the free disk its shards need (#3221); its command doesn't inherit the mark.
@@ -1146,7 +1186,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] !== 'l
         return;
       }
       if (!kept) end(`INCONCLUSIVE throttle: the run of turn ${turn} ended while its job ran; the job was stopped\n  Fix: Run it again; its run is gone.`);
-    }, 1_000);
+    }, LEND_MS);
     watch.unref();
   }
   // An admitted build holds a grant of its own beside its turn, so it has both watches (#3549).

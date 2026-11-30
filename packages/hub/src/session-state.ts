@@ -49,13 +49,14 @@ import { Replicas } from './drive.js';
 import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead } from './wire.js';
 import type { CallContext, Session, Live } from './session-types.js';
 
-import { TranscriptReader } from './transcript-reader.js';
-import { CODEX_BINARY, CLAUDE_BINARY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
+import type { LiveTranscriptReader } from '@deepbuild/adapters';
+import { ownProcess } from './adapter-facts.js';
+import { JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
 
 /** How long a call with no end yet keeps its session at work through quiet hooks (#2021): Claude Code's Bash tool's own limit. */
 const CALL_RUNS_MS = 10 * 60_000;
 
-export interface SessionStateOptions {
+interface SessionStateOptions {
   settings: CoreOptions;
   services: {
     readonly gate: GateRunner;
@@ -63,7 +64,7 @@ export interface SessionStateOptions {
     readonly now: () => number;
     readonly record: RecordStore;
     readonly raw: RecordStore['raw'];
-    readonly transcriptReader: TranscriptReader;
+    readonly transcriptReader: LiveTranscriptReader;
     readonly stacks: Stacks;
     readonly replicas: Replicas;
     readonly archivedSessions: (() => Promise<Set<string>>) | undefined;
@@ -979,15 +980,15 @@ export class SessionState {
     // A Codex thread's identity is its payload's: resumed in a new Codex process, once the old one is gone or the session
     // ended, it is bound to that process from its start. A Claude Code session resumed in a new process (`--resume`, the
     // desktop app opened again) is too, by its own resume start (#1033).
-    const binary = meta.agent === 'codex' ? CODEX_BINARY : meta.agent === 'claude-code' || meta.agent === 'claude' ? CLAUDE_BINARY : undefined;
+    const binaries = ownProcess(meta.agent);
     const resumed = meta.fields?.source === 'resume' || (meta.agent === 'codex' && meta.fields?.source === 'startup');
     // A resume rereads launch facts as before, even when it names the same PID (#2329).
     if (meta.event === 'SessionStart' && resumed) {
       this.processReads.set(session, { pid: session.pid, start: session.start });
       this.parentLinks.delete(session);
     }
-    if (binary && transcript === session.transcript && meta.event === 'SessionStart' && resumed
-      && (session.ended || await this.startOf(session.pid, true, meta.host) !== session.start) && binary.test(await this.parentArgs(meta))) {
+    if (binaries.length && transcript === session.transcript && meta.event === 'SessionStart' && resumed
+      && (session.ended || await this.startOf(session.pid, true, meta.host) !== session.start) && await this.parentArgs(meta).then((args) => binaries.some((b) => b.test(args)))) {
       Object.assign(session, { pid: meta.ppid, start, cwd: meta.cwd, ended: false, interrupted: false, watched: false });
       return true;
     }
