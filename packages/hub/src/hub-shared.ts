@@ -168,7 +168,10 @@ export const reusedPids = (): number[] => {
 export { isObj };
 
 /** A verdict as the hub records and returns it: the gate's, or its opposite in #1334's planted misjudging build. */
-export const misjudged = <V extends { outcome: string }>(v: V, plant: Plant | undefined): V => (plant === 'judges-claims-wrongly' ? { ...v, outcome: v.outcome === 'PASS' ? 'FAIL' : 'PASS' } : v);
+export const misjudged = <V extends { outcome: string; requirements: { outcome: string }[] }>(v: V, plant: Plant | undefined): V => {
+  if (plant !== 'judges-claims-wrongly') return v;
+  return v.outcome === 'PASS' ? { ...v, outcome: 'FAIL' } : { ...v, outcome: 'PASS', requirements: v.requirements.map((requirement) => ({ ...requirement, outcome: 'PASS' })) };
+};
 
 export const isUnder = (path: string, dir: string) => {
   const rel = relative(dir, path);
