@@ -70,7 +70,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
 - [0030](0030-a-sandboxed-packages-process.md): how a sandboxed package's process starts and stops, when it sleeps and how it starts again
 - [0031](0031-the-hosts-tally.md): what the extension host's tally counts for each loaded package, and what it leaves to #1788
-- [0032](0032-relay-bounds-and-a-copys-limits.md): the shipped relay's one thread and what a connection may cost it, a copy under its relay's limits, and each peer's lag
+- [0036](0036-relay-bounds-and-a-copys-limits.md): the shipped relay's one thread and what a connection may cost it, a copy under its relay's limits, and each peer's lag
 
 ## Open
 
