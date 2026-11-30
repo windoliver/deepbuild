@@ -2384,7 +2384,7 @@
   "packages/hub/src/plant.ts": 214,
   "packages/hub/src/pr-commands.ts": 16,
   "packages/hub/src/process-health.ts": 8,
-  "packages/hub/src/products.ts": 109,
+  "packages/hub/src/products.ts": 108,
   "packages/hub/src/promises.ts": 31,
   "packages/hub/src/promote.ts": 49,
   "packages/hub/src/prompt-items.ts": 11,
