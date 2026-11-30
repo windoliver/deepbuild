@@ -1,0 +1,14 @@
+{
+  "issue": 1811,
+  "criterion": "AC4",
+  "verdict": "looks_right",
+  "who": "the owner's delegation to the implementing agent (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-11-28",
+  "files": {
+    "cut-line.png": "c2fd39ed6abf6712a8dad2b91f6efb002d9997df2d1f166b23edb2769859cfbf",
+    "folded.png": "2107ecc473fe1d5acd915135b74b37eedb2b68027d6d950d9f7291dffdb1d5d0",
+    "opened.png": "99c0e582fc5cd6eefe92c66186a110083e78f93ac799c38c3aa756430cea8274",
+    "run.json": "58c00016d69ba3d6dbd04c383c96ca5b677913cb1feb6958f7a68d10611a4706"
+  },
+  "note": "Pictures in docs/evidence/1811. Folded: the review of ~/.claude.json shows its first 8 changed lines and a last row \"32 more lines\". Opened: after a press on it every line shows, the page scrolling below the box. Cut line: the 3,001-character line keeps its start, ends in an ellipsis and says \"cut · 3001 characters\" on the row under it, inside the panel. One cost: the cut line wraps after its key, so its value starts at the panel's left edge, not its indent."
+}

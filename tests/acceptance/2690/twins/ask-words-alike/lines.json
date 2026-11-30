@@ -1,0 +1,16 @@
+{
+  "crates/deep-app/src/list.rs": [
+    {
+      "find": [
+        "        let kind = if crate::plain::planted(\"ask-words-alike\") {",
+        "            \"needs you\".to_owned() // copy-exception: planted wrong program",
+        "        } else {",
+        "            ask.kind.clone()",
+        "        };"
+      ],
+      "wrong": [
+        "        let kind = \"needs you\".to_owned(); // copy-exception: planted wrong program"
+      ]
+    }
+  ]
+}

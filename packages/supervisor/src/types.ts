@@ -118,7 +118,7 @@ export interface RunStatus { run: string; state: 'held' | 'running' | 'exited' |
 /** The planted wrong programs the acceptance tests select; tests only. */
 export type Plant = 'kept-in-service-cgroup' | 'sandbox-left-to-caller' | 'stops-token-bearing-group-members' | 'requires-token-in-group' | 'records-only-started' | 'hold-without-ask' | 'holds-lease-while-taken'
   // #1106's: the stand-in's value in the run's environment too, a filter that substitutes on every allowed host, the run's CA in the login keychain.
-  | 'standin-value-in-env' | 'standin-every-host' | 'run-ca-in-login-keychain' | 'sandbox-any-loopback'
+  | 'standin-value-in-env' | 'standin-every-host' | 'run-ca-in-login-keychain' | 'sandbox-any-loopback' | 'wants-every-stand-in'
   // The denial stream's: a macOS whose sandbox reports carry another subsystem than the stream's filter names, and
   // one where another process than the kernel writes them too.
   | 'reports-other-subsystem' | 'reports-other-process'
