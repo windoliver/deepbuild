@@ -2,13 +2,15 @@
 // a test that can start the copy's hub also gets copies of the hub's binaries in that copy's target/debug/.
 import { fork, spawnSync } from 'node:child_process';
 import { constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { acquire, release } from './throttle.mjs';
 
 const lease = fileURLToPath(new URL('./lease', import.meta.url));
 const buildSupervisor = fileURLToPath(new URL('./proof-bin-build.mjs', import.meta.url));
+const refuseCompile = fileURLToPath(new URL('./proof-refuse-compile.mjs', import.meta.url));
+const refusing = (env) => ({ ...env, RUSTC_WRAPPER: refuseCompile, CARGO_BUILD_JOBS: '1', PATH: `${env.PATH ?? ''}${delimiter}${dirname(process.execPath)}` });
 
 /** A pipe outlives neither SIGTERM nor SIGKILL: its detached owner removes only this run's directory. */
 export function watchBinaries(directory) {
@@ -255,9 +257,9 @@ export const builtIn = (cwd, builds) => builds.flatMap(({ outputs }) => outputs.
 /**
  * The selected tests' own `cargo build`s (binaryPlan), each run in `cwd` as the test will run it, its target/, the
  * run's environment and the test's profile, so the test's build finds every unit fresh and compiles nothing (#2820). On
- * the caller's build grant.
+ * the caller's build grant; with `compile` false on none, cargo's compiler refusing, and true only where nothing needed one.
  */
-export function buildInPlace(cwd, builds) {
+export function buildInPlace(cwd, builds, { compile = true } = {}) {
   const base = { ...process.env };
   for (const key of ['DEEP_BIN_DIR', 'NODE_TEST_CONTEXT', '__STRYKER_ACTIVE_MUTANT__']) delete base[key];
   for (const { args, profile } of builds) {
@@ -265,24 +267,27 @@ export function buildInPlace(cwd, builds) {
     for (const [key, value] of Object.entries(profile)) env[key] ??= value;
     // No time limit: it holds no test slot, only the run's build grant and its own checkouts, and a cold build of the
     // largest binaries took over an hour on the Linux machine at load 54 (2026-11-18), so a bound would only BLOCK slow runs.
-    const result = spawnSync(lease, ['cargo', 'build', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 });
+    const result = compile ? spawnSync(lease, ['cargo', 'build', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 })
+      : spawnSync('cargo', ['build', ...args], { cwd, env: refusing(env), encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (!compile && result.status !== 0) return false;
     if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build ${args.join(' ')} failed in ${cwd}: ${result.error?.message ?? (result.signal ? `stopped by ${result.signal}` : result.stderr?.trim().split('\n').slice(-20).join('\n'))}`);
   }
+  return true;
 }
 
 /**
  * Build once before any consumer starts; copy only executables Cargo reports from this successful build. `timeout` 0
  * lets cargo run as long as it needs, as the lanes' builds do: a cold bay build runs past 20 minutes on a loaded machine.
  */
-export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 * 60_000 } = {}) {
+export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 * 60_000, compile = true } = {}) {
   mkdirSync(bin, { recursive: true });
   // The proof tooling's JavaScript-only fixture repositories have no Rust build.
   if (!names.length) return bin;
-  const grant = acquire('build', { wait: 30 });
-  if (!grant) throw Error('INCONCLUSIVE no grant: no build grant came within 30 min for test binaries');
+  const grant = compile ? acquire('build', { wait: 30 }) : null;
+  if (compile && !grant) throw Error('INCONCLUSIVE no grant: no build grant came within 30 min for test binaries');
   const artifactsDirectory = join(bin, '.artifacts');
   try {
-    const env = { ...process.env, DEEP_THROTTLE: grant.token };
+    const env = grant ? { ...process.env, DEEP_THROTTLE: grant.token } : refusing(process.env);
     for (const key of ['DEEP_BIN_DIR', 'NODE_TEST_CONTEXT', '__STRYKER_ACTIVE_MUTANT__', 'CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR']) delete env[key];
     // Keep compiler intermediates at this checkout's fixed path; Cargo publishes final artifacts privately
     // while it still holds the build lock. Copying target/debug after Cargo exits races a sibling's build.
@@ -290,7 +295,9 @@ export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 *
       '--config', `build.build-dir=${JSON.stringify(join(cwd, 'target'))}`, '--message-format=json-render-diagnostics'];
     const started = spawnSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8', env: { ...env, TZ: 'UTC', LC_ALL: 'C' } }).stdout?.trim();
     if (!started) throw Error('BLOCKED test binaries: cannot identify the build owner');
-    const result = run(lease, [process.execPath, buildSupervisor, dirname(bin), String(process.pid), started, 'cargo', ...args], { cwd, env, detached: true, encoding: 'utf8', maxBuffer: 1 << 28, timeout: timeout || undefined });
+    const supervised = [process.execPath, buildSupervisor, dirname(bin), String(process.pid), started, 'cargo', ...args];
+    const result = run(compile ? lease : supervised[0], compile ? supervised : supervised.slice(1), { cwd, env, detached: true, encoding: 'utf8', maxBuffer: 1 << 28, timeout: timeout || undefined });
+    if (!compile && result.status !== 0) return null;
     if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build failed for ${names.join(', ')}: ${result.error?.message ?? result.stderr?.trim() ?? result.signal ?? result.status}`);
     const artifacts = result.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
     if (!artifacts.some((artifact) => artifact.reason === 'build-finished' && artifact.success)) throw Error('BLOCKED test binaries: cargo reported no successful build');
@@ -299,6 +306,6 @@ export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 *
     for (const artifact of binaries) copyFileSync(artifact.executable, join(bin, basename(artifact.executable)), constants.COPYFILE_FICLONE);
     return bin;
   } finally {
-    try { rmSync(artifactsDirectory, { recursive: true, force: true }); } finally { release(grant); }
+    try { rmSync(artifactsDirectory, { recursive: true, force: true }); } finally { if (grant) release(grant); }
   }
 }
