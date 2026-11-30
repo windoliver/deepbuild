@@ -200,7 +200,7 @@ export class EntriesWatch {
     // A folder's watch can stay silent on a busy machine, so a file setup made since the watch started is met here.
     for (const kept of [this.servers, this.codex]) this.meet(kept);
     await this.settingsAtStart().catch(() => undefined);
-    if (agent === 'codex') await this.hooksAtStart();
+    if (agent === this.codex.agent) await this.hooksAtStart();
   }
   private async settingsAtStart(): Promise<void> {
     const record = installed(this.o.root);
