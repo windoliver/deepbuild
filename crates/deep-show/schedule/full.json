@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7",
+  "set_digest": "a992c5cf6ec03a71e18403c5ad38140b8866183eb3d12fe74e79173aeff2caa1",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -545,6 +545,35 @@
         },
         "equivalence": "measured",
         "state": "backend_bytes"
+      }
+    },
+    "popup@1": {
+      "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
+      "reference": "popup",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit"
+      ],
+      "behavior": "none",
+      "module": "popup",
+      "implementation": {
+        "name": "popup",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
       }
     },
     "record@1": {
