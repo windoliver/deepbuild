@@ -84,7 +84,8 @@ function place(id) {
   const leaf = name.split('::').at(-1), fn = /^\w+$/.test(leaf) && new RegExp(`\\bfn ${leaf}\\s*\\(`);
   return { files, found: files.some((file) => (fn && fn.test(read(file))) || read(file).includes(JSON.stringify(name))) };
 }
-for (const { id, reason = '' } of skips) {
+for (const { id, reason = '', redraft } of skips) {
+  if (redraft && !existsSync(join(ROOT, redraft))) problems.push(`FAIL known-failures.json: skips ${id}: its redraft ${redraft} is not in the tree`);
   const where = place(id);
   if (!where) {
     problems.push(`INCONCLUSIVE known-failures.json: skips ${id}: this check can't place a cargo test named so`);
