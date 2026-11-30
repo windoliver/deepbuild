@@ -330,5 +330,9 @@ pub fn placed(shape: &Shape, m: &Affine3) -> Shape {
             r: r * scale,
         },
         Shape::Heights(h) => Shape::Heights(std::sync::Arc::new(h.moved(apply(m, [0.0; 3])))),
+        Shape::Plate { corners, half } => Shape::Plate {
+            corners: corners.iter().map(|p| apply(m, *p)).collect(),
+            half: half * scale,
+        },
     }
 }

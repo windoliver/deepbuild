@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "b53078dc804388045e83a244e69c9d8da2afe5fe64dbea695d5236a00a77f377",
+  "set_digest": "a992c5cf6ec03a71e18403c5ad38140b8866183eb3d12fe74e79173aeff2caa1",
   "runtime_digest": "b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
   "interfaces": {
     "building@1": {
@@ -306,7 +306,7 @@
       }
     },
     "marks2d@1": {
-      "digest": "bacf98ca04edf98558b5e2b1980eb586ba97ae3486a5738c779b8a80950bc4e9",
+      "digest": "db176045abafdb568e00f9680a63557cf72158b8e7bd47d9023491e405e1fc5c",
       "reference": "marks2d",
       "kit": [
         "fixtures",
@@ -535,6 +535,35 @@
         "state": "backend_bytes"
       }
     },
+    "popup@1": {
+      "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
+      "reference": "popup",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit"
+      ],
+      "behavior": "none",
+      "module": "popup",
+      "implementation": {
+        "name": "popup",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
     "record@1": {
       "digest": "bb898cbc9fb55e00fbb24481f1a3970e63ed3c3dfe26e249fce8168444c9ef34",
       "reference": "record",
@@ -605,7 +634,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "2a173a15ca39cccc42f776fb39f09392fee495d0f9b4d44a08604c67eeec72ce",
+      "digest": "0d0f31942203d2f95d94519903a75f6d13a5c6ef5c9d187669887237c3ec7709",
       "reference": "scene3d",
       "kit": [
         "fixtures",

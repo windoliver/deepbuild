@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set a992c5cf6ec03a71e18403c5ad38140b8866183eb3d12fe74e79173aeff2caa1; never edit by hand.
 version: 0.0.0
 ---
 
@@ -119,7 +119,7 @@ A film's brief names the checks it wants; each runs only when named and never pa
 }
 ```
 
-## Kinds (module set db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7)
+## Kinds (module set a992c5cf6ec03a71e18403c5ad38140b8866183eb3d12fe74e79173aeff2caa1)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -155,6 +155,8 @@ Each entry as name@major, with its origin when not first party and its stability
 - arrange@1: items: [item ID] = []; relations: [{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}] = []; broken_out: [item ID] = []
 - cues@1: cues: [{id?, when?, gap?, span?, ease?, lag?, order?, targets?, set?, kind?, params?}] ≤ 512 = []; words: {text?, sub?, data?} = {}
 - net@1: relay: text (one https URL) = ""; players: 2 to 8 | {min: 1 to 8, max: 2 to 8} = 2; step_rate: number Hz [1, 240] = 60; delay: number [0, 30] = 2; window: number [0, 16] = 8; hash_every: number [1, 100000] = 60; timeout: number s [0.05, 3600] = 5; draw_after: [control ID] = []
+- spread@1: pages: [left: ID, right: ID]; size: [width: mm, height: mm]; angle: number deg [0, 180] = 0; spine_gap: number mm [0, …] = 2
+- card@1: outline: [[x, y]]; folds: [{line: [[x, y]], kind: valley | mountain}]; tabs: [{path: [[x, y]], to: ID}]; art: {front: sha256, back?: sha256 | blank}; paper: {caliper: mm}
 - salience@1: show: u8 = 9; fits: u32; items: [{id: ID, facts: {needs_you: bool, sent_back: bool, failing: bool, lacks_proof: bool, touched: bool, changed: bool, priority?: i16}, priority?: i16, file?: bool}] = []; evidence: bool = false
 - mark.box@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}
 - mark.cylinder@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}
@@ -206,7 +208,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### constraint@1
 
-- follow_stream, beside, edge, onto, align, fit, child_of, follow_path, look_at, copy, limit, reach2, follow_tip, distance, spring_chain, rest_on
+- follow_stream, beside, edge, onto, align, fit, child_of, follow_path, look_at, copy, limit, reach2, follow_tip, distance, spring_chain, rest_on, glued
 
 ### control@1
 
@@ -222,7 +224,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### export.target@1
 
-- lottie, pptx, video, png
+- lottie, pptx, video, png, dieline
 
 ### gpu.function@1
 

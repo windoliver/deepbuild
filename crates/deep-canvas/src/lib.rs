@@ -33,6 +33,7 @@ pub mod kinds;
 pub mod lengths;
 pub mod ops;
 pub mod outline;
+pub mod plate;
 pub mod refs;
 pub mod registry;
 pub mod render;

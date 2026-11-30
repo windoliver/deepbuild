@@ -10,6 +10,7 @@
 //! while it runs; and the delivery is read back from its own bytes in a fresh decode worker
 //! (export.color, export.fidelity) before it takes its name. Any failure leaves no file.
 
+mod dieline;
 mod draft;
 mod feed;
 mod fidelity;
@@ -543,6 +544,7 @@ pub struct Job {
     pub notes: bool,
     /// #732: `pptx: {slide, notes, fonts}` (or `video.pptx`), the pptx target's options.
     pub pptx: Value,
+    pub dieline: Value,
     /// #169: `page: {sample, orbit, still}` (or `video.page`), the playable page's options.
     pub page: Value,
     /// #169: the page's own clips are tagged with their pixels' transfer, sRGB, so a browser
@@ -593,6 +595,7 @@ impl Default for Job {
             lottie: Value::Null,
             notes: false,
             pptx: Value::Null,
+            dieline: Value::Null,
             page: Value::Null,
             srgb: false,
             tool: None,
@@ -765,6 +768,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         pptx: c
             .get("pptx")
             .or_else(|| video.and_then(|v| v.get("pptx")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        dieline: c
+            .get("dieline")
+            .or_else(|| video.and_then(|v| v.get("dieline")))
             .cloned()
             .unwrap_or(Value::Null),
         page: c

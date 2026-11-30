@@ -559,13 +559,26 @@ impl<'a> Hub<'a> {
             .map(|h| json!({"of": h.of, "bytes": h.bytes}))
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
-            let drawn = match (&sides, &document) {
-                (Some(sides), Some(doc)) => self.film_png(&drawing, e.size, sides, doc),
-                _ => self.canonical_png(&drawing, e.size),
+            let folded = document
+                .as_ref()
+                .and_then(|doc| crate::geometry::popup::lowered(doc, t));
+            let drawn = match (&folded, &sides, &document) {
+                (Some(stood), _, _) => self
+                    .rgba3d(stood, t, &drawing, e.size)
+                    .and_then(|(rgba, size)| Ok((self.put_png(rgba, size)?, None, size))),
+                (_, Some(sides), Some(doc)) => self
+                    .film_png(&drawing, e.size, sides, doc)
+                    .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
+                _ => self
+                    .canonical_png(&drawing, e.size)
+                    .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
             };
             match drawn {
-                Ok((sha, drawn, size)) => {
+                Ok((sha, Some(drawn), size)) => {
                     reply["snapshots"] = json!([snapshot::entry(&sha, &drawn, size)]);
+                }
+                Ok((sha, None, size)) => {
+                    reply["snapshots"] = json!([{"sha256": sha, "w": size[0], "h": size[1], "marks": [], "legend": []}]);
                 }
                 Err(Unfit { code, path }) => {
                     reply["issues"]
