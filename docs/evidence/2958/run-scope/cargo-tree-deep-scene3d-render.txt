@@ -1,0 +1,10 @@
+deep-canvas crates/deep-canvas
+deep-canvas-drawn crates/deep-canvas-drawn
+deep-canvas-effects crates/deep-canvas-effects
+deep-canvas-marks crates/deep-canvas-marks
+deep-canvas-motion crates/deep-canvas-motion
+deep-canvas-scene3d crates/deep-canvas-scene3d
+deep-canvas-seams crates/deep-canvas-seams
+deep-gpu crates/deep-gpu
+deep-scene3d-render crates/deep-scene3d-render
+deep-text crates/deep-text
