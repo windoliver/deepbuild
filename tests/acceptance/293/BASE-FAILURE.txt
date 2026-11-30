@@ -1,0 +1,887 @@
+# #293 acceptance suite at the base: d63e9cdf01dc5716af68fbeda51c899cec2d5427 ("Merge pull request #3881"; it holds
+# #544, #500, #499, #1818 and #204), clean but for tests/acceptance/293 added.
+# Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+#   scripts/lease npx vitest run --root tests/acceptance/293 --testTimeout=600000 --no-file-parallelism
+# Result: 31 of 31 tests fail (12 of 12 files). The base refuses `offset` on an emitted kind, ignores a Spawn's
+# `quantize`, `ends`, `enter` and `air`, refuses an Emitter whose item's `position` holds keys, answers no
+# `mix.spawns`, knows none of the planted names, and benchmarks/budgets.json holds no task for #293.bf4f3590.
+# This is the blind job's own run, its one run at the base, as it left it in its scratch folder. The job was held at
+# a command waiting for a person's approval before it wrote this file, so the implementing session copied the run
+# here whole, with the job's worktree path written as <tmp>/blind and nothing else changed.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npx vitest run --root tests/acceptance/293 --testTimeout=600000 --no-file-parallelism` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 <tmp>/blind/tests/acceptance/293
+
+ ❯ ac8-budgets.test.ts (4 tests | 4 failed) 9267ms
+   ❯ AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core (4)
+     × AC8 #293.bf4f3590 the perf lane holds a task whose criteria name #293.bf4f3590, and its budgets are valid against the merge base's 41ms
+     × AC8 #293.bf4f3590 a quantized Spawn computes one grid line a voice at planning, the same over 7 s and over 8 s of blocks 3927ms
+     × AC8 #293.bf4f3590 a planted Spawn that recomputes its grid line each block (spawn_requantizes_each_block) adds work and fails, naming the Spawn 551ms
+     × AC8 #293.bf4f3590 on the reference Mac the time 48 voices with air add over 10 s at 48 kHz is recorded against 200 ms, 2% of one core (five readings after a warm-up) 2604ms
+ ❯ ac4-tempo-grid.test.ts (4 tests | 4 failed) 23709ms
+   ❯ AC4 #293.cf41e198 a quantized Spawn starts on the first line of its tempo grid at or after its occurrence, and the lines never drift (4)
+     × AC4 #293.cf41e198 at 140 beats a minute a Spawn on the bar starts its strip at bar line 4, 4,838,400,000 flicks (6.857 s), for an occurrence at step 400 of a 60 Hz item (6.667 s) 3899ms
+     × AC4 #293.cf41e198 at 124 beats a minute bar line 1,000 sits at 1,365,677,419,354 flicks, and an occurrence on a line starts on it 17443ms
+     × AC4 #293.cf41e198 a planted Spawn that starts at the occurrence (spawn_starts_at_occurrence) fails, naming it 1ms
+     × AC4 #293.cf41e198 a planted grid that adds a rounded bar length 1,000 times (quantize_adds_rounded_lengths) sits 354 flicks early and fails, naming the line 0ms
+ ❯ ac2-offset-trap.test.ts (3 tests | 3 failed) 1647ms
+   ❯ AC2 #293.c3cc1835 an offset at or past the step length traps (3)
+     × AC2 #293.c3cc1835 an offset equal to the step length, 11,760,000 flicks, traps with kind occurrences, naming the kind note and the offset, and the list keeps the row one flick short of it 713ms
+     × AC2 #293.c3cc1835 an offset past the step length, 4,294,967,295 flicks, traps with kind occurrences, naming the kind note and the offset 18ms
+     × AC2 #293.c3cc1835 a planted module that clamps the offset to the step (occurrence_offset_clamped) plays on and fails, naming the row 13ms
+ ❯ ac1-sequencer.test.ts (3 tests | 3 failed) 6749ms
+   ❯ AC1 #293.3db8fc48 a 60 Hz sequencer's sixteenths at 140 beats a minute fall on their lines, not on its steps (3)
+     × AC1 #293.3db8fc48 the note kind with offset holds 128 rows over 8 bars, row n at the step holding line n with the line's offset, its flick n × 75,600,000 exactly 652ms
+     × AC1 #293.3db8fc48 a Spawn on the list starts each of the 128 voices on the first sample at or after its row's flick 3506ms
+     × AC1 #293.3db8fc48 a planted logic module that drops the offset (occurrences_drop_offset) puts every row at its step's time and starts every voice there, up to 16.7 ms early, and fails, naming the first note 39ms
+ ❯ ac7-air-seek.test.ts (2 tests | 2 failed) 6034ms
+   ❯ AC7 #293.ed1cc52b a moving voice's filter is carried across a seek (2)
+     × AC7 #293.ed1cc52b a voice that moves from 10 m to 60 m over 2 s grows duller, and seeked to 1.3 s and played it equals playing straight bit for bit 3587ms
+     × AC7 #293.ed1cc52b a planted filter that restarts its state at the seek (air_filter_restarts_at_seek) differs and fails, naming the first block 179ms
+ ❯ ac9-ends.test.ts (3 tests | 3 failed) 5606ms
+   ❯ AC9 #293.4a293bee a new track on the bar ends the old one over a beat (3)
+     × AC9 #293.4a293bee at 120 beats a minute an occurrence at 5.2 s starts B at 4,233,600,000 flicks (6.0 s); A's gain reads −3.01 dB within 0.05 dB at 6.25 s, and A is gone from 4,586,400,000 flicks (6.5 s) 3959ms
+     × AC9 #293.4a293bee a planted Spawn that never ends A (ends_never_ends) still sounds A at 7 s and fails, naming the voice 1ms
+     × AC9 #293.4a293bee a planted Spawn that starts the fade at the occurrence (ends_fade_from_occurrence) is already fading at 5.5 s and fails, naming the sample 0ms
+ ❯ ac3-sequencer-seek.test.ts (2 tests | 2 failed) 5445ms
+   ❯ AC3 #293.964b035c the sequencer seeked into bar 5 sounds as it does played straight (2)
+     × AC3 #293.964b035c played straight, seeked back to bar 5's line and seeked into bar 5 from nothing, the PCM from the seek on is the same bit for bit 3794ms
+     × AC3 #293.964b035c a planted Spawn that reads offsets from the live step clock (spawn_offsets_from_live_clock) differs after the seek and fails, naming the first voice 191ms
+ ❯ ac12-seek-into-fade.test.ts (2 tests | 2 failed) 4869ms
+   ❯ AC12 #293.4d752e8b a seek into a fade reads the same starts, ends and gains (2)
+     × AC12 #293.4d752e8b the first fixture played from a seek to 6.2 s, inside A's fade, equals the same span of a straight play bit for bit 3853ms
+     × AC12 #293.4d752e8b a planted planner that restores only the new voice (seek_restores_only_new_voice) drops A's fade, differs and fails, naming the first block 1ms
+ ❯ ac5-air.test.ts (2 tests | 2 failed) 4845ms
+   ❯ AC5 #293.f220fe81 air at its defaults dulls a far voice and sends it to the reverb bus by its distance (2)
+     × AC5 #293.f220fe81 a voice 35 m from the listener is filtered at 4,242.6 Hz, the −3 dB point of its measured response within 0.1 dB, and a voice at 21.5 m is sent to the reverb bus at −23 dB 3620ms
+     × AC5 #293.f220fe81 a planted cutoff linear in Hz (air_cutoff_linear_in_hz) filters the voice 35 m away at 10,450 Hz and fails, naming the voice 1ms
+ ❯ ac10-same-position.test.ts (2 tests | 2 failed) 6354ms
+   ❯ AC10 #293.86d52532 under enter: same_position a new track enters where the ending one has reached (2)
+     × AC10 #293.86d52532 with two 60 s strips B's first sample at 6.0 s is its strip's sample at 6.0 s, and A, changing back on the bar line at 38 s from an occurrence at 37.2 s, enters at 38.0 s of its strip 4687ms
+     × AC10 #293.86d52532 a planted Spawn that enters at 0 (enter_same_position_at_zero) fails, naming the voice 2ms
+ ❯ ac6-air-direction.test.ts (2 tests | 2 failed) 5502ms
+   ❯ AC6 #293.2352ec03 only distance moves a voice's filter and send (2)
+     × AC6 #293.2352ec03 two voices 35 m from the listener, one ahead and one behind, get the same cutoff and the same send 3589ms
+     × AC6 #293.2352ec03 a planted air that dulls the voice behind (air_dulls_voice_behind) fails, naming it 1ms
+ ❯ ac11-one-voice-a-line.test.ts (2 tests | 2 failed) 4639ms
+   ❯ AC11 #293.b2999da4 Spawns that end one another start one voice a grid line (2)
+     × AC11 #293.b2999da4 occurrences at 5.2 s on B's Spawn and at 5.6 s on C's start only C at 6.0 s 3620ms
+     × AC11 #293.b2999da4 a planted Spawn that starts both (ends_starts_both) has two new voices at 6.0 s and fails, naming the line 4ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 31 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-sequencer.test.ts > AC1 #293.3db8fc48 a 60 Hz sequencer's sixteenths at 140 beats a minute fall on their lines, not on its steps > AC1 #293.3db8fc48 the note kind with offset holds 128 rows over 8 bars, row n at the step holding line n with the line's offset, its flick n × 75,600,000 exactly
+AssertionError: the bake of the sequencer, its note kind declared with offset: true baked the piece (ok: true): {"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ bakeOf helpers.ts:200:77
+    198| export interface Bake { traps: JsonObject[]; occurrences: Record<strin…
+    199| export function bakeOf(reply: JsonObject, what: string): Bake {
+    200|   expect(reply['ok'], `${what} baked the piece (ok: true): ${show(repl…
+       |                                                                             ^
+    201|   const lists = obj(reply['occurrences'], `${what}.occurrences (each l…
+    202|   return {
+ ❯ rowFailures ac1-sequencer.test.ts:18:16
+ ❯ ac1-sequencer.test.ts:33:28
+ ❯ helpers.ts:89:35
+ ❯ ac1-sequencer.test.ts:38:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/31]⎯
+
+ FAIL  ac1-sequencer.test.ts > AC1 #293.3db8fc48 a 60 Hz sequencer's sixteenths at 140 beats a minute fall on their lines, not on its steps > AC1 #293.3db8fc48 a Spawn on the list starts each of the 128 voices on the first sample at or after its row's flick
+AssertionError: media_mix of the sequencer over its 8 bars: mix (the reply was {"code":"logic_refused","issues":[{"check":"document.validate","code":"logic_refused","severity":"error","ids":["seq"],"path":"items/seq/params","actual":{"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]},"what":"the logic module refuses this logic item","fix":"See the issue."}],"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:64:68
+     62| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     63| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     64|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     65|   return v as JsonObject;
+     66| }
+ ❯ mixOf helpers.ts:248:13
+ ❯ voiceFailures ac1-sequencer.test.ts:29:15
+ ❯ ac1-sequencer.test.ts:34:30
+ ❯ helpers.ts:89:35
+ ❯ ac1-sequencer.test.ts:42:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/31]⎯
+
+ FAIL  ac1-sequencer.test.ts > AC1 #293.3db8fc48 a 60 Hz sequencer's sixteenths at 140 beats a minute fall on their lines, not on its steps > AC1 #293.3db8fc48 a planted logic module that drops the offset (occurrences_drop_offset) puts every row at its step's time and starts every voice there, up to 16.7 ms early, and fails, naming the first note
+AssertionError: the bake of the sequencer, its note kind declared with offset: true baked the piece (ok: true): {"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ bakeOf helpers.ts:200:77
+    198| export interface Bake { traps: JsonObject[]; occurrences: Record<strin…
+    199| export function bakeOf(reply: JsonObject, what: string): Bake {
+    200|   expect(reply['ok'], `${what} baked the piece (ok: true): ${show(repl…
+       |                                                                             ^
+    201|   const lists = obj(reply['occurrences'], `${what}.occurrences (each l…
+    202|   return {
+ ❯ rowFailures ac1-sequencer.test.ts:18:16
+ ❯ ac1-sequencer.test.ts:33:28
+ ❯ helpers.ts:89:35
+ ❯ ac1-sequencer.test.ts:48:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/31]⎯
+
+ FAIL  ac10-same-position.test.ts > AC10 #293.86d52532 under enter: same_position a new track enters where the ending one has reached > AC10 #293.86d52532 with two 60 s strips B's first sample at 6.0 s is its strip's sample at 6.0 s, and A, changing back on the bar line at 38 s from an occurrence at 37.2 s, enters at 38.0 s of its strip
+AssertionError: each new voice enters on its bar line at the strip time the ending voice has reached:
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) is not planned from its bar line, 4,233,600,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) is not planned from its bar line, 26,812,800,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) sounds before sample 288000 (6.0000 s), its bar line (peak 0.25)
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) doesn't enter at 6.0 s of its strip on sample 288000 (6.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.9999961040223674 at gain -0.002795127659006072
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) sounds before sample 1824000 (38.0000 s), its bar line (peak 0.49908447265625)
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) doesn't enter at 38.0 s of its strip on sample 1824000 (38.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.7126075550766884 at gain 0.9931235422838549
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1), which A's Spawn names in ends and whose fade started on the bar line at 38 s, still sounds after 38.5 s (peak 0.249969482421875): expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) is not planned from its bar line, 4,233,600,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) is not planned from its bar line, 26,812,800,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) sounds before sample 288000 (6.0000 s), its bar line (peak 0.25)",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) doesn't enter at 6.0 s of its strip on sample 288000 (6.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.9999961040223674 at gain -0.002795127659006072",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) sounds before sample 1824000 (38.0000 s), its bar line (peak 0.49908447265625)",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) doesn't enter at 38.0 s of its strip on sample 1824000 (38.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.7126075550766884 at gain 0.9931235422838549",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1), which A's Spawn names in ends and whose fade started on the bar line at 38 s, still sounds after 38.5 s (peak 0.249969482421875)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac10-same-position.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/31]⎯
+
+ FAIL  ac10-same-position.test.ts > AC10 #293.86d52532 under enter: same_position a new track enters where the ending one has reached > AC10 #293.86d52532 a planted Spawn that enters at 0 (enter_same_position_at_zero) fails, naming the voice
+AssertionError: the Spawn's own entries pass:
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) is not planned from its bar line, 4,233,600,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) is not planned from its bar line, 26,812,800,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) sounds before sample 288000 (6.0000 s), its bar line (peak 0.25)
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) doesn't enter at 6.0 s of its strip on sample 288000 (6.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.9999961040223674 at gain -0.002795127659006072
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) sounds before sample 1824000 (38.0000 s), its bar line (peak 0.49908447265625)
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) doesn't enter at 38.0 s of its strip on sample 1824000 (38.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.7126075550766884 at gain 0.9931235422838549
+  media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1), which A's Spawn names in ends and whose fade started on the bar line at 38 s, still sounds after 38.5 s (peak 0.249969482421875): expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) is not planned from its bar line, 4,233,600,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) is not planned from its bar line, 26,812,800,000 flicks: spawn a occurrence 0 start 0 end 42,336,000,000; spawn b occurrence 1 start 3,669,120,000 end 46,005,120,000; spawn a occurrence 2 start 26,248,320,000 end 68,584,320,000",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) sounds before sample 288000 (6.0000 s), its bar line (peak 0.25)",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1) doesn't enter at 6.0 s of its strip on sample 288000 (6.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.9999961040223674 at gain -0.002795127659006072",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) sounds before sample 1824000 (38.0000 s), its bar line (peak 0.49908447265625)",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the second voice of track A (spawn a, occurrence 2) doesn't enter at 38.0 s of its strip on sample 1824000 (38.0000 s): 5 ms in, the mix fits the strip's samples from there with relative residual 0.7126075550766884 at gain 0.9931235422838549",
++   "media_mix of two 60 s tracks whose Spawns name one another in ends with enter: same_position: the voice of track B (spawn b, occurrence 1), which A's Spawn names in ends and whose fade started on the bar line at 38 s, still sounds after 38.5 s (peak 0.249969482421875)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac10-same-position.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/31]⎯
+
+ FAIL  ac11-one-voice-a-line.test.ts > AC11 #293.b2999da4 Spawns that end one another start one voice a grid line > AC11 #293.b2999da4 occurrences at 5.2 s on B's Spawn and at 5.6 s on C's start only C at 6.0 s
+AssertionError: only the voice of the latest occurrence starts on the line, and it ends A:
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): 0 new voices are planned on it, not C's alone: none
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): B's occurrence at 5.2 s is the earlier of the two, yet a voice of B is planned: spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): a new voice sounds before it (the right channel peaks at 0.496795654296875)
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): from it the right channel is not C's strip alone (relative residual 0.9999287184292387 at gain 0.01689389601015568; B's strip fits it at gain -0.006761908349017774)
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): A, which C's Spawn names in ends, still sounds after 6.5 s (peak 0.249969482421875): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): 0 new voices are planned on it, not C's alone: none",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): B's occurrence at 5.2 s is the earlier of the two, yet a voice of B is planned: spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): a new voice sounds before it (the right channel peaks at 0.496795654296875)",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): from it the right channel is not C's strip alone (relative residual 0.9999287184292387 at gain 0.01689389601015568; B's strip fits it at gain -0.006761908349017774)",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): A, which C's Spawn names in ends, still sounds after 6.5 s (peak 0.249969482421875)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac11-one-voice-a-line.test.ts:29:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/31]⎯
+
+ FAIL  ac11-one-voice-a-line.test.ts > AC11 #293.b2999da4 Spawns that end one another start one voice a grid line > AC11 #293.b2999da4 a planted Spawn that starts both (ends_starts_both) has two new voices at 6.0 s and fails, naming the line
+AssertionError: the Spawn's own line passes:
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): 0 new voices are planned on it, not C's alone: none
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): B's occurrence at 5.2 s is the earlier of the two, yet a voice of B is planned: spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): a new voice sounds before it (the right channel peaks at 0.496795654296875)
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): from it the right channel is not C's strip alone (relative residual 0.9999287184292387 at gain 0.01689389601015568; B's strip fits it at gain -0.006761908349017774)
+  media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): A, which C's Spawn names in ends, still sounds after 6.5 s (peak 0.249969482421875): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): 0 new voices are planned on it, not C's alone: none",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): B's occurrence at 5.2 s is the earlier of the two, yet a voice of B is planned: spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): a new voice sounds before it (the right channel peaks at 0.496795654296875)",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): from it the right channel is not C's strip alone (relative residual 0.9999287184292387 at gain 0.01689389601015568; B's strip fits it at gain -0.006761908349017774)",
++   "media_mix of tracks A, B and C, the Spawns of B and C each naming A's and one another in ends: bar line 3 (6.000 s, 4,233,600,000 flicks): A, which C's Spawn names in ends, still sounds after 6.5 s (peak 0.249969482421875)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac11-one-voice-a-line.test.ts:33:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/31]⎯
+
+ FAIL  ac12-seek-into-fade.test.ts > AC12 #293.4d752e8b a seek into a fade reads the same starts, ends and gains > AC12 #293.4d752e8b the first fixture played from a seek to 6.2 s, inside A's fade, equals the same span of a straight play bit for bit
+AssertionError: each seek to 6.2 s gives the straight play's samples, A's fade with them:
+  media_mix of the first fixture: the seek to 6.2 s is not into A's fade: played straight, A's gain there reads 0.000 dB of its gain at 3 s, not between −0.5 dB and −6 dB: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of the first fixture: the seek to 6.2 s is not into A's fade: played straight, A's gain there reads 0.000 dB of its gain at 3 s, not between −0.5 dB and −6 dB",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac12-seek-into-fade.test.ts:39:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/31]⎯
+
+ FAIL  ac12-seek-into-fade.test.ts > AC12 #293.4d752e8b a seek into a fade reads the same starts, ends and gains > AC12 #293.4d752e8b a planted planner that restores only the new voice (seek_restores_only_new_voice) drops A's fade, differs and fails, naming the first block
+AssertionError: the planner's own seeks pass:
+  media_mix of the first fixture: the seek to 6.2 s is not into A's fade: played straight, A's gain there reads 0.000 dB of its gain at 3 s, not between −0.5 dB and −6 dB: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of the first fixture: the seek to 6.2 s is not into A's fade: played straight, A's gain there reads 0.000 dB of its gain at 3 s, not between −0.5 dB and −6 dB",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac12-seek-into-fade.test.ts:43:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/31]⎯
+
+ FAIL  ac2-offset-trap.test.ts > AC2 #293.c3cc1835 an offset at or past the step length traps > AC2 #293.c3cc1835 an offset equal to the step length, 11,760,000 flicks, traps with kind occurrences, naming the kind note and the offset, and the list keeps the row one flick short of it
+AssertionError: the bake of an item that writes the note row a 2 b 0 of step 60 with offset 11,760,000 baked the piece (ok: true): {"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ bakeOf helpers.ts:200:77
+    198| export interface Bake { traps: JsonObject[]; occurrences: Record<strin…
+    199| export function bakeOf(reply: JsonObject, what: string): Bake {
+    200|   expect(reply['ok'], `${what} baked the piece (ok: true): ${show(repl…
+       |                                                                             ^
+    201|   const lists = obj(reply['occurrences'], `${what}.occurrences (each l…
+    202|   return {
+ ❯ lateFailures ac2-offset-trap.test.ts:17:16
+ ❯ ac2-offset-trap.test.ts:32:28
+ ❯ helpers.ts:89:35
+ ❯ ac2-offset-trap.test.ts:36:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/31]⎯
+
+ FAIL  ac2-offset-trap.test.ts > AC2 #293.c3cc1835 an offset at or past the step length traps > AC2 #293.c3cc1835 an offset past the step length, 4,294,967,295 flicks, traps with kind occurrences, naming the kind note and the offset
+AssertionError: the bake of an item that writes the note row a 2 b 0 of step 60 with offset 4,294,967,295 baked the piece (ok: true): {"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ bakeOf helpers.ts:200:77
+    198| export interface Bake { traps: JsonObject[]; occurrences: Record<strin…
+    199| export function bakeOf(reply: JsonObject, what: string): Bake {
+    200|   expect(reply['ok'], `${what} baked the piece (ok: true): ${show(repl…
+       |                                                                             ^
+    201|   const lists = obj(reply['occurrences'], `${what}.occurrences (each l…
+    202|   return {
+ ❯ lateFailures ac2-offset-trap.test.ts:17:16
+ ❯ ac2-offset-trap.test.ts:40:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/31]⎯
+
+ FAIL  ac2-offset-trap.test.ts > AC2 #293.c3cc1835 an offset at or past the step length traps > AC2 #293.c3cc1835 a planted module that clamps the offset to the step (occurrence_offset_clamped) plays on and fails, naming the row
+AssertionError: the bake of an item that writes the note row a 2 b 0 of step 60 with offset 11,760,000 baked the piece (ok: true): {"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ bakeOf helpers.ts:200:77
+    198| export interface Bake { traps: JsonObject[]; occurrences: Record<strin…
+    199| export function bakeOf(reply: JsonObject, what: string): Bake {
+    200|   expect(reply['ok'], `${what} baked the piece (ok: true): ${show(repl…
+       |                                                                             ^
+    201|   const lists = obj(reply['occurrences'], `${what}.occurrences (each l…
+    202|   return {
+ ❯ lateFailures ac2-offset-trap.test.ts:17:16
+ ❯ ac2-offset-trap.test.ts:32:28
+ ❯ helpers.ts:89:35
+ ❯ ac2-offset-trap.test.ts:44:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/31]⎯
+
+ FAIL  ac3-sequencer-seek.test.ts > AC3 #293.964b035c the sequencer seeked into bar 5 sounds as it does played straight > AC3 #293.964b035c played straight, seeked back to bar 5's line and seeked into bar 5 from nothing, the PCM from the seek on is the same bit for bit
+AssertionError: media_mix of the sequencer, played straight then seeked back to bar 5: mix (the reply was {"code":"logic_refused","issues":[{"check":"document.validate","code":"logic_refused","severity":"error","ids":["seq"],"path":"items/seq/params","actual":{"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]},"what":"the logic module refuses this logic item","fix":"See the issue."}],"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:64:68
+     62| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     63| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     64|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     65|   return v as JsonObject;
+     66| }
+ ❯ mixOf helpers.ts:248:13
+ ❯ seekFailures ac3-sequencer-seek.test.ts:24:28
+ ❯ ac3-sequencer-seek.test.ts:35:29
+ ❯ helpers.ts:89:35
+ ❯ ac3-sequencer-seek.test.ts:39:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/31]⎯
+
+ FAIL  ac3-sequencer-seek.test.ts > AC3 #293.964b035c the sequencer seeked into bar 5 sounds as it does played straight > AC3 #293.964b035c a planted Spawn that reads offsets from the live step clock (spawn_offsets_from_live_clock) differs after the seek and fails, naming the first voice
+AssertionError: media_mix of the sequencer, played straight then seeked back to bar 5: mix (the reply was {"code":"logic_refused","issues":[{"check":"document.validate","code":"logic_refused","severity":"error","ids":["seq"],"path":"items/seq/params","actual":{"ok":false,"code":"logic_refused","item":"seq","refusals":[{"rule":"emits","what":"note: an emitted kind has no field offset","field":"emits","kind":"note"}]},"what":"the logic module refuses this logic item","fix":"See the issue."}],"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:64:68
+     62| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     63| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     64|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     65|   return v as JsonObject;
+     66| }
+ ❯ mixOf helpers.ts:248:13
+ ❯ seekFailures ac3-sequencer-seek.test.ts:24:28
+ ❯ ac3-sequencer-seek.test.ts:35:29
+ ❯ helpers.ts:89:35
+ ❯ ac3-sequencer-seek.test.ts:43:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/31]⎯
+
+ FAIL  ac4-tempo-grid.test.ts > AC4 #293.cf41e198 a quantized Spawn starts on the first line of its tempo grid at or after its occurrence, and the lines never drift > AC4 #293.cf41e198 at 140 beats a minute a Spawn on the bar starts its strip at bar line 4, 4,838,400,000 flicks (6.857 s), for an occurrence at step 400 of a 60 Hz item (6.667 s)
+AssertionError: the voice starts on bar line 4, to the sample, and not before:
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice is planned as spawn sting occurrence 0 start 4,704,000,000 end 4,774,560,000, not from bar line 4, 4,838,400,000 flicks (6.857 s)
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice sounds from sample 320000 (6.6667 s), before sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks (6.857 s)
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 1 there is not the tone's (relative residual 0, gain 0): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice is planned as spawn sting occurrence 0 start 4,704,000,000 end 4,774,560,000, not from bar line 4, 4,838,400,000 flicks (6.857 s)",
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice sounds from sample 320000 (6.6667 s), before sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks (6.857 s)",
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)",
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 1 there is not the tone's (relative residual 0, gain 0)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac4-tempo-grid.test.ts:58:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/31]⎯
+
+ FAIL  ac4-tempo-grid.test.ts > AC4 #293.cf41e198 a quantized Spawn starts on the first line of its tempo grid at or after its occurrence, and the lines never drift > AC4 #293.cf41e198 at 124 beats a minute bar line 1,000 sits at 1,365,677,419,354 flicks, and an occurrence on a line starts on it
+AssertionError: each voice starts on its line, computed from the line's number:
+  media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice starts at 1,364,311,741,936 flicks, 1,365,677,418 flicks early
+  media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)
+  media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 1 there is not the tone's (relative residual 0, gain 0): expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice starts at 1,364,311,741,936 flicks, 1,365,677,418 flicks early",
++   "media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)",
++   "media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 1 there is not the tone's (relative residual 0, gain 0)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac4-tempo-grid.test.ts:63:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/31]⎯
+
+ FAIL  ac4-tempo-grid.test.ts > AC4 #293.cf41e198 a quantized Spawn starts on the first line of its tempo grid at or after its occurrence, and the lines never drift > AC4 #293.cf41e198 a planted Spawn that starts at the occurrence (spawn_starts_at_occurrence) fails, naming it
+AssertionError: the Spawn's own start passes:
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice is planned as spawn sting occurrence 0 start 4,704,000,000 end 4,774,560,000, not from bar line 4, 4,838,400,000 flicks (6.857 s)
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice sounds from sample 320000 (6.6667 s), before sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks (6.857 s)
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)
+  media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 1 there is not the tone's (relative residual 0, gain 0): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice is planned as spawn sting occurrence 0 start 4,704,000,000 end 4,774,560,000, not from bar line 4, 4,838,400,000 flicks (6.857 s)",
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice sounds from sample 320000 (6.6667 s), before sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks (6.857 s)",
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)",
++   "media_mix of a Spawn with quantize {tempo: 140, grid: bar} on the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): the occurrence at step 400 (4,704,000,000 flicks, 6.667 s): its voice doesn't start on sample 329143 (6.8571 s), the first sample at or after 4,838,400,000 flicks: channel 1 there is not the tone's (relative residual 0, gain 0)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac4-tempo-grid.test.ts:67:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/31]⎯
+
+ FAIL  ac4-tempo-grid.test.ts > AC4 #293.cf41e198 a quantized Spawn starts on the first line of its tempo grid at or after its occurrence, and the lines never drift > AC4 #293.cf41e198 a planted grid that adds a rounded bar length 1,000 times (quantize_adds_rounded_lengths) sits 354 flicks early and fails, naming the line
+AssertionError: the grid's own lines pass:
+  media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice starts at 1,364,311,741,936 flicks, 1,365,677,418 flicks early
+  media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)
+  media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 1 there is not the tone's (relative residual 0, gain 0): expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice starts at 1,364,311,741,936 flicks, 1,365,677,418 flicks early",
++   "media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 0 there is not the tone's (relative residual 0, gain 0)",
++   "media_mix of a Spawn with quantize {tempo: 124, grid: bar}: bar line 1,000, at 1,365,677,419,354 flicks, for the occurrence one flick after line 999 (1,364,311,741,936 flicks): its voice doesn't start on sample 92903226 (1935.4839 s), the first sample at or after 1,365,677,419,354 flicks: channel 1 there is not the tone's (relative residual 0, gain 0)",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac4-tempo-grid.test.ts:72:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/31]⎯
+
+ FAIL  ac5-air.test.ts > AC5 #293.f220fe81 air at its defaults dulls a far voice and sends it to the reverb bus by its distance > AC5 #293.f220fe81 a voice 35 m from the listener is filtered at 4,242.6 Hz, the −3 dB point of its measured response within 0.1 dB, and a voice at 21.5 m is sent to the reverb bus at −23 dB
+AssertionError: the far voice's cutoff and the nearer voice's send are what their distances give:
+  media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz
+  media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz
+  media_mix of two shots with air at its defaults: the voice 21.5 m from the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -23.000 dB within 0.05 dB: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz",
++   "media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz",
++   "media_mix of two shots with air at its defaults: the voice 21.5 m from the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -23.000 dB within 0.05 dB",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac5-air.test.ts:35:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/31]⎯
+
+ FAIL  ac5-air.test.ts > AC5 #293.f220fe81 air at its defaults dulls a far voice and sends it to the reverb bus by its distance > AC5 #293.f220fe81 a planted cutoff linear in Hz (air_cutoff_linear_in_hz) filters the voice 35 m away at 10,450 Hz and fails, naming the voice
+AssertionError: air's own cutoff and send pass:
+  media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz
+  media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz
+  media_mix of two shots with air at its defaults: the voice 21.5 m from the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -23.000 dB within 0.05 dB: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz",
++   "media_mix of two shots with air at its defaults: the voice 35 m from the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz",
++   "media_mix of two shots with air at its defaults: the voice 21.5 m from the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -23.000 dB within 0.05 dB",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac5-air.test.ts:39:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/31]⎯
+
+ FAIL  ac6-air-direction.test.ts > AC6 #293.2352ec03 only distance moves a voice's filter and send > AC6 #293.2352ec03 two voices 35 m from the listener, one ahead and one behind, get the same cutoff and the same send
+AssertionError: the voice behind is filtered and sent as the voice ahead is:
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) gets another send than the voice ahead: -Infinity dB against -Infinity dB: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) gets another send than the voice ahead: -Infinity dB against -Infinity dB",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac6-air-direction.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/31]⎯
+
+ FAIL  ac6-air-direction.test.ts > AC6 #293.2352ec03 only distance moves a voice's filter and send > AC6 #293.2352ec03 a planted air that dulls the voice behind (air_dulls_voice_behind) fails, naming it
+AssertionError: air's own cutoffs and sends pass:
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB
+  media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) gets another send than the voice ahead: -Infinity dB against -Infinity dB: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice ahead of the listener (spawn shots, occurrence 0) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not filtered at 4,242.6 Hz: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not −3.01 dB within 0.1 dB at 4,242.6 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is not low-passed: its measured response, against its level at 200 Hz, reads -0.000 dB at 1,000 Hz, -0.000 dB at 4,242.6 Hz and -0.000 dB at 12,000 Hz, not flat within 0.5 dB at 1,000 Hz and under −12 dB at 12,000 Hz",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) is sent to the bus reverb at -Infinity dB of its own level, not -10.595 dB within 0.05 dB",
++   "media_mix of a shot 35 m ahead and a shot 35 m behind, with air at its defaults: the voice behind the listener (spawn shots, occurrence 1) gets another send than the voice ahead: -Infinity dB against -Infinity dB",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac6-air-direction.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/31]⎯
+
+ FAIL  ac7-air-seek.test.ts > AC7 #293.ed1cc52b a moving voice's filter is carried across a seek > AC7 #293.ed1cc52b a voice that moves from 10 m to 60 m over 2 s grows duller, and seeked to 1.3 s and played it equals playing straight bit for bit
+AssertionError: media_mix of an Emitter with air whose item moves from 10 m to 60 m over 2 s, played straight then seeked back to 1.3 s: mix (the reply was {"code":"bad_media","what":"emitter siren: position","core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:64:68
+     62| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     63| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     64|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     65|   return v as JsonObject;
+     66| }
+ ❯ mixOf helpers.ts:248:13
+ ❯ movingFailures ac7-air-seek.test.ts:24:28
+ ❯ ac7-air-seek.test.ts:37:29
+ ❯ helpers.ts:89:35
+ ❯ ac7-air-seek.test.ts:41:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/31]⎯
+
+ FAIL  ac7-air-seek.test.ts > AC7 #293.ed1cc52b a moving voice's filter is carried across a seek > AC7 #293.ed1cc52b a planted filter that restarts its state at the seek (air_filter_restarts_at_seek) differs and fails, naming the first block
+AssertionError: media_mix of an Emitter with air whose item moves from 10 m to 60 m over 2 s, played straight then seeked back to 1.3 s: mix (the reply was {"code":"bad_media","what":"emitter siren: position","core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:64:68
+     62| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     63| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     64|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     65|   return v as JsonObject;
+     66| }
+ ❯ mixOf helpers.ts:248:13
+ ❯ movingFailures ac7-air-seek.test.ts:24:28
+ ❯ ac7-air-seek.test.ts:37:29
+ ❯ helpers.ts:89:35
+ ❯ ac7-air-seek.test.ts:45:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/31]⎯
+
+ FAIL  ac8-budgets.test.ts > AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core > AC8 #293.bf4f3590 the perf lane holds a task whose criteria name #293.bf4f3590, and its budgets are valid against the merge base's
+AssertionError: benchmarks/budgets.json has a task whose criteria name #293.bf4f3590, the comparison of a quantized Spawn's planning with the merge base: expected 0 to be greater than 0
+ ❯ ac8-budgets.test.ts:48:208
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/31]⎯
+
+ FAIL  ac8-budgets.test.ts > AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core > AC8 #293.bf4f3590 a quantized Spawn computes one grid line a voice at planning, the same over 7 s and over 8 s of blocks
+AssertionError: media_mix of the first fixture, whose Spawn b is quantized: mix.spawns (each Spawn's planning report) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:64:68
+     62| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     63| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     64|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     65|   return v as JsonObject;
+     66| }
+ ❯ ac8-budgets.test.ts:36:20
+ ❯ gridLineFailures ac8-budgets.test.ts:35:33
+ ❯ ac8-budgets.test.ts:42:32
+ ❯ helpers.ts:89:35
+ ❯ ac8-budgets.test.ts:54:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/31]⎯
+
+ FAIL  ac8-budgets.test.ts > AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core > AC8 #293.bf4f3590 a planted Spawn that recomputes its grid line each block (spawn_requantizes_each_block) adds work and fails, naming the Spawn
+AssertionError: media_mix of the first fixture, whose Spawn b is quantized: mix.spawns (each Spawn's planning report) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:64:68
+     62| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     63| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     64|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     65|   return v as JsonObject;
+     66| }
+ ❯ ac8-budgets.test.ts:36:20
+ ❯ gridLineFailures ac8-budgets.test.ts:35:33
+ ❯ ac8-budgets.test.ts:42:32
+ ❯ helpers.ts:89:35
+ ❯ ac8-budgets.test.ts:58:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/31]⎯
+
+ FAIL  ac8-budgets.test.ts > AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core > AC8 #293.bf4f3590 on the reference Mac the time 48 voices with air add over 10 s at 48 kHz is recorded against 200 ms, 2% of one core (five readings after a warm-up)
+AssertionError: air changes what the 48 voices sound like, so the side timed with air runs its filters and sends: expected '040e4da86a4b716158daf55ef1dda528eb88c…' not to be '040e4da86a4b716158daf55ef1dda528eb88c…' // Object.is equality
+ ❯ ac8-budgets.test.ts:78:134
+     76|       const [withAir, without] = [played(true), played(false)];
+     77|       expect([withAir.voices, without.voices], `each side plays its ${…
+     78|       expect(withAir.sha256, 'air changes what the 48 voices sound lik…
+       |                                                                                                                                      ^
+     79|       if (r > 0) { runs.push(Math.max(0, withAir.ms - without.ms)); lo…
+     80|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[28/31]⎯
+
+ FAIL  ac9-ends.test.ts > AC9 #293.4a293bee a new track on the bar ends the old one over a beat > AC9 #293.4a293bee at 120 beats a minute an occurrence at 5.2 s starts B at 4,233,600,000 flicks (6.0 s); A's gain reads −3.01 dB within 0.05 dB at 6.25 s, and A is gone from 4,586,400,000 flicks (6.5 s)
+AssertionError: B starts on bar line 3, and A fades from that line over one beat by the equal-power curve, then ends:
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) doesn't start its strip on sample 288000 (6.0000 s): before it the right channel peaks at 0.25, and from it the channel fits the strip with relative residual 0.9999921167482045 at gain -0.003965519869256267
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0): its gain at 6.25 s reads 0.000 dB, not the equal-power curve's −3.01 dB within 0.05 dB half a beat into its fade
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) still sounds at 7.000 s (peak 0.249542236328125): it is not gone from 4,586,400,000 flicks (6.5 s)
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) is planned from 3,669,120,000 flicks, not from bar line 3, 4,233,600,000 flicks (6.0 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) is planned to end at 8,467,200,000 flicks, not at 4,586,400,000 flicks (6.5 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) doesn't start its strip on sample 288000 (6.0000 s): before it the right channel peaks at 0.25, and from it the channel fits the strip with relative residual 0.9999921167482045 at gain -0.003965519869256267",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0): its gain at 6.25 s reads 0.000 dB, not the equal-power curve's −3.01 dB within 0.05 dB half a beat into its fade",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) still sounds at 7.000 s (peak 0.249542236328125): it is not gone from 4,586,400,000 flicks (6.5 s)",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) is planned from 3,669,120,000 flicks, not from bar line 3, 4,233,600,000 flicks (6.0 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) is planned to end at 8,467,200,000 flicks, not at 4,586,400,000 flicks (6.5 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac9-ends.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[29/31]⎯
+
+ FAIL  ac9-ends.test.ts > AC9 #293.4a293bee a new track on the bar ends the old one over a beat > AC9 #293.4a293bee a planted Spawn that never ends A (ends_never_ends) still sounds A at 7 s and fails, naming the voice
+AssertionError: the Spawn's own ends passes:
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) doesn't start its strip on sample 288000 (6.0000 s): before it the right channel peaks at 0.25, and from it the channel fits the strip with relative residual 0.9999921167482045 at gain -0.003965519869256267
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0): its gain at 6.25 s reads 0.000 dB, not the equal-power curve's −3.01 dB within 0.05 dB half a beat into its fade
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) still sounds at 7.000 s (peak 0.249542236328125): it is not gone from 4,586,400,000 flicks (6.5 s)
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) is planned from 3,669,120,000 flicks, not from bar line 3, 4,233,600,000 flicks (6.0 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) is planned to end at 8,467,200,000 flicks, not at 4,586,400,000 flicks (6.5 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) doesn't start its strip on sample 288000 (6.0000 s): before it the right channel peaks at 0.25, and from it the channel fits the strip with relative residual 0.9999921167482045 at gain -0.003965519869256267",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0): its gain at 6.25 s reads 0.000 dB, not the equal-power curve's −3.01 dB within 0.05 dB half a beat into its fade",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) still sounds at 7.000 s (peak 0.249542236328125): it is not gone from 4,586,400,000 flicks (6.5 s)",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) is planned from 3,669,120,000 flicks, not from bar line 3, 4,233,600,000 flicks (6.0 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) is planned to end at 8,467,200,000 flicks, not at 4,586,400,000 flicks (6.5 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac9-ends.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[30/31]⎯
+
+ FAIL  ac9-ends.test.ts > AC9 #293.4a293bee a new track on the bar ends the old one over a beat > AC9 #293.4a293bee a planted Spawn that starts the fade at the occurrence (ends_fade_from_occurrence) is already fading at 5.5 s and fails, naming the sample
+AssertionError: the Spawn's own ends passes:
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) doesn't start its strip on sample 288000 (6.0000 s): before it the right channel peaks at 0.25, and from it the channel fits the strip with relative residual 0.9999921167482045 at gain -0.003965519869256267
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0): its gain at 6.25 s reads 0.000 dB, not the equal-power curve's −3.01 dB within 0.05 dB half a beat into its fade
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) still sounds at 7.000 s (peak 0.249542236328125): it is not gone from 4,586,400,000 flicks (6.5 s)
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) is planned from 3,669,120,000 flicks, not from bar line 3, 4,233,600,000 flicks (6.0 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000
+  media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) is planned to end at 8,467,200,000 flicks, not at 4,586,400,000 flicks (6.5 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) doesn't start its strip on sample 288000 (6.0000 s): before it the right channel peaks at 0.25, and from it the channel fits the strip with relative residual 0.9999921167482045 at gain -0.003965519869256267",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0): its gain at 6.25 s reads 0.000 dB, not the equal-power curve's −3.01 dB within 0.05 dB half a beat into its fade",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) still sounds at 7.000 s (peak 0.249542236328125): it is not gone from 4,586,400,000 flicks (6.5 s)",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track B (spawn b, occurrence 1) is planned from 3,669,120,000 flicks, not from bar line 3, 4,233,600,000 flicks (6.0 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++   "media_mix of the first fixture, B's Spawn quantized on the bar at 120 beats a minute with ends naming A's: the voice of track A (spawn a, occurrence 0) is planned to end at 8,467,200,000 flicks, not at 4,586,400,000 flicks (6.5 s): spawn a occurrence 0 start 0 end 8,467,200,000; spawn b occurrence 1 start 3,669,120,000 end 12,136,320,000",
++ ]
+
+ ❯ none helpers.ts:81:73
+     79| export const sha256 = (b: Uint8Array | string): string => createHash('…
+     80| export function none(failures: readonly string[], what: string): void {
+     81|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     82| }
+     83| export function failsNaming(failures: readonly string[], named: RegExp…
+ ❯ ac9-ends.test.ts:39:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[31/31]⎯
+
+
+ Test Files  12 failed (12)
+      Tests  31 failed (31)
+   Start at  03:57:08
+   Duration  86.34s (tests 99%)
+
+exit=1
