@@ -174,7 +174,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
     tell(`deep setup: ${why}\n`);
     return said(stopped(root, 1, why, 'Set up again once that is fixed.', done));
   }
-  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its safety rules at ${join(root, 'rules.json')}.`);
+  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its guard entries at ${join(root, 'rules.json')}.`);
   // Only a relation that doesn't hold needs you; deep doctor lists them all.
   if (!quiet) for (const r of relations(root)) if (!r.holds) console.log(`BROKEN ${r.text}`);
   const started = await startHub({ cli, quiet: true });
@@ -244,10 +244,7 @@ async function readHistory(quiet: boolean, tell: (text: string) => void): Promis
  * deep-hook as this checkout built it; from a checkout with none, or one built before it served deep-actions (#824),
  * setup builds it once (a release ships it built, #41).
  */
-/**
- * DeepBuild's MCP server's program: the installed version's fixed deep, or Node with this checkout's CLI, given the
- * collector's flag as a checkout's hub is (#3439).
- */
+/** DeepBuild's MCP server's program: the installed version's fixed deep, or Node with this checkout's CLI. */
 function mcpServer(root: string, cli: string): { command: string; args: string[] } {
   const installed = installedPrograms(root);
   return installed ? { command: installed.deep, args: ['mcp'] } : { command: lastingNode(), args: [COLLECTOR, cli, 'mcp'] };
@@ -304,7 +301,6 @@ function installCodex(root: string, record: ReturnType<typeof setupRecord>, cli:
   const [hooksText, configText] = [read(hooksFile), read(configFile)];
   const server = mcpServer(root, cli);
   const [hooks, config] = [withEntries(hooksText, hook), withServer(configText, server)];
-  // A table already there is left as it is, so the record keeps naming the server it holds: undo matches what was written.
   recordEntries(root, hook, config === configText ? recordedServer(root) ?? server : server);
   for (const [file, before, after] of [[hooksFile, hooksText, hooks], [configFile, configText, config]] as const) {
     if (after === before) continue;

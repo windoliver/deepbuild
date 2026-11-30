@@ -7,27 +7,28 @@ import { ulid } from '@deepbuild/record/ids';
 import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import { canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
+import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, refreshIndex, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type HeldAtLoad, type LearnedChange, type LearnedLoad, type Message, type Placing, type SliceEntry, type Transcripts } from './learned.js';
+import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
 import type { Statement } from 'better-sqlite3';
-import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type SyncCall, type TestStorage } from './storage.js';
+import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type TestStorage } from './storage.js';
 import { metaOf, RecordError } from './meta.js';
 
 export { compareReplay, foldText, parseClaimLine, planHash, PROJECTIONS, testStorage, ulid };
 export type { FoundMessage };
 export { openTrust, type ProjectTrust } from './trust.js';
 export { recordSize } from './storage.js';
-export { SWITCHES_OFF, switchOffIn, type SwitchOff } from './switches-off.js';
-export { RecordError, writerGeneration, type RecordErrorCode } from './meta.js';
-export type { Comparison, Measure, MeasureResult, ReplayPlan, ReplayResult, ReplayRun, TaskPair, Variant } from './replay.js';
-export type { Backend, ClaimLine, HeldAtLoad, LearnedLoad, Message, Resolved, SliceEntry, Storage, SyncCall, TestStorage };
+export { boundFor, isAgent, letters, TRUSTED } from './rules.js';
+export { switchOffIn } from './switches-off.js';
+export { RecordError, writerGeneration } from './meta.js';
+export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
+export type { Backend, ClaimLine, Message, SliceEntry, TestStorage, TranscriptReader, Turn };
 
 /** What the hub's socket proved about a writer's connection (#16 proves it; the record only reads it). */
 export interface Connection {
@@ -89,6 +90,7 @@ export interface RecordOptions {
   now: () => number;
   storage?: Storage;
   evidence?: EvidenceStore;
+  readers?: readonly TranscriptReader[];
   contentFree?: boolean;
   /** Commit each stream event in its own commit, in its append call, so the durable write points depend only on the events (the hub, #16). */
   commitEach?: boolean;
@@ -106,7 +108,7 @@ export interface RecordOptions {
 export interface Replaying { replayed: number; events: number }
 export interface Row { [column: string]: unknown }
 export interface Table { name: string; primaryKey: string[]; rows: Row[] }
-export interface TurnView { turn: number | null; stopped: boolean; events: string[] }
+interface TurnView { turn: number | null; stopped: boolean; events: string[] }
 export interface SessionView { id: string; status: string; readings: string[]; turns: TurnView[] }
 
 export interface RecordStore {
@@ -276,7 +278,6 @@ CREATE TABLE IF NOT EXISTS receipts (device TEXT NOT NULL, request TEXT NOT NULL
 `;
 
 type Obj = { [key: string]: JsonValue };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Each event kind's schema versions in `entries`, added to `into`: a kind's list is replaced, never changed in place. */
 function versionsOf(entries: readonly SchemaEntry[], into: Map<string, number[]>): Map<string, number[]> {
   for (const { schema } of entries) {
@@ -362,8 +363,8 @@ class SqliteRecord implements RecordStore {
   private unclean = false;
   private next = 1;
   private blockEnd = 1;
-  private readonly transcripts: Transcripts = new Map();
-  private readonly placing: Placing = new Map();
+  private readonly transcripts: Transcripts;
+  private readonly placing: Placing;
   /** The rollback running now, which the next one waits for. */
   private rolling: Promise<unknown> = Promise.resolve();
   /** The archive index's refresh running now (#1515), which the next one waits for, and a close too. */
@@ -373,6 +374,8 @@ class SqliteRecord implements RecordStore {
 
   constructor(private readonly options: RecordOptions, backend: Backend) {
     this.backend = backend;
+    this.transcripts = new Transcripts(options.readers ?? []);
+    this.placing = new Placing(options.readers ?? []);
     this.db = backend.open(options.path);
     // The version first, before any DDL: a record a newer version wrote is refused as it was found.
     const hasMeta = this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get();
@@ -1071,7 +1074,7 @@ class SqliteRecord implements RecordStore {
 
   indexTranscripts(): Promise<void> {
     // One refresh at a time; each commits a session's rows on its own, so appends go between them.
-    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
+    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, this.options.readers ?? [], sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
     return this.indexing;
   }
 
@@ -1206,9 +1209,9 @@ export interface RecordReader {
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
   close(): void;
 }
-export function openRecordReader(options: { path: string; evidence?: EvidenceStore }): RecordReader {
+export function openRecordReader(options: { path: string; evidence?: EvidenceStore; readers?: readonly TranscriptReader[] }): RecordReader {
   const db = openReadOnly(options.path);
-  const transcripts: Transcripts = new Map();
+  const transcripts = new Transcripts(options.readers ?? []);
   return {
     resolve: (handle) => resolveHandle(db, options.evidence, transcripts, handle),
     transcript: (session) => sessionTranscript(db, options.evidence, transcripts, session),
@@ -1246,6 +1249,81 @@ function syncFolder(dir: string): void {
 
 /** A backup made ready to put in place of the record: `put` swaps it in, `discard` drops it and leaves the record. */
 export interface PreparedRestore { generation: number; put(): void; discard(): void }
+
+/**
+ * What a restore of the backup at `from` takes away from the record at `to` (#3459), read before the OS asks you:
+ * `none` where no record is there; `later` where the record holds the backup's last event at its log position, so the
+ * backup is an earlier copy of it, with how many events it holds past that one and the newest one's time; `earlier`
+ * where the backup holds the record's last event at its position, so the restore takes no event away; `other` where
+ * neither holds the other's last, so the backup wasn't taken from it, with how many events it holds. Both files are
+ * only read.
+ */
+export type RestoreLoss = { kind: 'none' } | { kind: 'later'; events: number; newest?: number } | { kind: 'earlier' } | { kind: 'other'; events: number };
+type Last = { id: string; log_pos: number } | undefined;
+const lastOf = (db: Db): Last => db.prepare('SELECT id, log_pos FROM events ORDER BY log_pos DESC LIMIT 1').get() as Last;
+const holds = (db: Db, e: NonNullable<Last>): boolean => db.prepare('SELECT 1 FROM events WHERE id = ? AND log_pos = ?').get(e.id, e.log_pos) !== undefined;
+export function restoreLoss(from: string, to: string): RestoreLoss {
+  if (!existsSync(to)) return { kind: 'none' };
+  const hasEvents = (db: Db) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'events'").get() !== undefined;
+  // A read-only connection to a file in WAL mode makes its -wal and -shm; those it made in the backup's folder go again.
+  const made = [`${from}-wal`, `${from}-shm`].filter((f) => !existsSync(f));
+  let backup: Db | undefined;
+  try {
+    try {
+      backup = openReadOnly(from);
+      if (!hasEvents(backup)) throw new RecordError('storage', `${from} isn't a DeepBuild record: it holds no events table`);
+    } catch (error) {
+      throw error instanceof RecordError ? error : new RecordError('storage', `the backup at ${from} can't be read (${error instanceof Error ? error.message : String(error)})`);
+    }
+    const last = lastOf(backup);
+    try {
+      const record = openReadOnly(to);
+      try {
+        if (!hasEvents(record)) return { kind: 'none' };
+        if (last && !holds(record, last)) {
+          const theirs = lastOf(record);
+          if (theirs && holds(backup, theirs)) return { kind: 'earlier' };
+          return { kind: 'other', events: Number((record.prepare('SELECT count(*) AS n FROM events').get() as { n: number }).n) };
+        }
+        const after = last?.log_pos ?? 0;
+        const past = Number((record.prepare('SELECT count(*) AS n FROM events WHERE log_pos > ?').get(after) as { n: number }).n);
+        // The newest is the one appended last, by its log position, whatever time its writer gave it.
+        const newest = record.prepare('SELECT ts FROM events WHERE log_pos > ? ORDER BY log_pos DESC LIMIT 1').get(after) as { ts: number } | undefined;
+        return { kind: 'later', events: past, ...(newest ? { newest: Number(newest.ts) } : {}) };
+      } finally {
+        record.close();
+      }
+    } catch (error) {
+      throw new RecordError('storage', `the record at ${to} can't be read (${error instanceof Error ? error.message : String(error)}): move it aside, then restore again`);
+    }
+  } finally {
+    backup?.close();
+    for (const f of made) rmSync(f, { force: true });
+  }
+}
+
+/** The backup's file readied beside the record at `to`, as `prepare` left it there, so a swap cut off midway finishes. */
+const readied = (to: string, tmp: string, generation: number, discard: () => void): PreparedRestore => ({
+  generation,
+  put() {
+    // The replaced record's WAL would otherwise be read as the restored one's.
+    for (const f of [`${to}-wal`, `${to}-shm`]) rmSync(f, { force: true });
+    renameSync(tmp, to);
+    syncFolder(dirname(to));
+  },
+  discard,
+});
+
+/**
+ * The restore a cut left midway at `to` (#3459): the readied backup still beside the record, or, where it was already
+ * put in place, the record as it is, with nothing left to put. Neither file is changed until `put`.
+ */
+export function resumeRestore(to: string): PreparedRestore {
+  const tmp = `${to}.restoring`;
+  const discard = () => { for (const f of [tmp, `${tmp}-wal`, `${tmp}-shm`]) rmSync(f, { force: true }); };
+  if (existsSync(tmp)) return readied(to, tmp, metaOf(tmp).generation, discard);
+  return { generation: metaOf(to).generation, put() {}, discard() {} };
+}
 
 /**
  * Readies the backup at `from` to take the place of the record at `to` (#572), with the hub stopped and its lock held:
@@ -1292,16 +1370,7 @@ export async function prepareRestore(from: string, to: string): Promise<Prepared
     const record = new SqliteRecord({ path: tmp, now: Date.now }, fileStorage());
     await record.rebuild();
     record.sealRestored(generation, Math.max(copy.next, replaced.next));
-    return {
-      generation,
-      put() {
-        // The replaced record's WAL would otherwise be read as the restored one's.
-        for (const f of [`${to}-wal`, `${to}-shm`]) rmSync(f, { force: true });
-        renameSync(tmp, to);
-        syncFolder(dirname(to));
-      },
-      discard,
-    };
+    return readied(to, tmp, generation, discard);
   } catch (error) {
     discard();
     throw error;

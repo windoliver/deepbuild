@@ -67,6 +67,14 @@ const DOCTOR_FIXES: Record<string, string> = {
   polkit_action_missing: 'Install the polkit action with the sudo install command the item gives, so a confirmation of yours can count.',
   hooks_modified: "Put the hook entry back as DeepBuild's codex-hooks.json has it, then approve it once in /hooks if Codex asks.",
   mod_overrides_guard: "Disable the plugin the item names (claude plugin disable <plugin>) if you want DeepBuild's denials to hold, or only your prompts to reach the agent.",
+  job_failing: 'Read the error; the job runs again on its own, and its next clean run clears this.',
+  notifications_off: 'Turn on Allow notifications for DeepBuild in System Settings > Notifications, with an Alert style other than None.',
+  not_loaded: "Fix what the item names that keeps the agent from loading DeepBuild's rules or plugin; until then DeepBuild sends the rules to the agent's sessions itself where they fit.",
+  handler_set_aside: 'Install the extension again, or a fixed version, with deep install <its folder>, or restart the hub: either gives its handler a fresh try.',
+  footprint_unknown: 'Run deep doctor again; if the footprint stays unknown, attach deep debug bundle to a bug report.',
+  proofs_unreadable: "Make proofs.json readable JSON again, or remove it, then run deep setup, which writes the shipped entries' proofs again; add your own entries again with deep guard add.",
+  hook_outside_contract: "Run deep host add <host>, which installs the deep-hook this hub's contract speaks.",
+  source_unresolved: 'Update DeepBuild to a release whose plugin source resolves.',
   unknown: "Update deep: this doctor code was added after the reader's minor.",
 };
 const EXIT_FIXES: Record<string, string> = {

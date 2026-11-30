@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { readSinceStart, startReading, unread } from './process-reader.mjs';
 
 const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
-// The hub as its login service launches it (#3439): Node takes the collector's flag only when the process starts.
 const LAUNCH = ['--expose-gc'];
 const DAY = 86_400_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

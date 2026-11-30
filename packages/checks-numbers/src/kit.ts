@@ -6,15 +6,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fail, Finding } from '@deepbuild/conformance/findings';
-import type { CheckContext, CheckResult, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { breaking, broke, held } from '@deepbuild/conformance/findings';
+import type { CheckContext, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
 import type { AddedTerm, NumbersFill, NumbersSpec, StatedNumber } from './types.js';
 
 const SLOT = 'check.kind@1';
 const LONG = 60_000;
 /** The deadline case: a query that takes far longer than DEADLINE ms. */
 const DEADLINE = 300;
-const OUTCOMES: readonly RunOutcome[] = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'];
 
 const RULES = {
   work: { id: 'outcome-from-numbers', rule: 'A stated number that its query or recount doesn\'t return, or an added term that changes nothing on its sample, fails at the check\'s assertion showing both values; numbers that hold pass.', message: 'reported a run other than what the numbers show', code: 'numbers_outcome' },
@@ -59,22 +58,11 @@ function generate(random: Random): SlotCase[] {
 
 // ---- The judge.
 
-const grace = (deadline: number): number => Math.max(100, deadline);
-const broke = (rule: Rule, detail: string): Finding => fail(RULES[rule].message, [RULES[rule].code], detail);
-
 function hold(answer: unknown, ex: Expected, deadline: number, elapsed: number): void {
-  if (typeof answer !== 'object' || answer === null) throw new Finding('FAIL', 'the result is not an object', ['type']);
-  const r = answer as Record<string, unknown>;
-  if ('verdict' in r) throw new Finding('FAIL', 'the result carries a verdict; a runner reports a run outcome and the core matches it to a verdict', ['unlisted_field']);
-  if (!OUTCOMES.includes(r.outcome as RunOutcome)) throw new Finding('FAIL', `outcome ${JSON.stringify(r.outcome)} is not one of the run outcomes`, ['enum']);
-  if (!Number.isInteger(r.testsRun) || !Array.isArray(r.failures) || !Array.isArray(r.read)) throw new Finding('FAIL', 'the result lacks its testsRun, failures or read', ['type']);
-  const failures = r.failures as CheckResult['failures'];
-  const outcome = r.outcome as RunOutcome;
-  const shown = failures.map((f) => `${f.assertion ? '(assertion) ' : ''}${f.message}`).join(' | ') || 'no failures';
-  if (elapsed > deadline + grace(deadline) && outcome !== 'overran') throw broke('deadline', `reported ${outcome} ${elapsed} ms in, past the ${deadline} ms deadline`);
-  if (outcome !== ex.outcome) throw broke('work', `reported ${outcome}; the numbers' run is ${ex.outcome} (${shown})`);
-  if (ex.assertion && !failures.some((f) => f.assertion && f.message.includes(ex.assertion!))) throw broke('work', `no failure at the check's assertion says "${ex.assertion}" (${shown})`);
-  if (ex.crash && !failures.some((f) => !f.assertion && f.message.includes(ex.crash!))) throw broke('crash', `the run stopped on "${ex.crash}", and no failure keeps it (${shown})`);
+  const { outcome, failures, shown } = held(answer, RULES.deadline, deadline, elapsed);
+  if (outcome !== ex.outcome) throw broke(RULES.work, `reported ${outcome}; the numbers' run is ${ex.outcome} (${shown})`);
+  if (ex.assertion && !failures.some((f) => f.assertion && f.message.includes(ex.assertion!))) throw broke(RULES.work, `no failure at the check's assertion says "${ex.assertion}" (${shown})`);
+  if (ex.crash && !failures.some((f) => !f.assertion && f.message.includes(ex.crash!))) throw broke(RULES.crash, `the run stopped on "${ex.crash}", and no failure keeps it (${shown})`);
 }
 
 function* judge(fill: NumbersFill, c: SlotCase): Generator<() => unknown, void, unknown> {
@@ -96,7 +84,7 @@ function* judge(fill: NumbersFill, c: SlotCase): Generator<() => unknown, void, 
 
 function planted(reference: NumbersFill): PlantedFill<NumbersFill>[] {
   const plant = (name: string, breaks: Rule, run: NumbersFill['run']): PlantedFill<NumbersFill> =>
-    ({ name, message: RULES[breaks].message, codes: [RULES[breaks].code], breaks: RULES[breaks].id, fill: { ...reference, run } });
+    breaking(name, RULES[breaks], { ...reference, run });
   return [
     plant('misses-the-fault', 'work', async (spec, ctx) => {
       const r = await reference.run(spec, ctx);

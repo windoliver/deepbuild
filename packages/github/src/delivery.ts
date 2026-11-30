@@ -27,7 +27,7 @@ const HELD_MS = 30 * 86_400_000;
 /** How far back a call may have started and still be running at a push. */
 const LONGEST_CALL_MS = 6 * 3600_000;
 
-export type GitHubPlant = 'posts-on-head' | 'unguarded-marks-every-push' | 'unguarded-marks-none';
+type GitHubPlant = 'posts-on-head' | 'unguarded-marks-every-push' | 'unguarded-marks-none';
 interface GitHubSession { id: string; agent: string; cwd: string }
 interface GitHubOptions {
   /** The REST root. */
@@ -78,6 +78,14 @@ const git = (cwd: string, args: string[], env: Record<string, string> = {}): Pro
   });
 });
 const lines = (text: string): string[] => text.split('\n').filter(Boolean);
+const noEntriesUnlessLimited = (error: unknown): Push[] => {
+  if (error instanceof ForgeRefused && error.retryAt !== undefined) throw error;
+  return [];
+};
+const noEntriesIfRefused = (error: unknown): Push[] => {
+  if (error instanceof ForgeRefused && error.status < 500 && error.retryAt === undefined) return [];
+  throw error;
+};
 
 export function openGitHub(o: GitHubOptions): GitHub {
   const reader = githubPushReader();
@@ -126,7 +134,7 @@ export function openGitHub(o: GitHubOptions): GitHub {
     const recorded = rows.map((r) => r.sha);
     const others = shas.filter((c) => !recorded.includes(c));
     if (!others.length) return true;
-    if (others.some((c) => !w.pushes.has(c))) keep(w, await pushesWithForks(rest, v.repo));
+    if (others.some((c) => !w.pushes.has(c))) keep(w, await pushesWithForks(rest, v.repo).catch(noEntriesIfRefused));
     return headTrust({ repo: v.cwd, base, head: sha, recorded, yours: o.settings().yours, provider: [...w.pushes.values()], reader }).trusted;
   };
   /** One verdict's one call. False: it stays, for when the forge can take it. */
@@ -152,6 +160,10 @@ export function openGitHub(o: GitHubOptions): GitHub {
     const r = await git(cwd, ['for-each-ref', '--count=1', '--contains', sha, 'refs/remotes/origin']);
     return r.code === 0 && r.out !== '';
   };
+  const tipWithTree = async (cwd: string, tree: string): Promise<string | undefined> => {
+    const r = await git(cwd, ['for-each-ref', '--format=%(objectname) %(tree)', 'refs/remotes/origin']);
+    return r.code === 0 ? lines(r.out).map((l) => l.split(' ')).find(([, t]) => t === tree)?.[0] : undefined;
+  };
   const treeOf = async (cwd: string, sha: string): Promise<string | undefined> => {
     for (const dir of [cwd, o.snapshots]) {
       const r = await git(dir, ['rev-parse', '--verify', '-q', `${sha}^{tree}`]);
@@ -168,7 +180,10 @@ export function openGitHub(o: GitHubOptions): GitHub {
     if (o.plant === 'posts-on-head') return post(v, (await git(row.cwd, ['rev-parse', 'HEAD'])).out);
     if (await pushed(row.cwd, commit)) return post(v, commit);
     const tree = await treeOf(row.cwd, commit);
-    if (tree) state.held[tree] = { ...v, ...(watch(repo).trees.has(tree) ? { sha: watch(repo).trees.get(tree)! } : {}) };
+    if (tree) {
+      const sha = watch(repo).trees.get(tree) ?? await tipWithTree(row.cwd, tree);
+      state.held[tree] = { ...v, ...(sha ? { sha } : {}) };
+    }
     return true;
   };
 
@@ -277,7 +292,7 @@ export function openGitHub(o: GitHubOptions): GitHub {
     // Only while a session has worked in the repo: GitHub's second may hold a session's first moment.
     const [first] = changes.length && sessions.length ? await o.raw(`SELECT MIN(ts) AS since FROM events WHERE session_id IN (${sessions.map(() => '?').join(', ')})`, sessions.map((s) => s.id)) as { since: number | null }[] : [];
     for (const change of changes) {
-      keep(w, await commitsOf(rest, repo, false, w.base!, change));
+      keep(w, await commitsOf(rest, repo, false, w.base!, change).catch(noEntriesUnlessLimited));
       if (first?.since != null && change.at >= first.since - 1000) await unguard(change, sessions);
       if (change.after !== ZERO) await o.pushed(repo, { ref: change.ref, commit: change.after, pusher: change.pusher });
       state.seen[repo] = change.id;
