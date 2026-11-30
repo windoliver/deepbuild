@@ -7,6 +7,7 @@ use super::{
 
 const MOST: usize = 256;
 const LISTED: usize = 4096;
+const FOUND: usize = 16;
 
 pub fn found(words: &[&str]) -> Vec<String> {
     let mut k = 0;
@@ -49,14 +50,15 @@ pub fn spread(path: &Path) -> Vec<PathBuf> {
         return out;
     }
     let mut at = vec![PathBuf::new()];
+    let mut left = LISTED;
     for part in path.components() {
         let name = part.as_os_str().to_string_lossy();
         if name.contains(['*', '?', '[']) {
             at = at
                 .iter()
-                .flat_map(|dir| listed(dir, &name))
+                .flat_map(|dir| listed(dir, &name, &mut left))
                 .take(MOST)
-                .collect();
+                .collect::<Vec<_>>();
         } else {
             at.iter_mut().for_each(|dir| dir.push(part));
         }
@@ -65,15 +67,21 @@ pub fn spread(path: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn listed(dir: &Path, pattern: &str) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .take(LISTED)
-        .filter(|e| glob(pattern.as_bytes(), e.file_name().as_encoded_bytes()))
-        .map(|e| dir.join(e.file_name()))
-        .collect()
+fn listed(dir: &Path, pattern: &str, left: &mut usize) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if *left == 0 {
+            break;
+        }
+        *left -= 1;
+        let name = entry.file_name();
+        let bytes = name.as_encoded_bytes();
+        if (pattern.starts_with('.') || !bytes.starts_with(b".")) && glob(pattern.as_bytes(), bytes)
+        {
+            out.push(dir.join(&name));
+        }
+    }
+    out
 }
 
 fn bound(argv: &[Val], ctx: &Ctx) -> Ctx {
@@ -131,7 +139,9 @@ impl Reader {
             written: Vec::new(),
             nest: self.nest,
         };
-        for path in found {
+        let mut deep = ctx.clone();
+        deep.depth = deep.depth.max(DEPTH - 1);
+        for path in found.iter().take(FOUND) {
             let named: Vec<Val> = argv
                 .iter()
                 .map(|v| match v.text.as_deref() {
@@ -142,7 +152,7 @@ impl Reader {
                     _ => v.clone(),
                 })
                 .collect();
-            let inner = bound(&named, ctx);
+            let inner = bound(&named, &deep);
             scratch.resolve(
                 named,
                 env.to_vec(),

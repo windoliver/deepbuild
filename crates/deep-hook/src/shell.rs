@@ -2317,7 +2317,10 @@ impl Reader {
             "export" | "declare" | "typeset" | "local" | "readonly" => {
                 for value in &argv[1..] {
                     let Some(text) = &value.text else { continue };
-                    if let Some((n, v)) = text.split_once('=') {
+                    let set = text.split_once('=');
+                    if let Some((n, v)) = set.filter(|(n, _)| {
+                        n.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+                    }) {
                         ctx.vars.insert(
                             n.to_string(),
                             Val {

@@ -161,6 +161,9 @@ fn a_spelling_that_names_the_spec_reaches_it_and_its_twin_does_not() {
     ] {
         assert!(bash(line).matches(m).is_none(), "{line}");
     }
+    assert!(bash("declare 1=build; rm -rf \"$1\"")
+        .matches("effect:unknown-reach-delete")
+        .is_some());
 }
 
 /// Paths under a folder that isn't there, so nothing resolves them on disk.

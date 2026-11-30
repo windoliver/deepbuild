@@ -25,7 +25,7 @@
   "crates/deep-gpu-layer/src/view3d.rs": 2108,
   "crates/deep-hook/src/main.rs": 1830,
   "crates/deep-hook/src/matcher.rs": 1958,
-  "crates/deep-hook/src/shell.rs": 2515,
+  "crates/deep-hook/src/shell.rs": 2518,
   "crates/deep-marks-render/src/macos.rs": 2800,
   "crates/deep-marks-render/src/raster.rs": 1667,
   "crates/deep-replica/src/drive/mod.rs": 2235,
