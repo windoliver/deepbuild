@@ -58,6 +58,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0017](0017-logic-circuit-and-shell.md): the logic module's circuit judge and its course shell
 - [0018](0018-moved-for-size-canvas.md): what the canvas code moved for size said in comments: deep-show, deep-canvas, deep-gpu-layer and deep-scene3d-render
 - [0019](0019-store-marks-its-page-inline.md): a store's page mark with no call where the bitmap is one word, and its planted rewrite
+- [0020](0020-mcp-without-handshake.md): deep's MCP servers and the hub's lister on the revision without a handshake
 - [0021](0021-a-budgets-work.md): the work a budget's run reports
 - [0022](0022-drawn-passes-moved.md): what the drawn passes said in comments, moved to deep-effects-render for the app's 3D view
 - [0023](0023-app-3d-view.md): what the app's 3D view draws, what the hub hands it, and the count of what it refuses
