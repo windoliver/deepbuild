@@ -28,3 +28,31 @@ spawnSync('cargo', ['build', '--locked', '-p', 'tool', '--bin', bin], { encoding
   const { builds } = binaryPlan(dir, ['tests/uses-alpha.test.mjs']);
   assert.deepEqual(builds.map(({ args }) => args), [['--locked', '-p', 'tool', '--bin', 'alpha']]);
 });
+
+test('a test that starts the hub has the hub binaries its checkout lacks built in place, and none it already has', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'deep-plan-hub-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = {
+    'Cargo.toml': '[workspace]\nmembers = ["hook", "show"]\nresolver = "2"\n',
+    'hook/Cargo.toml': '[package]\nname = "deep-hook"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n\n[[bin]]\nname = "deep-hook"\npath = "src/main.rs"\n',
+    'hook/src/main.rs': 'fn main() {}\n',
+    'show/Cargo.toml': '[package]\nname = "deep-show"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n\n[[bin]]\nname = "deep-show"\npath = "src/main.rs"\n',
+    'show/src/main.rs': 'fn main() {}\n',
+    'tests/starts-hub.test.mjs': `import { spawn } from 'node:child_process';
+spawn('node', ['packages/cli/dist/main.js', 'hub', 'run']);
+`,
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  const planned = () => binaryPlan(dir, ['tests/starts-hub.test.mjs']).builds.map(({ args, outputs }) => ({ args, outputs }));
+  assert.deepEqual(planned(), [
+    { args: ['--locked', '--bin', 'deep-hook'], outputs: [join('debug', 'deep-hook')] },
+    { args: ['--locked', '--bin', 'deep-show'], outputs: [join('debug', 'deep-show')] },
+  ]);
+  mkdirSync(join(dir, 'target', 'debug'), { recursive: true });
+  writeFileSync(join(dir, 'target', 'debug', 'deep-hook'), '');
+  assert.deepEqual(planned(), [{ args: ['--locked', '--bin', 'deep-show'], outputs: [join('debug', 'deep-show')] }]);
+  assert.deepEqual(binaryPlan(dir, []).builds, []);
+});
