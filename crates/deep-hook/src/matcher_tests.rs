@@ -137,6 +137,32 @@ fn a_glob_after_a_bang_takes_paths_out() {
         .is_none());
 }
 
+#[test]
+fn a_spelling_that_names_the_spec_reaches_it_and_its_twin_does_not() {
+    let m = "write:.deepbuild/* !~/.deepbuild/*";
+    for line in [
+        "git mv .deepbuild/done.yaml .deepbuild/done.bak",
+        "git -C sub mv x .deepbuild/done.yaml",
+        "echo x > \"$(echo .deepbuild)/done.yaml\"",
+        "find .deepbuild -name done.yaml -delete",
+        "find .deepbuild -name done.yaml -exec sh -c 'echo x > \"$1\"' _ {} \\;",
+    ] {
+        assert!(bash(line).matches(m).is_some(), "{line}");
+    }
+    for line in [
+        "git mv a.txt b.txt",
+        "echo x > \"$(echo build)/done.yaml\"",
+        "echo \"$(echo .deepbuild)/done.yaml\" > out.txt",
+        "find .deepbuild -name done.yaml -print",
+        "find build -name done.yaml -delete",
+        "find .deepbuild -name done.yaml -exec cat {} \\;",
+        "find .deepbuild -name done.yaml -exec sh -c 'cat \"$1\" > out.txt' _ {} \\;",
+        "echo x > buil[d]/done.yaml",
+    ] {
+        assert!(bash(line).matches(m).is_none(), "{line}");
+    }
+}
+
 /// Paths under a folder that isn't there, so nothing resolves them on disk.
 #[cfg(target_os = "macos")]
 #[test]
