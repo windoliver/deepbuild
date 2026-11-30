@@ -35,6 +35,7 @@ pub struct Selection {
     opens: bool,
     /// When the address shown was opened, by the views' clock.
     opened_at: u64,
+    found_lines: std::collections::HashMap<String, String>,
 }
 
 impl Global for Selection {}
@@ -177,19 +178,60 @@ pub struct Page {
     pub notice: Option<String>,
     /// The claim a session's page is at.
     pub claim: Option<String>,
+    pub message: Option<(String, String)>,
+}
+
+pub fn found(handle: &str, line: &str, cx: &mut App) {
+    selection(cx)
+        .found_lines
+        .insert(handle.to_owned(), line.to_owned());
+}
+
+type Label = gpui_kit::base::ObservedElement<Stateful<Div>>;
+
+pub(crate) fn at_labels(
+    claim: Option<Label>,
+    message: Option<(String, String)>,
+) -> impl Iterator<Item = Label> {
+    claim.into_iter().chain(message.map(|(handle, line)| {
+        views::label(ElementId::Name(handle.into()), line)
+            .h_auto()
+            .px(crate::chrome::sizes().space(1))
+    }))
 }
 
 /// What `region` draws as the page region; none while another region is.
 pub fn page_of(region: Region, cx: &App) -> Option<Page> {
-    let shown = &cx.try_global::<Selection>()?.shown;
+    let selection = cx.try_global::<Selection>()?;
+    let shown = &selection.shown;
+    let at = shown
+        .address
+        .as_ref()
+        .filter(|address| address.place == Place::Session)
+        .and_then(|session| Some((session, session.parameter.clone()?)));
+    let (claim, message) = match at {
+        Some((_, claim)) if crate::address::ulid(&claim) => (Some(claim), None),
+        Some((session, message)) => {
+            let letters: String = session
+                .id
+                .chars()
+                .filter(char::is_ascii_alphanumeric)
+                .collect();
+            let handle = format!("session:{letters}#{message}");
+            let line = selection
+                .found_lines
+                .get(&handle)
+                .cloned()
+                .unwrap_or_else(|| copy::fill("open.message", &[&message]));
+            (None, Some((handle, line)))
+        }
+        None => (None, None),
+    };
     (shown.region == Some(region)).then(|| Page {
         address: shown.address.as_ref().map(Address::to_string),
         notice: shown.notice.clone(),
-        claim: shown
-            .address
-            .as_ref()
-            .filter(|address| address.place == Place::Session)
-            .and_then(|address| address.parameter.clone()),
+        claim,
+        message,
     })
 }
 
@@ -294,7 +336,9 @@ fn closed(events: &[serde_json::Value], handle: &str) -> Option<String> {
             chrono::Local.timestamp_millis_opt(ms as i64).single()
         })
         .map(|at| copy::fill("open.at", &[&at.format("%H:%M")]))
-        .unwrap_or_default();
+        .unwrap_or_default()
+        + &crate::reached::answered_by(events, handle)
+            .map_or_else(String::new, |by| copy::fill("open.by", &[&by]));
     // A taste call answered where none of the pictures it judges was drawn says so (#3234); #3234's planted page reads it
     // as an answer from the card.
     let unseen = end["data"]["pictures"].as_array().is_some_and(|pictures| {
@@ -781,6 +825,13 @@ pub fn next(cx: &mut App) {
         }
         None => show_page(Kind::Home, "home", window, cx),
     });
+}
+
+pub fn focus_list(cx: &mut App) {
+    let Some(window) = selection(cx).window else {
+        return;
+    };
+    let _ = window.update(cx, |_, window, cx| views::focus_list(window, cx));
 }
 
 thread_local! {

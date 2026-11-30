@@ -1,0 +1,12 @@
+start: room; cloning (setup may run with the screen locked) 12:56:44 load { 75.41 51.55 46.07 } thermal 1 free KB 146985492 lock 0 front [Windows App]
+clone at fe8e7a6767b6749b398b814c3d0b7d3d3bba2673 exit=0 12:57:42 load { 91.75 61.19 50.08 } thermal 1 free KB 143126204 lock 0 front [Windows App]
+HELD by coordinator's word: r7c stopped by PID after the TS build at 13:00:24, before any cargo step; clone kept; killed descendants: [22422
+22397]; cargo/rustc of this clone still alive: 0
+resume from the cargo steps in the kept clone (coordinator's word) 13:00:40 load { 88.92 76.27 58.65 } thermal 1 free KB 137448272 lock 0 front [Claude]
+cargo setup exit=0 13:07:51 load { 34.28 47.27 50.72 } thermal 1 free KB 112361684 lock 0 front [Windows App]
+gates ok (unlocked, no Claude window on screen, no other window run) 13:07:52 load { 34.28 47.27 50.72 } thermal 1 free KB 112361844 lock 0 front [Windows App]
+test process started (grant given) 13:08:07 load { 47.42 49.50 51.46 } thermal 1 free KB 111875928 lock 0 front [Windows App]
+3 fix-1172-rows.txt: Tests 1 failed | 1 passed (2) exit=1; Claude-window samples: 12 13:16:40 load { 54.77 57.23 55.10 } thermal 0 free KB 101141844 lock 0 front [Finder]
+4 git status lines: 0 13:16:41 load { 54.77 57.23 55.10 } thermal 0 free KB 101133672 lock 0 front [Finder]
+clone ~/mac-runs/d2880r7c removed 13:16:47 load { 53.04 56.78 54.97 } thermal 0 free KB 105950908 lock 0 front [Finder]
+ALL DONE 13:16:47 load { 53.04 56.78 54.97 } thermal 0 free KB 105950896 lock 0 front [Finder]

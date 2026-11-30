@@ -25,7 +25,6 @@
 // of: a retry makes no call and is BLOCKED with one unblock ask naming the provider and the key. While a job runs, a
 // second request with its key joins it, starting nothing, and a request that is cancelled leaves it; the job stops
 // only once no request waits on it. A request whose session closed leaves it too, but the job runs on (#1925).
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
@@ -42,10 +41,9 @@ import { tableRecord } from './table-record.js';
 type Obj = Record<string, unknown>;
 type Host = Pick<ExtensionHost, 'jobs' | 'jobParams' | 'runJobTool' | 'jobHostReport' | 'runCheck'>;
 type CheckSpec = Parameters<Host['runCheck']>[1];
-const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 /** Each input's hash by name, a list input's as a list in its order (#154). */
 const hashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
-  Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map(sha256) : sha256(b)]));
+  Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map(sha256Hex) : sha256Hex(b)]));
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** A tool pinned by name@version: no range, tag or bare name. */
 const PINNED = /^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/;
@@ -56,7 +54,7 @@ const CHECK_MS = 60_000;
 /** The planted hub job-speech-tools-enum's list of speech's tools in code (#509): the three first-party names, no other. */
 const SPEECH_ENUM = ['kokoro@0.9.4', 'platform-say@1.0.0', 'azure-speech@1.0.0'];
 
-export interface JobDeps {
+interface JobDeps {
   /** The hub's folder: jobs.json keeps the cache, by key, and your standing rules. */
   root: string;
   now(): number;
@@ -81,10 +79,8 @@ export interface JobDeps {
   charge(run: string, usd: number): Promise<void>;
   /** Your yes to a paid run's ask, approving a budget of that run's price for its tool (#509). */
   approve(ask: string, budget: BudgetInput): Promise<unknown>;
-  /** A file the hub fetched through the Source block, by its hash: the URL and the time it fetched it (#1820), else undefined. */
   fetched?(sha: string): { url: string; fetched: number } | undefined;
   readTable?(sha: string): Obj | undefined;
-  /** Writes a table output's record beside its bytes in the evidence store, `tables/<sha256>.json` (#3570). */
   table?(sha: string, record: Record<string, unknown>): Promise<void>;
   plant?: string | undefined;
 }
@@ -284,7 +280,7 @@ export class Jobs {
     if (url) {
       // The planted hub sends the files before any answer of yours.
       if (this.d.plant === 'job-host-sends-early') await host.runJobTool(tool, kind, params, bytes).catch(() => undefined);
-      const gate = await this.gate([...new Set(Object.values(bytes).flat().map(sha256))], where, tool, kind, key);
+      const gate = await this.gate([...new Set(Object.values(bytes).flat().map(sha256Hex))], where, tool, kind, key);
       if ('reply' in gate) return gate.reply;
       sent = gate.sent;
     }
@@ -430,7 +426,6 @@ export class Jobs {
     } finally {
       this.d.row(job, false);
     }
-    // A tool writes the kind's outputs its format names (#3570), or all of them.
     const outputs = pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs);
     const absent = outputs.filter((n) => !wrote[n]);
     if (absent.length) return { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') };
@@ -453,10 +448,8 @@ export class Jobs {
     }
     const kept: Record<string, string> = {};
     for (const n of outputs) kept[n] = await this.d.keep(wrote[n]!, `job:${kind}/${tool}#${n}`);
-    // A table output is a table asset (#3570): its record names the job and its inputs, each with the URL and fetch time
-    // the hub recorded, so a number read from it traces through the job to the file the hub fetched.
     if (tables !== undefined && isObj(record)) {
-      await this.d.table?.(kept.table!, { ...record, sha256: kept.table!, kind: 'table', source: { job: { kind, tool, input: params[tables] ?? null } }, lineage: kept.lineage! });
+      await this.d.table?.(kept.table!, { ...record, sha256: kept.table!, kind: 'table', source: { job: { kind, tool, input: params[tables] ?? null, params } }, lineage: kept.lineage! });
     } else if (kept['table']) {
       const input = Object.fromEntries(Object.entries(hashes(bytes)).map(([n, h]) => [n, (Array.isArray(h) ? h : [h]).map((sha) => ({ sha256: sha, ...(this.d.fetched?.(sha) ?? { origin: 'agent' }) }))]));
       const tableRec = tableRecord(kept['table'], wrote['table']!, params['key'], { job: { kind, tool, input } });
@@ -465,7 +458,6 @@ export class Jobs {
     this.saved.cache[key] = { outputs: kept, build: pinned.build };
     this.save();
     const answer = done(kept, pinned.build, 'miss');
-    // What the tool's run used, as the supervisor read it (#3220), never the tool's word.
     if (used && isObj(answer.receipt)) answer.receipt.used = used;
     return answer;
   }

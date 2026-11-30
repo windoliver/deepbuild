@@ -1,0 +1,80 @@
+#1890's acceptance tests as reissued, one run on the base b6c77e74f, 2026-11-29, Node 24, macOS, 18 cores. The
+one-minute load average was 15.5 as the run began, not above the cores, so AC1 started 36 busy processes, and its three
+runs started at loads of 21.0, 21.0 and 24.6. deep-hook was built under target/ first: without it the hub stops at once.
+
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/1890 --testTimeout=600000 --silent=false
+
+Result: 2 tests, 1 failed at an assertion in tests/acceptance/1890/runs.test.ts and 1 passed:
+  AC1 #1890.e77cd011 fails at line 27. The base's background test passes in the three runs and in the copy as built.
+      It passes on the planted hub too: the base's hub knows no drops-job-failure, so it drops nothing.
+  AC2 #1890.75952fb4 passes: the base's background test passes, and scripts/known-failures.json lists none of its tests.
+
+The run at the suite's first base, 81a5a9b2f, where the background test failed as the issue says, is
+BASE-FAILURE-81a5a9b2f.txt.
+
+<checkout> stands for the worktree's path and <tmp> for the system's temporary folder. Output as vitest printed it,
+then the command's exit status:
+
+
+ RUN  v5.0.5 <checkout>
+
+stdout | tests/acceptance/1890/runs.test.ts > #1890 the background-job test > #1890.e77cd011 AC1 packages/hub/test/background.test.ts passes in three runs in a row on a loaded machine, and fails on a planted hub that drops a job's failure
+run 1 of 3 in the checkout: passed, exit 0 in 4.1 s at load 21.0 → 21.0 (18 cores)
+  passed: packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again
+
+stdout | tests/acceptance/1890/runs.test.ts > #1890 the background-job test > #1890.e77cd011 AC1 packages/hub/test/background.test.ts passes in three runs in a row on a loaded machine, and fails on a planted hub that drops a job's failure
+run 2 of 3 in the checkout: passed, exit 0 in 3.4 s at load 21.0 → 24.6 (18 cores)
+  passed: packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again
+
+stdout | tests/acceptance/1890/runs.test.ts > #1890 the background-job test > #1890.e77cd011 AC1 packages/hub/test/background.test.ts passes in three runs in a row on a loaded machine, and fails on a planted hub that drops a job's failure
+run 3 of 3 in the checkout: passed, exit 0 in 3.4 s at load 24.6 → 80.3 (18 cores)
+  passed: packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again
+the machine was not loaded, so this suite ran 36 busy processes through the three runs
+
+stdout | tests/acceptance/1890/runs.test.ts > #1890 the background-job test > #1890.e77cd011 AC1 packages/hub/test/background.test.ts passes in three runs in a row on a loaded machine, and fails on a planted hub that drops a job's failure
+copy of the checkout as built: passed, exit 0 in 3.3 s at load 80.3 → 80.3 (18 cores)
+  passed: packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again
+
+stdout | tests/acceptance/1890/runs.test.ts > #1890 the background-job test > #1890.e77cd011 AC1 packages/hub/test/background.test.ts passes in three runs in a row on a loaded machine, and fails on a planted hub that drops a job's failure
+planted hub drops-job-failure: passed, exit 0 in 3.4 s at load 80.3 → 74.7 (18 cores)
+  passed: packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again
+
+stdout | tests/acceptance/1890/runs.test.ts > #1890 the background-job test > #1890.75952fb4 AC2 until packages/hub/test/background.test.ts passes, scripts/known-failures.json lists it with #1890, so affected.mjs sets it apart
+packages/hub/test/background.test.ts in the checkout: passed, exit 0 in 3.1 s at load 74.7 → 69.5 (18 cores)
+  passed: packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again
+
+ ❯ tests/acceptance/1890/runs.test.ts (2 tests | 1 failed) 28281ms
+   ❯ #1890 the background-job test (2)
+     × #1890.e77cd011 AC1 packages/hub/test/background.test.ts passes in three runs in a row on a loaded machine, and fails on a planted hub that drops a job's failure 25101ms
+     ✓ #1890.75952fb4 AC2 until packages/hub/test/background.test.ts passes, scripts/known-failures.json lists it with #1890, so affected.mjs sets it apart 3131ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1890/runs.test.ts > #1890 the background-job test > #1890.e77cd011 AC1 packages/hub/test/background.test.ts passes in three runs in a row on a loaded machine, and fails on a planted hub that drops a job's failure
+AssertionError: packages/hub/test/background.test.ts on the planted hub drops-job-failure, which drops a job's failure: a test in it fails
+passed, exit 0 in 3.4 s at load 80.3 → 74.7 (18 cores)
+  passed: packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again
+RUN  v5.0.5 <tmp>/deep-1890-checkout-Ktw8m6
+
+ ✓ packages/hub/test/background.test.ts (1 test) 2665ms
+   ✓ a background job that fails is named in hub.health with its error, and cleared once it runs clean again 2615ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  16:31:48
+   Duration  3.00s (tests 91%, transform 7%, import 2%): expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ tests/acceptance/1890/runs.test.ts:27:205
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  16:31:26
+   Duration  28.68s (tests 99%, import 1%, transform 1%)
+
+exit 1
