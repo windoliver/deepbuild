@@ -1,14 +1,16 @@
 // #1123: each run (and each proof side) owns a snapshot of its own Cargo executables, never links into target/. #2817:
 // a test that can start the copy's hub also gets copies of the hub's binaries in that copy's target/debug/.
 import { fork, spawnSync } from 'node:child_process';
-import { constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { acquire, release } from './throttle.mjs';
 
 const lease = fileURLToPath(new URL('./lease', import.meta.url));
 const buildSupervisor = fileURLToPath(new URL('./proof-bin-build.mjs', import.meta.url));
+const refuseCompile = fileURLToPath(new URL('./proof-refuse-compile.mjs', import.meta.url));
+const refusing = (env) => ({ ...env, RUSTC_WRAPPER: refuseCompile, CARGO_BUILD_JOBS: '1', PATH: `${env.PATH ?? ''}${delimiter}${dirname(process.execPath)}` });
 
 /** A pipe outlives neither SIGTERM nor SIGKILL: its detached owner removes only this run's directory. */
 export function watchBinaries(directory) {
@@ -67,6 +69,8 @@ function sourceSlice(file, source, requested) {
 // package, which reaches the hub through ../src.
 const HUB_BINARIES = ['deep-hook', 'deep-show'];
 const HUB_ENTRY = /(?<![\w.@-])packages\/(?:hub|cli)(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/(?:hub|cli)(?![\w-]|\.\w)/;
+const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
+const PLACED = '.deep-placed';
 // A test file named as a path from the checkout's root, which a test may run in a child Vitest, as #3178's meta-test
 // runs its rows (#3293): followed as an import is.
 const TEST_FILE = /^(?:tests|packages\/[^/]+\/test)\/(?:[^/]+\/)*[^/]+\.test\.(?:[cm]?[jt]s|tsx)$/;
@@ -86,25 +90,30 @@ const PROFILE = ['CARGO_INCREMENTAL', 'CARGO_PROFILE_DEV_DEBUG'];
  * test finds it fresh. A `--bin` whose name is a variable stands for each workspace binary the test's sources name.
  */
 export function binaryPlan(cwd, patterns) {
-  const { bin, builds } = selectBinaries(cwd, patterns, false, true);
-  return { names: bin, builds };
+  const { bin, target, builds } = selectBinaries(cwd, patterns, true, true);
+  const missing = target.filter((name) => !['debug', 'release'].some((dir) => existsSync(join(cwd, 'target', dir, name))));
+  return { names: bin, builds: [...builds, ...missing.map((name) => ({ args: ['--locked', '--bin', name], profile: {}, outputs: [join('debug', name)] }))] };
 }
 
 /**
  * Selected tests and the helper declarations they reach: `bin`, the binaries their DEEP_BIN_DIR consumers name,
- * `target`, the hub's binaries when one of them names the hub's or the CLI's package, `hub`, the selected paths
- * that do, which alone may find `target` in place (#2817), and with `findBuilds` `builds`, their own `cargo build`s
- * (binaryPlan).
+ * `target`, the hub's binaries when one names the hub's or the CLI's package and each workspace binary one reads
+ * at target/debug/<bin> unbuilt (#3720), `hub`, the selected paths that do either, which alone may find `target`
+ * in place (#2817), and with `findBuilds` `builds`, their own `cargo build`s (binaryPlan).
  */
 export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = false) {
-  const hubRoots = [];
-  let reaches = false;
-  const names = (text) => { if (HUB_ENTRY.test(text)) reaches = true; };
+  const hubRoots = [], debugRoots = [];
+  let reaches = false, debugNames = new Set();
+  const names = (text) => {
+    if (HUB_ENTRY.test(text)) reaches = true;
+    for (const [, name] of text.matchAll(TARGET_DEBUG)) debugNames.add(name);
+  };
   const sources = [], selfBuilt = [], roots = patterns.flatMap((path) => path.includes('*') ? globSync(path, { cwd }) : [path]);
   for (const root of roots) {
     const seen = new Set(), own = [], builds = [], queue = [{ path: root, requested: null }];
-    let readsBin = false, executes = false;
+    let readsBin = false, executes = false, buildsItself = false;
     reaches = false;
+    debugNames = new Set();
     while (queue.length) {
       const { path, requested } = queue.pop();
       const candidates = /\.(?:[cm]?[jt]s|tsx)$/.test(path) ? [path] : globSync(`${path.replace(/\/$/, '')}/**/*.{ts,mjs,js}`, { cwd });
@@ -150,6 +159,10 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
               if (findBuilds && args[0] === 'build') builds.push({ args: args.slice(1).filter((arg) => arg !== '-q' && arg !== '--quiet'), profile });
             }
           }
+          if (ts.isCallExpression(node) && node.arguments.length > 1 && ts.isStringLiteralLike(node.arguments[0]) && node.arguments[0].text === 'cargo' && ts.isArrayLiteralExpression(node.arguments[1])) {
+            const [first] = node.arguments[1].elements;
+            if (first && ts.isStringLiteralLike(first) && first.text === 'build') buildsItself = true;
+          }
           if (ts.isCallExpression(node) && /^(?:join|resolve)$/.test(node.expression.getText().split('.').at(-1))) names(node.arguments.filter(ts.isStringLiteralLike).map((arg) => arg.text).join('/'));
           if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) names(node.text);
           if (ts.isStringLiteralLike(node)) {
@@ -164,13 +177,14 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     }
     if (readsBin && executes) sources.push(own.join('\n'));
     if (reaches) hubRoots.push(root);
+    if (hubBinaries && debugNames.size && !buildsItself) debugRoots.push({ root, names: [...debugNames] });
     if (builds.length) selfBuilt.push({ builds, source: own.join('\n') });
   }
   const hub = hubBinaries && hubRoots.length > 0;
   const none = { bin: [], target: [], hub: [], builds: [] };
   // Only actual redrafted consumers need a build; a missing workspace is not a wrong executable, and a test's own
   // build in a checkout with no workspace is the test's to report.
-  if (!sources.length && !hub && !selfBuilt.length) return none;
+  if (!sources.length && !hub && !selfBuilt.length && !debugRoots.length) return none;
   if (!existsSync(join(cwd, 'Cargo.toml'))) {
     if (!sources.length) return none;
     throw Error('BLOCKED test binaries: selected binary consumer has no Cargo.toml');
@@ -183,7 +197,9 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   const bins = sources.length ? packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin') && (mentions(target.name) || mentions(pkg.name))).map((target) => target.name)) : [];
   if (sources.length && !bins.length) throw Error('BLOCKED test binaries: a selected consumer names DEEP_BIN_DIR but no workspace binary');
   const workspace = new Set(packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)));
-  const target = hub ? HUB_BINARIES.filter((name) => workspace.has(name)) : [];
+  const hubTarget = hub ? HUB_BINARIES.filter((name) => workspace.has(name)) : [];
+  const read = debugRoots.map(({ root, names }) => ({ root, names: names.filter((name) => workspace.has(name)) })).filter(({ names }) => names.length);
+  const target = [...new Set([...hubTarget, ...read.flatMap(({ names }) => names)])];
   const binsOf = new Map(packages.map((pkg) => [pkg.name, pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)]));
   // A build is the run's to make only when every flag is one that picks what it builds, every value is written out,
   // and it names workspace binaries, of the package it names if it names one: a bare `cargo build` builds the whole
@@ -214,7 +230,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     const filled = slot < 0 ? [args] : packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin') && mentions(target.name, source)).map((target) => target.name)).map((name) => args.map((arg, at) => at === slot ? name : arg));
     for (const each of filled) if (known(each)) builds.set(JSON.stringify([each, profile]), { args: each, profile, outputs: outputs(each) });
   }
-  return { bin: [...new Set(bins)], target, hub: target.length ? hubRoots : [], builds: [...builds.values()] };
+  return { bin: [...new Set(bins)], target, hub: [...new Set([...(hubTarget.length ? hubRoots : []), ...read.map(({ root }) => root)])], builds: [...builds.values()] };
 }
 
 /**
@@ -222,9 +238,12 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
  * bay keeps target/ between uses, so what an earlier use put there goes first and a use that needs none finds none.
  */
 export function placeHubBinaries(cwd, bin, names) {
-  const debug = join(cwd, 'target', 'debug');
-  for (const name of HUB_BINARIES) rmSync(join(debug, name), { force: true });
+  const debug = join(cwd, 'target', 'debug'), placed = join(debug, PLACED);
+  const earlier = existsSync(placed) ? readFileSync(placed, 'utf8').split('\n').filter(Boolean).map((name) => basename(name)) : [];
+  for (const name of new Set([...HUB_BINARIES, ...earlier, ...names])) rmSync(join(debug, name), { force: true });
+  rmSync(placed, { force: true });
   if (names.length) mkdirSync(debug, { recursive: true });
+  if (names.length) writeFileSync(placed, `${names.join('\n')}\n`);
   const now = new Date();
   for (const name of names) {
     copyFileSync(join(bin, name), join(debug, name), constants.COPYFILE_FICLONE);
@@ -238,9 +257,9 @@ export const builtIn = (cwd, builds) => builds.flatMap(({ outputs }) => outputs.
 /**
  * The selected tests' own `cargo build`s (binaryPlan), each run in `cwd` as the test will run it, its target/, the
  * run's environment and the test's profile, so the test's build finds every unit fresh and compiles nothing (#2820). On
- * the caller's build grant.
+ * the caller's build grant; with `compile` false on none, cargo's compiler refusing, and true only where nothing needed one.
  */
-export function buildInPlace(cwd, builds) {
+export function buildInPlace(cwd, builds, { compile = true } = {}) {
   const base = { ...process.env };
   for (const key of ['DEEP_BIN_DIR', 'NODE_TEST_CONTEXT', '__STRYKER_ACTIVE_MUTANT__']) delete base[key];
   for (const { args, profile } of builds) {
@@ -248,24 +267,27 @@ export function buildInPlace(cwd, builds) {
     for (const [key, value] of Object.entries(profile)) env[key] ??= value;
     // No time limit: it holds no test slot, only the run's build grant and its own checkouts, and a cold build of the
     // largest binaries took over an hour on the Linux machine at load 54 (2026-11-18), so a bound would only BLOCK slow runs.
-    const result = spawnSync(lease, ['cargo', 'build', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 });
+    const result = compile ? spawnSync(lease, ['cargo', 'build', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 })
+      : spawnSync('cargo', ['build', ...args], { cwd, env: refusing(env), encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (!compile && result.status !== 0) return false;
     if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build ${args.join(' ')} failed in ${cwd}: ${result.error?.message ?? (result.signal ? `stopped by ${result.signal}` : result.stderr?.trim().split('\n').slice(-20).join('\n'))}`);
   }
+  return true;
 }
 
 /**
  * Build once before any consumer starts; copy only executables Cargo reports from this successful build. `timeout` 0
  * lets cargo run as long as it needs, as the lanes' builds do: a cold bay build runs past 20 minutes on a loaded machine.
  */
-export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 * 60_000 } = {}) {
+export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 * 60_000, compile = true } = {}) {
   mkdirSync(bin, { recursive: true });
   // The proof tooling's JavaScript-only fixture repositories have no Rust build.
   if (!names.length) return bin;
-  const grant = acquire('build', { wait: 30 });
-  if (!grant) throw Error('INCONCLUSIVE no grant: no build grant came within 30 min for test binaries');
+  const grant = compile ? acquire('build', { wait: 30 }) : null;
+  if (compile && !grant) throw Error('INCONCLUSIVE no grant: no build grant came within 30 min for test binaries');
   const artifactsDirectory = join(bin, '.artifacts');
   try {
-    const env = { ...process.env, DEEP_THROTTLE: grant.token };
+    const env = grant ? { ...process.env, DEEP_THROTTLE: grant.token } : refusing(process.env);
     for (const key of ['DEEP_BIN_DIR', 'NODE_TEST_CONTEXT', '__STRYKER_ACTIVE_MUTANT__', 'CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR']) delete env[key];
     // Keep compiler intermediates at this checkout's fixed path; Cargo publishes final artifacts privately
     // while it still holds the build lock. Copying target/debug after Cargo exits races a sibling's build.
@@ -273,7 +295,9 @@ export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 *
       '--config', `build.build-dir=${JSON.stringify(join(cwd, 'target'))}`, '--message-format=json-render-diagnostics'];
     const started = spawnSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8', env: { ...env, TZ: 'UTC', LC_ALL: 'C' } }).stdout?.trim();
     if (!started) throw Error('BLOCKED test binaries: cannot identify the build owner');
-    const result = run(lease, [process.execPath, buildSupervisor, dirname(bin), String(process.pid), started, 'cargo', ...args], { cwd, env, detached: true, encoding: 'utf8', maxBuffer: 1 << 28, timeout: timeout || undefined });
+    const supervised = [process.execPath, buildSupervisor, dirname(bin), String(process.pid), started, 'cargo', ...args];
+    const result = run(compile ? lease : supervised[0], compile ? supervised : supervised.slice(1), { cwd, env, detached: true, encoding: 'utf8', maxBuffer: 1 << 28, timeout: timeout || undefined });
+    if (!compile && result.status !== 0) return null;
     if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build failed for ${names.join(', ')}: ${result.error?.message ?? result.stderr?.trim() ?? result.signal ?? result.status}`);
     const artifacts = result.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
     if (!artifacts.some((artifact) => artifact.reason === 'build-finished' && artifact.success)) throw Error('BLOCKED test binaries: cargo reported no successful build');
@@ -282,6 +306,6 @@ export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 *
     for (const artifact of binaries) copyFileSync(artifact.executable, join(bin, basename(artifact.executable)), constants.COPYFILE_FICLONE);
     return bin;
   } finally {
-    try { rmSync(artifactsDirectory, { recursive: true, force: true }); } finally { release(grant); }
+    try { rmSync(artifactsDirectory, { recursive: true, force: true }); } finally { if (grant) release(grant); }
   }
 }

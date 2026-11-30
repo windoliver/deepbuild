@@ -119,9 +119,7 @@ impl Hub<'_> {
     /// A look@1 the document names by asset, read from the evidence store (#1162's way).
     pub(crate) fn look_named(&self, doc: &Value, name: &str) -> Option<Value> {
         let sha = doc.pointer(&format!("/assets/{name}/sha256"))?.as_str()?;
-        let bytes = (sha.len() == 64)
-            .then(|| std::fs::read(self.scenario.evidence.join(&sha[..2]).join(&sha[2..])).ok())
-            .flatten()?;
+        let bytes = self.stored(sha).ok()?;
         serde_json::from_slice(&bytes).ok()
     }
 

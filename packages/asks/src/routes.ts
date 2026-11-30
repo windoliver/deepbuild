@@ -1,0 +1,87 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { Ask, AsksPlant } from './model.js';
+import { isObj } from './model.js';
+
+const git = promisify(execFile);
+const OWNERS_FILE = '.deepbuild/owners.json';
+export const APPROVAL_SOURCE = 'approval.needed';
+const APPROVERS_FILE = '.deepbuild/approvers';
+const PERSON = /^[a-z0-9][a-z0-9-]{0,38}$/;
+
+interface FirstRoute { to: string; next: string | null; because: 'owners' | 'approver' | 'approvers' }
+interface OwnerRule { paths: string[]; labels: string[]; people: string[] }
+interface RouteSource { worktree: string | undefined; labels: () => Promise<string[]>; approval: boolean }
+
+async function said(worktree: string, ...args: string[]): Promise<string> {
+  return (await git('git', ['-C', worktree, ...args], { maxBuffer: 1 << 24 })).stdout;
+}
+
+async function committedRules(worktree: string): Promise<OwnerRule[]> {
+  const text = await said(worktree, 'show', `HEAD:${OWNERS_FILE}`).catch(() => '');
+  let read: unknown;
+  try { read = JSON.parse(text); } catch { return []; }
+  if (!isObj(read) || read.v !== 1 || !Array.isArray(read.rules)) return [];
+  const names = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((p): p is string => typeof p === 'string' && p !== '');
+  return read.rules.filter(isObj).map((r) => ({ paths: names(r.paths), labels: names(r.labels), people: names(r.people) })).filter((r) => r.people.length > 0);
+}
+
+async function changedPaths(worktree: string): Promise<string[]> {
+  const status = await said(worktree, 'status', '--porcelain=v1', '-z', '--untracked-files=all').catch(() => '');
+  const open = status.split('\0').filter((entry) => entry.length > 3).map((entry) => entry.slice(3));
+  const pushed = await said(worktree, 'diff', '--name-only', '@{upstream}...HEAD').catch(() => '');
+  return [...new Set([...open, ...pushed.split('\n').filter(Boolean)])];
+}
+
+async function mergeBase(worktree: string): Promise<string | null> {
+  for (const ref of ['@{upstream}', 'origin/HEAD']) {
+    const base = (await said(worktree, 'merge-base', 'HEAD', ref).catch(() => '')).trim();
+    if (base) return base;
+  }
+  return null;
+}
+
+async function approversAtBase(worktree: string): Promise<string[]> {
+  const base = await mergeBase(worktree);
+  const text = base ? await said(worktree, 'show', `${base}:${APPROVERS_FILE}`).catch(() => '') : '';
+  const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  return [...new Set(lines.flatMap((line) => line.split(/\s+/)[0]!.split(',')).filter((p) => PERSON.test(p)))];
+}
+
+const covers = (rule: string, path: string): boolean => (rule.endsWith('/') ? path.startsWith(rule) : path === rule);
+
+export async function firstRoute(source: RouteSource, approver: string, question: string, plant: AsksPlant | undefined): Promise<FirstRoute | null> {
+  const { worktree } = source;
+  const listed = source.approval && worktree !== undefined ? await approversAtBase(worktree) : [];
+  if (listed.length) {
+    const order = [...new Set([...listed, approver])];
+    return { to: order[0]!, next: order[1] ?? null, because: 'approvers' };
+  }
+  const rules = worktree === undefined ? [] : await committedRules(worktree);
+  if (!rules.length && approver === 'you') return null;
+  const paths = rules.length ? await changedPaths(worktree!) : [];
+  const labels = rules.some((r) => r.labels.length) ? await source.labels().catch(() => []) : [];
+  const rule = rules.find((r) => paths.some((path) => r.paths.some((p) => covers(p, path))) || labels.some((l) => r.labels.includes(l)));
+  let order = [...new Set([...(rule?.people ?? []), approver])];
+  if (plant === 'route-by-words') {
+    const named = [...new Set([...rules.flatMap((r) => r.people), approver])].find((name) => new RegExp(`\\b${name}\\b`, 'i').test(question));
+    if (named) order = [named, ...order.filter((p) => p !== named)];
+  }
+  return { to: order[0]!, next: order[1] ?? null, because: rule ? 'owners' : 'approver' };
+}
+
+export function secondRouteDue(ask: Ask, now: number): boolean {
+  const deadline = ask.data.deadline as number;
+  return !ask.closed && ask.next !== null && ask.next !== undefined && ask.routes.length === 1 && now >= ask.created + (deadline - ask.created) / 2;
+}
+
+export function nextRoute(ask: Ask): { to: string; at: number } | null {
+  return ask.next && ask.routes.length === 1 && !ask.closed ? { to: ask.next, at: ask.created + Math.ceil(((ask.data.deadline as number) - ask.created) / 2) } : null;
+}
+
+export function answeredBy(ask: Ask, origin: (handle: string) => Ask | undefined, decisionAsk: (decision: string) => string | undefined): string | null {
+  if (ask.closed?.outcome === 'answered') return ask.by ?? null;
+  const from = ask.closed?.decision ? decisionAsk(ask.closed.decision) : undefined;
+  return (from ? origin(from)?.by : undefined) ?? null;
+}
+

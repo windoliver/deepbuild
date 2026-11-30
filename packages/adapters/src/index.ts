@@ -8,10 +8,12 @@ import { isObject, OPERATIONS, shippedIn } from './facts.js';
 import type { Adapter, AdapterRegistry, Drift, JsonObject } from './types.js';
 
 export { ADAPTERS, factsAdapter, factsFiles, readFacts } from './facts.js';
+export { LiveTranscriptReader } from './live-transcript.js';
+export { transcriptReaders } from './transcripts.js';
 
 export type {
   Adapter, AdapterCaps, AdapterEvent, AdapterParts, AdapterRegistry, DoctorItem, Drift, HookOutput, HookRequestLine, JsonObject, Mapped, PermissionAnswer, Reading,
-  SessionRoute, Skill, StopCause, StopReading, TurnUsage, Unsupported,
+  SessionRoute, StopCause, TurnUsage,
 } from './types.js';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
