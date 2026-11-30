@@ -1,0 +1,11 @@
+✔ AC1 #2958.9c0089ca with hub.address pointing at a hub run with --root in another folder, deep-app --hub-check is answered by that hub as the app, with no refusal (1905.721087ms)
+✔ AC2 #2958.db948145 with no hub.address configured, deep-app --hub-check reaches the installed hub as before (4292.258944ms)
+✔ AC3 #2958.2a729810 a source site in crates/deep-app/src or crates/deep-replica/src naming control.token outside the one function fails, naming the file and line (208.433175ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6515.499607
