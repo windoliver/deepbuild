@@ -882,6 +882,7 @@ timed.push(...['idle', 'patch', 'replica', 'scene-read'].map((name) => `tests/ac
   ...['dirty', 'settled'].map((name) => `tests/acceptance/896/redraft-3300/${name}.test.ts`));
 byHand.push('tests/acceptance/3300/fit-mac.long.test.ts');
 timed.push('tests/acceptance/3300/fit-mac.long.test.ts');
+byHand.push('tests/acceptance/3377/ac1-580.long.test.ts');
 Object.assign(redrafted, {
   'tests/acceptance/1492/idle-energy.test.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1492/helpers.ts': 'tests/acceptance/1492/redraft-3300/',
@@ -915,6 +916,9 @@ timed.push('tests/acceptance/2750/budgets.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3461/once.test.ts': 'tests/acceptance/3461-redraft-once/' });
 byHand.push('tests/acceptance/3461/once.test.ts');
 
+Object.assign(redrafted, { 'tests/acceptance/3461/table.test.ts': 'tests/acceptance/3461-redraft-1814/', 'tests/acceptance/1812/hub-down.test.ts': 'tests/acceptance/1812-redraft-1814/', 'tests/acceptance/1812/not-set-up.test.ts': 'tests/acceptance/1812-redraft-1814/' });
+byHand.push('tests/acceptance/3461/table.test.ts', 'tests/acceptance/1812/hub-down.test.ts', 'tests/acceptance/1812/not-set-up.test.ts');
+
 timed.push('tests/acceptance/3467/players.test.ts');
 
 Object.assign(redrafted, Object.fromEntries([['1113', 'cli'], ['3238', 'serial'], ['3238', 'no-grant'], ['3240', 'line'], ['3334', 'stall'], ['3334', 'far-stalled'], ['3567', 'grant'], ['2820', 'failures']]
@@ -924,6 +928,10 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 Object.assign(redrafted, Object.fromEntries([['2924', 'test-grants'], ['2924', 'blocked'], ['2924', 'log'], ['3238', 'inherited'], ['3549', 'passes'], ['3549', 'timed'], ['3549', 'window']]
   .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-3694/`])));
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-3694/')));
+
+Object.assign(redrafted, Object.fromEntries([['3694', 'admission'], ['3694', 'turns'], ['3694', 'drain'], ['3549', 'turn']]
+  .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-both-machines/`])));
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-both-machines/')));
 
 Object.assign(redrafted, { 'tests/acceptance/1113/measured.test.mjs': 'tests/acceptance/1113-redraft-3296/' });
 byHand.push('tests/acceptance/1113/measured.test.mjs');
@@ -944,6 +952,8 @@ redrafted['tests/acceptance/1352-redraft-3402/ac1-section.test.mjs'] = 'tests/ac
 byHand.push('tests/acceptance/1352-redraft-3402/ac1-section.test.mjs');
 redrafted['tests/acceptance/2790/purpose.test.ts'] = 'tests/acceptance/2790-redraft-3413/';
 byHand.push('tests/acceptance/2790/purpose.test.ts');
+redrafted['tests/acceptance/1688/ac1-clean.test.mjs'] = 'tests/acceptance/1688-redraft-ac1/';
+byHand.push('tests/acceptance/1688/ac1-clean.test.mjs');
 
 byHand.push('tests/acceptance/2813-redraft-ac2/branch.test.mjs');
 
@@ -983,6 +993,19 @@ for (const path of ['3549/turn', '3549/window', '3549/compiles', '3549-redraft-3
   if (!byHand.includes(path)) byHand.push(path);
 }
 
+Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptance/567-redraft-1715/' });
+byHand.push('tests/acceptance/567/fast.test.ts');
+redrafted['tests/acceptance/567/session.live.test.ts'] = 'tests/acceptance/567/redraft-1715-live/';
+byHand.push('tests/acceptance/567/redraft-1715-live/session.live.test.ts');
+for (const name of ['crash', 'misjudge']) {
+  redrafted[`tests/acceptance/1334-redraft-2565/${name}.test.mjs`] = 'tests/acceptance/1334-redraft-2570/';
+  byHand.push(`tests/acceptance/1334-redraft-2565/${name}.test.mjs`);
+}
+for (const file of ['2570/exiting', '2570/start', '2570-redraft-ac1/exiting', '2570-redraft-4/exiting', '2570-redraft-4/start']) {
+  redrafted[`tests/acceptance/${file}.test.mjs`] = 'tests/acceptance/2570-redraft-5/';
+  byHand.push(`tests/acceptance/${file}.test.mjs`);
+}
+
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
   try { text = readFileSync(join(root, entry, 'lane.json'), 'utf8'); } catch {}
@@ -990,3 +1013,23 @@ for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   for (const file of lists?.timed ?? []) if (!timed.includes(file)) timed.push(file), fromLaneFiles.timed.push(file);
   for (const file of lists?.slow ?? []) if (!slow.includes(file)) slow.push(file), fromLaneFiles.slow.push(file);
 }
+
+Object.assign(redrafted, Object.fromEntries([
+  ['1098', 'criteria'], ['1098', 'plants'], ['112', 'widen'], ['20', 'growth'], ['2365', 'tail'], ['2365', 'rewrite'], ['355', 'outside'], ['355', 'pages'], ['355', 'scope'],
+  ...['base', 'budgets', 'drafting', 'evidence', 'proof-redraft', 'rollback', 'scope'].map((file) => ['62', file]), ['62-sweep-2047', 'rebuild'],
+  ['63', 'install'], ['63', 'quotes'], ['63', 'outside'], ['723', 'load'], ['723', 'loosening'], ['723', 'proof'],
+  ['344', 'sets'], ['3460', 'scope'], ['2365-redraft-ac4', 'rewritten'], ['2495-redraft-3245', 'report'], ['1098-redraft-1830', 'budgets'],
+].map(([suite, file]) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-redraft-1894/`])));
+redrafted['tests/acceptance/2495/closure/report-handle.test.ts'] = 'tests/acceptance/2495-redraft-1894/';
+for (const file of ['format', 'names', 'rows']) redrafted[`tests/acceptance/1894/${file}.test.ts`] = 'tests/acceptance/1894-redraft-tags/';
+byHand.push(...Object.keys(redrafted).filter((path) => /-redraft-(?:1894|tags)\/$/.test(redrafted[path]) && path.startsWith('tests/acceptance/') && !byHand.includes(path)));
+byHand.push('tests/acceptance/3371/ac3-compose.long.test.ts');
+
+Object.assign(redrafted, Object.fromEntries([
+  ...['npx', 'lockfile', 'manifest', 'registry', 'hub-down', 'old-version'].map((name) => [`tests/acceptance/1509/${name}.test.ts`, 'tests/acceptance/1509-redraft-1813/']),
+  ...['week', 'adapter', 'typed', 'mode-guard', 'dependency', 'cloud', 'hub-down', 'plants'].map((name) => [`tests/acceptance/23/permissions/${name}.test.ts`, 'tests/acceptance/23/permissions-redraft-1813/']),
+]));
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-1813/')));
+
+Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
+byHand.push('tests/acceptance/1156/redraft/fast.test.ts');

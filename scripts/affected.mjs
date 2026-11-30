@@ -540,14 +540,21 @@ function run(logs, label, command, args, env = {}, cwd = root) {
         }
       }, Math.min(10_000, IDLE_MIN * 10_000));
     }
-    child.on('error', (error) => { clearInterval(watch); stoppers.delete(stop); live.delete(child); closeSync(descriptor); done({ label, log, status: null, output: String(error) }); });
-    child.on('close', async (status) => {
+    let ended = false;
+    const end = (result) => {
+      if (ended) return;
+      ended = true;
       clearInterval(watch);
       stoppers.delete(stop);
-      await idle?.killed;
       live.delete(child);
       closeSync(descriptor);
-      done({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });
+      done(result);
+    };
+    child.on('error', (error) => end({ label, log, status: null, output: String(error) }));
+    child.on('close', async (status) => {
+      clearInterval(watch);
+      await idle?.killed;
+      end({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });
     });
   });
 }
@@ -633,7 +640,7 @@ const tick = () => new Promise((done) => setImmediate(done));
  * What the run makes before it asks for its test grant (#2820), so no test slot waits on cargo: its shards, and in the
  * worktree and each shard the Rust binaries its selected tests need, those read through DEEP_BIN_DIR and the builds an
  * untimed test starts itself (binaryPlan), all on one build grant of the run's own, waited for as long as its test grant,
- * each with its test's profile. A run that builds no binary takes none. The shards stay the run's through its
+ * each with its test's profile. A run that builds no binary takes none, nor one that finds them all built. The shards stay the run's through its
  * wait, so what was built in them is still theirs when its tests start. A stop is seen before each checkout's builds, not between one checkout's. Returns what the
  * run's test-grant child reads, or the exit status, having printed why.
  */
@@ -646,18 +653,26 @@ async function prepare(untimed, timedFiles, alone, listedFiles, started) {
   try {
     const plan = binaryPlan(root, untimed);
     if (timedFiles.length) plan.names = [...new Set([...plan.names, ...binaryNames(root, timedFiles)])];
-    if (plan.names.length || plan.builds.length) {
+    const listen = (how) => { for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process[how](signal, stop); };
+    const binOf = (index) => join(binRoot, String(index), 'bin');
+    const foundBuilt = (cwd, { names, builds }, bin) => (buildInPlace(cwd, builds, { compile: false }) ? buildBinaries(cwd, bin, names, undefined, { timeout: 0, compile: false }) : null);
+    const noGrant = () => {
       const wait = +Math.min(Number(process.env.DEEP_TEST_GRANT_WAIT ?? '30'), untilBound()).toFixed(2);
+      listen('off');
       try {
         grant = acquire('build', { wait });
       } catch (error) {
         throw Error(`BLOCKED throttle: ${error.message}`);
       }
-      if (!grant) return unrun('INCONCLUSIVE', listedFiles, started, `INCONCLUSIVE no grant: no build grant came within ${wait} min for the run's binaries; no test grant was asked for`, 'for want of a build grant');
-      process.env.DEEP_THROTTLE = grant.token;
-    }
+      if (grant) process.env.DEEP_THROTTLE = grant.token;
+      else for (const shard of shards) shard.release();
+      return grant ? null : { status: unrun('INCONCLUSIVE', listedFiles, started, `INCONCLUSIVE no grant: no build grant came within ${wait} min for the run's binaries; no test grant was asked for`, 'for want of a build grant') };
+    };
+    const rootBuilt = foundBuilt(root, plan, binOf(0));
+    const refused = rootBuilt ? null : noGrant();
+    if (refused) return refused.status;
     // A stop while the run waited ended it; from here one is seen between the builds, which run synchronously.
-    for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, stop);
+    listen('on');
     const groups = shardGroups(alone);
     shards = groups.shared.length > 1 && SHARDS > 1 ? await claimShards(root, Math.min(SHARDS, groups.shared.length), (line) => console.log(line)) : [];
     // All final executables are captured before any consumer or sibling cargo test starts. Each shard builds from its
@@ -666,12 +681,24 @@ async function prepare(untimed, timedFiles, alone, listedFiles, started) {
     for (const cwd of [root, ...shards.map(({ dir }) => dir)]) {
       await tick();
       if (stopped) break;
-      const at = performance.now(), { names, builds } = cwd === root ? plan : binaryPlan(cwd, groups.shared.flat().filter((file) => untimed.includes(file)));
-      buildInPlace(cwd, builds);
+      const at = performance.now(), made = cwd === root ? plan : binaryPlan(cwd, groups.shared.flat().filter((file) => untimed.includes(file)));
+      const { names, builds } = made, bin = binOf(binaries.length);
+      let found = cwd === root ? rootBuilt : grant ? null : foundBuilt(cwd, made, bin);
+      if (!found) {
+        if (!grant) {
+          await tick();
+          if (stopped) break;
+          const refusedHere = noGrant();
+          if (refusedHere) return refusedHere.status;
+          listen('on');
+        }
+        buildInPlace(cwd, builds);
+        // No time limit before the test grant: a cold build holds no test slot, and at 2 jobs one ran past 20 minutes.
+        found = buildBinaries(cwd, bin, names, undefined, { timeout: 0 });
+      }
       built.push([cwd, { names, builds }]);
-      // No time limit before the test grant: a cold build holds no test slot, and at 2 jobs one ran past 20 minutes.
-      binaries.push([cwd, buildBinaries(cwd, join(binRoot, String(binaries.length), 'bin'), names, undefined, { timeout: 0 })]);
-      if (names.length || builds.length) console.log(`BINARIES ${cwd}: ${[...names.map((name) => `${name} (DEEP_BIN_DIR)`), ...builds.map(({ args }) => `cargo build ${args.join(' ')}`)].join(', ')}; built in ${((performance.now() - at) / 1000).toFixed(0)} s, before the test grant`);
+      binaries.push([cwd, found]);
+      if (names.length || builds.length) console.log(`BINARIES ${cwd}: ${[...names.map((name) => `${name} (DEEP_BIN_DIR)`), ...builds.map(({ args }) => `cargo build ${args.join(' ')}`)].join(', ')}; ${grant ? 'built' : 'found built'} in ${((performance.now() - at) / 1000).toFixed(0)} s, before the test grant`);
     }
     await tick();
     if (stopped) {

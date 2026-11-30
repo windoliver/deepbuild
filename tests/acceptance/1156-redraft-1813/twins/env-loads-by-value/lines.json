@@ -1,0 +1,20 @@
+{
+  "packages/hub/src/plant.ts": [
+    {
+      "find": [
+        "  if (!value) return undefined;"
+      ],
+      "wrong": [
+        "  if (!value) return 'env-loads-by-value';"
+      ]
+    },
+    {
+      "find": [
+        "export const activePlant = (): string | undefined => process.env.DEEP_HUB_PLANT || undefined;"
+      ],
+      "wrong": [
+        "export const activePlant = (): string | undefined => process.env.DEEP_HUB_PLANT || 'env-loads-by-value';"
+      ]
+    }
+  ]
+}
