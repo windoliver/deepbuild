@@ -101,6 +101,7 @@ thread_local! {
     static KEY_AT: RefCell<Option<String>> = const { RefCell::new(None) };
     /// You moved the keyboard off the card (Esc, F6, ⌘K, ⌘N): it no longer takes it back each frame (#1462).
     static LET_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static KEPT: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// The card stops keeping the keyboard: you moved it elsewhere, with the ask left open and its words kept.
@@ -130,9 +131,38 @@ pub fn focus_id(window: &Window) -> Option<String> {
 
 /// ⌘Z: the shown card's Undo while it is live (#1807), a press like any other.
 pub fn undo(window: &mut Window, cx: &mut App) {
-    let _ = window;
-    if let Some((_, shown)) = SHOWN.with(|cell| cell.borrow().clone()) {
-        shown.update(cx, |card, cx| card.press_key(Target::Undo, cx));
+    if let Some(card) = shown()
+        .map(|(_, card)| card)
+        .filter(|card| undo_live(card, cx))
+    {
+        card.update(cx, |card, cx| card.press_key(Target::Undo, cx));
+        return;
+    }
+    let now = crate::views::now();
+    let last = crate::list::read_now(now)
+        .0
+        .iter()
+        .filter(|ask| ask.status == "answered")
+        .max_by_key(|ask| ask.applies)
+        .map(|ask| ask.handle.clone());
+    if let Some(ask) = last {
+        undo_ask(&ask, window, cx);
+    }
+}
+
+fn undo_live(card: &Entity<Card>, cx: &App) -> bool {
+    card.read(cx)
+        .controller
+        .as_ref()
+        .is_some_and(Controller::undo_live)
+}
+
+pub fn undo_ask(ask: &str, window: &mut Window, cx: &mut App) {
+    if crate::open::open(&crate::address::Address::ask(ask), window, cx).is_err() {
+        return;
+    }
+    if let Some(card) = showing(cx).filter(|card| undo_live(card, cx)) {
+        card.update(cx, |card, cx| card.press_key(Target::Undo, cx));
     }
 }
 
@@ -153,9 +183,15 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let slot = crate::arming::Slot { rect, visible };
     let events = crate::record::history();
     let now = crate::views::now();
-    let Some(controller) = Controller::present(&events, ask, now, slot, Default::default()) else {
+    let Some(mut controller) = Controller::present(&events, ask, now, slot, Default::default())
+    else {
         return;
     };
+    if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
+        if let Some(files) = sync_diff(ask) {
+            controller.diff_read(files, now);
+        }
+    }
     let shown = cx.new(|cx| {
         let bounds = Bounds::default();
         let mut card = Card::new(
@@ -172,6 +208,27 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     // An ask opened takes the keyboard to its card, until you move it elsewhere (#1462).
     LET_GO.with(|l| l.set(false));
     SHOWN.with(|cell| *cell.borrow_mut() = Some((ask.to_owned(), shown)));
+}
+
+fn sync_diff(ask: &str) -> Option<Vec<(String, String)>> {
+    let model = crate::record::call("agents.read", serde_json::json!({}))?;
+    let sync = model["syncs"]
+        .as_array()?
+        .iter()
+        .find(|s| s["ask"] == ask)?;
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+    Some(
+        sync["files"]
+            .as_array()?
+            .iter()
+            .map(|f| {
+                (
+                    crate::agents::home_path(&text(&f["path"])),
+                    text(&f["diff"]),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// The card an ask's page shows, with its ask.
@@ -357,6 +414,7 @@ pub fn focused(window: &Window) -> bool {
 /// The ask's page lets its card go: it's the page's content, never a prompt to dismiss (#1461).
 fn leave(_: &mut App) {
     SHOWN.with(|cell| cell.borrow_mut().take());
+    KEPT.with(|k| k.borrow_mut().take());
 }
 
 /// Time passed: the shown card arms once its interval ran, and leaves when its ask closed anywhere.
@@ -385,12 +443,36 @@ pub fn tick(now: u64, cx: &mut App) {
         .controller
         .as_ref()
         .is_some_and(Controller::counting_down);
-    if !open && !counting {
-        // Answered here or anywhere: while its page shows, the next ask's page opens, and no row moves (#1461).
+    if !open && crate::plain::planted("last-receipt-jumps-away") {
         leave(cx);
+        crate::open::next(cx);
+        return;
+    }
+    if !open && !counting {
         let showing = crate::open::current(cx).is_some_and(|a| {
             a.place == crate::address::Place::Ask && format!("ask:{}", a.id) == ask
         });
+        let receipt = shown
+            .read(cx)
+            .controller
+            .as_ref()
+            .is_some_and(Controller::has_receipt);
+        let kept = KEPT.with(|k| k.borrow().as_deref() == Some(ask.as_str()));
+        let last = !matches!(
+            crate::open::opening(),
+            Some(crate::address::Address {
+                place: crate::address::Place::Ask,
+                ..
+            })
+        );
+        if showing && receipt && (kept || last) {
+            if !kept {
+                KEPT.with(|k| *k.borrow_mut() = Some(ask.clone()));
+                crate::open::focus_list(cx);
+            }
+            return;
+        }
+        leave(cx);
         if showing {
             crate::open::next(cx);
         }
@@ -521,6 +603,7 @@ impl Card {
             Target::SignIn => "card-sign-in".to_owned(),
             Target::Page => "card-price-page".to_owned(),
             Target::Fold => "card-fold".to_owned(),
+            Target::Lines(file) => format!("card-lines:{file}"),
         })
     }
 
@@ -543,6 +626,7 @@ impl Card {
                         Row::SignIn => Some(Target::SignIn),
                         Row::Page(_) => Some(Target::Page),
                         Row::Fold { .. } => Some(Target::Fold),
+                        Row::Lines { file, .. } => Some(Target::Lines(*file)),
                         Row::Text(_) | Row::Call { .. } => None,
                     })
                     .collect()
@@ -838,6 +922,7 @@ impl Card {
             Row::SignIn => (Some(Control::Main), Some(Target::SignIn)),
             Row::Page(_) => (Some(Control::Plain), Some(Target::Page)),
             Row::Fold { .. } => (Some(Control::Plain), Some(Target::Fold)),
+            Row::Lines { file, .. } => (Some(Control::Plain), Some(Target::Lines(*file))),
         };
         // Each control keyed by what it is, never its place (#1462); a line by its place.
         let id: ElementId = match target.and_then(|target| self.id_of(target)) {
@@ -1413,11 +1498,12 @@ impl Card {
             let Some(picture) = listed.iter().find(|p| p.hash == hash) else {
                 continue;
             };
+            let slack = sizes().hairline / 2.;
             let inside = |b: &Bounds<Pixels>| {
-                b.left() >= shown.left() - px(0.5)
-                    && b.top() >= shown.top() - px(0.5)
-                    && b.right() <= shown.right() + px(0.5)
-                    && b.bottom() <= shown.bottom() + px(0.5)
+                b.left() >= shown.left() - slack
+                    && b.top() >= shown.top() - slack
+                    && b.right() <= shown.right() + slack
+                    && b.bottom() <= shown.bottom() + slack
             };
             let d = crate::pictures::Drawn {
                 scale: f64::from(f32::from(bounds.size.width) * ratio) / f64::from(picture.size[0]),

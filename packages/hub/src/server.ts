@@ -60,9 +60,9 @@ const STALL_MS = 100;
 const ALLOWED = new Map<string, readonly Role[]>([
   // A promotion (#1334): the drain, the health check's fixture claim and the rollback's one notice.
   ['hub.drain', ['cli']], ['hub.check', ['cli']], ['build.rolled_back', ['cli']],
-  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
+  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
   // The App API (#34): its reads, each with the log_pos it reflects and the hub's start ID, an overrule and pairing a device.
-  ['inbox.read', ['app', 'cli']], ['ask.card', ['app', 'cli']], ['sessions.read', ['app', 'cli', 'person']], ['session.page', ['app', 'cli', 'person']], ['changes.read', ['app', 'cli']], ['evidence.read', ['app', 'cli']],
+  ['inbox.read', ['app', 'cli', 'person']], ['ask.card', ['app', 'cli', 'person']], ['sessions.read', ['app', 'cli', 'person']], ['session.page', ['app', 'cli', 'person']], ['changes.read', ['app', 'cli']], ['evidence.read', ['app', 'cli']],
   // One slice of what a handle names, or one find, for a session whose sandbox closes the evidence store (#3229).
   ['handle.read', ['cli']],
   ['numbers.read', ['app', 'cli']], ['numbers.baseline', ['cli']], ['race.start', ['cli']], ['numbers.refresh', ['cli']], ['numbers.sample', ['cli']], ['decision.overrule', ['app', 'cli']], ['ask.undo', ['app', 'cli']], ['ask.take_over', ['app', 'cli']], ['device.pair', ['app', 'cli']], ['device.unpair', ['app', 'cli']], ['channel.link', ['app', 'cli']], ['confirm.enroll', ['app']],
@@ -99,7 +99,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The blind acceptance job (#1328).
   ['acceptance.start', ['cli']], ['acceptance.status', ['app', 'cli']], ['acceptance.dispute', ['cli']], ['acceptance.ended', ['cli']],
   // Landing in turn (#1331): from your own terminal only.
-  ['land.judge', ['cli']], ['land.round', ['cli']], ['work.once', ['cli']], ['work.approve', ['cli']], ['work.show', ['cli']], ['work.pause', ['cli']],
+  ['land.judge', ['cli']], ['land.round', ['cli']], ['work.once', ['cli']], ['work.approve', ['cli']], ['work.show', ['cli']], ['work.pause', ['cli', 'person']],
   ['job.submit', ['app', 'cli']], ['job.status', ['app', 'cli']], ['job.list', ['app', 'cli']], ['checks.kinds', ['app', 'cli']], ['job.output', ['app', 'cli']],
   // A window reading comes from the app, the CLI, or deep-hook's status line forwarder, which connects as a hook does.
   ['windows.report', ['app', 'cli', 'hook']],
@@ -115,7 +115,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The pi package holds the same wait on its own connection, and says what became of each answer it took (#40).
   ['session.wait', ['cli', 'mcp']], ['session.delivered', ['mcp']], ['session.stop_waiting', ['mcp']],
   // Your words into a session from the app, a note or a page's box, recorded from: app by their request ID (#340).
-  ['session.note', ['app']], ['ask.later', ['app']], ['session.pause', ['app']],
+  ['session.note', ['app', 'person']], ['ask.later', ['app']], ['session.pause', ['app']],
   // A session's name from the Session menu's Rename, and why a session reads as it does, for `deep status <session> --why` (#2018).
   ['session.rename', ['app']], ['row.why', ['app', 'cli', 'person']],
   // A sign-in task's one button (#1349): the agent's own sign-in command, started from the app alone.
@@ -858,8 +858,8 @@ class Hub {
     const gate = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
     await this.lateReply(hold);
     if (!conn.sock.writable) return;
-    const why = 'late' in gate ? `DeepBuild held this: it couldn't check whether \`${call.label}\` needs your authority in time. Run it again.`
-      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs your authority failed (${gate.failed}). Run it again.` : gate.held ?? gate.deny;
+    const why = 'late' in gate ? `DeepBuild held this: couldn't check whether \`${call.label}\` needs the person's authority in time. Run it again.`
+      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs the person's authority failed (${gate.failed}). Run again.` : gate.held ?? gate.deny;
     if (why) {
       this.waits.drop(meta.session, meta.toolUse);
       // The deny that reached the agent, late and failed checks included, is kept for a PostToolUse that shows it ran anyway (#1033).
@@ -1009,7 +1009,8 @@ class Hub {
     }
     // A patch the adapter can't read is Codex's deny, with its reason and nothing else.
     if (meta.denied && !this.off) return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: meta.denied } }), stderr: '' });
-    if (meta.event !== 'PreToolUse' || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
+    const before = meta.event === 'PreToolUse' || (meta.agent === 'paseo' && meta.event === 'PermissionRequest');
+    if (!before || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
     // A watch-only session (one past its facts, #1501) gets the reply every session gets under `deep off`: a matched
     // entry is recorded, never a block, but the floor's, which deep-hook applies with no facts and no hub at all.
     const watching = this.off || meta.watchOnly === true;
@@ -1031,7 +1032,8 @@ class Hub {
     const blocks = matched.filter((n) => mode(n) === 'block' && !decided(n) && (!watching || floor(n)));
     if (blocks.length) {
       meta.blockedBy = blocks;
-      return line({ exit: 2, stdout: '', stderr: blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('') });
+      const stderr = blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('');
+      return line({ exit: 2, stdout: meta.agent === 'paseo' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');
@@ -1473,7 +1475,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   // A restore cut off midway may have put back the record without its evidence and wiki, or the reverse (#572).
   if (existsSync(root.restoring)) {
     lock.release();
-    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').trim()} again, then start the hub\n`);
+    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').split('\n')[0]!.trim()} again, then start the hub\n`);
     return 1;
   }
   // A hangup isn't a stop: closing the terminal or SSH session that started the hub leaves it running.

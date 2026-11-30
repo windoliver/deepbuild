@@ -1,20 +1,20 @@
 // The hub's socket as the plugin reaches it: where it is, one hook request per connection, and one long-lived
 // connection per session for its answers. Only `node:` built-ins: paseo installs the plugin alone.
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export type Obj = Record<string, unknown>;
-const line = (value: Obj): string => `${JSON.stringify({ v: 1, ...value })}\n`;
+export const line = (value: Obj): string => `${JSON.stringify({ v: 1, ...value })}\n`;
 /** A line of the hub's protocol, or nothing for one that isn't: a throw inside a socket's handler would end the plugin. */
 function parse(text: string): Obj | undefined {
   try { const value = JSON.parse(text) as unknown; return typeof value === 'object' && value !== null ? value as Obj : undefined; } catch { return undefined; }
 }
 
 const deepRoot = (): string => join(process.env.HOME ?? homedir(), '.deepbuild');
-function config(): Obj {
+export function config(): Obj {
   const file = join(deepRoot(), 'config.json');
   if (!existsSync(file)) return {};
   try { return JSON.parse(readFileSync(file, 'utf8')) as Obj; } catch { return {}; }
@@ -34,7 +34,7 @@ export function deepCommand(): { command: string; args: string[] } {
 }
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-function ulid(): string {
+export function ulid(): string {
   let time = Date.now();
   let head = '';
   for (let i = 0; i < 10; i++) { head = CROCKFORD[time % 32]! + head; time = Math.floor(time / 32); }
@@ -47,15 +47,15 @@ export interface Reply { exit: number; stdout: string; stderr: string }
 const HELD_MS = 24 * 3600_000;
 /**
  * One hook request on its own connection: the hub's hello, the request, its acknowledgement, its reply. `acked` fires
- * once the hub has posted it, so the next one sent lands after it. `undefined` when the hub can't be reached.
+ * once the hub has posted it, so the next one sent lands after it. No reply when the hub can't be reached.
  */
-export function sendHook(socket: string, event: string, payload: Obj, acked: () => void): Promise<Reply | undefined> {
+export function sendHook(socket: string, request: string, acked: () => void): Promise<{ acked: boolean; reply: Reply | undefined }> {
   return new Promise((resolve) => {
     const sock = net.connect(socket);
     let buffer = '';
     let greeted = false;
     let ack = false;
-    const end = (value?: Reply) => { clearTimeout(timer); if (!ack) acked(); sock.destroy(); resolve(value); };
+    const end = (value?: Reply) => { clearTimeout(timer); if (!ack) acked(); sock.destroy(); resolve({ acked: ack, reply: value }); };
     let timer = setTimeout(() => end(), 15_000);
     sock.on('error', () => end());
     sock.on('close', () => end());
@@ -67,8 +67,7 @@ export function sendHook(socket: string, event: string, payload: Obj, acked: () 
         if (!message) continue;
         if (!greeted) {
           greeted = true;
-          const seq = (BigInt(Date.now()) * 1_000_000n).toString();
-          sock.write(line({ agent: 'paseo', event, seq, id: ulid(), pid: process.pid, ppid: process.pid, matched: [], payload }));
+          sock.write(request);
         } else if ('ack' in message) {
           ack = true;
           acked();
@@ -78,6 +77,22 @@ export function sendHook(socket: string, event: string, payload: Obj, acked: () 
       }
     });
   });
+}
+
+export function spool(request: string): void {
+  const folder = join(deepRoot(), 'spool');
+  const path = join(folder, 'spool.jsonl');
+  for (let tries = 0; tries < 3; tries++) {
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const fd = openSync(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+    try {
+      if (writeSync(fd, request) < Buffer.byteLength(request)) continue;
+      fsyncSync(fd);
+      if (statSync(path, { throwIfNoEntry: false })?.ino === fstatSync(fd).ino) return;
+    } finally {
+      closeSync(fd);
+    }
+  }
 }
 
 /** One connection to the hub for one session's answers, bound at hello by the session's token. */

@@ -1,0 +1,60 @@
+# #1849 acceptance suite on the merge base 79a905b893bafa8647d0d2e9f7dbd85b7b45f93c (main), macOS 27.2 darwin-arm64, Node 24.22.2, 2026-11-28
+# PATH=<rustup>/bin:$PATH node node_modules/vitest/vitest.mjs run --root tests/acceptance/1849 --no-file-parallelism --testTimeout=600000
+#   (the checkout written as <checkout>, home paths as ~, temp folders as <tmp>)
+# The base as built: npm ci && npm run build --workspaces; cargo build --locked -q -p deep-hook, then again with --features env-plants
+# load: 35.01 38.84 61.64 when the run began, 18.27 34.26 56.07 when it ended, on 18 cores
+#
+# Three tests fail at their first assertion, each naming what its criterion asks for; one holds on the base:
+#   #1849.3f9428b8  FAIL: the plugin never answers paseo's pkill -f node request; the hub, sent matched: [], made it an
+#                   authority ask. The message names the request (its ID, tool Bash, command) and the session
+#   #1849.809e7b59  holds on the base, as an "as before" criterion may: its wrong program is the twin denies-when-hub-away
+#   #1849.d5e7c642  FAIL: the request whose tool is named shell, git stash, becomes an ask and is never denied; the
+#                   message names the tool, shell
+#   #1849.0e6610ad  FAIL: with the hub stopped the plugin dropped the turn end and the request (the spool held nothing),
+#                   so the restarted hub has no stop for the session; the message names the turn end
+RUN  v5.0.5 <checkout>/tests/acceptance/1849
+
+ ❯ guards.test.ts (3 tests | 2 failed) 86073ms
+   × #1849.3f9428b8 a Copilot agent through paseo asks to run pkill -f node: with the hub up the plugin's answer denies it naming no-kill-by-name, and with the hub stopped the plugin denies it in paseo with that entry's words 32117ms
+   × #1849.d5e7c642 a request whose tool is named shell, with the command git stash, is read as a shell command and denied naming no-bare-stash 31620ms
+ ❯ spool.test.ts (1 test | 1 failed) 82526ms
+   × #1849.0e6610ad with the hub stopped, a Copilot turn end and a permission request through paseo are each recorded once after the hub starts, and the turn end's stop is judged then, as a spooled deep-hook stop is 82525ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  guards.test.ts > #1849.3f9428b8 a Copilot agent through paseo asks to run pkill -f node: with the hub up the plugin's answer denies it naming no-kill-by-name, and with the hub stopped the plugin denies it in paseo with that entry's words
+AssertionError: #1849.3f9428b8 with the hub up, paseo's permission request perm_491cc409 (tool Bash, command "pkill -f node") of Copilot session 442b51f2-9d02-41fd-970d-b087d0b59060 (paseo agent 4dd5f852-9655-4a6c-8bf9-962e72e37d9c) must be denied in paseo through respondToPermission, the answer naming no-kill-by-name; the plugin answered it []; the session's record: session.activity, session.reading, permission.request, ask.created, plan.proposed, session.state, row.set; its asks: ask.created@10 session 442b51f2-9d02-41fd-970d-b087d0b59060 subject - {"kind":"authority","may_answer":"trusted_path","question":"Allow the agent to run `pkill -f node`?","options":[{"id":"approve","label":"Allow it","decision":"allow"},{"id":"decline","label":"Deny it","decision":"deny"}],"recommended":null,"default":"decline","fallback":"you","provisional":false,"owner":"you","subject":{"effect":"permission","target":{"kind":"tool:Bash","ref":"pkill -f node","owner":"run:pkill -f node"},"change":null},"pinned_to":{"kind":"commit","ref":"2b0d14a5664aeb4d73679c9c2; plugin errors []; plugin stderr "": expected undefined to be defined
+ ❯ guards.test.ts:22:187
+     20|   await asks(w, up);
+     21|   const denied = await denialWaited(w, up, ANSWERED_MS);
+     22|   expect(denied, `${AC.killByName} with the hub up, ${requestNamed(w, …
+       |                                                                                                                                                                                           ^
+     23|   expect(responseText(denied!), `${AC.killByName} with the hub up, the…
+     24|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  guards.test.ts > #1849.d5e7c642 a request whose tool is named shell, with the command git stash, is read as a shell command and denied naming no-bare-stash
+AssertionError: #1849.d5e7c642 paseo's facts count the tool named shell as a shell call, so paseo's permission request perm_f297ff07 (tool shell, command "git stash") of Copilot session 5d28c185-e40b-4a99-9ef1-950d72e995b2 (paseo agent a49a969e-28f9-44ef-a0ee-75ccd2eb9f58) is read as the command git stash and denied naming no-bare-stash; the plugin answered it []; the session's record: session.activity, session.reading, permission.request, ask.created, plan.proposed, session.state, row.set; its asks: ask.created@9 session 5d28c185-e40b-4a99-9ef1-950d72e995b2 subject - {"kind":"authority","may_answer":"trusted_path","question":"Allow the agent to run `git stash`?","options":[{"id":"approve","label":"Allow it","decision":"allow"},{"id":"decline","label":"Deny it","decision":"deny"}],"recommended":null,"default":"decline","fallback":"you","provisional":false,"owner":"you","subject":{"effect":"permission","target":{"kind":"tool:shell","ref":"git stash","owner":"run:git stash"},"change":null},"pinned_to":{"kind":"commit","ref":"2f35ff01ff371b82eae84ce28df957eee7eb; plugin errors []; plugin stderr "": expected undefined to be defined
+ ❯ guards.test.ts:74:214
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  spool.test.ts > #1849.0e6610ad with the hub stopped, a Copilot turn end and a permission request through paseo are each recorded once after the hub starts, and the turn end's stop is judged then, as a spooled deep-hook stop is
+AssertionError: #1849.0e6610ad the turn end t1 (agent.turn.after) paseo fired for Copilot session c6ab10f8-41fb-4d08-bc31-0db5d0c0f544 (paseo agent 57cf46a5-60c9-4c04-8078-1ebdd781a292) while the hub was stopped must be recorded as the session's stop once the hub starts; the record since: session.activity, session.reading, mcp.tools_listed, claim.made, session.state, row.set; the spool held, before the hub started: nothing; plugin errors []: expected undefined to be defined
+ ❯ spool.test.ts:38:122
+     36|     return `the record since: ${kinds(evs) || 'nothing'}; the spool he…
+     37|   };
+     38|   expect(first, `${AC.spooled} ${turnEnd} must be recorded as the sess…
+       |                                                                                                                          ^
+     39|
+     40|   const judged = await within(180_000, async () => verdictsOf(await ev…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  3 failed | 1 passed (4)
+   Start at  10:30:37
+   Duration  169.04s (tests 100%)

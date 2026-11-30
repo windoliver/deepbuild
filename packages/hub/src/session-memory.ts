@@ -10,6 +10,7 @@ import { type Asks } from '@deepbuild/asks';
 import { sha256Hex } from '@deepbuild/contracts';
 import { type EvidenceStore } from '@deepbuild/evidence';
 
+import { transcriptReaders } from '@deepbuild/adapters';
 import { openRecordReader, type RecordStore } from '@deepbuild/record';
 import type { Runner } from '@deepbuild/runner';
 import type { DecisionsProvider } from './decisions-port.js';
@@ -39,7 +40,7 @@ import type { CallContext } from './session-types.js';
 
 import { TYPED_RULE, RULES_HEAD, letters, rulePieces, FOREIGN, type Obj, isObj } from "./hub-shared.js";
 
-export interface SessionMemoryOptions {
+interface SessionMemoryOptions {
   decisions: Pick<DecisionsProvider, 'evidence' | 'judge'>;
   cwdOf: KnowledgeProvider['cwdOf'];
   removal: KnowledgeProvider['removal'];
@@ -433,7 +434,7 @@ export class SessionMemory {
     if (!given) {
       const { root, store, runner } = this.options.services;
       const job = await runner.submit({ kind: 'eval', agent: 'claude-code', prompt: `Remove ${lesson.id}: ${rule.text}`, deadline_ms: 110 * 60_000 }, async (context) => {
-        const reader = openRecordReader({ path: root.ledger, evidence: store });
+        const reader = openRecordReader({ path: root.ledger, evidence: store, readers: transcriptReaders });
         let input: Awaited<ReturnType<KnowledgeProvider['removal']>>;
         try { input = await this.options.removal(reader, (sha) => store.read(sha), { id: context.job, repo: rule.repo!, file: rule.file, before, after }); }
         finally { reader.close(); }
@@ -467,7 +468,7 @@ export class SessionMemory {
     return { decision: `removed “${rule.text}” from ${rule.file}` };
   }
 
-  /** `deep session rules <id>`: the set a session was given, whether a newer one is in force since, and the set a regression in it is credited to. */
+  /** `deep rules session <id>`: the set a session was given, whether a newer one is in force since, and the set a regression in it is credited to. */
   async sessionRules(params: Obj): Promise<Obj> {
     const session = String(params.session ?? '');
     const set = await setOf(this.options.services.raw, session);
