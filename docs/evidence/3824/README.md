@@ -22,6 +22,7 @@ is `↻ draw the release figure · ed760747 · working · …` and #1454's `Sess
 | `before-after.png` | the two side by side at half size, each with its caption under it, and what differs |
 | `arriving-after.gif`, `arriving-after.mp4` | the window on the PR's head while the figure arrives: six captures, then the still |
 | `arriving-before.gif` | the same on main: three captures, then the still |
+| `faulty-core.png` | the second session's page on main and on the PR's head, with a canvas core that prints one extra line |
 
 ## What was checked
 
@@ -37,9 +38,23 @@ is `↻ draw the release figure · ed760747 · working · …` and #1454's `Sess
   name are the same picture.
 - **The clip.** The page with no figure, the session saying done, then the figure in its frame, and it stays.
 
+## A canvas core that prints one extra line
+
+`faulty-core.png`, recorded the same day at a load of 35 to 45. Two scripted sessions each call `deep_show` with the
+figure on a document of their own. The canvas core is the real `deep-show` with one fault, put in its place for the
+run: when it reads the second session's call, it first prints again the answer it gave the first session's.
+
+- **On main** (`bdb0311c0`) the hub hands that line to the second session's call. The session is told presented at
+  revision 1 with the first session's snapshot. Its page shows the figure in the first session's layer, outlined
+  `Claude Code: login fix`, and the record holds no revision of its own document.
+- **On the PR's head** (`82e44a55e`) the hub ends that core. The second session's call is refused, retryable: "The
+  canvas core gave no reply to deep_show: the hub ended it (canvas_core_exited): its reply repeated the ID 01M8Q9C2…,
+  not the pending call's". Its retry goes to a fresh core and is presented at revision 1; the record holds that
+  revision, and its page shows the figure in its own layer, outlined `Codex: release notes`.
+- In both runs the first session's page keeps its own figure.
+
 ## What this doesn't show
 
-- A canvas core that misbehaves: the real core never prints an extra line or loses an answer. That is
-  `tests/acceptance/3824`, with its test cores.
-- More than one session drawing, a 3D document, or another Mac.
+- A canvas core that loses an answer, in the app: that is `tests/acceptance/3824`, with its test cores.
+- More than two sessions drawing, a 3D document, or another Mac.
 - One line of the page names the test's own folder under `<tmp>`; nothing in the pictures is a person's.
