@@ -16,6 +16,7 @@ import { signInAgentOf, type Asks } from '@deepbuild/asks';
 
 import { type Evidence, type EvidenceStore, type PutResult } from '@deepbuild/evidence';
 import { type ExtensionHost, type ViewShown } from '@deepbuild/extension-host';
+import { lookup } from '@deepbuild/reading/lookup';
 import { type RecordStore, ulid } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
 import { orderOf } from './rows.js';
@@ -280,6 +281,9 @@ export class HubControl {
         if (context.role !== 'app') throw refuse('role', '/method', 'Only the app says a row was seen.', method);
         if (typeof params.id !== 'string') throw refuse('type', '/params/id', 'Name the row by its id.', method);
         return this.options.state().statesSettled().then(() => this.options.schedule.queue(() => this.options.state().seeRow(String(params.id))));
+      case 'find.read':
+        if (typeof params.query !== 'string') throw refuse('type', '/params/query', 'Give the words or the reference to look up.', method);
+        return lookup(this.options.services.record, params.query);
       case 'guard.add': return this.authority.addGuard(params, context);
       case 'evidence.paste': return this.evidence.paste(params);
       case 'run.start': return this.options.services.runs.start(params);

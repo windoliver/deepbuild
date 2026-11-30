@@ -225,6 +225,7 @@ const usage = [
   'deep hub run [--safe] | start | status [--root <folder>]   status prints the hub\'s health as JSON, a developer\'s command',
   'deep hub stop [--root <folder>]',
   'deep hub use --root <folder>   this worktree\'s sessions to a dev hub *',
+  'deep hub promote <build folder>   the run\'s hub and hooks from that build, rolled back if its health check fails',
   'deep fix <id> [--json]   work from an item at a source you switched on, such as LIN-42',
   'deep land [judge] --repo <checkout> [--json]   judge each open PR on its merge with main, or land the PASSes one at a time in the order they came',
   'deep work "<scope>" [--repo <checkout>] [--json]   one approval for a run over the issues your words name, or a standing run over a rule on labels, milestone or epic that new issues join; show prints each one\'s state word and what it waits for, pause stops new starts',
@@ -239,7 +240,7 @@ const usage = [
   'deep export --document <file> --still <frame | marker> --out <file.png>   one still of a document, drawn headless with no hub',
   'deep kinds --dump <folder> | --diff <a> <b>   the canvas core\'s whole listing as canonical JSON named by its module-set digest, or two such dumps diffed',
   'deep inbox [--json]   your open asks, each question first and its handle last',
-  'deep open <address>   ask/<id>, session/<id>, project/<id> or page/<name> opened in the app, which opens and changes nothing',
+  'deep open <address>   ask/<id>, session/<id>, project/<id> or page/<name> opened in the app, which opens and changes nothing; or a PR or issue URL, "#n", a commit SHA, a branch, a session ID, an agent app link or an ask handle, opening the newest thing the record ties to it',
   'deep inbox answer <ask> [--] <option>   answer one, with an option as deep inbox printed it *',
   'deep race <issue>   its sessions race: they settle on the first PASS and raise no "keep which?" ask',
   'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   ask to approve a run of sessions started without your Send',
@@ -470,12 +471,19 @@ if (help) {
   process.exitCode = await mcpExecCommand(args.slice(1));
 } else if (args[0] === 'open' && args.length === 2 && !args[1]!.startsWith('-')) {
   // Issue #1460: the address goes to the running app over its own socket, so the hub records nothing.
+  let address: string | undefined = args[1]!;
+  if (!/^(deepbuild:\/\/)?(ask|session|project|page)\//.test(address)) {
+    const { referenceAddress } = await import('@deepbuild/reading/lookup');
+    const named = await referenceAddress(address);
+    if ('none' in named) console.error(`deep open: ${named.none}`);
+    address = 'none' in named ? undefined : named.address;
+  }
   const { connect } = await import('node:net');
-  process.exitCode = await new Promise<number>((done) => {
+  process.exitCode = address === undefined ? 1 : await new Promise<number>((done) => {
     const app = connect(join(homedir(), '.deepbuild', 'app.sock'));
     let reply = '';
     app.setTimeout(5000, () => app.destroy(Error('timed out')));
-    app.on('connect', () => app.write(`${args[1]}\n`));
+    app.on('connect', () => app.write(`${address}\n`));
     app.on('data', (data) => { reply += data; });
     app.on('error', () => { console.error('deep open: the app is not running'); done(1); });
     app.on('close', (failed) => {

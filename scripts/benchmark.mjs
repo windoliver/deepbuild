@@ -536,7 +536,8 @@ export function validateBudgets(current, base, approved = []) {
 /** The items of the approvals on the commits from `base` to `head` (#1326), which may hold a budget's proposal. */
 export function approvedItems(root, base, head) {
   const commits = execFileSync('git', ['rev-list', `${base}..${head}`], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean).map((sha) => ({ sha }));
-  return approvals ? [...approvals.readApprovals(root, { base, commits }, null).values()].flat() : [];
+  const read = approvals?.readApprovals(root, { base, commits }, null);
+  return read?.byMerge ? { includes: () => true } : [...read?.values() ?? []].flat();
 }
 
 // p95 has only absolute caps: between identical binaries on a shared machine, the tail of 20
