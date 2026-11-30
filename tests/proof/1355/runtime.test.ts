@@ -1,0 +1,92 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import { copyFileSync, existsSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MINUTE, NODE, REPO, blocked, built, cleanup, makeWorld, own, parsed, requireOwnHome, requireWindows, tilde, type World } from '../../acceptance/1355/helpers.ts';
+
+const tasks: string[] = [];
+const schtasks = (...args: string[]) => spawnSync('schtasks', args, { encoding: 'utf8', windowsHide: true });
+afterEach(async () => {
+  for (const task of tasks.splice(0)) { schtasks('/End', '/TN', task); schtasks('/Delete', '/TN', task, '/F'); }
+  await cleanup();
+}, 3 * MINUTE);
+
+const SYSTEM = join(process.env.SystemRoot ?? 'C:/Windows', 'System32');
+const NEWLINE = String.fromCharCode(10);
+
+function laidOutRuntime(w: World): string {
+  const runtime = join(w.dir, 'app', 'runtime');
+  const laid = spawnSync(NODE, [join(REPO, 'scripts', 'app-runtime.mjs'), '--out', runtime], { cwd: REPO, encoding: 'utf8', windowsHide: true, env: { ...process.env, DEEP_FETCH_NETWORK: '1' }, timeout: 20 * MINUTE });
+  if (laid.status !== 0) blocked(`scripts/app-runtime.mjs laid out no runtime folder here: ${tilde(laid.stderr || laid.stdout).slice(-600)}`);
+  return runtime;
+}
+function registersTheTaskUnderATestsOwnName(w: World): string {
+  const program = join(w.dir, 'registers-the-task.exe');
+  execFileSync('rustc', ['--edition', '2021', '-C', 'target-feature=+crt-static', '-o', program, join(REPO, 'tests', 'proof', '1355', 'fixtures', 'registers-the-task.rs')], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  return program;
+}
+const withNoNodeOfTheMachine = (w: World, more: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => {
+  const git = spawnSync(join(SYSTEM, 'where.exe'), ['git'], { encoding: 'utf8', windowsHide: true }).stdout.split(/\r?\n/)[0] ?? '';
+  if (!git) blocked('this machine has no git on its PATH, and the runtime folder ships none on Windows yet');
+  return { ...w.env, PATH: [SYSTEM, join(SYSTEM, 'WindowsPowerShell', 'v1.0'), dirname(git)].join(';'), ...more };
+};
+const deepOf = (folder: string, args: string[], env: NodeJS.ProcessEnv, cwd: string) =>
+  spawnSync(join(SYSTEM, 'cmd.exe'), ['/d', '/s', '/c', `""${join(folder, 'bin', 'deep.cmd')}" ${args.join(' ')}"`], { cwd, env, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true, timeout: 5 * MINUTE });
+
+describe('#1355 the runtime folder the app ships on Windows', () => {
+  it('#1355 with no Node of the machine on the PATH, setup run from the runtime folder installs it as a version, and the hooks, the MCP server and the logon task all name that version, which runs on once the folder is gone', async () => {
+    requireWindows();
+    const w = makeWorld();
+    await requireOwnHome(w);
+    const runtime = laidOutRuntime(w);
+    const task = `DeepBuild proof ${process.pid}`;
+    tasks.push(task);
+    const installer = join(w.dir, 'installer.ps1');
+    writeFileSync(installer, ["$bin = Join-Path $env:USERPROFILE '.local/bin'", 'New-Item -ItemType Directory -Force -Path $bin | Out-Null', "Copy-Item -Path $env:DH1355_STAND_IN -Destination (Join-Path $bin 'claude.exe')"].join(NEWLINE));
+    const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64url');
+    writeFileSync(join(w.dir, 'enroll'), 'console.log(JSON.stringify({ public_key: process.env.DH1355_PUBLIC_KEY }));');
+    const env = withNoNodeOfTheMachine(w, { DEEP_HUB_LAUNCHER: registersTheTaskUnderATestsOwnName(w), DH1355_TASK: task, DEEP_HUB_TEST_INSTALLER: installer, DH1355_STAND_IN: built(w, 'no-proof'), DEEP_HUB_TEST_HELLO: NODE, DH1355_PUBLIC_KEY: key });
+    const setup = deepOf(runtime, ['setup'], env, w.dir);
+    const current = join(w.root, 'versions', 'current');
+    const answering = (): number | undefined => { const status = deepOf(current, ['hub', 'status'], env, w.dir); return status.status === 0 ? Number(parsed(status.stdout.trim())?.pid) : undefined; };
+    const hub = answering();
+    if (hub) own(hub);
+    expect(setup.status, `setup from the runtime folder exits 0: ${tilde(setup.stderr).slice(-800)}`).toBe(0);
+    expect(basename(readlinkSync(current)), 'versions\current names the version the folder holds').toBe((JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')) as { version: string }).version);
+    const settings = JSON.parse(readFileSync(join(w.home, '.claude', 'settings.json'), 'utf8')) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
+    const servers = (JSON.parse(readFileSync(join(w.home, '.claude.json'), 'utf8')) as { mcpServers: Record<string, { command: string }> }).mcpServers;
+    const definition = readFileSync(join(w.root, 'hub-task.xml'), 'utf16le');
+    expect([settings.hooks.PreToolUse?.[0]?.hooks[0]?.command, servers.deepbuild?.command], 'a tool call goes to the installed version\'s deep-hook, and the MCP server is its Node').toEqual([join(current, 'bin', 'deep-hook.exe'), join(current, 'runtime', 'node.exe')]);
+    expect([definition.includes(join(current, 'runtime', 'node.exe')), definition.includes(join(current, 'packages', 'hub', 'dist', 'service-windows.js')), definition.includes(runtime)], 'the logon task runs the installed version, and names nothing of the folder setup ran from').toEqual([true, true, false]);
+    expect(hub, 'the hub the logon task started answers').toBeGreaterThan(0);
+    rmSync(dirname(runtime), { recursive: true, force: true });
+    expect(answering(), 'with the folder setup ran from gone, the installed version still answers for its hub').toBe(hub);
+  }, 30 * MINUTE);
+
+  it('#1355 the app, with that folder beside its program and no Node of the machine on the PATH, sets up from it: its headless Set up prints the line setup ends with, and the hub of the installed version answers', async () => {
+    requireWindows();
+    const built_app = join(REPO, 'target', 'debug', 'deep-app.exe');
+    if (!existsSync(built_app)) blocked('target/debug/deep-app.exe is missing; run cargo build --locked -p deep-app first');
+    const w = makeWorld();
+    await requireOwnHome(w);
+    const runtime = laidOutRuntime(w);
+    const app = join(dirname(runtime), 'deep-app.exe');
+    copyFileSync(built_app, app);
+    const task = `DeepBuild proof ${process.pid}`;
+    tasks.push(task);
+    const installer = join(w.dir, 'installer.ps1');
+    writeFileSync(installer, ["$bin = Join-Path $env:USERPROFILE '.local/bin'", 'New-Item -ItemType Directory -Force -Path $bin | Out-Null', "Copy-Item -Path $env:DH1355_STAND_IN -Destination (Join-Path $bin 'claude.exe')"].join(NEWLINE));
+    const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64url');
+    writeFileSync(join(w.dir, 'enroll'), 'console.log(JSON.stringify({ public_key: process.env.DH1355_PUBLIC_KEY }));');
+    const env = withNoNodeOfTheMachine(w, { DEEP_HUB_LAUNCHER: registersTheTaskUnderATestsOwnName(w), DH1355_TASK: task, DEEP_HUB_TEST_INSTALLER: installer, DH1355_STAND_IN: built(w, 'no-proof'), DEEP_HUB_TEST_HELLO: NODE, DH1355_PUBLIC_KEY: key });
+    const setUp = spawnSync(app, ['--set-up'], { env, cwd: w.dir, encoding: 'utf8', windowsHide: true, timeout: 5 * MINUTE });
+    const current = join(w.root, 'versions', 'current');
+    const status = deepOf(current, ['hub', 'status'], env, w.dir);
+    const hub = status.status === 0 ? Number(parsed(status.stdout.trim())?.pid) : undefined;
+    if (hub) own(hub);
+    expect(setUp.status, `deep-app --set-up exits 0: ${tilde(setUp.stderr).slice(-800)}`).toBe(0);
+    expect(setUp.stdout.trim(), 'it prints the line setup ends with').toMatch(/^Claude Code is installed with its maker's own installer\..*the hub starts at login\.$/);
+    expect(hub, 'the hub of the installed version answers').toBeGreaterThan(0);
+  }, 30 * MINUTE);
+});
