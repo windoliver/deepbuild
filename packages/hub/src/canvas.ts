@@ -172,11 +172,15 @@ const HANDLE = /\b(?:ask|reading):[0-9A-Za-z]+/g;
 /** One call to the canvas core: who it writes as, and #393's call fields. */
 type CanvasCall = Obj;
 /** What a failed answer says: a core that exited, in its own last words. */
-const why = (answer: Obj): string => (answer.code === 'canvas_core_exited' && typeof answer.said === 'string' ? `it exited, saying: ${answer.said}` : JSON.stringify(answer).slice(0, 300));
+const why = (answer: Obj): string => {
+  const said = answer.code === 'canvas_core_exited' && typeof answer.said === 'string' ? `, saying: ${answer.said}` : '';
+  if (typeof answer.unmatched === 'string') return `the hub ended it (canvas_core_exited): its reply repeated ${answer.unmatched === 'none' ? 'no ID' : `the ID ${answer.unmatched}`}, not the pending call's${said}`;
+  return said ? `it exited${said}` : JSON.stringify(answer).slice(0, 300);
+};
 
 const FOLLOW_A_LATE_ANSWER_MS = PRESENT_MS / 2;
 interface Waiting { id: string; answer: (line: Obj) => void; follow: NodeJS.Timeout | undefined }
-interface Core { child: ChildProcessWithoutNullStreams; waiting: Waiting[] }
+interface Core { child: ChildProcessWithoutNullStreams; waiting: Waiting[]; unmatched: string | undefined }
 const idText = (id: unknown): string => (typeof id === 'string' ? id : JSON.stringify(id) ?? 'none').slice(0, 200);
 
 /** The long-lived canvas core: one call at a time, in order. */
@@ -202,7 +206,7 @@ export class Canvas {
   private start(): Core {
     if (this.core) return this.core;
     const child = spawn(canvasCore(), ['canvas'], { stdio: ['pipe', 'pipe', 'pipe'] });
-    const core: Core = { child, waiting: [] };
+    const core: Core = { child, waiting: [], unmatched: undefined };
     // The end of what the core says on stderr, so a core that exits says why (#1495: a read its sandbox refused).
     let said = '';
     child.stderr.setEncoding('utf8').on('data', (d: string) => { said = (said + d).slice(-2000); });
@@ -221,7 +225,8 @@ export class Canvas {
         clearTimeout(oldest.follow);
         return oldest.answer(value);
       }
-      this.endedOnUnmatchedReply(idText(isObj(value) ? value.id : undefined));
+      core.unmatched = idText(isObj(value) ? value.id : undefined);
+      this.endedOnUnmatchedReply(core.unmatched);
       letGo();
       child.kill('SIGKILL');
     });
@@ -229,7 +234,7 @@ export class Canvas {
       letGo();
       // Its last words may arrive after its exit: wait for stderr's end, briefly.
       const waiters = core.waiting.splice(0);
-      const wake = () => { for (const w of waiters.splice(0)) w.answer({ ok: false, code: 'canvas_core_exited', ...(said.trim() ? { said: said.trim() } : {}) }); };
+      const wake = () => { for (const w of waiters.splice(0)) w.answer({ ok: false, code: 'canvas_core_exited', ...(core.unmatched === undefined ? {} : { unmatched: core.unmatched }), ...(said.trim() ? { said: said.trim() } : {}) }); };
       if (child.stderr.readableEnded) return wake();
       setTimeout(wake, 500).unref();
       child.stderr.once('end', wake);
