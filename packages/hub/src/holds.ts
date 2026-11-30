@@ -69,48 +69,45 @@ function planFor(source: string, does: string, changes: string[], targets: Targe
 /**
  * A push's words up to the end of its command, each tool's own flags before its push skipped: git's, jj's, sl's, and
  * gt's and git town's commands that push (#1523). git's own flags are kept for the settings its `-c`s give, and the `&`
- * of a redirection (`2>&1`, `&>file`, `>&2`) doesn't end the command (#3858).
+ * or `|` of a redirection (`2>&1`, `&>file`, `>&2`, `>|file`) doesn't end the command (#3858). A bare `-c` or `-C` takes
+ * the next word as its value, and no other flag of git's matches it, so a run of them is read one way only.
  */
-const PUSH = /\b(?:(git)((?:\s+(?:-[cC]\s+\S+|-\S+))*)\s+push|(jj)(?:\s+-\S+(?:\s+\S+)?)*?\s+git\s+push|(sl)(?:\s+-\S+(?:\s+\S+)?)*?\s+push|gt\s+(?:submit|ss?|(?:stack|upstack|downstack|us|ds|branch|b)\s+(?:submit|s))|git[\s-]town\s+(?:propose|new-pull-request|ship|sync))\b((?:[<>]&|&>|[^;&|)\n])*)/g;
+const PUSH = /\b(?:(git)((?:\s+(?:-[cC]\s+\S+|-(?![cC](?:\s|$))\S+))*)\s+push|(jj)(?:\s+-\S+(?:\s+\S+)?)*?\s+git\s+push|(sl)(?:\s+-\S+(?:\s+\S+)?)*?\s+push|gt\s+(?:submit|ss?|(?:stack|upstack|downstack|us|ds|branch|b)\s+(?:submit|s))|git[\s-]town\s+(?:propose|new-pull-request|ship|sync))\b((?:[<>]&|&>|>\||[^;&|)\n])*)/g;
 const unquote = (w: string): string => w.replace(/^["']|["']$/g, '');
-interface Setting { key: string; value: string | undefined; written: string }
-/** git's `-c` and `--config-env` settings among its own flags: each key as git compares it, its value (undefined when the environment gives it) and its words as written. */
+/** A `-c` or `--config-env` setting: its key as git compares it (undefined when the shell would compute or unquote it), its value (undefined when none is given or the environment gives it) and its words as written. */
+interface Setting { key: string | undefined; value: string | undefined; written: string }
 function settings(flags: string): Setting[] {
-  const words = flags.trim().split(/\s+/).map(unquote).filter(Boolean);
+  const words = flags.trim().split(/\s+/).filter(Boolean);
   const out: Setting[] = [];
   for (let at = 0; at < words.length; at++) {
     const word = words[at]!;
-    if (word === '-C') { at++; continue; }
-    const env = word.startsWith('--config-env=') ? word.slice('--config-env='.length) : undefined;
-    const pair = word === '-c' ? words[++at] : env;
-    if (pair === undefined) continue;
+    const c = word === '-c' ? words[++at] : undefined;
+    const raw = c ?? (word.startsWith('--config-env=') ? word.slice('--config-env='.length) : undefined);
+    if (raw === undefined) continue;
+    const pair = unquote(raw);
     const eq = pair.indexOf('=');
     const name = eq < 0 ? pair : pair.slice(0, eq);
-    // A key's section and last part compare in any case, a subsection between them as written.
     const first = name.indexOf('.'), last = name.lastIndexOf('.');
-    const key = first === last ? name.toLowerCase() : `${name.slice(0, first).toLowerCase()}.${name.slice(first + 1, last)}.${name.slice(last + 1).toLowerCase()}`;
-    out.push({ key, value: env === undefined && eq >= 0 ? pair.slice(eq + 1) : undefined, written: word === '-c' ? `-c ${pair}` : word });
+    const key = /[$'"`\\]/.test(name) ? undefined : first === last ? name.toLowerCase() : `${name.slice(0, first).toLowerCase()}.${name.slice(first + 1, last)}.${name.slice(last + 1).toLowerCase()}`;
+    out.push({ key, value: c !== undefined && eq >= 0 ? pair.slice(eq + 1) : undefined, written: c !== undefined ? `-c ${raw}` : word });
   }
   return out;
 }
 /**
  * Where a git push goes once its `-c`s are read (#3858): `remote.pushDefault` names the remote of a push that names
- * none, and each `remote.<name>.pushurl` is a URL that remote pushes to in place of its own. Any other setting that can
- * move a push (a branch's remote, a remote's URL, a URL rewrite, a value the environment gives) is kept as written, so
- * the card reads the target unknown, never as the remote it would otherwise name.
+ * none, and each `remote.<name>.pushurl` of the remote it goes to is a URL it pushes to. Any other setting of a remote,
+ * a branch, a URL rewrite or an included file, one with no value, and one whose key the shell would compute, is kept
+ * as written, so the card reads the target unknown, never as the remote it would otherwise name.
  */
 function gitTargets(named: string | undefined, flags: string): string[] {
   const set = settings(flags);
-  const pushDefault = set.filter((s) => s.key === 'remote.pushdefault').at(-1);
-  const moved = named === undefined ? set.find((s) => /^branch\..+\.(pushremote|remote)$/.test(s.key)) ?? (pushDefault && !pushDefault.value ? pushDefault : undefined) : undefined;
+  const pushDefault = named === undefined ? set.filter((s) => s.key === 'remote.pushdefault').at(-1) : undefined;
+  const remote = named ?? (pushDefault ? pushDefault.value || pushDefault.written : 'origin');
+  const read = (s: Setting): boolean => s.key === 'remote.pushdefault' || (s.key === `remote.${remote}.pushurl` && !!s.value);
+  const moved = set.find((s) => s.key === undefined || (/^(?:remote|branch|url|include|includeif)\./.test(s.key) && !read(s)));
   if (moved) return [moved.written];
-  const remote = named ?? pushDefault?.value ?? 'origin';
-  const rewrite = set.find((s) => s.key.startsWith('url.'));
-  if (rewrite) return [rewrite.written];
-  const pushurls = set.filter((s) => s.key === `remote.${remote}.pushurl`);
-  const url = set.find((s) => s.key === `remote.${remote}.url`);
-  if (pushurls.length) return pushurls.map((s) => s.value || s.written);
-  return url ? [url.written] : [remote];
+  const pushurls = set.filter((s) => s.key === `remote.${remote}.pushurl`).map((s) => s.value!);
+  return pushurls.length ? pushurls : [remote];
 }
 const VALUED = { git: new Set(['-o', '--push-option', '--receive-pack', '--exec']), sl: new Set(['--to', '-t', '-r', '--rev', '-B', '--bookmark']) };
 /** How long a held push waits for its session's transcript, well inside the gate's hold. */
@@ -134,7 +131,7 @@ export function pushTargets(line: string): Target[] {
         const word = words[at]!;
         // A comment ends the command, and a redirection is the shell's with its file: neither names a remote.
         if (word.startsWith('#')) break;
-        if (/^(?:\d*|&)[<>]/.test(word)) { if (/^(?:\d*|&)[<>]+&?$/.test(word)) at++; continue; }
+        if (/^(?:\d*|&)[<>]/.test(word)) { if (/^(?:\d*|&)[<>]+[&|]?$/.test(word)) at++; continue; }
         if (git && word === '--repo') return words[at + 1];
         if (git && word.startsWith('--repo=')) return word.slice('--repo='.length);
         if (VALUED[git ? 'git' : 'sl'].has(word)) at++;
