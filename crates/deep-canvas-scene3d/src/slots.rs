@@ -40,7 +40,7 @@ pub(crate) fn params(mut params: Vec<P>) -> Vec<P> {
     let column = "{array: <logic>.<name>, as, part, range}";
     let posed = "{node → {array: <logic>.<name>, as, part, range} | {yaw, pitch, rot}} ≤ 8";
     let cycle = "{phase: column | hashed, rate: column | [f32, f32]}";
-    let cycled = "{phase?: hashed | [f32] | {array: <logic>.<name>, as, part, range}, rate?: [min, max] | {array: <logic>.<name>, as, part, range}}";
+    let cycled = "{phase?: hashed | [f32] | {array: <logic>.<name>, as, part, range}, rate?: [min, max] | [f32] | {array: <logic>.<name>, as, part, range}}";
     for (name, ty, form, default) in [
         ("live", "bool column", column, Value::Null),
         ("gen", "u32 column", column, Value::Null),

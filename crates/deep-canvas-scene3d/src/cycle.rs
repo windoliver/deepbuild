@@ -184,6 +184,7 @@ pub(crate) fn points(mesh: &Mesh, model: &Affine3) -> Vec<Vec3> {
 pub(crate) struct Spec {
     phases: Option<Vec<f64>>,
     rates: [f64; 2],
+    rated: Option<Vec<f64>>,
     seed: u64,
 }
 
@@ -198,34 +199,33 @@ impl Spec {
             code: "out_of_range",
             path: format!("items/{id}/params/cycle/{field}"),
         };
-        let phases =
-            match &cycle["phase"] {
-                Value::Null => None,
-                Value::String(word) if word == "hashed" => None,
-                Value::Array(rows) => Some(
-                    (rows.iter().map(|v| v.as_f64().ok_or_else(|| bad("phase"))))
-                        .collect::<Result<Vec<f64>, Refused>>()?,
-                ),
-                column if arrays::is_array(column) => None,
-                _ => return Err(bad("phase")),
-            };
-        let rates = match &cycle["rate"] {
-            Value::Null => [1.0, 1.0],
-            Value::Array(ends) => match (ends.len(), ends.first(), ends.get(1)) {
-                (2, Some(lo), Some(hi)) => match (lo.as_f64(), hi.as_f64()) {
-                    (Some(lo), Some(hi)) if within(RATES, lo) && within(RATES, hi) && lo <= hi => {
-                        [lo, hi]
-                    }
-                    _ => return Err(bad("rate")),
-                },
+        let written = |rows: &[Value], field: &str| {
+            (rows.iter().map(|v| v.as_f64().ok_or_else(|| bad(field))))
+                .collect::<Result<Vec<f64>, Refused>>()
+        };
+        let phases = match &cycle["phase"] {
+            Value::Null => None,
+            Value::String(word) if word == "hashed" => None,
+            Value::Array(rows) => Some(written(rows, "phase")?),
+            column if arrays::is_array(column) => None,
+            _ => return Err(bad("phase")),
+        };
+        let (rates, rated) = match &cycle["rate"] {
+            Value::Null => ([1.0, 1.0], None),
+            Value::Array(ends) if ends.len() == 2 => match (ends[0].as_f64(), ends[1].as_f64()) {
+                (Some(lo), Some(hi)) if within(RATES, lo) && within(RATES, hi) && lo <= hi => {
+                    ([lo, hi], None)
+                }
                 _ => return Err(bad("rate")),
             },
-            column if arrays::is_array(column) => [1.0, 1.0],
+            Value::Array(rows) => ([1.0, 1.0], Some(written(rows, "rate")?)),
+            column if arrays::is_array(column) => ([1.0, 1.0], None),
             _ => return Err(bad("rate")),
         };
         Ok(Spec {
             phases,
             rates,
+            rated,
             seed,
         })
     }
@@ -237,7 +237,8 @@ impl Spec {
         [phase, rate]: [Option<f64>; 2],
     ) -> Option<[f32; 2]> {
         let [lo, hi] = self.rates;
-        let hashes = (phase.is_none() && self.phases.is_none()) || (rate.is_none() && lo != hi);
+        let ranged = rate.is_none() && self.rated.is_none() && lo != hi;
+        let hashes = (phase.is_none() && self.phases.is_none()) || ranged;
         let drawn = hashes.then(|| {
             let mut h = Hasher::v1("scene3d.cycle");
             h.bytes(&self.seed.to_le_bytes()).text(element);
@@ -252,9 +253,10 @@ impl Spec {
             (None, Some(rows)) => *rows.get(row).filter(|p| within(PHASES, **p))?,
             (None, None) => drawn?[0],
         };
-        let rate = match (rate, drawn) {
-            (Some(read), _) => read,
-            (None, Some([_, share])) if lo != hi => lo + (hi - lo) * share,
+        let rate = match (rate, &self.rated, drawn) {
+            (Some(read), ..) => read,
+            (None, Some(rows), _) => *rows.get(row).filter(|r| within(RATES, **r))?,
+            (None, None, Some([_, share])) if ranged => lo + (hi - lo) * share,
             _ => lo,
         };
         Some([phase as f32, rate as f32])
@@ -328,11 +330,21 @@ pub(crate) fn check(id: &str, params: &Value) -> Vec<Issue> {
             )]
         }
     };
-    let path = format!("items/{id}/params/cycle/phase");
-    let rows = spec.phases.iter().flatten().enumerate();
-    rows.filter(|(_, phase)| !within(PHASES, **phase))
-        .map(|(row, phase)| columns::out_of_range(id, "cycle.phase", &path, row, *phase, 0))
-        .collect()
+    let columns = [
+        ("phase", &spec.phases, PHASES),
+        ("rate", &spec.rated, RATES),
+    ];
+    let mut issues = Vec::new();
+    for (name, rows, range) in columns {
+        let path = format!("items/{id}/params/cycle/{name}");
+        let column = format!("cycle.{name}");
+        for (row, value) in rows.iter().flatten().enumerate() {
+            if !within(range, *value) {
+                issues.push(columns::out_of_range(id, &column, &path, row, *value, 0));
+            }
+        }
+    }
+    issues
 }
 
 fn seconds(doc: &Map<String, Value>, t: i64, fills: Fills<'_>) -> f64 {
@@ -412,4 +424,129 @@ pub(crate) fn of<'c>(
         span: frames.span,
         ..Cycle::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn spec(cycle: Value, seed: u64) -> Result<Spec, Refused> {
+        Spec::read("crowd", &json!({"cycle": cycle}), seed)
+    }
+
+    fn element(slot: usize) -> String {
+        format!("crowd#{slot}.1")
+    }
+
+    #[test]
+    fn a_hashed_phase_is_below_one_and_differs_by_element_and_by_seed() {
+        let hashed = spec(Value::Null, 7).unwrap();
+        let rows: Vec<[f32; 2]> = (0..64)
+            .map(|slot| hashed.row(&element(slot), slot, [None, None]).unwrap())
+            .collect();
+        assert!(rows.iter().all(|[phase, _]| (0.0..1.0).contains(phase)));
+        assert!(rows.iter().all(|[_, rate]| *rate == 1.0));
+        let phases: BTreeSet<u32> = rows.iter().map(|[phase, _]| phase.to_bits()).collect();
+        assert!(
+            phases.len() > 56,
+            "64 elements draw {} phases",
+            phases.len()
+        );
+        assert_eq!(hashed.row(&element(3), 3, [None, None]), Some(rows[3]));
+        let reseeded = spec(json!({"phase": "hashed"}), 8).unwrap();
+        assert_ne!(reseeded.row(&element(3), 3, [None, None]), Some(rows[3]));
+    }
+
+    #[test]
+    fn a_rate_range_draws_each_elements_rate_inside_it() {
+        let ranged = spec(json!({"rate": [0.5, 2]}), 7).unwrap();
+        let rates: Vec<f32> = (0..64)
+            .map(|slot| {
+                ranged
+                    .row(&element(slot), slot, [Some(0.25), None])
+                    .unwrap()[1]
+            })
+            .collect();
+        assert!(rates.iter().all(|rate| (0.5..=2.0).contains(rate)));
+        let drawn: BTreeSet<u32> = rates.iter().map(|rate| rate.to_bits()).collect();
+        assert!(drawn.len() > 56, "64 elements draw {} rates", drawn.len());
+        assert!(rates.iter().any(|rate| *rate > 1.25) && rates.iter().any(|rate| *rate < 1.25));
+        let read = ranged.row(&element(0), 0, [Some(0.25), Some(4.0)]);
+        assert_eq!(read, Some([0.25, 4.0]));
+    }
+
+    #[test]
+    fn a_written_column_gives_each_row_its_value_and_hides_a_row_out_of_range() {
+        let params = json!({"cycle": {"phase": [0, 0.5, 1.2, 0.25], "rate": [1, 9, 2, 0]}});
+        let written = Spec::read("crowd", &params, 7).unwrap();
+        let row = |slot: usize| written.row(&element(slot), slot, [None, None]);
+        assert_eq!(row(0), Some([0.0, 1.0]));
+        assert_eq!(row(1), None);
+        assert_eq!(row(2), None);
+        assert_eq!(row(3), None);
+        assert_eq!(row(4), None);
+        let raised: Vec<(String, u64, f64)> = check("crowd", &params)
+            .iter()
+            .map(|issue| {
+                assert_eq!(issue.code, "column.out_of_range");
+                let named = &issue.actual;
+                (
+                    named["column"].as_str().unwrap().to_string(),
+                    named["row"].as_u64().unwrap(),
+                    named["value"].as_f64().unwrap(),
+                )
+            })
+            .collect();
+        let wanted = [
+            ("cycle.phase", 2, 1.2),
+            ("cycle.rate", 1, 9.0),
+            ("cycle.rate", 3, 0.0),
+        ];
+        assert_eq!(raised.len(), wanted.len());
+        for (column, row, value) in wanted {
+            assert!(
+                raised.contains(&(column.to_string(), row, value)),
+                "{column} row {row}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cycle_that_is_no_range_or_column_is_refused_at_its_field() {
+        let refused = |cycle: Value| spec(cycle, 7).err().map(|r| (r.code, r.path));
+        let at = |field: &str| Some(("out_of_range", format!("items/crowd/params/cycle/{field}")));
+        assert_eq!(refused(json!({"rate": [0, 1]})), at("rate"));
+        assert_eq!(refused(json!({"rate": [1, 9]})), at("rate"));
+        assert_eq!(refused(json!({"rate": [2, 1]})), at("rate"));
+        assert_eq!(refused(json!({"rate": 2})), at("rate"));
+        assert_eq!(refused(json!({"phase": "random"})), at("phase"));
+        assert_eq!(refused(json!({"phase": ["a"]})), at("phase"));
+        assert_eq!(refused(json!({"rate": [0.5, 8]})), None);
+        assert_eq!(check("crowd", &json!({"cycle": {"rate": [1, 9]}})).len(), 1);
+    }
+
+    #[test]
+    fn a_cycle_column_raises_for_a_live_slot_at_the_step_it_cannot_be_read() {
+        let array = |ty: &str, steps: Value| json!({"type": ty, "count": 2, "every": 10, "linear": false, "steps": steps});
+        let arrays = json!({
+            "brain.live": array("bool", json!([
+                {"step": 0, "changed": [[0, 2]], "values": [[0, [false, true]]]},
+                {"step": 2, "changed": [[0, 1]], "values": [[0, [true]]]}])),
+            "brain.rate": array("f64", json!([
+                {"step": 0, "changed": [[0, 2]], "values": [[0, [0, 1]]]},
+                {"step": 3, "changed": [[1, 2]], "values": [[1, [9]]]},
+                {"step": 4, "changed": [[1, 2]], "values": [[1, [8]]]},
+                {"step": 5, "changed": [[1, 2]], "values": [[1, [8.5]]]}])),
+        });
+        let item = json!({"kind": "instance@1", "params": {
+            "live": {"array": "brain.live", "as": "bool"},
+            "cycle": {"rate": {"array": "brain.rate", "as": "f32"}},
+        }});
+        let readers = crate::slots::readers("crowd", &item["params"]);
+        let reader = readers.iter().find(|r| r.name == "cycle.rate").unwrap();
+        let read = columns::Read::of(&reader.column, "f64").unwrap();
+        let raised = excursions(&arrays, &item, reader, &read, &arrays["brain.rate"]);
+        assert_eq!(raised, [(2, 0, 0.0), (3, 1, 9.0), (5, 1, 8.5)]);
+    }
 }
