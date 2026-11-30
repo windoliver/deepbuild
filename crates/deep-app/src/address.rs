@@ -62,7 +62,7 @@ impl Address {
 }
 
 /// An ask's ID: a ULID, as the contracts have it.
-fn ulid(text: &str) -> bool {
+pub(crate) fn ulid(text: &str) -> bool {
     text.len() == 26
         && text.starts_with(|c: char| ('0'..='7').contains(&c))
         && text
