@@ -31,6 +31,12 @@ fn refusal(code: &'static str, path: String, actual: &Value, what: String) -> Re
 /// A rotation of Euler degrees about X, then Y, then Z in fixed axes (R = Rz·Ry·Rx, Units and
 /// conventions) as a quaternion `[x, y, z, w]`.
 pub(crate) fn quat(d: &[f64]) -> [f64; 4] {
+    #[cfg(not(feature = "test-bound-platform-sin-cos"))]
+    let h = |a: f64| {
+        let half = deep_canvas::ops::rad(a) / 2.0;
+        (deep_canvas::ops::sin(half), deep_canvas::ops::cos(half))
+    };
+    #[cfg(feature = "test-bound-platform-sin-cos")]
     let h = |a: f64| (a.to_radians() / 2.0).sin_cos();
     let ((sx, cx), (sy, cy), (sz, cz)) = (h(d[0]), h(d[1]), h(d[2]));
     [

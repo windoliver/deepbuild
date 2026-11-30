@@ -48,7 +48,7 @@ export interface WorkspaceService {
   claimState(task_ref: string, folder: string, claim: string): Promise<StatePin | undefined>;
   diff(id: string): Promise<{ diffs: { touch: string; item: string; was: JsonValue; now: JsonValue }[] }>;
   drift(id: string): Promise<{ drifted: string[]; stale: string[]; reran: string[] }>;
-  pinned(): Promise<string[]>;
+  pinned(among: readonly string[]): Promise<string[]>;
   driftAll(): Promise<void>;
 }
 export interface WorkspacesProvider {
