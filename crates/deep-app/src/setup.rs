@@ -700,8 +700,6 @@ fn keep_own_output_from_what_setup_starts() {
     const INHERITED_BY_CHILDREN: u32 = 1;
     const INPUT_OUTPUT_AND_ERROR: [i32; 3] = [-10, -11, -12];
     for which in INPUT_OUTPUT_AND_ERROR {
-        // SAFETY: both calls take a handle by value and write nothing through it; a handle that is missing or closed
-        // makes the call fail, which changes nothing.
         unsafe { SetHandleInformation(GetStdHandle(which as u32), INHERITED_BY_CHILDREN, 0) };
     }
 }
