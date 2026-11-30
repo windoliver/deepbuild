@@ -186,7 +186,14 @@ export class HubCanvas {
   }
 
   private canvas(): Canvas {
-    return (this.canvasCore ??= new Canvas(this.options.root.evidence));
+    return (this.canvasCore ??= new Canvas(this.options.root.evidence, (replyId) => void this.recordCoreEnded(replyId)));
+  }
+
+  private async recordCoreEnded(replyId: string): Promise<void> {
+    const ts = this.options.now();
+    const id = ulid(ts);
+    const source = `canvas core ended: reply ID ${replyId} is not its oldest pending call's`;
+    await this.options.events.append(this.options.events.connection('core'), { v: 1, id, kind: 'reading.recorded', ts, data: { reading: `reading:${id}`, value: 1, unit: 'count', as_of: ts, source, n: 1, outside: false } }).catch(() => undefined);
   }
 
   /** The documents the hub minted for a claim or an ask (`handle`), as the world file names them (`on`, or `for`). */

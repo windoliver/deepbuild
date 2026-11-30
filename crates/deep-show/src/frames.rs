@@ -449,6 +449,7 @@ impl<'a> Hub<'a> {
                 ),
             ];
             list.extend(raised.iter().flatten().map(|i| i.to_json()));
+            list.extend(deep_canvas_input::actions::raised_at(doc, t));
         }
         if !e.arrays.is_empty() {
             // #497: each named array as this frame read it.

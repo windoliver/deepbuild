@@ -36,6 +36,7 @@ impl Hub<'_> {
         // #542: text and scroll controls' fields.
         issues.extend(deep_canvas_input::text::check(&form));
         issues.extend(deep_canvas_input::scroll::check(&form));
+        issues.extend(deep_canvas_input::actions::check(&form));
         // #903: the tour's keys.
         issues.extend(deep_canvas_input::tour::check(&form));
         // #544: a spawn's reads of a logic item's occurrences, checked against its emits
@@ -53,7 +54,8 @@ impl Hub<'_> {
             return form;
         }
         let visible = self.doc_visible(doc_id);
-        let (op_issues, drawing) = self.probe(&form, t, visible, None);
+        let shown = self.prompted(doc_id, &form, t);
+        let (op_issues, drawing) = self.probe(shown.as_ref().unwrap_or(&form), t, visible, None);
         for i in op_issues.iter().filter(|i| i.code != "undeclared_read") {
             issues.push(op_issue(i));
         }
@@ -105,6 +107,7 @@ impl Hub<'_> {
             self.sessions.insert(doc.to_string(), fresh);
         }
         self.replay(doc, t);
+        self.bring_profile(doc, t);
         self.first_frames.remove(doc);
         self.asleep.remove(doc);
     }
