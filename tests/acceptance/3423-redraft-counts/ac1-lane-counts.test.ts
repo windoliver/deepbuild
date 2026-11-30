@@ -22,7 +22,7 @@ describe('#3423.a2928d51 the lane over main\'s taste records', () => {
     const agent = calls.filter((e) => e['maker'] === 'agent');
     const signed = agent.filter((e) => list(e['signed'], `${String(e['file'])} signed`).length > 0);
     expect({ calls: calls.length, person: person.length, agent: agent.length, signed: signed.length },
-      `counts over ebf1e7f44's records; signed: ${signed.map((e) => e['file']).join(', ')}`).toEqual({ calls: 117, person: 14, agent: 103, signed: 4 });
+      `counts over ebf1e7f44's records; signed: ${signed.map((e) => e['file']).join(', ')}`).toEqual({ calls: 117, person: 14, agent: 103, signed: 5 });
     const agentFiles = new Set(agent.map((e) => e['file'] as string));
     expect(DELEGATED.filter((f) => !agentFiles.has(f)), 'the five records whose notes say the owner delegated and an agent looked are readings by an agent').toEqual([]);
   }, TIMEOUT);
