@@ -68,7 +68,19 @@ pub(super) fn serve(
         .expect("the side's first world is a scenario");
     let mut kept: Option<hub::Hub> = None;
     let mut carried = None;
-    while let Some(line) = carried.take().or_else(|| next().map(object)) {
+    let asked_id = std::cell::Cell::new(None);
+    let mut next = || {
+        let mut line = object(next()?);
+        asked_id.set(line.as_mut().and_then(|input| input.remove("id")));
+        Some(line)
+    };
+    let mut answer = |mut reply: Value| {
+        if let Some(id) = asked_id.take() {
+            reply["id"] = id;
+        }
+        answer(reply)
+    };
+    while let Some(line) = carried.take().or_else(&mut next) {
         let mut call = match line.map(|input| side.line(input, &mut kept)) {
             None => {
                 answer(bad_input());
@@ -95,7 +107,7 @@ pub(super) fn serve(
         };
         loop {
             answer(side.play(&mut hub, startup, call));
-            call = match next().map(|line| object(line).map(call_of)) {
+            call = match next().map(|line| line.map(call_of)) {
                 None => return,
                 Some(Some(Ok(call))) => call,
                 Some(Some(Err(input))) => {

@@ -290,6 +290,29 @@ impl Played {
         Ok(())
     }
 
+    fn seq_at(&self, entry: &Value) -> usize {
+        let at = |e: &&Value| e["t"] == entry["t"];
+        self.track.iter().filter(at).count()
+    }
+
+    pub fn written(
+        &mut self,
+        sealed: &'static Sealed,
+        entries: Vec<Value>,
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Result<(), String> {
+        let mut entries = entries.into_iter();
+        let Some(mut last) = entries.next_back() else {
+            return Ok(());
+        };
+        for mut entry in entries {
+            entry["seq"] = json!(self.seq_at(&entry));
+            self.track.push(entry);
+        }
+        last["seq"] = json!(self.seq_at(&last));
+        self.again(sealed, last, read)
+    }
+
     /// The document's stable ID.
     pub fn id(&self) -> &str {
         self.source.get("id").and_then(Value::as_str).unwrap_or("")
@@ -390,6 +413,12 @@ impl Played {
         };
         let readings: Vec<Value> = self.track.iter().filter_map(reading).collect();
         out.insert("readings".into(), Value::Array(readings));
+        let entered = |e: &&Value| e.get("control").is_some();
+        let entries: Vec<&Value> = self.track.iter().filter(entered).collect();
+        out.insert("entries".into(), json!(entries));
+        let track = Value::Array(self.track.clone()).to_string();
+        let hash = deep_canvas::canon::sha256_hex(track.as_bytes());
+        out.insert("track_hash".into(), json!(hash));
         out
     }
 
