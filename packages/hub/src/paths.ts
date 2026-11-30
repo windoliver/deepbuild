@@ -115,6 +115,10 @@ export function lastingNode(node: string = process.execPath): string {
 export const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 /** Whether a path is under a temp folder, as written or by its real path: a place a reboot or a cleanup empties. */
 export function underTemp(path: string): boolean {
+  if (process.platform === 'win32') {
+    const temps = [tmpdir(), join(userInfo().homedir, 'AppData', 'Local', 'Temp'), join(process.env.SystemRoot ?? 'C:/Windows', 'Temp')].flatMap((t) => [t, real(t)]).map((t) => `${t}${sep}`.toLowerCase());
+    return temps.some((t) => `${path}${sep}`.toLowerCase().startsWith(t) || `${real(path)}${sep}`.toLowerCase().startsWith(t));
+  }
   const temps = [tmpdir(), process.env.TMPDIR ?? '', '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].filter(Boolean).flatMap((t) => [t, real(t)]).map((t) => (t.endsWith(sep) ? t : t + sep));
   return temps.some((t) => path.startsWith(t) || real(path).startsWith(t));
 }
