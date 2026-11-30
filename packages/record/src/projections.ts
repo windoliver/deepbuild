@@ -29,11 +29,17 @@ export interface Projected {
   evidence: string[];
 }
 
-interface TableDef { name: string; pk: string[]; columns: string; indexes?: string[]; fts?: true }
+interface TableDef { name: string; pk: string[]; columns: string; indexes?: string[]; fts?: true; fill?: string }
 type Row = Record<string, unknown>;
 type Obj = { [key: string]: JsonValue };
 
 const T = (name: string, pk: string[], columns: string, indexes?: string[]): TableDef => ({ name, pk, columns, ...(indexes ? { indexes } : {}) });
+const EVIDENCED = ['reading.recorded', 'ci.archived', 'decision.created', 'decision.applied', 'verdict.made'];
+const CITING = new Set([...EVIDENCED, 'transcript.archived', 'state.read']);
+const CITES_FILL = `INSERT OR IGNORE INTO cites (hash, kind)
+  SELECT j.value, e.kind FROM events e, json_each(e.evidence) j WHERE e.kind IN (${EVIDENCED.map((k) => `'${k}'`).join(', ')}) AND e.evidence IS NOT NULL AND j.type = 'text'
+  UNION ALL SELECT json_extract(e.data, '$.evidence'), e.kind FROM events e WHERE e.kind = 'transcript.archived' AND json_type(e.data, '$.evidence') = 'text'
+  UNION ALL SELECT json_extract(j.value, '$.digest'), e.kind FROM events e, json_each(e.data, '$.readings') j WHERE e.kind = 'state.read' AND json_type(j.value, '$.digest') = 'text'`;
 /** Every projection, with the columns the design's data model names (and the ones the record adds). */
 const TABLES: readonly TableDef[] = [
   T('sessions', ['id'], 'id TEXT, thread_id TEXT, parent_id TEXT, agent TEXT, project_id TEXT, worktree TEXT, branch TEXT, pid INTEGER, status TEXT NOT NULL DEFAULT \'running\', last_seen INTEGER, ended_log_pos INTEGER, transcript TEXT, cause TEXT, status_at INTEGER, seen_at INTEGER, host TEXT'),
@@ -50,6 +56,7 @@ const TABLES: readonly TableDef[] = [
   T('decisions', ['id'], 'id TEXT, key TEXT, scope TEXT, answer TEXT, by TEXT, ask_id TEXT, state TEXT, created INTEGER, overruled_by TEXT, applied INTEGER NOT NULL DEFAULT 0', ['scope']),
   T('leases', ['kind', 'key'], 'kind TEXT, key TEXT, host TEXT, mode TEXT, holder TEXT, expires INTEGER, state TEXT'),
   T('evidence', ['hash'], 'hash TEXT, kind TEXT, type TEXT, size INTEGER, source TEXT, origin TEXT, redaction TEXT, license TEXT, step_times TEXT, derived_from TEXT'),
+  { ...T('cites', ['hash', 'kind'], 'hash TEXT, kind TEXT'), fill: CITES_FILL },
   T('commits', ['sha'], 'sha TEXT, session_id TEXT, worktree TEXT, created INTEGER'),
   T('rollups', ['source', 'span', 'start'], 'source TEXT, span TEXT, start INTEGER, evidence TEXT'),
   T('layer_rows', ['layer', 'project', 'parent', 'level'], 'layer TEXT, project TEXT, parent TEXT, level INTEGER, evidence TEXT, log_pos INTEGER'),
@@ -111,6 +118,7 @@ const WIKI_KINDS = new Set(['learn.applied', 'learn.widened', 'learn.rolled_back
 const ENDED = new Set(['finished', 'failed']);
 /** The kinds that do more than move a lifecycle object: a refused move leaves out only the move. */
 const PARTIAL = new Set(['ask.batched', 'decision.applied', 'run.started', 'verdict.made', 'claim.sent_back', 'claim.stalled']);
+const citedBy = (e: Projected, d: Obj): unknown[] => (e.kind === 'transcript.archived' ? [d.evidence] : e.kind === 'state.read' ? (Array.isArray(d.readings) ? d.readings.map((r) => (isObj(r) ? r.digest : null)) : []) : e.evidence);
 
 export class Projector {
   private readonly statements = new Map<string, Statement<unknown[]>>();
@@ -121,11 +129,11 @@ export class Projector {
   constructor(private readonly db: Db, private readonly plant?: 'turn-closes-at-child-stop') {}
 
   /**
-   * Creates each table that is missing. A table an older version made with other columns is left as it is, and
-   * the first such is returned by name: the record then rebuilds, which drops and remakes every table and replays
-   * the log in one commit, so a stop before that commit finds the old table again.
+   * Creates each table that is missing, one with a fill filled from the log in the same commit unless a replay follows.
+   * A table an older version made with other columns is left as it is, and the first such is returned by name: the
+   * record then rebuilds, which drops and remakes every table and replays the log in one commit.
    */
-  ensure(): string | undefined {
+  ensure(filled = true): string | undefined {
     let stale: string | undefined;
     for (const t of TABLES) {
       const have = (this.db.prepare('SELECT name FROM pragma_table_info(?)').all(t.name) as { name: string }[]).map((c) => c.name).join(',');
@@ -133,9 +141,12 @@ export class Projector {
         stale ??= t.name;
         continue;
       }
-      if (t.fts) this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ${t.name} USING fts5(${t.columns}, tokenize = 'unicode61')`);
-      else this.db.exec(`CREATE TABLE IF NOT EXISTS ${t.name} (${t.columns}, PRIMARY KEY (${t.pk.join(', ')})) STRICT`);
-      for (const [i, columns] of (t.indexes ?? []).entries()) this.db.exec(`CREATE INDEX IF NOT EXISTS ${t.name}_${i} ON ${t.name} (${columns})`);
+      this.db.transaction(() => {
+        if (t.fts) this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ${t.name} USING fts5(${t.columns}, tokenize = 'unicode61')`);
+        else this.db.exec(`CREATE TABLE IF NOT EXISTS ${t.name} (${t.columns}, PRIMARY KEY (${t.pk.join(', ')})) STRICT`);
+        for (const [i, columns] of (t.indexes ?? []).entries()) this.db.exec(`CREATE INDEX IF NOT EXISTS ${t.name}_${i} ON ${t.name} (${columns})`);
+        if (!have && filled && t.fill) this.db.exec(t.fill);
+      })();
     }
     return stale;
   }
@@ -145,7 +156,7 @@ export class Projector {
     this.statements.clear();
     this.ups.clear();
     this.turns.clear();
-    this.ensure();
+    this.ensure(false);
   }
   /** Forgets cached state, so the next event reads the tables as they are. */
   forget(): void {
@@ -260,6 +271,7 @@ export class Projector {
       // Nor is a subagent's stop: it ends no turn of the session's.
       if (e.kind !== 'session.reading' && (!d.child || this.plant === 'turn-closes-at-child-stop')) this.turn(e, d);
     }
+    if (CITING.has(e.kind)) for (const hash of citedBy(e, d)) if (typeof hash === 'string' && hash) this.stmt('INSERT OR IGNORE INTO cites (hash, kind) VALUES (?, ?)').run(hash, e.kind);
     const { moves, refused } = gate(e, (sql, ...params) => this.stmt(sql).get(...params) as Row | undefined, gated);
     // An event that does more than move objects keeps the rest; one that only moves them changes nothing more.
     if (refused.length && !PARTIAL.has(e.kind)) return refused;

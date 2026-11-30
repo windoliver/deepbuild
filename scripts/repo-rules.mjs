@@ -449,7 +449,10 @@ function checkPhysicsBuild() {
   const run = spawnSync(process.execPath, [join(root, 'scripts', 'physics-build.mjs')], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const lines = `${run.stdout ?? ''}`.split('\n').filter(Boolean);
   if (run.status === 0) report('PASS', 'physics-build', lines.join(' ').replace(/^PASS physics-build: /, ''));
-  else for (const l of lines.length ? lines : [`it didn't run: ${run.error?.message ?? run.stderr}`]) report('FAIL', 'physics-build', l.replace(/^FAIL /, ''), 'Remove the feature or flag the line names from the physics build: rapier3d stays at 0.36.1 with enhanced-determinism, without simd8 or parallel, built for the target\'s baseline features.');
+  else for (const l of lines.length ? lines : [`it didn't run: ${run.error?.message ?? run.stderr}`]) {
+    if (l.startsWith('BLOCKED physics-build: ')) report('BLOCKED', 'physics-build', l.slice('BLOCKED physics-build: '.length), 'Build the host\'s binary, which the reading never does: cargo build --locked --bin deep-physics.');
+    else report('FAIL', 'physics-build', l.replace(/^FAIL /, ''), 'Remove the feature or flag the line names from the physics build: rapier3d stays at 0.36.1 with enhanced-determinism, without simd8 or parallel, built for the target\'s baseline features. Send a math function the line names through the pinned libm at its call (deep_canvas::ops, or simba in a carried crate), or give an exact one its row in scripts/physics-imports.json.');
+  }
 }
 
 /** The display-text guard (#1456): a session's state never decided by words a person reads. */
