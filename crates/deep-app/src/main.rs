@@ -317,7 +317,7 @@ fn main() {
             window_min_size: Some(deep_app::frame::smallest()),
             ..gpui_kit::component::TitleBar::window_options()
         };
-        let opener = deep_app::installed::opener();
+        let opener = deep_app::installed::opener(runtime.clone());
         let mounts = runtime.clone();
         let palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>> = Default::default();
         let made = palette.clone();

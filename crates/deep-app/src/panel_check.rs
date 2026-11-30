@@ -406,10 +406,6 @@ struct Held {
     found: Vec<Value>,
 }
 
-/// The check held open, on JSON lines. The app owns the gesture serials: it mints one per press, and grants a focus
-/// move only on the newest serial, once, and only until that press has been answered. A tree served later is checked
-/// like the first ones: a failure, or a tree that couldn't be checked, goes in the report and the exit code, which
-/// comes once stdin has closed and everything sent before that is answered.
 /// Where a served panel's errors go, and which wrong host, if any, this check plays.
 struct Author {
     /// The panel's id, from its manifest.
@@ -455,6 +451,10 @@ impl Author {
     }
 }
 
+/// The check held open, on JSON lines. The app owns the gesture serials: it mints one per press, and grants a focus
+/// move only on the newest serial, once, and only until that press has been answered. A tree served later is checked
+/// like the first ones: a failure, or a tree that couldn't be checked, goes in the report and the exit code, which
+/// comes once stdin has closed and everything sent before that is answered.
 fn serve(
     mut check: Check,
     mut host: Host,

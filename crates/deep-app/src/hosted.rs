@@ -22,7 +22,9 @@ pub(crate) struct Host {
     pub(crate) child: Child,
     pub(crate) stdin: ChildStdin,
     pub(crate) lines: mpsc::Receiver<String>,
+    #[cfg(feature = "panel-check")]
     pub(crate) pid: u32,
+    #[cfg(feature = "panel-check")]
     pub(crate) moves: Vec<Value>,
 }
 
@@ -66,12 +68,13 @@ impl Host {
                 }
             }
         });
-        let pid = child.id();
         let mut host = Host {
+            #[cfg(feature = "panel-check")]
+            pid: child.id(),
             child,
             stdin,
             lines,
-            pid,
+            #[cfg(feature = "panel-check")]
             moves: Vec::new(),
         };
         let ready = host
@@ -83,10 +86,12 @@ impl Host {
         Ok(host)
     }
 
+    #[cfg(feature = "panel-check")]
     pub(crate) fn pid(&self) -> u32 {
         self.pid
     }
 
+    #[cfg(feature = "panel-check")]
     pub(crate) fn gone(&mut self) -> bool {
         !matches!(self.child.try_wait(), Ok(None))
     }
@@ -108,11 +113,18 @@ impl Host {
         serde_json::from_str(&line).map_err(|_| format!("the panel host wrote {line:?}"))
     }
 
-    fn wait(&mut self) -> Result<Value, String> {
-        let line = self.lines.recv().map_err(|_| "host_gone".to_owned())?;
-        serde_json::from_str(&line).map_err(|_| format!("the panel host wrote {line:?}"))
+    fn wait(&mut self) -> Result<Option<Value>, String> {
+        let line = match self.lines.recv_timeout(Duration::from_secs(1)) {
+            Ok(line) => line,
+            Err(mpsc::RecvTimeoutError::Timeout) => return Ok(None),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err("host_gone".to_owned()),
+        };
+        serde_json::from_str(&line)
+            .map(Some)
+            .map_err(|_| format!("the panel host wrote {line:?}"))
     }
 
+    #[cfg(feature = "panel-check")]
     pub(crate) fn reply(&mut self) -> Result<Value, String> {
         loop {
             let reply = self.next()?;
@@ -126,6 +138,7 @@ impl Host {
         }
     }
 
+    #[cfg(feature = "panel-check")]
     pub(crate) fn update(&mut self) -> Result<(Node, u64), String> {
         let (tree, nanos) = self.tree("invalidate")?;
         Ok((
@@ -134,6 +147,7 @@ impl Host {
         ))
     }
 
+    #[cfg(feature = "panel-check")]
     pub(crate) fn tree(&mut self, cmd: &str) -> Result<(Node, Option<u64>), String> {
         self.send(json!({ "cmd": cmd }))?;
         let reply = self.reply()?;
@@ -377,7 +391,7 @@ pub fn mount(
         let mut host = match started {
             Ok(host) => host,
             Err(why) => {
-                let _ = cx.update(|cx| crate::installed::failed(&name, &why, cx));
+                cx.update(|cx| crate::installed::failed(&name, &why, cx));
                 return;
             }
         };
@@ -391,7 +405,12 @@ pub fn mount(
                 .await;
             host = back;
             let ended = next.is_err();
-            let reply = next.unwrap_or_else(|error| json!({ "error": error }));
+            let reply = match next {
+                Ok(Some(reply)) => reply,
+                Ok(None) if shown.upgrade().is_some() => continue,
+                Ok(None) => break,
+                Err(error) => json!({ "error": error }),
+            };
             if !reply["move"].is_null() {
                 let _ = host.send(json!({ "granted": false }));
                 continue;
@@ -402,7 +421,7 @@ pub fn mount(
             if let (false, Update::Tree(tree)) = (judged, &update) {
                 judged = true;
                 if let Err(why) = first(tree) {
-                    let _ = cx.update(|cx| crate::installed::failed(&name, &why, cx));
+                    cx.update(|cx| crate::installed::failed(&name, &why, cx));
                     return;
                 }
             }
