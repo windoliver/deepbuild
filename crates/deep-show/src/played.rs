@@ -197,9 +197,19 @@ impl Hub<'_> {
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
+        let shown = self.prompted(doc, &form, t);
         if let Some(session) = self.sessions.get_mut(doc) {
+            if let Some(shown) = shown.as_ref().filter(|s| session.document() != Some(*s)) {
+                session.load(&mut self.sched, shown);
+            }
             let columns = if previous { session.t() } else { t };
-            load_columns(&mut self.sched, session, &form, t, columns);
+            load_columns(
+                &mut self.sched,
+                session,
+                shown.as_ref().unwrap_or(&form),
+                t,
+                columns,
+            );
         }
     }
 
@@ -208,6 +218,7 @@ impl Hub<'_> {
         let Some(form) = self.played_form(doc).map(|f| with_track(&f, track)) else {
             return;
         };
+        let form = self.prompted(doc, &form, t).unwrap_or(form);
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
@@ -330,6 +341,7 @@ impl Hub<'_> {
         let Some(form) = self.played_form(doc) else {
             return;
         };
+        let form = self.prompted(doc, &form, t).unwrap_or(form);
         if let Some(session) = self.sessions.get_mut(doc) {
             session.load(&mut self.sched, &form);
             load_at(&mut self.sched, session, &form, t);

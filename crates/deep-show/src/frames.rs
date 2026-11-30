@@ -305,6 +305,7 @@ impl<'a> Hub<'a> {
     /// declared default (Scope and input classes), so the frame leaves the session's view-class
     /// values out, and the live session gets them back after.
     pub fn eval(&mut self, e: &Eval) -> Value {
+        self.bake_for_actions(&e.doc);
         let held = self.take_view(&e.doc);
         if held.is_some() {
             self.replay(&e.doc, self.now);
@@ -449,6 +450,7 @@ impl<'a> Hub<'a> {
                 ),
             ];
             list.extend(raised.iter().flatten().map(|i| i.to_json()));
+            list.extend(deep_canvas_input::actions::raised_at(doc, t));
         }
         if !e.arrays.is_empty() {
             // #497: each named array as this frame read it.
