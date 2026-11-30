@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expect } from 'vitest';
 
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 export const CLI = join(REPO, 'packages/cli/dist/main.js');
@@ -111,7 +112,7 @@ export function run(command: string, args: readonly string[], o: { env?: NodeJS.
 export const shown = (r: Ran): string => `exit ${r.code}${r.signal ? ` (${r.signal})` : ''}${r.timedOut ? ', stopped at its limit' : ''}, stdout ${JSON.stringify(r.stdout.slice(0, 500))}, stderr ${JSON.stringify(r.stderr.slice(0, 500))}`;
 
 export function must(ok: boolean, message: string): void {
-  if (!ok) throw Error(message);
+  expect(ok, message).toBe(true);
 }
 
 export function blockedWithoutBuilds(): void {
@@ -340,8 +341,17 @@ export function guardFile(w: World, name: string, guard: Guard, pair: Pair): str
   writeFileSync(path, `${JSON.stringify({ v: 1, entries: { [name]: guard }, proofs: { [name]: pair } }, null, 2)}\n`);
   return path;
 }
-export function guardAdd(w: World, file: string): Promise<Ran> {
-  return run(NODE, [CLI, 'guard', 'add', file], { env: childEnv(w.home), cwd: w.tmp, timeoutMs: 120_000 });
+const OUTSIDE_THIS_TREE = '"$@" > "$0.out" 2> "$0.err"; echo $? > "$0.tmp"; mv "$0.tmp" "$0.code"';
+export async function guardAdd(w: World, file: string): Promise<Ran> {
+  const out = join(w.tmp, `guard-add-${randomUUID()}`);
+  const t0 = performance.now();
+  const started = await run('/bin/sh', ['-c', '/bin/sh -c "$0" "$@" < /dev/null > /dev/null 2>&1 & echo $!', OUTSIDE_THIS_TREE, out, NODE, CLI, 'guard', 'add', file], { env: childEnv(w.home), cwd: w.tmp, timeoutMs: 10_000 });
+  own(Number(started.stdout.trim()) || undefined);
+  const until = Date.now() + 120_000;
+  while (!existsSync(`${out}.code`) && Date.now() < until) await timeUp(50);
+  const read = (path: string): string => (existsSync(path) ? readFileSync(path, 'utf8') : '');
+  const code = read(`${out}.code`).trim();
+  return { code: code === '' ? null : Number(code), signal: null, stdout: read(`${out}.out`), stderr: `${started.stderr}${read(`${out}.err`)}`, ms: performance.now() - t0, timedOut: code === '' };
 }
 export function rulesEntry(w: World, name: string): Line | undefined {
   const rules = parseObject(readFileSync(join(w.root, 'rules.json'), 'utf8'));
