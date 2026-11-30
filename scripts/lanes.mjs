@@ -385,6 +385,11 @@ export const checks = [
  */
 export const releaseLanes = [
   {
+    name: 'advisories',
+    commands: [[process.execPath, 'scripts/advisories.mjs']],
+    fix: 'Take a fixed release of each package a FAIL line names, or give scripts/repo-rules.json an advisories.ignore row with the ID, the package, why and an open issue; remove a stale row. A BLOCKED line names a snapshot and how to fetch it or move its pin.',
+  },
+  {
     // #2403's: a shipped language with a key it lacks or a translation whose English changed since it was written.
     name: 'copy',
     commands: [[process.execPath, 'scripts/app-copy-lint.mjs', '--release']],
