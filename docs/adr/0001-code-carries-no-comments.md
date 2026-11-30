@@ -63,6 +63,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0022](0022-drawn-passes-moved.md): what the drawn passes said in comments, moved to deep-effects-render for the app's 3D view
 - [0023](0023-app-3d-view.md): what the app's 3D view draws, what the hub hands it, and the count of what it refuses
 - [0024](0024-line-cap-empty-search-and-fetch-moves.md): the hook's line cap, an empty search's note, and where the asset fetch moved
+- [0025](0025-gpui-paths-are-outlines.md): how the app's crates hand a mesh, a stroke and a large glyph to GPUI's outline paths
 - [0027](0027-a-hubs-collector-is-given-at-launch.md): who gives a hub its collector's flag, and what setup records for Codex
 - [0028](0028-commandk-lookup.md): ⌘K's lookup, what a reference names and words find, and a replica's copy of it
 
