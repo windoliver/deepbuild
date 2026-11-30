@@ -153,7 +153,7 @@ export interface Hub { pid: number; socket: string; root: string; exit: Promise<
 export async function startHub(owned: Owned, w: World, env: Record<string, string | undefined> = {}): Promise<Hub> {
   const child = spawn(NODE, [CLI, 'hub', 'run'], {
     cwd: REPO, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: worldEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_GITHUB: w.github, DEEP_HUB_PLANT: process.env.DEEP_HUB_PLANT, ...env }),
+    env: worldEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_GITHUB: w.github, ...env }),
   });
   owned.add(child.pid);
   let out = '';

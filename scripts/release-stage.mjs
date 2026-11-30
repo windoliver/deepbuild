@@ -132,6 +132,19 @@ for (const dir of workspaces) {
   writeFileSync(join(pkg, rel, 'package.json'), `${JSON.stringify(dir === cli ? { ...kept, version } : kept, null, 2)}\n`);
 }
 
+const PLANT_VARIABLE = /DEEP_[A-Z]+_PLANT/;
+const filesUnder = (dir) => spawnSync('find', [dir, '-type', 'f'], { encoding: 'utf8', maxBuffer: 1 << 28 }).stdout.split('\n').filter(Boolean);
+const plantStandIn = (path, built) => {
+  const exports = built.split('\n').filter((line) => /^export\b/.test(line));
+  const names = exports.map((line) => /^export (?:async )?(?:function|const) (\w+)/.exec(line)?.[1] ?? fail(`${relative(pkg, path)} exports what its stand-in can't answer with nothing: ${line}`));
+  return names.map((name) => `export const ${name} = () => undefined;\n`).join('');
+};
+for (const path of filesUnder(join(pkg, 'packages')).filter((p) => p.endsWith('.js'))) {
+  const built = readFileSync(path, 'utf8');
+  const shipped = path.endsWith(`${sep}dist${sep}plant.js`) ? plantStandIn(path, built) : built.replace(/process\.env\.DEEP_[A-Z]+_PLANT\b/g, 'undefined');
+  if (shipped !== built) writeFileSync(path, shipped);
+}
+
 // The root folders the workspaces read by relative path.
 for (const file of ['README.md', 'LICENSE', 'adapters', 'packs', 'skills/deepbuild', 'skills/deepbuild-canvas', 'crates/deep-hook/default-rules.json', 'contracts/setup-steps.json', 'contracts/plain-states.json', 'brand/png/favicon-32.png']) copy(join(REPO, file), join(pkg, file));
 
@@ -182,5 +195,7 @@ for (const [platform, hook] of builds) {
   writeFileSync(join(hookPkg, 'package.json'), `${JSON.stringify({ name: hookName(platform), version, description: `DeepBuild's deep-hook for ${platform}`, license: root.license, os: [os], cpu: [cpu], files: ['bin'] }, null, 2)}\n`);
   staged.push({ dir: `deep-hook-${platform}`, built: `built-${platform}` });
 }
+const planted = staged.flatMap(({ dir }) => filesUnder(join(out, dir))).filter((path) => PLANT_VARIABLE.test(readFileSync(path, 'latin1')));
+if (planted.length) fail(`a planted program's variable is named in what would ship, so a shipped program could read it: ${planted.slice(0, 8).map((p) => relative(out, p)).join(', ')}`);
 writeFileSync(join(out, 'stage.json'), `${JSON.stringify({ packages: staged }, null, 2)}\n`);
 console.log(`release-stage: deepbuild ${version} and deep-hook for ${[...builds.keys()].join(', ')} laid out in ${out}`);
