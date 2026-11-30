@@ -5,7 +5,7 @@
 // And a hung grant's end (the same section, "A hung holder's bound") when the log can't be written or ps fails.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
@@ -42,10 +42,10 @@ const until = async (found, ms) => {
 };
 
 /** Starts `throttle.mjs <args>` outside any test run, with `home` as HOME; its pid and exit status land in files. */
-function outside(dir, name, args) {
+function outside(dir, name, args, env = {}) {
   const pid = join(dir, `${name}.pid`), status = join(dir, `${name}.status`);
   const script = '( "$@" > "$OUT" 2>&1 & echo $! > "$PID"; wait $!; echo $? > "$STATUS" ) &';
-  spawn('/bin/sh', ['-c', script, 'sh', process.execPath, throttle, ...args], { detached: true, stdio: 'ignore', env: { ...clean(join(dir, 'home')), OUT: join(dir, `${name}.out`), PID: pid, STATUS: status } }).unref();
+  spawn('/bin/sh', ['-c', script, 'sh', process.execPath, throttle, ...args], { detached: true, stdio: 'ignore', env: { ...clean(join(dir, 'home')), ...env, OUT: join(dir, `${name}.out`), PID: pid, STATUS: status } }).unref();
   return { status: () => (existsSync(status) && readFileSync(status, 'utf8').trim() ? Number(readFileSync(status, 'utf8')) : null), pid: () => Number(readFileSync(pid, 'utf8')), out: () => readFileSync(join(dir, `${name}.out`), 'utf8') };
 }
 
@@ -84,6 +84,59 @@ test('inside a test run, a request with a sandbox HOME keeps that HOME\'s table,
   assert.ok(existsSync(log), 'the sandbox HOME got no table: the request went to the machine\'s');
   const id = request.stdout.trim().split(':')[1];
   assert.ok(readFileSync(log, 'utf8').split('\n').some((line) => line.includes('"event":"granted"') && line.includes(id)), 'the sandbox table\'s log has no grant for the request');
+});
+
+const madeInTest = (dir) => {
+  const home = join(dir, 'home'), readings = join(dir, 'readings.json');
+  writeFileSync(readings, JSON.stringify({ memory: 2 ** 40, load: 0, cores: 4 }));
+  const env = { ...clean(home), DEEP_THROTTLE_READINGS: readings };
+  const made = spawnSync(process.execPath, [throttle, 'build', '--wait', '0.05', '--', '/bin/echo', 'in the test run'], { encoding: 'utf8', env });
+  assert.equal(made.status, 0, made.stdout + made.stderr);
+  const log = join(home, '.deepbuild', 'throttle', 'log');
+  assert.ok(existsSync(log), 'the request inside the test run made no table under the sandbox HOME');
+  return { env, log, from: existsSync(machineLog) ? statSync(machineLog).size : 0 };
+};
+const naming = (pid) => (line) => line.includes(`"pid":${pid},`) || line.includes(`"pid":${pid}}`);
+const machineLines = (from) => (existsSync(machineLog) ? readFileSync(machineLog, 'utf8').slice(from) : '').split('\n');
+
+test('outside a test run, a test\'s orphaned child keeps its sandbox HOME\'s table: a process that asked inside the test run, once its parent has exited, is granted there and the machine\'s log never names it', async (t) => {
+  const dir = sandbox(t, () => kill(join(dir, 'orphan.pid')));
+  const { env, log, from } = madeInTest(dir);
+  const orphan = "const { spawn, spawnSync } = require('node:child_process'); const fs = require('node:fs'); const [throttle, dir] = process.argv.slice(1); const parent = process.ppid; fs.writeFileSync(dir + '/orphan.pid', String(process.pid)); const first = spawnSync(process.execPath, [throttle, 'build', '--wait', '0.05', '--', '/bin/echo', 'inside'], { encoding: 'utf8' }); fs.writeFileSync(dir + '/first.out', first.stdout + first.stderr); fs.writeFileSync(dir + '/first', String(first.status)); const second = () => { const out = fs.openSync(dir + '/second.out', 'w'); const child = spawn(process.execPath, [throttle, 'build', '--wait', '0.05', '--', '/bin/echo', 'orphaned'], { stdio: ['ignore', out, out] }); fs.writeFileSync(dir + '/second.pid', String(child.pid)); child.on('exit', (status) => fs.writeFileSync(dir + '/second', String(status))); }; const look = () => (process.ppid !== parent ? second() : setTimeout(look, 50)); look();";
+  const parent = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(orphan)}, ...process.argv.slice(1)], { detached: true, stdio: 'ignore' }).unref(); const fs = require('node:fs'); const look = () => (fs.existsSync(process.argv[2] + '/first') ? process.exit(0) : setTimeout(look, 50)); look();`;
+  const started = spawn(process.execPath, ['-e', parent, throttle, dir], { env, stdio: 'ignore' });
+  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
+  assert.ok(await until(() => started.exitCode !== null && read('second') !== '', 60_000), `the orphan's second request never ended:\n${read('first.out')}\n${read('second.out')}`);
+  assert.equal(read('first'), '0', `the orphan's request inside the test run failed:\n${read('first.out')}`);
+  assert.equal(read('second'), '0', `the orphan's request after its parent exited failed:\n${read('second.out')}`);
+  const pid = Number(read('second.pid'));
+  assert.ok(readFileSync(log, 'utf8').split('\n').some((line) => naming(pid)(line) && line.includes('"event":"granted"')), `the sandbox table's log has no grant for the orphaned request:\n${read('second.out')}`);
+  assert.ok(!machineLines(from).some(naming(pid)), 'the machine\'s log names the orphaned request');
+});
+
+test('outside a test run, a request whose HOME holds a test\'s table but which never asked under that test run is the machine\'s, so a HOME of its own is no way off the machine\'s table', async (t) => {
+  const dir = sandbox(t, () => kill(join(dir, 'stranger.pid')));
+  const { env, log } = madeInTest(dir);
+  const stranger = outside(dir, 'stranger', ['build', '--wait', '0.05', '--', '/bin/echo', 'stranger'], { DEEP_THROTTLE_READINGS: env.DEEP_THROTTLE_READINGS });
+  assert.ok(await until(() => stranger.status() !== null, 60_000), 'the request never ended');
+  assert.notEqual(stranger.status(), 0, `the request was granted:\n${stranger.out()}`);
+  assert.match(stranger.out(), /DEEP_THROTTLE_READINGS is read only for a test's own table/, 'the request was not refused as the machine\'s table refuses a readings file');
+  assert.ok(!readFileSync(log, 'utf8').split('\n').some(naming(stranger.pid())), 'the sandbox table\'s log names the request');
+});
+
+test('outside a test run, a request whose ancestor\'s PID is listed in its HOME\'s table with another start, a number since taken by a new process, is the machine\'s', async (t) => {
+  const dir = sandbox(t, () => kill(join(dir, 'reused.pid')));
+  const { env, log } = madeInTest(dir);
+  const reused = "const fs = require('node:fs'); const { spawnSync } = require('node:child_process'); const [throttle, dir] = process.argv.slice(1); fs.writeFileSync(dir + '/reused.pid', String(process.pid)); const ask = () => { const asked = spawnSync(process.execPath, [throttle, 'build', '--wait', '0.05', '--', '/bin/echo', 'reused'], { encoding: 'utf8' }); fs.writeFileSync(dir + '/reused.out', asked.stdout + asked.stderr); fs.writeFileSync(dir + '/reused', String(asked.status)); }; const look = () => (fs.existsSync(dir + '/go') ? ask() : setTimeout(look, 50)); look();";
+  const shell = spawn('/bin/sh', ['-c', '"$@" &', 'sh', process.execPath, '-e', reused, throttle, dir], { detached: true, stdio: 'ignore', env });
+  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
+  assert.ok(await until(() => read('reused.pid') !== '' && shell.exitCode !== null, 60_000), 'the process never started, or the shell that started it never exited');
+  appendFileSync(join(dir, 'home', '.deepbuild', 'throttle', 'test-tree'), `${read('reused.pid')} Thu Jan  1 00:00:00 1970\n`);
+  writeFileSync(join(dir, 'go'), '');
+  assert.ok(await until(() => read('reused') !== '', 60_000), 'the request never ended');
+  assert.notEqual(read('reused'), '0', `the request was granted:\n${read('reused.out')}`);
+  assert.match(read('reused.out'), /DEEP_THROTTLE_READINGS is read only for a test's own table/, 'the request was not refused as the machine\'s table refuses a readings file');
+  assert.ok(!readFileSync(log, 'utf8').includes('reused'), 'the sandbox table\'s log names the request');
 });
 
 // A hung holder on a table of the test's own: a command that ignores SIGTERM, held past a bound of seconds while a
