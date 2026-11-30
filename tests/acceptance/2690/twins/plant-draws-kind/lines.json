@@ -1,0 +1,18 @@
+{
+  "crates/deep-app/src/list.rs": [
+    {
+      "find": [
+        "        // #1461's planted list draws every ask's word alike.",
+        "        let kind = if crate::plain::planted(\"ask-words-alike\") {",
+        "            \"needs you\".to_owned() // copy-exception: planted wrong program",
+        "        } else {",
+        "            ask.kind.clone()",
+        "        };"
+      ],
+      "wrong": [
+        "        // Twin: the ask-words-alike plant is ignored, so the planted list draws each kind.",
+        "        let kind = ask.kind.clone();"
+      ]
+    }
+  ]
+}

@@ -981,6 +981,8 @@ byHand.push('tests/acceptance/1503/inline.test.ts', 'tests/acceptance/1676/spell
 
 Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptance/567-redraft-1715/' });
 byHand.push('tests/acceptance/567/fast.test.ts');
+redrafted['tests/acceptance/567/session.live.test.ts'] = 'tests/acceptance/567/redraft-1715-live/';
+byHand.push('tests/acceptance/567/redraft-1715-live/session.live.test.ts');
 for (const name of ['crash', 'misjudge']) {
   redrafted[`tests/acceptance/1334-redraft-2565/${name}.test.mjs`] = 'tests/acceptance/1334-redraft-2570/';
   byHand.push(`tests/acceptance/1334-redraft-2565/${name}.test.mjs`);
