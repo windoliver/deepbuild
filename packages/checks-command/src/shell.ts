@@ -45,7 +45,8 @@ const PYTHON_SETUP = /\b(PYTHONPATH|PYTHONHOME)\b/;
 /** The system's program that does nothing, exits 0 and prints nothing: what a base's command stand-in runs as (#874). */
 export const DOES_NOTHING = ['/usr/bin/true', '/bin/true'].find((p) => existsSync(p)) ?? '/usr/bin/true';
 /** The system's programs that read no file whatever they're asked: pnpm lists processes with `ps`; `true`, by its real file. */
-const READS_NOTHING = new Set(['/bin/ps', DOES_NOTHING]);
+const READS_NOTHING = new Set(process.platform === 'win32' ? [join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'net.exe').toLowerCase()] : ['/bin/ps', DOES_NOTHING]);
+const readsNothing = (at: string): boolean => READS_NOTHING.has(process.platform === 'win32' ? at.toLowerCase() : at);
 /**
  * Which programs a command or a child counts as traced: Node and Python only where the run's variables reach them
  * (a process the Python tracer recorded says whether they do; a Python a Node process starts may get an
@@ -78,7 +79,7 @@ function traced(program: string, args: string[], cwd: string, path: string, trus
   const name = nameOf(program);
   let at = programPath(program, cwd, path);
   if (at === null) return false;
-  if (READS_NOTHING.has(at) || READS_NOTHING.has(realOf(at))) return true;
+  if (readsNothing(at) || readsNothing(realOf(at))) return true;
   // Node and Python by the name of the file they are, never by the name of a link to it.
   const real = installed(at, trust.writable);
   if (WINDOWS && /\.(cmd|bat)$/i.test(at)) {

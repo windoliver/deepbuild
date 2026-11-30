@@ -5,11 +5,15 @@
 // the report is from its environment. When the runner asks for it, it moves the process's clock ahead, as a test the
 // claim adds runs once with the clock a month ahead.
 import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 let entry = '';
+let entryUrl = 'file:///';
 try {
-  entry = realpathSync(process.argv[1] ?? '');
+  const real = realpathSync(process.argv[1] ?? '');
+  entry = real.split(sep).join('/');
+  entryUrl = pathToFileURL(real).href;
 } catch { /* no script: node -e, or a REPL */ }
 const report = process.env.DEEP_CHECK_REPORT;
 const reporter = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -20,7 +24,7 @@ const vitest = entry.endsWith('/vitest/vitest.mjs');
 const jest = /\/jest(-cli)?\/bin\/jest\.js$/.test(entry);
 // Only Vitest 5 has the module cache option; an earlier one refuses it, and has no such cache to turn off. Only
 // Vitest's own process reads its version.
-const major = () => { try { return Number(JSON.parse(readFileSync(new URL('package.json', `file://${entry}`), 'utf8')).version.split('.')[0]); } catch { return NaN; } };
+const major = () => { try { return Number(JSON.parse(readFileSync(new URL('package.json', entryUrl), 'utf8')).version.split('.')[0]); } catch { return NaN; } };
 if (vitest && !(major() < 5)) process.argv.push('--no-fsModuleCache');
 if (jest) process.argv.push('--watchman=false', '--no-cache');
 // Vitest gets its reporter as a data: URL of the runner's file, which Vite imports natively: by its path, Vite

@@ -39,7 +39,15 @@ function run(file: string, args: string[]): Promise<string> {
 }
 
 /** The PIDs that listen on the TCP port, as lsof shows them; a failed lsof rejects, since it proves nothing. */
-export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
+export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => (process.platform === 'win32' ? listeningOnWindows(port) : listeningByLsof(port));
+const listeningOnWindows = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
+  execFile(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'netstat.exe'), ['-ano', '-p', 'TCP'], { windowsHide: true, maxBuffer: 16 << 20 }, (error, stdout) => {
+    if (error) return fail(Error(`netstat can't list port ${port}'s listeners: ${error.message}`));
+    const pids = String(stdout).split('\n').map((line) => line.trim().split(/\s+/)).filter(([protocol, local, , state]) => protocol === 'TCP' && state === 'LISTENING' && local?.endsWith(`:${port}`)).map((words) => Number(words[4]));
+    done({ pids: [...new Set(pids)], empty: pids.length === 0 });
+  });
+});
+const listeningByLsof = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
   // Where the system keeps it: Debian and Ubuntu have no /usr/sbin/lsof. -w drops the warning lsof prints on every
   // call about a mount it can't stat (#2584), which would otherwise read as a failure; its errors still print.
   execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', '-w', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {
