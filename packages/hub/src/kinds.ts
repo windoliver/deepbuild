@@ -37,6 +37,7 @@ interface Held { fill: CheckRunnerFill; routes: Route[] }
  */
 const PLUGIN_KINDS: Record<string, string> = {
   playtest: 'deepbuild/playtest',
+  'lipsync.video': 'deepbuild/lipsync',
   ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
 };
 /** #194: the spec field each catalog kind's input sits in, which names its catalog by asset ID (#832: dominance too). */
