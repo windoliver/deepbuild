@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  allEvents, begin, cleanup, firedShown, makeHome, newSession, payload, readLines, sleep, waitFor,
+  allEvents, begin, cleanup, firedShown, makeHome, newSession, payload, readLines, waitFor,
 } from '../83/helpers.ts';
-import { CONTINUE, CONTINUE_WORDS, firedCarries, lateHub, lostPrompt, modelPrompts, reached, reachedShown, typed } from './helpers.ts';
+import { CONTINUE, CONTINUE_WORDS, firedCarries, lateHub, lostPrompt, modelPrompts, reached, reachedShown, readAsLate, typed } from './helpers.ts';
 
 afterAll(cleanup, 60_000);
 
@@ -32,7 +32,7 @@ describe(`${CONTINUE} A continue carried in a prompt reply deep-hook never read 
     const lost = await lostPrompt(h, claude, s, LOST);
     expect(firedCarries(lost, CONTINUE_WORDS), `the run's precondition: with the planted late reply in place deep-hook printed nothing for "${LOST}", so the prompt went without the continue: ${firedShown(lost)}`).toBe(false);
     expect(lost.model, `the run's precondition: "${LOST}" still reaches the model: ${firedShown(lost)}`).toBe(true);
-    await sleep(2000);
+    await readAsLate(hub, s, LOST);
 
     const next = await typed(claude, s, NEXT);
     expect(next.model, `"${NEXT}" reaches the model: ${firedShown(next)}`).toBe(true);

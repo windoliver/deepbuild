@@ -247,3 +247,43 @@ test('a waiting request that another write dropped from the table is asked again
   assert.ok(await until(() => request.status !== null, 60_000), `the request never ended:\n${request.out()}`);
   assert.equal(request.status, 0, request.out());
 });
+
+const TORN = `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const read = fs.readFileSync;
+let torn = false;
+fs.readFileSync = function (path, options) {
+  const text = read(path, options);
+  if (torn || !String(path).endsWith('table.lock')) return text;
+  torn = true;
+  fs.writeFileSync(process.env.T_DIR + '/torn-read', '');
+  return JSON.stringify({ pid: process.pid, start: '' }).padEnd(32) + String(text).slice(32);
+};
+syncBuiltinESMExports();
+`;
+
+const tornText = (holder) => `${JSON.stringify({ pid: holder.pid, start: '' }).padEnd(32)}${JSON.stringify(holder).slice(32)}`;
+
+test('a request that reads the table lock halfway through its holder giving it up reads it again and is served once the lock is gone', async (t) => {
+  const sandbox = box(t);
+  const at = (name) => join(sandbox.dir, name);
+  writeFileSync(at('torn.mjs'), TORN);
+  await plantLock(sandbox, { pid: process.pid, start: psStart(process.pid) });
+  const request = run(sandbox, ['build', '--wait', '30', '--', '/usr/bin/true'], { preload: ['--import', at('torn.mjs')], env: { T_DIR: sandbox.dir } });
+  assert.ok(await until(() => existsSync(at('torn-read')) || request.status !== null, 60_000), `the request never read the lock:\n${request.out()}`);
+  rmSync(join(sandbox.table, 'table.lock'));
+  assert.ok(await until(() => request.status !== null, 60_000), `the request never ended once the lock was gone:\n${request.out()}`);
+  assert.equal(request.status, 0, request.out());
+  assert.deepEqual(grants(sandbox), [], 'the request left its grant in the table');
+});
+
+test('a table lock that reads back cut short every time still ends the request, naming the parse error', async (t) => {
+  const sandbox = box(t);
+  const written = join(sandbox.dir, 'planted-lock');
+  writeFileSync(written, tornText({ pid: process.pid, start: psStart(process.pid) }));
+  linkSync(written, join(sandbox.table, 'table.lock'));
+  const request = run(sandbox, ['build', '--wait', '30', '--', '/usr/bin/true']);
+  assert.ok(await until(() => request.status !== null, 60_000), `the request still waits on a lock that never parses:\n${request.out()}`);
+  assert.notEqual(request.status, 0, request.out());
+  assert.match(request.out(), /BLOCKED throttle: Unexpected non-whitespace character after JSON/);
+});
