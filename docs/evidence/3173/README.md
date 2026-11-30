@@ -13,6 +13,10 @@ PR #3060 (#278, rooms that gather and play again), merged as `ad168fecb`. It add
 
 The three digests the test printed on `61aa8eb06` equal the ones #3060's merge recorded in the kit ledger, and no other line differed, so the change was meant: the snapshot is to be written again, not the schedule undone.
 
+## The second landing (#3673)
+
+PR #2720 (#1383, ground cover), merged as `6d472817b`. It changed `scene3d.wgsl` and added `cover.wgsl` on purpose, and wrote the kit ledger again (`crates/deep-show/kit-ledger.json`), so `scene3d@1`'s digest moved to `0d0f3194…`. It left `schedule/r2.json` and `schedule/full.json` holding the old `2a173a15…`, so the test failed on main from `6d472817b`. In `r2.json` and `full.json`, the test printed `scene3d@1`'s new digest and each set's new digest (r2 `6edd387f…`, full `a1bb9363…`), and nothing else. The change was meant, so both snapshots take those values (#3673, commit `8effa3c57`).
+
 ## How it was written again
 
 PR #3231 (#269, the grid image mark), merged as `92647c689`, wrote `r1.json`, `r2.json`, `full.json` and `modules/data.json` again from the printed schedule for its own `data` and `logic` change (`883db924f`). Its `full.json` also carries #278's `net@1` digest `d2299171…` and the logic and set digests over both changes, so on `92647c689` the test passes with no further change. This branch first wrote `full.json` again on `61aa8eb06` (`00e9f7c04`, the same three lines); merging main took main's `full.json`, so the branch now changes only this folder.
