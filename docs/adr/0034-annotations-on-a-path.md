@@ -1,4 +1,4 @@
-# 0032: Annotations on a path
+# 0034: Annotations on a path
 
 Status: accepted (#228). The design gives `around`, `angle` and `at.fit` their fields and semantics (canvas primitives: Path `path@1`: around and angle; Item and kind: relations). These are the choices it leaves open, each with the symbol that holds it.
 
