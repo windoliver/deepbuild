@@ -1,0 +1,32 @@
+export class SlowQueue<T> {
+  private places = new Map<string, T>();
+  private readonly seats = new Map<string, number>();
+  private last = 0;
+
+  get(key: string): T | undefined {
+    return this.places.get(key);
+  }
+  has(key: string): boolean {
+    return this.places.has(key);
+  }
+  values(): IterableIterator<T> {
+    return this.places.values();
+  }
+  [Symbol.iterator](): IterableIterator<[string, T]> {
+    return this.places.entries();
+  }
+  set(key: string, place: T): void {
+    const queued = this.places.has(key);
+    this.places.set(key, place);
+    if (queued) return;
+    if (!this.seats.has(key)) this.seats.set(key, ++this.last);
+    this.places = new Map([...this.places].sort(([a], [b]) => this.seats.get(a)! - this.seats.get(b)!));
+  }
+  delete(key: string): void {
+    this.places.delete(key);
+    this.seats.delete(key);
+  }
+  replaced(key: string): void {
+    this.places.delete(key);
+  }
+}

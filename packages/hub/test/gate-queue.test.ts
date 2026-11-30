@@ -115,16 +115,16 @@ describe('a slow lane whose one slot is taken', () => {
     expect(w.started, 'no run starts while the slow slot is taken').toEqual(['a1']);
     expect(w.gate.slowUnstarted('claim:b1'), "b's check is still queued when its turn's end returns").toEqual(['journey']);
     expect(w.held(), 'each place that waits is in the record when its turn\'s end returns; a\'s, which started at once, has none').toEqual(['b1 a check slot null null', 'c1 a check slot null null']);
-    // b stops again on a newer snapshot: it takes the queued place, behind c's.
+    // b stops again on a newer snapshot: it takes the queued place b1 had, ahead of c's.
     await w.stop('b', 'b2');
-    for (const [ending, next] of [['a1', 'c1'], ['c1', 'b2']] as const) {
+    for (const [ending, next] of [['a1', 'b2'], ['b2', 'c1']] as const) {
       start = w.nextStart();
       w.host.taken--;
       w.ends.get(`run:${ending}`)!();
       await start;
       expect(w.started.at(-1), `the place that starts once ${ending}'s run ends`).toBe(next);
     }
-    expect(w.started, 'no run ever starts on the snapshot b1, whose place b2 took').toEqual(['a1', 'c1', 'b2']);
+    expect(w.started, 'no run ever starts on the snapshot b1, whose place b2 took').toEqual(['a1', 'b2', 'c1']);
     expect(w.held(), 'the record shows b1\'s place taken by b2, and the two that waited started by their slot').toEqual(['b1 a check slot null b2', 'c1 a check slot slot null', 'b2 a check slot slot null']);
   });
 

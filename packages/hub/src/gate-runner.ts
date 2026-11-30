@@ -28,6 +28,7 @@ import type { Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import type { GateOptions, RunKey, Surface } from './gate-options.js';
+import { SlowQueue } from './slow-queue.js';
 
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
 
@@ -164,7 +165,7 @@ export class GateRunner {
   /** Turn-end replies waiting for their fast lanes, including claims still making their snapshots. */
   private readonly turnEnds = new Map<string, TurnEnd>();
   /** The slow lane's queue: at most one place per session and check, the newest snapshot's. */
-  private readonly queue = new Map<string, Entry>();
+  private readonly queue = new SlowQueue<Entry>();
   /** The held places, at most one per session and check; and the place each newest record stands for, until it starts. */
   private readonly holding = new Map<string, Held>();
   /** The queued places recorded as waiting for a slot (#3562), each until it starts or a newer snapshot takes it. */
@@ -785,7 +786,7 @@ export class GateRunner {
       const queued = this.queue.get(key);
       if (queued) {
         queued.stale = true;
-        this.queue.delete(key);
+        this.queue.replaced(key);
         this.leftQueue(queued, { replaced_by: snapshot });
         const owner = older.find((o) => o.claim === queued.claim);
         if (owner) this.cleanup(owner);
