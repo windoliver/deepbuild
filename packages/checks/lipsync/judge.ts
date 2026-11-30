@@ -38,7 +38,7 @@ function thresholds(input: Input): { openWithin: number; restAfter: number; open
   return { openWithin, restAfter, openAt, foundAt };
 }
 
-export function* lipsync(input: Input, opens: Opens = opensAt): Generator<string[], LipsyncResult, Reply> {
+export function* lipsync(input: Input, opens: Opens = opensAt, carries = true): Generator<string[], LipsyncResult, Reply> {
   const { doc, subject, words: lines, track } = input;
   const model = isObject(track) && typeof track.model === 'string' ? track.model : '';
   const weights = isObject(track) && typeof track.weights === 'string' ? track.weights : '';
@@ -105,12 +105,16 @@ export function* lipsync(input: Input, opens: Opens = opensAt): Generator<string
   const failures: Failure[] = [];
   const unjudged: Span[] = [];
   let judged = 0;
+  let before: number | undefined;
   for (const w of spoken) {
     const f = frameAt(w.start);
+    const from = before === undefined ? undefined : Math.min(before + openWithin, f);
+    before = f;
     const span: Span = { first: Math.max(0, f - openWithin - 1), last: f + openWithin, word: w.word };
     if (!seen(span)) { unjudged.push(span); continue; }
     judged++;
     if (openings.some((g) => g >= f - openWithin && g <= f + openWithin)) continue;
+    if (carries && from !== undefined && Array.from({ length: f - from + 1 }, (_, i) => from + i).every((g) => isOpen(table, g, openAt))) continue;
     const frames = openings.length ? Math.min(...openings.map((g) => Math.abs(g - f))) : null;
     shown.found.push({ code: 'lipsync.late', word: w.word, frames });
     failures.push(failure(w.word, `lipsync.late: ${w.word} starts on frame ${f}, and the mouth ${frames === null ? 'never opens' : `opens ${frames} frames from it`}, past open_within ${openWithin}`, true));

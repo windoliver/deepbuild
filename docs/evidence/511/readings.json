@@ -1,6 +1,6 @@
 {
   "machine": {
-    "load_1m": 39.5
+    "load_1m": 63.9
   },
   "film": {
     "frames": 760,
@@ -51,11 +51,20 @@
         "open_max_difference": 0.069,
         "openings": 36,
         "openings_differ": 0
+      },
+      "joined": {
+        "sha": "fea170f8621dd911aeed8642e76d60924876c8a672f398141b3872a245b946c3",
+        "record_check": "passed",
+        "frames": 760,
+        "found_differs": 0,
+        "open_max_difference": 0.069,
+        "openings": 23,
+        "openings_differ": 0
       }
     }
   },
   "deep_query": {
-    "binary": "d580c220a55117f2dcba33b5bd2f5e6626c87b5469a12d94d2071d2ca4078a90",
+    "binary": "186787058468525709716d1d61ecf83af306b5c3247831a063ae09b92b233f14",
     "answered": [
       "items/presenter/plays",
       "strips/presenter_sound/plays",
@@ -98,6 +107,25 @@
         "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
         "asset": "c400e3ca5f4d1921331adc527693085d172a21bd280c2bdab770bdf834b77592",
         "track": "62f13d814b52050603c3d1d41ca1f4d9a5de711bedad96e3f4e767b1f780b0d4",
+        "rate": [
+          30,
+          1
+        ]
+      },
+      "found": [],
+      "evidence": 7
+    },
+    "run_together": {
+      "rev": 1,
+      "outcome": "passed",
+      "tests_run": 46,
+      "failures": [],
+      "lipsync": {
+        "subject": "presenter",
+        "model": "mouth-pixels@1.0.0",
+        "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
+        "asset": "3770648a2db1a5fb09e8b5a5fd1a8f9eafebafd535feaff7d9c9a5508b688702",
+        "track": "fea170f8621dd911aeed8642e76d60924876c8a672f398141b3872a245b946c3",
         "rate": [
           30,
           1
@@ -477,7 +505,7 @@
   },
   "sheet_frame": 307,
   "clip": {
-    "sha256": "3b11ebea2fd1d36af2b873615a65bc63c7a6b37b22b9b29692e8c8e9dd5367c5",
-    "bytes": 725450
+    "sha256": "1df814229cbbfc0e6389d7cd20c881e2a0f54785cce19177f93bea18db86adab",
+    "bytes": 709159
   }
 }

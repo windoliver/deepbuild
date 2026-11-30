@@ -30,7 +30,7 @@ describe('the lipsync kit', () => {
     expect(kitProblems(kit), 'the kit as the preflight checks it').toEqual([]);
     const clean = await runKit(kit, kit.clean()[0]!, { parts: ['fixed'] });
     expect(clean.cases.filter((c) => c.outcome !== 'PASS'), 'the reference passes every case').toEqual([]);
-    expect(kit.planted.map((p) => p.name)).toEqual(['judges_by_brightness', 'passes_open_mouth', 'skips_silences', 'passes_no_face', 'takes_listed_model']);
+    expect(kit.planted.map((p) => p.name)).toEqual(['judges_by_brightness', 'passes_open_mouth', 'skips_silences', 'passes_no_face', 'takes_listed_model', 'fails_carried_words']);
     for (const p of kit.planted) {
       const report = await runKit(kit, p.fill, { parts: ['fixed'] });
       expect(report.verdict, `${p.name} is caught`).toBe('FAIL');

@@ -83,13 +83,15 @@ const spoken = (late = 0) => takes.flatMap((t, line) => t.words.map((w) => {
   return { word: `${t.id}.word:${w.text}#1`, start, end: from + w.end * (FLICKS / RATE), frame: Math.floor(start / FRAME) };
 }));
 
-function truth(away) {
+function truth(away, joined = false) {
   const open = Array.from({ length: FRAMES }, () => 0.02);
   const found = Array.from({ length: FRAMES }, (_, g) => !(away && g >= AWAY.first && g <= AWAY.last));
-  spoken().forEach((w, i) => {
+  spoken().forEach((w, i, all) => {
     const first = w.frame + OFFSETS[i % OFFSETS.length];
     const last = Math.max(first + 3, Math.floor(w.end / FRAME));
     for (let g = first; g <= last; g++) open[g] = Number((0.35 + 0.45 * Math.sin((Math.PI * (g - first + 0.5)) / (last - first + 1))).toFixed(3));
+    const next = all[i + 1];
+    if (joined && next && next.start - w.end < FLICKS / 4) for (let g = last + 1; g < next.frame + OFFSETS[(i + 1) % OFFSETS.length]; g++) open[g] = 0.3;
   });
   return { open: open.map((o, g) => (found[g] ? o : 0)), found };
 }
@@ -168,7 +170,7 @@ const server = createServer((request, answer) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const HOST = `127.0.0.1:${server.address().port}`;
 
-const DOC = Object.fromEntries(['untracked', 'in_sync', 'late', 'away'].map((name, i) => [name, `01JE511D${String(i + 1).padStart(18, '0')}`]));
+const DOC = Object.fromEntries(['untracked', 'in_sync', 'run_together', 'late', 'away'].map((name, i) => [name, `01JE511D${String(i + 1).padStart(18, '0')}`]));
 const ALPHA = { id: 'sess-alpha', thread: 'thread-alpha', name: 'An agent: the presenter film', process: { pid: 4100, start: 1_000 } };
 const PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 3002, ppid: 3001, start: 3_000 }, { pid: 4100, ppid: 3000, start: 1_000 }];
 function film(clipSha, attached, late = 0) {
@@ -228,9 +230,9 @@ function text(buf, w, x, y, words, c, scale = 2) {
   });
 }
 
-const tables = { face: truth(false), away: truth(true) };
-const clips = { face: clip(tables.face, 'presenter'), away: clip(tables.away, 'presenter-away') };
-const clipSha = { face: put(clips.face), away: put(clips.away) };
+const tables = { face: truth(false), away: truth(true), joined: truth(false, true) };
+const clips = { face: clip(tables.face, 'presenter'), away: clip(tables.away, 'presenter-away'), joined: clip(tables.joined, 'presenter-joined') };
+const clipSha = { face: put(clips.face), away: put(clips.away), joined: put(clips.joined) };
 for (const t of takes) { t.sha = put(t.wav); t.words_sha = put(t.record); }
 
 const home = join(dir, 'deepbuild');
@@ -260,7 +262,7 @@ for (const [name, from, grant] of [['track', folders.track, {}], ['lipsync', fol
 }
 
 const tracked = {};
-for (const name of ['face', 'away']) {
+for (const name of ['face', 'away', 'joined']) {
   const outputs = await host.runJobTool(TOOL, 'face.track', {}, { asset: clips[name] });
   const bytes = Buffer.from(outputs.track);
   const held = await host.runCheck('face.track_record', { kind: 'face.track_record', runner: TOOL, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: { track: bytes.toString('base64') }, job: { params: {}, inputs: { asset: clips[name].toString('base64') } } }, { checkout: dir, deadline: 600_000 });
@@ -277,7 +279,7 @@ for (const name of ['face', 'away']) {
 }
 
 const films = {
-  untracked: film(clipSha.face, []), in_sync: film(clipSha.face, [tracked.face.sha]),
+  untracked: film(clipSha.face, []), in_sync: film(clipSha.face, [tracked.face.sha]), run_together: film(clipSha.joined, [tracked.joined.sha]),
   late: film(clipSha.face, [tracked.face.sha], LATE), away: film(clipSha.away, [tracked.away.sha]),
 };
 const runs = {};
@@ -288,7 +290,7 @@ for (const [name, document] of Object.entries(films)) {
   const r = await host.runCheck('lipsync.video', { kind: 'lipsync.video', runner: 'deepbuild/lipsync', inputs: [], depth: 'journey', oracle: 'code', contract: null, lipsync: input }, { checkout: dir, deadline: 600_000 });
   runs[name] = { rev: shown.rev, outcome: r.outcome, tests_run: r.testsRun, failures: r.failures.map((f) => f.message), lipsync: { ...r.lipsync, found: undefined }, found: r.lipsync?.found ?? [], evidence: r.evidence.length };
 }
-const expected = { untracked: 'missing', in_sync: 'passed', late: 'failed', away: 'uncounted' };
+const expected = { untracked: 'missing', in_sync: 'passed', run_together: 'passed', late: 'failed', away: 'uncounted' };
 for (const [name, outcome] of Object.entries(expected)) if (runs[name].outcome !== outcome) throw Error(`${name} reads ${runs[name].outcome}, not ${outcome}: ${JSON.stringify(runs[name]).slice(0, 1200)}`);
 
 const PATHS = ['items/presenter/plays', 'strips/presenter_sound/plays', 'script/lines/l1/words', `records/${tracked.face.sha}`];
@@ -296,50 +298,52 @@ const queried = showRun(binDir, [present(DOC.in_sync, films.in_sync), { call: 'd
 const reads = { binary: sha256(readFileSync(join(binDir, 'deep-show'))), answered: PATHS.filter((p) => queried.values?.[p]?.[0] != null), unresolved: (queried.unresolved ?? []).filter((u) => u.code === 'ref_unresolved').map((u) => u.path) };
 
 const exported = {};
-for (const name of ['in_sync', 'late', 'away']) {
+for (const name of ['in_sync', 'run_together', 'late', 'away']) {
   const out = join(dir, `${name}.mp4`);
   const reply = showRun(binDir, [present(DOC[name], films[name]), { call: 'export', doc: DOC[name], out, video: { codec: 'h264' }, audio: { codec: 'aac' }, captions: { mode: 'open' } }])[1];
   if (['blocked', 'failed', 'refused'].includes(reply.outcome) || !existsSync(out)) throw Error(`the export of ${name} reads ${JSON.stringify(reply).slice(0, 800)}`);
   exported[name] = out;
 }
 
-const [PW, PH, BAND] = [426, 240, 124];
+const [PW, PH, BAND] = [320, 180, 124];
 const PANELS = [
   { name: 'in_sync', title: 'IN SYNC', verdict: `PASS  ${runs.in_sync.tests_run} JUDGED`, color: [40, 150, 80], late: 0, table: tracked.face.table },
-  { name: 'late', title: 'SOUND 3 FRAMES LATE', verdict: `FAIL  LIPSYNC.LATE  ${runs.late.found.filter((f) => f.code === 'lipsync.late').length} WORDS`, color: [200, 60, 50], late: LATE, table: tracked.face.table },
-  { name: 'away', title: 'FACE AWAY 2 S', verdict: `INCONCLUSIVE  NO_FACE  ${AWAY.first}-${AWAY.last}`, color: [200, 140, 30], late: 0, table: tracked.away.table },
+  { name: 'run_together', title: 'WORDS RUN TOGETHER', verdict: `PASS  ${runs.run_together.tests_run} JUDGED`, color: [40, 150, 80], late: 0, table: tracked.joined.table },
+  { name: 'late', title: 'SOUND 3 FRAMES LATE', verdict: `FAIL  LATE  ${runs.late.found.filter((f) => f.code === 'lipsync.late').length} WORDS`, color: [200, 60, 50], late: LATE, table: tracked.face.table },
+  { name: 'away', title: 'FACE AWAY 2 S', verdict: 'INCONCLUSIVE  NO_FACE', color: [200, 140, 30], late: 0, table: tracked.away.table },
 ];
+const BW = PW * 4;
 const [GROUND, RULE, MUTED, BAR] = [[250, 250, 248], [28, 28, 30], [150, 150, 158], [70, 90, 140]];
 function band(frame) {
-  const b = Buffer.alloc(PW * 3 * BAND * 3);
-  box(b, PW * 3, 0, 0, PW * 3, BAND, GROUND);
+  const b = Buffer.alloc(BW * BAND * 3);
+  box(b, BW, 0, 0, BW, BAND, GROUND);
   PANELS.forEach((p, i) => {
     const x0 = i * PW;
-    text(b, PW * 3, x0 + 8, 6, p.title, RULE);
-    text(b, PW * 3, x0 + 8, 26, p.verdict, p.color);
-    const [mid, top, tall, px] = [x0 + PW / 2, 50, 62, 4];
+    text(b, BW, x0 + 8, 6, p.title, RULE);
+    text(b, BW, x0 + 8, 26, p.verdict, p.color);
+    const [mid, top, tall, px] = [x0 + PW / 2, 50, 62, 3];
     const lateWords = new Set(runs[p.name].found.filter((f) => f.code === 'lipsync.late').map((f) => f.word));
     const hidden = new Set(runs[p.name].found.filter((f) => f.code === 'lipsync.no_face').flatMap((f) => f.words));
     for (let g = frame - 50; g <= frame + 50; g++) {
       if (g < 0 || g >= p.table.open.length) continue;
       const x = Math.round(mid + (g - frame) * px);
-      if (!p.table.found[g]) box(b, PW * 3, x, top, px, tall, [245, 222, 170]);
-      else box(b, PW * 3, x, Math.round(top + tall - 2 - p.table.open[g] * (tall - 6)), px - 1, Math.round(2 + p.table.open[g] * (tall - 6)), BAR);
+      if (!p.table.found[g]) box(b, BW, x, top, px, tall, [245, 222, 170]);
+      else box(b, BW, x, Math.round(top + tall - 2 - p.table.open[g] * (tall - 6)), px - 1, Math.round(2 + p.table.open[g] * (tall - 6)), BAR);
     }
     for (const w of spoken(p.late)) {
       const x = Math.round(mid + (w.frame - frame) * px);
-      if (x > x0 + 4 && x < x0 + PW - 4) box(b, PW * 3, x, top - 4, 2, tall + 8, lateWords.has(w.word) ? [200, 60, 50] : hidden.has(w.word) ? MUTED : [40, 150, 80]);
+      if (x > x0 + 4 && x < x0 + PW - 4) box(b, BW, x, top - 4, 2, tall + 8, lateWords.has(w.word) ? [200, 60, 50] : hidden.has(w.word) ? MUTED : [40, 150, 80]);
     }
-    box(b, PW * 3, mid, top - 8, 1, tall + 16, RULE);
-    box(b, PW * 3, x0 + PW - 1, 0, 1, BAND, [225, 225, 222]);
+    box(b, BW, mid, top - 8, 1, tall + 16, RULE);
+    box(b, BW, x0 + PW - 1, 0, 1, BAND, [225, 225, 222]);
   });
   return b;
 }
 const bandFile = join(dir, 'band.rgb');
 writeFileSync(bandFile, Buffer.concat(Array.from({ length: FRAMES }, (_, g) => band(g))));
 const composed = join(outDir, 'presenter.mp4');
-execFileSync(FFMPEG, ['-v', 'error', '-y', ...PANELS.flatMap((p) => ['-i', exported[p.name]]), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${PW * 3}x${BAND}`, '-r', String(FPS), '-i', bandFile,
-  '-filter_complex', `[0:v]scale=${PW}:${PH}[a];[1:v]scale=${PW}:${PH}[b];[2:v]scale=${PW}:${PH}[c];[a][b][c]hstack=3[top];[top][3:v]vstack[v]`, '-map', '[v]', '-map', '0:a', '-frames:v', String(FRAMES),
+execFileSync(FFMPEG, ['-v', 'error', '-y', ...PANELS.flatMap((p) => ['-i', exported[p.name]]), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${BW}x${BAND}`, '-r', String(FPS), '-i', bandFile,
+  '-filter_complex', `[0:v]scale=${PW}:${PH}[a];[1:v]scale=${PW}:${PH}[b];[2:v]scale=${PW}:${PH}[c];[3:v]scale=${PW}:${PH}[d];[a][b][c][d]hstack=4[top];[top][4:v]vstack[v]`, '-map', '[v]', '-map', '0:a', '-frames:v', String(FRAMES),
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', composed]);
 const still = AWAY.first + 7;
 execFileSync(FFMPEG, ['-v', 'error', '-y', '-ss', String(still / FPS), '-i', composed, '-frames:v', '1', join(outDir, 'sheet.png')]);

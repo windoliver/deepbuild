@@ -16,6 +16,7 @@ const RULES = {
   silence: { id: 'rests-in-silence', rule: 'A mouth open in a silence of at least rest_after fails lipsync.open_in_silence, naming the silence and the frames.', code: 'lipsync.open_in_silence', message: 'passed a mouth open in a silence' },
   face: { id: 'no-face-never-passes', rule: 'A word whose frames found no face reads INCONCLUSIVE with lipsync.no_face, naming the frames, never PASS.', code: 'lipsync.no_face', message: 'passed words whose frames found no face' },
   model: { id: 'inputs-model', rule: 'The record read is the one the input\'s model made, whichever records the clip lists.', code: 'lipsync.model', message: 'tracked with a model the clip lists, not the input\'s' },
+  carried: { id: 'rides-open-mouth', rule: 'A word the mouth stays open into, from the word before it, passes on that opening.', code: 'lipsync.late', message: 'failed a word the mouth stayed open into' },
 } as const;
 type Rule = keyof typeof RULES;
 
@@ -27,10 +28,11 @@ const CASES: Record<string, Expected> = {
   chatter: { outcome: 'failed', rule: 'silence', found: { code: 'lipsync.open_in_silence', span: [44 * FRAME, 60 * FRAME], frames: [52, 55] } },
   away: { outcome: 'uncounted', rule: 'face', found: { code: 'lipsync.no_face', frames: [30, 77], words: [WORD('three'), WORD('four'), WORD('five')] } },
   'two-models': { outcome: 'passed', rule: 'model', model: 'm@1.0.0' },
+  'run-together': { outcome: 'passed', rule: 'carried' },
 };
 
 type Spec = CheckSpec & { lipsync: Input };
-interface Plant { picture?: true; listed?: true; opens?: Opens; drops?: string }
+interface Plant { picture?: true; listed?: true; opens?: Opens; carries?: false; drops?: string }
 type LipsyncFill = CheckRunnerFill;
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -59,7 +61,7 @@ function fill(plant: Plant): LipsyncFill {
       if (!clip) throw Error(`the kit holds no clip ${String(given.doc)}`);
       const first = records(clip).find((r) => r.kind === JOB);
       const input = plant.listed && first ? { ...given, track: { model: first.model, weights: first.weights } } : given;
-      const run = lipsync(input, plant.opens);
+      const run = lipsync(input, plant.opens, plant.carries);
       let step = run.next();
       while (!step.done) step = run.next(answer(clip, step.value, plant));
       const failures = plant.drops === undefined ? step.value.failures : step.value.failures.filter((f) => !f.message.startsWith(plant.drops!));
@@ -96,6 +98,7 @@ const PLANTED: Record<Rule, { name: string; plant: Plant }> = {
   silence: { name: 'skips_silences', plant: { drops: 'lipsync.open_in_silence' } },
   face: { name: 'passes_no_face', plant: { drops: 'INCONCLUSIVE: lipsync.no_face' } },
   model: { name: 'takes_listed_model', plant: { listed: true } },
+  carried: { name: 'fails_carried_words', plant: { carries: false } },
 };
 
 export function lipsyncKit(): SlotKitImpl<LipsyncFill> {
