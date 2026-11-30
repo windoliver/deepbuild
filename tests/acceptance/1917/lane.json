@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the checkout's working tree, which lane.test.mjs lists with git and copies whole, untracked files included, so a file a sibling suite writes into the checkout and takes back would land in the copy or leave it mid-copy" }

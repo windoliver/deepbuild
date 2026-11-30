@@ -934,6 +934,11 @@ Object.assign(redrafted, Object.fromEntries([['1113', 'cli'], ['3238', 'serial']
   .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-3549/`])));
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-3549/')));
 
+for (const name of ['stalled-line', 'drain', 'under-grant']) {
+  redrafted[`tests/acceptance/3510/${name}.test.mjs`] = 'tests/acceptance/3510-redraft-3549/';
+  byHand.push(`tests/acceptance/3510/${name}.test.mjs`);
+}
+
 Object.assign(redrafted, Object.fromEntries([['2924', 'test-grants'], ['2924', 'blocked'], ['2924', 'log'], ['3238', 'inherited'], ['3549', 'passes'], ['3549', 'timed'], ['3549', 'window']]
   .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-3694/`])));
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-3694/')));
@@ -993,6 +998,16 @@ byHand.push('tests/acceptance/2665/lowering.test.mjs');
 
 Object.assign(redrafted, { 'tests/acceptance/1503/inline.test.ts': 'tests/acceptance/1503-redraft-defaults/', 'tests/acceptance/1676/spellings.test.ts': 'tests/acceptance/1676-redraft-defaults/', 'tests/acceptance/1662/ac1-tree.test.ts': 'tests/acceptance/1662-redraft-config/' });
 byHand.push('tests/acceptance/1503/inline.test.ts', 'tests/acceptance/1676/spellings.test.ts', 'tests/acceptance/1662/ac1-tree.test.ts');
+
+for (const path of ['3588/bound', '3588/granted', '3588-redraft-3549/bound', '3588-redraft-3549/granted'].map((name) => `tests/acceptance/${name}.test.mjs`)) {
+  redrafted[path] = 'tests/acceptance/3588-redraft-built/';
+  byHand.push(path);
+}
+
+for (const path of ['3549/turn', '3549/window', '3549/compiles', '3549-redraft-3694/window'].map((name) => `tests/acceptance/${name}.test.mjs`)) {
+  redrafted[path] = 'tests/acceptance/3549-redraft-3660/';
+  if (!byHand.includes(path)) byHand.push(path);
+}
 
 Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptance/567-redraft-1715/' });
 byHand.push('tests/acceptance/567/fast.test.ts');

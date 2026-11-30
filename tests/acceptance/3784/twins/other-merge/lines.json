@@ -1,0 +1,12 @@
+{
+  "docs/spine.json": [
+    {
+      "find": [
+        "          \"merge\": \"f19998b37225208d68baedcf43d78ed92c75c302\""
+      ],
+      "wrong": [
+        "          \"merge\": \"1d58a6e3068e2917d25dae2e9408254f9061cf82\""
+      ]
+    }
+  ]
+}
