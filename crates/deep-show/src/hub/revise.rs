@@ -91,6 +91,7 @@ impl Hub<'_> {
         let readings = self.readings();
         if let Some(s) = self.sessions.get_mut(doc) {
             s.set_readings(readings);
+            s.set_decoded(self.media.recordings.clone());
         }
         // #504: the session loads the played form: the drawn form with the document's input track
         // and the session's picks, shown at `t`.

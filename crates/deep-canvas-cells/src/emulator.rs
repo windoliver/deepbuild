@@ -1330,4 +1330,75 @@ mod tests {
         t.feed(b"\x1b[1;1Habcdefghij\x1b[1;2H\x1b[65535X");
         assert_eq!(text(&t)[0], "a");
     }
+
+    #[test]
+    fn no_sequence_with_any_count_leaves_the_cursor_off_the_grid() {
+        const COUNTS: [u16; 14] = [0, 1, 2, 4, 5, 6, 9, 10, 11, 255, 256, 32767, 32768, 65535];
+        for (cols, rows) in [(10u16, 5u16), (1, 1), (3, 2)] {
+            for end in 0x40u8..=0x7e {
+                for lead in ["", "?", ">", "<", "="] {
+                    for first in COUNTS {
+                        for second in [None, Some(1u16), Some(65535)] {
+                            for alt in [false, true] {
+                                let mut t = Terminal::new(cols, rows, 0);
+                                if alt {
+                                    t.feed(b"\x1b[?1049h");
+                                }
+                                t.feed(b"\x1b[999;999H");
+                                let end = char::from(end);
+                                let sequence = match second {
+                                    Some(second) => format!("\x1b[{lead}{first};{second}{end}"),
+                                    None => format!("\x1b[{lead}{first}{end}"),
+                                };
+                                t.feed(sequence.as_bytes());
+                                t.feed(b"xy\r\nz");
+                                let (x, y) = t.cursor();
+                                assert!(
+                                    x < t.cols() && y < t.rows(),
+                                    "{sequence:?} on {cols} by {rows} left the cursor at ({x}, {y})"
+                                );
+                                assert!(
+                                    (0..t.rows()).all(|r| t.row(r).len() == usize::from(t.cols())),
+                                    "{sequence:?} on {cols} by {rows} changed a row's width"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_cursor_saved_anywhere_restores_inside_the_grid_after_any_resize() {
+        let saves: [&[u8]; 3] = [b"\x1b7", b"\x1b[s", b"\x1b[?1049h"];
+        let restores: [&[u8]; 3] = [b"\x1b8", b"\x1b[u", b"\x1b[?1049l"];
+        let places: [&[u8]; 4] = [
+            b"\x1b[1;1H",
+            b"\x1b[999;999H",
+            b"\x1b[999;1H",
+            b"\x1b[1;999H",
+        ];
+        for (cols, rows) in [(80u16, 24u16), (10, 5), (1, 1)] {
+            for (to_cols, to_rows) in [(1u16, 1u16), (2, 2), (40, 10), (200, 60)] {
+                for save in saves {
+                    for restore in restores {
+                        for place in places {
+                            let mut t = Terminal::new(cols, rows, 0);
+                            t.feed(place);
+                            t.feed(save);
+                            t.resize(to_cols, to_rows);
+                            t.feed(restore);
+                            t.feed(b"x");
+                            let (x, y) = t.cursor();
+                            assert!(
+                                x < t.cols() && y < t.rows(),
+                                "a cursor saved on {cols} by {rows} came back at ({x}, {y}) on {to_cols} by {to_rows}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
