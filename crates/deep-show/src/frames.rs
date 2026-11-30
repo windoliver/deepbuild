@@ -305,7 +305,6 @@ impl<'a> Hub<'a> {
     /// declared default (Scope and input classes), so the frame leaves the session's view-class
     /// values out, and the live session gets them back after.
     pub fn eval(&mut self, e: &Eval) -> Value {
-        self.bake_for_actions(&e.doc);
         let held = self.take_view(&e.doc);
         if held.is_some() {
             self.replay(&e.doc, self.now);

@@ -114,10 +114,7 @@ pub fn raw(v: &Value) -> Raw {
         let value = v.get("value")?;
         if let Some(button) = PAD_BUTTONS.iter().find(|b| Some(**b) == name("button")) {
             let down = value.as_f64()? >= 0.5;
-            return Some(Reading::Button {
-                button: *button,
-                down,
-            });
+            return Some(Reading::Button { button, down });
         }
         if let Some(stick) = side("stick", STICKS) {
             let raw = super::point(value)?;
@@ -172,10 +169,10 @@ impl Hub<'_> {
         };
         let stale = |s: &PanelScope| s.actions.baked != length;
         if reads && self.scopes.get(&panel).is_some_and(stale) {
-            self.rebake(doc, now);
             if let Some(scope) = self.scopes.get_mut(&panel) {
                 scope.actions.baked = length;
             }
+            self.rebake(doc, now);
         }
     }
 
@@ -186,7 +183,6 @@ impl Hub<'_> {
         act: impl FnOnce(&mut Live, &Value, i64) -> Vec<Wrote>,
     ) -> Vec<Wrote> {
         let now = self.now;
-        self.bake_for_actions(doc);
         let (Some(form), Some(scope)) = (self.forms.get(doc), self.scopes.get_mut(panel)) else {
             return Vec::new();
         };

@@ -338,6 +338,7 @@ impl Hub<'_> {
 
     /// The document's session reloaded from its played form, then shown at `t`.
     pub(crate) fn replay(&mut self, doc: &str, t: i64) {
+        self.bake_for_actions(doc);
         let Some(form) = self.played_form(doc) else {
             return;
         };
