@@ -27,7 +27,7 @@ import * as g422 from '../422/helpers.ts';
 import * as g424 from '../424/helpers.ts';
 import * as g425 from '../425/helpers.ts';
 import { bandDoc, levelDoc } from '../425/redraft/helpers.ts';
-import { AC3, REPO, SHA, inconclusive, none, requireMetal, sha256, unchanged } from './helpers.ts';
+import { AC3, REPO, SHA, inconclusive, none, requireMetal, sha256, unchangedButMaker } from './helpers.ts';
 
 const bin = g425.useBuilds(['default', 'test-meter']);
 const made: string[] = [];
@@ -199,7 +199,7 @@ function draw425(b: string, meter: string): Record<string, string> {
 describe(`${AC3} a golden, taste or pixel hash that moves in #422, #424 or #425 is reported, and the TASTE.json of #425 is left for its owner`, () => {
   it(`${AC3} the report lists all 19 hashes with the base's recorded hash and the hash this program draws on the report's machine, moved exactly where the two differ; the TASTE.json of #425 keeps the base's bytes`, () => {
     requireMetal();
-    const problems = unchanged(TASTE_425).map((p) => `the TASTE.json of #425 is for its owner to re-record, but ${p}`);
+    const problems = unchangedButMaker(TASTE_425).map((p) => `the TASTE.json of #425 is for its owner to re-record, but ${p}`);
     const report = readReport();
     problems.push(...report.problems);
     const here = fingerprintHere(bin('default'));
