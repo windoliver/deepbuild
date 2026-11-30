@@ -1,0 +1,1 @@
+PASS doc-ceilings: 755 headings read, 17 over the limit of 16,384 bytes; the largest is docs/technical-design.md#decided, 64,929 bytes
