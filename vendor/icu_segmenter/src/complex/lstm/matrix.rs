@@ -207,13 +207,15 @@ impl<const D: usize> MatrixBorrowedMut<'_, D> {
 
     pub(super) fn sigmoid_transform(&mut self) {
         for x in &mut self.data.iter_mut() {
-            *x = 1.0 / (1.0 + (-*x).exp());
+            // DeepBuild patch (windoliver/deepbuild#2434): the pinned libm computes this, whatever `std` says.
+            *x = 1.0 / (1.0 + CoreFloat::exp(-*x));
         }
     }
 
     pub(super) fn tanh_transform(&mut self) {
         for x in &mut self.data.iter_mut() {
-            *x = x.tanh();
+            // DeepBuild patch (windoliver/deepbuild#2434): the pinned libm computes this, whatever `std` says.
+            *x = CoreFloat::tanh(*x);
         }
     }
 
@@ -252,7 +254,8 @@ impl<const D: usize> MatrixBorrowedMut<'_, D> {
             // Safety: The lengths are all the same (checked above)
             unsafe {
                 *self.data.get_unchecked_mut(idx) =
-                    o.get_unchecked(idx) * c.get_unchecked(idx).tanh();
+                    // DeepBuild patch (windoliver/deepbuild#2434): the pinned libm computes this, whatever `std` says.
+                    o.get_unchecked(idx) * CoreFloat::tanh(*c.get_unchecked(idx));
             }
         }
     }

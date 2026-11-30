@@ -48,6 +48,7 @@ pub fn changed(prev: &[Value], next: &[Value]) -> Vec<[u64; 2]> {
 fn manifest(build: &Build) -> Manifest {
     let pins = std::iter::once(&build.backend)
         .chain(&build.pins)
+        .chain(&build.carried)
         .map(|p| {
             let pin = Pin {
                 version: p.version.clone(),

@@ -57,7 +57,8 @@ impl VectorExt for Vector {
         let len_self = self.length();
         let len_other = other.length();
         if len_self > 0.0 && len_other > 0.0 {
-            (dot / (len_self * len_other)).clamp(-1.0, 1.0).acos()
+            // DeepBuild patch (windoliver/deepbuild#2434): the pinned libm computes this, whatever `std` says.
+            simba::scalar::ComplexField::acos((dot / (len_self * len_other)).clamp(-1.0, 1.0))
         } else {
             0.0
         }

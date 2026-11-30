@@ -766,7 +766,8 @@ impl JointConstraintHelper<Real> {
             let s_ang_dist = (self.ang_err.angle() / 2.0).sin();
             #[cfg(feature = "dim3")]
             let s_ang_dist = self.ang_err.xyz()[_motor_axis];
-            let s_target_ang = (motor_params.target_pos / 2.0).sin();
+            // DeepBuild patch (windoliver/deepbuild#2434): the pinned libm computes this, whatever `std` says.
+            let s_target_ang = simba::scalar::ComplexField::sin(motor_params.target_pos / 2.0);
             rhs_wo_bias += utils::smallest_abs_diff_between_sin_angles(s_ang_dist, s_target_ang)
                 * motor_params.erp_inv_dt;
         }

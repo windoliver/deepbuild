@@ -195,7 +195,8 @@ impl SoftBodyMaterial {
         if self.tear_smoothing <= 0.0 {
             load
         } else {
-            let blend = 1.0 - (-dt / self.tear_smoothing).exp();
+            // DeepBuild patch (windoliver/deepbuild#2434): the pinned libm computes this, whatever `std` says.
+            let blend = 1.0 - simba::scalar::ComplexField::exp(-dt / self.tear_smoothing);
             stress + (load - stress) * blend
         }
     }

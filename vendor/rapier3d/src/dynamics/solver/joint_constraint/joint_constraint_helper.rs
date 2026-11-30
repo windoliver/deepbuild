@@ -61,7 +61,8 @@ impl AngularLimitParams<Real> {
         #[cfg(feature = "dim2")]
         let (sin, cos) = center.sin_cos();
         #[cfg(feature = "dim3")]
-        let (sin, cos) = (center * 0.5).sin_cos();
+        // DeepBuild patch (windoliver/deepbuild#2434): the pinned libm computes this, whatever `std` says.
+        let (sin, cos) = simba::scalar::ComplexField::sin_cos(center * 0.5);
 
         Self {
             center: [cos, sin],
