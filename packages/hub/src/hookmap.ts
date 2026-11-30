@@ -3,6 +3,8 @@
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
+import { planWindowSignature, spentWindows, type WindowReadings } from '@deepbuild/asks';
+import type { Runner } from '@deepbuild/runner';
 import { scrubText } from '@deepbuild/evidence';
 import { adapterOf, coveredBy, registry } from './adapter-facts.js';
 export { adapterOf, registry } from './adapter-facts.js';
@@ -580,4 +582,33 @@ export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string,
   const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;
   const line = { v: 1 as const, agent: name, event: meta.event, seq: draft.seq ?? '0', id: draft.id, pid: meta.pid, ppid: meta.ppid, matched: [], payload: { session_id: meta.session, hook_event_name: meta.event, ...payload } as JsonValue };
   return adapter.mapHook(line, version, transcript as JsonValue[]).events.find((e) => e.kind === draft.kind)?.data as Record<string, unknown> | undefined;
+}
+
+type PlanWindows = Pick<Runner, 'account' | 'windowsOf'> | undefined;
+const WINDOW_WORDS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' };
+
+export function planWindowsOf(runner: PlanWindows, blockSignature: string): WindowReadings | undefined {
+  const account = runner?.account('claude-code');
+  return account && planWindowSignature(account) === blockSignature ? runner!.windowsOf(account) : undefined;
+}
+
+export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, runner: PlanWindows, now: number, plant: Plant | undefined, says: (reading: string) => void): string | undefined {
+  const error = meta.fields?.error;
+  const everyLimit = plant === 'every-limit-spent';
+  if (data.cause !== 'rate_limited' || (meta.agent !== 'claude-code' && meta.agent !== 'claude') || !(error === 'rate_limit' || (everyLimit && error === 'overloaded'))) return undefined;
+  const account = runner?.account('claude-code');
+  const windows = [...(account ? runner!.windowsOf(account) ?? [] : [])];
+  if (!account || !windows.length) {
+    says('The plan window is unknown: this account has sent no window reading, so this stop reads as a rate limit.');
+    return undefined;
+  }
+  const last = spentWindows(windows, now, everyLimit ? 0 : undefined).at(-1);
+  if (!last) return undefined;
+  const [name, window] = last;
+  const fiveHourResets = windows.find(([other]) => other === 'five_hour')?.[1].resets;
+  const resets = plant === 'resumes-at-five-hour-reset' && fiveHourResets ? fiveHourResets : window.resets!;
+  data.cause = 'plan_window_spent';
+  data.plan_resets = resets;
+  says(`The ${WINDOW_WORDS[name] ?? name} plan window stopped this session at ${window.used}% used; it waits for the reset at ${new Date(resets).toISOString()}.`);
+  return planWindowSignature(account);
 }

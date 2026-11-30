@@ -371,7 +371,8 @@ export type Plant =
   // #2060's: a key with no reading of the programs its check's command names, one that holds the run's own link to each,
   // one whose base run's holds none, and a reader that skips a program it can't find.
   | 'key-leaves-out-programs' | 'key-holds-program-link' | 'program-readings-head-only' | 'skips-absent-program'
-  | 'loop-holds-receiver-alone' | 'names-other-session-for-unreported-address' | 'channel-without-count';
+  | 'loop-holds-receiver-alone' | 'names-other-session-for-unreported-address' | 'channel-without-count'
+  | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -511,6 +512,7 @@ const PLANTS: readonly string[] = [
   'reads-every-row', 'page-hook-frame-per-event', 'query-per-row',
   'key-leaves-out-programs', 'key-holds-program-link', 'program-readings-head-only', 'skips-absent-program',
   'unseen-reads-as-card', 'folds-seen-unseen', 'one-median-per-run',
+  'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

@@ -1256,6 +1256,9 @@ class LocalRunner implements Runner {
     }
     return out;
   }
+  windowsOf(account: string): ReadonlyMap<string, { used: number; resets: number | null; at: number }> | undefined {
+    return this.accounts.get(account)?.windows;
+  }
 
   async tick(): Promise<void> {
     if (this.closed) return;

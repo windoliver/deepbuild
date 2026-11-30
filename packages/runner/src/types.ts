@@ -166,6 +166,7 @@ export interface Runner {
   /** Why the plan window of the account `agent` runs on in `home` keeps a drafting job waiting at your reserve (#322), or undefined. */
   atReserve(agent: Agent, home: string): string | undefined;
   planWindows(): Map<string, { used: number; resets: number | null; at: number }>;
+  windowsOf(account: string): ReadonlyMap<string, { used: number; resets: number | null; at: number }> | undefined;
   /** The account `agent` is signed in to now, as its own sign-in records it under your home, or null (#1349). */
   account(agent: Agent): string | null;
   /** The most used of the live plan windows of the account `agent` runs on in `home`, in percent, or undefined with no reading (#1330's plan share). */
