@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repos = new Map<string, string | undefined>();
@@ -85,7 +85,8 @@ export function repoOf(cwd: string): string | undefined {
 }
 
 /** A program on PATH, without loading setup's agent facts into a lifecycle command. */
-export const onPath = (name: string): string | undefined => (process.env.PATH ?? '').split(':').map((dir) => join(dir, name)).find((file) => file.startsWith('/') && existsSync(file));
+const PROGRAM_ENDINGS = process.platform === 'win32' ? ['.exe', '.cmd'] : [''];
+export const onPath = (name: string): string | undefined => (process.env.PATH ?? '').split(delimiter).flatMap((dir) => PROGRAM_ENDINGS.map((ending) => join(dir, `${name}${ending}`))).find((file) => isAbsolute(file) && existsSync(file));
 
 const underLocalAppData = (home: string, local?: string): string => join(local || join(home, 'AppData', 'Local'), 'DeepBuild');
 /** The installed hub's root: ~/.deepbuild, or DeepBuild under %LOCALAPPDATA% on Windows. A dev hub's is the folder given to --root. */

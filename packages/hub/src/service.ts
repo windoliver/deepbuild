@@ -310,7 +310,7 @@ function launch(file: string): string | undefined {
   const same = (a: string, b: string) => { try { return realpathSync(a) === realpathSync(b); } catch { return a === b; } };
   const launcher = process.env.DEEP_HUB_LAUNCHER;
   if (launcher) {
-    const r = run(launcher, [file]);
+    const r = process.platform === 'win32' ? spawnSync(launcher, [file], { stdio: 'ignore', windowsHide: true }) : run(launcher, [file]);
     return r.status === 0 ? undefined : `${launcher} exited ${r.status}: ${r.stderr}`;
   }
   if (process.platform === 'darwin') {

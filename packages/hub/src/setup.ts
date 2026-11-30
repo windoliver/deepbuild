@@ -476,9 +476,11 @@ async function installAgent(root: string, agent: string): Promise<void> {
   const script = process.env.DEEP_HUB_TEST_INSTALLER ? readFileSync(process.env.DEEP_HUB_TEST_INSTALLER, 'utf8') : await fetchInstaller(on.installer);
   const dir = mkdtempSync(join(tmpdir(), 'deep-install-'));
   try {
-    writeFileSync(join(dir, 'install.sh'), script, { mode: 0o700 });
+    const powershell = process.platform === 'win32';
+    const file = join(dir, powershell ? 'install.ps1' : 'install.sh');
+    writeFileSync(file, script, { mode: 0o700 });
     await new Promise<void>((done, failed) => {
-      const child = spawn(on.shell, [join(dir, 'install.sh')], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 600_000 });
+      const child = spawn(on.shell, powershell ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file] : [file], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 600_000, windowsHide: true });
       child.stdout.pipe(process.stderr, { end: false });
       child.stderr.pipe(process.stderr, { end: false });
       child.on('error', failed);
