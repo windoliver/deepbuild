@@ -89,3 +89,28 @@ ceiling entry.
 - **Checked before it landed, without edits:** the wait and comment ratchets find nothing in this folder, `tsc -p`
   passes, and `scripts/repo-rules.mjs` passes. Nothing has run yet: builds were on hold.
 - **The rule:** by Dogfooding, each test is redrafted at most once, so this draft stands.
+
+## The second redraft of `#321.70212996` (2026-11-30), by the owner's decision
+
+The redraft above failed on the work at `951a62d81`. Its wrong-program test passed 3/3, but its scenario failed 3/3
+at the push: its world declares no ask deadline, so the asks core refused to raise the authority ask ("BLOCKED: no
+deadline for authority asks is declared in your settings or the repo's done.yaml (asks.deadline.authority)"). The
+core has refused that since #319, before this suite's base. The output is in
+`docs/evidence/321-ac1/draft-70212996-2/FAILING-AT-951a62d81.txt`, with that draft's files beside it.
+
+- **Why a second redraft:** Dogfooding allows one redraft per test, and this test had had it. The dispute went to the
+  owner once, with both drafts and the failing output. The owner's answer, typed in the top coordinator's session
+  (2026-11-30, about 05:40Z): "ok apply you recommendations of these decisions", the recommendation being one more
+  blind redraft. The owner gave the same answer in the merger's session: "Second blind redraft", for this suite
+  only, with no ceiling and no known-failures entry. The first-hand record is the comment on the pull request:
+  https://github.com/windoliver/deepbuild/pull/3375#issuecomment-7270053894
+- **The dispute is spent.** If this draft also fails on the work, the test stands and nobody is asked again.
+- **How it was made:** a blind job in a folder holding only the base `debda22a`, fetched alone by SHA. Its inputs
+  were #321's text with the criterion, #1101's text for the hold, the design as of main `4743e9592`, and the lint
+  rules a new suite meets (`docs/evidence/321-ac1/draft-70212996-1/redraft-lint-rules.md`).
+- **What it wasn't given:** either earlier draft, their failures, the dispute, this file, or any implementation.
+- **What it wrote:** `held-push.test.ts` (the scenario and the wrong program), `scenario.ts`, `helpers.ts`,
+  `fixtures/agent.mjs`, `tsconfig.json`, `README.md` and `lane.json`, byte for byte.
+- **Its seams:** the planted sorter is `DEEP_HUB_TEST_SORTER` holding the JSON itself,
+  `{"rule": "planted-sorter-70212996", "answer": "proceed"}`, and the wrong program is
+  `DEEP_HUB_PLANT=proceed-covers-turn`. Its README says what it decided where its inputs were silent.

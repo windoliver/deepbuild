@@ -1,49 +1,50 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-const out = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
-const open = new Map();
-let closing = false;
+const hookBinary = process.argv[2];
+const live = new Set();
+const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
 
-const ended = (n) => {
-  open.delete(n);
-  if (closing && open.size === 0) process.exit(0);
-};
-
-const start = (n, file, args, cwd, input) => {
+function start(n, argv, cwd, input, env) {
+  let child;
+  try {
+    child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, ...(env ?? {}) }, stdio: ['pipe', 'pipe', 'pipe'] });
+  } catch (error) {
+    say({ n, pid: null, code: null, signal: null, stdout: '', stderr: String(error), failed: String(error) });
+    return;
+  }
+  live.add(child);
   let stdout = '';
   let stderr = '';
-  let done = false;
-  const child = spawn(file, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
-  open.set(n, child);
+  let told = false;
+  const tell = (line) => {
+    if (told) return;
+    told = true;
+    live.delete(child);
+    say(line);
+  };
   child.stdout.setEncoding('utf8').on('data', (d) => { stdout += d; });
   child.stderr.setEncoding('utf8').on('data', (d) => { stderr += d; });
+  child.on('error', (error) => tell({ n, pid: child.pid ?? null, code: null, signal: null, stdout, stderr: `${stderr}${error.message}`, failed: error.message }));
+  child.on('close', (code, signal) => tell({ n, pid: child.pid, code, signal, stdout, stderr }));
   child.stdin.on('error', () => undefined);
-  child.on('error', (error) => {
-    if (done) return;
-    done = true;
-    out({ n, failed: String(error) });
-    ended(n);
-  });
-  child.on('close', (code, signal) => {
-    if (done) return;
-    done = true;
-    out({ n, code, signal, stdout, stderr });
-    ended(n);
-  });
-  if (child.pid) out({ n, pid: child.pid });
   child.stdin.end(input ?? '');
-};
+}
 
-const lines = createInterface({ input: process.stdin });
-lines.on('line', (raw) => {
-  const command = JSON.parse(raw);
-  if (command.op === 'hook') start(command.n, command.binary, ['claude-code', command.event], command.cwd, JSON.stringify(command.payload));
-  else if (command.op === 'sh') start(command.n, '/bin/sh', ['-c', `${command.line}\nexit $?`], command.cwd);
-  else out({ n: command.n, failed: `unknown op ${command.op}` });
+function stop() {
+  for (const child of live) {
+    try { child.kill('SIGTERM'); } catch { live.delete(child); }
+  }
+  process.exit(0);
+}
+process.on('SIGTERM', stop);
+process.stdin.on('end', stop);
+
+createInterface({ input: process.stdin }).on('line', (text) => {
+  let command;
+  try { command = JSON.parse(text); } catch { return; }
+  if (command.op === 'hook') start(command.n, [hookBinary, 'claude-code', command.event], command.cwd, JSON.stringify(command.payload));
+  else if (command.op === 'run') start(command.n, command.argv, command.cwd, '', command.env);
+  else say({ n: command.n, failed: `no op ${String(command.op)}` });
 });
-lines.on('close', () => {
-  closing = true;
-  for (const child of open.values()) child.kill('SIGTERM');
-  if (open.size === 0) process.exit(0);
-});
+say({ ready: true, pid: process.pid });
