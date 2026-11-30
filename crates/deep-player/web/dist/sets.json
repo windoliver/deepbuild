@@ -13,13 +13,13 @@
       "module_set_digest": "9a6eb3668694d5ff3d42b569ee9719195f6b1ec4315b8efe738387bfbef27acd",
       "wasm": {
         "path": "crates/deep-player/web/dist/figure/player_bg.wasm",
-        "sha256": "c29a0430620a59a3f672877d777372ca5488181b745e2d4b4b0339e6798c045b"
+        "sha256": "5d1223fc91383de2fa76f52672aed7c2c0b379fc40fca27353d052075cfcb20c"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/figure/player.js",
         "sha256": "5e382809dc0fcfa445eb63a8c0688e4eade798a3527a73a08c427b6f39f473a2"
       },
-      "compressed": 2609882
+      "compressed": 2584358
     },
     "game2d": {
       "modules": [
@@ -36,13 +36,13 @@
       "module_set_digest": "bcd638bdfd6b0cfcb9beb6bffc865feb0feb1994aa720e74f13fe1adb3c1487d",
       "wasm": {
         "path": "crates/deep-player/web/dist/game2d/player_bg.wasm",
-        "sha256": "cc3bce03bef9e52a32dcdde8d3e4c84a624b5466ff730e1396dcc5687da98e5f"
+        "sha256": "fe327be8f3b64f2c6762e430a7d0b691f94c44bd90668272436d8f3c89e12f28"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/game2d/player.js",
-        "sha256": "1aeb4462c74c5e4b64ce79b6b4927f5e72e17c10bcb612f78517cad410d2661f"
+        "sha256": "6feb03cc316719e3f09bfcc0ef7bcf13923f2c0d68f8706d7f473d73f3a5a705"
       },
-      "compressed": 5059774
+      "compressed": 5039173
     },
     "full": {
       "modules": [
@@ -67,16 +67,16 @@
         "text",
         "vector"
       ],
-      "module_set_digest": "d3903e71fbe0b70db1cee14dd57044f571ab96af0df8de62954f6d49c67d09dc",
+      "module_set_digest": "e7a6571df1bcd78bdd953df5e4dc23b832a1f4feb23306a53e36e6b8c7bd3b20",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "a9302507c3762bf03d7eef83f1baa90e27b45b67c54a2d212889a89ab0991315"
+        "sha256": "3a4a670556a88f2b6643b56c15de06d71b14b95aa192935448d44cfe3864fc81"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
-        "sha256": "e1af8888f5e9ec294c7d784db3bbbbf2ea6e65b804f4f7f758826c9a4b957199"
+        "sha256": "382bc84d9031d7efe5911e168eeee589caa78d6fde1fb8eb979c769cdc58c0b5"
       },
-      "compressed": 8092279
+      "compressed": 8089129
     }
   }
 }
