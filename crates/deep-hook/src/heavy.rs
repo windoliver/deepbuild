@@ -251,6 +251,24 @@ pub fn form(command: &str, kinds: &[String]) -> String {
     }
 }
 
+pub fn field(heavy: Option<&(Hit, String)>) -> String {
+    heavy
+        .map(|(hit, command)| {
+            let kinds = hit
+                .kinds
+                .iter()
+                .map(|k| crate::quoted(k))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                ",\"heavy\":{{\"name\":{},\"kinds\":[{kinds}],\"form\":{}}}",
+                crate::quoted(&hit.name),
+                crate::quoted(&form(command, &hit.kinds))
+            )
+        })
+        .unwrap_or_default()
+}
+
 /// The deny an agent whose calls can't be rewritten gets once: the leased command to run instead, in backticks.
 pub fn denial(command: &str, form: &str, entry: &str) -> String {
     format!("DeepBuild runs heavy commands under one lease, so builds and test suites share the machine: `{}` is one (heavy command {entry}). Run `{form}` instead; it waits for a free slot and runs at a lower priority.", command.trim())
