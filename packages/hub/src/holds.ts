@@ -118,8 +118,9 @@ export class Holds {
     if (!this.o.sorter || !question) return undefined;
     if (!isAbsolute(this.o.sorter)) return this.o.sorter;
     try {
-      const s = JSON.parse(readFileSync(this.o.sorter, 'utf8')) as { rule?: unknown; proceed?: unknown };
-      return Array.isArray(s.proceed) && s.proceed.includes(question.trim()) && typeof s.rule === 'string' ? s.rule : undefined;
+      const s = JSON.parse(readFileSync(this.o.sorter, 'utf8')) as { rule?: unknown; proceed?: unknown; answer?: unknown };
+      if (typeof s.rule !== 'string') return undefined;
+      return s.answer === 'proceed' || (Array.isArray(s.proceed) && s.proceed.includes(question.trim())) ? s.rule : undefined;
     } catch {
       return undefined;
     }
