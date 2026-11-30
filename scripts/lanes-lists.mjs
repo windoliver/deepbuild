@@ -907,6 +907,10 @@ byHand.push('tests/acceptance/2696/base.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/3066/same-failures.test.mjs': 'tests/acceptance/3066-redraft-3699/' });
 byHand.push('tests/acceptance/3066/same-failures.test.mjs');
 
+const redrafted3289 = ['routes/wake', 'routes/session-end', 'fallbacks/flags'].map((name) => `tests/acceptance/25/${name}.test.ts`);
+Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, 'tests/acceptance/25-redraft-3289/'])));
+byHand.push(...redrafted3289);
+
 timed.push('tests/acceptance/3257/ac7-budget.test.ts');
 
 timed.push('tests/acceptance/1857/cap.test.ts', 'tests/acceptance/1857/budgets.test.ts');
@@ -930,6 +934,10 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 Object.assign(redrafted, Object.fromEntries([['2924', 'test-grants'], ['2924', 'blocked'], ['2924', 'log'], ['3238', 'inherited'], ['3549', 'passes'], ['3549', 'timed'], ['3549', 'window']]
   .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-3694/`])));
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-3694/')));
+
+Object.assign(redrafted, Object.fromEntries([['3694', 'admission'], ['3694', 'turns'], ['3694', 'drain'], ['3549', 'turn']]
+  .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-both-machines/`])));
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-both-machines/')));
 
 Object.assign(redrafted, { 'tests/acceptance/1113/measured.test.mjs': 'tests/acceptance/1113-redraft-3296/' });
 byHand.push('tests/acceptance/1113/measured.test.mjs');
@@ -983,6 +991,8 @@ byHand.push('tests/acceptance/1503/inline.test.ts', 'tests/acceptance/1676/spell
 
 Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptance/567-redraft-1715/' });
 byHand.push('tests/acceptance/567/fast.test.ts');
+redrafted['tests/acceptance/567/session.live.test.ts'] = 'tests/acceptance/567/redraft-1715-live/';
+byHand.push('tests/acceptance/567/redraft-1715-live/session.live.test.ts');
 for (const name of ['crash', 'misjudge']) {
   redrafted[`tests/acceptance/1334-redraft-2565/${name}.test.mjs`] = 'tests/acceptance/1334-redraft-2570/';
   byHand.push(`tests/acceptance/1334-redraft-2565/${name}.test.mjs`);

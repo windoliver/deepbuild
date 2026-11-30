@@ -117,14 +117,27 @@ const testRunner = (args) => {
 /**
  * The table's folder (#2744): the machine's, under the user's home from the password database, so a HOME of a run's
  * own never splits it. Only inside a test run, read from the process table, does a request keep a table of its own:
- * DEEP_THROTTLE_TABLE's folder, or else its HOME's. Outside a test run, DEEP_THROTTLE_TABLE is refused, never read.
+ * DEEP_THROTTLE_TABLE's folder, or else its HOME's, which lists each requester's processes below the runner; outside one, only a request with a listed ancestor alive, a test's orphan, keeps it.
  */
 let chosen;
 function folder() {
   if (chosen) return chosen;
-  const inTest = [...commands(ancestors()).values()].some(testRunner);
-  if (!inTest && process.env.DEEP_THROTTLE_TABLE) throw Error('DEEP_THROTTLE_TABLE is read only inside a test run (node --test or vitest); unset it to use the machine\'s table');
-  return (chosen = inTest ? process.env.DEEP_THROTTLE_TABLE || join(homedir(), '.deepbuild', 'throttle') : join(userInfo().homedir, '.deepbuild', 'throttle'));
+  const procs = processes({ fresh: true }), mine = chain(procs, process.pid), lines = commands(mine);
+  const runner = mine.findIndex((pid) => lines.has(pid) && testRunner(lines.get(pid)));
+  const machine = join(userInfo().homedir, '.deepbuild', 'throttle'), home = join(homedir(), '.deepbuild', 'throttle'), tree = join(home, 'test-tree');
+  const named = (pid) => `${pid} ${procs.get(pid).start}`;
+  if (runner < 0 && !process.env.DEEP_THROTTLE_TABLE && existsSync(tree)) {
+    const listed = new Set(readFileSync(tree, 'utf8').split('\n'));
+    if (mine.some((pid) => listed.has(named(pid)))) return (chosen = home);
+  }
+  if (runner < 0 && process.env.DEEP_THROTTLE_TABLE) throw Error('DEEP_THROTTLE_TABLE is read only inside a test run (node --test or vitest); unset it to use the machine\'s table');
+  if (runner < 0) return (chosen = machine);
+  const real = (path) => (existsSync(path) ? realpathSync(path) : path);
+  if (!process.env.DEEP_THROTTLE_TABLE && real(homedir()) !== real(userInfo().homedir)) {
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    appendFileSync(tree, `${mine.slice(0, runner).map(named).join('\n')}\n`);
+  }
+  return (chosen = process.env.DEEP_THROTTLE_TABLE || home);
 }
 
 /**

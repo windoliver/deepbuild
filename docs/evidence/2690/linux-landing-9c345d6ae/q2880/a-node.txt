@@ -1,0 +1,69 @@
+✖ #882.c60566b1 the inventory's check passes on this branch, and the committed inventory has a row per shipped panel with its entry, roles and literals (493.052782ms)
+✖ #882.c60566b1 adding a panel without regenerating the inventory fails its check, naming the panel; regenerating passes it (2021.302996ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2604.910749
+
+✖ failing tests:
+
+test at tests/acceptance/882/inventory.test.mjs:14:1
+✖ #882.c60566b1 the inventory's check passes on this branch, and the committed inventory has a row per shipped panel with its entry, roles and literals (493.052782ms)
+  AssertionError [ERR_ASSERTION]: FAIL inventory: deepbuild/session's row differs from the app: {"panel":"deepbuild/session","entry":"crates/deep-app/src/views.rs Shipped, Kind::Session","roles":["divider","focus","ink_primary","ink_secondary","session_line","session_readout"],"literals":[]}
+  FAIL inventory: deepbuild/welcome's row differs from the app: {"panel":"deepbuild/welcome","entry":"crates/deep-app/src/views.rs Shipped, Kind::Welcome","roles":["ink_primary"],"literals":[]}
+    Fix: regenerate the inventory with node scripts/app-inventory.mjs and commit it
+  + actual - expected
+  
+    [
+  +   1,
+  +   [
+  +     `FAIL inventory: deepbuild/session's row differs from the app: {"panel":"deepbuild/session","entry":"crates/deep-app/src/views.rs Shipped, Kind::Session","roles":["divider","focus","ink_primary","ink_secondary","session_line","session_readout"],"literals":[]}`,
+  +     `FAIL inventory: deepbuild/welcome's row differs from the app: {"panel":"deepbuild/welcome","entry":"crates/deep-app/src/views.rs Shipped, Kind::Welcome","roles":["ink_primary"],"literals":[]}`
+  +   ]
+  -   0,
+  -   []
+    ]
+  
+      at TestContext.<anonymous> (file://<tree>/tests/acceptance/882/inventory.test.mjs:18:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 1, [ `FAIL inventory: deepbuild/session's row differs from the app: {"panel":"deepbuild/session","entry":"crates/deep-app/src/views.rs Shipped, Kind::Session","roles":["divider","focus","ink_primary","ink_secondary","session_line","session_readout"],"literals":[]}`, `FAIL inventory: deepbuild/welcome's row differs from the app: {"panel":"deepbuild/welcome","entry":"crates/deep-app/src/views.rs Shipped, Kind::Welcome","roles":["ink_primary"],"literals":[]}` ] ],
+    expected: [ 0, [] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/882/inventory.test.mjs:22:1
+✖ #882.c60566b1 adding a panel without regenerating the inventory fails its check, naming the panel; regenerating passes it (2021.302996ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   `the check fails the app as it stands (exit 1): FAIL inventory: deepbuild/session's row differs from the app: {"panel":"deepbuild/session","entry":"crates/deep-app/src/views.rs Shipped, Kind::Session","roles":["divider","focus","ink_primary","ink_secondary","session_line","session_readout"],"literals":[]}\n` +
+  +     `FAIL inventory: deepbuild/welcome's row differs from the app: {"panel":"deepbuild/welcome","entry":"crates/deep-app/src/views.rs Shipped, Kind::Welcome","roles":["ink_primary"],"literals":[]}\n` +
+  +     '  Fix: regenerate the inventory with node scripts/app-inventory.mjs and commit it'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<tree>/tests/acceptance/882/inventory.test.mjs:23:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ `the check fails the app as it stands (exit 1): FAIL inventory: deepbuild/session's row differs from the app: {"panel":"deepbuild/session","entry":"crates/deep-app/src/views.rs Shipped, Kind::Session","roles":["divider","focus","ink_primary","ink_secondary","session_line","session_readout"],"literals":[]}\nFAIL inventory: deepbuild/welcome's row differs from the app: {"panel":"deepbuild/welcome","entry":"crates/deep-app/src/views.rs Shipped, Kind::Welcome","roles":["ink_primary"],"literals":[]}\n  Fix: regenerate the inventory with node scripts/app-inventory.mjs and commit it` ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

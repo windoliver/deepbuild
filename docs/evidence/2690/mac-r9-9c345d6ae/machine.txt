@@ -1,0 +1,8 @@
+Mac18,1
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B7131
+Now drawing from 'AC Power'
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+node v24.22.0
+start 2026-11-29 07:51:47  7:51  up 9 days, 12:18, 3 users, load averages: 6.78 11.03 12.81
