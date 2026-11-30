@@ -44,8 +44,8 @@ import { refuse, Refused, refusal, ulid, ulidTime, type CoreOptions, type Draft,
 import type { CallContext, Routes, CutOff, Note, Session } from './session-types.js';
 import { parents } from './children.js';
 
-import type { LiveTranscriptReader } from '@deepbuild/adapters';
-import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, FOREIGN, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
+import { FOREIGN, type LiveTranscriptReader } from '@deepbuild/adapters';
+import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
 
 interface AnswerDeliveryOptions {
   settings: CoreOptions & { forge: string };
@@ -176,6 +176,30 @@ export class AnswerDelivery {
   notice(session: string, cwd: string, text: string): void {
     const r = this.routesOf(session, cwd);
     (r.notices ??= []).push(text);
+  }
+
+  private readonly inReply = new Map<string, { session: string; later: string[]; notices: string[]; at: number }>();
+
+  inPromptReply(hook: string, session: string, later: string[], notices: string[], gone: boolean): void {
+    const now = this.options.services.now();
+    for (const [id, c] of this.inReply) if (c.at < now - 60_000) this.inReply.delete(id);
+    if (later.length || notices.length) this.inReply.set(hook, { session, later, notices, at: now });
+    if (gone) this.promptReplyGone(hook);
+  }
+
+  hookGone(hook: string, session: string): void {
+    for (const wake of this.waiting.get(session) ?? []) wake();
+    for (const [ask, handed] of this.handed) if (handed.hook === hook) void this.options.schedule.queue(() => this.unwoken(handed.session, ask)).catch(() => undefined);
+    this.promptReplyGone(hook);
+  }
+
+  promptReplyGone(hook: string): void {
+    const c = this.inReply.get(hook);
+    if (!c) return;
+    this.inReply.delete(hook);
+    const r = this.routesOf(c.session);
+    r.later.unshift(...c.later);
+    if (c.notices.length) r.notices = [...c.notices, ...(r.notices ?? [])];
   }
 
   /**

@@ -10,7 +10,7 @@ The effects module's render side on the GPU layer (#380): each shipped operator'
 - `src/frame.rs`: the effects chain inside scene3d's post passes, and the `Planted` wrong programs.
 - `src/drawn.rs`: a drawn look's passes (`drawn.wgsl`): a frame's `Page`, the 2D passes and a drawing look's 3D post pass (`Post3`, `frame3`), moved here from deep-groups-render for #3517 so the app's 3D view draws them; deep-groups-render re-exports them.
 - `src/glow.rs`: the glow's mip-chain plan, shared by the frame, the GPU run and the CPU reference. `src/reference.rs`: a shipped pass against its CPU reference in f64.
-- No tests here: tests/acceptance/380 proves it through `deep-gpu` (crates/deep-gpu-layer).
+- No tests of its own here: tests/acceptance/380 proves it through `deep-gpu` (crates/deep-gpu-layer). `Cargo.toml` hosts deep-canvas-effects' blind suites as test targets (tests/acceptance/1312, 1397 and 3799), since the canvas lint reads only files inside that crate.
 - Each WGSL file here has its analytic fixture, CPU reference and planted twin in deep-gpu-layer's `src/passes/` (#1428); a new WGSL file or string needs its row in `crates/deep-gpu-layer/fixtures/passes.json`.
 - An operator's graph, checks and WGSL emitter belong in deep-canvas-effects, which touches no GPU.
 

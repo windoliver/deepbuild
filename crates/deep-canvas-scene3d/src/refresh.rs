@@ -270,6 +270,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         read_normal: _,
         probes,
         tints,
+        covers,
         volumes,
         stroked,
         pictures,
@@ -301,6 +302,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     dst.water.clone_from(water);
     same(&mut dst.probes, probes);
     same(&mut dst.tints, tints);
+    same(&mut dst.covers, covers);
     same(&mut dst.volumes, volumes);
     same(&mut dst.stroked, stroked);
     same(&mut dst.pictures, pictures);
