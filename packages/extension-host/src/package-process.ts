@@ -17,6 +17,7 @@ const IDLE_MS = 5 * 60_000;
 const INTERPRETERS = ['python3', 'python', 'node', 'ruby', 'perl'];
 const COMMAND_LINE_TOOLS = '/Library/Developer/CommandLineTools';
 const DECLARES = /^deep\.(?:register[A-Z]\w*|on|store|provide|use|schedule)$/;
+const holdsOpen = (ext: Ext): boolean => ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0 || [...ext.sources.values()].some((source) => source.variant === 'stream');
 
 function interpreter(folder: string): { read: string[]; env: Record<string, string> } {
   const none = { read: [], env: {} };
@@ -91,7 +92,7 @@ export class PackageProcesses {
     });
   }
 
-  async rest(exts: Iterable<Ext>, holdsOpen: (ext: Ext) => boolean): Promise<void> {
+  async rest(exts: Iterable<Ext>): Promise<void> {
     const now = this.host.now();
     await Promise.all([...exts].map(async (ext) => {
       const kept = this.kept.get(ext);

@@ -1,11 +1,11 @@
 {
-  "packages/extension-host/src/host.ts": [
+  "packages/extension-host/src/package-process.ts": [
     {
       "find": [
-        "    return ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0 || [...ext.sources.values()].some((s) => s.variant === 'stream');"
+        "const holdsOpen = (ext: Ext): boolean => ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0 || [...ext.sources.values()].some((source) => source.variant === 'stream');"
       ],
       "wrong": [
-        "    return ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0;"
+        "const holdsOpen = (ext: Ext): boolean => ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0;"
       ]
     }
   ]

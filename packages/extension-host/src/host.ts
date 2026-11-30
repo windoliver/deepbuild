@@ -60,6 +60,7 @@ export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
 import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
+import { tally, type Tally } from './tally.js';
 import { checkReply, join as joinReplies, type JoinPlant } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
 import { Schedules, HostSchedules, type Ended, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
@@ -1145,10 +1146,7 @@ class Host implements ExtensionHost {
     await this.scheduler.tick();
     await this.work.tick();
     await this.series?.tick();
-    await this.processes.rest(this.exts.values(), (ext) => this.holdsOpen(ext));
-  }
-  private holdsOpen(ext: Ext): boolean {
-    return ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0 || [...ext.sources.values()].some((s) => s.variant === 'stream');
+    await this.processes.rest(this.exts.values());
   }
   /**
    * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
@@ -2829,6 +2827,7 @@ class Host implements ExtensionHost {
   async loaded(): Promise<Loaded[]> {
     return [...this.exts.values()].map((ext) => this.loadedOf(ext));
   }
+  tally(): Promise<Tally[]> { return tally([...this.exts.values()], this.scheduler.decls(), this.options.record); }
   loadProgress(): { loaded: number; total: number } | undefined {
     const loaded = [...this.exts.values()].filter((ext) => ext.live).length;
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
