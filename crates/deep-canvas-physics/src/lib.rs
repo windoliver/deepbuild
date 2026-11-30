@@ -28,7 +28,8 @@ pub mod track;
 pub mod wind;
 pub mod written;
 
-pub const PLANTED: [&str; 6] = [
+pub const PLANTED: [&str; 7] = [
+    "replay_press_skips_world",
     "logic_steps_in_registration_order",
     "derive_reads_controls_latest",
     "launch_from_blends_frames",

@@ -278,6 +278,8 @@ fn balance_issues(id: &str, w: &World, bake: &Value, doc: &Value, most: f64) -> 
     out
 }
 
+const REPLAY_DEFAULT_RUN: i64 = 10 * deep_canvas::grammar::FLICKS_PER_SECOND;
+
 fn first_replayed_step(doc: &Value, rows: &Value) -> Option<usize> {
     let remaps = doc.get("time_remaps")?.as_object()?;
     let on = remaps.values().find_map(|r| r.pointer("/map/replay/on"))?;
@@ -514,6 +516,23 @@ impl Hub<'_> {
             }
         }
         let mut out = json!({"ok": true, "key": reply["key"], "steps": steps, "step_hashes": reply["step_hashes"], "inputs": kept});
+        if deep_canvas_physics::planted("replay_press_skips_world") {
+            let step = step_flicks(&w);
+            let replayed = first_replayed_step(&doc, &reply["occurrences"]).map(|k| k as i64 * step);
+            let in_replay = |e: &&Value| {
+                let at = e["t"].as_i64().unwrap_or(0);
+                replayed.is_some_and(|from| from < at && at < from + REPLAY_DEFAULT_RUN)
+            };
+            if core.iter().any(|e| in_replay(&e)) {
+                let heard: Vec<Value> = core.iter().filter(|e| !in_replay(e)).cloned().collect();
+                let deaf = Bake {
+                    doc: b.doc.clone(),
+                    world: b.world.clone(),
+                    track: heard,
+                };
+                return self.physics_bake_read(&deaf, bodies);
+            }
+        }
         out["derive_ms"] = json!(derive_ms);
         if deep_canvas_physics::planted("replay_stalls_world") {
             if let Some(held_from) = first_replayed_step(&doc, &reply["occurrences"]) {
