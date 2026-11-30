@@ -168,6 +168,10 @@
         "unicode-segmentation": {
           "spec": "^1",
           "why": "Issue #1808: a title cut short ends at a whole character; the version already in the tree."
+        },
+        "deep-local-socket": {
+          "spec": "* path=../deep-local-socket",
+          "why": "Issue #1355: the hub's local socket as each platform has it, a Unix socket or on Windows a named pipe only you can open, and where the installed hub's files are; deep-hook and the app both reach the hub through it."
         }
       },
       "dev-dependencies": {
@@ -936,6 +940,10 @@
         "deep-contracts": {
           "spec": "* path=../deep-contracts",
           "why": "Issue #16: the hook's JSON read and written by the contracts' own parser and RFC 8785 printer, the Rust side of the wire it shares with the hub."
+        },
+        "deep-local-socket": {
+          "spec": "* path=../deep-local-socket",
+          "why": "Issue #1355: the hub's local socket as each platform has it, a Unix socket or on Windows a named pipe only you can open, and where the installed hub's files are; deep-hook and the app both reach the hub through it."
         },
         "ring": {
           "spec": "^0.17",
@@ -3424,6 +3432,14 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2130: the suite's files build documents and manifests with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "crates/deep-local-socket/Cargo.toml": {
+      "target.'cfg(windows)'.dependencies": {
+        "ring": {
+          "spec": "^0.17",
+          "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
         }
       }
     }

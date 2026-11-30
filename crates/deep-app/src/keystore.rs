@@ -84,14 +84,12 @@ fn planted() -> PathBuf {
 
 fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
     let spare = path.with_extension("tmp");
-    let mut out = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(&spare)?;
+    let mut yours_alone = std::fs::OpenOptions::new();
+    yours_alone.create(true).truncate(true).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut yours_alone, 0o600);
+    let mut out = yours_alone.open(&spare)?;
     out.write_all(text.as_bytes())?;
     std::fs::rename(spare, path)
 }
