@@ -1,0 +1,12 @@
+{
+  "crates/deep-hook/tests/busy_disk.rs": [
+    {
+      "find": [
+        "    if !unwritten.is_empty() {"
+      ],
+      "wrong": [
+        "    if false {"
+      ]
+    }
+  ]
+}
