@@ -1,0 +1,65 @@
+$ DEEP_BIN_DIR=<inputs>/base-bin node scripts/throttle.mjs test --wait 20 -- node --test tests/acceptance/1823/ac1-refused.test.mjs
+asked 02:50:38, one-, five- and fifteen-minute load 2.50 3.83 5.47
+✖ #1823.0be25731 a document with a spring_chain constraint on an item is refused at check with module_missing, naming the constraint's kind field as follow_stream's refusal does, while the same document checks clean with a follow_path constraint and without its constraint (322.615417ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 360.6995
+
+✖ failing tests:
+
+test at tests/acceptance/1823/ac1-refused.test.mjs:7:1
+✖ #1823.0be25731 a document with a spring_chain constraint on an item is refused at check with module_missing, naming the constraint's kind field as follow_stream's refusal does, while the same document checks clean with a follow_path constraint and without its constraint (322.615417ms)
+  AssertionError [ERR_ASSERTION]: #1823.0be25731: the document whose constraint sway on the item tail is a spring_chain isn't refused at check: its outcome is "presented" and no issue is an error, so it checks clean
+  all 2 findings:
+    the document whose constraint sway on the item tail is a spring_chain isn't refused at check: its outcome is "presented" and no issue is an error, so it checks clean
+    the document whose constraint sway on the item tail is a spring_chain has no error issue with the code module_missing: it has no error issue
+      at settle (file://<checkout>/tests/acceptance/1823/judges.mjs:8:10)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1823/ac1-refused.test.mjs:9:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit 1 at 02:50:38, 0.5 s with the wait for the grant, load 2.50 3.83 5.47
+$ DEEP_BIN_DIR=<inputs>/base-bin node scripts/throttle.mjs test --wait 20 -- node --test tests/acceptance/1823/ac2-registry.test.mjs
+asked 02:50:38, one-, five- and fifteen-minute load 2.50 3.83 5.47
+✔ #1823.de7c0d5e the constraint registry's listing equals the merge base's byte for byte, on a build that still checks a document with no spring_chain clean (285.08675ms)
+ℹ the merge base's listing, 16851 bytes: recorded from the merge base's build at 9cfbd1cd7
+✔ #1823.de7c0d5e the constraint kit's results for spring_chain equal the merge base's byte for byte, and a build that drops spring_chain from the registry fails here, naming the kind, while it passes the first criterion (273.549208ms)
+ℹ the merge base's listing, 16851 bytes: recorded from the merge base's build at 9cfbd1cd7
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 596.5975
+exit 0 at 02:50:39, 0.7 s with the wait for the grant, load 2.54 3.82 5.45
+$ DEEP_BIN_DIR=<inputs>/base-bin node scripts/throttle.mjs test --wait 20 -- node --test tests/acceptance/1823/judges.test.mjs
+asked 02:50:39, one-, five- and fifteen-minute load 2.54 3.82 5.45
+✔ the registry judges pass the merge base's own listing, and fail it with the spring_chain entry taken out, naming the kind (2.722583ms)
+✔ the registry judges fail the merge base's listing with one byte of spring_chain's kit result or of its kit fixture changed, naming the kind and which (1.610042ms)
+✔ the registry judges fail a reply that lists no constraint@1, and a reply's row is read byte for byte (1.212708ms)
+✔ the refusal judge passes a refusal in follow_stream's shape, and fails a clean check, another code, an issue that names the constraint but not its kind field, and nothing (0.195708ms)
+✔ the clean judge passes a presented document with no error, and fails a refused one, an error and nothing (0.079959ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 42.468
+exit 0 at 02:50:39, 0.1 s with the wait for the grant, load 2.54 3.82 5.45
