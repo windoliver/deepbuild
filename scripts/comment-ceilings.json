@@ -387,7 +387,7 @@
   "crates/deep-canvas-media/src/clock.rs": 10,
   "crates/deep-canvas-media/src/cut.rs": 69,
   "crates/deep-canvas-media/src/delay.rs": 15,
-  "crates/deep-canvas-media/src/delivery.rs": 44,
+  "crates/deep-canvas-media/src/delivery.rs": 43,
   "crates/deep-canvas-media/src/doc.rs": 13,
   "crates/deep-canvas-media/src/duck.rs": 14,
   "crates/deep-canvas-media/src/dynamics.rs": 35,

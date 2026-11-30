@@ -79,7 +79,6 @@ mod present;
 mod preview;
 mod print;
 mod probe;
-mod profiles;
 mod query;
 mod registries;
 mod retired;

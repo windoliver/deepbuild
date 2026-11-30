@@ -22,6 +22,8 @@ use crate::mixdown::sample_at;
 
 #[path = "heard.rs"]
 pub(crate) mod heard_back;
+#[path = "profiles.rs"]
+mod profiles;
 
 /// The job kind whose record holds a recording's words.
 const WORDS: &str = "bake.words";
@@ -579,17 +581,15 @@ impl Hub<'_> {
         })
     }
 
-    pub(crate) fn script_notices(&mut self, doc: &Value) -> Vec<Value> {
+    pub(crate) fn with_script(&mut self, doc: &Value, mut notices: Vec<Value>) -> Vec<Value> {
         let directed = doc
             .pointer("/script/lines")
             .and_then(Value::as_object)
             .is_some_and(|lines| lines.values().any(|l| l.get("direction").is_some()));
-        if !directed {
-            return Vec::new();
+        if directed {
+            notices.extend(self.script_of(doc).iter().flat_map(|s| s.notices.clone()));
         }
-        self.script_of(doc)
-            .map(|s| s.notices.clone())
-            .unwrap_or_default()
+        notices
     }
 
     /// The script's lines with recordings as strips on bus `bus`.
