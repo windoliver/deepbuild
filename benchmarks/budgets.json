@@ -2611,6 +2611,21 @@
       "criteria": [
         "#3530.80a29246"
       ]
+    },
+    {
+      "id": "package-processes",
+      "command": [
+        "node",
+        "benchmarks/package-processes.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {
+        "report.footprintBytes": 100000000
+      },
+      "initialReason": "Issue #3827 first measurement: the merge base ends no idle package's process. One process opens a record, the asks core, the supervisor and project trust in a temp folder and an extension host on them, installs, checks and loads this repo's 14 packages (4 channels, 8 jobs, 2 sources), each sandboxed in a process of its own, with the model hosts of bakes and speech stood in by a server on 127.0.0.1 and encode's canvas qualification answered in place, then moves the host's clock ten minutes with no call, one tick a minute, and reads each package's process with benchmarks/process-reader.mjs. Its report lists every package with its process's footprint or as asleep, and footprintBytes is the sum over the processes that run. Read once on each side on a Mac17,10 on 2026-11-29 at a 1-minute load of 89 to 98 on 18 cores: 88,927,080 bytes over 6 processes with 8 asleep on the change, and 224,145,056 bytes over 14 processes on the merge base; the ceiling of 100,000,000 bytes is drafted from the first. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3827.7ed4f5d1"
+      ]
     }
   ]
 }

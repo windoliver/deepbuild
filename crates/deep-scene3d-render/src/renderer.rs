@@ -54,6 +54,7 @@ pub struct Renderer {
     pub(super) ies: local::Tables,
     /// The terrain overlays' cells (#537).
     pub(super) tints: tint::Store,
+    pub(super) covers: cover::Store,
     /// The projected insets (#506), and the unlit ones' pass with the clip-to-world matrix it
     /// reads, made when one draws.
     pub(super) insets: inset::Store,

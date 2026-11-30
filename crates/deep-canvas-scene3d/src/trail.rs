@@ -5,7 +5,7 @@
 //! its source's parent, and draws the line, tapered and faded toward each trace's oldest point.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas::camera::Vec3;
@@ -106,7 +106,7 @@ fn oldest_step(map: &Map<String, Value>, item: &str) -> i64 {
 #[derive(Clone, Debug, Default)]
 pub struct Memo {
     from: Option<Box<(Map<String, Value>, Program)>>,
-    at: HashMap<String, BTreeMap<i64, Vec3>>,
+    at: BTreeMap<String, BTreeMap<i64, Vec3>>,
 }
 
 /// Whether any of `items` reads a source at earlier times: a line's trail, a material's wake or

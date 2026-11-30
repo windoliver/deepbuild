@@ -557,7 +557,7 @@ pub struct Piece {
 pub fn pieces(old: &Side<'_>, new: &Side<'_>, m: &Matching, moved: &[Moved]) -> Vec<Piece> {
     let token = |v: &Version, u: usize| v.units[u].part.strip_prefix("tok:")?.parse().ok();
     let mut out: Vec<Piece> = Vec::new();
-    let mut index = std::collections::HashMap::new();
+    let mut index = std::collections::BTreeMap::new();
     for q in moved {
         let side = if q.new { new } else { old };
         let (from, to) = match (q.new, m.old.get(q.unit)) {
