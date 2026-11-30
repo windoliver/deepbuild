@@ -3,7 +3,7 @@
 // run is uncounted naming it rather than claimed complete. The untraced and hidden-child rules follow check.kind@1's
 // reference runner (#314); the masks are the design's whole list.
 import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, delimiter, join, resolve, sep } from 'node:path';
 import { blanked, maskIn, segmentsOf, wordsOf } from '@deepbuild/gate';
 import type { Filter } from './listing.js';
 
@@ -14,12 +14,16 @@ const BUILTINS = new Set(['cd', 'true', 'false', 'echo', 'exit', 'export', 'test
 /** Shell words that start another program or read a file in the shell itself: no program by their own name. */
 const KEYWORDS = new Set(['exec', 'command', 'builtin', 'source', '.', 'time', 'if', 'while', 'until', 'for', 'case']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+export const WINDOWS = process.platform === 'win32';
+export const PROGRAM_ENDINGS = WINDOWS ? ['.exe', '.cmd', '.bat', ''] : [''];
+export const DOES_NOTHING_ON_WINDOWS = '@exit /b 0\r\n';
+const STANDS_FOR_A_PROGRAM = /^@"([^"%]+)" %\*\r\n$/;
+const nameOf = (path: string): string => (WINDOWS ? basename(path).toLowerCase().replace(/\.(exe|cmd|bat)$/, '') : path.split('/').pop() ?? path);
+const sameFile = (a: string, b: string): boolean => (WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
+const inside = (path: string, folder: string): boolean => sameFile(path, folder) || sameFile(path.slice(0, folder.length + 1), `${folder}${sep}`);
 function programPath(name: string, cwd: string, path: string): string | null {
-  if (name.includes('/')) {
-    const p = resolve(cwd, name);
-    return existsSync(p) ? p : null;
-  }
-  for (const dir of path.split(':').filter(Boolean)) if (existsSync(join(dir, name))) return join(dir, name);
+  const bases = name.includes('/') || (WINDOWS && name.includes(sep)) ? [resolve(cwd, name)] : path.split(delimiter).filter(Boolean).map((dir) => join(dir, name));
+  for (const base of bases) for (const ending of PROGRAM_ENDINGS) if (existsSync(`${base}${ending}`)) return `${base}${ending}`;
   return null;
 }
 const PYTHON = /^python(\d+(\.\d+)*)?$/;
@@ -53,7 +57,7 @@ interface Trust { node?: boolean; python?: boolean; go?: boolean; writable?: str
 const installed = (at: string, writable: string[]): string | null => {
   let real: string;
   try { real = realpathSync(at); } catch { return null; }
-  return writable.some((w) => real === w || real.startsWith(`${w}/`)) ? null : (real.split('/').pop() ?? real);
+  return writable.some((w) => inside(real, w)) ? null : nameOf(real);
 };
 const realOf = (at: string): string => { try { return realpathSync(at); } catch { return at; } };
 /** A file's first line as its first 200 bytes hold it, read as latin1: a `#!` line, or how a binary starts. Only those bytes are read. */
@@ -71,12 +75,20 @@ export function firstLine(path: string): string {
  * line, through `env` or not), each as `trust` allows; or one that reads no file.
  */
 function traced(program: string, args: string[], cwd: string, path: string, trust: Required<Trust>, depth = 0): boolean {
-  const name = program.split('/').pop() ?? program;
-  const at = programPath(program, cwd, path);
+  const name = nameOf(program);
+  let at = programPath(program, cwd, path);
   if (at === null) return false;
   if (READS_NOTHING.has(at) || READS_NOTHING.has(realOf(at))) return true;
   // Node and Python by the name of the file they are, never by the name of a link to it.
   const real = installed(at, trust.writable);
+  if (WINDOWS && /\.(cmd|bat)$/i.test(at)) {
+    const text = readFileSync(at, 'utf8');
+    if (text === DOES_NOTHING_ON_WINDOWS) return true;
+    const stoodFor = STANDS_FOR_A_PROGRAM.exec(text)?.[1];
+    if (stoodFor !== undefined) return depth === 0 && traced(stoodFor, args, cwd, path, trust, depth + 1);
+    if (real === null || depth > 0 || !existsSync(at.slice(0, -4))) return false;
+    at = at.slice(0, -4);
+  }
   if (name === 'node' || real === 'node') return trust.node && real === 'node';
   let head = '';
   try {
@@ -131,7 +143,7 @@ function pnpmShim(at: string): string | null {
   return shim && !existsSync(join(dir, 'node')) ? resolve(dir, shim[1]!) : null;
 }
 /** The shells whose script, named as their one argument, is read as the command (`sh file`, `/bin/sh file`). */
-const SCRIPT_SHELLS = new Set(['sh', 'bash', 'dash', 'zsh']);
+export const SCRIPT_SHELLS = new Set(['sh', 'bash', 'dash', 'zsh']);
 /** A shell script a command segment runs, and its command lines: the `#!` line, comments and blank lines left out. */
 interface Script { file: string; lines: string[] }
 /**
@@ -222,7 +234,7 @@ export function scriptFilters(command: string, cwd: string, depth = 0): (Filter 
 /** The program the command starts with, a plain name or path, when the shell can't find it on `path`: the command can't start. */
 export function absent(command: string, cwd: string, path: string): string | null {
   const first = wordsOf(segmentsOf(command)[0] ?? '').find((w) => !ASSIGNMENT.test(w));
-  if (first === undefined || !/^[\w.+@/-]+$/.test(first) || BUILTINS.has(first) || KEYWORDS.has(first)) return null;
+  if (first === undefined || !/^[\w.+@/-]+$/.test(first) || BUILTINS.has(first) || KEYWORDS.has(first) || (WINDOWS && SCRIPT_SHELLS.has(first))) return null;
   return programPath(first, cwd, path) === null ? first : null;
 }
 /** `go test`, whose reads no tracer sees: the run can fail on its report, but can't pass (see the runner). */
@@ -270,10 +282,10 @@ const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', '/bin/sh', '/bin/bash', '/b
  * command's own would); `untraced …` for a program the tracers can't see into; null for a Node or Python child.
  */
 export function hiddenChild(spawned: Spawned, cwd: string, path: string, node: string, writable: string[] = [cwd]): string | null {
-  const program = spawned.file.split('/').pop() ?? spawned.file;
+  const program = nameOf(spawned.file);
   if (spawned.detached) return `detached ${program}`;
   const fromPython = spawned.traced !== undefined;
-  if (!fromPython && spawned.file === node) return null;
+  if (!fromPython && sameFile(spawned.file, node)) return null;
   const trust = { node: !fromPython || spawned.traced === true, python: spawned.traced === true, go: false, writable };
   let command: string | null = null;
   if (spawned.shell) command = [spawned.file, ...spawned.args].join(' ');
@@ -281,6 +293,10 @@ export function hiddenChild(spawned: Spawned, cwd: string, path: string, node: s
     const at = spawned.args.indexOf('-c');
     if (at < 0) return `untraced program ${program}`;
     command = spawned.args[at + 1] ?? '';
+  } else if (WINDOWS && program === 'cmd') {
+    const at = spawned.args.findIndex((arg) => arg.toLowerCase() === '/c');
+    if (at < 0) return `untraced program ${program}`;
+    command = spawned.args.slice(at + 1).join(' ').replace(/^"(.*)"$/s, '$1');
   }
   const mask = command === null ? null : maskIn(command);
   if (mask !== null) return mask;
