@@ -1,4 +1,4 @@
-# 0032: What the app, hook-test and package code moved for size said in comments
+# 0033: What the app, hook-test and package code moved for size said in comments
 
 Status: accepted (#3719, and main's size findings at fc09a09cb on `crates/deep-hook/tests/cli.rs`, `packages/extension-host/src/host.ts` and `packages/asks/src/index.ts`, which no issue names). The size ratchet's fix moves one named concept to a file of its own, and a new file starts with no comments (0001). Each note below is what a comment on the moved code said, with the file and the symbol it now governs. Nothing here is a new decision.
 
