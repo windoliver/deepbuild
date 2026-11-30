@@ -583,7 +583,7 @@ fn run_view(
             // #268's wrong field: the shore measured from each item's centre.
             if app.planted == Some(Planted::ShoreFieldFromCentre) {
                 scene
-                    .plant_shore_from_centre(&composed)
+                    .plant_shore_from_centre(&composed, &crate::particles::clock_ms)
                     .map_err(|r| refused(r.code, r.path))?;
             }
             // #2017's planted plate: each tile shades from its level's own vertex normals.

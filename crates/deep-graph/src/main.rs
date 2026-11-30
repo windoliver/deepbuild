@@ -1,11 +1,3 @@
-//! `deep-graph layout`: JSON lines in, one JSON line out per input line, in order, exit 0; a line
-//! that can't be read or lacks a required field answers `{"ok":false,"code":"bad_input"}`. The
-//! surface is the #394 acceptance README's, with #399's `replaced`, `ms` (on a line that lays new
-//! nodes into the kept picture), the kept `memory` on a refusal and the planted `from_scratch`;
-//! #1417's `timed: true` adds `ms` to a fresh layout's answer, the time its cost is fitted to.
-//! #1826's suite adds `layout.algo` `tree`, `treemap` (with `layout.box` and the answer's `boxes`)
-//! and `grid`, and the planted `rank_by_id` and `even_treemap`.
-
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 
@@ -30,10 +22,6 @@ fn layout_line(input: &Value) -> Result<Value, Refused> {
             names: String::new(),
         });
     };
-    // The wrong programs, reachable only here. #399 AC1's `from_scratch`: a from-scratch layout
-    // with the same seed, the memory ignored. #1826 AC1's `rank_by_id`: the layout's places handed
-    // out in ID order, so a node's rank is its ID's, not its depth's. #1826 AC2's `even_treemap`:
-    // every leaf's `size` read as 1, so the box splits evenly.
     let planted = match input.get("planted") {
         None => "",
         Some(Value::String(p))
@@ -90,9 +78,6 @@ fn layout_line(input: &Value) -> Result<Value, Refused> {
         places.sort_by_key(|p| (p.rank, p.order));
         laid.memory = laid.memory.into_keys().zip(places).collect();
     }
-    // A layout afresh places every rank and carries its time when asked; a line that lays nodes
-    // into the kept picture carries it always; one that changes nothing stays the same bytes in
-    // every process (#394).
     let (replaced, with_ms) = match &memory {
         None => {
             let mut ranks: Vec<u32> = laid.memory.values().map(|p| p.rank).collect();

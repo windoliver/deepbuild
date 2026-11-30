@@ -56,7 +56,7 @@ pub fn diameter(l: &Light, camera: &Camera) -> Option<f64> {
         return None;
     }
     // The silhouette's half angle is asin(r ÷ d); on the axis it lands at scale × tan of it.
-    Some(2.0 * camera.scale * r / (d - r * r).sqrt())
+    Some(2.0 * camera.scale * r / deep_canvas::ops::sqrt(d - r * r))
 }
 
 /// The tile size `l` asks for at `camera`: the smallest at least its range sphere's diameter in
