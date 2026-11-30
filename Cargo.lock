@@ -2523,7 +2523,7 @@ dependencies = [
  "image",
  "libc",
  "libm",
- "opus-rs",
+ "opuscule",
  "png 0.18.1",
  "rusty_aac",
  "serde_json",
@@ -2885,6 +2885,15 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
+]
+
+[[package]]
+name = "deep-player-sound"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-media",
+ "deep-codecs",
+ "serde_json",
 ]
 
 [[package]]
@@ -4212,8 +4221,6 @@ dependencies = [
 [[package]]
 name = "glamx"
 version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28d74079318e3a077bd3d15faa90fde24fa37bb9f157f92f853e6019a15fd413"
 dependencies = [
  "approx",
  "glam 0.33.12",
@@ -6077,8 +6084,6 @@ dependencies = [
 [[package]]
 name = "icu_segmenter"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82d07aafccd67af15d02512a6adf5896fbc5ed00f2e99b471d2efa14016db3db"
 dependencies = [
  "core_maths",
  "icu_collections",
@@ -8051,10 +8056,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
-name = "opus-rs"
-version = "0.1.42"
+name = "opuscule"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bafbcaf2ed381cdf68ced4ed8d16517de90ffd7424e36f0b9e45d67fbe30b1f9"
+checksum = "418827b94acaa183462024021324b6e733086466375604eb60e584c7acd4462c"
 dependencies = [
  "libm",
 ]
@@ -8256,8 +8261,6 @@ dependencies = [
 [[package]]
 name = "parry2d"
 version = "0.31.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe1ba500175e957aaa27ddc92290ec8ff503d73331365443660816d6302e2a31"
 dependencies = [
  "approx",
  "arrayvec",
@@ -8285,8 +8288,6 @@ dependencies = [
 [[package]]
 name = "parry3d"
 version = "0.31.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b626edc0b497dba4bdf6e1e0797895294ed9f61dac2bd28cb5d34d37ad2ca7e"
 dependencies = [
  "approx",
  "arrayvec",
@@ -9395,8 +9396,6 @@ checksum = "a611d15b50743feb4c76b7d03edcb0e64f399c26961e4efe6975bc398be6aa3d"
 [[package]]
 name = "rapier2d"
 version = "0.36.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b73d84c8e78f4fbd46fb5c800bbdb15cad6ef2bd517de6a4d31fe60edd838f8d"
 dependencies = [
  "approx",
  "arrayvec",
@@ -9417,8 +9416,6 @@ dependencies = [
 [[package]]
 name = "rapier3d"
 version = "0.36.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "033e2edc815d61ab97bd74ed5d1cbea5ebe575218774a7cfedbd3551f0033317"
 dependencies = [
  "approx",
  "arrayvec",

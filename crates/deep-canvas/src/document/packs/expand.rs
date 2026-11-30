@@ -87,6 +87,16 @@ pub(super) fn expand_one(
             }
             issues.push(issue);
             ok = false;
+        } else if super::inputs::soft_outside(input, value) {
+            let mut issue = Issue::error(
+                "soft_range",
+                id,
+                at(&format!("params/{name}")),
+                value.clone(),
+                &format!("outside the soft range of {}'s input `{name}`", recipe.id),
+            );
+            issue.severity = "warning";
+            issues.push(issue);
         }
     }
     for (name, input) in &recipe.inputs {

@@ -2,8 +2,8 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "a992c5cf6ec03a71e18403c5ad38140b8866183eb3d12fe74e79173aeff2caa1",
-  "runtime_digest": "b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
+  "set_digest": "db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7",
+  "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
       "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
@@ -524,6 +524,18 @@
               "wide"
             ]
           },
+          "vendor/glamx": {
+            "version": "a37182f3532e3a4a",
+            "features": []
+          },
+          "vendor/parry3d": {
+            "version": "67952ff1c1db5616",
+            "features": []
+          },
+          "vendor/rapier3d": {
+            "version": "29f30295fb18f00f",
+            "features": []
+          },
           "wide": {
             "version": "1.7.1",
             "features": [
@@ -533,35 +545,6 @@
         },
         "equivalence": "measured",
         "state": "backend_bytes"
-      }
-    },
-    "popup@1": {
-      "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
-      "reference": "popup",
-      "kit": [
-        "fixtures",
-        "clean_rebuild",
-        "patch_fuzz",
-        "read_set",
-        "order",
-        "schedule",
-        "repair_loop",
-        "carried_state",
-        "late_entry",
-        "time_order",
-        "contribution",
-        "catalog",
-        "migration",
-        "bit"
-      ],
-      "behavior": "none",
-      "module": "popup",
-      "implementation": {
-        "name": "popup",
-        "version": "1.0.0",
-        "pins": {},
-        "equivalence": "bit",
-        "state": "canonical"
       }
     },
     "record@1": {

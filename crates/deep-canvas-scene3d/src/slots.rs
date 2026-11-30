@@ -437,6 +437,7 @@ type Sink<'s, 'a> = (
     &'s mut Vec<(&'a str, Shape, Option<Material>)>,
     &'s mut Layer3,
     &'s mut Vec<Vec3>,
+    &'s mut Vec<crate::scene::Placed>,
 );
 
 /// A fed instancer's solids at `t`: each prototype solid of each slot that draws, addressed
@@ -453,7 +454,7 @@ pub(crate) fn place<'a>(
     t: i64,
     (at, of, from, assets): (&Affine3, &[String], &[Affine3], Option<Assets<'_>>),
     protos: &BTreeMap<String, Vec<Solid>>,
-    (batches_all, layer, bounds): Sink<'_, 'a>,
+    (batches_all, layer, bounds, placed): Sink<'_, 'a>,
 ) -> Result<(), Refused> {
     let (n, units) = units(map, id, params, t)?;
     let path = format!("items/{id}/params/of");
@@ -488,6 +489,13 @@ pub(crate) fn place<'a>(
         }
         batch_of.push(ids);
     }
+    layer.solids.reserve(
+        units
+            .iter()
+            .filter(|(_, shown)| *shown)
+            .map(|(unit, _)| batch_of.get(unit.proto).map_or(0, Vec::len))
+            .sum(),
+    );
     for (unit, _) in units.iter().filter(|(_, shown)| *shown) {
         let (Some(solids), Some(batches)) = (protos.get(&of[unit.proto]), batch_of.get(unit.proto))
         else {
@@ -516,7 +524,10 @@ pub(crate) fn place<'a>(
             if unit.unseen {
                 (s.cast_only, s.cast_shadow) = (true, false);
             } else {
-                bounds.extend(s.points());
+                match &s.mesh {
+                    Some(mesh) => placed.push((s.model, mesh.clone())),
+                    None => bounds.extend(s.points()),
+                }
             }
             layer.solids.push(s);
         }
