@@ -27,13 +27,26 @@
     "variants": null,
     "since": "R1",
     "stability": "stable",
-    "digest": "d1:ef964cca49b77fd02010af414d06151d4e00e842b9714db30b16a99a920e797c",
+    "digest": "d1:46c3dbcfad559c34095cc9d7c8428aaa48fd71662faa42a1e7aa6a186d629cc3",
     "params": {
       "type": "object",
       "properties": {
         "type": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "readings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -590,17 +603,35 @@
     "tracking": "#359",
     "preview_since": "R1",
     "decide_by": "R4",
-    "digest": "d1:1e34ef8a97474d44b1cbff77e9b435e5e6b18ac4123956b0d29066f1a990dd5a",
+    "digest": "d1:f7dfd566080cd23b59004326061db5bc647edea3ab65f8cf520f8773cb7cfe67",
     "params": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "index": {
+          "type": "object",
+          "properties": {
+            "slot": {
+              "const": "index@1"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "slot",
+            "revision"
+          ],
+          "additionalProperties": true
         }
       },
       "required": [
-        "name"
+        "name",
+        "index"
       ],
       "additionalProperties": false
     }
@@ -766,7 +797,7 @@
     "tracking": "#363",
     "preview_since": "R1",
     "decide_by": "R4",
-    "digest": "d1:7b959c929cca7fc80f98820934c9c93e767a8866fadad5a3db367ccfe61e0900",
+    "digest": "d1:9946e48b8044cc7dcc6d0076c43087700863408c89340785262481a5b21f4cde",
     "params": {
       "type": "object",
       "properties": {
@@ -793,6 +824,19 @@
                 "type": "integer",
                 "minimum": 1
               }
+            },
+            "quota": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "bytes"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
