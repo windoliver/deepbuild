@@ -945,6 +945,7 @@ pub struct Scene {
     pub probes: Vec<crate::probe::Probe>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
+    pub covers: Vec<crate::cover::Cover>,
     /// #462: each box, cylinder and sphere item's shape and world matrix (its size applied) at t,
     /// drawn or not, by ID: the world-space volumes a look region's mask names.
     pub volumes: BTreeMap<String, (Shape, [[f64; 4]; 3])>,
@@ -1860,6 +1861,7 @@ pub(crate) fn evaluate_compiled(
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
+    let mut covers = Vec::new();
     for layer_id in &order {
         let Some(list) = by_layer.get_mut(layer_id) else {
             continue;
@@ -2232,16 +2234,13 @@ pub(crate) fn evaluate_compiled(
                     if layer.solids.len() == before {
                         continue;
                     }
+                    let last = layer.solids.last().expect("just pushed");
+                    covers.extend(last.cover(k, params, &whole, &items, look)?);
                     // #224: a surface's grid lines, along its mesh's edges.
                     if k == "surface@1" {
-                        let solid = layer.solids.last().expect("just pushed");
-                        let built = whole.clone().or_else(|| solid.mesh.clone());
-                        let built = built.expect("a built mesh");
-                        if let Some(l) =
-                            crate::surface::grid_line(id, &built, params, look, solid.model)?
-                        {
-                            layer.lines.push(l);
-                        }
+                        let built = whole.as_ref().or(last.mesh.as_ref()).expect("a built mesh");
+                        let line = crate::surface::grid_line(id, built, params, look, last.model);
+                        layer.lines.extend(line?);
                     }
                     // #2017: a plate with levels draws as its tiles, each at the level its error
                     // projected at the view chooses; one split by material draws whole.
@@ -2881,6 +2880,7 @@ pub(crate) fn evaluate_compiled(
         read_normal: false,
         probes,
         tints: crate::tints::tints(map, look, t)?,
+        covers,
         volumes,
         stroked: BTreeMap::new(),
         pictures: insets.pictures,

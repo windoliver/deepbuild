@@ -53,7 +53,7 @@ pub(crate) use parse::*;
 
 use captured::captured;
 use in_look::in_look_status;
-use reports::{fill_lights, light_reports};
+use reports::{fill_lights, ground_reports, light_reports};
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     match run(app, out, call) {
@@ -712,7 +712,7 @@ fn run_view(
             }
             let selected = levels.select(&composed, &scene);
             let settled = levels.settle(&selected);
-            let seeding = effects::seeding(app.planted, n - args.from);
+            let seeding = effects::seeding(app.planted, n.wrapping_sub(args.from));
             // #420 AC1's wrong program steps the operators' clock from the last frame drawn,
             // so a seek starts it again at zero; the shipped one reads t itself.
             let fx_t = match app.planted {
@@ -1885,18 +1885,15 @@ fn run_view(
                 frame.insert("lod".into(), crate::lod::rows(&choices));
             }
             passes_before = deep_gpu::counted::compute_passes();
-            if let (Some((item, at)), Some(tiles)) = (&args.ground_points, &tiles) {
-                let light = crate::lod::Light {
-                    scene: &scene,
-                    last_split: drawn.counts.cascade_splits.last().copied(),
-                    unbaked: app.planted == Some(Planted::TerrainNoHorizonBake),
-                    by_slope: app.planted == Some(Planted::TerrainOcclusionFromSlope),
-                };
-                frame.insert(
-                    "ground_points".into(),
-                    crate::lod::ground_points(item, at, tiles, &choices, &light),
-                );
-            }
+            ground_reports(
+                &mut frame,
+                &args,
+                &scene,
+                app,
+                &drawn,
+                tiles.as_ref(),
+                &choices,
+            );
             if args.cull_report && capture && !noop {
                 let mut rows = Vec::new();
                 for r in session3::kept(app) {
