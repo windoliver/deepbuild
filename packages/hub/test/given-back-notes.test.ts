@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
-import { AnswerDelivery, type AnswerDeliveryOptions } from '../src/answer-delivery.js';
+import { AnswerDelivery } from '../src/answer-delivery.js';
 import type { Draft } from '../src/wire.js';
+
+type AnswerDeliveryOptions = ConstructorParameters<typeof AnswerDelivery>[0];
 
 function delivery() {
   const live = new Map([['s1', {}]]);

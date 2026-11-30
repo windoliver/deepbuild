@@ -501,6 +501,7 @@ pub struct Outside {
     pub readings: BTreeMap<String, Value>,
     /// `<source>.<column>` → its column.
     pub columns: BTreeMap<String, Column>,
+    pub decoded: BTreeMap<String, Arc<Value>>,
 }
 
 impl Outside {
@@ -513,6 +514,9 @@ impl Outside {
         }
         for (name, c) in &self.columns {
             h.text(name).bytes(&c.sha256);
+        }
+        for handle in self.decoded.keys() {
+            h.text(handle);
         }
         h.finish()
     }
@@ -1428,6 +1432,14 @@ impl Session {
     pub fn set_readings(&mut self, readings: BTreeMap<String, Value>) {
         if readings != self.outside.readings {
             self.outside.readings = readings;
+            self.outside_key = self.outside.key(self.hash);
+            self.reading_at = self.bump();
+        }
+    }
+
+    pub fn set_decoded(&mut self, decoded: BTreeMap<String, Arc<Value>>) {
+        if !decoded.keys().eq(self.outside.decoded.keys()) {
+            self.outside.decoded = decoded;
             self.outside_key = self.outside.key(self.hash);
             self.reading_at = self.bump();
         }

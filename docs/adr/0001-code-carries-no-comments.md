@@ -74,7 +74,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0032](0032-a-restore-keeps-the-record-it-replaces.md): what a restore keeps of the record it replaces, the sentence you confirm, and a restore cut off midway
 - [0033](0033-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
 - [0034](0034-annotations-on-a-path.md): how `around`, `angle` and `at.fit` are built: a brace's depth, where two paths cross, which way an arc turns, and what a fit scales about
-- [0036](0036-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
+- [0036](0036-sound-in-the-web-player.md): sound in the web player: the Opus decoder, the one decode at export, the sound module and the worklet's clock
+- [0037](0037-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
 
 ## Open
 

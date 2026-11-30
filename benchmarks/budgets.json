@@ -2666,6 +2666,21 @@
       ]
     },
     {
+      "id": "web-sound",
+      "command": [
+        "node",
+        "benchmarks/web-sound.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {
+        "report.opus_per_mille_of_16_bit": 99
+      },
+      "initialReason": "Issue #294 first measurement (#294.c08e4074): the merge base refuses every strip in a web export, so no bundle carries sound. One `deep-show run` (target/debug) exports a piece with one strip of 6 s of Opus at 128 kbit/s, made by the machine's ffmpeg from a seeded program, and reads the receipt's audio: the file's bytes in the bundle, the bytes the player holds for it decoded, and the bundle bytes per thousand of its 1,152,000 decoded bytes as 16-bit stereo at 48 kHz, rounded up. The criterion holds the Opus file under 10% of those bytes, so the count's ceiling is 99; the reading on a Mac17,10 on 2026-11-30 goes in the pull request. Without ffmpeg or a debug build the three numbers are null and the count reads INCONCLUSIVE. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#294.c08e4074"
+      ]
+    },
+    {
       "id": "logic-step-blocks",
       "command": [
         "node",

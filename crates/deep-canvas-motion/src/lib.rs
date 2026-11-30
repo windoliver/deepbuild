@@ -36,6 +36,7 @@ pub mod morph;
 pub mod motif;
 pub mod occurrence;
 mod pace;
+mod param_at;
 pub mod present;
 pub mod program;
 pub mod quat;
