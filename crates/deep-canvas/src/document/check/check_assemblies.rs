@@ -11,18 +11,20 @@ pub(super) fn check_constraints(doc: &Value, sealed: &Sealed, issues: &mut Vec<I
         let Some(kind) = entry.get("kind").and_then(Value::as_str) else {
             continue;
         };
-        let Some(module) = registry::core_lists::constraint_owner(kind) else {
-            continue;
+        let lacks = if kind == "spring_chain" {
+            Some("reads a bake that no build makes yet".to_string())
+        } else {
+            registry::core_lists::constraint_owner(kind)
+                .filter(|module| sealed.lacks(module))
+                .map(|module| format!("is the {module} module's, which this build lacks"))
         };
-        if sealed.lacks(module) {
+        if let Some(lacks) = lacks {
             issues.push(Issue::error(
                 "module_missing",
                 key,
                 format!("constraints/{key}/kind"),
                 json!(kind),
-                &format!(
-                    "constraint kind `{kind}` is the {module} module's, which this build lacks"
-                ),
+                &format!("constraint kind `{kind}` {lacks}"),
             ));
         }
     }

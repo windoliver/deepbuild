@@ -1,0 +1,10 @@
+{
+ "fixture": "print.block.2d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "9b6b11fbd660a0ba0aa37b115651f3545076229ef1c8dc65c97a4103282d397d"
+}

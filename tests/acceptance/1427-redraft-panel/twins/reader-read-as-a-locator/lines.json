@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "            reader: value[\"reader\"].as_str().map(str::to_owned),"
+      ],
+      "wrong": [
+        "            reader: value[\"reader\"][\"id\"].as_str().map(str::to_owned),"
+      ]
+    }
+  ]
+}
