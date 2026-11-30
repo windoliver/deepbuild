@@ -51,7 +51,10 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/2718/tsconfig.json     
 The file reads #191's `release` build, `cargo build --locked --release -p deep-physics-rapier --bin deep-physics`,
 made once and copied out of the target folder; the suite's own cargo call finds it made. Node built-ins and vitest
 only, no network. No process is started but `cargo` and `deep-physics`, each waited for. A process that can't be run
-fails with `BLOCKED:`, one that doesn't finish with `INCONCLUSIVE:`; nothing unrun passes.
+fails with `BLOCKED:`, one that doesn't finish with `INCONCLUSIVE:`; nothing unrun passes. No function in
+`helpers.ts` asserts: what the program answers and what the judge finds wrong with it both come back as text, so the
+test's failing assertion is in its own file. Nothing there stands in for the backend or the grab: every body state it
+reads is the program's own.
 
 ## The surface under test
 
