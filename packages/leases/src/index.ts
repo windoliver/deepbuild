@@ -202,7 +202,6 @@ class Table implements LeaseTable {
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
   private readonly ends = new Map<string, string>();
-  /** Leases whose release is being appended: still held, and not ended twice. */
   private readonly ending = new Set<string>();
   /** Each run's recorded processes: by ID, the process.ended that proves it gone, once there is one. */
   private readonly procs = new Map<string, Map<number, string | undefined>>();
@@ -477,7 +476,6 @@ class Table implements LeaseTable {
     // One read of the process table per agent a tick: a leased command holds several leases under one agent.
     const starts = new Map<number, ReturnType<typeof startOf>>();
     for (const h of [...this.held.values()]) {
-      // A lease whose release is being appended has ended for the tick: nothing is recorded of it after its release.
       if (!this.held.has(h.lease.id) || this.ending.has(h.lease.id)) continue;
       if (now > h.lease.expires && this.plant === 'releases-at-expiry') {
         await this.end(h, []);
@@ -541,8 +539,7 @@ class Table implements LeaseTable {
     return this.end(h, proof);
   }
   private async end(h: Held, proof: string[]): Promise<number | undefined> {
-    // A tick and its holder's release can each reach a lease across an await: it ends once. It stays held until the
-    // record takes its release, so a release the record refuses frees nothing (#3862).
+    // Held until the record takes its release (#3862); `ending` keeps a tick and its holder's release from ending it twice.
     const { id } = h.lease;
     if (!this.held.has(id) || this.ending.has(id)) return undefined;
     const now = this.options.now();
