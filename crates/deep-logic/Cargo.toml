@@ -32,6 +32,10 @@ web-time = "=1.1.0"
 wasmtime = { version = "=49.0.5", default-features = false, features = ["cranelift", "runtime", "std", "addr2line"] }
 libc = "0.2"
 
+# Issue #2662: check_allocations.rs builds its programs with the encoder deep-canvas-sandbox writes with.
+[dev-dependencies]
+wasm-encoder = { version = "=0.258.3", default-features = false, features = ["std", "wasmparser"] }
+
 [[bin]]
 name = "deep-logic"
 path = "src/main.rs"
@@ -60,3 +64,8 @@ path = "../../tests/acceptance/2662/live_record.rs"
 [[test]]
 name = "acceptance_2662_goldens"
 path = "../../tests/acceptance/2662/goldens.rs"
+
+# deep-canvas-sandbox's one test of #2662, here because the canvas lint reads only files inside that crate.
+[[test]]
+name = "acceptance_2662_check_allocations"
+path = "../../tests/acceptance/2662/check_allocations.rs"

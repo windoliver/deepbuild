@@ -100,6 +100,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         add_without_depth_test: p == Some(Planted::AddWithoutDepthTest),
         ids_by_draw_position: p == Some(Planted::IdsByDrawPosition),
         overlay_keeps_grid_on_seek: p == Some(Planted::OverlayKeepsGridOnSeek),
+        cover_keeps_planar_uv: p == Some(Planted::CoverKeepsPlanarUv),
+        triplanar_by_shaded_normal: p == Some(Planted::TriplanarByShadedNormal),
         horizon_unbaked: p == Some(Planted::TerrainNoHorizonBake),
         occlusion_from_slope: p == Some(Planted::TerrainOcclusionFromSlope),
         ids_ignore_mask: p == Some(Planted::IdsIgnoreMask),

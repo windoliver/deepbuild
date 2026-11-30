@@ -104,6 +104,7 @@ impl Draw {
             module: &p.sealed.fills,
             planted: None,
             memo: None,
+            clock_ms: None,
         };
         let (scene, look) = deep_play::scene::evaluate(
             p.document(),

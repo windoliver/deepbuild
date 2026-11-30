@@ -263,6 +263,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         read_normal,
         probes,
         tints,
+        covers,
         volumes,
         stroked,
         pictures,
@@ -307,6 +308,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *read_normal == b.read_normal
         && *probes == b.probes
         && *tints == b.tints
+        && *covers == b.covers
         && *volumes == b.volumes
         && *stroked == b.stroked
         && *pictures == b.pictures
