@@ -1,0 +1,41 @@
+#3289 redraft-bound: what the blind job ran on base 93b69b5b0 (2026-11-29, Mac)
+
+Not run here: these four files with real hubs, on the base or on any twin, and the before lane. The worktree has no
+node_modules and no workspaces build, and the brief leaves runs over about 2 minutes, cargo builds and the lane to
+the implementer under the test grant. The before lane's lines for the change, the merge base and the four twins are
+the first run that counts.
+
+1. The wrapping, on stand-ins (scratch folder, the repository's node_modules linked, vitest 5.0.5): a stand-in redraft
+   file with one test, registered by helpers.ts's registerRedraftTestsHere inside an async describe, then read by
+   expectEachFailureAnAssertionNaming with the waiter-never-wakes patterns.
+   - stand-in passes:                        main ✓, naming test ✓
+   - stand-in fails at an assertion naming
+     "session 74dd1bed-… never woke within 30 s": main ×, naming test × AssertionError: 1 redrafted test(s) failed at an
+                                               assertion naming the session: "main": AC2 idle session 74dd1bed-2982-48d0-8fc5-2b5453f2feab
+                                               (1 of 20 answered) never woke within 30 s of its answer: expected undefined to be defined: expected 1 to be +0
+   - stand-in throws a plain Error with the same words: naming test × Error: not counted as a reading: "main" failed on Error: …
+   - stand-in fails at an assertion naming nothing: naming test × Error: not counted as a reading: "main" failed on AssertionError: expected 1 to be 2 …
+   - stand-in throws "BLOCKED: cargo build failed": naming test × Error: BLOCKED: cargo build failed (the redrafted test "main" could not run)
+   The redrafted tests report under the wrapping suite, so their names carry its #3289 tags.
+
+2. How the lane sees the files (node, scripts at the base):
+   - scripts/lanes-lists.mjs: tests/acceptance/3289-redraft-bound/ is alone; timed: waiter-never-wakes.test.ts.
+   - proof-change.mjs tagsWithImports: each file carries only its own #3289 tags and #3289.24701d6f, no #25 tag.
+   - proof-binaries.mjs selectBinaries(waiter-never-wakes.test.ts): target deep-hook, deep-show; the file reaches the hub.
+   - proof-change.mjs spans: one describe and one unskipped leaf test per file, both tagged.
+   - packages/hub/src/plant.ts and setup.ts hold each twin's find lines once (lines.json as copied from the redraft's).
+
+3. Static checks, none naming a file of this folder (main's own findings elsewhere listed by the first three):
+   - node scripts/comment-ratchet.mjs   exit 1, main's: packages/hub/src/paths.ts, products.ts, vfs.ts, packages/record/src/index.ts
+   - node scripts/wait-ratchet.mjs      exit 1, main's: packages/hub/test/reach-card-words.test.ts
+   - node scripts/twins-lint.mjs        exit 1, main's: tests/acceptance/910, 992, 995-sweep-2047 whole-file twins
+   - node scripts/repo-rules.mjs        exit 0
+   - node scripts/alone-lint.mjs        PASS alone: 960 entries each name their reason
+   - npx tsc --noEmit -p tests/acceptance/3289-redraft-bound   exit 0
+
+4. Readings used for the budget, from the implementer's saved runs (~/mac-runs/3289-lane-out):
+   - flags.test.ts and session-end.test.ts in one vitest spawn, no twin: 70.27 s, 2026-11-28 04:08, load 2.51 to 4.65.
+   - the first draft's nested lane over the three redraft files, 6 bay uses (6 workspaces builds, none reused), 10 file
+     runs: 1173.6 s, 2026-11-28 03:20 to 03:42, load 32.39 falling to 1.61.
+   - in that run every redrafted test failed on its twin at its assertion (lane2/lane-reading.json); the causes' words
+     are the patterns the naming tests match.

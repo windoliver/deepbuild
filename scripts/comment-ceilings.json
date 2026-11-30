@@ -1307,7 +1307,7 @@
   "crates/deep-scene3d-render/src/kept.rs": 21,
   "crates/deep-scene3d-render/src/label.wgsl": 12,
   "crates/deep-scene3d-render/src/lend.rs": 23,
-  "crates/deep-scene3d-render/src/lib.rs": 748,
+  "crates/deep-scene3d-render/src/lib.rs": 744,
   "crates/deep-scene3d-render/src/local.rs": 82,
   "crates/deep-scene3d-render/src/local_tone.rs": 28,
   "crates/deep-scene3d-render/src/local_tone.wgsl": 40,
