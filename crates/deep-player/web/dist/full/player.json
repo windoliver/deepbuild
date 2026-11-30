@@ -2,11 +2,11 @@
   "wasm_bindgen": "0.2.129",
   "set": "full",
   "files": {
-    "player.js": "a3cbc71d1fd2cae1718272056d4c8b7fbbf44e3fd61bae2a991a9139933a79ed",
-    "player_bg.wasm": "3a979b1b9824a700b0ada1cf09a52f0d8dcaceb174ba314e6cef85539cd6e77f"
+    "player.js": "e1af8888f5e9ec294c7d784db3bbbbf2ea6e65b804f4f7f758826c9a4b957199",
+    "player_bg.wasm": "a9302507c3762bf03d7eef83f1baa90e27b45b67c54a2d212889a89ab0991315"
   },
   "core_version": "0.0.0",
-  "set_digest": "fc78102adbff1f2f8d4deabbe6be2114badc684ba93728939f83b3f5c636d06d",
+  "set_digest": "d3903e71fbe0b70db1cee14dd57044f571ab96af0df8de62954f6d49c67d09dc",
   "runtime_digest": "b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
   "modules": [
     "building",
