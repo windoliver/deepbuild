@@ -1,7 +1,3 @@
-// #3502, first criterion, its first and third clauses: the three vendored trees are one release at or past 0.3.13,
-// with what must agree for that to be true of the build (README: One release), and `node scripts/vendor-rebase.mjs
-// check` passes on it. Its second clause is build.test.mjs's and its fourth rows.test.mjs's.
-// Run: node --test tests/acceptance/3502/pin.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -15,7 +11,6 @@ test('AC1 #3502.46a47d8c node scripts/vendor-rebase.mjs check passes on the new 
   requireNewPin();
   const rows = carriedRows(read(REPO, TABLE));
   assert.ok(rows?.length, `${TABLE} holds the carried-patch table under "## Carried patches"`);
-  // The lint lists each row's suite by loading its file: node's mark of this running test file stays behind.
   const { NODE_TEST_CONTEXT: _parent, ...env } = process.env;
   const run = spawnSync(process.execPath, ['scripts/vendor-rebase.mjs', 'check'], { cwd: REPO, encoding: 'utf8', timeout: 3_000_000, maxBuffer: 1 << 28, env });
   const output = tilde(`${run.stdout ?? ''}${run.stderr ?? ''}`);

@@ -1,10 +1,3 @@
-// #3502, ninth criterion: the Rebase trial names the versions moved to, the result of each suite it lists, and the
-// outcome; a trial with a suite unrun leaves this open (README: The Rebase trial).
-//
-// The record's words are an agent's, so what the tree can answer is held against the tree: the versions against the
-// manifests and Cargo.lock, the outcome against whether they moved, and the suites it must list against the rows
-// the moved trees still carry. Whether each suite passes is rows.test.mjs's run, and #1426's own record test's.
-// Run: node --test tests/acceptance/3502/trial.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blocked, carriedRows, read, REPO, TABLE } from './common.mjs';
@@ -17,8 +10,6 @@ test('AC9 #3502.16dea0e8 the Rebase trial names the versions moved to, as the tr
   assert.deepEqual(judgeTrial(text, pinsAt(REPO), rows), []);
 });
 
-// Made-up records over a made-up tree: three trees moved from 1.2.3 to 1.2.5, the toolkit from 0.4.0 to 0.5.0, and
-// two rows still carried in them.
 const PINS = { 'gpui-pre': '1.2.5', 'gpui-pre-apple': '1.2.5', 'gpui-pre-macos': '1.2.5', 'gpui-kit': '0.5.0' };
 const ROWS = [
   { behavior: 'A carried surface', issue: '#901', files: ['vendor/gpui-pre-apple/src/metal_renderer.rs'] },

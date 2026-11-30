@@ -1,11 +1,3 @@
-// #3502, first criterion, its fourth clause, and the second criterion's run: every remaining row's test passes on the
-// new pin, and each removed row's test still passes without our change. One run serves both: each test file a cell
-// names is run once, with every test the two lists need from it (README: Every row's test). A row whose test can't
-// run reads BLOCKED and one whose test can't decide here INCONCLUSIVE, each naming the row; neither passes.
-//
-// The rows' tests build the app's binaries, show windows and hold the GPU; some take an hour. This file is run by a
-// person, on a Mac with a display, its screen on and unlocked (README: How to run).
-// Run: node --test tests/acceptance/3502/rows.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blocked, carriedRows, mergeBase, read, REPO, requireNewPin, retiredRows, showAt, TABLE } from './common.mjs';

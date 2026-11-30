@@ -1,13 +1,3 @@
-// #3502, first and second criteria, on planted trees and on the table's words; fast, no build.
-//
-// AC1: "A row whose test can't run reads BLOCKED, naming it, never PASS". A planted table over a planted test file
-// whose tests pass, fail, are skipped, say they could not run, say they could not decide, or aren't there, read
-// through the runner and the judge rows.test.mjs holds the real rows to.
-// AC2: each removed row names the upstream change that meets its removal condition, on the real table against the
-// merge base's; and "a planted removal of a row whose condition the release doesn't meet fails that row's test,
-// naming it", on a planted tree through the judge rows.test.mjs holds the real removed rows to (README: The planted
-// removal).
-// Run: node --test tests/acceptance/3502/rows-planted.test.mjs
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -15,7 +5,6 @@ import { test } from 'node:test';
 import { atLeast, blocked, CARRIED, carriedRows, COLUMNS, mergeBase, read, REPO, RETIRED, RETIRED_COLUMNS, retiredRows, rowName, showAt, TABLE, tempDir, treeVersion } from './common.mjs';
 import { judgeMetByPin, judgeRetired, judgeRows, runCells } from './rows.mjs';
 
-/** A tree in a temporary folder, from a map of its files. */
 function plantTree(files) {
   const root = tempDir('tree');
   for (const [path, text] of Object.entries(files)) {
@@ -72,8 +61,6 @@ test('AC2 #3502.e03d1e0d each row that was removed names the upstream change tha
   assert.deepEqual([...failures, ...judgeMetByPin(head, treeVersion(REPO, 'gpui-pre'), atLeast)], []);
 });
 
-// The planted tree: a stub crate with two carried changes, each with its row's test, and the stub release they were
-// carried on. The release gives the farewell upstream and not the greeting.
 const OURS = "// DeepBuild patch (windoliver/deepbuild#11): the greeting names who it greets.\nexport const greet = (who) => `hello, ${who}`;\nexport const part = (who) => `goodbye, ${who}`;\n";
 const RELEASE = "export const greet = () => 'hello';\nexport const part = (who) => `goodbye, ${who}`;\n";
 const TESTS = [
@@ -84,7 +71,6 @@ const TESTS = [
 const GREETING = { behavior: 'The greeting names who it greets', issue: '#11', test: '`tests/carried.test.mjs › the greeting names who it greets`', removal: 'stub greets by name', upstream: 'example/stub#7' };
 const FAREWELL = { behavior: 'The farewell names who leaves', issue: '#12', test: '`tests/carried.test.mjs › the farewell names who leaves`', removal: 'stub parts by name', upstream: 'example/stub#9' };
 
-/** The check rows.test.mjs runs on the real tree: the removed rows named, and each one's test run without our change. */
 function removedRowsCheck(root, baseText) {
   const text = read(root, TABLE);
   const { removed, failures } = judgeRetired(carriedRows(baseText), carriedRows(text), retiredRows(text));
@@ -94,15 +80,12 @@ function removedRowsCheck(root, baseText) {
 
 test('AC2 #3502.e03d1e0d a planted removal of a row whose condition the release doesn\'t meet fails that row\'s test, naming it; a removal the release meets passes', () => {
   const base = carried([GREETING, FAREWELL]);
-  // The farewell's row removed: the release meets its condition, and its test passes on the tree without our change for it.
   const honest = plantTree({ [TABLE]: `${carried([GREETING])}\n${retiredTable([FAREWELL])}`, 'vendor/stub/lib.mjs': OURS, 'tests/carried.test.mjs': TESTS });
   assert.deepEqual(removedRowsCheck(honest, base), []);
-  // Planted: the greeting's row removed too, and our change with it, on a release that doesn't greet by name.
   const planted = plantTree({ [TABLE]: `${carried([])}\n${retiredTable([FAREWELL, GREETING])}`, 'vendor/stub/lib.mjs': RELEASE, 'tests/carried.test.mjs': TESTS });
   const failures = removedRowsCheck(planted, base);
   assert.equal(failures.length, 1, `the planted removal fails one row's test: ${failures.join('\n')}`);
   assert.ok(failures[0].startsWith(`FAIL row ${rowName(GREETING)}: its test tests/carried.test.mjs › the greeting names who it greets fails`), `the failure names the row and its test: ${failures[0]}`);
-  // A removed row that names no upstream change, and one with no retired row at all, fail by name too.
   const unnamed = plantTree({ [TABLE]: `${carried([GREETING])}\n${retiredTable([{ ...FAREWELL, upstream: 'upstream has it now' }])}`, 'vendor/stub/lib.mjs': OURS, 'tests/carried.test.mjs': TESTS });
   assert.match(removedRowsCheck(unnamed, base).join('\n'), /the retired row #12 The farewell names who leaves names no upstream change/);
   const silent = plantTree({ [TABLE]: carried([GREETING]), 'vendor/stub/lib.mjs': OURS, 'tests/carried.test.mjs': TESTS });

@@ -1,23 +1,9 @@
-// #3502, seventh criterion: on each reference Mac, a 300-frame animation in the app's focused window presents at the
-// display's rate, and no frame waits more than 4 ms for its drawable (drafted), read from the present times the
-// carried hook reports; the merge base's reading is recorded beside it; off a reference Mac this reads INCONCLUSIVE
-// (README: The animation).
-//
-// The reading is taken in `deep-show live`: a looping film in the app's real window, a release build, five runs
-// after a warm-up one, each judged on the first 300 frames presented after the film's first pass, and the two
-// limits by the budgets' own
-// `judgeLimit` (scripts/benchmark.mjs). The machine is read before anything is built: off a reference Mac, on
-// battery, in Low Power Mode, warm or loaded, the test is INCONCLUSIVE, naming which. The second test holds the
-// record of both sides' readings to its shape; it runs on any machine.
-// Run: node --test tests/acceptance/3502/animation.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blocked, EVIDENCE, inconclusive, judgeLimit, load, read, referenceModels, releaseBinary, REPO, timingProblem } from './common.mjs';
 import { ANIMATION_FRAMES, animationReading, DRAWABLE_WAIT_MS, film, filmSpanNs, judgeFrameRecord, liveRun, scenario } from './show.mjs';
 
-/** Where the head's reading and the merge base's are kept (README: The records). */
 const RECORD = `${EVIDENCE}/frames.json`;
-/** The film's first pass, then long enough for 300 frames at a third of a 60 Hz display's rate. */
 const WATCH = { watch_from: 'first_frame', watch_ms: filmSpanNs() / 1e6 + 15_000 };
 const RUNS = 5;
 

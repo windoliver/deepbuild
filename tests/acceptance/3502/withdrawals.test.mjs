@@ -1,14 +1,3 @@
-// #3502, sixth criterion: with a planted Notification Center whose calls take 2 s to return, 20 withdrawals in a row
-// leave an input's frame on screen within 2 frames (drafted); the merge base waits on its UI thread and fails, naming
-// the call (README: The withdrawals).
-//
-// The run is `deep-show live` with one wake, `withdrawals`: the app withdraws 20 notifications in a row by GPUI's own
-// call while another thread posts an input into the window's queue. The center is planted by the loader
-// (planted-center.m), so the same one stands under the head's build and the merge base's. Which thread made each of
-// the center's calls is a count, judged on any Mac that shows the window; the input's 2 frames are a time, judged on
-// a reference Mac at rest in a release build, and INCONCLUSIVE anywhere else. The merge base is the `deep-show`
-// DEEP_3502_BASE_SHOW names; without it that test is BLOCKED.
-// Run: node --test tests/acceptance/3502/withdrawals.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { debugBinary, givenBinary, inconclusive, releaseBinary, timingProblem } from './common.mjs';
@@ -16,10 +5,8 @@ import { centerCalls, FRAMES, judgeWithdrawals, liveRun, plantedCenter, requireS
 
 const WAKE = { after_ms: 1_000, by: 'withdrawals', count: WITHDRAWALS };
 
-/** One run under the planted center: the still board settles, then the wake; the check's two findings. */
 function withdrawalsRun(bin, what) {
   const center = plantedCenter();
-  // The merge base's UI thread sits in the center for 20 withdrawals of two 2 s calls each before it answers.
   const live = liveRun(bin, scenario(stillBoard(), { wake: [WAKE] }), { env: center.env, timeoutMs: 900_000 });
   requireShown(live, what);
   const wake = (Array.isArray(live.wakes) ? live.wakes : []).find(({ by }) => by === WAKE.by);

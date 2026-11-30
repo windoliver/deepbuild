@@ -1,22 +1,12 @@
-// #3502, fifth criterion: #3441's tick lists are played through the new pin's cap with no patch of ours for it, and
-// the counts are recorded; under the thermal cap, 600 ticks exactly 1/60 s apart present more than 300 frames; the
-// merge base presents 300 and fails, naming the count (README: The cap).
-//
-// The cap played is the tree's own: its rule is taken as text from vendor/gpui-pre, built by rustc into a small
-// program and fed each list's tick times (cap.mjs). Run on the merge base, this same test plays the merge base's
-// rule and fails on its 300, naming it.
-// Run: node --test tests/acceptance/3502/cap.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EVIDENCE, read, REPO, treeVersion } from './common.mjs';
 import { judgeUnpatched, listName, LISTS, play, treeRule } from './cap.mjs';
 
-/** Where the counts are kept for #3441 (README: The records). */
 const COUNTS = `${EVIDENCE}/cap-counts.json`;
 const BOUND = 300;
 const FIRST = LISTS.findIndex(({ cap, hz, ticks, jitter_us: jitter }) => cap === 'thermal' && hz === 60 && ticks === 600 && !jitter);
 
-/** The recorded counts against the ones just played: each list recorded, with the count this run counted. */
 function recordProblems(counts, release) {
   const text = read(REPO, COUNTS);
   if (text === null) return [`the counts aren't recorded: no ${COUNTS}`];

@@ -1,11 +1,3 @@
-// #3502, fourth criterion: a shown window holding a still document for 60 s runs 0 request-frame callbacks on the
-// new pin, as #1551 reads it; a planted link that never pauses fails, naming the count.
-//
-// The surface is #1551's (tests/acceptance/1551/README.md): the canvas-idle lane's still board in `deep-show live`,
-// watched for 60 s from the moment it settles, `live.request_frames` and `live.window`, and the planted
-// `link_never_stops`. A count is judged on any Mac that shows the window. A tree that isn't on the new pin fails
-// before a window opens: 0 callbacks on the old pin is #1551's reading, not this one.
-// Run: node --test tests/acceptance/3502/still.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { debugBinary, requireNewPin } from './common.mjs';

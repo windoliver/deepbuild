@@ -1,6 +1,3 @@
-// Criterion 3's tools (README: The pictures): the replica's picture of each shipped page, taken through `deep-drive`
-// as #124 and #1458 drive it (`launch`, `screenshot`), a PNG read to its pixels, and the judge that holds the head's
-// pictures against the merge base's and against the list of differing pictures. Nothing here draws a page.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,16 +5,10 @@ import { join } from 'node:path';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { blocked, clip, EVIDENCE, read, REPO, tempDir, tilde } from './common.mjs';
 
-/** The record every picture draws, the replica's own fixture of 40 open asks, read from this checkout by both sides. */
 export const RECORD = join(REPO, 'docs/spikes/338/fixtures/needs-you.events.jsonl');
-/** Where the differing pictures are listed with their causes. */
 export const LIST = `${EVIDENCE}/pictures.json`;
 export const THEMES = ['light', 'dark'];
 
-/**
- * The two windows: `opening`, the size the app opens at, which the clean look names (`window_width`, `window_height`),
- * and `reference`, the design's reference window, which a launch that names no size opens.
- */
 export function windows(root = REPO) {
   const look = JSON.parse(read(root, 'crates/deep-canvas-marks/looks/clean.json') ?? 'null');
   const find = (value) => (value && typeof value === 'object'
@@ -29,11 +20,6 @@ export function windows(root = REPO) {
 }
 
 let homes = null;
-/**
- * One `deep-drive` process fed `calls` and read to its end: its reply to each call, after its `{"ready": true}`.
- * Every process of a run gets the same home folder, emptied first, so a page that draws from its home draws the same
- * for both sides and nothing one replica leaves there reaches the next.
- */
 function drive(bin, calls) {
   homes ??= tempDir('home');
   const [out, home] = [join(tempDir('drive'), 'out'), join(homes, 'home')];
@@ -50,7 +36,6 @@ function drive(bin, calls) {
   return lines.slice(1);
 }
 
-/** The shipped pages: the values `deep-drive`'s `launch.center` accepts, as its refusal of an unknown one lists them (#1458, #1592). */
 export function shippedPages(bin) {
   const [reply] = drive(bin, [{ call: 'launch', launch: { from: 'fixture', fixture: RECORD, center: 'deepbuild/no-such-page' } }]);
   const listed = /one of (\[[^\]]*\])/.exec(String(reply?.error?.message ?? ''));
@@ -61,16 +46,8 @@ export function shippedPages(bin) {
 }
 
 export const keyOf = (page, window, theme) => `${page} ${window} ${theme}`;
-/**
- * The first-launch page shows only on a machine whose setup hasn't finished (#1461's `launch.setup`): launched as
- * any other center the replica draws the page behind it, so its launch says `setup: "unfinished"`.
- */
 const FIRST_LAUNCH = /(?:^|\/)welcome$/;
 
-/**
- * The picture of each page in each window and theme, from the build `bin`: a map from `<page> <window> <theme>` to
- * `{path, sha256}` or `{error}`, each page in a replica of its own, as #1458 launches them.
- */
 export function takePictures(bin, pages, sizes) {
   const taken = new Map();
   for (const page of pages) for (const window of sizes) for (const theme of THEMES) {
@@ -84,13 +61,9 @@ export function takePictures(bin, pages, sizes) {
   return taken;
 }
 
-// ---------------------------------------------------------------------------------------------------
-// A PNG's pixels: 8 bits a sample, not interlaced, as the replica writes its screenshots.
-
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const CHANNELS = { 0: 1, 2: 3, 4: 2, 6: 4 };
 
-/** `{width, height, channels, data}` of a PNG file, `data` its samples row by row; throws for a file it can't read so. */
 export function readPng(path) {
   const bytes = readFileSync(path);
   if (!bytes.subarray(0, 8).equals(SIGNATURE)) throw Error(`${tilde(path)} is no PNG`);
@@ -119,7 +92,6 @@ export function readPng(path) {
   return { width: header.width, height: header.height, channels, data };
 }
 
-/** Writes pixels as a PNG, for a planted picture. */
 export function writePng(path, { width, height, channels, data }) {
   const chunk = (type, body) => {
     const head = Buffer.alloc(8), tail = Buffer.alloc(4);
@@ -137,7 +109,6 @@ export function writePng(path, { width, height, channels, data }) {
   writeFileSync(path, Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
 }
 
-/** How two pictures differ, as a phrase naming how many pixels and the first; null when they are equal pixel for pixel. */
 export function difference(a, b) {
   if (a.error || b.error) return a.error && b.error ? `neither side has it (${a.error}; ${b.error})` : `one side has no picture (${a.error ?? b.error})`;
   if (a.sha256 === b.sha256) return null;
@@ -152,7 +123,6 @@ export function difference(a, b) {
   return count ? `${count} of ${one.width * one.height} pixels differ, the first at ${first % one.width}, ${Math.floor(first / one.width)}` : null;
 }
 
-/** The list of differing pictures (README: The pictures): `{differing: [{page, window, theme, cause}]}`; none when the file isn't there. */
 export function listed(root = REPO) {
   const text = read(root, LIST);
   if (text === null) return [];
@@ -161,13 +131,8 @@ export function listed(root = REPO) {
   if (!Array.isArray(list)) throw Error(`${LIST} isn't {"differing": [{"page", "window", "theme", "cause"}]}`);
   return list;
 }
-/** A cause is a sentence: three words or more. */
 const isCause = (cause) => typeof cause === 'string' && cause.trim().split(/\s+/).length >= 3;
 
-/**
- * Criterion 3: every picture of the head equals the merge base's, or is on the list with its cause; and nothing on
- * the list is equal. `head` and `base` are `takePictures`' maps, `list` the list's entries. Each failure names its picture.
- */
 export function judgePictures(head, base, list) {
   const failures = [], differing = [];
   const named = new Map(list.map((entry) => [keyOf(entry.page, entry.window, entry.theme), entry]));
@@ -184,7 +149,6 @@ export function judgePictures(head, base, list) {
   return { failures, differing };
 }
 
-/** Whether a picture shows anything: it has pixels, and they aren't all one color. */
 export function drawn(picture) {
   if (picture.error) return false;
   const { width, height, channels, data } = readPng(picture.path);

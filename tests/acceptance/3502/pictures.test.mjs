@@ -1,11 +1,3 @@
-// #3502, third criterion: the replica's pictures of every shipped page at the head and at the merge base are equal,
-// in light and dark at both windows, or each differing picture is listed with its cause (README: The pictures).
-//
-// The head's pictures come from this checkout's `deep-drive`; the merge base's from the `deep-drive` built at the
-// merge base, as it is there, which DEEP_3502_BASE_DRIVE names by its path. Without it the comparison is BLOCKED,
-// never a pass. The second test shows the comparison isn't empty: the same build's picture taken twice is equal, a
-// picture shows something, and a planted change of one pixel is listed by name.
-// Run: node --test tests/acceptance/3502/pictures.test.mjs
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';

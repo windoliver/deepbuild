@@ -1,13 +1,3 @@
-// #3502, eighth criterion: budgets, on the reference Mac in the local preflight, compared with the merge base:
-// `terminal-60hz`, `canvas-idle`, `app-select-700` and `deep-list-700` read within their margins.
-//
-// The comparison is the budget window's (docs/parallel-proof.md, 12a): on a reference Mac it measures each merged
-// commit against its own merge base, 20 samples a side, by `judgeTask` of scripts/benchmark.mjs, and proves a
-// criterion through the tasks of benchmarks/budgets.json that name it. So, as #3440's budget criterion is carried,
-// this test holds what makes that record this criterion's proof: each of the four tasks names the criterion, and each
-// is the task the merge base holds, its command, margin, limits and targets unmoved (`validateBudgets`). No test here
-// takes a sample or judges a time: a run outside a window is a reading, and agents never run the window.
-// Run: node --test tests/acceptance/3502/budgets.test.mjs
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';

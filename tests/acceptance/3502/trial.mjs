@@ -1,15 +1,9 @@
-// Criterion 9's judge (README: The Rebase trial): the record under "## Rebase trial" in
-// vendor/gpui-pre-apple/upstream/README.md, in the shape #1426's suite pinned (a `Tried:` line, an `Outcome:` line, a
-// table of suites and results), held to what this criterion adds: the versions moved to, each of the three trees' and
-// gpui-kit's, as the tree holds them; a result for each suite it lists; and the outcome. A suite unrun leaves it open.
 import { inGpui, lockPackages, rowName, TREES, treeVersion } from './common.mjs';
 
 export const HEADING = '## Rebase trial';
-/** The suites #1426's criterion names for a moved pin, which its judge still asks of this section. */
 export const NAMED = ['#377', '#390', '#391', '#140', '#358'];
 const MOVED = ['gpui-pre', 'gpui-pre-apple', 'gpui-pre-macos', 'gpui-kit'];
 
-/** The record, parsed; null when the file has no such section. */
 export function readTrial(text) {
   const lines = (text ?? '').split('\n');
   const start = lines.indexOf(HEADING);
@@ -25,16 +19,11 @@ export function readTrial(text) {
   return { tried, outcome, suites };
 }
 
-/** What the tree holds of each thing a trial moves: the three trees' versions and Cargo.lock's gpui-kit. */
 export const pinsAt = (root) => ({
   ...Object.fromEntries(TREES.map((tree) => [tree, treeVersion(root, tree)])),
   'gpui-kit': lockPackages(root).find(({ name }) => name === 'gpui-kit')?.version ?? null,
 });
 
-/**
- * The record's words, and the tree where the tree can answer: `pins` from `pinsAt`, `rows` the carried rows. Each
- * failure is a sentence naming what is missing.
- */
 export function judgeTrial(text, pins, rows) {
   const record = readTrial(text);
   if (!record) return [`no "${HEADING}" section: the trial has no record, which leaves this open`];

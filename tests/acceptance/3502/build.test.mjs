@@ -1,7 +1,3 @@
-// #3502, first criterion, its second clause: the workspace builds on the new pin, as the lanes build it
-// (`cargo build --workspace --locked`). A tree that isn't on the new pin fails before any build starts: a build of
-// the old pin says nothing of the new one.
-// Run: node --test tests/acceptance/3502/build.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
