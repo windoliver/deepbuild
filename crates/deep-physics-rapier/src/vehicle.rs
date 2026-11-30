@@ -583,8 +583,6 @@ impl Vehicles {
         let rb = &mut world.bodies[h];
         rb.set_linvel(v0, false);
         rb.set_angvel(w0, false);
-        // Rapier keeps a torque from step to step until it is reset; `push` resets forces only.
-        rb.reset_torques(false);
         // Each touching wheel's spring push and grip impulse: the controller's on static ground;
         // on a body that isn't, its damper and grip read the chassis's velocity less that body's.
         let pushes: Vec<(f32, f32, Option<RigidBodyHandle>)> = c
