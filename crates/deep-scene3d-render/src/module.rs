@@ -180,13 +180,21 @@ pub struct Shared {
 type Setup = Box<dyn FnOnce(&mut Renderer, &Device) + Send>;
 
 impl Shared {
-    pub fn setup(&mut self, device: &Device, f: impl FnOnce(&mut Renderer, &Device) + Send + 'static) {
+    pub fn setup(
+        &mut self,
+        device: &Device,
+        f: impl FnOnce(&mut Renderer, &Device) + Send + 'static,
+    ) {
         if self.renderer.is_none() && self.planted.builds_on_first_frame {
             self.setup.push(Box::new(f));
             return;
         }
         let planted = self.planted;
-        f(self.renderer.get_or_insert_with(|| Renderer::new(device, planted)), device);
+        f(
+            self.renderer
+                .get_or_insert_with(|| Renderer::new(device, planted)),
+            device,
+        );
     }
 }
 
