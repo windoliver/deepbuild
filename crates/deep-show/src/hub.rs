@@ -1244,14 +1244,6 @@ impl<'a> Hub<'a> {
                 }
                 (h.clone(), Value::Object(v))
             })
-            // #1967: each terminal recording as the decode worker converted it, which a cell
-            // grid that plays it reads by its hash.
-            .chain(
-                self.media
-                    .recordings
-                    .iter()
-                    .map(|(sha, c)| (format!("terminal:{sha}"), c.clone())),
-            )
             .collect()
     }
 
@@ -1325,6 +1317,7 @@ impl<'a> Hub<'a> {
             deep_canvas_marks::modules::look_tokens(&self.look),
         );
         s.set_readings(self.readings());
+        s.set_decoded(self.media.recordings.clone());
         s
     }
 
