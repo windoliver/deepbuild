@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { advanceTo, answer, choice, cleanup, created, deepAs, FIRST, PersonSession, reaching, record, shown, sleep, world, type Line, type World } from '../../../tests/acceptance/1340/helpers.ts';
+import { advanceTo, answer, choice, cleanup, created, deepAs, FIRST, PersonSession, reaching, record, shown, world, type Line, type World } from '../../../tests/acceptance/1340/helpers.ts';
 import { hookRequest } from '../../../tests/acceptance/16/helpers.ts';
 
 afterEach(cleanup, 120_000);
@@ -61,7 +61,7 @@ it('deep inbox says who an ask goes to next, then who had it first, and a held s
   let approval: string | undefined;
   for (let i = 0; i < 80 && !approval; i++) {
     approval = (await record(w)).filter((e) => e.kind === 'ask.created' && String(e.data?.question).startsWith(`Approve commit ${commit.slice(0, 12)}`)).map((e) => `ask:${e.id}`)[0];
-    if (!approval) await sleep(250);
+    if (!approval) await new Promise((r) => setTimeout(r, 250)); // deadline: paces 80 reads of the record; an ask never raised fails at the expect below
   }
   expect(approval, 'the held signing call raised an approval ask').toBeDefined();
   expect(String((await created(w, approval!)).data.question)).toContain('+export const orders = ["draft"];');
@@ -90,7 +90,7 @@ it('deep inbox closes a second person\'s ask the first person\'s answer decided,
   let said = '';
   for (let i = 0; i < 40 && !said.includes(`decided for you  ${bobs.handle}`); i++) {
     said = await inboxSays(w);
-    await sleep(250);
+    await new Promise((r) => setTimeout(r, 250)); // deadline: paces 40 reads of the inbox; a card never closed fails at the expect below
   }
   expect(said).toMatch(new RegExp(`decided for you  ${bobs.handle}  .*, answered by maya\\n`));
 }, 600_000);

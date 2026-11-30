@@ -34,6 +34,6 @@
   "crates/deep-show/src/hub.rs": 2412,
   "crates/deep-show/src/main.rs": 2879,
   "packages/asks/src/index.ts": 2040,
-  "packages/extension-host/src/host.ts": 3150,
+  "packages/extension-host/src/host.ts": 3119,
   "packages/hub/src/core.ts": 2615
 }

@@ -1,4 +1,3 @@
-
 use std::collections::BTreeMap;
 
 use deep_canvas::interval::{self as iv, Iv};
@@ -282,10 +281,44 @@ impl Verdict {
 }
 
 const MATH: &[&str] = &[
-    "abs", "acos", "add", "asin", "atan", "atan2", "ceil", "clamp", "cos", "cross", "distance",
-    "div", "dot", "exp", "exp2", "floor", "fract", "inverse_sqrt", "length", "log", "log2", "max",
-    "min", "mix", "mod", "mul", "neg", "normalize", "pow", "rem", "round", "sign", "sin",
-    "smoothstep", "sqrt", "sub", "tan", "trunc",
+    "abs",
+    "acos",
+    "add",
+    "asin",
+    "atan",
+    "atan2",
+    "ceil",
+    "clamp",
+    "cos",
+    "cross",
+    "distance",
+    "div",
+    "dot",
+    "exp",
+    "exp2",
+    "floor",
+    "fract",
+    "inverse_sqrt",
+    "length",
+    "log",
+    "log2",
+    "max",
+    "min",
+    "mix",
+    "mod",
+    "mul",
+    "neg",
+    "normalize",
+    "pow",
+    "rem",
+    "round",
+    "sign",
+    "sin",
+    "smoothstep",
+    "sqrt",
+    "sub",
+    "tan",
+    "trunc",
 ];
 
 pub fn transfer(op: &str, args: &[Fact]) -> Fact {
@@ -305,8 +338,9 @@ pub fn transfer_with(op: &str, args: &[Fact], options: CheckOptions) -> Fact {
         return Fact::top(out);
     }
     let each1 = |f: &dyn Fn(Lane) -> Lane| Fact::of((0..n).map(|i| f(arg(0).lane(i))).collect());
-    let each2 =
-        |f: &dyn Fn(Lane, Lane) -> Lane| Fact::of((0..n).map(|i| f(arg(0).lane(i), arg(1).lane(i))).collect());
+    let each2 = |f: &dyn Fn(Lane, Lane) -> Lane| {
+        Fact::of((0..n).map(|i| f(arg(0).lane(i), arg(1).lane(i))).collect())
+    };
     let each3 = |f: &dyn Fn(Lane, Lane, Lane) -> Lane| {
         Fact::of(
             (0..n)
@@ -430,9 +464,9 @@ fn unary(op: &str, x: Lane) -> Lane {
                 .infinite(zero, zero && (x.may_neg_zero || a.lo < 0.0))
         }
         "exp" => Lane::of(loose(iv::exp(a)).meet(POS)),
-        "exp2" => Lane::of(
-            loose(iv::exp(a.mul(Iv::point(std::f64::consts::LN_2)).widen(1))).meet(POS),
-        ),
+        "exp2" => {
+            Lane::of(loose(iv::exp(a.mul(Iv::point(std::f64::consts::LN_2)).widen(1))).meet(POS))
+        }
         "log" | "log2" => {
             let p = a.meet(POS);
             let r = if p.is_empty() {
@@ -440,7 +474,8 @@ fn unary(op: &str, x: Lane) -> Lane {
             } else {
                 Lane::of(loose(if op == "log" { iv::log(p) } else { iv::log2(p) }))
             };
-            r.nan(a.lo < 0.0).infinite(false, !p.is_empty() && p.lo < TINY)
+            r.nan(a.lo < 0.0)
+                .infinite(false, !p.is_empty() && p.lo < TINY)
         }
         "sin" => Lane::of(loose(iv::sin(a)).meet(Iv::new(-1.0, 1.0))),
         "cos" => Lane::of(loose(iv::cos(a)).meet(Iv::new(-1.0, 1.0))),
@@ -450,7 +485,11 @@ fn unary(op: &str, x: Lane) -> Lane {
             let r = if d.is_empty() {
                 Lane::EMPTY
             } else {
-                Lane::of(loose(if op == "asin" { iv::asin(d) } else { iv::acos(d) }))
+                Lane::of(loose(if op == "asin" {
+                    iv::asin(d)
+                } else {
+                    iv::acos(d)
+                }))
             };
             r.nan(a.lo < -1.0 || a.hi > 1.0)
         }
@@ -492,7 +531,8 @@ fn binary(op: &str, x: Lane, y: Lane, options: CheckOptions) -> Lane {
             let p = iv::log(a).mul(b);
             let r = Lane::of(loose(iv::exp(p)).meet(POS));
             let pole = a.lo < TINY && b.lo <= 0.0;
-            r.infinite(pole, false).nan(pole && b.lo <= 0.0 && b.hi >= 0.0 && a.lo <= 0.0)
+            r.infinite(pole, false)
+                .nan(pole && b.lo <= 0.0 && b.hi >= 0.0 && a.lo <= 0.0)
         }
         "atan2" => Lane::of(Iv::new(-std::f64::consts::PI, std::f64::consts::PI).widen(4)),
         _ => Lane::TOP,
@@ -613,7 +653,11 @@ fn seed(input: &graph::Input, options: CheckOptions) -> Fact {
             Some(sc) if sc != Sc::F32 => int_lane(sc, Iv::new(lo, hi)),
             _ => Lane::range(lo, hi),
         };
-        let n = if matches!(input.ty, Ty::Tex(_) | Ty::Tex3(_)) { 4 } else { n };
+        let n = if matches!(input.ty, Ty::Tex(_) | Ty::Tex3(_)) {
+            4
+        } else {
+            n
+        };
         return Fact::of(vec![l; n]);
     }
     let float_texture = |unorm: bool, half: bool| {
@@ -845,7 +889,11 @@ impl Env<'_> {
                 }
             };
             let float = sc_of(t) == Some(Sc::F32);
-            let fact = if carried && float { made.carrying() } else { made };
+            let fact = if carried && float {
+                made.carrying()
+            } else {
+                made
+            };
             if let Some(o) = s.args.values().find_map(|a| self.origin_of(a)) {
                 self.origin.insert(key(id, None), o);
             }
@@ -942,12 +990,21 @@ impl Env<'_> {
             "index" => Fact::of(vec![fit(get("a").hull())]).splat(n),
             "size" => Fact::of(vec![Lane::range(1.0, MAX_SIDE); n]),
             "element" => Fact::of(vec![
-                Lane::range(0.0, f64::from(crate::check::MAX_ELEMENTS - 1));
+                Lane::range(
+                    0.0,
+                    f64::from(crate::check::MAX_ELEMENTS - 1)
+                );
                 n
             ]),
             "pixel" => Fact::of(vec![Lane::range(0.0, MAX_SIDE); n]),
-            "abs" => Fact::of(get("x").lanes.into_iter().map(|l| int_lane(sc, l.iv().abs())).collect())
-                .splat(n),
+            "abs" => Fact::of(
+                get("x")
+                    .lanes
+                    .into_iter()
+                    .map(|l| int_lane(sc, l.iv().abs()))
+                    .collect(),
+            )
+            .splat(n),
             _ => Fact::of(vec![whole; n]),
         }
     }
@@ -966,7 +1023,13 @@ impl Env<'_> {
                 .map(|(_, f)| f.clone())
                 .unwrap_or_else(|| Fact::top(1))
         };
-        let finite = |f: &Fact| if f.finite() { Ok(()) } else { Err(Why::Unknown) };
+        let finite = |f: &Fact| {
+            if f.finite() {
+                Ok(())
+            } else {
+                Err(Why::Unknown)
+            }
+        };
         let mats = op == "mul"
             && ["a", "b"]
                 .iter()
@@ -1087,7 +1150,9 @@ impl Env<'_> {
     fn arg_ty(&self, s: &Step, port: &str) -> Option<Ty> {
         match s.args.get(port)? {
             Arg::Lit(v) => crate::check::literal(v),
-            other => self.name_of(other).and_then(|k| self.types.get(&k).cloned()),
+            other => self
+                .name_of(other)
+                .and_then(|k| self.types.get(&k).cloned()),
         }
     }
 }
@@ -1159,7 +1224,10 @@ fn step_maps(v: &Value, path: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
     match v {
         Value::Object(o) => {
             let holds = path.last().is_some_and(|k| k == "steps" || k == "body");
-            if holds && o.values().any(|s| s.get("op").and_then(Value::as_str).is_some()) {
+            if holds
+                && o.values()
+                    .any(|s| s.get("op").and_then(Value::as_str).is_some())
+            {
                 out.push(path.clone());
             }
             for (k, x) in o {
