@@ -9,7 +9,7 @@
 import type { Asks, PlanStep } from '@deepbuild/asks';
 import type { Ledger } from '@deepbuild/budget';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
-import { asCore, readSince, ulid, type Connection, type RecordStore } from '@deepbuild/record';
+import { asCore, readSince, TRUSTED, ulid, type Connection, type RecordStore } from '@deepbuild/record';
 
 interface PurchaseInput {
   /** `run:<ULID>`: a purchase is named as a paid run is. */
@@ -50,8 +50,6 @@ export class BuyingRefused extends Error {
   }
 }
 
-/** The trusted path: only you set a card rule or hand in a receipt, on the card or from `deep inbox`. */
-const TRUSTED: Readonly<Record<string, 'card' | 'inbox'>> = { app: 'card', cli: 'inbox' };
 /** A processor's reference to a card it holds: a short prefix and an ID, never digits alone. */
 const CARD_REF = /^[A-Za-z]{2,8}_[A-Za-z0-9_]{6,}$/;
 const PURCHASE = /^run:[0-9A-Za-z]+$/;

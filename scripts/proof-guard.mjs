@@ -209,7 +209,8 @@ export function guard({ root, change, issue }, approvals, say) {
     const own = items.length > 0 && commit.files.every(({ path }) => items.some((item) => itemPath(item) === path));
     const at = commit.sha ? `commit ${commit.sha.slice(0, 12)}` : 'uncommitted changes';
     const judge = (edit, ...keys) => {
-      if (!edit.hard && own && keys.some((key) => items.includes(key))) say('PASS', 'guard', `${edit.detail}, by approved proposal (${at})`);
+      if (!edit.hard && approvals.byMerge) say('PASS', 'guard', `${edit.detail}, for review at merge (${at})`);
+      else if (!edit.hard && own && keys.some((key) => items.includes(key))) say('PASS', 'guard', `${edit.detail}, by approved proposal (${at})`);
       else {
         refused += 1;
         say('FAIL', 'guard', `${edit.detail} (${at}${edit.hard ? '; refused even as an approved proposal' : own ? '; the approval names no such item' : items.length ? '; the approved commit carries more than the files it names' : ''})`, FIX);
@@ -281,6 +282,7 @@ export function guard({ root, change, issue }, approvals, say) {
       }
       if (isLaneFile(file.path)) laneEdits(file.path, file.status === 'D' || file.hunks.length > 0, '');
       if (before === null) continue; // an added file removes nothing
+      if (isTestFile(file.path) && relevant(before).length && (commit.sha ? /^1[26]0000 /.test(git(root, ['ls-tree', commit.sha, '--', file.path])) : isLink(join(root, file.path)))) judge({ hard: true, detail: `${file.path}: no longer a plain file, so the runner reads other text than the guard does` }, file.path);
       if (isTestFile(file.path)) for (const edit of testEdits(root, commit, file, before, relevant)) judge(edit, file.path, ...edit.test ? [named(file.path, edit.test)] : []);
       else if (underTestPaths(file.path)) for (const edit of fixtureEdits(root, commit, file, before, relevant)) judge(edit, file.path);
       if (file.path === CARRIED_TABLE && budgetsIn(before) !== null && budgetsIn(before) !== budgetsIn(show(root, commit.sha, file.path))) judge({ detail: `${file.path}: a budget number in the carried-patch table changed` }, file.path);

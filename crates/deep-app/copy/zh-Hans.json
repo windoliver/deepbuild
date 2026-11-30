@@ -611,6 +611,10 @@
     "text": "无",
     "source": "140bedbf9c3f6d56a9846d2ba7088798683f4da0c248231336e6a05679e4fdfe"
   },
+  "hub.nothing_names": {
+    "text": "没有任何内容与“{0}”对应。可粘贴 PR 或 issue 的 URL、#n、7 个字符以上的提交 SHA、分支、会话 ID、智能体应用的链接或请求的句柄，也可输入你的会话、wiki 或决定里的词语。",
+    "source": "4dfe32d32d216d03560b28c568caf6d1d32a39534814ca7b242123ae188a8b3b"
+  },
   "hub.permission_prompt": {
     "text": "有一个权限提示在等你",
     "source": "e7c20072cc74041e2ef1e80261dc3f6876723cd608e4d14c66ca608822834211"
@@ -1154,6 +1158,10 @@
   "open.in_the_app_unseen": {
     "text": "，在应用中，未看图片即作答",
     "source": "1a27c9a121bad7dbbc55279d8581e4b6a09badaae7ad737092787381c97ac66e"
+  },
+  "open.message": {
+    "text": "消息 {0}",
+    "source": "b3f3f741e08b2523c001189fc5983242f716e60f1bc140fd043bff633b54b35d"
   },
   "open.no_match": {
     "text": "没有与“{0}”匹配的内容",
