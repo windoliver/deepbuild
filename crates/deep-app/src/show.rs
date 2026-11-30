@@ -615,10 +615,9 @@ pub fn follow(panel: Entity<CanvasPanel>, cx: &mut App) {
             let refused = cx.update(|cx| panel.read(cx).refused());
             let (kept, took, refused) = cx
                 .background_spawn(async move {
-                    let root = crate::hub::root();
-                    let token = root.join("control.token");
-                    let mut hub =
-                        hub.or_else(|| Presentations::open(&crate::hub::address(), &token).ok());
+                    let socket = crate::hub::address();
+                    let mut hub = hub
+                        .or_else(|| Presentations::open(&socket, &crate::hub::token(&socket)).ok());
                     let took = hub.as_mut().map(|hub| hub.take(&refused));
                     (hub, took, refused)
                 })
