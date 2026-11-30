@@ -240,9 +240,13 @@ function worktreeHub(uses: Record<string, unknown>, cwd: string): string | undef
  * none removes (#41): the paths setup writes into every entry, so an update leaves each entry as it was. Undefined
  * for a checkout, which has no versions folder.
  */
-export function installedPrograms(root: string): { deep: string; hook: string } | undefined {
-  const bin = join(root, 'versions', 'current', 'bin');
-  return existsSync(bin) ? { deep: join(bin, 'deep'), hook: join(bin, 'deep-hook') } : undefined;
+export function installedPrograms(root: string): { deep: string[]; hook: string } | undefined {
+  const current = join(root, 'versions', 'current');
+  const bin = join(current, 'bin');
+  if (!existsSync(bin)) return undefined;
+  return process.platform === 'win32'
+    ? { deep: [join(current, 'runtime', 'node.exe'), '--expose-gc', join(bin, 'deep.mjs')], hook: join(bin, 'deep-hook.exe') }
+    : { deep: [join(bin, 'deep')], hook: join(bin, 'deep-hook') };
 }
 /** The target a Linux host's deep-hook is built for (scripts/release-stage.mjs), by Node's name for its architecture. */
 const LINUX_TARGETS: Record<string, string> = { arm64: 'aarch64-unknown-linux-musl', x64: 'x86_64-unknown-linux-musl' };

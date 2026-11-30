@@ -111,7 +111,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
   try {
     // Set up from the app's runtime folder (#1349), that folder becomes a version first, so every entry below names
     // versions/current, which outlives the app being moved; set up from an installed version, there's nothing to copy.
-    if (existsSync(join(REPO, 'runtime', 'node')) && !REPO.startsWith(join(root, 'versions'))) installShipped(root, REPO, deepbuild);
+    if (existsSync(join(REPO, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')) && !REPO.startsWith(join(root, 'versions'))) installShipped(root, REPO, deepbuild);
     await draftAskSettings(root);
     recordLoginPath(root);
     gitRuns();
@@ -248,7 +248,7 @@ async function readHistory(quiet: boolean, tell: (text: string) => void): Promis
 /** DeepBuild's MCP server's program: the installed version's fixed deep, or Node with this checkout's CLI. */
 function mcpServer(root: string, cli: string): { command: string; args: string[] } {
   const installed = installedPrograms(root);
-  return installed ? { command: installed.deep, args: ['mcp'] } : { command: lastingNode(), args: [COLLECTOR, cli, 'mcp'] };
+  return installed ? { command: installed.deep[0]!, args: [...installed.deep.slice(1), 'mcp'] } : { command: lastingNode(), args: [COLLECTOR, cli, 'mcp'] };
 }
 async function builtHook(): Promise<string> {
   // Whether a build lists deep-actions; undefined when its --help can't be read, which is no reason to rebuild.

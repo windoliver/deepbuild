@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
 import { notAnswered, Unanswered } from './client.js';
@@ -243,7 +243,9 @@ const asOneArgument = (word: string): string => (/^[^ "]+$/.test(word) ? word : 
 function logonTask(program: string[], logs: string): string {
   const you = spawnSync('whoami', { encoding: 'utf8', windowsHide: true }).stdout.trim();
   const env = { PATH: process.env.PATH ?? '', USERPROFILE: homedir(), LOCALAPPDATA: dirname(installedRoot()), APPDATA: process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming') };
-  const words = ['--headless', process.execPath, WINDOWS_SERVICE, join(logs, 'hub.log'), ...Object.entries(env).map(([name, value]) => `${name}=${value}`), '--', ...program];
+  const current = join(installedRoot(), 'versions', 'current');
+  const shipped = program[0]!.startsWith(`${current}${sep}`);
+  const words = ['--headless', shipped ? program[0]! : process.execPath, shipped ? join(current, 'packages', 'hub', 'dist', 'service-windows.js') : WINDOWS_SERVICE, join(logs, 'hub.log'), ...Object.entries(env).map(([name, value]) => `${name}=${value}`), '--', ...program];
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -485,7 +487,7 @@ export async function startHub(options: { root?: string; cli: string; quiet?: bo
   // An installed version's login service runs the versions folder's current link, which every update keeps, never a
   // version's own folder (#41); a checkout's runs its own CLI through Node.
   const installed = options.root ? undefined : installedPrograms(root.dir);
-  const program = installed ? [installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
+  const program = installed ? [...installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
   if (options.root) {
     // A dev hub: in a session of its own, so its terminal's hangup never reaches it.
     const log = openSync(join(root.logs, 'hub.log'), 'a', 0o600);
