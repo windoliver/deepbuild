@@ -44,6 +44,10 @@ Status: accepted (#2381). The canvas lint refuses state a check could carry betw
 - **The planted edges moved for size.** `crates/deep-canvas-scene3d/src/scene/rest.rs`, `Scene::plant_edges`. They are #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines read from the unwelded mesh, or drawn over what is in front of them; and #1640's (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`). Under #1782's, a line with a hidden style reads its spans from the planted program. It takes the memo in a pair with the planted name.
 - **The planted shore field takes the memo too.** `crates/deep-canvas-scene3d/src/shore.rs`, `Scene::plant_shore_from_centre` and `field`, which takes it in a pair with its planted program.
 
+## deep-text
+
+- **A run counts the same bytes on every target.** `crates/deep-text/src/cache.rs`, `run_bytes` and `BYTES_PER_KEY`, `BYTES_PER_RUN`, `BYTES_PER_GLYPH`, `BYTES_PER_DECORATION`. The run cache's bound (#856) counts a key as 104 bytes, a run as 112, a glyph as 96 and a decoration as 24: their sizes on the 64-bit reference Macs when this was written, as #1430 fixed a paragraph's. They are a reading for the bound, not the layout, so a run counts alike wherever it is shaped.
+
 ## The hosts
 
 - **deep-gpu owns one memo for the run.** `crates/deep-gpu-layer/src/main.rs`, `App::memo`. Every `Labels` its calls make shares it, so a set, field or tile derived for one call is read by the next.

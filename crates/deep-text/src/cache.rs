@@ -15,7 +15,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use crate::fonts::FACES;
-use crate::shape::{Glyph, Paragraph, Shaped, Span, Spec};
+use crate::shape::{Paragraph, Shaped, Span, Spec};
 
 /// The bytes each cache may hold entries for.
 pub const BOUND: usize = 32 << 20;
@@ -176,14 +176,19 @@ fn font_hash(family: &str, fallback: &[&str], lang: Option<&str>) -> u64 {
     h.finish()
 }
 
+const BYTES_PER_KEY: usize = 104;
+const BYTES_PER_RUN: usize = 112;
+const BYTES_PER_GLYPH: usize = 96;
+const BYTES_PER_DECORATION: usize = 24;
+
 /// The bytes a run counts as: its glyphs, its strings and its entry.
 fn run_bytes(key: &Key, run: &Shaped) -> usize {
-    std::mem::size_of::<Key>()
-        + std::mem::size_of::<Shaped>()
+    BYTES_PER_KEY
+        + BYTES_PER_RUN
         + key.shape.text.len()
         + run.shown.len()
-        + run.glyphs.len() * std::mem::size_of::<Glyph>()
-        + run.decorations.len() * std::mem::size_of::<crate::shape::Decoration>()
+        + run.glyphs.len() * BYTES_PER_GLYPH
+        + run.decorations.len() * BYTES_PER_DECORATION
 }
 
 /// The acceptance suites' wrong programs (#856, #1430), each set only by its `--planted` argument.
