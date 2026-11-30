@@ -45,6 +45,9 @@ const SE_FILE_OBJECT: u32 = 1;
 const LABEL_SECURITY_INFORMATION: u32 = 0x10;
 const NO_WRITE_UP: u32 = 1;
 const INHERITED_BY_ALL_INSIDE: u8 = 3;
+const SYNCHRONIZE: u32 = 0x0010_0000;
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+const TIDY_USAGE: &str = "helper tidy <pid> low|box <name> [--read|--write <path>]...";
 const LOW_USAGE: &str = "helper low <name> [--write <path>]... -- <program> [argument ...]";
 const BOX_USAGE: &str = "helper box <name> [--read <path>]... [--write <path>]... -- <program> [argument ...]";
 
@@ -387,6 +390,7 @@ fn run_contained(name: &str, words: &[String]) -> Result<u8, String> {
     if argv.is_empty() || grants.len() % 2 != 0 {
         return Err(BOX_USAGE.to_string());
     }
+    takes_back_after_this_process("box", name, grants);
     join_job(name)?;
     let (container, spelled) = container_of(name)?;
     if let Some(local) = containers_folder_is_under(&spelled) {
@@ -485,6 +489,7 @@ fn run_at_low(name: &str, words: &[String]) -> Result<u8, String> {
     if argv.is_empty() || grants.len() % 2 != 0 || grants.chunks(2).any(|pair| pair[0] != "--write") {
         return Err(LOW_USAGE.to_string());
     }
+    takes_back_after_this_process("low", name, grants);
     join_job(name)?;
     let low = sid_of(LOW_INTEGRITY)?;
     for pair in grants.chunks(2) {
@@ -495,6 +500,43 @@ fn run_at_low(name: &str, words: &[String]) -> Result<u8, String> {
         labelled(&pair[1], None)?;
     }
     ended
+}
+
+fn takes_back_after_this_process(how: &str, name: &str, grants: &[String]) {
+    let Ok(this_program) = env::current_exe() else {
+        return;
+    };
+    let _ = Command::new(this_program)
+        .args(["tidy", &std::process::id().to_string(), how, name])
+        .args(grants)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(DETACHED_PROCESS)
+        .spawn();
+}
+
+fn tidy(pid: &str, how: &str, name: &str, grants: &[String]) -> Result<u8, String> {
+    let pid: u32 = pid.parse().map_err(|_| TIDY_USAGE.to_string())?;
+    unsafe {
+        let process = OpenProcess(SYNCHRONIZE, 0, pid);
+        if !process.is_null() {
+            WaitForSingleObject(process, INFINITE);
+            CloseHandle(process);
+        }
+    }
+    if how == "low" {
+        for pair in grants.chunks(2) {
+            let _ = labelled(&pair[1], None);
+        }
+        return Ok(0);
+    }
+    let (_, spelled) = container_of(name)?;
+    for pair in grants.chunks(2) {
+        let _ = access(&pair[1], &spelled, None);
+    }
+    unsafe { DeleteAppContainerProfile(wide(name).as_ptr()) };
+    Ok(0)
 }
 
 fn members(name: &str) -> Vec<usize> {
@@ -566,6 +608,7 @@ fn main() -> ExitCode {
         (Some("job"), Some(name)) if args.get(3).map(String::as_str) == Some("--") => run_in_job(name, &args[4..]),
         (Some("box"), Some(name)) => run_contained(name, &args[3..]),
         (Some("low"), Some(name)) => run_at_low(name, &args[3..]),
+        (Some("tidy"), Some(pid)) if args.len() >= 5 => tidy(pid, &args[3], &args[4], &args[5..]),
         (Some("scan"), _) => scan(&args[2..]),
         (Some("procs"), _) => processes(&args[2..]),
         _ => Err(format!("usage: helper own-pipe <pipe> | job <name> -- <program> [argument ...] | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...]")),
