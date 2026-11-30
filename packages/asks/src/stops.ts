@@ -3,6 +3,7 @@
 import { ADAPTERS, readFacts, shipped } from '@deepbuild/adapters';
 import type { AdapterRegistry } from '@deepbuild/adapters';
 import { sha256Hex } from '@deepbuild/contracts';
+import type { RecordStore } from '@deepbuild/record';
 import { isObj } from './model.js';
 import type { Ask, Obj } from './model.js';
 
@@ -94,4 +95,28 @@ export function signInText(agent: string, lapsed: boolean): { question: string; 
     question: lapsed ? `Sign in to ${name} again? Your sign-in lapsed. The work waits, and nothing is lost.` : `Sign in to ${name}? Your words wait for it, and nothing is lost.`,
     steps, where: `${name}'s own window or browser page`, why: lapsed ? `${name} stopped: its sign-in lapsed` : `Your first request needs ${name}, which reads not signed in`,
   };
+}
+
+const STEPS = ['agent.stop', 'session.continued', 'tool.before', 'user.ask', 'claim.made', 'tool.after'];
+const LIFE = ['session.start', 'session.end', 'session.gone'];
+
+export async function sessionsInSight(record: Pick<RecordStore, 'raw'>, kept: number): Promise<{ kinds: string[]; sessions: string[] }[]> {
+  const ends = "kind IN ('session.end', 'session.gone') AND unverified = 0";
+  const open = "status IN ('open', 'later', 'defaulted')";
+  const rows = await record.raw(`WITH starts AS (SELECT s.id, coalesce(s.thread_id, s.id) AS thread, coalesce((SELECT max(log_pos) FROM events INDEXED BY events_session WHERE session_id = s.id AND kind = 'session.start'), 0) AS started FROM sessions s),
+    lives AS (SELECT id, thread,
+      (SELECT log_pos FROM events INDEXED BY events_session WHERE session_id = starts.id AND kind = 'session.end' AND unverified = 0 AND log_pos > max(started, coalesce((SELECT max(log_pos) FROM events INDEXED BY events_session WHERE session_id = starts.id AND kind = 'session.gone' AND unverified = 0), 0)) LIMIT 1) AS ended,
+      (SELECT CASE WHEN kind = 'session.gone' THEN log_pos END FROM events INDEXED BY events_session WHERE session_id = starts.id AND (kind = 'session.start' OR writer = 'hook' OR (${ends})) ORDER BY log_pos DESC LIMIT 1) AS gone,
+      (SELECT min(log_pos) FROM events INDEXED BY events_session WHERE session_id = starts.id AND ${ends} AND log_pos > started) AS rank
+      FROM starts)
+    SELECT id FROM lives WHERE ended IS NULL AND gone IS NULL
+    UNION SELECT id FROM (SELECT id FROM lives WHERE ended IS NOT NULL OR gone IS NOT NULL ORDER BY rank DESC LIMIT ${kept})
+    UNION SELECT l.id FROM asks a JOIN lives o ON o.id = a.session_id JOIN lives l ON l.thread = o.thread WHERE a.${open}
+    UNION SELECT session_id FROM asks WHERE ${open} AND session_id IS NOT NULL
+    UNION SELECT DISTINCT session_id FROM events INDEXED BY events_kind WHERE kind = 'agent.stop' AND writer = 'hook' AND json_extract(data, '$.owner') IN ('you', 'service') AND EXISTS (SELECT 1 FROM asks WHERE kind = 'unblock' AND ${open})`);
+  const sessions = (rows as { id: string }[]).map((r) => r.id);
+  const asked = (await record.raw("SELECT session_id AS id FROM asks WHERE session_id IS NOT NULL UNION SELECT id FROM sessions WHERE json_quote('session:' || replace(replace(replace(id, '-', ''), '_', ''), '.', '')) IN (SELECT scope FROM decisions)")) as { id: string }[];
+  const held = [...sessions, ...asked.map((r) => r.id)];
+  const children = (await record.raw("SELECT session_id AS id FROM events WHERE kind = 'session.start' AND session_id IS NOT NULL AND json_extract(data, '$.parent') IN (SELECT value FROM json_each(?))", [JSON.stringify(held.flatMap((id) => [id, id.replace(/[^0-9A-Za-z]/g, '')]))])) as { id: string }[];
+  return [{ kinds: STEPS, sessions }, { kinds: LIFE, sessions: [...held, ...children.map((r) => r.id)] }];
 }

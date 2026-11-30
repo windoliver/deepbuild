@@ -173,6 +173,17 @@ pub fn evaluated(
     vectors: &crate::Vectors,
     ctx: &Ctx,
 ) -> Result<(Map<String, Value>, Option<Formulas>), Value> {
+    let (mut items, found) = formulas_at(doc, t, vectors, ctx)?;
+    crate::annotations::lower(doc, &mut items, vectors)?;
+    Ok((items, found))
+}
+
+pub(crate) fn formulas_at(
+    doc: &Map<String, Value>,
+    t: i64,
+    vectors: &crate::Vectors,
+    ctx: &Ctx,
+) -> Result<(Map<String, Value>, Option<Formulas>), Value> {
     let program = program(doc, ctx)?;
     let mut items = crate::place::evaluated(doc, &program, t, vectors)?;
     if has_handles(doc) {

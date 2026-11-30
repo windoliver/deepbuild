@@ -61,6 +61,7 @@ impl Run {
             restore_any_version: self.restore_any_version,
             round_hashes: self.round_hashes,
             key_without_rate: self.key_without_rate,
+            key_without_carried: self.key_without_carried,
             table: self.table,
             engine_order: self.engine_order,
             bypass: self.bypass,
