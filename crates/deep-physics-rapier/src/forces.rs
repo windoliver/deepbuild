@@ -52,8 +52,6 @@ impl Rapier {
     /// A drag's medium or a spring's point that reads a channel is what `targets` holds for the
     /// force at this step's time (#2371), and with nothing read the force pushes nothing.
     pub(crate) fn push(&mut self, targets: &Targets) {
-        // #2718: Rapier keeps a body's torque from step to step until it is reset, so a wind's or
-        // a grab's torque is this step's alone only when torques are reset with the forces.
         for (_, h) in &self.bodies {
             self.world.bodies[*h].reset_forces(false);
             self.world.bodies[*h].reset_torques(false);
