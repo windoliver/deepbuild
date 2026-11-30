@@ -1,0 +1,49 @@
+#902 AC10 redraft at the base 91f756592, with this folder added and tests/acceptance/902/'s helpers.ts, scenes.ts and
+geometry.ts present. One run, 2026-11-30 15:39 local, on macOS (Apple silicon, Metal). Node v24.22.2, with
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0; npm ci --no-audit --no-fund had run, and deep-show was already built
+(cargo build --locked --bin deep-show --no-default-features --features full, 3m 01s under the same throttle class).
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/902-redraft-ac10 --no-file-parallelism --testTimeout=600000 ac10-shown.test.ts
+
+Result: 1 failed, exit 1, FAIL for the expected reason, at the missing pack: packs/mech-1.0.0 doesn't exist at the base,
+so deepbuild/mech@1.0.0 is refused, not installed, in the first run (the one that reads the 20-tooth gear's axis). No
+scene was shown, no picture taken, nothing written to docs/evidence/902/ and no taste call read.
+
+
+ RUN  v5.0.5 ~/dev/devin-worktrees/doneright/issue-902-redraft/tests/acceptance/902-redraft-ac10
+
+ ❯ ac10-shown.test.ts (1 test | 1 failed) 5278ms
+   ❯ AC10 #902.358e9a2c the check run's pictures of the gear, the pair and the cam, and the one taste call on them (1)
+     × AC10 #902.358e9a2c the check run takes the 20-tooth gear, the 18 and 36-tooth pair meshing and the cam with its flat follower as stills, and the gears and the cam turning as recordings, from render-back's own frames; the recorded call on exactly those bytes says they look right, and with none the run is INCONCLUSIVE, never PASS 3568ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac10-shown.test.ts > AC10 #902.358e9a2c the check run's pictures of the gear, the pair and the cam, and the one taste call on them > AC10 #902.358e9a2c the check run takes the 20-tooth gear, the 18 and 36-tooth pair meshing and the cam with its flat follower as stills, and the gears and the cam turning as recordings, from render-back's own frames; the recorded call on exactly those bytes says they look right, and with none the run is INCONCLUSIVE, never PASS
+AssertionError: deepbuild/mech@1.0.0 installs from packs/mech-1.0.0: {"packs":[{"pack":"deepbuild/mech","version":"","state":"refused","checks":0,"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"pack.json","actual":"pack.json","what":"can't read the pack file: No such file or directory (os error 2)","fix":"Name an ID the document holds, or remove the reference."}],"layouts":[],"named_by":0}],"counts":{"kits":0,"fields":0,"rewrites":0,"runs":0,"compiles":0},"core":"core@0.0.0","set_digest":"db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7"}: expected undefined to be 'installed' // Object.is equality
+
+- Expected:
+"installed"
+
++ Received:
+undefined
+
+ ❯ mechRun ../902/helpers.ts:35:147
+     33|   const [packs, ...replies] = run(bin, scenario);
+     34|   const row = arr(packs!['packs'], 'packs: packs').filter(isObject).fi…
+     35|   expect(row?.['state'], `${MECH_AT} installs from packs/mech-1.0.0${p…
+       |                                                                                                                                                   ^
+     36|   return replies;
+     37| }
+ ❯ gearAxis ac10-shown.test.ts:42:26
+ ❯ ac10-shown.test.ts:91:121
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  15:39:56
+   Duration  5.45s (tests 98%, transform 1%)
+
