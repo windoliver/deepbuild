@@ -11,6 +11,11 @@
       "development": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./lookup": {
+      "types": "./src/lookup.ts",
+      "development": "./src/lookup.ts",
+      "default": "./dist/lookup.js"
+    },
     "./slices": {
       "types": "./src/slices.ts",
       "development": "./src/slices.ts",

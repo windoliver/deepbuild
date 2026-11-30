@@ -45,6 +45,7 @@ async function approversAtBase(worktree: string): Promise<string[]> {
   const base = await mergeBase(worktree);
   const text = base ? await said(worktree, 'show', `${base}:${APPROVERS_FILE}`).catch(() => '') : '';
   const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  if (lines.join('\n') === 'merge') return [];
   return [...new Set(lines.flatMap((line) => line.split(/\s+/)[0]!.split(',')).filter((p) => PERSON.test(p)))];
 }
 

@@ -577,6 +577,10 @@ impl Replica {
             shared_clock.clone(),
         );
         let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        hub_copy.answers_as(&hub_state);
+        if from == "record_copy" {
+            hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
+        }
         let taker = hub_copy.clone();
         deep_app::hub::set_local(Some(Arc::new(move |method, params| {
             taker.take(method, params)
@@ -1667,11 +1671,7 @@ impl Replica {
             ));
         }
         self.hub_state = state.to_owned();
-        deep_app::record::set_local_hub(match state {
-            "stopped" => deep_app::record::LocalHub::Stops,
-            "slow" => deep_app::record::LocalHub::Slow,
-            _ => deep_app::record::LocalHub::Answers,
-        });
+        self.hub_copy.answers_as(state);
         self.tick();
         Ok(json!({"hub": state}))
     }
