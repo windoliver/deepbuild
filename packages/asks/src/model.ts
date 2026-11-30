@@ -52,7 +52,7 @@ export interface ResolverAnswer {
   budget?: BudgetLeft;
 }
 /** A resolver's read of an ask: the card less what it says it saves and its receipt, which a resolver never sees. */
-export type ResolverAsk = Omit<Card, 'saves' | 'receipt'> & { session: string; key: string; repo: string | null; subject: Subject | null };
+export type ResolverAsk = Omit<Card, 'saves' | 'receipt' | 'routes' | 'next' | 'answered_by'> & { session: string; key: string; repo: string | null; subject: Subject | null };
 export type Resolver = (ask: ResolverAsk) => ResolverAnswer | undefined | Promise<ResolverAnswer | undefined>;
 /** One refusal the core made of a resolver's answer. */
 export interface Refusal { ask: string; resolver: string; decision: string | null; reason: string }
@@ -65,14 +65,14 @@ export interface Refusal { ask: string; resolver: string; decision: string | nul
  */
 export type AsksPlant = 'decision-exists-only'
   | 'origin-from-agent-message' | 'first-recipient-origin' | 'rule-by-recipient-kind' | 'push-target-as-repo' | 'wider-scope-offered'
-  | 'asks-without-tool-before' | HoldPlant;
+  | 'asks-without-tool-before' | 'route-by-words' | HoldPlant;
 /**
  * #1101's planted wrong programs of the hold, which the hub passes on: a yes that starts its step at the click, an Undo
  * that lets the step run anyway or closes the ask as declined, a hub that runs held steps when it starts again, a batch
  * that holds every step, and an Undo that withdraws a step that already ran.
  */
 export const HOLD_PLANTS = ['hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran'] as const;
-export type HoldPlant = typeof HOLD_PLANTS[number];
+type HoldPlant = typeof HOLD_PLANTS[number];
 
 /** What the question card shows for one ask. */
 export interface Card {
@@ -109,6 +109,9 @@ export interface Card {
    * record (#1098). [] for an ask whose plan names none.
    */
   targets: CardTarget[];
+  routes: string[];
+  next: { to: string; at: number } | null;
+  answered_by: string | null;
 }
 /** What a task's check still finds missing (#85). */
 export interface Missing { check: string; reasons: string[]; link: string | null }
@@ -133,7 +136,7 @@ export type InboxStatus = 'queued' | 'shown' | 'later' | 'folded' | 'held' | 'cl
 
 export type Obj = { [key: string]: JsonValue };
 export type Option = { id: string; label: string; decision: Decision };
-export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+export { isObject as isObj } from '@deepbuild/contracts';
 export const bare = (handle: string): string => handle.replace(/^ask:/, '');
 /** A session or project ID as a scope names it: letters and digits only, as the hub's handles hold them. */
 export const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
@@ -207,6 +210,10 @@ export interface Ask {
   missing?: Missing;
   /** A stop's task (#85): the block's signature, and the stop it covers in each session it unblocks. */
   block?: { signature: string; stops: Map<string, string> };
+  routes: string[];
+  next?: string | null;
+  by?: string;
+  consulting?: true;
 }
 
 /**
@@ -216,5 +223,5 @@ export interface Ask {
  */
 export interface HeldDecision {
   handle: string; key: string; scope: string; answer: string; ask: string; state: RuleState;
-  kind: string; subject: Obj | null; bound: number | null; overruled: Set<string>;
+  kind: string; subject: Obj | null; bound: number | null; overruled: Set<string>; pos: number;
 }

@@ -42,6 +42,7 @@ pub mod laws;
 pub mod links;
 #[cfg(not(target_arch = "wasm32"))]
 mod live;
+mod nav;
 pub mod net;
 mod replay;
 pub mod through;
@@ -1053,6 +1054,7 @@ impl Run {
             #[cfg(not(target_arch = "wasm32"))]
             "record" => self.recorded(call),
             "query" => self.query(call),
+            "reach" => self.reach(call),
             #[cfg(feature = "test-count-calls")]
             "backend_calls" => {
                 let mut calls = Map::new();

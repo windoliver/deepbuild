@@ -12,7 +12,7 @@ export const alone = ['tests/acceptance/149/', 'tests/acceptance/1523/', 'tests/
   'tests/acceptance/18/session/', 'tests/acceptance/18/binding/', ...['callers', 'failures', 'loops', 'mcp', 'prompts', 'record', 'replies'].map((f) => `tests/acceptance/18/mapping/${f}.test.ts`),
   'tests/acceptance/453/',
   'tests/acceptance/1633/', 'packages/hub/test/reopened-items.test.ts',
-  'tests/acceptance/46/', 'packages/github/test/',
+  'tests/acceptance/46/', 'packages/github/test/github.test.ts',
   'tests/acceptance/1172/', 'tests/acceptance/2078/', 'tests/acceptance/2218/', 'tests/acceptance/2698/', 'tests/acceptance/2648/',
   'tests/acceptance/1454/',
   'tests/acceptance/1459/',
@@ -61,13 +61,13 @@ export const slow = [
   'packages/conformance/src/slots/environment.test.ts', 'packages/hub/test/loop-starters.test.ts',
   'packages/hub/test/reopened-items.test.ts', 'tests/acceptance/1633/reopened.test.ts',
   'packages/hub/test/loop-transcript.test.ts', 'packages/pi/test/guards.test.ts',
-  'tests/acceptance/1002/cli.test.ts', 'tests/acceptance/1002/screens.test.ts',
-  'tests/acceptance/1002/twins.test.ts', 'tests/acceptance/1015/claude.test.ts',
+  'tests/acceptance/1002/screens.test.ts',
+  'tests/acceptance/1015/claude.test.ts',
   'tests/acceptance/1017/floor.test.ts', 'tests/acceptance/1017/placement.test.ts',
   'tests/acceptance/1017/toolchains.test.ts', 'tests/acceptance/1113/before.test.mjs',
   'tests/acceptance/1114/lanes.test.mjs', 'tests/acceptance/1117/proofs.test.mjs',
   'tests/acceptance/112/eval.test.ts', 'tests/acceptance/1162/present.test.ts',
-  'tests/acceptance/1162/query.test.ts', 'tests/acceptance/1297/convex-sun.test.ts',
+  'tests/acceptance/1297/convex-sun.test.ts',
   'tests/acceptance/138/release.test.ts', 'tests/acceptance/138/shipped.test.ts',
   'tests/acceptance/139/apisurface.test.ts', 'tests/acceptance/140/gpu/features.test.ts',
   'tests/acceptance/149/taste.test.ts', 'tests/acceptance/16/address.test.ts',
@@ -75,10 +75,10 @@ export const slow = [
   'tests/acceptance/185/redraft/kit-behavior-redraft.test.ts', 'tests/acceptance/19/doctor/redraft-ac16/contract.test.ts',
   'tests/acceptance/200/fillers.test.ts', 'tests/acceptance/200/gpu.test.ts', 'tests/acceptance/200/listing.test.ts',
   'tests/acceptance/200/module.test.ts', 'tests/acceptance/200/opening.test.ts',
-  'tests/acceptance/262/retention.test.ts', 'tests/acceptance/27/desktop-redraft-2/desktop.test.ts',
+  'tests/acceptance/262/retention.test.ts',
   'tests/acceptance/27/outcomes-redraft/outcomes.test.ts', 'tests/acceptance/27/waits.test.ts',
   'tests/acceptance/30/claims.test.ts', 'tests/acceptance/30/mask.test.ts', 'tests/acceptance/31/assertion.test.ts',
-  'tests/acceptance/31/base-runs.test.ts', 'tests/acceptance/31/snapshot.test.ts',
+  'tests/acceptance/31/base-runs.test.ts',
   'tests/acceptance/314/kits.test.ts', 'tests/acceptance/315/failopen.test.ts',
   'tests/acceptance/316/corpus.test.ts', 'tests/acceptance/326/setup/click.test.ts',
   'tests/acceptance/340/app/authority.test.ts', 'tests/acceptance/372/frame.test.ts',
@@ -97,7 +97,7 @@ export const slow = [
   'tests/acceptance/965/grace.test.ts', 'tests/acceptance/965/starts.test.ts', 'tests/acceptance/992/agree.test.ts',
   'tests/live-instancers.test.ts', 'tests/scene3d-interface.test.ts', 'tests/acceptance/2648/instructions.test.ts', 'tests/acceptance/2648/seen.test.ts',
   ...['held', 'judged', 'restart', 'plants', 'heap'].map((f) => `tests/acceptance/2653/${f}.test.ts`),
-  'packages/checks/test/catalog.test.ts', 'tests/acceptance/1325/gate-secret.test.ts', 'tests/acceptance/1457/release.test.ts',
+  'tests/acceptance/1325/gate-secret.test.ts', 'tests/acceptance/1457/release.test.ts',
   'tests/acceptance/1480/upload.test.ts', 'tests/acceptance/1634/key-lights.test.ts', 'tests/acceptance/1634/no-pipeline.test.ts',
   'tests/acceptance/1662/ac2-symbols.test.ts', 'tests/acceptance/191/ac9-trial.test.ts', 'tests/acceptance/1918/ac2-rigid-fixtures.test.ts',
   'tests/acceptance/1918/ac3-column-view.test.ts', 'tests/acceptance/1921/ac5-seek-columns.test.ts', 'tests/acceptance/1937/estimate.test.ts',
@@ -106,10 +106,38 @@ export const slow = [
   'tests/acceptance/33/rows.test.ts', 'tests/acceptance/399/kit.test.ts', 'tests/acceptance/425/climb.test.ts',
   'tests/acceptance/425/hold.test.ts', 'tests/acceptance/449/ac3-turbulence-table.test.ts', 'tests/acceptance/46/unguarded.test.ts',
   'tests/acceptance/485/registries.test.ts', 'tests/acceptance/509-oracle/transcriber.test.ts', 'tests/acceptance/522-oracle/snapshot-roundtrip.test.ts',
-  'tests/acceptance/522/ac3-module-inputs.test.ts', 'tests/acceptance/522/ac7-late-joint.test.ts', 'tests/acceptance/524/ac4-skins.test.ts',
+  'tests/acceptance/522/ac3-module-inputs.test.ts', 'tests/acceptance/522/ac7-late-joint.test.ts',
   'tests/acceptance/524/ac6-soft-cube.test.ts', 'tests/acceptance/824/leftovers.test.ts', 'tests/acceptance/824/planted.test.ts',
   'tests/acceptance/980/ac10-taste.test.ts',
   'tests/acceptance/3562/order.test.ts', 'tests/acceptance/3562/unchanged.test.ts',
+  'tests/acceptance/1316/ac1-identical.test.ts', 'tests/acceptance/1316/ac2-planted-race.test.ts',
+  'tests/acceptance/1332/breaker.test.ts', 'tests/acceptance/1332/budget.test.ts',
+  'tests/acceptance/1335/authors.test.ts', 'tests/acceptance/1335/week.test.ts',
+  'tests/acceptance/1342/lisbon.test.ts', 'tests/acceptance/1408/release.test.ts',
+  'tests/acceptance/1527/failing.test.ts', 'tests/acceptance/1550/wrap.test.ts',
+  'tests/acceptance/16/crash-redraft.test.ts', 'tests/acceptance/161/ac3-pack-check.test.ts',
+  'tests/acceptance/182/ac6-readers.test.ts', 'tests/acceptance/182/ac7-refusals.test.ts',
+  'tests/acceptance/1871/taste.test.ts', 'tests/acceptance/1879/floor.test.ts',
+  'tests/acceptance/190/ac07-no-links.test.ts', 'tests/acceptance/191/ac11-fast-bodies.test.ts',
+  'tests/acceptance/191/ac8-budgets.test.ts',
+  'tests/acceptance/1919/ac3-shapes-mode.test.ts', 'tests/acceptance/1921/ac1-scale-out-of-physics.test.ts',
+  'tests/acceptance/2026-redraft-ac3/replay.test.ts', 'tests/acceptance/211/ac6-provider-fuel.test.ts',
+  'tests/acceptance/213/ac1-hit-scan.test.ts', 'tests/acceptance/2205/spec-checks.test.ts',
+  'tests/acceptance/2306/ac6-static-ground.test.ts', 'tests/acceptance/2306/ac7-behavior-kit.test.ts',
+  'tests/acceptance/2539/other-session.test.ts', 'tests/acceptance/2539/sees.test.ts',
+  'tests/acceptance/2650/cycles.test.ts', 'tests/acceptance/2650/jobs.test.ts',
+  'tests/acceptance/2650/planted-jobs.test.ts', 'tests/acceptance/2748/passes.test.ts',
+  'tests/acceptance/280/ac3-stall.test.ts', 'tests/acceptance/280/ac5-correction.test.ts',
+  'tests/acceptance/280/ac6-bounds.test.ts', 'tests/acceptance/280/ac7-tools.test.ts',
+  'tests/acceptance/280/ac9-loss.test.ts', 'tests/acceptance/2896/walk.test.ts',
+  'tests/acceptance/2898/repeats.test.ts', 'tests/acceptance/3218/sequences.test.ts',
+  'tests/acceptance/340/flow/budgets.test.ts', 'tests/acceptance/37/screens.test.ts',
+  'tests/acceptance/379/ladder.test.ts', 'tests/acceptance/490/interval-search.test.ts',
+  'tests/acceptance/490/redraft-2047/interval-search.test.ts',
+  'tests/acceptance/490/redraft-2047/without-motion.test.ts', 'tests/acceptance/493/seal.test.ts',
+  'tests/acceptance/522/ac2-without-logic.test.ts', 'tests/acceptance/522/ac6-ring-budget.test.ts',
+  'tests/acceptance/524/ac1-labs.test.ts', 'tests/acceptance/550/ac10-track-bytes.test.ts',
+  'tests/acceptance/551/ac11-three-players.test.ts', 'tests/acceptance/551/ac2-replay-export.test.ts',
 ];
 export const exclusive = ['tests/acceptance/16/', 'tests/acceptance/315/', 'tests/acceptance/236/'];
 export const byHand = ['tests/acceptance/46/live.test.ts', 'tests/acceptance/685/', 'tests/acceptance/70/', 'tests/proof/70/', 'tests/acceptance/1202/session.live.test.ts', 'tests/acceptance/666/session.live.test.ts', 'tests/acceptance/668/session.live.test.ts', 'tests/acceptance/567/session.live.test.ts', 'tests/acceptance/669/session.live.test.ts', 'tests/acceptance/1156/session.live.test.ts', 'tests/acceptance/1156/linux/', 'tests/acceptance/668/linux/', 'tests/acceptance/669/linux/', 'tests/acceptance/18/mapping/record.live.test.ts', 'tests/acceptance/18/install/tamper.live.test.ts', 'tests/acceptance/21/sessions.live.test.ts',
@@ -854,6 +882,7 @@ timed.push(...['idle', 'patch', 'replica', 'scene-read'].map((name) => `tests/ac
   ...['dirty', 'settled'].map((name) => `tests/acceptance/896/redraft-3300/${name}.test.ts`));
 byHand.push('tests/acceptance/3300/fit-mac.long.test.ts');
 timed.push('tests/acceptance/3300/fit-mac.long.test.ts');
+byHand.push('tests/acceptance/3377/ac1-580.long.test.ts');
 Object.assign(redrafted, {
   'tests/acceptance/1492/idle-energy.test.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1492/helpers.ts': 'tests/acceptance/1492/redraft-3300/',
@@ -891,6 +920,9 @@ timed.push('tests/acceptance/2750/budgets.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3461/once.test.ts': 'tests/acceptance/3461-redraft-once/' });
 byHand.push('tests/acceptance/3461/once.test.ts');
 
+Object.assign(redrafted, { 'tests/acceptance/3461/table.test.ts': 'tests/acceptance/3461-redraft-1814/', 'tests/acceptance/1812/hub-down.test.ts': 'tests/acceptance/1812-redraft-1814/', 'tests/acceptance/1812/not-set-up.test.ts': 'tests/acceptance/1812-redraft-1814/' });
+byHand.push('tests/acceptance/3461/table.test.ts', 'tests/acceptance/1812/hub-down.test.ts', 'tests/acceptance/1812/not-set-up.test.ts');
+
 timed.push('tests/acceptance/3467/players.test.ts');
 
 Object.assign(redrafted, Object.fromEntries([['1113', 'cli'], ['3238', 'serial'], ['3238', 'no-grant'], ['3240', 'line'], ['3334', 'stall'], ['3334', 'far-stalled'], ['3567', 'grant'], ['2820', 'failures']]
@@ -900,6 +932,10 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 Object.assign(redrafted, Object.fromEntries([['2924', 'test-grants'], ['2924', 'blocked'], ['2924', 'log'], ['3238', 'inherited'], ['3549', 'passes'], ['3549', 'timed'], ['3549', 'window']]
   .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-3694/`])));
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-3694/')));
+
+Object.assign(redrafted, Object.fromEntries([['3694', 'admission'], ['3694', 'turns'], ['3694', 'drain'], ['3549', 'turn']]
+  .map(([issue, file]) => [`tests/acceptance/${issue}/${file}.test.mjs`, `tests/acceptance/${issue}-redraft-both-machines/`])));
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-both-machines/')));
 
 Object.assign(redrafted, { 'tests/acceptance/1113/measured.test.mjs': 'tests/acceptance/1113-redraft-3296/' });
 byHand.push('tests/acceptance/1113/measured.test.mjs');
@@ -920,11 +956,11 @@ redrafted['tests/acceptance/1352-redraft-3402/ac1-section.test.mjs'] = 'tests/ac
 byHand.push('tests/acceptance/1352-redraft-3402/ac1-section.test.mjs');
 redrafted['tests/acceptance/2790/purpose.test.ts'] = 'tests/acceptance/2790-redraft-3413/';
 byHand.push('tests/acceptance/2790/purpose.test.ts');
+redrafted['tests/acceptance/1688/ac1-clean.test.mjs'] = 'tests/acceptance/1688-redraft-ac1/';
+byHand.push('tests/acceptance/1688/ac1-clean.test.mjs');
 
-// #3525 moves the asset fetch from deep_kinds to deep_job and refuses deep_kinds' fetch, so the files below, which
-// brought an asset in through deep_kinds, no longer hold their scene; #2898's table, reads and repeats files state
-// deep_kinds' old hints. Each is kept as written, by hand only, and its blind redraft runs in its place, alone: each
-// starts a hub with a sandboxed fill (scripts/lanes.mjs names the shared resource).
+byHand.push('tests/acceptance/2813-redraft-ac2/branch.test.mjs');
+
 const redrafts3525 = {
   '1731-redraft-3525': ['1731/fetch', '1731/off', '1731/offline', '1731/unknown'],
   '1820-redraft-3525': ['1820/disk', '1820/fetch', '1820/license', '1820/offline', '1820/scope/license-file', '1820/scope/resume', '1820/scope/reuse', '1820/export-redraft/export'],
@@ -943,8 +979,26 @@ for (const [folder, originals] of Object.entries(redrafts3525)) {
   }
   alone.push(`tests/acceptance/${folder}/`);
 }
-// The redrafted budget files time the six-stem render, as #154's and #154-redraft's do.
 timed.push('tests/acceptance/154-redraft-3525/budgets.test.ts', 'tests/acceptance/154-redraft-3525b/budgets.test.ts');
+
+Object.assign(redrafted, { 'tests/acceptance/2665/lowering.test.mjs': 'tests/acceptance/2665-redraft-3537/' });
+byHand.push('tests/acceptance/2665/lowering.test.mjs');
+
+Object.assign(redrafted, { 'tests/acceptance/1503/inline.test.ts': 'tests/acceptance/1503-redraft-defaults/', 'tests/acceptance/1676/spellings.test.ts': 'tests/acceptance/1676-redraft-defaults/', 'tests/acceptance/1662/ac1-tree.test.ts': 'tests/acceptance/1662-redraft-config/' });
+byHand.push('tests/acceptance/1503/inline.test.ts', 'tests/acceptance/1676/spellings.test.ts', 'tests/acceptance/1662/ac1-tree.test.ts');
+
+Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptance/567-redraft-1715/' });
+byHand.push('tests/acceptance/567/fast.test.ts');
+redrafted['tests/acceptance/567/session.live.test.ts'] = 'tests/acceptance/567/redraft-1715-live/';
+byHand.push('tests/acceptance/567/redraft-1715-live/session.live.test.ts');
+for (const name of ['crash', 'misjudge']) {
+  redrafted[`tests/acceptance/1334-redraft-2565/${name}.test.mjs`] = 'tests/acceptance/1334-redraft-2570/';
+  byHand.push(`tests/acceptance/1334-redraft-2565/${name}.test.mjs`);
+}
+for (const file of ['2570/exiting', '2570/start', '2570-redraft-ac1/exiting', '2570-redraft-4/exiting', '2570-redraft-4/start']) {
+  redrafted[`tests/acceptance/${file}.test.mjs`] = 'tests/acceptance/2570-redraft-5/';
+  byHand.push(`tests/acceptance/${file}.test.mjs`);
+}
 
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
@@ -953,3 +1007,23 @@ for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   for (const file of lists?.timed ?? []) if (!timed.includes(file)) timed.push(file), fromLaneFiles.timed.push(file);
   for (const file of lists?.slow ?? []) if (!slow.includes(file)) slow.push(file), fromLaneFiles.slow.push(file);
 }
+
+Object.assign(redrafted, Object.fromEntries([
+  ['1098', 'criteria'], ['1098', 'plants'], ['112', 'widen'], ['20', 'growth'], ['2365', 'tail'], ['2365', 'rewrite'], ['355', 'outside'], ['355', 'pages'], ['355', 'scope'],
+  ...['base', 'budgets', 'drafting', 'evidence', 'proof-redraft', 'rollback', 'scope'].map((file) => ['62', file]), ['62-sweep-2047', 'rebuild'],
+  ['63', 'install'], ['63', 'quotes'], ['63', 'outside'], ['723', 'load'], ['723', 'loosening'], ['723', 'proof'],
+  ['344', 'sets'], ['3460', 'scope'], ['2365-redraft-ac4', 'rewritten'], ['2495-redraft-3245', 'report'], ['1098-redraft-1830', 'budgets'],
+].map(([suite, file]) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-redraft-1894/`])));
+redrafted['tests/acceptance/2495/closure/report-handle.test.ts'] = 'tests/acceptance/2495-redraft-1894/';
+for (const file of ['format', 'names', 'rows']) redrafted[`tests/acceptance/1894/${file}.test.ts`] = 'tests/acceptance/1894-redraft-tags/';
+byHand.push(...Object.keys(redrafted).filter((path) => /-redraft-(?:1894|tags)\/$/.test(redrafted[path]) && path.startsWith('tests/acceptance/') && !byHand.includes(path)));
+byHand.push('tests/acceptance/3371/ac3-compose.long.test.ts');
+
+Object.assign(redrafted, Object.fromEntries([
+  ...['npx', 'lockfile', 'manifest', 'registry', 'hub-down', 'old-version'].map((name) => [`tests/acceptance/1509/${name}.test.ts`, 'tests/acceptance/1509-redraft-1813/']),
+  ...['week', 'adapter', 'typed', 'mode-guard', 'dependency', 'cloud', 'hub-down', 'plants'].map((name) => [`tests/acceptance/23/permissions/${name}.test.ts`, 'tests/acceptance/23/permissions-redraft-1813/']),
+]));
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-1813/')));
+
+Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
+byHand.push('tests/acceptance/1156/redraft/fast.test.ts');

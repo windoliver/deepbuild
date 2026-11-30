@@ -324,6 +324,7 @@ pub struct Frame {
     pub cameras: Vec<(String, [f64; 3])>,
     /// The earliest `t` at which anything this frame shows changes next, or never.
     pub valid_until: Option<i64>,
+    pub unwritten: Vec<String>,
 }
 
 /// Which parts of the document the frame's `valid_until` takes into account. The planted twin
@@ -355,11 +356,12 @@ fn at_object(item: &mut Map<String, Value>) -> &mut Map<String, Value> {
 /// Writes `value` at `field` inside `item`, making objects and growing arrays on the way. A
 /// step under `params/ops/<i>` reaches through the op's one key, its kind (Path `path@1`: ops),
 /// so `ops/0/angle` writes the twist's angle.
-fn write(item: &mut Value, field: &[String], value: Value) {
+fn write(item: &mut Value, field: &[String], value: Value) -> Result<(), ()> {
     let Some((last, rest)) = field.split_last() else {
         *item = value;
-        return;
+        return Ok(());
     };
+    let next_op = |depth: usize| depth == 2 && field[0] == "params" && field[1] == "ops";
     let mut at = item;
     for (depth, name) in rest.iter().enumerate() {
         // `ops/<i>/end` reaches through the op's one key; `ops/<i>/trim/end` names it (#222).
@@ -369,27 +371,25 @@ fn write(item: &mut Value, field: &[String], value: Value) {
         if depth == 3 && rest[0] == "params" && rest[1] == "ops" && !named {
             at = through_op(at);
         }
-        // #222: an index into a list the item doesn't hold yet starts that list.
-        if at.is_null() && name.parse::<usize>().is_ok() {
+        // #222: a trim keyed as the next op of a drawn item starts that op, and the list.
+        if at.is_null() && next_op(depth) && name.parse::<usize>().is_ok() {
             *at = Value::Array(Vec::new());
         }
         at = match at {
-            Value::Array(list) => match name.parse::<usize>() {
-                Ok(i) => {
-                    while list.len() <= i {
-                        list.push(Value::Null);
-                    }
-                    &mut list[i]
+            Value::Array(list) => {
+                let i = name.parse::<usize>().map_err(|_| ())?;
+                if i == list.len() && next_op(depth) {
+                    list.push(Value::Null);
                 }
-                Err(_) => return,
-            },
+                list.get_mut(i).ok_or(())?
+            }
             other => {
                 if !other.is_object() {
                     *other = Value::Object(Map::new());
                 }
                 match other.as_object_mut() {
                     Some(map) => map.entry(name.clone()).or_insert(Value::Null),
-                    None => return,
+                    None => return Ok(()),
                 }
             }
         };
@@ -399,12 +399,8 @@ fn write(item: &mut Value, field: &[String], value: Value) {
     }
     match at {
         Value::Array(list) => {
-            if let Ok(i) = last.parse::<usize>() {
-                while list.len() <= i {
-                    list.push(json!(0.0));
-                }
-                list[i] = value;
-            }
+            let i = last.parse::<usize>().map_err(|_| ())?;
+            *list.get_mut(i).ok_or(())? = value;
         }
         other => {
             if !other.is_object() {
@@ -415,6 +411,7 @@ fn write(item: &mut Value, field: &[String], value: Value) {
             }
         }
     }
+    Ok(())
 }
 
 /// A path op's params: the value under its one key, made an object when it isn't one.
@@ -495,11 +492,20 @@ pub(crate) fn valid_until(
 /// The evaluated items of `doc` from a program's state: each item as authored, with `at.pos`,
 /// `at.rot` and `at.scale` as three numbers from its slots, and each field a channel writes.
 pub fn items(doc: &Map<String, Value>, program: &Program, state: &State) -> Map<String, Value> {
+    items_noting(doc, program, state, &mut Vec::new())
+}
+
+fn items_noting(
+    doc: &Map<String, Value>,
+    program: &Program,
+    state: &State,
+    unwritten: &mut Vec<String>,
+) -> Map<String, Value> {
     let items = match doc.get("items") {
         Some(Value::Object(items)) => items.clone(),
         _ => Map::new(),
     };
-    let mut items = evaluated(items, program, state);
+    let mut items = evaluated_noting(items, program, state, unwritten);
     crate::held::apply(doc, program, state, &mut items);
     // #450: a 2D path's trail, drawn from its source evaluated at earlier times.
     crate::trail::flat(doc, program, state, &mut items);
@@ -564,9 +570,18 @@ pub fn written_with(
 
 /// `items` with each one's slots and fields written, as [`items`] evaluates them.
 pub(crate) fn evaluated(
+    items: Map<String, Value>,
+    program: &Program,
+    state: &State,
+) -> Map<String, Value> {
+    evaluated_noting(items, program, state, &mut Vec::new())
+}
+
+fn evaluated_noting(
     mut items: Map<String, Value>,
     program: &Program,
     state: &State,
+    unwritten: &mut Vec<String>,
 ) -> Map<String, Value> {
     for (i, id) in program.items.iter().enumerate() {
         let Some(item) = items.get_mut(id).and_then(Value::as_object_mut) else {
@@ -579,10 +594,10 @@ pub(crate) fn evaluated(
         at.insert("scale".into(), json!(slots[6..9]));
     }
     for field in &program.fields {
-        let Some(item) = field
+        let Some((id, item)) = field
             .item
             .and_then(|i| program.items.get(i))
-            .and_then(|id| items.get_mut(id))
+            .and_then(|id| Some((id, items.get_mut(id)?)))
         else {
             continue;
         };
@@ -615,7 +630,9 @@ pub(crate) fn evaluated(
             [one] => json!(one),
             many => json!(many),
         };
-        write(item, &field.path, value);
+        if write(item, &field.path, value).is_err() {
+            unwritten.push(format!("items/{id}/{}", field.path.join("/")));
+        }
     }
     for rows in &program.rows {
         if let Some(item) = items.get_mut(&rows.item) {
@@ -630,7 +647,7 @@ pub(crate) fn evaluated(
     };
     for item in items.values_mut().filter(|i| reads_data(i)) {
         for (name, value) in data() {
-            write(
+            let _ = write(
                 item,
                 &["params".into(), "data".into(), name.clone()],
                 json!(value),
@@ -771,14 +788,17 @@ pub fn frame_with(
         .zip(&state.locals)
         .map(|(p, l)| (p.id.clone(), *l))
         .collect();
+    let mut unwritten = Vec::new();
+    let items = items_noting(doc, program, state, &mut unwritten);
     Frame {
         t,
         doc_t: state.doc_t,
         pass: state.pass,
-        items: items(doc, program, state),
+        items,
         channels,
         placements,
         cameras,
         valid_until: state.valid_until,
+        unwritten,
     }
 }

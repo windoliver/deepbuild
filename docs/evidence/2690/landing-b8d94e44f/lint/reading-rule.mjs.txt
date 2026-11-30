@@ -1,0 +1,1 @@
+PASS reading rule: AGENTS.md:3 and CONTRIBUTING.md:13 both say "Read the design sections your issue links before edits." and "`--issue` counts their tokens on its last line, and past 25,000 it prints each section's outline in place of its text, where `--all` prints the text."

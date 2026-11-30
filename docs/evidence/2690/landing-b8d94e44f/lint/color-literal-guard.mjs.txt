@@ -1,0 +1,2 @@
+PASS color literal: crates/deep-app/src and crates/deep-app/panels read every color from the look's roles
+PASS size literal: crates/deep-app/src reads every size from the look's roles
