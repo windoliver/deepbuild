@@ -1,0 +1,416 @@
+use std::path::{Path, PathBuf};
+
+use deep_canvas::scope::Event;
+use deep_canvas_input::actions::{self, Device, Live, Wrote};
+use deep_canvas_input::keys::{chord_label, Layout, PAD_BUTTONS};
+use deep_canvas_input::pads::{Reading, STICKS, TRIGGERS};
+use deep_canvas_input::track::{Entry, Writer, PROFILE};
+use deep_logic::world::World;
+use serde_json::{json, Map, Value};
+
+use super::PanelScope;
+use crate::hub::{Call, Hub};
+use crate::points::Gesture;
+
+const AZERTY: [(&str, &str); 25] = [
+    ("KeyQ", "A"),
+    ("KeyW", "Z"),
+    ("KeyA", "Q"),
+    ("KeyZ", "W"),
+    ("Semicolon", "M"),
+    ("KeyM", ","),
+    ("Comma", ";"),
+    ("Period", ":"),
+    ("Slash", "!"),
+    ("Quote", "ù"),
+    ("BracketLeft", "^"),
+    ("BracketRight", "$"),
+    ("Backslash", "*"),
+    ("Backquote", "²"),
+    ("Minus", ")"),
+    ("Digit1", "&"),
+    ("Digit2", "é"),
+    ("Digit3", "\""),
+    ("Digit4", "'"),
+    ("Digit5", "("),
+    ("Digit6", "-"),
+    ("Digit7", "è"),
+    ("Digit8", "_"),
+    ("Digit9", "ç"),
+    ("Digit0", "à"),
+];
+const RUSSIAN: [(&str, &str); 33] = [
+    ("KeyQ", "Й"),
+    ("KeyW", "Ц"),
+    ("KeyE", "У"),
+    ("KeyR", "К"),
+    ("KeyT", "Е"),
+    ("KeyY", "Н"),
+    ("KeyU", "Г"),
+    ("KeyI", "Ш"),
+    ("KeyO", "Щ"),
+    ("KeyP", "З"),
+    ("BracketLeft", "Х"),
+    ("BracketRight", "Ъ"),
+    ("KeyA", "Ф"),
+    ("KeyS", "Ы"),
+    ("KeyD", "В"),
+    ("KeyF", "А"),
+    ("KeyG", "П"),
+    ("KeyH", "Р"),
+    ("KeyJ", "О"),
+    ("KeyK", "Л"),
+    ("KeyL", "Д"),
+    ("Semicolon", "Ж"),
+    ("Quote", "Э"),
+    ("KeyZ", "Я"),
+    ("KeyX", "Ч"),
+    ("KeyC", "С"),
+    ("KeyV", "М"),
+    ("KeyB", "И"),
+    ("KeyN", "Т"),
+    ("KeyM", "Ь"),
+    ("Comma", "Б"),
+    ("Period", "Ю"),
+    ("Backquote", "Ё"),
+];
+
+pub struct Given {
+    pub layout: Layout,
+    pub saves_dir: Option<PathBuf>,
+}
+
+fn relabelled(keys: &[(&str, &str)]) -> Layout {
+    keys.iter()
+        .map(|(key, label)| (key.to_string(), label.to_string()))
+        .collect()
+}
+
+pub fn given(input: &Map<String, Value>) -> Option<Given> {
+    let layout = match input.get("layout").and_then(Value::as_str) {
+        None | Some("us") => Layout::new(),
+        Some("azerty") => relabelled(&AZERTY),
+        Some("ru") => relabelled(&RUSSIAN),
+        Some(_) => return None,
+    };
+    let saves_dir = crate::optional(input.get("saves_dir"), |dir| {
+        Some(PathBuf::from(dir.as_str()?))
+    })?;
+    Some(Given { layout, saves_dir })
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Raw {
+    pub code: Option<String>,
+    pub up: bool,
+    pub pad: Option<Reading>,
+    pub family: Option<String>,
+}
+
+pub fn raw(v: &Value) -> Raw {
+    let name = |field: &str| v.get(field).and_then(Value::as_str);
+    let side = |field: &str, sides: [&str; 2]| sides.iter().position(|s| Some(*s) == name(field));
+    let pad = || {
+        let value = v.get("value")?;
+        if let Some(button) = PAD_BUTTONS.iter().find(|b| Some(**b) == name("button")) {
+            let down = value.as_f64()? >= 0.5;
+            return Some(Reading::Button { button, down });
+        }
+        if let Some(stick) = side("stick", STICKS) {
+            let raw = super::point(value)?;
+            return Some(Reading::Stick { stick, raw });
+        }
+        let (trigger, raw) = (side("trigger", TRIGGERS)?, value.as_f64()?);
+        Some(Reading::Trigger { trigger, raw })
+    };
+    let key = name("type") == Some("key");
+    Raw {
+        code: name("code").filter(|_| key).map(str::to_string),
+        up: key && name("phase") == Some("up"),
+        pad: pad().filter(|_| name("type") == Some("pad")),
+        family: name("family").map(str::to_string),
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Viewer {
+    live: Option<Live>,
+    baked: usize,
+    devices: Vec<(i64, String, Device)>,
+}
+
+pub(crate) fn profiles(dir: &Path, world: &mut World) -> Value {
+    let mut written = deep_logic::profile::written(world);
+    written.dedup();
+    let kept = written
+        .into_iter()
+        .map(|r| match deep_logic::profile::write(dir, &r["record"]) {
+            Ok((hash, file)) => {
+                json!({"item": r["item"], "step": r["step"], "hash": hash, "file": file})
+            }
+            Err(e) => json!({"ok": false, "code": "profile_failed", "step": r["step"], "what": e}),
+        });
+    kept.collect()
+}
+
+impl Hub<'_> {
+    fn track_length(&self, doc: &str) -> usize {
+        self.tracks.get(doc).map_or(0, |track| track.len())
+    }
+
+    pub(crate) fn bake_for_actions(&mut self, doc: &str) {
+        let (now, length) = (self.now, self.track_length(doc));
+        let reads = self.forms.get(doc).is_some_and(|form| {
+            let read = |s: &actions::Spec| s.context.is_some() || s.bindings.is_some();
+            actions::controls(form).iter().any(read)
+        });
+        let Some(panel) = self.scenario.docs.get(doc).cloned() else {
+            return;
+        };
+        let stale = |s: &PanelScope| s.actions.baked != length;
+        if reads && self.scopes.get(&panel).is_some_and(stale) {
+            if let Some(scope) = self.scopes.get_mut(&panel) {
+                scope.actions.baked = length;
+            }
+            self.rebake(doc, now);
+        }
+    }
+
+    fn live_with(
+        &mut self,
+        panel: &str,
+        doc: &str,
+        act: impl FnOnce(&mut Live, &Value, i64) -> Vec<Wrote>,
+    ) -> Vec<Wrote> {
+        let now = self.now;
+        let (Some(form), Some(scope)) = (self.forms.get(doc), self.scopes.get_mut(panel)) else {
+            return Vec::new();
+        };
+        let viewer = &mut scope.actions;
+        let specs = actions::controls(form);
+        if viewer.live.as_ref().is_none_or(|live| live.specs != specs) {
+            viewer.live = Some(Live::of(form));
+        }
+        viewer
+            .live
+            .as_mut()
+            .map_or_else(Vec::new, |live| act(live, form, now))
+    }
+
+    fn action_entries(
+        &mut self,
+        panel: &str,
+        doc: &str,
+        wrote: Vec<Wrote>,
+        device: Option<Device>,
+    ) -> Vec<Value> {
+        let mut appended = Vec::new();
+        let mut read = false;
+        for wrote in wrote {
+            let form = self.forms.get(doc);
+            read |= form.is_some_and(|form| crate::picks::read_by_logic(form, &wrote.control));
+            if let (Some(device), Some(scope)) = (&device, self.scopes.get_mut(panel)) {
+                let written = (wrote.t, wrote.control.clone(), device.clone());
+                scope.actions.devices.push(written);
+            }
+            let entry = Entry {
+                t: wrote.t,
+                seq: 0,
+                control: wrote.control,
+                value: wrote.value,
+                samples: None,
+                writer: Writer::You,
+                serial: Some(wrote.serial),
+                player: None,
+            };
+            appended.push(entry.to_json());
+            self.tracks
+                .entry(doc.to_string())
+                .or_default()
+                .append(entry);
+        }
+        let now = self.now;
+        match (appended.is_empty(), read) {
+            (true, _) => {}
+            (false, false) => self.replay(doc, now),
+            (false, true) => {
+                self.rebake(doc, now);
+                let length = self.track_length(doc);
+                if let Some(scope) = self.scopes.get_mut(panel) {
+                    scope.actions.baked = length;
+                }
+            }
+        }
+        appended
+    }
+
+    pub(crate) fn action_input(
+        &mut self,
+        panel: &str,
+        event: &Event,
+        g: &Gesture,
+        serial: u64,
+    ) -> Option<Value> {
+        let raw = &g.action;
+        let doc = self.panel_doc(panel)?;
+        let wrote = match (event, &raw.code, &raw.pad) {
+            (Event::Key { .. }, Some(code), _) => self.live_with(panel, &doc, |live, form, t| {
+                live.key(form, code, !raw.up, t, serial as u32)
+            }),
+            (Event::Pad, _, Some(reading)) => self.live_with(panel, &doc, |live, form, t| {
+                live.pad(form, reading, t, serial as u32)
+            }),
+            _ => Vec::new(),
+        };
+        let pad = matches!(event, Event::Pad);
+        let let_go = raw.up && raw.code.is_some();
+        if wrote.is_empty() && !pad && !let_go {
+            return None;
+        }
+        let device = match pad {
+            true => Device::Pad(raw.family.clone()),
+            false => Device::Keys,
+        };
+        let appended = self.action_entries(panel, &doc, wrote, Some(device));
+        Some(
+            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended}),
+        )
+    }
+
+    pub(crate) fn advance_actions(&mut self, at: i64) {
+        let live = |s: &PanelScope| s.actions.live.is_some();
+        let panels: Vec<String> = (self.scopes.iter())
+            .filter(|(_, scope)| live(scope))
+            .map(|(panel, _)| panel.clone())
+            .collect();
+        for panel in panels {
+            let live = self
+                .scopes
+                .get_mut(&panel)
+                .and_then(|s| s.actions.live.as_mut());
+            let due = live.map_or_else(Vec::new, |live| live.due(at));
+            if let Some(doc) = self.panel_doc(&panel).filter(|_| !due.is_empty()) {
+                self.action_entries(&panel, &doc, due, None);
+            }
+        }
+    }
+
+    fn devices_of(&self, doc: &str) -> &[(i64, String, Device)] {
+        let scope = (self.scenario.docs.get(doc)).and_then(|panel| self.scopes.get(panel));
+        scope.map_or(&[][..], |s| &s.actions.devices[..])
+    }
+
+    pub(crate) fn prompted(&self, doc: &str, form: &Value, t: i64) -> Option<Value> {
+        let devices = self.devices_of(doc);
+        let of = |control: &str| -> Vec<(i64, Device)> {
+            let written = devices.iter().filter(|(_, c, _)| c == control);
+            written
+                .map(|(at, _, device)| (*at, device.clone()))
+                .collect()
+        };
+        actions::prompted(form, t, &self.scenario.keys.layout, &of)
+    }
+
+    fn prompt_texts_at(&mut self, doc: &str, track: &[Value], t: i64) -> Map<String, Value> {
+        let asked = json!({"call": "eval", "doc": doc, "t": t, "texts": true, "track": track});
+        let Some(Call::Eval(eval)) = asked.as_object().and_then(crate::call) else {
+            return Map::new();
+        };
+        let reply = self.eval(&eval);
+        reply["texts"].as_object().cloned().unwrap_or_default()
+    }
+
+    pub(crate) fn prompts_agree(
+        &mut self,
+        doc: &str,
+        form: &Value,
+        track: &[Value],
+        prompts: &Map<String, Value>,
+        steps: (i64, i64),
+    ) -> Value {
+        let blocked =
+            |why: Value| json!({"kind": "prompt.agree", "verdict": "BLOCKED", "failures": [why]});
+        if prompts.is_empty() {
+            return blocked(
+                json!({"code": "prompt.agree", "what": "prompt.agree reads the text items `prompts` names, each with its action, and the call names none"}),
+            );
+        }
+        self.bake_for_actions(doc);
+        let mut baked = form.clone();
+        if let Err(issue) = self.inline_occurrences(&mut baked, track) {
+            return blocked(issue.to_json());
+        }
+        let kept = self.forms.insert(doc.to_string(), baked.clone());
+        let layout = self.scenario.keys.layout.clone();
+        let devices = self.devices_of(doc).to_vec();
+        let of = |control: &str| -> Vec<(i64, Device)> {
+            let written = devices.iter().filter(|(_, c, _)| c == control);
+            written
+                .map(|(at, _, device)| (*at, device.clone()))
+                .collect()
+        };
+        let mut drawn = |t: i64| self.prompt_texts_at(doc, track, t);
+        let failures = actions::agree(&baked, prompts, steps, &layout, &of, &mut drawn);
+        if let Some(kept) = kept {
+            self.forms.insert(doc.to_string(), kept);
+        }
+        let now = self.now;
+        self.replay(doc, now);
+        let verdict = match failures.is_empty() {
+            true => "PASS",
+            false => "FAIL",
+        };
+        json!({"kind": "prompt.agree", "verdict": verdict, "failures": failures})
+    }
+
+    pub(crate) fn action_chords(&self) -> Vec<Value> {
+        let mut out = Vec::new();
+        for (doc, form) in &self.forms {
+            let controls = form.get("controls").and_then(Value::as_object);
+            for (control, fields) in controls.into_iter().flatten() {
+                if fields.get("kind").and_then(Value::as_str) != Some(actions::KIND) {
+                    continue;
+                }
+                let declared = fields.get("actions").and_then(Value::as_object);
+                for (action, held) in declared.into_iter().flatten() {
+                    let keys = held.get("keys").and_then(Value::as_array);
+                    for chord in keys.into_iter().flatten().filter_map(Value::as_str) {
+                        let label = chord_label(chord, &self.scenario.keys.layout);
+                        out.push(json!({"doc": doc, "control": control, "action": action, "chord": chord, "label": label}));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub(crate) fn bring_profile(&mut self, doc: &str, t: i64) {
+        let (Some(dir), Some(form)) = (&self.scenario.keys.saves_dir, self.forms.get(doc)) else {
+            return;
+        };
+        if self.track_length(doc) > 0 {
+            return;
+        }
+        let Ok(Some(piece)) = self.logic_piece(form, &[]) else {
+            return;
+        };
+        let Some(record) = deep_logic::profile::brought(&piece, dir) else {
+            return;
+        };
+        let entry = Entry {
+            t: 0,
+            seq: 0,
+            control: PROFILE.into(),
+            value: record,
+            samples: None,
+            writer: Writer::You,
+            serial: None,
+            player: None,
+        };
+        self.tracks
+            .entry(doc.to_string())
+            .or_default()
+            .append(entry);
+        self.rebake(doc, t);
+    }
+}

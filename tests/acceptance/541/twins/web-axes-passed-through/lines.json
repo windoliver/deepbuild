@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "      const axes = pad.axes.slice(0, 4);"
+      ],
+      "wrong": [
+        "      const axes = pad.axes.slice(0, 4).map((value, axis) => (axis % 2 ? -value : value));"
+      ]
+    }
+  ]
+}

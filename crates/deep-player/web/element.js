@@ -206,6 +206,8 @@ class DeepPlayer extends HTMLElement {
   #lagging = null;
   // #2856: where a failure the player can't recover from stopped the play, `{step, message}`, or null.
   #stopped = null;
+  #unmapped = new Set();
+  #raised = [];
   // #1042: the piece's public sources, each with where the page shows it and the value it last gave.
   #sources = [];
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
@@ -355,6 +357,7 @@ class DeepPlayer extends HTMLElement {
       p = { step: this.#stopped.step };
     }
     p.stopped = this.#stopped;
+    p.raised = [...this.#raised];
     p.backend = this.#backend;
     p.adapter = this.#adapter;
     p.frames = this.#frames;
@@ -1201,6 +1204,20 @@ class DeepPlayer extends HTMLElement {
     }
   }
 
+  #pads() {
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (!pad) continue;
+      if (pad.mapping !== 'standard') {
+        if (!this.#unmapped.has(pad.id)) this.#raised.push({ reading: 'control.pad_unmapped', id: pad.id });
+        this.#unmapped.add(pad.id);
+        continue;
+      }
+      const buttons = pad.buttons.slice(0, 16).map((b) => b.value);
+      const axes = pad.axes.slice(0, 4);
+      this.#player.pad(pad.index, Float64Array.from(buttons), Float64Array.from(axes));
+    }
+  }
+
   #tick(now) {
     if (this.#paused) return;
     const dt = (now - this.#last) / 1000;
@@ -1210,6 +1227,7 @@ class DeepPlayer extends HTMLElement {
     this.#t = Math.min(t, this.#duration);
     try {
       this.#draw();
+      this.#pads();
     } catch (e) {
       this.#stop(e);
       return;

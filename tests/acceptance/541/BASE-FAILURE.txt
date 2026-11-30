@@ -1,0 +1,108 @@
+The #541 suite at base commit b78ab9d336deec8ea72041bf10dfc10913e1c7c6 (no implementation of #541), on 2026-11-30, an
+arm64 Mac of 18 cores shared with other sessions: the one-minute load was 43.37 when the run was asked for and 41.78
+when it ended.
+
+What ran, once, from <checkout>, on the final files:
+
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/541 --no-file-parallelism
+
+Test Files 12 failed (12); Tests 22 failed (22); Duration 74.02 s, 1 min 55 s with the wait for the test grant. No
+test passes. 21 fail at an assertion or at a refusal the base gives because the behaviour is missing; one is BLOCKED
+on the open issue #940. None fails from a typo, a crash in a helper or a missing build. `node
+node_modules/typescript/bin/tsc -p tests/acceptance/541/tsconfig.json` exits 0.
+
+Setup, each under the repo's entrypoints: `scripts/lease npm ci` (a wait of at least 14 minutes for a build grant);
+`DEEP_LEASE_WAIT=240 scripts/lease sh <a script of the two cargo builds>` (13 minutes for the grant; `cargo build
+--locked --bin deep-input` 1 min 2 s; `cargo build --locked --bin deep-show` 30 minutes). `npm run build
+--workspaces` was not needed: no test reads a package's dist. #544's assembler was built once by hand from a copy
+outside the checkout, in 26 s, not under a grant; the tests build it the same way (README: Run), since `cargo build
+--locked` in tests/acceptance/544/wat is refused at this base: "cannot update the lock file … because --locked was
+passed" (the repository's patch table has moved past the suite's lock; the same holds for every suite's assembler
+tried: 3605, 851, 534, 533, 532, 189/carry, 276/record, 276/web).
+
+Earlier runs of the same day, for the record: the first whole run (09:59, 63.61 s, the same 22 failures); then
+ac06 was changed (its replay comparison became the test's own in place of an import from the playtest package) and
+ac07 (a local renamed), rerun together (5 of 5 failed, as below); then web.ts lost its fixed waits for the wait
+ratchet, and ac10 and ac11 were rerun (3 of 3 failed, as below) before the run above.
+
+ac01-contexts.test.ts: 3 failed of 3
+  The fixture's logic check passes first: mode is [0] at step 149 and [1] at step 150.
+  1 "the entries the two W presses write: the W press at step 100, with mode 0 (context walk) writes 0 entries (),
+    want one entry holding north's index 0; the W press at step 200, with mode 1 (context menu) writes 0 entries (),
+    want one entry holding up's index 2". The base presents the document and reads nothing of an actions control.
+  2 "what the logic item read on replay: the replay: 0 steps read an entry of moves (steps ), want 2".
+  3 "the document whose walk context holds W on north and on sprint is refused at check: … expected 'presented' to
+    be 'refused'": the base presents it with no issue.
+
+ac02-key-repeat.test.ts: 1 failed of 1
+  The steps' arithmetic passes first (120, 126, … 174). Then "deep-input plays the session (ok: true); it answered
+  {"ok":false,"code":"out_of_range","path":"controls/moves/kind"}": the session has no kind actions.
+
+ac03-pad-stick.test.ts: 2 failed of 2
+  Both: "the pad fixture through the input seam's test backend: deep-show run takes the scenario (ok: true); it
+  answered {"ok":false,"code":"bad_input"}": the base has no `pad` event. The web leg is not reached.
+
+ac04-physical-keys.test.ts: 2 failed of 2
+  Both: "the walk fixture under the us layout: deep-show run takes the scenario (ok: true); it answered
+  {"ok":false,"code":"bad_input"}": the base has no scenario `layout`. (Without `layout` the same scenario is taken,
+  the key press appends nothing and `keymap` answers `bindings` and `conflicts`: a probe by hand.)
+
+ac05-trigger.test.ts: 2 failed of 2
+  The arithmetic passes first (8,192 and 0). Then both: "the trigger fixture through the input seam's test backend:
+  … it answered {"ok":false,"code":"bad_input"}". The web leg is not reached.
+
+ac06-rebinding.test.ts: 3 failed of 3
+  Each: "deep-input codes prints the documented code table and exits 0; stderr: usage: deep-input input < lines":
+  the base has no code table to read K's, L's and J's codes from, so no later step is reached.
+
+ac07-prompts.test.ts: 2 failed of 2
+  Each: the same refusal of `deep-input codes`.
+
+ac08-outer.test.ts: 2 failed of 2
+  1 The arithmetic passes first (64, 32, and 56 with outer ignored). Then deep-input's
+    {"ok":false,"code":"out_of_range","path":"controls/moves/kind"}.
+  2 "BLOCKED: the playtest extension registers no check controls.agree (packages/checks/playtest/deepbuild.json):
+    issue #940, which adds it, is open and waits on this issue. Unblock: land #940, then a blind redraft of this test
+    runs its full-tilt speed on a piece whose stick holds raw x 0.9; this is not a pass". BLOCKED by name:
+    criterion 8's clause "fails controls.agree's full-tilt speed (#940), naming the stick".
+
+ac09-curve.test.ts: 1 failed of 1
+  The arithmetic passes first (16, 64, 0). Then deep-input's refusal of the kind, as ac02.
+
+ac10-standard-mapping.test.ts: 1 failed of 1
+  The base exports the sixteen-button fixture, the page is ready on WebGPU in headless Chrome, play() runs 270 frames
+  of 1/60 s on the test's frame callback and the player holds step 270 with nothing stopped (each checked). Then
+  "the standard-mapping fixture pad: probe().entries is an array, got undefined": the player reads no pad and its
+  probe() lists no entries.
+
+ac11-unmapped-pad.test.ts: 2 failed of 2
+  Both reach the page as ac10 does, over 620 frames, and fail at "with no pad: probe().entries is an array, got
+  undefined" and "with the standard pad alone: probe().entries is an array, got undefined".
+
+ac12-two-rows.test.ts: 1 failed of 1
+  deep-input's refusal of the kind, as ac02.
+
+Not reached at the base, since each test fails before it: every assertion on an action's, a stick's or a trigger's
+entry; the web legs of ac03 and ac05; ac06's profile record, run, replay and refusal; ac07's prompt texts and
+prompt.agree; the reading control.pad_unmapped.
+
+What the base showed the fixtures and the harness do, in a scratch test that was deleted (ac06's and ac07's own tests
+stop at `deep-input codes`): the rebinding fixture with the stub program is presented; `deep_query` gives its region
+map (reads moves at 0, bind_jump at 392, bind_fire at 656, seed at 920, profile at 928 of 36 B; writes bindings,
+request, count, first, presses); the binder built against it assembles and runs; a `bind_jump` entry of 37 at step
+10's time is read by step 10, which leaves bindings [37, 0, 0, 0, 0, 0, 0, 0] and request 1, and request is 0 again
+at step 11; checkpoints come at steps 0, 60 and 120 with a `deep_hash` each; `eval` with `texts: true` answers
+{"hint": "W"} for the hard-coded prompt and `issues: []`; the `logic` call with `saves_dir` answers `saves: []` and
+no `profiles`.
+
+Lints, on the final files: `node scripts/comment-ratchet.mjs` PASS; `node scripts/wait-ratchet.mjs` names no file of
+this folder (web.ts's three timers each only bound a wait and carry their `// deadline:` reason); `node
+scripts/alone-lint.mjs` PASS (the folder is alone by its lane.json, reason "shared: the GPU"); `node
+scripts/twins-lint.mjs --listed` PASS; `node scripts/glossary-lint.mjs` PASS; the public text lane's word check
+(`findings` of scripts/studied-names.mjs over each file of this folder) finds no listed word, and the lane itself,
+which reads the open issues from GitHub, was not run. `node scripts/repo-rules.mjs` exits 1
+on one line that names no file of this folder: "BLOCKED physics-build: target/debug/deep-physics can't be read for
+the math functions it imports, and this never builds it" (this job built deep-input and deep-show only); its other
+11 rules PASS, the secrets rule among them, with the size note that the folder adds over 400 handwritten lines.

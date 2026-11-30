@@ -9,6 +9,7 @@
 //! is discarded once; Shift is 1/20 speed (1/10 for `turn`) and a Shift change moves the anchor;
 //! past a limit the anchor moves by the overshoot; ⌘ snaps to `increment`.
 
+mod actions;
 mod scrolls;
 
 use std::collections::BTreeMap;
@@ -244,6 +245,7 @@ pub struct Session {
     built: BTreeMap<String, Channel>,
     /// #542: the document's scroll controls.
     scrolls: scrolls::Scrolls,
+    actions: actions::Actions,
 }
 
 /// A refusal: the code and what it names.
@@ -313,6 +315,7 @@ impl Session {
             hover: BTreeMap::new(),
             built: BTreeMap::new(),
             scrolls: scrolls::Scrolls::of(doc),
+            actions: actions::Actions::of(doc),
         })
     }
 
@@ -631,6 +634,9 @@ impl Session {
                 self.pointer(phase, at, need_t()?, mods)
             }
             "key" => {
+                if let Some(code) = op.get("code").and_then(Value::as_str) {
+                    return self.action_key(code, op, need_t()?);
+                }
                 let control = op.get("control").and_then(Value::as_str).unwrap_or("");
                 let key = op.get("key").and_then(Value::as_str).unwrap_or("");
                 let phase = op.get("phase").and_then(Value::as_str).unwrap_or("down");
@@ -658,8 +664,10 @@ impl Session {
                 Ok(json!({"dropped": dropped}))
             }
             "scroll" => self.scroll(op, need_t()?),
+            "pad" => self.pad(op, need_t()?),
             "advance" => {
                 let (frames, work, appended) = self.advance(need_t()?, true);
+                let appended = appended + self.actions_due(need_t()?);
                 Ok(json!({"frames": frames, "input_work": work, "appended": appended}))
             }
             "tour_pointer" => {
