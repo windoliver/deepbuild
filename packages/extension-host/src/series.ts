@@ -154,9 +154,8 @@ const RETAIN_EVERY_MS = HOUR_MS;
 const DAY_MS = 86_400_000;
 
 /**
- * The evidence a check, notice or decision cites, which retention keeps (#262): each file a decision or verdict cites,
- * of those `among` names when it names some (#3545), and, for 30 days, each batch file a notice cites by its handle.
- * The hub's own retention pass reads it too.
+ * The evidence a check, notice or decision cites, which retention keeps (#262): each file `among` names that a decision
+ * or verdict cites, and, for 30 days, each batch file a notice cites by its handle. The hub's retention reads it too.
  */
 export async function citedEvidence(record: RecordStore, now: number, among?: readonly string[]): Promise<Set<string>> {
   const rows = (await record.raw(`SELECT hash FROM cites WHERE kind IN ('decision.created', 'decision.applied', 'verdict.made')${among ? ' AND hash IN (SELECT value FROM json_each(?))' : ''}`, among ? [JSON.stringify(among)] : [])) as { hash: string }[];

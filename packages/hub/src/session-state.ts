@@ -1155,7 +1155,6 @@ export class SessionState {
     return rows.filter((row) => visible.has(row.id));
   }
 
-  /** Which of these sessions have an event the reader may see, through the session index (#3545), not every session ID in the log. */
   private async visibleOf(ids: readonly string[], seen: string): Promise<Set<string>> {
     const found = (await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events INDEXED BY events_session WHERE session_id IN (SELECT value FROM json_each(?))${seen}`, [JSON.stringify(ids)])) as { id: string }[];
     return new Set(found.map((r) => r.id));

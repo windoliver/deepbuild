@@ -350,7 +350,6 @@ export async function listRows(query: Query): Promise<Placed[]> {
   return ((await query('SELECT ord, row FROM rows ORDER BY ord, id')) as { ord: string; row: string }[]).map((r) => ({ order: r.ord, row: JSON.parse(r.row) as Row }));
 }
 
-/** The sessions the list shows (#3545): all deep status details, so all it reads of the record's sessions. */
 export function listedSessions(rows: readonly Row[]): Set<string> {
   return new Set(rows.flatMap((r) => (r.id.startsWith('session:') ? [r.id.slice('session:'.length)] : [])));
 }

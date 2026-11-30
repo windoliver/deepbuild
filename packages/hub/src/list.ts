@@ -181,7 +181,6 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
     const query = async (sql: string) => db.prepare(sql).all();
     const { listRows, listedSessions, whyOf } = await import('./rows.js');
     const rows = (await listRows(query)).map((p) => p.row);
-    // Each a search of its own index (#3545): one aggregate beside another is a scan of the log.
     const [last] = (await query('SELECT (SELECT MAX(ts) FROM events) AS ts, (SELECT MAX(log_pos) FROM events) AS log_pos')) as { ts: number | null; log_pos: number | null }[];
     if (why !== undefined) {
       const found = await whyOf(query, Date.now(), why, rows);

@@ -21,25 +21,23 @@ interface RetentionOptions {
  * CI logs ci.archived links, which outlive the forge's own retention only if ours keeps them.
  */
 export async function retain(o: RetentionOptions): Promise<void> {
-  // Only the files that could leave, and those a snapshot's evidence names, are looked up by hash (#3545): a read of
-  // every citing event grows with the record's age.
   const held = await snapshotEvidence(o).catch(() => undefined);
-  const among = JSON.stringify([...new Set([...o.store.expiring(), ...(held ?? []).flatMap((r) => JSON.parse(r.evidence) as string[])])]);
+  const among = JSON.stringify([...new Set([...o.store.expiring(), ...(held?.shas ?? [])])]);
   const cites = async (kinds: string) => ((await o.raw(`SELECT hash FROM cites WHERE hash IN (SELECT value FROM json_each(?)) AND kind IN (${kinds})`, [among])) as { hash: string }[]).map((r) => r.hash);
   const cited = o.keepNothing ? new Set<string>() : await o.cited(JSON.parse(among) as string[]);
   if (!o.keepNothing) for (const sha of await cites("'reading.recorded'")) cited.add(sha);
   const archived = new Set(await cites("'transcript.archived', 'ci.archived'"));
   const { removed } = await o.store.retain({ cited, archived });
   for (const sha256 of removed) await o.removed(sha256).catch(() => undefined);
-  if (held) await pruneSnapshots(o, cited, held).catch(() => undefined);
+  if (held) await pruneSnapshots(o, cited, held.rows).catch(() => undefined);
 }
 
-/** The evidence of every run and verdict, which keeps a snapshot behind a decision when a file of it is cited. */
 type Held = { sha: string | null; evidence: string }[];
-async function snapshotEvidence(o: RetentionOptions): Promise<Held> {
+async function snapshotEvidence(o: RetentionOptions): Promise<{ rows: Held; shas: string[] }> {
   const runs = (await o.raw('SELECT commit_sha AS sha, evidence FROM runs WHERE evidence IS NOT NULL')) as Held;
   const verdicts = (await o.raw("SELECT json_extract(data, '$.commit') AS sha, evidence FROM events WHERE kind = 'verdict.made' AND evidence IS NOT NULL")) as Held;
-  return [...runs, ...verdicts];
+  const rows = [...runs, ...verdicts];
+  return { rows, shas: rows.flatMap((r) => JSON.parse(r.evidence) as string[]) };
 }
 /**
  * Lets go of the snapshots nothing holds (#31): an open claim's (no verdict, its task not closed), an open ask's, and

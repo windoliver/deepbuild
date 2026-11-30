@@ -510,8 +510,6 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
 export async function statusRows(query: Query, now: number, only?: ReadonlySet<string>): Promise<StatusRow[]> {
   const facts = await sessionFacts(query, only);
   const sessions = facts.map((f) => decide(f, now));
-  // Of the sessions `only` names, when it names some, through the session index (#3545): a read of a kind alone walks
-  // every event of it the record ever took.
   const set = only && listed(query, only);
   const of = (column: string) => (set ? ` AND ${column} IN ${set.sql}` : '');
   const events = (alias: string) => `events ${alias}${only ? ' INDEXED BY events_session' : ''}`;

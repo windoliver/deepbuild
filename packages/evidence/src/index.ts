@@ -129,10 +129,6 @@ export interface EvidenceStore {
   verify(sha256: string): Promise<boolean>;
   /** Resolves only for a whole file, so a truncated one never becomes a baseline. */
   admitBaseline(sha256: string): Promise<void>;
-  /**
-   * The files a retain could let go (#3545): each past its retention, and each made of parts, whose parts a citation of
-   * it keeps. Whether these are cited is all a retain needs told, so its caller looks up these, not every citation.
-   */
   expiring(): string[];
   retain(input: RetainInput): Promise<RetainResult>;
   /** The only way evidence leaves the machine: by hash, after your yes where one is needed. */
@@ -497,7 +493,7 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
     },
 
     expiring() {
-      const at = now();
+      const at = now() + DAY;
       return [...index.each()].flatMap(([sha, record]) => (index.field(sha)?.parts || at - record.storedAt > (KEPT_MS[record.kind] ?? RETENTION_MS) ? [sha] : []));
     },
 
