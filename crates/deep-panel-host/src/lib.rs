@@ -398,7 +398,6 @@ pub fn serve(
                         panel.pump(now - last);
                         last = now;
                         held = report_move(&mut panel, &inbox, &mut pending, &serial, held)?;
-                        serial = command["serial"].clone();
                         let key = command["key"].as_str().unwrap_or_default();
                         match panel.key(key) {
                             Ok(()) => {

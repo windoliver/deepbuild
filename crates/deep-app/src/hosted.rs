@@ -404,6 +404,8 @@ pub struct Hosted {
     to_host: Option<ToHost>,
     first: Option<fn(&Node) -> Result<(), String>>,
     serial: u64,
+    pressed: u64,
+    open: std::collections::VecDeque<u64>,
     answered: u64,
 }
 
@@ -442,6 +444,8 @@ impl Hosted {
             to_host: None,
             first: Some(first),
             serial: 0,
+            pressed: 0,
+            open: std::collections::VecDeque::new(),
             answered: 0,
         }
     }
@@ -456,13 +460,23 @@ impl Hosted {
             return;
         };
         self.serial += 1;
+        if command["cmd"] == "press" {
+            self.pressed = self.serial;
+            self.open.push_back(self.serial);
+        }
         command["serial"] = json!(self.serial);
         to_host(command);
     }
 
+    fn press_done(&mut self) {
+        if let Some(serial) = self.open.pop_front() {
+            self.answered = self.answered.max(serial);
+        }
+    }
+
     fn grants(&mut self, serial: &Value) -> bool {
         match serial.as_u64() {
-            Some(serial) if serial == self.serial && serial > self.answered => {
+            Some(serial) if serial == self.pressed && serial > self.answered => {
                 self.answered = serial;
                 true
             }
@@ -606,11 +620,23 @@ pub fn mount(
     shown: Shown,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
-    let path = host_path()?;
+    Ok(mount_with(host_path()?, name, dir, page, first, shown, cx))
+}
+
+fn mount_with(
+    path: PathBuf,
+    name: &str,
+    dir: &Path,
+    page: Option<&Value>,
+    first: fn(&Node) -> Result<(), String>,
+    shown: Shown,
+    cx: &mut App,
+) -> Entity<Hosted> {
     let view = cx.new(|cx| Hosted::new(first, cx));
     let (name, dir, page) = (name.to_owned(), dir.to_owned(), page.cloned());
     let record = crate::record_for_host();
     let weak = view.downgrade();
+    let mut kept = Some(view.clone());
     let mut shown = Some(shown);
     cx.spawn(async move |cx| {
         let started = cx
@@ -622,7 +648,7 @@ pub fn mount(
                 Ok::<_, String>((host, copy))
             })
             .await;
-        let (mut host, _copy) = match started {
+        let (host, copy) = match started {
             Ok(started) => started,
             Err(why) => {
                 if let Some(shown) = shown.take() {
@@ -631,6 +657,8 @@ pub fn mount(
                 return;
             }
         };
+        let _copy = copy;
+        let mut host = host;
         let stdin = host.stdin.clone();
         let to_host: ToHost = Rc::new(move |command| {
             let _ = write(&stdin, &command);
@@ -653,6 +681,10 @@ pub fn mount(
                 Ok(None) => break,
                 Err(error) => json!({ "error": error }),
             };
+            if reply.get("pressed").is_some() {
+                let _ = weak.update(cx, |view, _| view.press_done());
+                continue;
+            }
             if !reply["move"].is_null() {
                 let granted = weak
                     .update(cx, |view, _| view.grants(&reply["move"]["serial"]))
@@ -672,7 +704,7 @@ pub fn mount(
             };
             match taken {
                 Taken::Shown { first: true } => {
-                    if let (Some(shown), Some(view)) = (shown.take(), weak.upgrade()) {
+                    if let (Some(shown), Some(view)) = (shown.take(), kept.take()) {
                         cx.update(|cx| shown(Ok(view), cx));
                     }
                 }
@@ -699,7 +731,7 @@ pub fn mount(
         }
     })
     .detach();
-    Ok(view)
+    view
 }
 
 #[cfg(test)]
@@ -709,7 +741,7 @@ mod tests {
     use gpui_kit::{point, px, test::TestWindowExt as _, AppContext as _, ScrollDelta, TestAppContext, WindowHandle};
     use serde_json::{json, Value};
 
-    use super::{page_copy, unknown_element, update_of, Hosted, Taken, Update};
+    use super::{mount_with, unknown_element, update_of, Hosted, Taken, Update};
     use crate::panel_tree::{parse, Node};
 
     const BUTTON: &str = "v_flex .size_full\n  Button \"go\" .w[Number(100.0)] .h[Number(40.0)] :on_click(fn)\n";
@@ -789,24 +821,38 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn only_the_newest_input_may_move_focus_and_only_once(cx: &mut TestAppContext) {
+    fn only_the_newest_press_may_move_focus_once_while_it_runs(cx: &mut TestAppContext) {
         let (window, _) = shown(cx, BUTTON);
         window
             .update(cx, |view, _, _| {
                 view.input(json!({ "cmd": "press", "id": "go" }));
                 view.input(json!({ "cmd": "press", "id": "go" }));
+                view.input(json!({ "cmd": "key", "key": "x" }));
                 assert!(!view.grants(&json!(1)));
+                assert!(!view.grants(&json!(3)));
                 assert!(view.grants(&json!(2)));
                 assert!(!view.grants(&json!(2)));
                 assert!(!view.grants(&Value::Null));
+                view.input(json!({ "cmd": "press", "id": "go" }));
+                view.press_done();
+                view.press_done();
+                view.press_done();
+                assert!(!view.grants(&json!(4)));
             })
             .unwrap();
+    }
+
+    #[test]
+    fn a_press_or_key_reply_is_never_taken_for_a_tree_or_a_failure() {
+        assert!(update_of(&json!({ "pressed": false, "error": "no element" })).is_none());
+        assert!(update_of(&json!({ "keyed": false, "error": "invalid keystroke" })).is_none());
+        assert!(update_of(&json!({ "pressed": true })).is_none());
     }
 
     #[gpui_kit::test]
     fn a_record_move_asks_every_live_host_to_draw_again_with_the_record(cx: &mut TestAppContext) {
         let (_window, sent) = shown(cx, BUTTON);
-        super::refresh();
+        cx.update(crate::refresh_panels);
         let last = sent.borrow().last().cloned().unwrap();
         assert_eq!(last["cmd"], "invalidate");
         assert!(["needs_you", "sessions"].iter().all(|name| last["record"].get(name).is_some()), "{last}");
@@ -861,22 +907,65 @@ mod tests {
         let laid = bounds(cx, window);
         assert_eq!(laid[2][0] - laid[0][0], 6.0, "the border moved nothing: {laid:?}");
         assert!(laid[1][3] >= 58.0, "the box ignored its minimum height: {laid:?}");
+        assert!(laid[3][3] > laid[1][3], "the text didn't grow into the space left: {laid:?}");
     }
 
-    #[test]
-    fn each_page_runs_from_a_folder_of_its_own_that_goes_with_it() {
-        let dir = std::env::temp_dir().join(format!("deep-hosted-page-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("main.js"), "export default 1;\n").unwrap();
-        let (one, two) = (page_copy(&dir).unwrap(), page_copy(&dir).unwrap());
-        assert_ne!(one.0, two.0);
-        assert_ne!(one.0, dir);
-        let gone = one.0.clone();
-        assert!(gone.join("main.js").exists());
-        drop(one);
-        assert!(!gone.exists());
-        assert!(two.0.join("main.js").exists());
-        drop(two);
-        std::fs::remove_dir_all(&dir).unwrap();
+    fn fake_host(name: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = std::env::temp_dir().join(format!("deep-hosted-{name}-{}", std::process::id()));
+        let panel = root.join("board");
+        std::fs::create_dir_all(&panel).unwrap();
+        std::fs::write(panel.join("main.js"), "export default 1;\n").unwrap();
+        let log = root.join("started");
+        let host = root.join("host");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$3\" >> '{}'\n[ -f \"$3/main.js\" ] || exit 1\nprintf '%s\\n' '{{\"ready\":true}}'\nwhile read line; do printf '%s\\n' '{{\"tree\":\"div .size_full\\n\"}}'; done\n",
+            log.display()
+        );
+        std::fs::write(&host, script).unwrap();
+        std::fs::set_permissions(&host, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (host, panel, log)
+    }
+
+    #[gpui_kit::test]
+    fn an_installed_view_whose_first_tree_passes_is_placed_though_no_one_holds_it(cx: &mut TestAppContext) {
+        let (host, panel, _) = fake_host("placed");
+        let placed = Rc::new(RefCell::new(Vec::new()));
+        let sink = placed.clone();
+        cx.update(|cx| {
+            drop(mount_with(host, "board", &panel, None, passes, Box::new(move |shown, _| sink.borrow_mut().push(shown.is_ok())), cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(*placed.borrow(), vec![true]);
+    }
+
+    #[gpui_kit::test]
+    fn an_installed_view_whose_first_tree_is_refused_is_never_placed(cx: &mut TestAppContext) {
+        let (host, panel, _) = fake_host("refused");
+        let placed = Rc::new(RefCell::new(Vec::new()));
+        let sink = placed.clone();
+        cx.update(|cx| {
+            drop(mount_with(host, "board", &panel, None, held, Box::new(move |shown, _| sink.borrow_mut().push(shown.err())), cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(*placed.borrow(), vec![Some("held".to_owned())]);
+    }
+
+    #[gpui_kit::test]
+    fn each_page_host_runs_from_a_copy_of_its_own_that_goes_with_it(cx: &mut TestAppContext) {
+        let (host, panel, log) = fake_host("pages");
+        let page = json!({ "name": "board", "params": { "id": "a" } });
+        cx.update(|cx| {
+            for _ in 0..2 {
+                drop(mount_with(host.clone(), "board", &panel, Some(&page), passes, Box::new(|_, _| {}), cx));
+            }
+        });
+        cx.run_until_parked();
+        let started = std::fs::read_to_string(log).unwrap();
+        let folders: Vec<&str> = started.lines().collect();
+        assert_eq!(folders.len(), 2, "{started}");
+        assert_ne!(folders[0], folders[1]);
+        assert!(folders.iter().all(|folder| std::path::Path::new(folder) != panel), "{started}");
+        assert!(folders.iter().all(|folder| !std::path::Path::new(folder).exists()), "{started}");
     }
 }
