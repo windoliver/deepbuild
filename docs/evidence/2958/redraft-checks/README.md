@@ -20,3 +20,9 @@ The files are `r-base-acc.txt` and `r-head-acc.txt`.
   - 8 pass.
   - 1 fails, the same at head and base, because the fixture's `stable` toolchain has no clippy (`r-head-preflight.txt`, `r-base-preflight.txt`).
 - **Guard** at b14984358 (`guard-head.txt`): PASS, 30 commits. The removal of `tests/acceptance/2958/` reads "for review at merge".
+- **Lint lane at 483aa64ab** (`lint-head.txt`): every node script of the lane was run, except the building ones (vendor-rebase, kit-ledger) and repo-rules.
+  - repo-rules can't resolve cargo in a tree under `~/deepbuild`. On the top coordinator's trial merge with 2d1be8b53 it exits 0.
+  - The Rust is unchanged since fin4, which ran rustfmt and clippy.
+  - The only line naming a file this PR changes is the size of `crates/deep-replica/src/drive/mod.rs`, 2271 lines at the merge base too.
+  - The others name main's files. `known-failures-check` names entries that point at the closed issue #2382.
+- **Type-check**: tsc on `tests/acceptance/2958-redraft/*.ts`, with a throwaway config like `3481-redraft-2958/tsconfig.json`, exits 0.

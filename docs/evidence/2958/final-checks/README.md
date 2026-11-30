@@ -15,7 +15,7 @@ Run fin4, a direct named run under one build grant, in a detached tree outside `
 | `cargo test -p deep-app -p deep-replica`, incl. `hub::tests::the_token_beside_the_socket_else_the_installed_roots` and `record::opening::tests::the_windows_reader_presents_the_token_of_a_hub_started_after_it` | both named pass; 7 others fail, all main's (below) | `head-cargo-test.txt` |
 | clippy `-p deep-app -p deep-replica --all-targets -D warnings`; clippy `--workspace` | pass | `head-clippy*.txt` |
 | 12 lanes tests by name | 38 pass, 3 fail, all main's or NOT RUN (below) | `head-lanes.txt` |
-| lint lane | fails only on main's files, except the disclosed waits in `tests/acceptance/2958/helpers.mjs` | `head-lint.txt` |
+| lint lane | fails only on main's files, except the waits in `tests/acceptance/2958/helpers.mjs`; b14984358 later removed that suite (see `../redraft-checks/`) | `head-lint.txt` |
 
 The 7 deep-app failures, all main's:
 - `acceptance_1141` ac2 is on `scripts/known-failures.json`.

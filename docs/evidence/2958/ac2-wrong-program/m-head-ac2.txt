@@ -1,0 +1,11 @@
+
+ RUN  v5.0.5 /var/tmp/prq/i2958/tree
+
+ ✓ tests/acceptance/2958-redraft/hub-check.test.ts (2 tests | 1 skipped) 4611ms
+   ✓ #2958.db948145 with no config, deep-app --hub-check reaches the installed hub as before 4399ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 1 skipped (2)
+   Start at  02:15:40
+   Duration  4.75s (tests 99%)
+
