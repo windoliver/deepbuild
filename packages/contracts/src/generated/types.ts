@@ -4088,6 +4088,7 @@ export type AdapterFactsV9OriginRule = {
   prompt?: AdapterFactsV9Text;
   match?: { [key: string]: unknown };
   from: AdapterFactsV9Text;
+  data?: { [key: string]: AdapterFactsV9Text };
 };
 
 export type AdapterFactsV9HookRule = {
@@ -4250,6 +4251,10 @@ export interface AdapterFactsV9 {
       asks: AdapterFactsV9Text;
       modes: AdapterFactsV9TextMap;
       skipping: AdapterFactsV9Texts;
+      skippingBy?: {
+        readBy?: AdapterFactsV9Text;
+        versions: { [key: string]: AdapterFactsV9Texts };
+      };
       nested: AdapterFactsV9Texts;
       home: AdapterFactsV9Text;
       defaultHome: AdapterFactsV9Text;
@@ -6635,6 +6640,27 @@ export interface AskMootV2 {
     because: "signed_in";
     agent: string;
     account: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** ask.routed@1 */
+export interface AskRouted {
+  v: 1;
+  id: string;
+  kind: "ask.routed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    to: string;
+    first: string | null;
+    next: string | null;
+    because: "owners" | "approver" | "approvers" | "half_deadline";
   };
   evidence?: Array<string>;
 }
@@ -9186,6 +9212,7 @@ export interface HookRequestV3 {
   payload: unknown;
   late?: boolean;
   billing?: { [key: string]: boolean };
+  inbox?: string;
 }
 
 /** hook.template@1 */
@@ -9486,6 +9513,27 @@ export interface LandingMade {
     outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "none";
     files: Array<string>;
     open: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
+/** layer.refused@1 */
+export interface LayerRefused {
+  v: 1;
+  id: string;
+  kind: "layer.refused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    doc: string;
+    rev: number;
+    layer: string;
+    reason: string;
   };
   evidence?: Array<string>;
 }
@@ -12332,6 +12380,7 @@ export interface SessionStartV3 {
     branch: string | null;
     thread: string;
     billing?: { [key: string]: boolean };
+    inbox?: string;
     loads: Array<{
       kind: "instructions" | "skill" | "hooks" | "mcp";
       name: string;
@@ -12366,6 +12415,7 @@ export interface SessionStartV4 {
     branch: string | null;
     thread: string;
     billing?: { [key: string]: boolean };
+    inbox?: string;
     loads: Array<{
       kind: "instructions" | "skill" | "hooks" | "mcp";
       name: string;
@@ -12809,6 +12859,23 @@ export interface StartApprovalV2 {
         network: boolean;
       };
     } };
+  };
+  evidence?: Array<string>;
+}
+
+/** start.paused@1 */
+export interface StartPaused {
+  v: 1;
+  id: string;
+  kind: "start.paused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
   };
   evidence?: Array<string>;
 }
@@ -14169,7 +14236,9 @@ export interface UserAskV2 {
     msg: number;
     text: string;
     tasks: Array<string>;
-    from: "person" | "scheduled" | "subagent" | "session" | "continuation" | "app" | "unknown";
+    from: "person" | "scheduled" | "subagent" | "session" | "channel" | "continuation" | "app" | "unknown";
+    sender?: string;
+    server?: string;
     request?: string;
     disposition?: "handled";
   };

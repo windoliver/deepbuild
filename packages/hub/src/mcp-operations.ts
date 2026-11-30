@@ -22,7 +22,7 @@ import { codexRelations } from './codex-settings.js';
 
 import { revives } from './memory.js';
 
-import { Holds } from './holds.js';
+import { address, Holds } from './holds.js';
 import type { Hosts } from './hosts.js';
 
 import { couldDo, struck } from './could-do.js';
@@ -75,7 +75,7 @@ function answersAsRefusal(value: Obj): boolean {
   return value.outcome === 'refused' || value.outcome === 'conflict' || value.status === 'refused' || coded;
 }
 
-export interface McpOperationsOptions {
+interface McpOperationsOptions {
   settings: CoreOptions;
   doneSpec(cwd: string): unknown;
   services: {
@@ -147,8 +147,8 @@ export class McpOperations {
       const sent = isObj(params.arguments) ? params.arguments : {};
       // A listing asked while plug-ins load answers not_ready with what loaded, never part of the list (#1415); the
       // planted hub answers the list as it stands once its record, the start's first step, is open.
-      const loading = tool === 'deep_kinds' ? this.loading() : undefined;
-      if (loading && this.options.settings.plant === 'kinds-partial-while-loading') {
+      const loading = tool === 'deep_kinds' || (tool === 'deep_job' && args.op === 'fetch') ? this.loading() : undefined;
+      if (loading && tool === 'deep_kinds' && this.options.settings.plant === 'kinds-partial-while-loading') {
         while (!this.options.services.record && !this.options.kernel.stopping) await new Promise((done) => setTimeout(done, 10));
         return await this.options.services.canvasSide.kinds(args);
       }
@@ -170,9 +170,8 @@ export class McpOperations {
           return asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
         }
         case 'deep_query': return asAnswered(await this.fit(limit, true, (room) => canvas.query(session ?? null, room === undefined ? args : { ...args, room })));
-        // Asset search and fetch read the hub's libraries, which no room reaches, and a fetch is not asked twice.
-        case 'deep_kinds': return asAnswered(args.op === 'assets' || args.op === 'fetch' ? await canvas.kinds(args) : await this.fit(limit, true, (room) => canvas.kinds(room === undefined ? args : { ...args, room })));
-        case 'deep_job': return asAnswered(await this.options.control().job(args, context.call));
+        case 'deep_kinds': return asAnswered(args.op === 'assets' ? await canvas.kinds(args) : await this.fit(limit, true, (room) => canvas.kinds(room === undefined ? args : { ...args, room })));
+        case 'deep_job': return asAnswered(args.op === 'fetch' ? await canvas.assets(args) : await this.options.control().job(args, context.call));
         case 'deep_root_plan': return await this.options.services.hosts.proposeRoot(args);
         case 'deep_status': return await this.status(session);
         case 'deep_search': return await this.find(String(args.query), session, context, typeof args.file === 'string' ? args.file : undefined, typeof args.cursor === 'string' ? args.cursor : undefined);
@@ -389,7 +388,7 @@ export class McpOperations {
         return this.callPluginAction(session, args);
       }
       if (stands === 'deny') return { status: 'declined', ask };
-      if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: it waits for your answer to ${stands}; once you say yes, call it again with the same request ID.` };
+      if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: call it again with the same request ID once the person says yes at ${address(stands)}.` };
     }
     const result = await this.options.services.extensions!.callAction({
       action: name, target, input, caller: this.agentConnection(session), request,
@@ -655,7 +654,7 @@ export class McpOperations {
         if (this.options.kernel.stopping && this.options.settings.plant !== 'stop-answers-waiting') throw refuse('unavailable', '', 'The hub is stopping, and nothing was answered; wait on the ask again once it is back.', handle, true);
         if (this.options.kernel.stopping || Date.now() >= until) {
           if (places) this.options.delivery().askWaits.delete(handle.slice(4));
-          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for your answer; wait on it again with deep_wait.' } : {}), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
+          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for the person\'s answer; wait again with deep_wait.' } : {}), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
         }
         await wait.woken;
       } finally {
@@ -751,7 +750,7 @@ export class McpOperations {
     const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
     if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim);
     if (!await this.options.judging().projectTrusted(cwd)) {
-      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project you trust, so ${String(args.check)} didn't run: its spec checks run only once you trust it, by your answer in the app or by Claude Code's or Codex's own trust of it.`, args.check);
+      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${String(args.check)} didn't run: its spec checks run only once they trust it, in the app or by Claude Code's or Codex's own trust of it.`, args.check);
     }
     const commit = String((JSON.parse(claim.data) as Obj).commit);
     // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942).

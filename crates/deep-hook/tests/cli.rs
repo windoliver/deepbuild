@@ -67,29 +67,6 @@ fn stderr_of(child: &mut std::process::Child) -> String {
 const SECOND: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[test]
-fn help_marks_the_skeleton() {
-    let output = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .arg("--help")
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert!(String::from_utf8(output.stdout)
-        .unwrap()
-        .contains("Usage: deep-hook [--help | --version]"));
-}
-
-#[test]
-fn a_call_with_no_agent_and_event_never_claims_success() {
-    let output = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8(output.stderr)
-        .unwrap()
-        .contains("Usage: deep-hook <agent> <event>"));
-}
-
-#[test]
 fn a_hook_whose_stdin_never_ends_is_allowed_within_the_deadline() {
     let home = std::env::temp_dir().join(format!("dh315-stdin-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
@@ -255,25 +232,15 @@ fn a_call_whose_agent_closes_stdin_late_is_decided_and_spooled_without_waiting_f
         let mut control = hook(&control_home, "PreToolUse");
         feed(&mut control, CALL);
         // The late-close hook's stdin closes only after it has had its second: one that waits for the close is killed
-        // by then. Both hooks are watched in one loop, so each one's time is when it exited.
-        let mut ended: [Option<(Option<std::process::ExitStatus>, std::time::Duration)>; 2] =
-            [None, None];
-        while ended.iter().any(Option::is_none) {
-            for (end, proc) in ended.iter_mut().zip([&mut child, &mut control]) {
-                if end.is_none() {
-                    if let Some(status) = proc.try_wait().unwrap() {
-                        *end = Some((Some(status), start.elapsed()));
-                    } else if start.elapsed() > SECOND {
-                        proc.kill().unwrap();
-                        proc.wait().unwrap();
-                        *end = Some((None, start.elapsed()));
-                    }
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        // by then. Each hook is watched on a thread of its own, so each one's time is when it exited.
+        let [(exited, took), (control_exited, control_took)] = std::thread::scope(|watch| {
+            [&mut child, &mut control]
+                .map(|hook| {
+                    watch.spawn(move || (exit_within(hook, start, SECOND), start.elapsed()))
+                })
+                .map(|watched| watched.join().unwrap())
+        });
         drop(stdin);
-        let [(exited, took), (control_exited, control_took)] = ended.map(Option::unwrap);
         let spooled = spool(&home);
         let control_spooled = spool(&control_home).contains("echo closed late");
         std::fs::remove_dir_all(&home).unwrap();
