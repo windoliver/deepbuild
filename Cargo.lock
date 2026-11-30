@@ -2526,6 +2526,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-graph"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-graph",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-groups-render"
 version = "0.0.0"
 dependencies = [
@@ -2543,14 +2551,6 @@ dependencies = [
  "naga 30.0.1",
  "serde_json",
  "wgpu 30.0.1",
-]
-
-[[package]]
-name = "deep-graph"
-version = "0.0.0"
-dependencies = [
- "deep-canvas-graph",
- "serde_json",
 ]
 
 [[package]]

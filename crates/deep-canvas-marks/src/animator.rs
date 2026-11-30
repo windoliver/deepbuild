@@ -10,9 +10,8 @@ mod noise;
 
 use std::sync::Arc;
 
-use deep_canvas::document::duration_in;
 use deep_canvas::expr::{Expr, Resolve};
-use deep_canvas::ops;
+use deep_canvas::{document::duration_in, ops};
 use deep_text::{Glyph, Shaped};
 use serde_json::{Map, Value};
 

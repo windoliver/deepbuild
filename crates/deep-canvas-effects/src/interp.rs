@@ -122,11 +122,7 @@ impl Image {
         let (w, h) = (f64::from(self.w), f64::from(self.h));
         let len2 = |d: [f64; 2]| ops::powi(d[0] * w, 2) + ops::powi(d[1] * h, 2);
         let rho2 = len2(dx).max(len2(dy));
-        let lod = if rho2 > 0.0 {
-            0.5 * ops::log2(rho2)
-        } else {
-            0.0
-        };
+        let lod = 0.5 * if rho2 > 0.0 { ops::log2(rho2) } else { 0.0 };
         self.sample_level(uv, lod)
     }
 }

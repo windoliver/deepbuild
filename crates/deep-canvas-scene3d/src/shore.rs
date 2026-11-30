@@ -12,7 +12,7 @@ use deep_canvas::ops;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::scene::{Layer3, Refused, Shape, Solid};
+use crate::scene::{Layer3, Refused, Scene, Shape, Solid};
 
 /// The most cells a field holds along each side.
 pub const MAX_SIDE: u64 = 2048;
@@ -57,6 +57,33 @@ pub struct Field {
 }
 
 pub type ClockMs<'a> = &'a dyn Fn() -> f64;
+
+impl Scene {
+    pub fn plant_shore_from_centre(
+        &mut self,
+        doc: &Value,
+        clock_ms: ClockMs<'_>,
+    ) -> Result<(), Refused> {
+        let (Some(map), Some(water)) = (doc.as_object(), self.water.as_mut()) else {
+            return Ok(());
+        };
+        let w = Arc::make_mut(water);
+        let plates: Vec<[f64; 4]> = w.plates.iter().map(|(_, p)| *p).collect();
+        if let Some(shore) = &mut w.shore {
+            shore.field = Some(field(
+                map,
+                &w.material,
+                shore,
+                &self.layers,
+                &plates,
+                w.level,
+                Planted::FromCentre,
+                Some(clock_ms),
+            )?);
+        }
+        Ok(())
+    }
+}
 
 impl Field {
     /// How far past its zero the footprint's signed distance is kept, in m.

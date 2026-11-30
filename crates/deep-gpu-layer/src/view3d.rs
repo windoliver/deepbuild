@@ -75,7 +75,6 @@ fn run_view(
     // The cold report's build time runs from here to the first frame's scene, less the view's
     // opening, which compiles (#428).
     let started = std::time::Instant::now();
-    let clock_ms = || started.elapsed().as_secs_f64() * 1e3;
     let mut args = parse(call, app.planted)?;
     // #462: the looks shots and regions name, and the document's shots that name them.
     let mut named = crate::regions::looks_of(call, Some(&args.theme))?;
@@ -363,13 +362,10 @@ fn run_view(
     // #462: at most two looks in one frame outside a transition window, checked before any
     // frame draws; status draws in the document's look whatever look a shot or region takes.
     if let Some(tl) = &timeline {
-        let outlines = deep_canvas_scene3d::contributed::Fills {
-            clock_ms: Some(&clock_ms),
-            ..deep_canvas_scene3d::contributed::Fills::of(
-                pack_sealed()?,
-                crate::axes::plant_name(app.planted),
-            )
-        };
+        let outlines = deep_canvas_scene3d::contributed::Fills::of(
+            pack_sealed()?,
+            crate::axes::plant_name(app.planted),
+        );
         tl.check(|t| {
             let sc = evaluate_sourced(&args.doc, t, &args.look, &mut labels, &read, outlines)?;
             Ok((crate::regions::Seen::Camera(sc.camera), sc.volumes))
@@ -486,7 +482,6 @@ fn run_view(
             let composed = edged(composed, t, app.planted, &mut edges)?;
             let outlines = deep_canvas_scene3d::contributed::Fills {
                 memo: Some(&memo),
-                clock_ms: Some(&clock_ms),
                 ..deep_canvas_scene3d::contributed::Fills::of(pack_sealed()?, plant)
             };
             let mut scene =
@@ -588,7 +583,7 @@ fn run_view(
             // #268's wrong field: the shore measured from each item's centre.
             if app.planted == Some(Planted::ShoreFieldFromCentre) {
                 scene
-                    .plant_shore_from_centre(&composed, &clock_ms)
+                    .plant_shore_from_centre(&composed, &crate::particles::clock_ms)
                     .map_err(|r| refused(r.code, r.path))?;
             }
             // #2017's planted plate: each tile shades from its level's own vertex normals.

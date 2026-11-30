@@ -996,33 +996,6 @@ impl Scene {
         }
     }
 
-    /// #268's wrong field, reachable only through `deep-gpu --planted`: the water's shore baked
-    /// with each item's centre standing for where it meets the water.
-    pub fn plant_shore_from_centre(
-        &mut self,
-        doc: &Value,
-        clock_ms: crate::shore::ClockMs<'_>,
-    ) -> Result<(), Refused> {
-        let (Some(map), Some(water)) = (doc.as_object(), self.water.as_mut()) else {
-            return Ok(());
-        };
-        let w = Arc::make_mut(water);
-        let plates: Vec<[f64; 4]> = w.plates.iter().map(|(_, p)| *p).collect();
-        if let Some(shore) = &mut w.shore {
-            shore.field = Some(crate::shore::field(
-                map,
-                &w.material,
-                shore,
-                &self.layers,
-                &plates,
-                w.level,
-                crate::shore::Planted::FromCentre,
-                Some(clock_ms),
-            )?);
-        }
-        Ok(())
-    }
-
     /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
     /// read from the unwelded mesh, or drawn over what is in front of them; and #1640's
     /// (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`).
