@@ -227,6 +227,7 @@ const SOURCE = 'source@1';
 const BOUND = /^reading:([a-z][a-z0-9_.-]*)(?:#(.+))?$/;
 /** Who a package's own test calls its actions as (#366): you, in the app. */
 const TESTER: Connection = { writer: 'app', actor: 'you', scope: 'you' };
+const CHECK_RUN = 'check:';
 /** How long one test file of a package may run. */
 const TEST_MS = 60_000;
 /** What a panel would reach the network with itself (#366). */
@@ -280,7 +281,7 @@ class Host implements ExtensionHost {
   private keys: Record<string, string>;
   private readonly exts = new Map<string, Ext>();
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
-  private readonly canvasKeys = new Map<Ext, string[]>();
+  private readonly canvasKeys = new Map<string, { ext: Ext; keys: string[] }>();
   /** Each running check's input and the plays its `deep.canvas.play` calls made, by the package running it (#184). */
   private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean }>();
   /** The packages you approved run-as-you for, by ID. */
@@ -1006,17 +1007,22 @@ class Host implements ExtensionHost {
       return { trusted: false, views: [] };
     }
     this.inside.set(real, (this.inside.get(real) ?? 0) + 1);
-    for (const pack of packsNamed(real)) {
-      const from = join(real, pack);
-      const { id } = manifestOf(from) as { id: string };
-      if (this.exts.get(id)?.live) continue;
-      // Installed once for its bytes; a pack changed in the project is a new install, held to its kits again.
-      const known = this.entries[id];
-      const installed = known?.project === real && known.digest === packageDigest(from) ? this.installedOf(known) : await this.install({ from, builtBy: null, project: real });
-      const conformance = await this.check(installed);
-      if (!conformance.passed) throw Error(`${id}, a pack of ${real}, failed conformance: ${conformance.reasons.join('; ')}`);
-      const load = await this.load(installed);
-      if (load.status !== 'loaded') throw Error(`${id}, a pack of ${real}, didn't load: ${load.reason}`);
+    try {
+      for (const pack of packsNamed(real)) {
+        const from = join(real, pack);
+        const { id } = manifestOf(from) as { id: string };
+        if (this.exts.get(id)?.live) continue;
+        // Installed once for its bytes; a pack changed in the project is a new install, held to its kits again.
+        const known = this.entries[id];
+        const installed = known?.project === real && known.digest === packageDigest(from) ? this.installedOf(known) : await this.install({ from, builtBy: null, project: real });
+        const conformance = await this.check(installed);
+        if (!conformance.passed) throw Error(`${id}, a pack of ${real}, failed conformance: ${conformance.reasons.join('; ')}`);
+        const load = await this.load(installed);
+        if (load.status !== 'loaded') throw Error(`${id}, a pack of ${real}, didn't load: ${load.reason}`);
+      }
+    } catch (e) {
+      await this.leaveProject(real).catch(() => undefined);
+      throw e;
     }
     return { trusted: true, views: this.viewsOf(real) };
   }
@@ -1540,9 +1546,12 @@ class Host implements ExtensionHost {
     await this.turnOff(ext.entry.id, ext);
     if (drain) await Promise.all([...ext.reads].map((r) => r.catch(() => undefined)));
     else for (const refuse of ext.refuseReads) refuse(Error(`${ext.entry.version} was replaced while the read ran, so its answer isn't delivered`));
-    await this.stopHandlers(ext);
-    await this.releaseLeases(ext).catch(() => undefined);
-    rmSync(ext.folder, { recursive: true, force: true });
+    try {
+      await this.stopHandlers(ext);
+    } finally {
+      await this.releaseLeases(ext).catch(() => undefined);
+      rmSync(ext.folder, { recursive: true, force: true });
+    }
   }
   /**
    * Its leases end with it (#44, design: Lease): the ones this load was granted end at its unload, and a sandboxed
@@ -1666,7 +1675,8 @@ class Host implements ExtensionHost {
       v: 1, id: ulid(now), kind: 'capability.refused', ts: now, data: { call, broke, clause, digest },
     });
   }
-  private async dispatchNow(ext: Ext, method: string, params: unknown, scope?: string): Promise<unknown> {
+  private async dispatchNow(ext: Ext, method: string, params: unknown, given?: string): Promise<unknown> {
+    const scope = given?.startsWith(CHECK_RUN) ? undefined : given;
     const args: unknown[] = Array.isArray(params) ? params : [];
     // AC3's wrong program offers a method that writes a terminal's input.
     // #1853's wrong program publishes a method that needs no grant and has no case below.
@@ -1708,7 +1718,8 @@ class Host implements ExtensionHost {
           ...(q.paths !== undefined ? { paths: q.paths } : {}), ...(q.at !== undefined ? { at: q.at } : {}),
         });
         const keys = Object.values((reply.keys ?? {}) as Record<string, unknown>).flatMap((list) => (Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : []));
-        this.canvasKeys.get(ext)?.push(...keys);
+        const own = given === undefined ? undefined : this.canvasKeys.get(given);
+        for (const run of own ? [own] : [...this.canvasKeys.values()].filter((r) => r.ext === ext)) run.keys.push(...keys);
         return reply;
       }
       case 'deep.canvas.play': {
@@ -2918,14 +2929,15 @@ class Host implements ExtensionHost {
     }
     // A run in a first-party piece's output, such as env-local's environment, makes the check's piece its user (#103).
     if (ctx.environment !== undefined) await this.usedFirstParty(ext.entry.id, ctx.environment);
+    const scope = `${CHECK_RUN}${randomUUID()}`;
     try {
-      this.canvasKeys.set(ext, []);
+      this.canvasKeys.set(scope, { ext, keys: [] });
       const input = playInput(spec as CheckSpec & { play?: unknown });
       // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
       const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
       this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput });
-      const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec, ctx: context }));
-      const read = this.canvasKeys.get(ext) ?? [];
+      const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec, ctx: context, scope }));
+      const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');
       if (!isCheckResult(result)) return nothing('failed', `${ext.entry.id}'s ${kind} returned no check result as check.kind@1 defines one`);
       // A passed run rests on the tests it counted: passed with none counted ran nothing it can vouch for.
@@ -2940,7 +2952,7 @@ class Host implements ExtensionHost {
       if (e instanceof Overran) return nothing('overran', `${ext.entry.id}'s ${kind} ran past its deadline of ${ctx.deadline} ms${ext.place === 'sandbox' ? ', and was stopped' : ''}`);
       throw e;
     } finally {
-      this.canvasKeys.delete(ext);
+      this.canvasKeys.delete(scope);
       this.plays.delete(ext);
     }
   }
@@ -2997,7 +3009,7 @@ class Host implements ExtensionHost {
       const failed: string[] = [];
       for (const ext of [...this.exts.values()]) {
         if (this.closed) return;
-        if (!ext.ask) {
+        if (!ext.ask && !ext.starts && this.exts.get(ext.entry.id) === ext) {
           await this.start(ext).then(async () => { if (this.closed) await this.unload(ext); }, async (e) => {
             failed.push(`${ext.entry.id}: ${message(e)}`);
             await this.unload(ext);
@@ -3057,13 +3069,15 @@ class Host implements ExtensionHost {
     // Starts, loads and conformance runs under way finish first, each then unloaded here, so none leaves a process behind.
     await this.starting.catch(() => undefined);
     await Promise.all([...this.loading.values(), ...[...this.checking].map((c) => c.catch(() => undefined))]);
-    for (const ext of [...this.exts.values()]) await this.unload(ext);
+    const failed: unknown[] = [];
+    for (const ext of [...this.exts.values()]) await this.unload(ext).catch((e: unknown) => { failed.push(e); });
     // A call that was under way finishes, or finds its package unloaded, before close returns.
     await Promise.all(this.calls);
     // A terminal that lives past the app runs on, its run kept by the supervisor; AC1's wrong program stops them all.
     const stopping = this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host');
     await Promise.all(stopping.map((t) => this.terminals.stop(t).catch(() => undefined)));
     this.terminals.close();
+    if (failed.length) throw new AggregateError(failed, 'not every package stopped as the host closed');
   }
 }
 
