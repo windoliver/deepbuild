@@ -1295,14 +1295,14 @@ impl Helper {
             .as_mut()
             .is_some_and(|s| writeln!(s, "{job}").is_ok() && s.flush().is_ok())
             && (self.stdout.as_mut()).is_some_and(|o| o.read_line(&mut line).is_ok_and(|n| n > 0));
-        let v: Value = match answered {
+        let mut v: Value = match answered {
             true => serde_json::from_str(&line).unwrap_or_default(),
             false => {
                 json!({"reply": {"error": format!("the {} process {} ended", self.role, self.pid)}})
             }
         };
         self.jobs.push((op, v["file"].as_str().map(str::to_string)));
-        v["reply"].clone()
+        v.get_mut("reply").map(Value::take).unwrap_or_default()
     }
 
     pub fn json(&self) -> Value {
