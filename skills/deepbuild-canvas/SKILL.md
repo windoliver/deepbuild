@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set d4f8be2f4270a8e16662d87770db6c3ce4e8b7822d1d7b6c0915383b1c41ae52; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 62cb339b32b17e69c2d4bde038977f87c33ab88ebffc4014dd966c58df907157; never edit by hand.
 version: 0.0.0
 ---
 
@@ -119,7 +119,7 @@ A film's brief names the checks it wants; each runs only when named and never pa
 }
 ```
 
-## Kinds (module set d4f8be2f4270a8e16662d87770db6c3ce4e8b7822d1d7b6c0915383b1c41ae52)
+## Kinds (module set 62cb339b32b17e69c2d4bde038977f87c33ab88ebffc4014dd966c58df907157)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -206,7 +206,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### constraint@1
 
-- follow_stream, beside, edge, onto, align, child_of, follow_path, look_at, copy, limit, reach2, follow_tip, distance, spring_chain, rest_on
+- follow_stream, beside, edge, onto, align, fit, child_of, follow_path, look_at, copy, limit, reach2, follow_tip, distance, spring_chain, rest_on
 
 ### control@1
 
