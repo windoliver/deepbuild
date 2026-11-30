@@ -29,7 +29,7 @@
   "crates/deep-marks-render/src/macos.rs": 2800,
   "crates/deep-marks-render/src/raster.rs": 1667,
   "crates/deep-replica/src/drive/mod.rs": 2263,
-  "crates/deep-scene3d-render/src/lib.rs": 8870,
+  "crates/deep-scene3d-render/src/lib.rs": 8845,
   "crates/deep-scene3d-render/src/scene3d.wgsl": 3051,
   "crates/deep-show/src/hub.rs": 2412,
   "crates/deep-show/src/main.rs": 2879,

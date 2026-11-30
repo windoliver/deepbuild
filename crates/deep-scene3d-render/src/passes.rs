@@ -2,6 +2,65 @@
 
 use super::*;
 
+pub(super) fn resolve_pipelines(
+    d: &deep_gpu::counted::Wgpu,
+    samples: u32,
+    first_sample: bool,
+    accumulates: bool,
+) -> (
+    wgpu::RenderPipeline,
+    Option<wgpu::RenderPipeline>,
+    Option<wgpu::RenderPipeline>,
+) {
+    let one_sample = RESOLVE.replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1");
+    let source = match (samples, first_sample) {
+        (1, _) => one_sample.replace("multisampled_2d", "2d"),
+        (_, true) => one_sample,
+        _ => RESOLVE.to_string(),
+    };
+    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(RESOLVE_PASS),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    let full_screen = |entry: &str,
+                       color: Option<wgpu::ColorTargetState>,
+                       depth: Option<wgpu::DepthStencilState>| {
+        pipeline(
+            d,
+            RESOLVE_PASS,
+            None,
+            &module,
+            ("resolve_vs", &[]),
+            Some((entry, &[color])),
+            depth,
+        )
+    };
+    let half = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Constant,
+        dst_factor: wgpu::BlendFactor::OneMinusConstant,
+        operation: wgpu::BlendOperation::Add,
+    };
+    let blend = wgpu::BlendState {
+        color: half,
+        alpha: half,
+    };
+    let accumulate =
+        accumulates.then(|| full_screen("previous_fs", target(LINEAR, Some(blend)), None));
+    let first = first_sample.then(|| full_screen("first_sample_fs", target(LINEAR, None), None));
+    let resolve = full_screen(
+        "resolve_fs",
+        target(IDS, None),
+        Some(wgpu::DepthStencilState {
+            format: DEPTH,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+    );
+    (resolve, accumulate, first)
+}
+
 /// The geometry pass into `drawn`'s multisampled targets, then the pass resolving their object
 /// IDs and depth (#1173); `timestamps` time the first, since Metal fails a pass's timestamps split
 /// over two passes.

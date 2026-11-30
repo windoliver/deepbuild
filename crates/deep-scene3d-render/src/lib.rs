@@ -2027,8 +2027,7 @@ impl Renderer {
     }
 
     /// A renderer whose geometry pass draws `samples` samples a pixel: one under frame
-    /// history's temporal upscale, whose window rebuilds the pixels a box filter would blur (#173),
-    /// kept as the first of four, since Metal's derivatives at one sample differ run to run (#1316).
+    /// history's temporal upscale, whose window rebuilds the pixels a box filter would blur (#173).
     pub fn sampled(device: &Device, planted: Planted, samples: u32) -> Renderer {
         let first_sample = samples == 1 && !planted.single_sample;
         let samples = if first_sample { MSAA } else { samples };
@@ -2383,67 +2382,8 @@ impl Renderer {
         };
         let output_pipeline = output_into(FORMAT);
         let output_f32 = output_into(status::FINISHED);
-        // The object IDs and depth from their first covered sample, which reads its targets as
-        // plain textures at one sample (#1173).
-        let resolve_source = if samples == 1 {
-            RESOLVE
-                .replace("multisampled_2d", "2d")
-                .replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1")
-        } else if first_sample {
-            RESOLVE.replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1")
-        } else {
-            RESOLVE.to_string()
-        };
-        let resolve_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(RESOLVE_PASS),
-            source: wgpu::ShaderSource::Wgsl(resolve_source.into()),
-        });
-        let accumulate = planted.resolve_accumulates.then(|| {
-            let half = wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Constant,
-                dst_factor: wgpu::BlendFactor::OneMinusConstant,
-                operation: wgpu::BlendOperation::Add,
-            };
-            let blend = wgpu::BlendState {
-                color: half,
-                alpha: half,
-            };
-            pipeline(
-                d,
-                RESOLVE_PASS,
-                None,
-                &resolve_module,
-                ("resolve_vs", &[]),
-                Some(("previous_fs", &[target(LINEAR, Some(blend))])),
-                None,
-            )
-        });
-        let first_sample = first_sample.then(|| {
-            pipeline(
-                d,
-                RESOLVE_PASS,
-                None,
-                &resolve_module,
-                ("resolve_vs", &[]),
-                Some(("first_sample_fs", &[target(LINEAR, None)])),
-                None,
-            )
-        });
-        let resolve = pipeline(
-            d,
-            RESOLVE_PASS,
-            None,
-            &resolve_module,
-            ("resolve_vs", &[]),
-            Some(("resolve_fs", &[target(IDS, None)])),
-            Some(wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-        );
+        let (resolve, accumulate, first_sample) =
+            passes::resolve_pipelines(d, samples, first_sample, planted.resolve_accumulates);
         // Thin lines and outlines at full size: output.wgsl's `finish` for their color, the
         // core's depth target to test against (#386).
         let outline_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
