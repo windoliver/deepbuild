@@ -49,7 +49,7 @@ export interface Rule {
   line?: number;
   index?: true;
 }
-export interface Held { id: string; text: string; file: string; scope: string; repo: string; proposal: string | null; ask: string | null; session?: string }
+export interface Held { id: string; text: string; file: string; scope: string; repo: string; proposal: string | null; ask: string | null; session: string }
 
 /** Text as rules are compared: one space per whitespace run, no trailing period, case folded. */
 export const sameRule = (text: string): string => text.replace(/\s+/g, ' ').trim().replace(/\.$/, '').toLowerCase();

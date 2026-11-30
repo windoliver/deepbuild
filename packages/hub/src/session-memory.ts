@@ -40,7 +40,7 @@ import type { CallContext } from './session-types.js';
 
 import { TYPED_RULE, RULES_HEAD, letters, rulePieces, FOREIGN, type Obj, isObj } from "./hub-shared.js";
 
-interface SessionMemoryOptions {
+export interface SessionMemoryOptions {
   decisions: Pick<DecisionsProvider, 'evidence' | 'judge'>;
   cwdOf: KnowledgeProvider['cwdOf'];
   removal: KnowledgeProvider['removal'];
@@ -80,6 +80,7 @@ export class SessionMemory {
   /** Each repo's rule files, read at most once a few seconds, so a call's notice reads no folder tree. */
   private ruleFiles = new Map<string, { at: number; files: RuleFile[] }>();
   private ruleLost = new Map<string, { at: number; lost: import('./rule-load.js').Lost[] }>();
+  private raising = new Map<string, Promise<string | undefined>>();
 
   firstPrompted = new Set<string>();
 
@@ -295,9 +296,19 @@ export class SessionMemory {
     }
   }
 
-  private async raiseHeld(h: Held): Promise<string | undefined> {
+  private raiseHeld(h: Held): Promise<string | undefined> {
+    const key = `${h.repo}\0${h.id}`;
+    const running = this.raising.get(key);
+    if (running) return running;
+    const raised = this.raiseOnce(h).finally(() => this.raising.delete(key));
+    this.raising.set(key, raised);
+    return raised;
+  }
+
+  private async raiseOnce(h: Held): Promise<string | undefined> {
+    if (readHeld(this.options.services.root.dir).some((x) => x.id === h.id && x.repo === h.repo && x.ask !== null)) return undefined;
     try {
-      const made = await this.options.mcp().proposeRuleRemoval(h.session ?? '', h.repo, `wiki:rules#${h.id}`, `Remove the rule “${h.text}” from ${h.file}. An agent's edit took this line out; the rule stays in force on the rules page until you apply this.`);
+      const made = await this.options.mcp().proposeRuleRemoval(h.session, h.repo, `wiki:rules#${h.id}`, `Remove the rule “${h.text}” from ${h.file}. An agent's edit took this line out; the rule stays in force on the rules page until you apply this.`);
       const held = readHeld(this.options.services.root.dir);
       const at = held.find((x) => x.id === h.id && x.repo === h.repo);
       if (at) Object.assign(at, { proposal: String(made.proposal), ask: String(made.ask) });

@@ -49,3 +49,27 @@ it("a held line whose proposal can't be raised is named in a reading that fits s
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('a held line raised twice at once, as by an edit and a rules sync, becomes one proposal', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'held-once-'));
+  try {
+    saveHeld(dir, [held('once', null)]);
+    let calls = 0;
+    let finish!: () => void;
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    const memory = new SessionMemory({
+      services: { root: { dir } },
+      mcp: () => ({ proposeRuleRemoval: async () => { calls += 1; await slow; return { proposal: `doc:${calls}`, ask: `ask:${calls}` }; } }),
+    } as unknown as SessionMemoryOptions);
+    const raise = (memory as unknown as { raiseHeld(h: Held): Promise<string | undefined> }).raiseHeld.bind(memory);
+    const first = raise(held('once', null));
+    const second = raise(held('once', null));
+    finish();
+    await Promise.all([first, second]);
+    await raise(held('once', null));
+    expect(calls).toBe(1);
+    expect(readHeld(dir).map((h) => `${h.id} ${h.ask}`)).toEqual(['once ask:1']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
