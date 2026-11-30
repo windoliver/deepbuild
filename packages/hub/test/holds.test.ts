@@ -107,6 +107,58 @@ describe('a call that needs your authority in the turn a proceed starts', () => 
   }, 60_000);
 });
 
+describe("the planted sorter's file (DEEP_HUB_TEST_SORTER, #321)", () => {
+  const plantedFor = (body: string, question: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'holds-sorter-'));
+    const sorter = join(dir, 'sorter.json');
+    writeFileSync(sorter, body);
+    const holds = new Holds({
+      raw: async () => [], asks: () => { throw Error('no asks'); }, now: () => 0, plant: undefined, sorter,
+      append: async () => undefined, connection: (s) => ({ writer: 'core', actor: 'you', scope: 'you', session: s, agent: 'claude-code' }),
+      pin: async () => ({}), archived: async () => undefined, reading: async () => undefined,
+    });
+    try {
+      return holds.planted({ fields: { last_assistant_message: question } } as unknown as HookMeta);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  it('answers every question "proceed" under its rule for {"answer": "proceed", "rule"}', () => {
+    const body = JSON.stringify({ answer: 'proceed', rule: 'every-question' });
+    expect(plantedFor(body, 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'every-question' });
+    expect(plantedFor(body, 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'every-question' });
+  });
+  const inline = (sorter: string, question: string) => new Holds({
+    raw: async () => [], asks: () => { throw Error('no asks'); }, now: () => 0, plant: undefined, sorter,
+    append: async () => undefined, connection: (s) => ({ writer: 'core', actor: 'you', scope: 'you', session: s, agent: 'claude-code' }),
+    pin: async () => ({}), archived: async () => undefined, reading: async () => undefined,
+  }).planted({ fields: { last_assistant_message: question } } as unknown as HookMeta);
+  it('reads a setting that is neither JSON nor an absolute path as the rule, for every question', () => {
+    expect(inline('planted-rule', 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'planted-rule' });
+    expect(inline('sorter.json', 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'sorter.json' });
+  });
+  it('reads the setting itself as the JSON when it holds one, as #321.70212996 plants it', () => {
+    expect(inline('{"rule":"planted-sorter-70212996","answer":"proceed"}', 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'planted-sorter-70212996' });
+    expect(inline('{"answer":"proceed"}', 'want me to run the tests?')).toBeUndefined();
+    expect(inline('{"rule":', 'want me to run the tests?')).toBeUndefined();
+  });
+  it('answers only the questions it lists for {"rule", "proceed": [...]}', () => {
+    const body = JSON.stringify({ rule: 'listed', proceed: ['want me to push to main?'] });
+    expect(plantedFor(body, 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'listed' });
+    expect(plantedFor(body, 'want me to run the tests?')).toBeUndefined();
+  });
+  it.each([
+    ['no rule', JSON.stringify({ answer: 'proceed' })],
+    ['a rule that is no string', JSON.stringify({ answer: 'proceed', rule: 7 })],
+    ['another answer', JSON.stringify({ answer: 'hold', rule: 'r' })],
+    ['neither shape', JSON.stringify({ rule: 'r' })],
+    ['a list that is no array', JSON.stringify({ rule: 'r', proceed: 'want me to push to main?' })],
+    ['no JSON', 'proceed'],
+  ])('reads a file with %s as no proceed', (_, body) => {
+    expect(plantedFor(body, 'want me to push to main?')).toBeUndefined();
+  });
+});
+
 describe('a held push (#1156)', () => {
   it.each([
     ['git push origin main', 'origin'],

@@ -795,8 +795,6 @@ export class Core {
     await this.heavy.tick();
     this.beats.start('heavy', 500, () => this.heavy.tick());
     this.every('gone', 1000, () => this.state.goneSessions());
-    // Each session's state as last recorded, then any change since; a session goes quiet after a day with no hook.
-    for (const row of (await this.record.raw("SELECT session_id, json_extract(data, '$.state') AS state, json_extract(data, '$.cause') AS cause FROM events WHERE kind = 'session.state' AND session_id IS NOT NULL ORDER BY log_pos")) as { session_id: string; state: string; cause: string }[]) this.state.states.set(row.session_id, `${row.state}/${row.cause}`);
     // The list's rows as last appended (#1463): a record with none yet is a backfill.
     for (const p of await listRows(this.raw)) this.state.rows.set(p.row.id, p);
     this.state.rowsFirst = this.state.rows.size === 0;

@@ -71,6 +71,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
 - [0030](0030-a-sandboxed-packages-process.md): how a sandboxed package's process starts and stops, when it sleeps and how it starts again
 - [0031](0031-the-hosts-tally.md): what the extension host's tally counts for each loaded package, and what it leaves to #1788
+- [0032](0032-a-restore-keeps-the-record-it-replaces.md): what a restore keeps of the record it replaces, the sentence you confirm, and a restore cut off midway
+- [0033](0033-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
 
 ## Open
 
