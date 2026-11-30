@@ -174,17 +174,12 @@ pub struct Shared {
     pub samples: u32,
     /// The next frame's HDR surface, when the view presents one (#177).
     pub hdr: Option<HdrFrame>,
-    /// What the driver set up before a renderer built on its first frame existed (#3370): that
-    /// build applies each, in order.
-    pub setup: Vec<Setup>,
+    setup: Vec<Setup>,
 }
 
-/// A change to the renderer, kept until the renderer exists (#3370).
-pub type Setup = Box<dyn FnOnce(&mut Renderer, &Device) + Send>;
+type Setup = Box<dyn FnOnce(&mut Renderer, &Device) + Send>;
 
 impl Shared {
-    /// Applies `f` to the renderer, building it first, except that a renderer built on its first
-    /// frame (the planted `compiles_on_first_frame`) gets `f` when that frame builds it.
     pub fn setup(&mut self, device: &Device, f: impl FnOnce(&mut Renderer, &Device) + Send + 'static) {
         if self.renderer.is_none() && self.planted.builds_on_first_frame {
             self.setup.push(Box::new(f));
