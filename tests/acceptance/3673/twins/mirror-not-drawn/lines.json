@@ -1,0 +1,12 @@
+{
+  "crates/deep-scene3d-render/src/mirror.rs": [
+    {
+      "find": [
+        "        let picture = self.mirrorer.as_ref().filter(|_| self.mirroring)?;"
+      ],
+      "wrong": [
+        "        let picture = self.mirrorer.as_ref().filter(|_| !self.mirroring)?;"
+      ]
+    }
+  ]
+}

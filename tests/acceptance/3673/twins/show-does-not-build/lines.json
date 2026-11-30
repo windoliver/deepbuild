@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/main.rs": [
+    {
+      "find": [
+        "mod access;"
+      ],
+      "wrong": [
+        "mod access;",
+        "const BROKEN_3673: u8 = \"not a number\";"
+      ]
+    }
+  ]
+}

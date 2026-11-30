@@ -1,0 +1,125 @@
+Base run on main 1d54b25ea (the merge base), Mac18,1, 2026-11-30T12:12:47Z, AC power, load 23.54 25.98 20.71:
+
+ RUN  v5.0.5 ~/mac-runs/r1316os/tests/acceptance/1316-redraft-4a7ba9f4
+
+stdout | ac3-upscale-identical.test.ts > AC3 #1316.4a7ba9f4 environment-lit textured glTF frames under upscale frame history are byte-identical from run to run > AC3 #1316.4a7ba9f4 SheenChair and DispersionTest, drawn by a view3d call that is not an export under a look with history upscale, an environment-lit sky@1 and a sun, give the same final and linear bytes at frame 0 in 10 fresh deep-gpu run processes each
+SheenChair (history upscale, not an export): 10 fresh processes, 10 distinct final and 10 distinct linear targets at frame 0; the surface reports 1 sample(s) a pixel
+
+stdout | ac3-upscale-identical.test.ts > AC3 #1316.4a7ba9f4 environment-lit textured glTF frames under upscale frame history are byte-identical from run to run > AC3 #1316.4a7ba9f4 SheenChair and DispersionTest, drawn by a view3d call that is not an export under a look with history upscale, an environment-lit sky@1 and a sun, give the same final and linear bytes at frame 0 in 10 fresh deep-gpu run processes each
+DispersionTest (history upscale, not an export): 10 fresh processes, 5 distinct final and 1 distinct linear targets at frame 0; the surface reports 1 sample(s) a pixel
+
+ × ac3-upscale-identical.test.ts > AC3 #1316.4a7ba9f4 environment-lit textured glTF frames under upscale frame history are byte-identical from run to run > AC3 #1316.4a7ba9f4 SheenChair and DispersionTest, drawn by a view3d call that is not an export under a look with history upscale, an environment-lit sky@1 and a sun, give the same final and linear bytes at frame 0 in 10 fresh deep-gpu run processes each 16819ms
+   → on Mac18,1 / Apple M6:
+SheenChair at frame 0, under history upscale and not an export, is not byte-identical across 10 fresh deep-gpu run processes (10 distinct final, 10 distinct linear targets):
+  SheenChair: run 2's final target (1f0d59b0d61f) differs from run 1's (4e2a2e4e346c): 32 of 1024000 pixels differ
+  SheenChair: run 2's linear target (6148cc3d5216) differs from run 1's (e4386d4fbb2f): 32 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 3's final target (590be6a82d7d) differs from run 1's (4e2a2e4e346c): 26 of 1024000 pixels differ
+  SheenChair: run 3's linear target (096945056bcc) differs from run 1's (e4386d4fbb2f): 49 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 4's final target (faa34aeec553) differs from run 1's (4e2a2e4e346c): 25 of 1024000 pixels differ
+  SheenChair: run 4's linear target (eebd421a8cd9) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 5's final target (96f7c1e94d30) differs from run 1's (4e2a2e4e346c): 24 of 1024000 pixels differ
+  SheenChair: run 5's linear target (d512cd336c67) differs from run 1's (e4386d4fbb2f): 36 of 459888 pixels differ, worst 1.179% relative at pixel 242609 channel 2: 0.098388671875 vs 0.09722900390625
+  SheenChair: run 6's final target (1d2b33dc779a) differs from run 1's (4e2a2e4e346c): 18 of 1024000 pixels differ
+  SheenChair: run 6's linear target (097f697570e1) differs from run 1's (e4386d4fbb2f): 20 of 459888 pixels differ, worst 1.323% relative at pixel 232293 channel 1: 0.15478515625 vs 0.1568603515625
+  SheenChair: run 7's final target (c08fb5d522c5) differs from run 1's (4e2a2e4e346c): 29 of 1024000 pixels differ
+  SheenChair: run 7's linear target (7075b6eaeb35) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 8's final target (f569a8d07b16) differs from run 1's (4e2a2e4e346c): 29 of 1024000 pixels differ
+  SheenChair: run 8's linear target (46c804f8a01f) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 9's final target (7a2592dbe09e) differs from run 1's (4e2a2e4e346c): 24 of 1024000 pixels differ
+  SheenChair: run 9's linear target (be8460d1822f) differs from run 1's (e4386d4fbb2f): 37 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 10's final target (91dc12ba4682) differs from run 1's (4e2a2e4e346c): 32 of 1024000 pixels differ
+  SheenChair: run 10's linear target (844bc36b7cd3) differs from run 1's (e4386d4fbb2f): 58 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+DispersionTest at frame 0, under history upscale and not an export, is not byte-identical across 10 fresh deep-gpu run processes (5 distinct final, 1 distinct linear targets):
+  DispersionTest: run 2's final target (bc0502ce097f) differs from run 1's (1d89de7e4885): 19 of 1024000 pixels differ
+  DispersionTest: run 3's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 4's final target (1119c90586f1) differs from run 1's (1d89de7e4885): 20 of 1024000 pixels differ
+  DispersionTest: run 5's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 6's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 7's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 8's final target (504a48a2ac1f) differs from run 1's (1d89de7e4885): 16 of 1024000 pixels differ
+  DispersionTest: run 9's final target (1119c90586f1) differs from run 1's (1d89de7e4885): 20 of 1024000 pixels differ: expected [ …(2) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-upscale-identical.test.ts > AC3 #1316.4a7ba9f4 environment-lit textured glTF frames under upscale frame history are byte-identical from run to run > AC3 #1316.4a7ba9f4 SheenChair and DispersionTest, drawn by a view3d call that is not an export under a look with history upscale, an environment-lit sky@1 and a sun, give the same final and linear bytes at frame 0 in 10 fresh deep-gpu run processes each
+AssertionError: on Mac18,1 / Apple M6:
+SheenChair at frame 0, under history upscale and not an export, is not byte-identical across 10 fresh deep-gpu run processes (10 distinct final, 10 distinct linear targets):
+  SheenChair: run 2's final target (1f0d59b0d61f) differs from run 1's (4e2a2e4e346c): 32 of 1024000 pixels differ
+  SheenChair: run 2's linear target (6148cc3d5216) differs from run 1's (e4386d4fbb2f): 32 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 3's final target (590be6a82d7d) differs from run 1's (4e2a2e4e346c): 26 of 1024000 pixels differ
+  SheenChair: run 3's linear target (096945056bcc) differs from run 1's (e4386d4fbb2f): 49 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 4's final target (faa34aeec553) differs from run 1's (4e2a2e4e346c): 25 of 1024000 pixels differ
+  SheenChair: run 4's linear target (eebd421a8cd9) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 5's final target (96f7c1e94d30) differs from run 1's (4e2a2e4e346c): 24 of 1024000 pixels differ
+  SheenChair: run 5's linear target (d512cd336c67) differs from run 1's (e4386d4fbb2f): 36 of 459888 pixels differ, worst 1.179% relative at pixel 242609 channel 2: 0.098388671875 vs 0.09722900390625
+  SheenChair: run 6's final target (1d2b33dc779a) differs from run 1's (4e2a2e4e346c): 18 of 1024000 pixels differ
+  SheenChair: run 6's linear target (097f697570e1) differs from run 1's (e4386d4fbb2f): 20 of 459888 pixels differ, worst 1.323% relative at pixel 232293 channel 1: 0.15478515625 vs 0.1568603515625
+  SheenChair: run 7's final target (c08fb5d522c5) differs from run 1's (4e2a2e4e346c): 29 of 1024000 pixels differ
+  SheenChair: run 7's linear target (7075b6eaeb35) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 8's final target (f569a8d07b16) differs from run 1's (4e2a2e4e346c): 29 of 1024000 pixels differ
+  SheenChair: run 8's linear target (46c804f8a01f) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 9's final target (7a2592dbe09e) differs from run 1's (4e2a2e4e346c): 24 of 1024000 pixels differ
+  SheenChair: run 9's linear target (be8460d1822f) differs from run 1's (e4386d4fbb2f): 37 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+  SheenChair: run 10's final target (91dc12ba4682) differs from run 1's (4e2a2e4e346c): 32 of 1024000 pixels differ
+  SheenChair: run 10's linear target (844bc36b7cd3) differs from run 1's (e4386d4fbb2f): 58 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
+DispersionTest at frame 0, under history upscale and not an export, is not byte-identical across 10 fresh deep-gpu run processes (5 distinct final, 1 distinct linear targets):
+  DispersionTest: run 2's final target (bc0502ce097f) differs from run 1's (1d89de7e4885): 19 of 1024000 pixels differ
+  DispersionTest: run 3's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 4's final target (1119c90586f1) differs from run 1's (1d89de7e4885): 20 of 1024000 pixels differ
+  DispersionTest: run 5's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 6's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 7's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
+  DispersionTest: run 8's final target (504a48a2ac1f) differs from run 1's (1d89de7e4885): 16 of 1024000 pixels differ
+  DispersionTest: run 9's final target (1119c90586f1) differs from run 1's (1d89de7e4885): 20 of 1024000 pixels differ: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "SheenChair at frame 0, under history upscale and not an export, is not byte-identical across 10 fresh deep-gpu run processes (10 distinct final, 10 distinct linear targets):
++   SheenChair: run 2's final target (1f0d59b0d61f) differs from run 1's (4e2a2e4e346c): 32 of 1024000 pixels differ
++   SheenChair: run 2's linear target (6148cc3d5216) differs from run 1's (e4386d4fbb2f): 32 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
++   SheenChair: run 3's final target (590be6a82d7d) differs from run 1's (4e2a2e4e346c): 26 of 1024000 pixels differ
++   SheenChair: run 3's linear target (096945056bcc) differs from run 1's (e4386d4fbb2f): 49 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
++   SheenChair: run 4's final target (faa34aeec553) differs from run 1's (4e2a2e4e346c): 25 of 1024000 pixels differ
++   SheenChair: run 4's linear target (eebd421a8cd9) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
++   SheenChair: run 5's final target (96f7c1e94d30) differs from run 1's (4e2a2e4e346c): 24 of 1024000 pixels differ
++   SheenChair: run 5's linear target (d512cd336c67) differs from run 1's (e4386d4fbb2f): 36 of 459888 pixels differ, worst 1.179% relative at pixel 242609 channel 2: 0.098388671875 vs 0.09722900390625
++   SheenChair: run 6's final target (1d2b33dc779a) differs from run 1's (4e2a2e4e346c): 18 of 1024000 pixels differ
++   SheenChair: run 6's linear target (097f697570e1) differs from run 1's (e4386d4fbb2f): 20 of 459888 pixels differ, worst 1.323% relative at pixel 232293 channel 1: 0.15478515625 vs 0.1568603515625
++   SheenChair: run 7's final target (c08fb5d522c5) differs from run 1's (4e2a2e4e346c): 29 of 1024000 pixels differ
++   SheenChair: run 7's linear target (7075b6eaeb35) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
++   SheenChair: run 8's final target (f569a8d07b16) differs from run 1's (4e2a2e4e346c): 29 of 1024000 pixels differ
++   SheenChair: run 8's linear target (46c804f8a01f) differs from run 1's (e4386d4fbb2f): 57 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
++   SheenChair: run 9's final target (7a2592dbe09e) differs from run 1's (4e2a2e4e346c): 24 of 1024000 pixels differ
++   SheenChair: run 9's linear target (be8460d1822f) differs from run 1's (e4386d4fbb2f): 37 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125
++   SheenChair: run 10's final target (91dc12ba4682) differs from run 1's (4e2a2e4e346c): 32 of 1024000 pixels differ
++   SheenChair: run 10's linear target (844bc36b7cd3) differs from run 1's (e4386d4fbb2f): 58 of 459888 pixels differ, worst 6.250% relative at pixel 200261 channel 0: 0.0732421875 vs 0.06866455078125",
++   "DispersionTest at frame 0, under history upscale and not an export, is not byte-identical across 10 fresh deep-gpu run processes (5 distinct final, 1 distinct linear targets):
++   DispersionTest: run 2's final target (bc0502ce097f) differs from run 1's (1d89de7e4885): 19 of 1024000 pixels differ
++   DispersionTest: run 3's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
++   DispersionTest: run 4's final target (1119c90586f1) differs from run 1's (1d89de7e4885): 20 of 1024000 pixels differ
++   DispersionTest: run 5's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
++   DispersionTest: run 6's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
++   DispersionTest: run 7's final target (a3bd65d967d6) differs from run 1's (1d89de7e4885): 2 of 1024000 pixels differ
++   DispersionTest: run 8's final target (504a48a2ac1f) differs from run 1's (1d89de7e4885): 16 of 1024000 pixels differ
++   DispersionTest: run 9's final target (1119c90586f1) differs from run 1's (1d89de7e4885): 20 of 1024000 pixels differ",
++ ]
+
+ ❯ ac3-upscale-identical.test.ts:19:64
+     17|       if (problem) problems.push(problem);
+     18|     }
+     19|     expect(problems, `on ${machine}:\n${problems.join('\n')}`).toEqual…
+       |                                                                ^
+     20|   }, 900_000);
+     21| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:12:48
+   Duration  18.22s (tests 100%)
+
