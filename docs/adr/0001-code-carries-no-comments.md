@@ -65,11 +65,13 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0023](0023-app-3d-view.md): what the app's 3D view draws, what the hub hands it, and the count of what it refuses
 - [0024](0024-line-cap-empty-search-and-fetch-moves.md): the hook's line cap, an empty search's note, and where the asset fetch moved
 - [0025](0025-gpui-paths-are-outlines.md): how the app's crates hand a mesh, a stroke and a large glyph to GPUI's outline paths
+- [0026](0026-moved-for-size-hub.md): what the hub code moved for size said in comments
 - [0027](0027-a-hubs-collector-is-given-at-launch.md): who gives a hub its collector's flag, and what setup records for Codex
 - [0028](0028-commandk-lookup.md): ⌘K's lookup, what a reference names and words find, and a replica's copy of it
 - [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
 - [0030](0030-a-sandboxed-packages-process.md): how a sandboxed package's process starts and stops, when it sleeps and how it starts again
 - [0031](0031-the-hosts-tally.md): what the extension host's tally counts for each loaded package, and what it leaves to #1788
+- [0032](0032-a-restore-keeps-the-record-it-replaces.md): what a restore keeps of the record it replaces, the sentence you confirm, and a restore cut off midway
 
 ## Open
 

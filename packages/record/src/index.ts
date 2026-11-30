@@ -1254,14 +1254,6 @@ function syncFolder(dir: string): void {
 /** A backup made ready to put in place of the record: `put` swaps it in, `discard` drops it and leaves the record. */
 export interface PreparedRestore { generation: number; put(): void; discard(): void }
 
-/**
- * What a restore of the backup at `from` takes away from the record at `to` (#3459), read before the OS asks you:
- * `none` where no record is there; `later` where the record holds the backup's last event at its log position, so the
- * backup is an earlier copy of it, with how many events it holds past that one and the newest one's time; `earlier`
- * where the backup holds the record's last event at its position, so the restore takes no event away; `other` where
- * neither holds the other's last, so the backup wasn't taken from it, with how many events it holds. Both files are
- * only read.
- */
 export type RestoreLoss = { kind: 'none' } | { kind: 'later'; events: number; newest?: number } | { kind: 'earlier' } | { kind: 'other'; events: number };
 type Last = { id: string; log_pos: number } | undefined;
 const lastOf = (db: Db): Last => db.prepare('SELECT id, log_pos FROM events ORDER BY log_pos DESC LIMIT 1').get() as Last;
@@ -1269,7 +1261,6 @@ const holds = (db: Db, e: NonNullable<Last>): boolean => db.prepare('SELECT 1 FR
 export function restoreLoss(from: string, to: string): RestoreLoss {
   if (!existsSync(to)) return { kind: 'none' };
   const hasEvents = (db: Db) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'events'").get() !== undefined;
-  // A read-only connection to a file in WAL mode makes its -wal and -shm; those it made in the backup's folder go again.
   const made = [`${from}-wal`, `${from}-shm`].filter((f) => !existsSync(f));
   let backup: Db | undefined;
   try {
@@ -1291,7 +1282,6 @@ export function restoreLoss(from: string, to: string): RestoreLoss {
         }
         const after = last?.log_pos ?? 0;
         const past = Number((record.prepare('SELECT count(*) AS n FROM events WHERE log_pos > ?').get(after) as { n: number }).n);
-        // The newest is the one appended last, by its log position, whatever time its writer gave it.
         const newest = record.prepare('SELECT ts FROM events WHERE log_pos > ? ORDER BY log_pos DESC LIMIT 1').get(after) as { ts: number } | undefined;
         return { kind: 'later', events: past, ...(newest ? { newest: Number(newest.ts) } : {}) };
       } finally {
@@ -1306,11 +1296,9 @@ export function restoreLoss(from: string, to: string): RestoreLoss {
   }
 }
 
-/** The backup's file readied beside the record at `to`, as `prepare` left it there, so a swap cut off midway finishes. */
 const readied = (to: string, tmp: string, generation: number, discard: () => void): PreparedRestore => ({
   generation,
   put() {
-    // The replaced record's WAL would otherwise be read as the restored one's.
     for (const f of [`${to}-wal`, `${to}-shm`]) rmSync(f, { force: true });
     renameSync(tmp, to);
     syncFolder(dirname(to));
@@ -1318,10 +1306,6 @@ const readied = (to: string, tmp: string, generation: number, discard: () => voi
   discard,
 });
 
-/**
- * The restore a cut left midway at `to` (#3459): the readied backup still beside the record, or, where it was already
- * put in place, the record as it is, with nothing left to put. Neither file is changed until `put`.
- */
 export function resumeRestore(to: string): PreparedRestore {
   const tmp = `${to}.restoring`;
   const discard = () => { for (const f of [tmp, `${tmp}-wal`, `${tmp}-shm`]) rmSync(f, { force: true }); };
