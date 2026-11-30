@@ -220,11 +220,11 @@ pub(crate) fn item(kind: &str, params: Value) -> Value {
 /// One of scene3d's kinds: the marks in 3D, the key light, the builders and the curve; each
 /// built alone, so a key or a node reads one kind's schema without making the rest.
 fn of_scene3d(kind: &str) -> Option<Spec> {
-    if kind == "mesh.asset@1" {
-        return Some(mesh_asset());
-    }
-    if kind == "mesh.sequence@1" {
-        return Some(mesh_sequence());
+    match kind {
+        "mesh.asset@1" => return Some(mesh_asset()),
+        "mesh.sequence@1" => return Some(mesh_sequence()),
+        crate::logic_mesh::KIND => return Some(crate::logic_mesh::spec()),
+        _ => {}
     }
     let mut spec = base_scene3d(kind)?;
     spec.params.extend(extras(kind));

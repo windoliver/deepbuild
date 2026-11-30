@@ -3801,7 +3801,7 @@ impl Renderer {
     /// Uploads a builder's mesh the first time a batch draws one of its hash (#420); a swaying
     /// one's vertices the sway pass writes at every frame (#2016).
     fn built_mesh(&mut self, device: &Device, shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) {
-        if !self.meshes.touch(&shape) {
+        if !self.chunk(device, shape, m) && !self.meshes.touch(&shape) {
             let mesh = match &m.sway {
                 Some(_) => {
                     let v = mesh::vertices(m);

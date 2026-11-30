@@ -18,6 +18,7 @@ pub struct Mesh {
     pub vertices: wgpu::Buffer,
     pub indices: wgpu::Buffer,
     pub count: u32,
+    pub chunk: Option<(Shape, u64)>,
 }
 
 impl Mesh {
@@ -287,7 +288,70 @@ impl Mesh {
                 usage: wgpu::BufferUsages::INDEX,
             }),
             count: i.len() as u32,
+            chunk: None,
         }
+    }
+}
+
+impl crate::Renderer {
+    pub(crate) fn chunk(
+        &mut self,
+        device: &Device,
+        shape: Shape,
+        m: &deep_canvas_scene3d::geom::Mesh,
+    ) -> bool {
+        let Some(c) = &m.chunk else { return false };
+        let pool = Shape::Built(c.slot);
+        let sizes = [
+            u64::from(c.caps[0]) * (FLOATS * 4) as u64,
+            u64::from(c.caps[1]) * 4,
+        ];
+        let reserved = |h: &&Mesh| h.vertices.size() == sizes[0] && h.indices.size() == sizes[1];
+        let held = self.meshes.get(&pool).filter(reserved).cloned();
+        let current = held
+            .as_ref()
+            .is_some_and(|h| h.chunk == Some((shape, c.revision)));
+        if current && self.meshes.touch(&shape) {
+            return true;
+        }
+        let started = web_time::Instant::now();
+        let mut held = held.unwrap_or_else(|| {
+            let buffer = |label: &'static str, size: u64, usage: wgpu::BufferUsages| {
+                device.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size,
+                    usage: usage | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            };
+            let vertex = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC;
+            Mesh {
+                vertices: buffer("scene3d mesh chunk", sizes[0], vertex),
+                indices: buffer(
+                    "scene3d mesh chunk indices",
+                    sizes[1],
+                    wgpu::BufferUsages::INDEX,
+                ),
+                count: 0,
+                chunk: None,
+            }
+        });
+        let v = vertices(m);
+        deep_gpu::alloc::outside(|| {
+            let q = &device.queue;
+            q.write_buffer(&held.vertices, 0, bytemuck::cast_slice(&v));
+            q.write_buffer(&held.indices, 0, bytemuck::cast_slice(&m.indices));
+        });
+        if let Some((old, _)) = held.chunk.replace((shape, c.revision)) {
+            self.meshes.remove(&old);
+        }
+        held.count = m.indices.len() as u32;
+        self.meshes.insert(pool, held.clone(), held.bytes());
+        self.meshes.insert(shape, held, 0);
+        self.counts.chunk_ms += started.elapsed().as_secs_f64() * 1000.0;
+        let uploads = self.counts.chunk_uploads.entry(c.item.to_string());
+        uploads.or_default().push(c.index);
+        true
     }
 }
 

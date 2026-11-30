@@ -74,6 +74,8 @@ pub struct Counts {
     /// indirect draw: the records its cull reads).
     pub draws: Vec<(String, String, String, u32)>,
     pub meshes_built: u32,
+    pub chunk_uploads: BTreeMap<String, Vec<u32>>,
+    pub chunk_ms: f64,
     /// The lights the light policy left out of this frame's view, by ID (#421).
     pub lights_left_out: Vec<String>,
     /// The lights asking for a shadow that the shadow budget left without one, by ID (#421).

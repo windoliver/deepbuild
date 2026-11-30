@@ -1062,10 +1062,9 @@ impl<'a> Hub<'a> {
                         (None, _) => check
                             .report
                             .map(|run| {
-                                let played = crate::played::with_track(
-                                    &checked.lowered,
-                                    &self.track_json(doc),
-                                );
+                                let track = self.track_json(doc);
+                                let played = crate::played::with_track(&checked.lowered, &track);
+                                let played = self.with_mesh_arrays(played, &track);
                                 // #457: camera.framing times its occluded share and its camera
                                 // paths through this clock; the loop reads none of its own.
                                 if kind == deep_canvas_loop::framing::KIND {

@@ -154,6 +154,7 @@ impl Hub<'_> {
                 deep_play::fires::inline(form, p, track, planted)?;
             }
         }
+        self.plant_colliders(form, track)?;
         self.inline_worlds(form, track)?;
         let piece = self.logic_piece(form, track)?;
         let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
