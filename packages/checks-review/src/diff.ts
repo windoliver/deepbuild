@@ -14,6 +14,15 @@ interface DiffLine { file: string; line: number; text: string; added: boolean }
 /** A hunk's old side, as -U0 prints it: the lines it removes or alters (from, count) and how many lines it adds. */
 interface Hunk { file: string; from: number; count: number; added: number }
 
+const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+function nameOf(label: string): string {
+  const name = label.endsWith('\t') ? label.slice(0, -1) : label;
+  if (name.length < 2 || !name.startsWith('"') || !name.endsWith('"')) return name;
+  const parts = name.slice(1, -1).match(/\\[0-7]{3}|\\[^]|[^\\]+/g) ?? [];
+  return Buffer.concat(parts.map((part) => !part.startsWith('\\') ? Buffer.from(part, 'utf8')
+    : Buffer.from(part.length === 4 ? [parseInt(part.slice(1), 8)] : [ESCAPES[part[1]!] ?? part.charCodeAt(1)]))).toString('utf8');
+}
+
 /** Every line of a unified diff on the new side, added or context, with its file and new line number. */
 export function newSide(diff: string): DiffLine[] {
   const out: DiffLine[] = [];
@@ -22,7 +31,7 @@ export function newSide(diff: string): DiffLine[] {
   let inHunk = false;
   for (const raw of diff.split('\n')) {
     if (raw.startsWith('diff --git ')) { inHunk = false; continue; }
-    if (!inHunk && raw.startsWith('+++ ')) { file = raw.slice(4).replace(/^b\//, ''); continue; }
+    if (!inHunk && raw.startsWith('+++ ')) { file = nameOf(raw.slice(4)).replace(/^b\//, ''); continue; }
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (hunk) { inHunk = true; line = Number(hunk[1]); continue; }
     if (!inHunk) continue;
@@ -39,7 +48,7 @@ export function hunks(diff: string): Hunk[] {
   let inHunk = false;
   for (const raw of diff.split('\n')) {
     if (raw.startsWith('diff --git ')) { inHunk = false; continue; }
-    if (!inHunk && raw.startsWith('--- ')) { file = raw.slice(4).replace(/^a\//, ''); continue; }
+    if (!inHunk && raw.startsWith('--- ')) { file = nameOf(raw.slice(4)).replace(/^a\//, ''); continue; }
     const h = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(raw);
     if (h) { inHunk = true; out.push({ file, from: Number(h[1]), count: h[2] === undefined ? 1 : Number(h[2]), added: h[3] === undefined ? 1 : Number(h[3]) }); }
   }
