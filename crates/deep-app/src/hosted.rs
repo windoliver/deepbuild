@@ -474,7 +474,8 @@ pub fn mount(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::unknown_element;
+    use crate::panel_tree::parse;
 
     #[test]
     fn a_hosted_tree_may_key_its_elements_by_id() {
