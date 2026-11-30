@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files build a one-crate Cargo workspace with cargo and run affected.mjs on it for up to 4 minutes 20 s, as #3588's first drafts do", "slow": ["bound.test.mjs", "granted.test.mjs"] }

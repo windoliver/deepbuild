@@ -18,7 +18,7 @@ import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import type { CoreMessage, CoreRequest } from './core-worker.js';
 import { prCommands } from './pr-commands.js';
-import { registry } from './socket-adapters.js';
+import { adapterOf, registry } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
@@ -1009,7 +1009,7 @@ class Hub {
     }
     // A patch the adapter can't read is Codex's deny, with its reason and nothing else.
     if (meta.denied && !this.off) return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: meta.denied } }), stderr: '' });
-    const before = meta.event === 'PreToolUse' || (meta.agent === 'paseo' && meta.event === 'PermissionRequest');
+    const before = meta.event === 'PreToolUse' || (meta.event === 'PermissionRequest' && adapterOf(meta.agent)?.caps.nativeTools === false);
     if (!before || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
     // A watch-only session (one past its facts, #1501) gets the reply every session gets under `deep off`: a matched
     // entry is recorded, never a block, but the floor's, which deep-hook applies with no facts and no hub at all.
@@ -1033,7 +1033,7 @@ class Hub {
     if (blocks.length) {
       meta.blockedBy = blocks;
       const stderr = blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('');
-      return line({ exit: 2, stdout: meta.agent === 'paseo' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
+      return line({ exit: 2, stdout: meta.event === 'PermissionRequest' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');

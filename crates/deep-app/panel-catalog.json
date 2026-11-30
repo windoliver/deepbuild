@@ -296,6 +296,18 @@
       "reason": "No panel uses it yet. A component joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."
     },
     {
+      "name": "GridDragHandle",
+      "reason": "No panel uses it yet. A component joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."
+    },
+    {
+      "name": "GridItem",
+      "reason": "No panel uses it yet. A component joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."
+    },
+    {
+      "name": "GridLayout",
+      "reason": "No panel uses it yet. A component joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."
+    },
+    {
       "name": "GroupBox",
       "reason": "No panel uses it yet. A component joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."
     },
