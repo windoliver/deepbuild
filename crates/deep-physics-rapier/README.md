@@ -25,7 +25,7 @@ physics.world@1's backend (issue #2009): Rapier 0.36.1, pinned with enhanced-det
   `serde-serialize` and `enhanced-determinism` features, which forward to rapier3d's; never edit their bodies.
 - A seek or physics.determinism goes in `src/runner/timeline.rs`; a view's frames in `src/runner/live.rs`; a wrong restore a criterion plants in `src/planted.rs`.
 - The acceptance tests are in `tests/acceptance/2009`, `2010`, `2011`, `2012`, `1918`, `522`, `523`, `524`, `2457`, `191`, `2310`, `1931` and `2434`; `scripts/physics-build.mjs` refuses a build with a feature or flag that changes results, and a built binary that imports a trigonometric, exponential, logarithm or power function from the system's library; `scripts/physics-budget.mjs` times release builds of this crate on each host.
-- No call reaches the platform's math library (issue #2434, `docs/adr/0029-physics-math-through-the-pinned-libm.md`): a call of this crate's goes through `deep_canvas::ops`, and one inside glamx, parry, rapier or icu_segmenter is a marked hunk of its carried tree under `vendor/`. `src/runner/bits.rs` answers `decompose` (the bits of the decomposition that gives a body its principal moments and frame) and `start` (a body's rotation as built, as bits).
+- No call reaches the platform's math library (issue #2434, `docs/adr/0032-physics-math-through-the-pinned-libm.md`): a call of this crate's goes through `deep_canvas::ops`, and one inside glamx, parry, rapier or icu_segmenter is a marked hunk of its carried tree under `vendor/`. `src/runner/bits.rs` answers `decompose` (the bits of the decomposition that gives a body its principal moments and frame) and `start` (a body's rotation as built, as bits).
 
 ## What it may import
 
