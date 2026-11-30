@@ -8,6 +8,7 @@ import type { EvidenceStore } from '@deepbuild/evidence';
 import type { Statement } from 'better-sqlite3';
 import { compareReplay, type Comparison, type ReplayResult } from './replay.js';
 import { switchOffIn } from './switches-off.js';
+import { letters, TRUSTED } from './rules.js';
 import type { Db } from './storage.js';
 import { StringDecoder } from 'node:string_decoder';
 
@@ -42,8 +43,7 @@ export function parseClaimLine(line: string): ClaimLine | undefined {
     return undefined;
   }
 }
-/** The writers that speak for you: only through them does a change reach the base. */
-export const YOURS = new Set(['app', 'cli']);
+export const YOURS: ReadonlySet<string> = new Set(Object.keys(TRUSTED));
 /** The writers whose learn.rolled_back takes a change out of force: you, through the app or the CLI, and the core. */
 export const ROLLERS = new Set([...YOURS, 'core']);
 /** The learn.* kinds that change what is in force, which the core checks. */
@@ -659,8 +659,6 @@ function fold(rows: readonly FoldRow[], covers: (scope: string) => boolean): Sli
   return [...entries].filter(([, lines]) => lines.length).map(([target, lines]) => ({ target, text: lines.join('\n') }));
 }
 
-/** A session or project ID as a scope names it: letters and digits only, as the hub's handles hold them (a stored scope is already so, by its schema). */
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 /** Whether a scope covers a session: everywhere, the session, or the project its session.start was recorded under. */
 function coversSession(db: Db, session: string): (scope: string) => boolean {
   const row = q(db, 'SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined;
