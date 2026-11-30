@@ -1,0 +1,30 @@
+{
+  "#541.0eda580d": [
+    "resolves-in-context-0"
+  ],
+  "#541.5c254a7d": [
+    "repeat-timed-by-frames"
+  ],
+  "#541.5dab715e": [
+    "matches-produced-character"
+  ],
+  "#541.f525794d": [
+    "trigger-read-as-button"
+  ],
+  "#541.5bd0228a": [
+    "resolves-key-on-replay"
+  ],
+  "#541.75984d25": [
+    "shaper-ignores-outer"
+  ],
+  "#541.8f9bf5db": [
+    "web-axes-passed-through",
+    "web-row-west-north-swapped"
+  ],
+  "#541.e9649058": [
+    "web-reads-pads-by-index"
+  ],
+  "#541.484fc6e0": [
+    "app-row-negates-stick-y"
+  ]
+}

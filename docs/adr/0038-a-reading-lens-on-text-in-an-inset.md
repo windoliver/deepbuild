@@ -1,4 +1,4 @@
-# 0037: A reading lens on text in an inset
+# 0038: A reading lens on text in an inset
 
 Status: accepted (#1184).
 
