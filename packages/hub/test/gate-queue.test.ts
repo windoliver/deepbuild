@@ -78,7 +78,7 @@ describe('a slow lane whose one slot is taken', () => {
       ended: async () => undefined,
     };
     const gate = new GateRunner({
-      raw: async () => [], now: () => 0, append: async (_c, input) => { if (input.kind === 'check.held') places.push(input.data); }, core: {} as GateOptions['core'],
+      raw: async () => [], now: () => 0, append: async (_c, input) => { if (input.kind === 'check.held') places.push(input.data as Record<string, unknown>); }, core: {} as GateOptions['core'],
       start: async (r) => { host.taken++; started.push(r.commit); host.started(); return `run:${r.commit}`; },
       ended: (run) => new Promise<string>((done) => ends.set(run, () => done('passed'))),
       slots: () => { host.read(); return { free: 2 - host.taken, slow: 1 }; }, budget_ms: 0, hold_ms: 0,

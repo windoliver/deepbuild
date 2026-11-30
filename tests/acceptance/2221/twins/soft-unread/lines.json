@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/document/packs/expand.rs": [
+    {
+      "find": [
+        "        } else if super::inputs::soft_outside(input, value) {"
+      ],
+      "wrong": [
+        "        } else if super::inputs::soft_outside(input, value) && false {"
+      ]
+    }
+  ]
+}

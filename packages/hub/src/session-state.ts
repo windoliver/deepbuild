@@ -22,7 +22,7 @@ import { sessionHomes } from './codex-settings.js';
 
 import { sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
 import { plantedKeeps } from './plant.js';
-import { buildRows, distinctTitles, ENTRY, jobRow, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
+import { buildRows, distinctTitles, ENTRY, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
 
 import { commitsBetween, headOf } from './session-facts.js';
 
@@ -51,7 +51,7 @@ import type { CallContext, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
 import { ownProcess } from './adapter-facts.js';
-import { JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
+import { DAY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
 
 /** How long a call with no end yet keeps its session at work through quiet hooks (#2021): Claude Code's Bash tool's own limit. */
 const CALL_RUNS_MS = 10 * 60_000;
@@ -601,15 +601,16 @@ export class SessionState {
     this.names = new Set();
     if (touched !== 'all' && !touched.size && !names.size) return;
     try {
-      const only = touched === 'all' ? touched : new Set([...touched, ...await this.sessionsOf(names)]);
+      const all = touched === 'all';
+      const only = !all ? new Set([...touched, ...await this.sessionsOf(names)]) : this.rowsFirst ? undefined : await this.inSight();
       // Appended together, so the record commits them in one batch, as it does a first start's state for every session.
       // An ask of no session has no state to read, only its row below.
-      const read = only !== 'all' && !only.size ? [] : await sessionStates(this.options.services.raw, this.options.services.now(), only === 'all' ? undefined : only);
+      const read = only && !only.size ? [] : await sessionStates(this.options.services.raw, this.options.services.now(), only);
       // The planted wrong program leaves out each session whose newest promise event says its promise fell due.
       const due = !['pass-skips-due-promise', 'state-pass-skips-due-promise'].includes(this.options.settings.plant ?? '') ? [] : (await this.options.services.raw("SELECT session_id FROM events e WHERE kind = 'promise.due' AND NOT EXISTS (SELECT 1 FROM events l WHERE l.session_id = e.session_id AND l.log_pos > e.log_pos AND l.kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked'))")) as { session_id: string }[];
       const readings = read.filter((r) => !due.some((d) => d.session_id === r.id));
-      if (only === 'all') this.until.clear();
-      else for (const id of only) this.until.delete(id);
+      if (all) this.until.clear();
+      else for (const id of only!) this.until.delete(id);
       for (const r of readings) if (r.until !== undefined) this.until.set(r.id, r.until);
       // The list's rows (#1463): each that changed, and each ask's that left the list, in the same batch.
       // The open asks are the asks core's inbox projection, by its one close rule (#2026), and of those the ones in
@@ -617,8 +618,8 @@ export class SessionState {
       // next step, or folded into an exception, which shows it, has no row of its own (#22).
       const inbox = (await this.options.services.asks.inbox()).filter((a) => a.status === 'shown' || a.status === 'later').map((a) => a.ask);
       const named = await buildRows(this.options.services.raw, readings, inbox);
-      await this.recall(readings.map((r) => r.id), only === 'all');
-      const built = await this.titled(named, only === 'all');
+      await this.recall(readings.map((r) => r.id), all);
+      const built = await this.titled(named, all);
       const changed = settle(this.rows, built, this.rowsFirst);
       const open = new Set(built.filter((r) => r.id.startsWith('ask:')).map((r) => r.id));
       const left = [...this.rows.keys()].filter((id) => id.startsWith('ask:') && !open.has(id));
@@ -651,6 +652,11 @@ export class SessionState {
       this.touched = 'all';
       throw error;
     }
+  }
+
+  private async inSight(): Promise<Set<string>> {
+    const rows = (await this.options.services.raw(`SELECT substr(id, 9) AS id FROM rows WHERE id LIKE 'session:%' UNION SELECT id FROM sessions WHERE last_seen >= ${this.options.services.now() - DAY}`)) as { id: string }[];
+    return new Set([...rows.map((r) => r.id), ...this.sessions.keys(), ...this.live.keys()]);
   }
 
   /** Whether the core keeps a session in memory: one its hooks reach, or that just ended. */
@@ -1148,10 +1154,10 @@ export class SessionState {
     let rows = (await listRows(this.options.services.raw)).map((p) => p.row);
     const seen = role.startsWith('person:') ? this.seenBy(role) : '';
     if (seen) {
-      const visible = new Set(((await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events WHERE session_id IS NOT NULL${seen}`)) as { id: string }[]).map((r) => r.id));
+      const visible = await this.visibleOf(rows.flatMap((r) => (r.session ? [r.session] : [])), seen);
       rows = rows.filter((r) => visible.has(r.session));
     }
-    return { rows, ...(detail ? { detail: Object.fromEntries((await this.statusSeen(role)).map((r) => [`session:${r.id}`, r])) } : {}) } as unknown as Obj;
+    return { rows, ...(detail ? { detail: Object.fromEntries((await this.statusSeen(role, listedSessions(rows))).map((r) => [`session:${r.id}`, r])) } : {}) } as unknown as Obj;
   }
 
   /** deep status's rows, a person's only of the sessions they may see (#1338). */
@@ -1165,8 +1171,8 @@ export class SessionState {
     this.windowOf.set(params.session, { used: five.used_percentage, resets: typeof five.resets_at === 'number' ? five.resets_at * 1000 : null });
   }
 
-  async statusSeen(role: string): Promise<StatusRow[]> {
-    const rows = await statusRows(this.options.services.raw, this.options.services.now());
+  async statusSeen(role: string, only?: ReadonlySet<string>): Promise<StatusRow[]> {
+    const rows = await statusRows(this.options.services.raw, this.options.services.now(), only);
     for (const row of rows) {
       const own = this.windowOf.get(row.id);
       const unread = row.readings?.[0]?.startsWith(UNREAD_WINDOW);
@@ -1177,8 +1183,13 @@ export class SessionState {
     }
     const seen = role.startsWith('person:') ? this.seenBy(role) : '';
     if (!seen) return rows;
-    const visible = new Set(((await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events WHERE session_id IS NOT NULL${seen}`)) as { id: string }[]).map((r) => r.id));
+    const visible = await this.visibleOf(rows.map((r) => r.id), seen);
     return rows.filter((row) => visible.has(row.id));
+  }
+
+  private async visibleOf(ids: readonly string[], seen: string): Promise<Set<string>> {
+    const found = (await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events INDEXED BY events_session WHERE session_id IN (SELECT value FROM json_each(?))${seen}`, [JSON.stringify(ids)])) as { id: string }[];
+    return new Set(found.map((r) => r.id));
   }
 
   /**
