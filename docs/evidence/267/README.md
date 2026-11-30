@@ -14,8 +14,16 @@ the design and base `d63e9cdf0` by a job that saw no implementation, and unedite
 Each is the file `taste.test.ts` wrote from `view3d`'s own final frames; its SHA-256 is in
 `tests/acceptance/267/TASTE.json`, and the test passes on the recorded call only on those bytes.
 
-There is no picture of the base: it refuses `land.maps` and `land.layers` at check, so it draws none of these
-documents. With the down map alone, the suite's README records, the wall fixture's droplets fly through the wall.
+Before, for the two fixtures the base can draw at all:
+
+| File | What it shows |
+|---|---|
+| `wall-before.png` | The wall fixture at 2.5 s with `land.maps` taken out, so the one map looking down is read, as on the base: no droplet is on the wall. They flew through it and out of the frame. |
+| `bridge-before.png` | The bridge fixture at 2 s with `land.layers` taken out: the droplets born under the slab hang in the air where they were born, since the one layer under them holds the slab's top above them. |
+
+The base itself refuses `land.maps` and `land.layers` at check, so it draws none of the fixtures as written. These two
+are drawn by this change's binary on the path it leaves as the base has it (one map looking down, one layer deep).
+The ceiling and the stretched drops have no before: the base has no `up` map, and reads no `stretch`.
 
 Readings, each one run on a loaded machine (not a reference Mac at rest), so none is a budget result:
 
