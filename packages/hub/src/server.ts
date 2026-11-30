@@ -18,7 +18,7 @@ import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import type { CoreMessage, CoreRequest } from './core-worker.js';
 import { prCommands } from './pr-commands.js';
-import { registry } from './socket-adapters.js';
+import { adapterOf, FOREIGN, registry } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
@@ -73,7 +73,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
   ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['mcp.exec', ['cli']],
-  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
+  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
   // A new secret, on the trusted path, and which are held; values never come back (#70).
   ['secret.enter', ['cli']], ['secret.list', ['app', 'cli']],
   // A hosted terminal the hub reattaches after a restart (#70).
@@ -810,9 +810,9 @@ class Hub {
     const tool = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (effect === data.effect ? [{ rule, effect }] : []));
     return [...shell, ...tool.filter((t) => !shell.some((s) => s.rule === t.rule))].filter((n) => blocks(n.rule));
   }
-  /** Whether a hook is a permission prompt the hub holds for its ask: Claude Code's, in a session its facts cover, gates on. */
+  /** Whether a hook is a permission prompt the hub holds for its ask: its own adapter's can be answered, in a session its facts cover, gates on. */
   private prompted(meta: HookMeta): boolean {
-    return meta.event === 'PermissionRequest' && (meta.agent === 'claude-code' || meta.agent === 'claude' || meta.agent === 'codex' || meta.agent === 'paseo') && !meta.watchOnly && !this.off && meta.call !== undefined;
+    return meta.event === 'PermissionRequest' && !FOREIGN.has(meta.agent) && adapterOf(meta.agent)?.caps.answerPermission === true && !meta.watchOnly && !this.off && meta.call !== undefined;
   }
   /**
    * How long a permission prompt is held: one paseo's plugin gates waits for your answer, since paseo doesn't wait on
@@ -840,7 +840,7 @@ class Hub {
     const request = { payload: { permission_suggestions: meta.call?.suggestions ?? [] } } as unknown as HookRequestLine;
     // A Codex deny carries its reason, or Codex treats the reply as a failed hook.
     const words = meta.agent === 'codex' && decision === 'deny' ? `DeepBuild denied this by your saved decision ${because ?? ''}`.trim() : null;
-    const reply = registry().get(meta.agent === 'codex' ? 'codex' : 'claude').permissionReply!({ ask: '', session: meta.session, option: null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
+    const reply = adapterOf(meta.agent)!.permissionReply!({ ask: '', session: meta.session, option: null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
     // The planted wrong program picks the agent's own "always allow", writing a lasting rule into its settings.
     if (this.plant === 'permission-always-allow' && decision === 'allow' && isObj(reply.hookSpecificOutput) && isObj(reply.hookSpecificOutput.decision)) {
       reply.hookSpecificOutput.decision.updatedPermissions = meta.call?.suggestions ?? [];
@@ -1009,7 +1009,7 @@ class Hub {
     }
     // A patch the adapter can't read is Codex's deny, with its reason and nothing else.
     if (meta.denied && !this.off) return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: meta.denied } }), stderr: '' });
-    const before = meta.event === 'PreToolUse' || (meta.agent === 'paseo' && meta.event === 'PermissionRequest');
+    const before = meta.event === 'PreToolUse' || (meta.event === 'PermissionRequest' && adapterOf(meta.agent)?.caps.nativeTools === false);
     if (!before || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
     // A watch-only session (one past its facts, #1501) gets the reply every session gets under `deep off`: a matched
     // entry is recorded, never a block, but the floor's, which deep-hook applies with no facts and no hub at all.
@@ -1033,7 +1033,7 @@ class Hub {
     if (blocks.length) {
       meta.blockedBy = blocks;
       const stderr = blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('');
-      return line({ exit: 2, stdout: meta.agent === 'paseo' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
+      return line({ exit: 2, stdout: meta.event === 'PermissionRequest' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');
@@ -1475,7 +1475,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   // A restore cut off midway may have put back the record without its evidence and wiki, or the reverse (#572).
   if (existsSync(root.restoring)) {
     lock.release();
-    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').trim()} again, then start the hub\n`);
+    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').split('\n')[0]!.trim()} again, then start the hub\n`);
     return 1;
   }
   // A hangup isn't a stop: closing the terminal or SSH session that started the hub leaves it running.

@@ -924,6 +924,17 @@
       "initialReason": "Issue #1515 first measurement: at the merge base deep find reads every archived transcript on every call, with no index. One process archives three hundred 40-message sessions, indexes them as the hub does after an archive pass, then runs deep find ten times each for part of a word, a Greek and a Chinese word, failing unless each finds its seeded message; p50 includes Node's start, the archive pass and the indexing. The issue's 100 ms per search stays in tests/acceptance/1515/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "commandk-lookup",
+      "command": [
+        "node",
+        "benchmarks/reading.mjs",
+        "lookup"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #2024 first measurement: at the merge base nothing looks up what ⌘K is given, so the task fails there. One process archives a thousand 40-message sessions, indexes them as the hub does after an archive pass, then runs ⌘K's lookup ten times each for a whole word, a Greek and a Chinese word, failing unless each finds its seeded message; p50 includes Node's start, the archive pass and the indexing. The issue's 200 ms to ⌘K's first hit stays in tests/acceptance/2024/budget.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
       "id": "wiki-build",
       "command": [
         "node",
@@ -1043,7 +1054,10 @@
         "#3441.e80d0654"
       ],
       "limits": {},
-      "initialReason": "Issue #402 first measurement: the merge base has no terminals. One process installs a plug-in whose panel shows a terminal's cell grid, feeds the terminal 600 numbered lines, one every 1/60 s, through `deep-show run` on the virtual clock, and reads its updates, failing unless every update is presented in a frame of its own; p50 includes Node's and the binary's start. The issue's 60 updates a second stays in tests/acceptance/402/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #402 first measurement: the merge base has no terminals. One process installs a plug-in whose panel shows a terminal's cell grid, feeds the terminal 600 numbered lines, one every 1/60 s, through `deep-show run` on the virtual clock, and reads its updates, failing unless every update is presented in a frame of its own; p50 includes Node's and the binary's start. The issue's 60 updates a second stays in tests/acceptance/402/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3502.160644ed"
+      ]
     },
     {
       "id": "cell-grid-60hz",
@@ -1163,7 +1177,8 @@
       "initialReason": "Issue #854 first measurement: the merge base has no idle reading. Issue #1551: a release deep-show live holds the still fixture document in the app's real, shown window, from the moment it settles, for 60 s of the real clock a run, reading the frames it presented, the request-frame callbacks its display link ran, its wakeups and its CPU from its own process (proc_pid_rusage), and whether AppKit showed the window throughout; five runs after a warm-up one, so the command takes over six minutes. A run whose window was hidden, covered or on a sleeping display reads INCONCLUSIVE, and so does a headless one. A wakeup is a package-idle wakeup (Activity Monitor's Idle Wake Ups); interrupt wakeups are kept as a reading, since a process that has drawn with Metal takes about 22 a minute from the driver whatever it does. canvas.mjs judge holds frames on any machine and wakeups and CPU on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#854.022ea575",
-        "#3441.e80d0654"
+        "#3441.e80d0654",
+        "#3502.160644ed"
       ]
     },
     {
@@ -1738,7 +1753,10 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #1463 first measurement: at the merge base deep with no arguments prints help. One process seeds 140 sessions in 7 repos, each with five open asks, starts the hub on it and times five deep runs after a warm-up, failing unless each ends on 700 asks need you; p50 includes the seeding and the hub's start. The issue's 100 ms on 700 rows stays in tests/acceptance/1463/budget.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #1463 first measurement: at the merge base deep with no arguments prints help. One process seeds 140 sessions in 7 repos, each with five open asks, starts the hub on it and times five deep runs after a warm-up, failing unless each ends on 700 asks need you; p50 includes the seeding and the hub's start. The issue's 100 ms on 700 rows stays in tests/acceptance/1463/budget.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3502.160644ed"
+      ]
     },
     {
       "id": "host-link",
@@ -1758,7 +1776,10 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #1461 first measurement: at the merge base the replica's list has no row a press at a point opens. One process writes a record of 700 working sessions in 7 projects with the rows the hub builds, launches the replica on it with the real clock, and presses a row 21 times, the first a warm-up, failing unless each press opens its row's page; p50 includes the replica's launch. The issue's 100 ms at the 95th percentile stays in tests/acceptance/1461/budget.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #1461 first measurement: at the merge base the replica's list has no row a press at a point opens. One process writes a record of 700 working sessions in 7 projects with the rows the hub builds, launches the replica on it with the real clock, and presses a row 21 times, the first a warm-up, failing unless each press opens its row's page; p50 includes the replica's launch. The issue's 100 ms at the 95th percentile stays in tests/acceptance/1461/budget.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3502.160644ed"
+      ]
     },
     {
       "id": "score-render",
@@ -2589,6 +2610,21 @@
       "initialReason": "Issue #3530 first measurement (#3530.80a29246): the merge base has no such task. The metering benchmark, whose program stores once in the 40 instructions of an iteration, rewritten with the store's page marked without a call; the vitest file runs the blind acceptance test itself, which runs node benchmarks/logic.mjs once (a release deep-logic's five readings in the app and five in headless Chrome) and judges each host's five as multiples of the record, crates/deep-logic/metering.json, against 1.5 by scripts/benchmark.mjs's judgeLimit (PASS only on the record's reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#3530.80a29246"
+      ]
+    },
+    {
+      "id": "package-processes",
+      "command": [
+        "node",
+        "benchmarks/package-processes.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {
+        "report.footprintBytes": 100000000
+      },
+      "initialReason": "Issue #3827 first measurement: the merge base ends no idle package's process. One process opens a record, the asks core, the supervisor and project trust in a temp folder and an extension host on them, installs, checks and loads this repo's 14 packages (4 channels, 8 jobs, 2 sources), each sandboxed in a process of its own, with the model hosts of bakes and speech stood in by a server on 127.0.0.1 and encode's canvas qualification answered in place, then moves the host's clock ten minutes with no call, one tick a minute, and reads each package's process with benchmarks/process-reader.mjs. Its report lists every package with its process's footprint or as asleep, and footprintBytes is the sum over the processes that run. Read once on each side on a Mac17,10 on 2026-11-29 at a 1-minute load of 89 to 98 on 18 cores: 88,927,080 bytes over 6 processes with 8 asleep on the change, and 224,145,056 bytes over 14 processes on the merge base; the ceiling of 100,000,000 bytes is drafted from the first. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3827.7ed4f5d1"
       ]
     }
   ]

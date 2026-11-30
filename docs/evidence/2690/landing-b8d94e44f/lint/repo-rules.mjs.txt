@@ -1,0 +1,24 @@
+PASS workflows: .github/workflows/ has no entries
+PASS agent-hooks: no hooks, plugins or hook switch-off in .claude settings, no .codex/ folder
+PASS secrets: 26580 files scanned, 43 lockfiles and 1470 binary files skipped, 48 allowed
+PASS deps: 196 package.json files and 89 crates match scripts/repo-rules.json
+PASS cards: 41 packages and 55 crates have cards with the four headings; 138 deviations, each naming a file that exists
+PASS security: SECURITY.md names the private report form, .github/ISSUE_TEMPLATE/config.yml links it, and CONTRIBUTING.md and SECURITY.md state the rule in the same words
+PASS v8-flags: no file under packages/ calls setFlagsFromString
+PASS leftovers: no tracked .orig or .rej file outside vendor/
+PASS physics-build: rapier3d 0.36.1 [alloc, dim3, enhanced-determinism, f32, serde-serialize, std], parry3d 0.31.1, rapier2d 0.36.1 [alloc, dim2, enhanced-determinism, f32, serde-serialize, std], parry2d 0.31.1, none of simd8, parallel, block-solver, fem, unsync-callbacks, fast-math, and no rustflags with target-cpu=native or +fma
+PASS display-text: no state in status.ts or states.rs is decided by display text
+PASS body-fixtures: tests/fixtures/hands@1/open-fist-pinch.mov: hands@1, drawn by open-fist-pinch.mjs
+NOTE deps: vendor/accesskit_macos/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-fast-apple/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-fast-macos/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-fast/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-pre-apple/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-pre-macos/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-pre/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/llrt_crypto/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/mitex-spec-gen/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/mitex-spec/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/quickjs-jit-runtime/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/symphonia-codec-vorbis/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE size: +32285 -140 handwritten lines against merge base 84146ee88, lockfiles and binary files excluded; over the guideline of about 400, so the PR says why it can't be split

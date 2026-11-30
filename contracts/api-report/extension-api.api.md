@@ -176,12 +176,19 @@ export interface Deep {
     }): Promise<unknown>;
     registerCheck(params: {
         type: string;
+        options?: {
+            readings?: Array<string>;
+        };
     }): Promise<unknown>;
     registerEnvironment(params: {
         name: string;
     }): Promise<unknown>;
     registerIndex(params: {
         name: string;
+        index: {
+            slot: "index@1";
+            revision: number;
+        };
     }): Promise<unknown>;
     registerJob(params: {
         kind: string;
@@ -278,6 +285,9 @@ export interface Deep {
             schema: {
             };
             migrates?: Array<number>;
+            quota?: {
+                bytes: number;
+            };
         };
     }): Promise<unknown>;
     use(params: {

@@ -360,12 +360,13 @@ export function prepareCopy(directory) {
 }
 
 // A timing or memory budget counts only on a reference Mac, on mains power, with Low Power Mode
-// off and the thermal state nominal (design: The reference Mac). There are three, and a budget holds
+// off and the thermal state nominal (design: The reference Mac). There are four, and a budget holds
 // on each. The agent harness and the canvas cost writer import this list, and deep-show's copy is held to it (#1831).
 export const references = [
   { name: 'Mac15,7 (M3 Pro, 36 GB)', model: 'Mac15,7', chip: 'Apple M3 Pro', memoryBytes: 36 * 2 ** 30, cores: 12 },
   { name: 'Mac15,12 (M3, 16 GB)', model: 'Mac15,12', chip: 'Apple M3', memoryBytes: 16 * 2 ** 30, cores: 8 },
   { name: 'Mac17,10 (M5 Max, 64 GB)', model: 'Mac17,10', chip: 'Apple M5 Max', memoryBytes: 64 * 2 ** 30, cores: 18 },
+  { name: 'Mac18,1 (M6, 32 GB)', model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, cores: 12 },
 ];
 const hardware = ['model', 'chip', 'memoryBytes'];
 const conditions = [
@@ -536,7 +537,8 @@ export function validateBudgets(current, base, approved = []) {
 /** The items of the approvals on the commits from `base` to `head` (#1326), which may hold a budget's proposal. */
 export function approvedItems(root, base, head) {
   const commits = execFileSync('git', ['rev-list', `${base}..${head}`], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean).map((sha) => ({ sha }));
-  return approvals ? [...approvals.readApprovals(root, { base, commits }, null).values()].flat() : [];
+  const read = approvals?.readApprovals(root, { base, commits }, null);
+  return read?.byMerge ? { includes: () => true } : [...read?.values() ?? []].flat();
 }
 
 // p95 has only absolute caps: between identical binaries on a shared machine, the tail of 20

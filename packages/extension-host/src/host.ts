@@ -30,11 +30,10 @@
 import { createPublicKey, randomUUID, verify as verifySignature } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createServer, type AddressInfo, type Socket } from 'node:net';
-import { homedir } from 'node:os';
+import type { AddressInfo } from 'node:net';
 import { stripTypeScriptTypes } from 'node:module';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { basename, isAbsolute, join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
 import type { Asks, Delivery, ResolverAnswer } from '@deepbuild/asks';
 import type { EvidenceStore } from '@deepbuild/evidence';
@@ -45,7 +44,7 @@ import { contentFree, toJson, ulid, type Connection, type Event, type EventInput
 import type { LeaseKind, LeaseResult, LeaseTable } from '@deepbuild/leases';
 import type { Runner } from '@deepbuild/runner';
 import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
-import { API, extensionSide, peer } from '../runtime/deep.mjs';
+import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleThrough, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
 import { botOf, canonical, lackOf, playInput, runSeed, startedAt, unpaired, type PlayInput, type Played } from './plays.js';
@@ -60,7 +59,8 @@ import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
 import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
-import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
+import { LOAD_MS, PackageProcesses } from './package-process.js';
+import { tally, type Tally } from './tally.js';
 import { checkReply, join as joinReplies, type JoinPlant } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
 import { Schedules, HostSchedules, type Ended, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
@@ -165,12 +165,8 @@ export interface ExtensionHostOptions {
   point?: () => void;
 }
 
-const RUNTIME = fileURLToPath(new URL('../runtime/', import.meta.url));
-const RUNNER = join(RUNTIME, 'runner.mjs');
 /** The kit every view's panel passes (#326, #1454), which the app's replica runs. */
 const PANEL_KIT = 'panel@1';
-/** How long a package gets to start and register, at its conformance run and at its load. */
-const LOAD_MS = 10_000;
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
 /** How long one run of a work source has (#66). */
@@ -279,32 +275,6 @@ const UNWIRED = 'deep.planted.unwired';
 const ANSWERED = ['answer', 'outcome'] as const;
 /** Whether the manifest asks for the grant: an access word, or `notices` for a declared notice kind. */
 const granted = (m: Manifest, needs: string): boolean => (needs === 'notices' ? (m.notices ?? []).length > 0 : (m.access?.words ?? []).includes(needs));
-/** The interpreters a `main` may name, each only as the program of that name on the hub's own PATH. */
-const INTERPRETERS = ['python3', 'python', 'node', 'ruby', 'perl'];
-/** Where Apple's `/usr/bin/python3` finds the real Python: the stub runs the one in the developer folder it is told. */
-const COMMAND_LINE_TOOLS = '/Library/Developer/CommandLineTools';
-/**
- * What lets the interpreter a `main` names on its first line run in the sandbox: its install to read (the folder
- * above its program's own; on macOS a framework's `Versions/<v>`), and for Apple's `/usr/bin/python3` the command
- * line tools, named as its developer folder too, since the selected one may be an Xcode outside the grant. Only an
- * interpreter the hub itself would run by name, and only an install of its own, never one holding your home or the
- * package. A system program (`#!/bin/sh`) needs no grant, and any other adds none.
- */
-function interpreter(folder: string): { read: string[]; env: Record<string, string> } {
-  const none = { read: [], env: {} };
-  const first = readFileSync(join(folder, 'main'), 'utf8').split('\n', 1)[0] ?? '';
-  const program = first.startsWith('#!') ? first.slice(2).trim().split(/\s+/)[0] ?? '' : '';
-  if (!program.startsWith('/') || !existsSync(program)) return none;
-  const real = realpathSync(program);
-  const known = (process.env.PATH ?? '').split(':').filter((dir) => dir.startsWith('/'))
-    .some((dir) => INTERPRETERS.some((name) => existsSync(join(dir, name)) && realpathSync(join(dir, name)) === real));
-  if (!known) return none;
-  const mac = process.platform === 'darwin';
-  if (mac && real === '/usr/bin/python3') return existsSync(COMMAND_LINE_TOOLS) ? { read: [COMMAND_LINE_TOOLS], env: { DEVELOPER_DIR: COMMAND_LINE_TOOLS } } : none;
-  const install = (mac ? /^(.+\.framework\/Versions\/[^/]+)\//.exec(real)?.[1] : undefined) ?? dirname(dirname(real));
-  const holds = (path: string): boolean => path === install || path.startsWith(`${install}/`);
-  return install.split('/').filter(Boolean).length >= 3 && !holds(realpathSync(homedir())) && !holds(folder) ? { read: [install], env: {} } : none;
-}
 
 class Host implements ExtensionHost {
   private readonly entries: Record<string, Entry>;
@@ -358,6 +328,7 @@ class Host implements ExtensionHost {
   /** Each store's items as the record holds them, and their bytes in all, kept as they are put (#365): only this host writes them. */
   private readonly storeItems = new Map<string, { items: Map<string, { value: unknown; generation: number; bytes: number }>; bytes: number }>();
   private timer: NodeJS.Timeout | undefined;
+  private readonly processes: PackageProcesses;
   /** The hub's series, once it has an evidence store (#262). */
   private readonly series: SeriesStore | undefined;
   private readonly files: HostFiles;
@@ -365,6 +336,10 @@ class Host implements ExtensionHost {
   private readonly misses: HandlerMisses;
   constructor(private readonly options: ExtensionHostOptions) {
     this.misses = new HandlerMisses(options.plant === 'failures-never-cleared');
+    this.processes = new PackageProcesses({
+      supervisor: options.supervisor, home: options.home, now: options.now, dispatch: (ext, method, params, scope) => this.dispatch(ext, method, params, scope),
+      gone: (ext) => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); },
+    });
     this.files = new HostFiles(options.home);
     this.entries = this.read('installed.json');
     // An install recorded before #351 holds the check kinds its manifest declares.
@@ -780,6 +755,8 @@ class Host implements ExtensionHost {
     }
     const replaces = m.replaces ?? [];
     for (const piece of RING) if (replaces.includes(piece)) throw Error(`${id} declares it replaces ${piece}, a piece of the trusted ring, which no package replaces`);
+    const own = `ext.${id.slice(id.indexOf('/') + 1)}.`;
+    for (const list of ['events', 'stores', 'notices', 'actions'] as const) for (const name of m[list] ?? []) if (name.startsWith('ext.') && !name.startsWith(own)) throw Error(`${id} lists ${name} in its ${list}, but a package adds names only under its own ${own}, and replaces never hands it another's, so it isn't installed`);
     const gate = replaces.includes('done-gate') || (m.provides ?? []).some((p) => p.interface === GATE);
     if (gate && this.options.plant !== 'refuses-only-the-ring' && !hubSlots().some((row) => row.interface === GATE)) {
       throw Error(`${id} declares it replaces the done gate, or provides a second one beside it (${GATE}); no package does until a second gate exists and ${GATE} opens with its kit`);
@@ -1169,6 +1146,7 @@ class Host implements ExtensionHost {
     await this.scheduler.tick();
     await this.work.tick();
     await this.series?.tick();
+    await this.processes.rest(this.exts.values());
   }
   /**
    * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
@@ -1515,7 +1493,7 @@ class Host implements ExtensionHost {
         return await code.default(deep);
       }, (file: string) => import(pathToFileURL(join(ext.folder, file)).href)).serve;
     } else {
-      await this.sandboxed(ext);
+      await this.processes.start(ext);
     }
     const returned = await within(LOAD_MS, `${ext.entry.id}'s registering`, ext.ask!('load', params));
     if (ext.mode === 'loaded' && isPlain(returned)) this.loadResults.set(ext.entry.id, structuredClone(returned));
@@ -1525,49 +1503,6 @@ class Host implements ExtensionHost {
       this.routes.clear();
       // A schedule BLOCKED on a source it registers checks again (#365).
       this.scheduler.supplied();
-    }
-  }
-  private async sandboxed(ext: Ext): Promise<void> {
-    const { supervisor } = this.options;
-    const folder = ext.folder;
-    const run = ext.run!;
-    const entry = existsSync(join(folder, 'index.ts')) ? 'index.ts' : 'main';
-    // One socket per load, taken by its one connection and gone before the package's code runs.
-    const dir = mkdtempSync(join(this.options.home, 'ext-'));
-    const path = join(dir, 's');
-    const server = createServer();
-    try {
-      await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(path, resolve); });
-      const connected = new Promise<Socket>((resolve) => server.once('connection', resolve));
-      const runs = entry === 'main' ? interpreter(folder) : { read: [], env: {} };
-      const started = await supervisor.start({
-        run, argv: [process.execPath, RUNNER, path, folder, entry], cwd: folder, inherit: false, env: { PATH: '/usr/bin:/bin', HOME: folder, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}), ...runs.env },
-        grant: { read: [NODE_HOME, ...NODE_LIBS, RUNTIME, ...runs.read], sockets: [path] },
-      });
-      if (started.status !== 'started') throw Error(`the sandbox held it: BLOCKED on ${started.kind}`);
-      // Stoppable from here on: an unload while it connects, at close or a revoke, ends its process.
-      ext.stop = async () => { ext.cleaned = await supervisor.cleanup(run).catch(() => undefined); };
-      // What it printed is the package's own words, and only a release package's reach a refusal: none loads here as one.
-      const early = supervisor.wait(run).then((exit) => Promise.reject(Error(`it exited (${exit.code ?? exit.signal}) before it connected`)));
-      early.catch(() => undefined);
-      let socket: Socket;
-      try {
-        socket = await within(LOAD_MS, `${ext.entry.id}'s start`, Promise.race([connected, early]));
-      } catch (e) {
-        await supervisor.cleanup(run).catch(() => undefined);
-        throw e;
-      }
-      const wire = peer(socket, (method, params, scope) => this.dispatch(ext, method, params, scope));
-      // Its connection gone, it is gone: a load still running is unloaded.
-      socket.once('close', () => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); });
-      ext.ask = (method, params) => wire.call(method, params);
-      ext.stop = async () => { socket.end(); ext.cleaned = await supervisor.cleanup(run).catch(() => undefined); };
-      // On Linux the package's process is the launcher's child: a scan, within the load's time, tracks it before the load answers.
-      if (process.platform === 'linux') await within(LOAD_MS, `${ext.entry.id}'s start`, supervisor.lives(run));
-      if (!ext.ask) throw Error('it exited before it could load');
-    } finally {
-      server.close();
-      rmSync(dir, { recursive: true, force: true });
     }
   }
   /** Asks the running package, within `ms`; a package that overruns is unloaded, and a sandboxed one's process stopped. */
@@ -1699,7 +1634,7 @@ class Host implements ExtensionHost {
 
   /** A package's call, checked here against its grant before anything else of it. */
   private dispatch(ext: Ext, method: string, params: unknown, scope?: string): Promise<unknown> {
-    const call = method.startsWith('test.') ? this.testCall(ext, method, params) : this.dispatchNow(ext, method, params, scope);
+    const call = method.startsWith('test.') ? this.testCall(ext, method, params) : this.processes.calling(ext, method, params, () => this.dispatchNow(ext, method, params, scope));
     const settled = call.then(() => undefined, () => undefined);
     this.calls.add(settled);
     void settled.then(() => this.calls.delete(settled));
@@ -2892,6 +2827,7 @@ class Host implements ExtensionHost {
   async loaded(): Promise<Loaded[]> {
     return [...this.exts.values()].map((ext) => this.loadedOf(ext));
   }
+  tally(): Promise<Tally[]> { return tally([...this.exts.values()], this.scheduler.decls(), this.options.record); }
   loadProgress(): { loaded: number; total: number } | undefined {
     const loaded = [...this.exts.values()].filter((ext) => ext.live).length;
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
