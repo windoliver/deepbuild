@@ -114,6 +114,24 @@ describe('a signed approval its run needs', () => {
     });
     expect(await routed(handle)).toEqual([{ to: 'bob', first: null, next: 'maya', because: 'approvers' }]);
   });
+
+  it('reaches nobody by a list that says merge, which names no person (#3850)', async () => {
+    const shop = repo('shop');
+    shop.commit('.deepbuild/approvers', 'merge\n');
+    shop.git('branch', 'base');
+    shop.git('branch', '--set-upstream-to=base');
+    shop.commit('note.txt', 'work');
+    const commit = shop.git('rev-parse', 'HEAD');
+    const a = await open();
+    await start('carol', 'S1', shop.path);
+    const handle = await a.raise({ writer: 'core', actor: 'carol', scope: 'repo:shop', project: 'repo:shop', session: 'S1' }, 'approval.needed', {
+      kind: 'exception', may_answer: 'trusted_path', question: `Approve commit ${commit.slice(0, 12)}'s change to a tagged test?`,
+      options: [{ id: 'signed', label: 'I signed and pushed the approval', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
+      recommended: 'signed', deadline: T0 + 48 * HOUR, fallback: 'you', default: 'later', provisional: false, owner: 'you',
+      key: sha(commit), pinned_to: { kind: 'commit', ref: commit },
+    });
+    expect((await routed(handle)).filter((route) => route.to === 'merge' || route.because === 'approvers')).toEqual([]);
+  });
 });
 
 describe('each person\'s own rate on Needs you', () => {
