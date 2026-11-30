@@ -1,0 +1,15 @@
+{
+  "crates/deep-show/src/terminal.rs": [
+    {
+      "find": [
+        "                t.term.feed(&chunk.bytes);"
+      ],
+      "wrong": [
+        "                t.term.feed(&chunk.bytes);",
+        "                for spin in 0..5_000_000u64 {",
+        "                    std::hint::black_box(spin);",
+        "                }"
+      ]
+    }
+  ]
+}
