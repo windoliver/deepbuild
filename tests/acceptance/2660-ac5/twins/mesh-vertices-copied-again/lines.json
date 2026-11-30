@@ -1,0 +1,17 @@
+{
+  "crates/deep-marks-gpui/src/lib.rs": [
+    {
+      "find": [
+        "    for t in mesh.triangles() {",
+        "        any |= contour(&mut builder, &t, offset);",
+        "    }"
+      ],
+      "wrong": [
+        "    let triangles: Vec<[[f32; 2]; 3]> = mesh.triangles().collect();",
+        "    for t in &triangles {",
+        "        any |= contour(&mut builder, t, offset);",
+        "    }"
+      ]
+    }
+  ]
+}
