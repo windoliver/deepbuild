@@ -114,7 +114,9 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
             responses: BTreeMap::new(),
         };
         let checked = check_with(&body, options)?;
-        if let (crate::values::Verdict::Unproven(issues), false) = (&checked.values, crate::values::first_party(op)) {
+        if let (crate::values::Verdict::Unproven(issues), false) =
+            (&checked.values, crate::values::first_party(op))
+        {
             return Err(issues.clone());
         }
         extra += it.count as f64 * checked.estimate;
@@ -625,7 +627,9 @@ fn check_inner(
         }]);
     }
     let values = crate::values::prove_parts(op, &order, &ctx.body_order, &ctx.types, options);
-    if let (crate::values::Verdict::Unproven(issues), false) = (&values, crate::values::first_party(op)) {
+    if let (crate::values::Verdict::Unproven(issues), false) =
+        (&values, crate::values::first_party(op))
+    {
         return Err(issues.clone());
     }
     let estimate = ctx.weight * NS_PER_UNIT + f64::from(ctx.fetches) * NS_PER_FETCH + extra;

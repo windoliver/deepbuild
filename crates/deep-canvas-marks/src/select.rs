@@ -367,7 +367,7 @@ pub fn at(texts: &[TextBox], c: [f64; 2], within: Option<f64>) -> Option<(String
         let [x, y, w, h] = t.rect;
         let dx = (x - c[0]).max(c[0] - (x + w)).max(0.0);
         let dy = (y - c[1]).max(c[1] - (y + h)).max(0.0);
-        dx.hypot(dy)
+        deep_canvas::ops::hypot(dx, dy)
     };
     let t = texts
         .iter()

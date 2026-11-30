@@ -1,0 +1,41 @@
+✔ every lane runs after failures, with each first error and named fix (1726.884892ms)
+✔ successful checks produce evidence and a zero exit (446.393893ms)
+✔ an unavailable check is blocked and does not suppress the later lane (812.443965ms)
+✔ failure summary names a diagnostic instead of an error-related test title (555.15181ms)
+✔ first failure preserves ordering across stderr and stdout (558.89398ms)
+✔ the unit lane runs every tooling test file (92.177576ms)
+✔ the unit lane runs only test files inside the declared test paths, which perf sets apart (758.827871ms)
+✖ the lint lane fails Rust code that clippy warns about (138.56482ms)
+✔ the unit lane runs each reference-Mac budget file alone, after the parallel block (1705.694756ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 8
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7150.420329
+
+✖ failing tests:
+
+test at tests/preflight.test.mjs:165:1
+✖ the lint lane fails Rust code that clippy warns about (138.56482ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /function `unused` is never used/. Input:
+  
+  "error: 'cargo-clippy' is not installed for the toolchain 'stable-aarch64-unknown-linux-gnu'.\n" +
+    'help: run `rustup component add clippy` to install it\n'
+  
+      at TestContext.<anonymous> (file://<base tree>/tests/preflight.test.mjs:178:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "error: 'cargo-clippy' is not installed for the toolchain 'stable-aarch64-unknown-linux-gnu'.\nhelp: run `rustup component add clippy` to install it\n",
+    expected: /function `unused` is never used/,
+    operator: 'match',
+    diff: 'simple'
+  }
