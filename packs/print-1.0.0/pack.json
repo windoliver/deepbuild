@@ -1,0 +1,3770 @@
+{
+  "name": "print",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "print@1: fourteen print and photographic process looks named by technique, each built from the drawn-look fields (separations, paper tooth and age, line profiles, drawn fills, print wear and a tone curve), with a preview of one shared test scene in 2D and 3D, its measured cost and its known limits.",
+  "requires": {},
+  "looks": {
+    "print.relief_cut": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#efe6d2",
+        "paper": "#efe6d2",
+        "ink": "#1c1b1b",
+        "muted": "#cd9940",
+        "accent": "#8fb2ba",
+        "print_ink_secondary": "#1c1b1bff",
+        "print_ink_tertiary": "#1c1b1bff",
+        "print_ink_disabled": "#1c1b1b33",
+        "print_ink_hover": "#1c1b1b0f",
+        "print_ink_selected": "#1c1b1b1a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent"
+      },
+      "id": "print.relief_cut",
+      "description": "print@1: a relief cut: a black key block over two flat tone blocks, hand-registered on paper that shows the wood's grain",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            -2,
+            1
+          ]
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            2,
+            -1
+          ]
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "wood",
+            "scale": 4,
+            "depth": 0.2,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.08,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 5,
+          "profile": {
+            "taper_in": 0.15,
+            "taper_out": 0.3,
+            "swell": 0.4,
+            "breaks": {
+              "every": 140,
+              "gap": 3
+            },
+            "seed": 1
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "ink",
+          "coverage": 0.96,
+          "starve": {
+            "scale": 50,
+            "amount": 0.25
+          },
+          "pinholes": 0.08,
+          "edge": "ragged",
+          "seed": 1
+        }
+      },
+      "light": {
+        "dir": 135,
+        "elevation": 45,
+        "weight": 0.3,
+        "relief": {
+          "from": "tooth",
+          "strength": 0.2
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 1.2,
+            "toe": 0.06
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.12,
+              "size": "2px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "3%",
+            "size": "1px",
+            "tone": "flat",
+            "rate": 0
+          }
+        }
+      ],
+      "limits": [
+        "Each block prints solid: a tone needs a block of its own, and a gradient reads as its mean",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 2.67,
+        "3d": 3.16
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/relief_cut-2d.jpg",
+        "3d": "previews/relief_cut-3d.jpg"
+      }
+    },
+    "print.engraving": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f3ead2",
+        "paper": "#f3ead2",
+        "ink": "#211c1b",
+        "muted": "#aba39f",
+        "accent": "#cecaca",
+        "print_ink_secondary": "#211c1bff",
+        "print_ink_tertiary": "#211c1bff",
+        "print_ink_disabled": "#211c1b33",
+        "print_ink_hover": "#211c1b0f",
+        "print_ink_selected": "#211c1b1a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent"
+      },
+      "id": "print.engraving",
+      "description": "print@1: an engraving: one warm black ink on laid paper, its tones cut as line screens at two angles",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": {
+            "angle": -28,
+            "pitch": 5,
+            "spot": "line"
+          },
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "muted",
+          "halftone": {
+            "angle": 32,
+            "pitch": 6,
+            "spot": "line"
+          },
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "laid",
+            "scale": 11,
+            "depth": 0.3,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.2,
+            "stains": {
+              "count": 2,
+              "size": 150,
+              "role": "accent"
+            },
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 1.6,
+          "profile": {
+            "taper_in": 0.6,
+            "taper_out": 0.8,
+            "swell": 0.5,
+            "flick": 3,
+            "seed": 2
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "hatch",
+          "angle": 35,
+          "gap": 3.5,
+          "width": 1,
+          "cross": true,
+          "follow": "field",
+          "by_tone": [
+            {
+              "below": 0.75,
+              "passes": 1,
+              "cross": false
+            },
+            {
+              "below": 0.4,
+              "passes": 2,
+              "cross": true
+            }
+          ],
+          "min_width": 0.4,
+          "seed": 2
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 1.1,
+            "toe": 0.05
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.06,
+              "size": "1.5px"
+            }
+          }
+        }
+      ],
+      "limits": [
+        "A tone prints as a line screen only below full coverage: a solid shape prints as a flat tone, and in 3D every surface does",
+        "One ink: a color reads as a tone of it",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.61,
+        "3d": 3.45
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/engraving-2d.jpg",
+        "3d": "previews/engraving-3d.jpg"
+      }
+    },
+    "print.litho": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f3efe4",
+        "paper": "#f3efe4",
+        "ink": "#2c2926",
+        "muted": "#ada294",
+        "accent": "#94aac7",
+        "print_ink_secondary": "#2c2926ff",
+        "print_ink_tertiary": "#2c2926ff",
+        "print_ink_disabled": "#2c292633",
+        "print_ink_hover": "#2c29260f",
+        "print_ink_selected": "#2c29261a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent"
+      },
+      "id": "print.litho",
+      "description": "print@1: a lithograph: greasy crayon on a grained stone with two tint stones, printed soft on wove paper",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": {
+            "angle": 45,
+            "pitch": 3,
+            "spot": "round"
+          },
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            1,
+            0
+          ]
+        },
+        {
+          "role": "muted",
+          "halftone": {
+            "angle": 15,
+            "pitch": 3,
+            "spot": "round"
+          },
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            0,
+            1
+          ]
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "stone",
+            "scale": 7,
+            "depth": 0.42,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.05,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 3,
+          "profile": {
+            "taper_in": 0.3,
+            "taper_out": 0.4,
+            "dry_tail": 0.5,
+            "seed": 3
+          },
+          "dry": 0.5
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "ink",
+          "coverage": 0.9,
+          "starve": {
+            "scale": 12,
+            "amount": 0.45
+          },
+          "pinholes": 0.2,
+          "edge": "squeezed",
+          "seed": 3
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "black": "5%",
+            "contrast": 0.96,
+            "shoulder": 0.08
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.05,
+              "size": "2px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "5%",
+            "size": "2px",
+            "tone": "flat",
+            "rate": 0
+          }
+        }
+      ],
+      "limits": [
+        "The stone's grain shows through each ink in 2D; in 3D an ink lies flat on its surface",
+        "Tones are tint stones: three inks, no blend between them",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 2.39,
+        "3d": 3.15
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/litho-2d.jpg",
+        "3d": "previews/litho-3d.jpg"
+      }
+    },
+    "print.screen_print": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#fbfaf5",
+        "paper": "#fbfaf5",
+        "ink": "#17161b",
+        "muted": "#ffb400",
+        "accent": "#00a6e2",
+        "print_ink_secondary": "#17161bff",
+        "print_ink_tertiary": "#17161bff",
+        "print_ink_disabled": "#17161b33",
+        "print_ink_hover": "#17161b0f",
+        "print_ink_selected": "#17161b1a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent"
+      },
+      "id": "print.screen_print",
+      "description": "print@1: a screen print: three flat inks pulled through a mesh, overprinting where they meet, a hair out of register",
+      "separations": [
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            3,
+            -2
+          ]
+        },
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            -3,
+            2
+          ]
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "silk",
+            "scale": 5,
+            "depth": 0.12,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.02,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 4,
+          "profile": {
+            "swell": 0.1,
+            "seed": 4
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "ink",
+          "coverage": 1,
+          "streaks": {
+            "angle": 0,
+            "density": 0.1
+          },
+          "spread": 1.5,
+          "edge": "squeezed",
+          "seed": 4
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 1.06
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.03,
+              "size": "2px"
+            }
+          }
+        }
+      ],
+      "limits": [
+        "Three inks and their overprints are every color it has",
+        "Flat by design: a gradient prints as one ink",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1,
+        "3d": 1.16
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/screen_print-2d.jpg",
+        "3d": "previews/screen_print-3d.jpg"
+      }
+    },
+    "print.duplicator": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f4efdf",
+        "paper": "#f4efdf",
+        "ink": "#2a368c",
+        "muted": "#fd667e",
+        "accent": "#00b0b7",
+        "print_ink_secondary": "#2a368cff",
+        "print_ink_tertiary": "#2a368cff",
+        "print_ink_disabled": "#2a368c33",
+        "print_ink_hover": "#2a368c0f",
+        "print_ink_selected": "#2a368c1a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent"
+      },
+      "id": "print.duplicator",
+      "description": "print@1: a stencil duplicator: three soy inks laid drum by drum, grainy and uneven, their registration wandering",
+      "separations": [
+        {
+          "role": "muted",
+          "halftone": {
+            "angle": 15,
+            "pitch": 5,
+            "spot": "round"
+          },
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "frame",
+          "offset": {
+            "jitter": 5,
+            "hz": 2,
+            "seed": 15
+          }
+        },
+        {
+          "role": "accent",
+          "halftone": {
+            "angle": 75,
+            "pitch": 5,
+            "spot": "round"
+          },
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "frame",
+          "offset": {
+            "jitter": 5,
+            "hz": 2,
+            "seed": 27
+          }
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "frame",
+          "offset": {
+            "jitter": 2,
+            "hz": 2,
+            "seed": 39
+          }
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "cold_press",
+            "scale": 7,
+            "depth": 0.2,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.04,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 3,
+          "profile": {
+            "breaks": {
+              "every": 60,
+              "gap": 2
+            },
+            "seed": 5
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "ink",
+          "coverage": 0.85,
+          "starve": {
+            "scale": 20,
+            "amount": 0.5
+          },
+          "pinholes": 0.25,
+          "streaks": {
+            "angle": 90,
+            "density": 0.2
+          },
+          "edge": "clean",
+          "seed": 5
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 0.98,
+            "black": "3%"
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.1,
+              "size": "1.5px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "5%",
+            "size": "1px",
+            "tone": "flat",
+            "rate": 0
+          }
+        }
+      ],
+      "limits": [
+        "Registration wanders twice a second, drawn from the time and the seed, so a still frame holds one offset",
+        "No black: the darkest ink is a blue, and overprints are the only other colors",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.5,
+        "3d": 1.23
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/duplicator-2d.jpg",
+        "3d": "previews/duplicator-3d.jpg"
+      }
+    },
+    "print.letterpress": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f6f1e4",
+        "paper": "#f6f1e4",
+        "ink": "#151516",
+        "muted": "#f95832",
+        "accent": "#bbc8d6",
+        "print_ink_secondary": "#151516ff",
+        "print_ink_tertiary": "#151516ff",
+        "print_ink_disabled": "#15151633",
+        "print_ink_hover": "#1515160f",
+        "print_ink_selected": "#1515161a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent"
+      },
+      "id": "print.letterpress",
+      "description": "print@1: letterpress: black and a vermilion pressed into thick cotton paper over a pale tint block",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            1,
+            0
+          ]
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "cold_press",
+            "scale": 15,
+            "depth": 0.45,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.03,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 3,
+          "profile": {
+            "double": {
+              "offset": 1,
+              "opacity": 0.4
+            },
+            "seed": 6
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "ink",
+          "coverage": 1,
+          "pinholes": 0.03,
+          "spread": 1,
+          "edge": "squeezed",
+          "seed": 6
+        }
+      },
+      "light": {
+        "dir": 135,
+        "elevation": 40,
+        "weight": 0.2,
+        "relief": {
+          "from": "tooth",
+          "strength": 0.5
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 1.08
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.03,
+              "size": "1.5px"
+            }
+          }
+        }
+      ],
+      "limits": [
+        "The impression is the paper's own tooth lit from one side, the same under every block",
+        "Two inks and a tint: a third color needs a block this look does not have",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 2.51,
+        "3d": 3.11
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/letterpress-2d.jpg",
+        "3d": "previews/letterpress-3d.jpg"
+      }
+    },
+    "print.block": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f1e7cf",
+        "paper": "#f1e7cf",
+        "ink": "#243561",
+        "muted": "#e69d8e",
+        "accent": "#86b8c9",
+        "print_ink_secondary": "#243561ff",
+        "print_ink_tertiary": "#243561ff",
+        "print_ink_disabled": "#24356133",
+        "print_ink_hover": "#2435610f",
+        "print_ink_selected": "#2435611a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent"
+      },
+      "id": "print.block",
+      "description": "print@1: a block print: water-based color blocks under an indigo key block on fibrous paper, registered by hand",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            -2,
+            1.5
+          ]
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            2,
+            -1.5
+          ]
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "laid",
+            "scale": 26,
+            "depth": 0.22,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.06,
+            "creases": 1,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 4,
+          "profile": {
+            "taper_in": 0.2,
+            "taper_out": 0.3,
+            "swell": 0.3,
+            "seed": 7
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "ink",
+          "coverage": 0.92,
+          "starve": {
+            "scale": 80,
+            "amount": 0.3
+          },
+          "edge": "ragged",
+          "seed": 7
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 0.97,
+            "shoulder": 0.1
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.04,
+              "size": "2px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "2%",
+            "size": "2px",
+            "tone": "flat",
+            "rate": 0
+          }
+        }
+      ],
+      "limits": [
+        "Each color is one block: no gradation within a shape",
+        "Blocks overprint by multiply, so a color under the key block disappears into it",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.57,
+        "3d": 1.12
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/block-2d.jpg",
+        "3d": "previews/block-3d.jpg"
+      }
+    },
+    "print.spray_stencil": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#e6e3dc",
+        "paper": "#e6e3dc",
+        "ink": "#171818",
+        "muted": "#fccb06",
+        "accent": "#f825a0",
+        "soot": "#3b3a38",
+        "print_ink_secondary": "#171818ff",
+        "print_ink_tertiary": "#171818ff",
+        "print_ink_disabled": "#17181833",
+        "print_ink_hover": "#1718180f",
+        "print_ink_selected": "#1718181a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent",
+        "soot": "soot"
+      },
+      "id": "print.spray_stencil",
+      "description": "print@1: a spray stencil: three aerosol colors through cut stencils onto a rough, cracked wall",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "sheet",
+          "offset": [
+            0,
+            2
+          ]
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "sheet",
+          "offset": [
+            -2,
+            0
+          ]
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "sheet"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "stone",
+            "scale": 30,
+            "depth": 0.3,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "craquelure": {
+              "scale": 60,
+              "amount": 0.25
+            },
+            "stains": {
+              "count": 2,
+              "size": 220,
+              "role": "soot"
+            },
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 6,
+          "profile": {
+            "taper_in": 0.1,
+            "taper_out": 0.1,
+            "seed": 8
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "spatter",
+          "dot": [
+            1,
+            3
+          ],
+          "density": 0.35,
+          "angle": 0,
+          "where": "all",
+          "seed": 8
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 1.04
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.05,
+              "size": "2px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "5%",
+            "size": "2px",
+            "tone": "flat",
+            "rate": 0
+          }
+        }
+      ],
+      "limits": [
+        "Edges are cut clean: the soft overspray of a real can is not drawn",
+        "No bridges: a stencil's islands are drawn whole",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.08,
+        "3d": 1.18
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/spray_stencil-2d.jpg",
+        "3d": "previews/spray_stencil-3d.jpg"
+      }
+    },
+    "print.linen_card": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#fff6e0",
+        "paper": "#fff6e0",
+        "ink": "#3b2c24",
+        "muted": "#e8a845",
+        "accent": "#2baccd",
+        "border": "#fffaf0",
+        "print_ink_secondary": "#3b2c24ff",
+        "print_ink_tertiary": "#3b2c24ff",
+        "print_ink_disabled": "#3b2c2433",
+        "print_ink_hover": "#3b2c240f",
+        "print_ink_selected": "#3b2c241a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent",
+        "border": "border"
+      },
+      "id": "print.linen_card",
+      "description": "print@1: a linen card: saturated inks on card embossed with a linen weave, inside a white border",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": {
+            "angle": 15,
+            "pitch": 4,
+            "spot": "round"
+          },
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            1,
+            1
+          ]
+        },
+        {
+          "role": "muted",
+          "halftone": {
+            "angle": 75,
+            "pitch": 4,
+            "spot": "round"
+          },
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate",
+          "offset": [
+            -1,
+            0
+          ]
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "linen",
+            "scale": 9,
+            "depth": 0.5,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.03,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 2.5,
+          "profile": {
+            "taper_in": 0.1,
+            "taper_out": 0.1,
+            "seed": 9
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "ink",
+          "coverage": 0.95,
+          "starve": {
+            "scale": 6,
+            "amount": 0.2
+          },
+          "edge": "clean",
+          "seed": 9
+        }
+      },
+      "light": {
+        "dir": 135,
+        "elevation": 50,
+        "weight": 0.0,
+        "relief": {
+          "from": "tooth",
+          "strength": 0.7
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 1.05,
+            "shoulder": 0.06
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.02,
+              "size": "1.5px"
+            }
+          }
+        },
+        {
+          "vignette": {
+            "color": "border",
+            "shape": "hood",
+            "inner": 0.945,
+            "outer": 0.955,
+            "amount": 1,
+            "aspect": "frame"
+          }
+        }
+      ],
+      "limits": [
+        "The weave is embossed on the whole card: it does not thin where the ink is heavy",
+        "The border is drawn over the picture's edge and hides what lies under it",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 2.03,
+        "3d": 1.15
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/linen_card-2d.jpg",
+        "3d": "previews/linen_card-3d.jpg"
+      }
+    },
+    "print.albumen": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f0e3c6",
+        "paper": "#f0e3c6",
+        "ink": "#25161b",
+        "muted": "#bea2a0",
+        "accent": "#e3d7d2",
+        "umber": "#1a0e0f",
+        "stain": "#c9a878",
+        "fade": "#a8937a",
+        "print_ink_secondary": "#25161bff",
+        "print_ink_tertiary": "#25161bff",
+        "print_ink_disabled": "#25161b33",
+        "print_ink_hover": "#25161b0f",
+        "print_ink_selected": "#25161b1a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent",
+        "umber": "umber",
+        "stain": "stain",
+        "fade": "fade"
+      },
+      "id": "print.albumen",
+      "description": "print@1: an albumen print: purple-brown tones on thin paper, yellowed, foxed and faded toward its edges",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "wove",
+            "scale": 8,
+            "depth": 0.14,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.35,
+            "stains": {
+              "count": 3,
+              "size": 140,
+              "role": "stain"
+            },
+            "craquelure": {
+              "scale": 90,
+              "amount": 0.08
+            },
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 2,
+          "profile": {
+            "taper_in": 0.3,
+            "taper_out": 0.3,
+            "seed": 10
+          },
+          "opacity": 0.8
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "wash",
+          "pool": 0.2,
+          "granulation": 0.15,
+          "bleed": 1.5,
+          "seed": 10
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "black": "umber",
+            "white": 0.96,
+            "contrast": 1.0,
+            "shoulder": 0.15
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.18,
+              "size": "2px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "3%",
+            "size": "1px",
+            "tone": "midtones",
+            "rate": 0
+          }
+        },
+        {
+          "vignette": {
+            "color": "fade",
+            "shape": "round",
+            "inner": 0.55,
+            "outer": 1.2,
+            "amount": 0.3,
+            "aspect": "frame"
+          }
+        }
+      ],
+      "limits": [
+        "One image color in three densities: a color reads as a brown of its role's lightness",
+        "Fading is a vignette toward one pale tone, the same whatever the picture",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.12,
+        "3d": 1.13
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/albumen-2d.jpg",
+        "3d": "previews/albumen-3d.jpg"
+      }
+    },
+    "print.daguerreotype": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#e3e7ea",
+        "paper": "#e3e7ea",
+        "ink": "#181a1f",
+        "muted": "#abb3bd",
+        "accent": "#d3d9de",
+        "steel": "#0d1014",
+        "tarnish": "#8a93a8",
+        "print_ink_secondary": "#181a1fff",
+        "print_ink_tertiary": "#181a1fff",
+        "print_ink_disabled": "#181a1f33",
+        "print_ink_hover": "#181a1f0f",
+        "print_ink_selected": "#181a1f1a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent",
+        "steel": "steel",
+        "tarnish": "tarnish"
+      },
+      "id": "print.daguerreotype",
+      "description": "print@1: a daguerreotype: a pale silver image on a polished plate, tarnished toward its edges and hairline-scratched",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "laid",
+            "scale": 3,
+            "depth": 0.1,
+            "seed": 152
+          },
+          "anchor": "frame",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.12,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 1.5,
+          "profile": {
+            "taper_in": 0.4,
+            "taper_out": 0.4,
+            "seed": 11
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "wash",
+          "pool": 0.1,
+          "granulation": 0.05,
+          "bleed": 1,
+          "seed": 11
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "black": "steel",
+            "white": 0.94,
+            "contrast": 0.98,
+            "shoulder": 0.2
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.12,
+              "size": "1.5px"
+            },
+            "scratches": {
+              "count": [
+                3,
+                5
+              ],
+              "width": "1px",
+              "life": 1
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "2%",
+            "size": "1px",
+            "tone": "midtones",
+            "rate": 0
+          }
+        },
+        {
+          "vignette": {
+            "color": "tarnish",
+            "shape": "round",
+            "inner": 0.55,
+            "outer": 1.05,
+            "amount": 0.31,
+            "aspect": "frame"
+          }
+        }
+      ],
+      "limits": [
+        "The plate does not mirror: its sheen is a tone curve and never reflects the room",
+        "The tarnish is a vignette in one color and keeps its shape whatever the picture",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.58,
+        "3d": 1.13
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/daguerreotype-2d.jpg",
+        "3d": "previews/daguerreotype-3d.jpg"
+      }
+    },
+    "print.silver_gelatin": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f3f3f0",
+        "paper": "#f3f3f0",
+        "ink": "#151515",
+        "muted": "#9c9c9c",
+        "accent": "#c6c6c6",
+        "border": "#fbfaf7",
+        "print_ink_secondary": "#151515ff",
+        "print_ink_tertiary": "#151515ff",
+        "print_ink_disabled": "#15151533",
+        "print_ink_hover": "#1515150f",
+        "print_ink_selected": "#1515151a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent",
+        "border": "border"
+      },
+      "id": "print.silver_gelatin",
+      "description": "print@1: a silver gelatin print: neutral black and white with deep blacks and visible grain, inside a white border",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "wove",
+            "scale": 10,
+            "depth": 0.08,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.02,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 2,
+          "profile": {
+            "taper_in": 0.1,
+            "taper_out": 0.1,
+            "seed": 12
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "wash",
+          "granulation": 0.3,
+          "bleed": 0.5,
+          "seed": 12
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "white": 0.98,
+            "contrast": 1.15,
+            "toe": 0.1,
+            "shoulder": 0.06
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.05,
+              "size": "1.5px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "6%",
+            "size": "1.5px",
+            "tone": "midtones",
+            "rate": 0
+          }
+        },
+        {
+          "vignette": {
+            "color": "border",
+            "shape": "hood",
+            "inner": 0.93,
+            "outer": 0.94,
+            "amount": 1,
+            "aspect": "frame"
+          }
+        }
+      ],
+      "limits": [
+        "Neutral by its roles: a color reads as a grey of its role's lightness",
+        "The grain is one still pattern over the print, not the film's frame by frame",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1,
+        "3d": 1.11
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/silver_gelatin-2d.jpg",
+        "3d": "previews/silver_gelatin-3d.jpg"
+      }
+    },
+    "print.instant": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#f4edda",
+        "paper": "#f4edda",
+        "ink": "#1e2430",
+        "muted": "#eab57a",
+        "accent": "#95cee1",
+        "fade": "#10151f",
+        "border": "#faf8f1",
+        "print_ink_secondary": "#1e2430ff",
+        "print_ink_tertiary": "#1e2430ff",
+        "print_ink_disabled": "#1e243033",
+        "print_ink_hover": "#1e24300f",
+        "print_ink_selected": "#1e24301a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent",
+        "fade": "fade",
+        "border": "border"
+      },
+      "id": "print.instant",
+      "description": "print@1: an instant print: soft, faded color with blue-black shadows inside a wide white frame",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "plate"
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "plate"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "silk",
+            "scale": 6,
+            "depth": 0.05,
+            "seed": 152
+          },
+          "anchor": "world",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "foxing": 0.02,
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 2,
+          "profile": {
+            "taper_in": 0.05,
+            "taper_out": 0.05,
+            "seed": 13
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "wash",
+          "pool": 0.15,
+          "granulation": 0.1,
+          "bleed": 3,
+          "seed": 13
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "black": "fade",
+            "white": 0.96,
+            "contrast": 0.97,
+            "shoulder": 0.15
+          }
+        },
+        {
+          "print_wear": {
+            "rate": 0,
+            "dust": {
+              "density": 0.03,
+              "size": "1.5px"
+            }
+          }
+        },
+        {
+          "grain": {
+            "amount": "4%",
+            "size": "1px",
+            "tone": "flat",
+            "rate": 0
+          }
+        },
+        {
+          "vignette": {
+            "color": "border",
+            "shape": "hood",
+            "inner": 0.895,
+            "outer": 0.905,
+            "amount": 1,
+            "aspect": "frame"
+          }
+        }
+      ],
+      "limits": [
+        "The frame is even on all four sides, drawn over the picture's edge",
+        "Fading is a tone curve over the whole print: it does not age one dye faster than another",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.6,
+        "3d": 1.85
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/instant-2d.jpg",
+        "3d": "previews/instant-3d.jpg"
+      }
+    },
+    "print.silent_film": {
+      "format": 1,
+      "basis": "drawing",
+      "license": "Apache-2.0",
+      "themes": {
+        "light": {},
+        "dark": {}
+      },
+      "status": {
+        "pass": "#007429",
+        "fail": "#bf232b",
+        "invalid": "#8645b0",
+        "blocked": "#a44700",
+        "inconclusive": "#666600",
+        "running": "#0063b8",
+        "needs_you": "#8a5900",
+        "stale": "#326c6f",
+        "idle": "#636464"
+      },
+      "status_treatment": {
+        "core_min_px": 4,
+        "glyph": {
+          "pass": "✓",
+          "fail": "✗",
+          "invalid": "⊘",
+          "blocked": "■",
+          "inconclusive": "?",
+          "running": "↻",
+          "needs_you": "!",
+          "stale": "◇",
+          "idle": "○"
+        }
+      },
+      "min_distance": 0.1,
+      "attention_treatment": {
+        "line": "dashed",
+        "role": "ink",
+        "glyph": "⚠"
+      },
+      "legend": "auto",
+      "fonts": {
+        "body": {
+          "family": "Inter",
+          "file": "Inter-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "mono": {
+          "family": "JetBrains Mono",
+          "file": "JetBrainsMono-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "math": {
+          "family": "STIX Two Math",
+          "file": "STIXTwoMath-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "cjk": {
+          "family": "Noto Sans SC",
+          "file": "NotoSansSC-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "arabic": {
+          "family": "Noto Sans Arabic",
+          "file": "NotoSansArabic-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "emoji": {
+          "family": "Noto Emoji",
+          "file": "NotoEmoji-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        }
+      },
+      "fallback": [
+        "cjk",
+        "arabic",
+        "emoji"
+      ],
+      "time": {
+        "state": {
+          "span": "0.25s",
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          }
+        }
+      },
+      "palette": {
+        "white": "#ffffff",
+        "graphite": "#1b1d22",
+        "slate": "#8b8f97",
+        "night": "#0b0c0e",
+        "snow": "#f2f3f5",
+        "lagoon": "#1aa3c8",
+        "mist": "#f5f5f6",
+        "fog": "#e3e4e6",
+        "coal": "#16171a",
+        "smoke": "#2a2c30",
+        "orchid": "#b0207f",
+        "heliotrope": "#e879f9",
+        "indigo": "#2c3e7b",
+        "periwinkle": "#6366f1",
+        "ground": "#e8e4d8",
+        "paper": "#e8e4d8",
+        "ink": "#1f1d1c",
+        "muted": "#a9a8a3",
+        "accent": "#d0cfcc",
+        "haze": "#8f8b80",
+        "print_ink_secondary": "#1f1d1cff",
+        "print_ink_tertiary": "#1f1d1cff",
+        "print_ink_disabled": "#1f1d1c33",
+        "print_ink_hover": "#1f1d1c0f",
+        "print_ink_selected": "#1f1d1c1a"
+      },
+      "roles": {
+        "raised": "mist",
+        "divider": "fog",
+        "ink_primary": "ink",
+        "ink_secondary": "print_ink_secondary",
+        "ink_tertiary": "print_ink_tertiary",
+        "ink_disabled": "print_ink_disabled",
+        "hover": "print_ink_hover",
+        "selected": "print_ink_selected",
+        "session_readout": "orchid",
+        "session_line": "indigo",
+        "math": "math",
+        "ground": "ground",
+        "paper": "paper",
+        "ink": "ink",
+        "muted": "muted",
+        "accent": "accent",
+        "haze": "haze"
+      },
+      "id": "print.silent_film",
+      "description": "print@1: a silent film print: grey tones that flicker and weave through a rounded gate, scratched and dusty",
+      "separations": [
+        {
+          "role": "accent",
+          "halftone": "solid",
+          "order": 0,
+          "overprint": "multiply",
+          "anchor": "frame"
+        },
+        {
+          "role": "muted",
+          "halftone": "solid",
+          "order": 1,
+          "overprint": "multiply",
+          "anchor": "frame"
+        },
+        {
+          "role": "ink",
+          "halftone": "solid",
+          "order": 2,
+          "overprint": "multiply",
+          "anchor": "frame"
+        }
+      ],
+      "ground": {
+        "kind": "paper",
+        "params": {
+          "role": "paper",
+          "seed": "document",
+          "tooth": {
+            "kind": "silk",
+            "scale": 4,
+            "depth": 0.05,
+            "seed": 152
+          },
+          "anchor": "frame",
+          "zoom": "crossfade_octaves",
+          "age": {
+            "craquelure": {
+              "scale": 40,
+              "amount": 0.12
+            },
+            "seed": "document"
+          }
+        }
+      },
+      "lines": {
+        "line": {
+          "kind": "exact",
+          "width": 3,
+          "profile": {
+            "taper_in": 0.2,
+            "taper_out": 0.2,
+            "seed": 14
+          }
+        }
+      },
+      "fills": {
+        "fill": {
+          "kind": "wash",
+          "granulation": 0.4,
+          "bleed": 2,
+          "seed": 14
+        }
+      },
+      "finish": [
+        {
+          "tone_curve": {
+            "contrast": 1.15,
+            "toe": 0.08,
+            "shoulder": 0.08
+          }
+        },
+        {
+          "print_wear": {
+            "flicker": "5%",
+            "weave": "1.5px",
+            "scratches": {
+              "count": [
+                1,
+                4
+              ],
+              "width": "1.5px",
+              "life": 4
+            },
+            "dust": {
+              "density": 0.5,
+              "size": "3px"
+            },
+            "hair": 0.08,
+            "gate": {
+              "corner_radius": "48px",
+              "softness": "14px"
+            },
+            "rate": 18
+          }
+        },
+        {
+          "grain": {
+            "amount": "7%",
+            "size": "2px",
+            "tone": "midtones",
+            "rate": 18
+          }
+        },
+        {
+          "vignette": {
+            "color": "haze",
+            "shape": "round",
+            "inner": 0.55,
+            "outer": 1.15,
+            "amount": 0.36,
+            "aspect": "frame"
+          }
+        }
+      ],
+      "limits": [
+        "Wear is drawn from the frame index at 18 frames a second and the seed: it holds still under reduced motion",
+        "Flicker stays within 5% of linear luminance, the flicker check's bound, so it is gentler than a worn print's",
+        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+      ],
+      "cost": {
+        "2d": 1.29,
+        "3d": 1.15
+      },
+      "preview": {
+        "scene": "tests/acceptance/152/fixtures/scene.json",
+        "subject": "A windmill on a dyke at dawn, a barge passing on the canal",
+        "2d": "previews/silent_film-2d.jpg",
+        "3d": "previews/silent_film-3d.jpg"
+      }
+    }
+  }
+}
