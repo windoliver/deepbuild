@@ -1,0 +1,12 @@
+{
+  "crates/deep-hook/tests/busy_disk.rs": [
+    {
+      "find": [
+        "        most <= 3,"
+      ],
+      "wrong": [
+        "        most <= 300,"
+      ]
+    }
+  ]
+}
