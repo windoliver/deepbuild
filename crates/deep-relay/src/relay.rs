@@ -8,21 +8,24 @@
 //! the start to the copies (`knock`) and seats it once one says the lobby is open (`admit`), and
 //! after a copy says the match `finished` starts the next on the same connections.
 
+use std::cell::Cell;
 use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
-use std::sync::{Arc, Mutex};
+use std::os::fd::AsRawFd;
+use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{json, Value};
-use tungstenite::handshake::server::{Callback, ErrorResponse, Request, Response};
-use tungstenite::Message;
+use tungstenite::handshake::server::{Callback, ErrorResponse, Request, Response, ServerHandshake};
+use tungstenite::handshake::{HandshakeError, MidHandshake};
+use tungstenite::protocol::WebSocketConfig;
+use tungstenite::{Message, WebSocket};
 
-use crate::wire::{self, MatchId};
+use crate::wire::{self, Limits, MatchId};
 
 /// A wrong relay reachable only through `deep-relay --planted <name>`, which also prints each
 /// message it receives.
@@ -34,6 +37,10 @@ pub enum Planted {
     HelloOtherProtocol,
     /// Its hello names relay@1 with another digest.
     HelloOtherDigest,
+    OpensForClosedJoin,
+    FullAfterFirstFrame,
+    HelloNoLimits,
+    NoLimits,
 }
 
 impl Planted {
@@ -42,15 +49,19 @@ impl Planted {
             "forwards_to_other_match" => Planted::ForwardsToOtherMatch,
             "hello_other_protocol" => Planted::HelloOtherProtocol,
             "hello_other_digest" => Planted::HelloOtherDigest,
+            "opens_for_closed_join" => Planted::OpensForClosedJoin,
+            "full_after_first_frame" => Planted::FullAfterFirstFrame,
+            "hello_no_limits" => Planted::HelloNoLimits,
+            "no_limits" => Planted::NoLimits,
             _ => return None,
         })
     }
 }
 
-/// A match the relay holds: its seats, each an open connection's outbox, and whether a frame went.
+/// A match the relay holds: its seats, each an open connection's number, and whether a frame went.
 struct Held {
     players: u8,
-    seats: Vec<Option<Sender<Message>>>,
+    seats: Vec<Option<u64>>,
     forwarded: bool,
     /// #278: a room's `min`, the copies its match needs before the first player's Start.
     min: Option<u8>,
@@ -62,7 +73,7 @@ struct Held {
     finished: Vec<u8>,
     /// Joins made after the start, each waiting for a copy's word on the lobby, by seat, with
     /// its connection's number.
-    knocking: BTreeMap<u8, (u64, Sender<Message>)>,
+    knocking: BTreeMap<u8, u64>,
 }
 
 impl Held {
@@ -73,53 +84,385 @@ impl Held {
             .collect()
     }
 
-    fn tell(&self, message: &Value) {
-        for tx in self.seats.iter().flatten() {
-            let _ = tx.send(Message::text(message.to_string()));
+    fn tell(&self, out: &mut Outbox, message: &Value) {
+        for to in self.seats.iter().flatten() {
+            out.push((*to, Message::text(message.to_string())));
         }
     }
 
     /// The match starts with the seats taken now; a room's start names them and its match ID.
-    fn start(&mut self) {
+    fn start(&mut self, out: &mut Outbox) {
         self.started = self.taken();
         let mut start = json!({"players": self.players});
         if self.min.is_some() {
             start["seats"] = json!(self.started);
             start["match"] = json!(wire::hex(&self.game));
         }
-        self.tell(&json!({ "start": start }));
+        self.tell(out, &json!({ "start": start }));
     }
 }
 
-#[derive(Default)]
+type Outbox = Vec<(u64, Message)>;
+
 struct State {
-    matches: Mutex<BTreeMap<MatchId, Held>>,
+    matches: BTreeMap<MatchId, Held>,
     planted: Option<Planted>,
-    crossed: AtomicBool,
-    connections: AtomicU64,
+    limits: Limits,
+    crossed: bool,
+    out: Outbox,
 }
 
-/// How long a connection's read waits before its outbox is written.
-const POLL: Duration = Duration::from_millis(2);
-const HANDSHAKE: Duration = Duration::from_secs(10);
+pub struct Settings {
+    pub limits: Limits,
+    pub connections: usize,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            limits: Limits {
+                frames_per_s: wire::FRAMES_PER_S,
+                frame_bytes: wire::FRAME_BYTES,
+            },
+            connections: CONNECTIONS,
+        }
+    }
+}
+
+const CONNECTIONS: usize = 1024;
+const JOIN_WITHIN: Duration = Duration::from_secs(10);
+const OUTBOX_BYTES: usize = 1 << 20;
+const READ_BUFFER_BYTES: usize = 4096;
+const MESSAGES_A_TURN: usize = 64;
+const ACCEPT_AGAIN_AFTER: Duration = Duration::from_millis(100);
 /// Seconds running past frames_per_s that close a connection.
 const RATE_SECONDS: u32 = 3;
 
-/// Serves relay@1 on `listener` until the process is stopped.
-pub fn serve(listener: TcpListener, tls: ServerConfig, planted: Option<Planted>) {
-    let tls = Arc::new(tls);
-    let state = Arc::new(State {
-        planted,
-        ..State::default()
-    });
-    for stream in listener.incoming().flatten() {
-        let (tls, state) = (tls.clone(), state.clone());
-        std::thread::spawn(move || connection(stream, tls, &state));
+#[repr(C)]
+struct PollFd {
+    fd: i32,
+    events: i16,
+    revents: i16,
+}
+
+const POLLIN: i16 = 1;
+const POLLOUT: i16 = 4;
+
+#[cfg(target_os = "linux")]
+type PollCount = std::ffi::c_ulong;
+#[cfg(not(target_os = "linux"))]
+type PollCount = std::ffi::c_uint;
+
+extern "C" {
+    fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
+}
+
+fn wait_for(fds: &mut [PollFd], wait: Option<Duration>) {
+    let ms = match wait {
+        None => -1,
+        Some(w) if w.is_zero() => 0,
+        Some(w) => w.as_millis().min(60_000) as i32 + 1,
+    };
+    unsafe { poll(fds.as_mut_ptr(), fds.len() as PollCount, ms) };
+}
+
+type Tls = StreamOwned<ServerConnection, TcpStream>;
+
+enum Link {
+    Shaking(MidHandshake<ServerHandshake<Tls, Asked>>),
+    Open(WebSocket<Tls>),
+}
+
+struct Conn {
+    fd: i32,
+    link: Option<Link>,
+    two: Rc<Cell<bool>>,
+    seat: Option<(MatchId, u8)>,
+    knocked: Option<MatchId>,
+    rate: Rate,
+    opened: Instant,
+    unsent: bool,
+    unread: bool,
+    gone: Option<&'static str>,
+}
+
+const UNJOINED: &str = "unjoined";
+
+impl Conn {
+    fn shaken(
+        &mut self,
+        shaken: Result<WebSocket<Tls>, HandshakeError<ServerHandshake<Tls, Asked>>>,
+        state: &State,
+    ) {
+        let hello = hello(state, self.two.get());
+        match shaken {
+            Ok(ws) => {
+                self.link = Some(Link::Open(ws));
+                self.send(Message::text(hello.to_string()));
+            }
+            Err(HandshakeError::Interrupted(mid)) => self.link = Some(Link::Shaking(mid)),
+            Err(HandshakeError::Failure(_)) => self.gone = Some("left"),
+        }
+    }
+
+    fn wants_out(&self) -> bool {
+        match &self.link {
+            Some(Link::Shaking(mid)) => mid.get_ref().get_ref().conn.wants_write(),
+            _ => self.unsent,
+        }
+    }
+
+    fn sent(&mut self, sent: Result<(), tungstenite::Error>) {
+        match sent {
+            Ok(()) => self.unsent = false,
+            Err(tungstenite::Error::Io(e)) if e.kind() == ErrorKind::WouldBlock => {
+                self.unsent = true
+            }
+            Err(_) => self.gone = Some("left"),
+        }
+    }
+
+    fn send(&mut self, message: Message) {
+        if let (Some(Link::Open(ws)), None) = (self.link.as_mut(), self.gone) {
+            let sent = ws.write(message).and_then(|()| ws.flush());
+            self.sent(sent);
+        }
+    }
+
+    fn flush(&mut self) {
+        if let (Some(Link::Open(ws)), None) = (self.link.as_mut(), self.gone) {
+            let sent = ws.flush();
+            self.sent(sent);
+        }
+    }
+
+    fn joined(&self) -> bool {
+        self.seat.is_some() || self.knocked.is_some()
+    }
+
+    fn end(mut self, reason: &str) {
+        if let Some(Link::Open(ws)) = self.link.as_mut() {
+            if reason != "left" {
+                let _ = ws.close(None);
+            }
+            let _ = ws.flush();
+        }
     }
 }
 
-fn hello(planted: Option<Planted>, two: bool) -> Value {
-    let (protocol, digest) = match planted {
+struct Relay {
+    tls: Arc<ServerConfig>,
+    state: State,
+    conns: BTreeMap<u64, Conn>,
+    accepted: u64,
+    connections: usize,
+}
+
+impl Relay {
+    fn accept(&mut self, listener: &TcpListener) -> bool {
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => self.open(stream),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return true,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(_) => return false,
+            }
+        }
+    }
+
+    fn open(&mut self, stream: TcpStream) {
+        let n = self.accepted;
+        self.accepted += 1;
+        if self.conns.len() >= self.connections
+            || stream.set_nonblocking(true).is_err()
+            || stream.set_nodelay(true).is_err()
+        {
+            return;
+        }
+        let Ok(tls) = ServerConnection::new(self.tls.clone()) else {
+            return;
+        };
+        let largest = match self.state.planted {
+            Some(Planted::NoLimits) => None,
+            _ => Some(self.state.limits.frame_bytes as usize),
+        };
+        let config = WebSocketConfig::default()
+            .read_buffer_size(READ_BUFFER_BYTES)
+            .write_buffer_size(0)
+            .max_write_buffer_size(OUTBOX_BYTES.max(2 * self.state.limits.frame_bytes as usize))
+            .max_message_size(largest)
+            .max_frame_size(largest);
+        let two = Rc::new(Cell::new(false));
+        let mut conn = Conn {
+            fd: stream.as_raw_fd(),
+            link: None,
+            two: two.clone(),
+            seat: None,
+            knocked: None,
+            rate: Rate::default(),
+            opened: Instant::now(),
+            unsent: false,
+            unread: false,
+            gone: None,
+        };
+        let shake = ServerHandshake::start(StreamOwned::new(tls, stream), Asked(two), Some(config));
+        conn.shaken(shake.handshake(), &self.state);
+        self.conns.insert(n, conn);
+    }
+
+    fn wait(&self, now: Instant, listen_from: Instant) -> Option<Duration> {
+        if self.conns.values().any(|c| c.unread) {
+            return Some(Duration::ZERO);
+        }
+        let unjoined = self.conns.values().filter(|c| !c.joined());
+        let due = unjoined.map(|c| c.opened + JOIN_WITHIN);
+        let due = due.chain((listen_from > now).then_some(listen_from)).min();
+        due.map(|at| at.saturating_duration_since(now))
+    }
+
+    fn read(&mut self, n: u64, ready: bool) {
+        let Relay { conns, state, .. } = self;
+        let Some(conn) = conns.get_mut(&n) else {
+            return;
+        };
+        if conn.gone.is_some() || !(ready || conn.unread) {
+            return;
+        }
+        if let Some(Link::Shaking(mid)) = conn.link.take_if(|l| matches!(l, Link::Shaking(_))) {
+            conn.shaken(mid.handshake(), state);
+        }
+        if conn.unsent {
+            conn.flush();
+        }
+        conn.unread = false;
+        for turn in 1..=MESSAGES_A_TURN {
+            let Some(Link::Open(ws)) = conn.link.as_mut().filter(|_| conn.gone.is_none()) else {
+                return;
+            };
+            match ws.read() {
+                Ok(Message::Text(text)) => {
+                    log(state, n, &text, text.as_bytes());
+                    if conn.rate.passed(state) {
+                        conn.gone = Some("rate");
+                    } else if let Ok(message) = serde_json::from_str::<Value>(&text) {
+                        let two = conn.two.get();
+                        control(state, &message, n, &mut conn.seat, &mut conn.knocked, two);
+                    }
+                }
+                Ok(Message::Binary(frame)) => {
+                    log(state, n, r#"{"forward":0}"#, &frame);
+                    if conn.rate.passed(state) {
+                        conn.gone = Some("rate");
+                    } else if let Some((game, player)) = conn.seat {
+                        forward(state, game, player, &frame);
+                    }
+                }
+                Ok(Message::Close(_)) => conn.gone = Some("left"),
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(e))
+                    if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                {
+                    return
+                }
+                Err(tungstenite::Error::Capacity(_)) => conn.gone = Some("size"),
+                Err(_) => conn.gone = Some("left"),
+            }
+            conn.unread = turn == MESSAGES_A_TURN;
+        }
+    }
+
+    fn deliver(&mut self) {
+        for (to, message) in std::mem::take(&mut self.state.out) {
+            if let Some(conn) = self.conns.get_mut(&to) {
+                answered(&message, &mut conn.seat, &mut conn.knocked);
+                conn.send(message);
+            }
+        }
+    }
+
+    fn reap(&mut self, now: Instant) {
+        let due = |c: &Conn| c.gone.is_some() || (!c.joined() && now >= c.opened + JOIN_WITHIN);
+        let gone: Vec<u64> = self
+            .conns
+            .iter()
+            .filter(|(_, c)| due(c))
+            .map(|(n, _)| *n)
+            .collect();
+        for n in gone {
+            let Some(conn) = self.conns.remove(&n) else {
+                continue;
+            };
+            let reason = conn.gone.unwrap_or(UNJOINED);
+            if let Some(held) = conn.knocked.and_then(|g| self.state.matches.get_mut(&g)) {
+                held.knocking.retain(|_, knocker| *knocker != n);
+            }
+            if let Some((game, player)) = conn.seat {
+                leave(&mut self.state, game, player, reason);
+            }
+            // A copy that left gets the relay's close back once its seat is gone; one closed for its
+            // limits is closed here.
+            conn.end(reason);
+        }
+    }
+}
+
+/// Serves relay@1 on `listener` until the process is stopped.
+pub fn serve(
+    listener: TcpListener,
+    tls: ServerConfig,
+    planted: Option<Planted>,
+    settings: Settings,
+) {
+    if listener.set_nonblocking(true).is_err() {
+        return;
+    }
+    let mut relay = Relay {
+        tls: Arc::new(tls),
+        state: State {
+            matches: BTreeMap::new(),
+            planted,
+            limits: settings.limits,
+            crossed: false,
+            out: Vec::new(),
+        },
+        conns: BTreeMap::new(),
+        accepted: 0,
+        connections: settings.connections,
+    };
+    let mut listen_from = Instant::now();
+    loop {
+        let now = Instant::now();
+        let listening = if now >= listen_from { POLLIN } else { 0 };
+        let mut fds = vec![PollFd {
+            fd: listener.as_raw_fd(),
+            events: listening,
+            revents: 0,
+        }];
+        let held: Vec<u64> = relay.conns.keys().copied().collect();
+        fds.extend(relay.conns.values().map(|c| PollFd {
+            fd: c.fd,
+            events: POLLIN | if c.wants_out() { POLLOUT } else { 0 },
+            revents: 0,
+        }));
+        wait_for(&mut fds, relay.wait(now, listen_from));
+        if fds[0].revents != 0 && !relay.accept(&listener) {
+            listen_from = Instant::now() + ACCEPT_AGAIN_AFTER;
+        }
+        for (n, fd) in held.iter().zip(&fds[1..]) {
+            relay.read(*n, fd.revents != 0);
+        }
+        loop {
+            relay.deliver();
+            relay.reap(Instant::now());
+            if relay.state.out.is_empty() {
+                break;
+            }
+        }
+    }
+}
+
+fn hello(state: &State, two: bool) -> Value {
+    let (protocol, digest) = match state.planted {
         _ if two => (
             wire::PROTOCOL2.to_string(),
             wire::digest_of(wire::PROTOCOL2),
@@ -131,11 +474,18 @@ fn hello(planted: Option<Planted>, two: bool) -> Value {
         ),
         _ => (wire::PROTOCOL.to_string(), wire::digest()),
     };
-    json!({"hello": {"protocol": protocol, "digest": digest,
-        "limits": {"frames_per_s": wire::FRAMES_PER_S, "frame_bytes": wire::FRAME_BYTES}}})
+    let mut hello = json!({"protocol": protocol, "digest": digest});
+    if state.planted != Some(Planted::HelloNoLimits) {
+        let Limits {
+            frames_per_s,
+            frame_bytes,
+        } = state.limits;
+        hello["limits"] = json!({"frames_per_s": frames_per_s, "frame_bytes": frame_bytes});
+    }
+    json!({ "hello": hello })
 }
 
-/// Frames counted per whole second since the connection's first frame.
+/// Messages counted per whole second since the connection's first.
 #[derive(Default)]
 struct Rate {
     start: Option<Instant>,
@@ -145,23 +495,24 @@ struct Rate {
 }
 
 impl Rate {
-    /// Counts one frame; true once frames_per_s was passed in each of 3 seconds running.
-    fn passed(&mut self) -> bool {
+    /// Counts one message; true once frames_per_s was passed in each of 3 seconds running.
+    fn passed(&mut self, state: &State) -> bool {
         let start = *self.start.get_or_insert_with(Instant::now);
-        self.count_at(start.elapsed().as_secs())
+        self.count_at(start.elapsed().as_secs(), state.limits.frames_per_s)
+            && state.planted != Some(Planted::NoLimits)
     }
 
-    fn count_at(&mut self, second: u64) -> bool {
+    fn count_at(&mut self, second: u64, frames_per_s: u64) -> bool {
         if second != self.second {
             // A quiet second, or one with no frame at all, ends the run.
-            if second != self.second + 1 || self.count <= wire::FRAMES_PER_S {
+            if second != self.second + 1 || self.count <= frames_per_s {
                 self.over = 0;
             }
             self.second = second;
             self.count = 0;
         }
         self.count += 1;
-        if self.count == wire::FRAMES_PER_S + 1 {
+        if self.count == frames_per_s + 1 {
             self.over += 1;
         }
         self.over >= RATE_SECONDS
@@ -170,9 +521,9 @@ impl Rate {
 
 /// #277: the handshake's answer to a copy that offers relay@2's WebSocket subprotocol: the
 /// subprotocol, and `true` in the flag it holds.
-struct Asked<'a>(&'a mut bool);
+struct Asked(Rc<Cell<bool>>);
 
-impl Callback for Asked<'_> {
+impl Callback for Asked {
     fn on_request(self, req: &Request, mut res: Response) -> Result<Response, ErrorResponse> {
         let offered = req.headers().get_all("Sec-WebSocket-Protocol");
         let offers = offered.iter().filter_map(|v| v.to_str().ok());
@@ -182,90 +533,11 @@ impl Callback for Asked<'_> {
         {
             if let Ok(v) = wire::SUBPROTOCOL2.parse() {
                 res.headers_mut().insert("Sec-WebSocket-Protocol", v);
-                *self.0 = true;
+                self.0.set(true);
             }
         }
         Ok(res)
     }
-}
-
-fn connection(stream: TcpStream, tls: Arc<ServerConfig>, state: &State) {
-    let n = state.connections.fetch_add(1, Ordering::Relaxed);
-    let _ = stream.set_read_timeout(Some(HANDSHAKE));
-    let _ = stream.set_nodelay(true);
-    let Ok(tls) = ServerConnection::new(tls) else {
-        return;
-    };
-    // #277: a copy that asks for relay@2 by the WebSocket subprotocol gets it.
-    let mut two = false;
-    let asked = Asked(&mut two);
-    let Ok(mut ws) = tungstenite::accept_hdr(StreamOwned::new(tls, stream), asked) else {
-        return;
-    };
-    if ws
-        .send(Message::text(hello(state.planted, two).to_string()))
-        .is_err()
-        || ws.get_ref().sock.set_read_timeout(Some(POLL)).is_err()
-    {
-        return;
-    }
-    let (outbox, inbox) = channel();
-    let mut seat: Option<(MatchId, u8)> = None;
-    // #278: the room this connection knocked at, until a copy admits or refuses it.
-    let mut knocked: Option<MatchId> = None;
-    let mut rate = Rate::default();
-    let reason = 'conn: loop {
-        match ws.read() {
-            Ok(Message::Text(text)) => {
-                log(state, n, &text, text.as_bytes());
-                if let Ok(message) = serde_json::from_str::<Value>(&text) {
-                    control(state, &message, (n, &outbox), &mut seat, &mut knocked, two);
-                }
-            }
-            Ok(Message::Binary(frame)) => {
-                log(state, n, r#"{"forward":0}"#, &frame);
-                if frame.len() as u64 > wire::FRAME_BYTES {
-                    break "size";
-                }
-                if rate.passed() {
-                    break "rate";
-                }
-                if let Some((game, player)) = seat {
-                    forward(state, game, player, &frame);
-                }
-            }
-            Ok(Message::Close(_)) => break "left",
-            Ok(_) => {}
-            Err(tungstenite::Error::Io(e))
-                if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            Err(_) => break "left",
-        }
-        while let Ok(message) = inbox.try_recv() {
-            answered(&message, &mut seat, &mut knocked);
-            if ws.send(message).is_err() {
-                break 'conn "left";
-            }
-        }
-    };
-    // A knock answered as its connection ended still took, or freed, its seat.
-    while let Ok(message) = inbox.try_recv() {
-        answered(&message, &mut seat, &mut knocked);
-    }
-    if let Some(game) = knocked {
-        let mut matches = state.matches.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(held) = matches.get_mut(&game) {
-            held.knocking.retain(|_, (conn, _)| *conn != n);
-        }
-    }
-    if let Some((game, player)) = seat {
-        leave(state, game, player, reason);
-    }
-    // A copy that left gets the relay's close back once its seat is gone; one closed for its
-    // limits is closed here.
-    if reason != "left" {
-        let _ = ws.close(None);
-    }
-    let _ = ws.flush();
 }
 
 /// #278: the relay's answer to a knock, as it goes out: `joined` seats the connection, `refused`
@@ -301,13 +573,19 @@ fn log(state: &State, n: u64, text: &str, bytes: &[u8]) {
 }
 
 fn control(
-    state: &State,
+    state: &mut State,
     message: &Value,
-    (conn, outbox): (u64, &Sender<Message>),
+    conn: u64,
     seat: &mut Option<(MatchId, u8)>,
     knocked: &mut Option<MatchId>,
     two: bool,
 ) {
+    let State {
+        matches,
+        out,
+        planted,
+        ..
+    } = state;
     let text = |v: Value| Message::text(v.to_string());
     if let Some(join) = message.get("join") {
         let game = join["match"].as_str().and_then(wire::match_id);
@@ -320,11 +598,13 @@ fn control(
             .as_u64()
             .filter(|m| two && (1..=players).contains(m))
             .map(|m| m as u8);
-        let mut matches = state.matches.lock().unwrap_or_else(|e| e.into_inner());
         let held = match matches.entry(game) {
             Entry::Occupied(held) => held.into_mut(),
-            Entry::Vacant(_) if join["open"] != Value::Bool(true) => {
-                let _ = outbox.send(text(json!({"refused": "unknown"})));
+            Entry::Vacant(_)
+                if join["open"] != Value::Bool(true)
+                    && *planted != Some(Planted::OpensForClosedJoin) =>
+            {
+                out.push((conn, text(json!({"refused": "unknown"}))));
                 return;
             }
             Entry::Vacant(at) => at.insert(Held {
@@ -348,30 +628,32 @@ fn control(
             (Some(player), false) => player as usize,
             // #278: a Join to a room's running match waits for a copy's word on its lobby.
             (Some(player), true) if two && held.min.is_some() => {
-                held.knocking.insert(player, (conn, outbox.clone()));
+                held.knocking.insert(player, conn);
                 *knocked = Some(game);
                 let knock = json!({"knock": {"match": wire::hex(&held.game), "player": player}});
-                held.tell(&knock);
+                held.tell(out, &knock);
                 return;
             }
             _ => {
-                let why = if running { "started" } else { "full" };
-                let _ = outbox.send(text(json!({"refused": why})));
+                let started = running && *planted != Some(Planted::FullAfterFirstFrame);
+                let why = if started { "started" } else { "full" };
+                out.push((conn, text(json!({"refused": why}))));
                 return;
             }
         };
-        held.seats[player] = Some(outbox.clone());
+        held.seats[player] = Some(conn);
         *seat = Some((game, player as u8));
-        let _ = outbox.send(text(json!({"joined": {"player": player}})));
+        out.push((conn, text(json!({"joined": {"player": player}}))));
         match held.min {
             // A room tells its copies who is seated; one of a single count starts when full.
             Some(min) => {
-                held.tell(&json!({"seated": {"match": wire::hex(&game), "seats": held.taken()}}));
+                let seated = json!({"seated": {"match": wire::hex(&game), "seats": held.taken()}});
+                held.tell(out, &seated);
                 if min == held.players && held.seats.iter().all(Option::is_some) {
-                    held.start();
+                    held.start(out);
                 }
             }
-            None if held.seats.iter().all(Option::is_some) => held.start(),
+            None if held.seats.iter().all(Option::is_some) => held.start(out),
             None => {}
         }
     } else if let (true, Some((game, from)), Some(room)) = (
@@ -381,7 +663,6 @@ fn control(
             .into_iter()
             .find(|k| message.get(*k).is_some()),
     ) {
-        let mut matches = state.matches.lock().unwrap_or_else(|e| e.into_inner());
         let Some(held) = matches.get_mut(&game).filter(|h| h.min.is_some()) else {
             return;
         };
@@ -396,25 +677,25 @@ fn control(
                     if let Some(next) = m["next"].as_str().and_then(wire::match_id) {
                         held.game = next;
                     }
-                    held.start();
+                    held.start(out);
                 }
             }
             // A copy's word on a knock: the lobby is open, and the Join takes its seat and the
             // running match's start, or it is refused as a Join after the start is.
             "admit" => {
                 let player = m["player"].as_u64().unwrap_or(u64::MAX) as u8;
-                let Some((_, tx)) = held.knocking.remove(&player) else {
+                let Some(knocker) = held.knocking.remove(&player) else {
                     return;
                 };
                 if m["open"] != Value::Bool(true) {
-                    let _ = tx.send(text(json!({"refused": "started"})));
+                    out.push((knocker, text(json!({"refused": "started"}))));
                     return;
                 }
-                let _ = tx.send(text(json!({"joined": {"player": player}})));
+                out.push((knocker, text(json!({"joined": {"player": player}}))));
                 let start = json!({"players": held.players, "seats": held.started,
                                    "match": wire::hex(&held.game), "late": true, "at": m["at"]});
-                let _ = tx.send(text(json!({ "start": start })));
-                held.seats[player as usize] = Some(tx);
+                out.push((knocker, text(json!({ "start": start }))));
+                held.seats[player as usize] = Some(knocker);
             }
             // The match finished: once every copy still seated says so, the room is a lobby
             // again, on the same connections, and forwards no more of that match's frames.
@@ -427,7 +708,7 @@ fn control(
                     held.started.clear();
                     held.finished.clear();
                     let seated = json!({"match": wire::hex(&game), "seats": held.taken()});
-                    held.tell(&json!({ "seated": seated }));
+                    held.tell(out, &json!({ "seated": seated }));
                 }
             }
         }
@@ -443,11 +724,10 @@ fn control(
         let mut handed = message[key].clone();
         handed["sender"] = json!(from);
         let text = json!({ key: handed }).to_string();
-        let matches = state.matches.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(held) = matches.get(&game) {
-            for (player, tx) in held.seats.iter().enumerate() {
-                if let (Some(tx), true) = (tx, player != from as usize) {
-                    let _ = tx.send(Message::text(text.clone()));
+            for (player, to) in held.seats.iter().enumerate() {
+                if let (Some(to), true) = (to, player != from as usize) {
+                    out.push((*to, Message::text(text.clone())));
                 }
             }
         }
@@ -458,19 +738,24 @@ fn control(
         if let Some(map) = handed.as_object_mut() {
             map.remove("to");
         }
-        let matches = state.matches.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(Some(tx)) = matches.get(&game).and_then(|h| h.seats.get(to)) {
-            let _ = tx.send(text(json!({"signal": handed})));
+        if let Some(Some(to)) = matches.get(&game).and_then(|h| h.seats.get(to)) {
+            out.push((*to, text(json!({"signal": handed}))));
         }
     }
 }
 
 /// A frame of the sender's match goes to that match's other copies, and nowhere else.
-fn forward(state: &State, game: MatchId, from: u8, frame: &[u8]) {
+fn forward(state: &mut State, game: MatchId, from: u8, frame: &[u8]) {
     if frame.len() < wire::HEADER {
         return;
     }
-    let mut matches = state.matches.lock().unwrap_or_else(|e| e.into_inner());
+    let State {
+        matches,
+        out,
+        planted,
+        crossed,
+        ..
+    } = state;
     // #278: a room's frames carry the ID of the match it plays now, and none crosses its lobby.
     let running = |h: &Held| h.min.is_none() || !h.started.is_empty();
     let Some(held) = (matches.get_mut(&game)).filter(|h| frame[..16] == h.game && running(h))
@@ -478,38 +763,37 @@ fn forward(state: &State, game: MatchId, from: u8, frame: &[u8]) {
         return;
     };
     held.forwarded = true;
-    for (player, tx) in held.seats.iter().enumerate() {
-        if let (Some(tx), true) = (tx, player != from as usize) {
-            let _ = tx.send(Message::binary(frame.to_vec()));
+    for (player, to) in held.seats.iter().enumerate() {
+        if let (Some(to), true) = (to, player != from as usize) {
+            out.push((*to, Message::binary(frame.to_vec())));
         }
     }
-    if state.planted == Some(Planted::ForwardsToOtherMatch)
-        && !state.crossed.load(Ordering::Relaxed)
-    {
+    if *planted == Some(Planted::ForwardsToOtherMatch) && !*crossed {
         if let Some((_, other)) = matches
             .iter()
             .find(|(id, h)| **id != game && h.seats.iter().any(Option::is_some))
         {
-            for tx in other.seats.iter().flatten() {
-                let _ = tx.send(Message::binary(frame.to_vec()));
+            for to in other.seats.iter().flatten() {
+                out.push((*to, Message::binary(frame.to_vec())));
             }
-            state.crossed.store(true, Ordering::Relaxed);
+            *crossed = true;
         }
     }
 }
 
 /// A copy's seat goes; the match's other copies hear why, and a match with no copy left is gone.
-fn leave(state: &State, game: MatchId, player: u8, reason: &str) {
-    let mut matches = state.matches.lock().unwrap_or_else(|e| e.into_inner());
+fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
+    let State { matches, out, .. } = state;
     let Some(held) = matches.get_mut(&game) else {
         return;
     };
     held.seats[player as usize] = None;
     let closed = json!({"closed": {"match": wire::hex(&game), "player": player, "reason": reason}});
-    held.tell(&closed);
+    held.tell(out, &closed);
     // #278: a room's lobby hears who is still seated.
     if held.min.is_some() && held.started.is_empty() {
-        held.tell(&json!({"seated": {"match": wire::hex(&game), "seats": held.taken()}}));
+        let seated = json!({"seated": {"match": wire::hex(&game), "seats": held.taken()}});
+        held.tell(out, &seated);
     }
     if held.seats.iter().all(Option::is_none) {
         matches.remove(&game);
@@ -522,8 +806,9 @@ mod tests {
 
     #[test]
     fn three_seconds_running_past_the_rate_close_a_connection() {
-        let flood =
-            |rate: &mut Rate, second: u64, frames: u64| (0..frames).any(|_| rate.count_at(second));
+        let flood = |rate: &mut Rate, second: u64, frames: u64| {
+            (0..frames).any(|_| rate.count_at(second, 240))
+        };
         let mut rate = Rate::default();
         assert!(!flood(&mut rate, 0, 300) && !flood(&mut rate, 1, 300));
         assert!(
