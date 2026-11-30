@@ -448,7 +448,7 @@ impl Hub<'_> {
                 i["caption"] = json!(v.caption);
                 i["line"] = json!(c.map(|c| c.line.clone()));
                 i["limit"] = json!(v.limit);
-                i["profile"] = json!(laid.profile.name);
+                i["profile"] = json!(laid.profile);
                 i
             })
             .collect())

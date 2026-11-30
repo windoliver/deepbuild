@@ -267,6 +267,7 @@ impl<'a> Hub<'a> {
         let pixels = self.pixel_runs(c);
         let determinism = self.determinism_runs(c);
         let layout = self.film_layout_runs(c);
+        self.media.mix_read = self.mix_runs(c);
         let audits = self.geometry_audit_runs(claim, c);
         let mut shapes = self.geometry_shape_runs(c);
         // #1781: each attribute table read back.
@@ -982,8 +983,9 @@ impl<'a> Hub<'a> {
                         // claims: it can't make this claim's PASS.
                         let by_author = e.origin == "agent"
                             && self.pack_authors.get(&e.pack).is_some_and(|s| s == author);
-                        if reg.def.binds == "author" && by_author {
-                            own.push((reg.def.name.clone(), e.name.clone()));
+                        let cover = (reg.def.name.clone(), e.name.clone());
+                        if reg.def.binds == "author" && by_author && !own.contains(&cover) {
+                            own.push(cover);
                         }
                         if let Some(map) = input.as_object_mut() {
                             map.insert("resolved".into(), e.to_json());
@@ -999,6 +1001,13 @@ impl<'a> Hub<'a> {
                         map.remove("planted");
                         if let Some(p) = &self.scenario.module_planted {
                             map.insert("planted".into(), json!(p));
+                        }
+                    }
+                    if kind == deep_canvas_media::profiles::MIX_LOUDNESS {
+                        match self.media.mix_read.get(doc) {
+                            Some(Ok(read)) => input["loudness"] = read.clone(),
+                            Some(Err(why)) => input["unmixed"] = why.clone(),
+                            None => {}
                         }
                     }
                     let in_doc = |mut v: Value| {

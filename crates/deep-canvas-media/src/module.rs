@@ -98,6 +98,7 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     // #204: the synth presets packs fill, read from a pack's `presets`.
     r.registry(crate::synth::registry());
     r.pack_field("presets", crate::synth::presets_field);
+    crate::profiles::register(r);
     // The targets the encode job writes (Export: Targets): each held to the document by
     // export.fidelity on what a fresh decode worker reads back, hidden items left out.
     for (target, reader) in [("video", READER), ("png", png_reader)] {

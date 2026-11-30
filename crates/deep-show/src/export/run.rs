@@ -185,7 +185,7 @@ impl Hub<'_> {
             );
         }
         let profile = job.loudness_profile.as_deref().unwrap_or("none");
-        let profile = delivery::profile(profile).ok_or_else(
+        let (profile, loud) = self.loudness_row(&doc, profile).ok_or_else(
             || json!({"code": "unknown_loudness_profile", "loudness_profile": profile}),
         )?;
         // The frames that leave, as absolute indices on the frame grid.
@@ -406,7 +406,7 @@ impl Hub<'_> {
                     .map(|v| json!({"caption": v.caption, "measure": v.limit, "what": v.what}))
                     .collect();
                 return Err(
-                    json!({"outcome": "failed", "code": "captions", "profile": l.profile.name, "issues": list}),
+                    json!({"outcome": "failed", "code": "captions", "profile": l.profile, "issues": list}),
                 );
             }
         }
@@ -424,11 +424,11 @@ impl Hub<'_> {
         // #157: the delivery limiter's ceiling sits below the profile's by the meter's worst
         // under-read and the codec's margin (planted: no margin).
         let ceiling = match self.guard_planted(Guard::NoCodecMargin) {
-            true => profile.true_peak,
-            false => profile.limiter_ceiling(8, &job.audio_codec),
+            true => loud.true_peak,
+            false => loud.limiter_ceiling(8, &job.audio_codec),
         };
         let (mut gain, mut before) = (0.0, None);
-        if let (Some(mix), Some((target_lufs, _))) = (&mix, profile.integrated) {
+        if let (Some(mix), Some((target_lufs, _))) = (&mix, loud.integrated) {
             let (first, last) = (
                 self.span_start(frames.start, frame, hz),
                 self.span_start(frames.end, frame, hz),
@@ -450,24 +450,20 @@ impl Hub<'_> {
             };
             let (master, _) = pass(0.0);
             // Planted: no static gain; the normalizer rides the master instead.
-            if let Some(g) = profile
+            if let Some(g) = loud
                 .gain(master.integrated)
                 .filter(|_| !deep_canvas_media::planted(NORMALIZER))
             {
                 let (read, cut) = pass(g);
-                gain = if cut && !profile.holds(read.integrated) {
+                gain = if cut && !loud.holds(read.integrated) {
                     g + target_lufs - read.integrated
                 } else {
                     g
                 };
                 // #157: a delivery louder than the streaming level is held to a lower ceiling; the one
                 // correction keeps it at the level instead (0.01 LU under it).
-                if let Some(l) = profile
-                    .louder
-                    .as_ref()
-                    .filter(|l| read.integrated > l.integrated)
-                {
-                    gain -= read.integrated - l.integrated + 0.01;
+                if let Some((level, _)) = loud.above.filter(|(level, _)| read.integrated > *level) {
+                    gain -= read.integrated - level + 0.01;
                 }
             }
             before = Some(master);
@@ -539,14 +535,14 @@ impl Hub<'_> {
                 .map(|b| f32::from_le_bytes(*b))
                 .collect();
             let read = loudness::measure(&samples, &[1.0, 1.0], i64::from(hz), 8);
-            let mut misses = profile.misses(&read);
+            let mut misses = loud.misses(&read);
             misses.extend(
                 before
                     .as_ref()
                     .and_then(|b: &Loudness| delivery::range_kept(b.range, read.range, cut)),
             );
             if !misses.is_empty() {
-                return Err(loudness_failed(profile.name, "pcm", &misses, &read));
+                return Err(loudness_failed(&profile, "pcm", &misses, &read));
             }
             sound = Some(read);
         }
@@ -692,9 +688,9 @@ impl Hub<'_> {
                 );
             };
             let got = loudness::measure(samples, &vec![1.0; *channels], i64::from(*rate), 8);
-            let misses = profile.misses(&got);
+            let misses = loud.misses(&got);
             if !misses.is_empty() {
-                return Err(loudness_failed(profile.name, "delivery", &misses, &got));
+                return Err(loudness_failed(&profile, "delivery", &misses, &got));
             }
             delivered = Some(got);
         }
@@ -827,7 +823,7 @@ impl Hub<'_> {
             for (k, v) in readings(read) {
                 receipt[k] = v;
             }
-            receipt["loudness_profile"] = json!(profile.name);
+            receipt["loudness_profile"] = json!(profile);
             receipt["gain"] = json!(gain);
             receipt["limiter_cut"] = json!(cut);
             receipt["delivery"] =
@@ -835,12 +831,19 @@ impl Hub<'_> {
         }
         if let Some(l) = &laid {
             receipt["captions"] = json!({
-                "profile": l.profile.name,
+                "profile": l.profile,
                 "mode": job.captions.mode,
                 "files": job.captions.files,
                 "cues": l.captions.iter().map(caption_json).collect::<Vec<_>>(),
                 "violations": [],
             });
+        }
+        let timed: Vec<Value> = self
+            .script_of(&doc)
+            .map(|s| s.lines.iter().filter_map(|l| l.timed.clone()).collect())
+            .unwrap_or_default();
+        if !timed.is_empty() {
+            receipt["words"] = Value::Array(timed);
         }
         // #231: each phase's busy time beside the wall time from the command to the file, which
         // is now at its name; #518's `open` stays beside them.

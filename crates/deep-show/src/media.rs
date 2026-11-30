@@ -127,6 +127,7 @@ pub struct Media {
         std::collections::BTreeMap<String, std::sync::Arc<crate::snapshot::Drawn>>,
     /// #509: whether the state folder's narration exception asks were read back.
     pub(crate) heard_restored: bool,
+    pub(crate) mix_read: std::collections::BTreeMap<String, Result<Value, Value>>,
     /// #1967: each terminal recording a cell grid plays, by SHA-256, as the decode worker
     /// converted it: its keyframes and row patches, which sessions read as `terminal:<sha256>`.
     pub recordings: std::collections::BTreeMap<String, Value>,

@@ -8,12 +8,14 @@
 
 pub mod align;
 pub mod normalizer;
+pub mod tags;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use align::{align, Op};
 pub use normalizer::{normalize, Kind, Tok};
+pub use tags::without_tags;
 
 /// `zh.polyphonic@1`: the characters whose common readings differ without their tones; in a
 /// Chinese line each needs its reading in `say`.
