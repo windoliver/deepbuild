@@ -235,7 +235,7 @@ impl Panel {
                     .map_err(|error| error.to_string())?;
                 window.press(key, cx);
                 window.render_frame(cx);
-                Ok(())
+                Ok::<(), String>(())
             })
             .map_err(|error| error.to_string())??;
         self.cx.run_until_parked();
