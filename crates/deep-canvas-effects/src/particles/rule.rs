@@ -33,6 +33,37 @@ fn class_budget(class: &str) -> (Option<f64>, u64) {
     (ms, mb << 20)
 }
 
+pub const MAP_BYTES_PER_CELL: u64 = 4;
+
+pub fn maps_over_storage(doc: &Value, id: &str, cells: u64, layers: u64) -> Option<Refusal> {
+    let class = class_of(doc);
+    let (_, cap) = class_budget(class);
+    let other = estimate(doc)["storage_bytes"].as_u64().unwrap_or(0);
+    let bytes = cells * layers * MAP_BYTES_PER_CELL;
+    (other + bytes > cap).then(|| {
+        Refusal::new(
+            "over_budget",
+            format!("items/{id}/params/land"),
+            format!(
+                "{id}: land's maps hold {cells} cells {layers} deep, {bytes} bytes, which with the document's other {other} bytes pass the {class} class's {} MB of operator storage",
+                cap >> 20
+            ),
+        )
+        .with(json!({"bytes": bytes, "cells": cells, "layers": layers, "storage_bytes": other + bytes, "cap": cap, "class": class}))
+    })
+}
+
+pub fn counting_maps(mut estimate: Value, baked: &[(&str, u64)]) -> Value {
+    let all: u64 = baked.iter().map(|(_, bytes)| bytes).sum();
+    for (id, bytes) in baked {
+        if estimate["items"][id].is_object() {
+            estimate["items"][id]["map_bytes"] = json!(bytes);
+        }
+    }
+    estimate["storage_bytes"] = json!(estimate["storage_bytes"].as_u64().unwrap_or(0) + all);
+    estimate
+}
+
 /// The canvas core's issue for a refusal of item `id`.
 pub fn issue(id: &str, r: &Refusal) -> Issue {
     let mut i = Issue::error(r.code, id, r.path.clone(), (*r.actual).clone(), &r.what);
@@ -79,6 +110,9 @@ pub fn issues(doc: &Value, every: Option<u32>) -> Vec<Issue> {
             }
         };
         if let Some(r) = count(doc, id, item, every) {
+            out.push(issue(id, &r));
+        }
+        if let Err(r) = super::draws::stretch(id, p) {
             out.push(issue(id, &r));
         }
         if let spec::Shape::Surface(of) = &s.shape {
@@ -160,7 +194,7 @@ pub fn estimate(doc: &Value) -> Value {
         bytes += scratch + tables;
         items.insert(
             id.clone(),
-            json!({"elements": elements, "operator_ms": op_ms, "scratch_bytes": scratch}),
+            json!({"elements": elements, "operator_ms": op_ms, "scratch_bytes": scratch, "map_bytes": 0}),
         );
     }
     json!({"class": class_of(doc), "operator_ms": ms, "storage_bytes": bytes, "items": items})

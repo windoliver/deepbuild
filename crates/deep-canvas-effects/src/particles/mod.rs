@@ -19,6 +19,7 @@ pub mod draws;
 pub mod eval;
 pub mod flows;
 pub mod heightmap;
+pub mod landmaps;
 pub mod pack;
 pub mod regions;
 pub mod rule;
@@ -97,6 +98,11 @@ pub struct Planted {
     pub inherit_previous_frame: bool,
     /// A surface's bounds from its bind pose alone.
     pub bounds_bind_pose: bool,
+    pub land_down_alone: bool,
+    pub land_one_layer: bool,
+    pub land_any_facing: bool,
+    pub land_up_along_axis: bool,
+    pub stretch_frame_hz: Option<u32>,
 }
 
 /// Whether an item uses a field the shipped graph can't hold, so the hand-written kernel draws

@@ -19,6 +19,9 @@ const NO_DRAG: f32 = 1e-4;
 const NEWTON: u32 = 8u;
 const MARCH: u32 = 16u;
 const EMPTY: f32 = -1e29;
+const NO_SURFACE: f32 = 1e29;
+const RESTING_WITHIN: f32 = 1e-5;
+const PAST_A_SURFACE: f32 = 1e-4;
 const FAR: f32 = 3.0e38;
 
 fn uf(s: u32, k: u32) -> f32 { return bitcast<f32>(u.w[s][k]); }
@@ -239,6 +242,206 @@ fn ground_hit(arc: Arc, hi: f32, on: bool) -> vec2<f32> {
     return vec2<f32>(0.0, 0.0);
 }
 
+struct Sheet { depth: u32, sign: f32, ui: u32, vi: u32, nu: u32, nv: u32, cells: u32, u0: f32, v0: f32, near: f32, far: f32 }
+struct Seen { d: f32, du: f32, dv: f32, found: bool }
+struct Past { f: f32, df: f32, d: f32, found: bool, n: vec3<f32> }
+struct Landing { a: f32, found: bool, n: vec3<f32> }
+
+fn maps_at() -> u32 { return uu(25u, 2u); }
+
+fn sheet_at(m: u32) -> Sheet {
+    let h = maps_at() + 4u + 8u * m;
+    let axis = tab[h];
+    var s: Sheet;
+    s.depth = select(select(2u, 0u, axis < 4u), 1u, axis < 2u);
+    s.sign = select(1.0, -1.0, axis == 0u || axis == 3u || axis == 5u);
+    s.ui = select(0u, 2u, axis == 2u || axis == 3u);
+    s.vi = select(1u, 2u, axis < 2u);
+    s.nu = tab[h + 1u];
+    s.nv = tab[h + 2u];
+    s.cells = tab[h + 3u];
+    s.u0 = tf(h + 4u);
+    s.v0 = tf(h + 5u);
+    s.near = tf(h + 6u);
+    s.far = tf(h + 7u);
+    return s;
+}
+
+fn sheet_depth(s: Sheet, l: u32, i: u32, j: u32) -> f32 { return tf(s.cells + (l * s.nv + j) * s.nu + i); }
+
+fn sheet_inside(s: Sheet, cell: f32, p: vec2<f32>) -> bool {
+    return p.x >= s.u0 && p.x <= s.u0 + f32(s.nu) * cell && p.y >= s.v0 && p.y <= s.v0 + f32(s.nv) * cell;
+}
+
+fn sheet_cell(s: Sheet, cell: f32, p: vec2<f32>) -> vec2<u32> {
+    let i = min(u32(max(floor((p.x - s.u0) / cell), 0.0)), s.nu - 1u);
+    let j = min(u32(max(floor((p.y - s.v0) / cell), 0.0)), s.nv - 1u);
+    return vec2<u32>(i, j);
+}
+
+fn nearest_to(s: Sheet, layers: u32, cell: f32, about: f32, i: u32, j: u32) -> f32 {
+    var best = NO_SURFACE;
+    for (var l = 0u; l < layers; l++) {
+        let d = sheet_depth(s, l, i, j);
+        if (d < NO_SURFACE && abs(d - about) <= 2.0 * cell && (best >= NO_SURFACE || abs(d - about) < abs(best - about))) { best = d; }
+    }
+    return best;
+}
+
+fn sheet_surface(s: Sheet, layers: u32, cell: f32, about: f32, p: vec2<f32>) -> Seen {
+    var out = Seen(about, 0.0, 0.0, false);
+    if (!sheet_inside(s, cell, p)) { return out; }
+    let gu = clamp((p.x - s.u0) / cell - 0.5, 0.0, f32(s.nu - 1u));
+    let gv = clamp((p.y - s.v0) / cell - 0.5, 0.0, f32(s.nv - 1u));
+    let i0 = min(u32(floor(gu)), max(s.nu, 2u) - 2u);
+    let j0 = min(u32(floor(gv)), max(s.nv, 2u) - 2u);
+    let i1 = min(i0 + 1u, s.nu - 1u);
+    let j1 = min(j0 + 1u, s.nv - 1u);
+    let fu = gu - f32(i0);
+    let fv = gv - f32(j0);
+    let anchor = nearest_to(s, layers, cell, about, select(i1, i0, fu < 0.5), select(j1, j0, fv < 0.5));
+    if (anchor >= NO_SURFACE) { return out; }
+    out.d = anchor;
+    out.found = true;
+    let d00 = nearest_to(s, layers, cell, anchor, i0, j0);
+    let d10 = nearest_to(s, layers, cell, anchor, i1, j0);
+    let d01 = nearest_to(s, layers, cell, anchor, i0, j1);
+    let d11 = nearest_to(s, layers, cell, anchor, i1, j1);
+    if (d00 >= NO_SURFACE || d10 >= NO_SURFACE || d01 >= NO_SURFACE || d11 >= NO_SURFACE) { return out; }
+    out.d = mix(mix(d00, d10, fu), mix(d01, d11, fu), fv);
+    out.du = select(0.0, mix(d10 - d00, d11 - d01, fv) / cell, i1 > i0);
+    out.dv = select(0.0, mix(d01 - d00, d11 - d10, fu) / cell, j1 > j0);
+    return out;
+}
+
+fn sheet_past(s: Sheet, layers: u32, cell: f32, arc: Arc, a: f32, about: f32) -> Past {
+    let p = arc_at(arc, a);
+    let v = arc_vel(arc, a);
+    let m = sheet_surface(s, layers, cell, about, vec2<f32>(p[s.ui], p[s.vi]));
+    var n = vec3<f32>(0.0);
+    n[s.depth] = -s.sign;
+    n[s.ui] += m.du;
+    n[s.vi] += m.dv;
+    return Past(s.sign * p[s.depth] - m.d, s.sign * v[s.depth] - m.du * v[s.ui] - m.dv * v[s.vi], m.d, m.found, normalize(n));
+}
+
+fn sheet_landing(s: Sheet, layers: u32, cell: f32, arc: Arc, d: f32, low: f32, a: f32, high: f32) -> Landing {
+    var x = a;
+    var about = d;
+    for (var refine = 0u; refine < NEWTON; refine++) {
+        let g = sheet_past(s, layers, cell, arc, x, about);
+        if (g.found) { about = g.d; }
+        if (g.f == 0.0 || g.df == 0.0) { break; }
+        x = clamp(x - g.f / g.df, low, high);
+    }
+    let g = sheet_past(s, layers, cell, arc, x, about);
+    return Landing(x, g.found && abs(g.f) <= PAST_A_SURFACE * (1.0 + abs(d)), g.n);
+}
+
+fn heading(arc: Arc, look: vec3<f32>, hi: f32) -> vec2<f32> {
+    let b = dot(arc.v0, look);
+    let g = dot(arc.g, look);
+    var turn = -1.0;
+    if (arc.d < NO_DRAG) {
+        if (g != 0.0) { turn = -b / g; }
+    } else {
+        let curve = g - arc.d * b;
+        if (curve != 0.0) {
+            let e = g / curve;
+            if (e > 0.0 && e < 1.0) { turn = -log(e) / arc.d; }
+        }
+    }
+    let first = select(g, b, b != 0.0);
+    if (turn > 0.0 && turn < hi) {
+        if (first > 0.0) { return vec2<f32>(0.0, turn); }
+        return vec2<f32>(turn, hi);
+    }
+    if (first > 0.0) { return vec2<f32>(0.0, hi); }
+    return vec2<f32>(0.0, -1.0);
+}
+
+fn sheet_hit(m: u32, arc: Arc, hi: f32) -> Landing {
+    let none = Landing(0.0, false, vec3<f32>(0.0));
+    let layers = tab[maps_at() + 1u];
+    let cell = tf(maps_at() + 2u);
+    let s = sheet_at(m);
+    var look = vec3<f32>(0.0);
+    look[s.depth] = s.sign;
+    let span = heading(arc, look, hi);
+    if (span.y < 0.0) { return none; }
+    let lo = span.x;
+    let reach = span.y - lo;
+    let onward = Arc(arc_at(arc, lo), arc_vel(arc, lo), arc.g, arc.d);
+    let began = dot(onward.x0, look);
+    var across = vec2<f32>(onward.x0[s.ui], onward.x0[s.vi]);
+    var left_in = sheet_inside(s, cell, across);
+    var left = sheet_cell(s, cell, across);
+    if (lo == 0.0 && left_in) {
+        for (var l = 0u; l < layers; l++) {
+            let d = sheet_depth(s, l, left.x, left.y);
+            if (abs(began - d) <= RESTING_WITHIN * (1.0 + abs(d))) { return Landing(0.0, true, sheet_past(s, layers, cell, onward, 0.0, d).n); }
+        }
+    }
+    if (began > s.far) { return none; }
+    let nearest = s.near - PAST_A_SURFACE * (1.0 + abs(s.near));
+    var start = 0.0;
+    if (began < nearest) {
+        start = plane_root(onward, -look, -nearest, false, reach);
+        if (start < 0.0) { return none; }
+    }
+    let beyond = s.far + PAST_A_SURFACE * (1.0 + abs(s.far));
+    var end = plane_root(onward, -look, -beyond, false, reach);
+    if (end < 0.0) { end = reach; }
+    if (end <= start) { return none; }
+    let stride = (end - start) / f32(MARCH);
+    let first = arc_at(onward, start);
+    var before = dot(first, look);
+    if (start > 0.0) {
+        across = vec2<f32>(first[s.ui], first[s.vi]);
+        left_in = sheet_inside(s, cell, across);
+        left = sheet_cell(s, cell, across);
+    }
+    for (var k = 1u; k <= MARCH; k++) {
+        let a = start + stride * f32(k);
+        let p = arc_at(onward, a);
+        let reached = dot(p, look);
+        across = vec2<f32>(p[s.ui], p[s.vi]);
+        let here_in = sheet_inside(s, cell, across);
+        let here = sheet_cell(s, cell, across);
+        var best = none;
+        for (var side = 0u; side < 2u; side++) {
+            var c = left;
+            var held = left_in;
+            if (side == 1u) {
+                c = here;
+                held = here_in && !(left_in && all(here == left));
+            }
+            if (!held) { continue; }
+            for (var l = 0u; l < layers; l++) {
+                let d = sheet_depth(s, l, c.x, c.y);
+                if (!(before < d && d <= reached)) { continue; }
+                let h = sheet_landing(s, layers, cell, onward, d, a - stride, a, min(a + stride, end));
+                if (h.found && (!best.found || h.a < best.a)) { best = h; }
+            }
+        }
+        if (best.found) { return Landing(lo + best.a, true, best.n); }
+        before = reached;
+        left = here;
+        left_in = here_in;
+    }
+    return none;
+}
+
+fn maps_hit(arc: Arc, hi: f32) -> Landing {
+    var best = Landing(0.0, false, vec3<f32>(0.0));
+    let sheets = tab[maps_at()];
+    for (var m = 0u; m < sheets; m++) {
+        let h = sheet_hit(m, arc, hi);
+        if (h.found && (!best.found || h.a < best.a)) { best = h; }
+    }
+    return best;
+}
+
 // ---- kill ----
 
 fn keeps(x: vec3<f32>) -> bool {
@@ -313,7 +516,11 @@ fn ballistic(first: Arc, age: f32, life: f32) -> Path {
             let a = plane_root(arc, vec3<f32>(bitcast<f32>(p.x), bitcast<f32>(p.y), bitcast<f32>(p.z)), bitcast<f32>(p.w), on_plane == k, hi);
             if (a >= 0.0 && (best < 0.0 || a < best)) { best = a; what = 1u; which = k; }
         }
-        if (land != 0u) {
+        var landed_on = vec3<f32>(0.0);
+        if (land != 0u && maps_at() != 0u) {
+            let h = maps_hit(arc, hi);
+            if (h.found && (best < 0.0 || h.a < best)) { best = h.a; what = 2u; landed_on = h.n; }
+        } else if (land != 0u) {
             let g = ground_hit(arc, hi, on_ground);
             if (g.y > 0.0 && (best < 0.0 || g.x < best)) { best = g.x; what = 2u; }
         }
@@ -331,6 +538,9 @@ fn ballistic(first: Arc, age: f32, life: f32) -> Path {
         if (what == 1u) {
             let p = u.w[9u + which];
             n = vec3<f32>(bitcast<f32>(p.x), bitcast<f32>(p.y), bitcast<f32>(p.z));
+        } else if (maps_at() != 0u) {
+            n = landed_on;
+            fate = land;
         } else {
             n = map_normal(at);
             fate = land;

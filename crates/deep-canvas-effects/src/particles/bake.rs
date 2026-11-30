@@ -3,15 +3,16 @@
 //! static items, and the bursts from stated times, a baked occurrence list or another item's
 //! particles. A host keeps a bake by [`key`] and evaluates or packs it at any t.
 
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_canvas_scene3d::shore;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::bursts::{self, Event, Table};
 use super::eval::{self, Baked};
-use super::heightmap::{self, Map};
-use super::spec::{self, Land, Refusal, Shape, Spec};
-use super::surface;
+use super::heightmap::{self, Map, MAX_SIDE};
+use super::landmaps::{Face, Facing, Grid, Maps, Sheet};
+use super::spec::{self, Axis, Land, Refusal, Shape, Spec};
+use super::{rule, surface};
 use super::{turbulence, Planted, V3};
 
 /// What a bake reads.
@@ -43,7 +44,16 @@ pub fn bake(i: &Inputs<'_>) -> Result<Baked, Refusal> {
         .turbulence
         .map(|t| turbulence::build(&t, i.seed, i.planted.zero_table));
     if let Some(land) = &spec.land {
-        b.map = Some(land_map(i, land)?);
+        if land.one_map_looking_down() {
+            b.map = Some(land_map(i, land)?);
+        } else {
+            b.maps = Some(land_maps(i, land)?);
+        }
+    }
+    if let Ok(Some(m)) = super::draws::read(i.id, i.params).map(|d| d.mesh) {
+        if m.stretch.is_some() {
+            b.lengths = super::draws::lengths(i.doc, i.id, &m.of)?;
+        }
     }
     b.births = super::births::Births::of(i.doc, i.id);
     let on = &i.params["emit"]["on"];
@@ -111,16 +121,14 @@ pub fn bake(i: &Inputs<'_>) -> Result<Baked, Refusal> {
     Ok(b)
 }
 
-/// The landing map of `land.on`'s members as the scene draws them, refusing a member that moves.
-fn land_map(i: &Inputs<'_>, land: &Land) -> Result<Map, Refusal> {
-    let path = format!("items/{}/params/land/on", i.id);
+fn receivers<'a>(i: &'a Inputs<'_>, land: &Land, path: &str) -> Result<Vec<&'a Solid>, Refusal> {
     let members: Vec<&str> = i.doc["collections"][&land.on]["members"]
         .as_array()
         .map(|m| m.iter().filter_map(Value::as_str).collect())
         .ok_or_else(|| {
             Refusal::new(
                 "ref_unresolved",
-                &path,
+                path,
                 format!(
                     "{}: land.on names {}, which is no collection",
                     i.id, land.on
@@ -132,12 +140,19 @@ fn land_map(i: &Inputs<'_>, land: &Land) -> Result<Map, Refusal> {
             return Err(moving(i.id, m));
         }
     }
-    let triangles: Vec<[V3; 3]> = i
-        .scene
+    Ok(i.scene
         .layers
         .iter()
         .flat_map(|l| &l.solids)
         .filter(|s| members.contains(&s.id.as_str()))
+        .collect())
+}
+
+/// The landing map of `land.on`'s members as the scene draws them, refusing a member that moves.
+fn land_map(i: &Inputs<'_>, land: &Land) -> Result<Map, Refusal> {
+    let path = format!("items/{}/params/land/on", i.id);
+    let triangles: Vec<[V3; 3]> = receivers(i, land, &path)?
+        .into_iter()
         .flat_map(shore::triangles)
         .collect();
     let mut map = heightmap::bake(&triangles, land.cell, &path, i.id)?;
@@ -148,6 +163,63 @@ fn land_map(i: &Inputs<'_>, land: &Land) -> Result<Map, Refusal> {
         map.top = floor;
     }
     Ok(map)
+}
+
+fn land_maps(i: &Inputs<'_>, land: &Land) -> Result<Maps, Refusal> {
+    let path = format!("items/{}/params/land/on", i.id);
+    let faces: Vec<Face> = receivers(i, land, &path)?
+        .into_iter()
+        .flat_map(shore::faces)
+        .collect();
+    if faces.is_empty() {
+        return Err(Refusal::new(
+            "ref_unresolved",
+            &path,
+            format!("{}: land.on holds no mesh to land on", i.id),
+        ));
+    }
+    let layers = if i.planted.land_one_layer {
+        1
+    } else {
+        usize::from(land.layers)
+    };
+    let facing = |axis: Axis| match (i.planted.land_any_facing, axis) {
+        (true, _) => Facing::Any,
+        (false, Axis::Up) if i.planted.land_up_along_axis => Facing::Along,
+        _ => Facing::Against,
+    };
+    let grids: Vec<Grid> = land
+        .maps
+        .iter()
+        .map(|axis| Grid::over(&faces, *axis, land.cell))
+        .collect();
+    if let Some(g) = grids.iter().find(|g| g.nu > MAX_SIDE || g.nv > MAX_SIDE) {
+        return Err(Refusal::new(
+            "out_of_range",
+            &path,
+            format!(
+                "{}: land needs {} × {} = {} cells at {} m for its {} map, past {MAX_SIDE} × {MAX_SIDE}",
+                i.id,
+                g.nu,
+                g.nv,
+                g.cells(),
+                land.cell,
+                g.axis.name()
+            ),
+        )
+        .with(json!({"cells": g.cells(), "map": g.axis.name()})));
+    }
+    let cells: u64 = grids.iter().map(|g| g.cells() as u64).sum();
+    if let Some(r) = rule::maps_over_storage(i.doc, i.id, cells, u64::from(land.layers)) {
+        return Err(r);
+    }
+    Ok(Maps {
+        sheets: grids
+            .into_iter()
+            .filter(|g| !i.planted.land_down_alone || g.axis == Axis::Down)
+            .map(|g| Sheet::bake(&faces, g, layers, facing(g.axis)))
+            .collect(),
+    })
 }
 
 /// The refusal of a landing whose collection holds `m`, which moves: a map is baked once.

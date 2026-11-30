@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::particles::bake::{self, Inputs};
-use deep_canvas_effects::particles::draws::Ribbon;
+use deep_canvas_effects::particles::draws::Draws;
 use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::pack::{self, Tables};
 use deep_canvas_effects::particles::{self as closed, bounds, rule, spec::Refusal, Planted};
@@ -46,10 +46,18 @@ pub trait Host {
         _id: &str,
         _b: &Baked,
         _now: Option<&[[f64; 3]]>,
-        _r: Option<&Ribbon>,
+        _draws: &Draws,
         _culled: bool,
     ) {
     }
+}
+
+pub fn drawn(id: &str, params: &Value, plants: Planted) -> Result<Draws, Refusal> {
+    let mut draws = closed::draws::read(id, params)?;
+    if let (Some(hz), Some(m)) = (plants.stretch_frame_hz, draws.mesh.as_mut()) {
+        m.stretch = m.stretch.map(|_| 1.0 / f64::from(hz));
+    }
+    Ok(draws)
 }
 
 /// A host with nothing to add.
@@ -377,7 +385,8 @@ pub fn frame(
             .and_then(|h| h.0.surface.as_ref().filter(|_| h.0.spec.follow))
             .map(|sf| sf.now(scene));
         // #450: a ribbon's rows back along its length, one dispatch a segment end.
-        let ribbon = closed::draws::read(&sp.item, &o.params)?.ribbon;
+        let draws = drawn(&sp.item, &o.params, plants)?;
+        let ribbon = draws.ribbon;
         if let Some(h) = &held {
             let (b, tables) = &**h;
             let now = now.as_deref();
@@ -408,11 +417,10 @@ pub fn frame(
                 };
                 culled = bounds::bounds(b, t).is_none_or(|bx| outside(scene, bx, reach, pad));
             }
-            host.readied(&sp.item, b, now, ribbon.as_ref(), culled);
+            host.readied(&sp.item, b, now, &draws, culled);
         }
         // A mesh draw's particles draw as its instancer's elements (#450), never as sprites.
-        let mesh = closed::draws::read(&sp.item, &o.params).is_ok_and(|d| d.mesh.is_some());
-        if !culled && !mesh {
+        if !culled && draws.mesh.is_none() {
             kept.push(sp);
         }
     }
@@ -604,7 +612,7 @@ pub fn meshes(
     let doc_seed = doc["seed"].as_u64().unwrap_or(0);
     let mut out: Option<Value> = None;
     for (id, item) in rule::items(doc) {
-        let Some(m) = closed::draws::read(id, &item["params"])?.mesh else {
+        let Some(m) = drawn(id, &item["params"], plants)?.mesh else {
             continue;
         };
         let held = baked(
@@ -627,11 +635,83 @@ pub fn meshes(
         let col = |f: &dyn Fn(&closed::draws::Instance) -> Value| {
             rows.iter().map(|(_, i)| f(i)).collect::<Vec<_>>()
         };
+        let scaled = |i: &closed::draws::Instance| match m.stretch {
+            Some(_) => json!([i.scale, i.scale, i.scale * i.lengthened]),
+            None => json!(i.scale),
+        };
         let instancer = json!({"id": format!("{id}_mesh"), "kind": "instance@1", "layer": item["layer"], "order": item["order"],
             "params": {"of": m.of, "ids": rows.iter().map(|(e, _)| e).collect::<Vec<_>>(), "pos": col(&|i| json!(i.pos)),
-                       "rot": col(&|i| json!(i.rot)), "scale": col(&|i| json!(i.scale)), "proto": col(&|i| json!(i.proto))}});
+                       "rot": col(&|i| json!(i.rot)), "scale": col(&scaled), "proto": col(&|i| json!(i.proto))}});
         let fed = out.get_or_insert_with(|| doc.clone());
         fed["items"][format!("{id}_mesh")] = instancer;
     }
     Ok(out)
+}
+
+pub const NORMALS_BY_SCALE: &str = "stretch_normals_by_scale";
+
+pub fn normals_by_scale(scene: &mut Scene, fed: &Value) {
+    let instancers = fed["items"].as_object().into_iter().flatten();
+    for (id, item) in
+        instancers.filter(|(id, v)| v["kind"] == "instance@1" && id.ends_with("_mesh"))
+    {
+        let p = &item["params"];
+        let rows = p["ids"].as_array().map_or(0, Vec::len);
+        for row in 0..rows {
+            let number = |column: &str, k: usize| p[column][row][k].as_f64();
+            let (Some(wide), Some(long)) = (number("scale", 0), number("scale", 2)) else {
+                continue;
+            };
+            let Some([x, y, z, w]) = [0, 1, 2, 3]
+                .map(|k| number("rot", k))
+                .into_iter()
+                .collect::<Option<Vec<f64>>>()
+                .and_then(|q| <[f64; 4]>::try_from(q).ok())
+            else {
+                continue;
+            };
+            let along = [
+                2.0 * (x * z + y * w),
+                2.0 * (y * z - x * w),
+                1.0 - 2.0 * (x * x + y * y),
+            ];
+            let more = (long / wide) * (long / wide) - 1.0;
+            let own = format!("{id}#{}", p["ids"][row]);
+            let part = format!("{own}#");
+            let drawn = scene.layers.iter_mut().flat_map(|l| l.solids.iter_mut());
+            for solid in drawn.filter(|s| s.id == own || s.id.starts_with(&part)) {
+                let Some(mesh) = solid.mesh.as_deref() else {
+                    continue;
+                };
+                let m = solid.model;
+                let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
+                let rows_of = [0, 1, 2].map(|r| [m[r][0], m[r][1], m[r][2]]);
+                let cofactors = [
+                    cross(rows_of[1], rows_of[2]),
+                    cross(rows_of[2], rows_of[0]),
+                    cross(rows_of[0], rows_of[1]),
+                ];
+                let mirrored = dot3(rows_of[0], cofactors[0]) < 0.0;
+                let mut skewed = mesh.clone();
+                for n in &mut skewed.normals {
+                    let world = [0, 1, 2].map(|r| dot3(cofactors[r], *n));
+                    let pushed = dot3(along, world) * more;
+                    let stretched = [0, 1, 2].map(|k| world[k] + along[k] * pushed);
+                    let back = [0, 1, 2].map(|c| dot3(column(c), stretched));
+                    *n = unit(if mirrored { back.map(|v| -v) } else { back });
+                }
+                let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
+                h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&skewed));
+                let key = h.finish().0;
+                solid.shape = deep_canvas_scene3d::scene::Shape::Built(u64::from_le_bytes([
+                    key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
+                ]));
+                solid.mesh = Some(Arc::new(skewed));
+            }
+        }
+    }
+}
+
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
