@@ -223,7 +223,7 @@ class Kinds {
     const plugin = PLUGIN_KINDS[spec.kind];
     if (!held && plugin) {
       const ran = await this.o.extensions()?.runCheck(spec.kind, withCatalogs(spec, this.o.evidence), ctx);
-      if (ran && ran.outcome !== 'missing') return ran;
+      if (ran && (ran.outcome !== 'missing' || ran.failures.some((f) => f.message.startsWith('BLOCKED:')))) return ran;
       return result('missing', `${spec.kind}: run`, '', `BLOCKED: the check kind ${spec.kind} is the ${plugin} plug-in's, which isn't loaded`);
     }
     if (!held) return result('missing', `${spec.kind}: run`, '', `BLOCKED: the hub holds no ${spec.kind} check kind`);

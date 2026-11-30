@@ -23,3 +23,14 @@ it('a definition reaches lipsync.video, which runs in the extension host as deep
   expect(off.outcome).toBe('missing');
   expect(off.failures[0]!.message).toMatch(/^BLOCKED: .*lipsync\.video.*deepbuild\/lipsync/);
 });
+
+it('the extension\'s own BLOCKED reaches the gate whole, naming the job to run, and only an unloaded extension reads as not loaded', async () => {
+  const unrun = { job: 'face.track', asset: 'a'.repeat(64), model: 'm@1.0.0', weights: '0'.repeat(64) };
+  const blocked = { outcome: 'missing', testsRun: 0, failures: [{ test: 'lipsync.video', file: '', line: 0, stack: null, assertion: false, message: 'BLOCKED: lipsync.track_unrun: run face.track with m@1.0.0 first' }], evidence: [], read: [], mask: null, lipsync: { unrun } } as CheckResult;
+  const tracked = await openKinds(options(() => ({ runCheck: async () => blocked }) as never));
+  expect(await tracked.run(spec, ctx, of)).toEqual(blocked);
+
+  const unloaded: CheckResult = { ...blocked, failures: [{ ...blocked.failures[0]!, message: 'the check kind lipsync.video is deepbuild/lipsync\'s, which is installed but not loaded' }] };
+  const off = await (await openKinds(options(() => ({ runCheck: async () => unloaded }) as never))).run(spec, ctx, of);
+  expect(off.failures[0]!.message).toBe('BLOCKED: the check kind lipsync.video is the deepbuild/lipsync plug-in\'s, which isn\'t loaded');
+});
