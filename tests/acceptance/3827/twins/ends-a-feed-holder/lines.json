@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "    return ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0 || [...ext.sources.values()].some((s) => s.variant === 'stream');"
+      ],
+      "wrong": [
+        "    return ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0;"
+      ]
+    }
+  ]
+}
