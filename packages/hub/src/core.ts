@@ -705,8 +705,8 @@ export class Core {
       // The pictures a taste call's evidence lists, from the manifest in the evidence store (#3234).
       pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
     });
-    await this.delivery.continues();
-    this.askingSoon();
+    asks.registerResolver('resolver-decisions', this.providers.decisions.resolver({ record: this.record })); await asks.tick();
+    await this.delivery.continues(); this.askingSoon();
     // The results every session's claims share (#1018): each kept run's key, from its finish, read once at start, a row
     // at a time and each parsed as the runner takes it, so the start never holds them all (#2652).
     const kept = this.record.rows(`SELECT data FROM events WHERE kind = 'run.finished' AND json_extract(data, '$.key') IS NOT NULL ORDER BY log_pos`) as Iterable<{ data: string }>;

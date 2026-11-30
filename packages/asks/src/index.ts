@@ -616,7 +616,7 @@ class AsksCore implements Asks {
   async tick(): Promise<void> {
     const reopened = await this.exclusive(async () => this.open().filter((a) => a.reopened && delete a.reopened).map((a) => a.handle));
     for (const handle of reopened) await this.consult(handle).catch(() => undefined);
-    await this.exclusive(async () => { await this.sync(); for (const handle of reopened) delete this.asks.get(bare(handle))?.consulting; await this.settle(); });
+    await this.exclusive(async () => { for (const handle of reopened) delete this.asks.get(bare(handle))?.consulting; await this.sync(); await this.settle(); });
   }
 
   batchDue(): Promise<boolean> { return this.exclusive(async () => this.showing.batchDue(this.options.now())); }
