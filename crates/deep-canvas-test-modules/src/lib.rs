@@ -936,7 +936,10 @@ fn register_guards(r: &mut Registrar) {
         kind(
             "test",
             "divide",
-            vec![json_param("rects", "[[x, y, w, h]]"), json_param("guard", "bool")],
+            vec![
+                json_param("rects", "[[x, y, w, h]]"),
+                json_param("guard", "bool"),
+            ],
         ),
         &[],
         "",

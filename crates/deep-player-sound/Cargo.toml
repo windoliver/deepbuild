@@ -1,0 +1,11 @@
+[package]
+name = "deep-player-sound"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+deep-canvas-media = { path = "../deep-canvas-media" }
+deep-codecs = { path = "../deep-codecs" }
+serde_json = { version = "1", features = ["float_roundtrip"] }

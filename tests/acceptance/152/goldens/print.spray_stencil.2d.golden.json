@@ -1,0 +1,10 @@
+{
+ "fixture": "print.spray_stencil.2d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "cf84f9cb9bcf8dc6f02400edcd21989ad7c7120093594931c9534b21784362d5"
+}

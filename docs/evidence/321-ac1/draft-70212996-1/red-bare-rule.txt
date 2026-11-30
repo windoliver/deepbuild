@@ -1,0 +1,39 @@
+holds.test.ts at b68794678 + the bare-rule case, on a mutant of Holds.sorted() whose non-JSON, non-absolute branch returns undefined (2026-11-30). The real code: 50/50 pass.
+
+
+ RUN  v5.0.5 <tree>
+
+ ❯ packages/hub/test/holds.test.ts (50 tests | 1 failed) 2849ms
+   ❯ the planted sorter's file (DEEP_HUB_TEST_SORTER, #321) (10)
+     × reads a setting that is neither JSON nor an absolute path as the rule, for every question 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/hub/test/holds.test.ts > the planted sorter's file (DEEP_HUB_TEST_SORTER, #321) > reads a setting that is neither JSON nor an absolute path as the rule, for every question
+AssertionError: expected undefined to deeply equal { …(2) }
+
+- Expected:
+{
+  "question": "want me to push to main?",
+  "rule": "planted-rule",
+}
+
++ Received:
+undefined
+
+ ❯ packages/hub/test/holds.test.ts:137:64
+    135|   }).planted({ fields: { last_assistant_message: question } } as unkno…
+    136|   it('reads a setting that is neither JSON nor an absolute path as the…
+    137|     expect(inline('planted-rule', 'want me to push to main?')).toEqual…
+       |                                                                ^
+    138|     expect(inline('sorter.json', 'want me to run the tests?')).toEqual…
+    139|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 49 passed (50)
+   Start at  03:52:53
+   Duration  3.75s (tests 78%, transform 18%, import 4%)
+

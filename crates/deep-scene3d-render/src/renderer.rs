@@ -211,6 +211,7 @@ pub struct Renderer {
     /// resolve_accumulates_frames' blend of the previous frame.
     pub(super) resolve: wgpu::RenderPipeline,
     pub(super) accumulate: Option<wgpu::RenderPipeline>,
+    pub(super) first_sample: Option<wgpu::RenderPipeline>,
     /// Render pipelines this renderer compiled, so a patch's new ones can be counted (#379).
     pub(super) compiled: u32,
     /// Each pipeline it compiled, by name, in the order it compiled them (#854).

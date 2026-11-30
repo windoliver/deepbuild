@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 use crate::Vectors;
 
 /// The boxes items take as this crate draws them.
-struct Measured<'a> {
+pub(crate) struct Measured<'a> {
     vectors: &'a Vectors,
     /// What each bound value, counter and template shows; a live number is measured at its
     /// `widest`.
@@ -119,7 +119,7 @@ pub(crate) fn box_of(
     out
 }
 
-fn measured<'a>(
+pub(crate) fn measured<'a>(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     vectors: &'a Vectors,
@@ -136,8 +136,11 @@ fn places(doc: &Map<String, Value>) -> bool {
         .and_then(Value::as_object)
         .is_some_and(|items| {
             items.values().any(|i| {
-                i.get("at")
-                    .is_some_and(|a| a.get("place").is_some() || a.get("align").is_some())
+                i.get("at").is_some_and(|a| {
+                    ["place", "align", "fit"]
+                        .iter()
+                        .any(|k| a.get(*k).is_some())
+                })
             })
         })
 }

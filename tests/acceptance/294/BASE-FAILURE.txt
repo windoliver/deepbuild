@@ -1,0 +1,183 @@
+Acceptance tests for #294 on the base c2c032b1f (origin/main when this suite was written), run on 2026-11-30 with
+Node v24.22.0 on macOS 27.2 (26B8119), a Mac17,10 with 18 cores on battery power, the suite uncommitted and the base's
+workspaces built, each file once through `node scripts/throttle.mjs test --wait 60 --`. The 1-minute load at each
+file's start is on its line below. truncated.test.ts built deep-show itself (cargo found the base's debug build
+fresh in <checkout>/target); the other eight were given the same build by DEEP_BIN_DIR, a copy kept outside the
+checkout, since a cleanup removes an idle target folder each hour. Trimmed to each test's result and each failure's
+message and frames; a message past 700 characters is cut there, and vitest's own diff of expected and received and
+its code frames are left out. The checkout's path is written <checkout>; no home or temporary path is in it.
+
+Of 26 tests, 26 fail at an assertion of this suite, none by a crash of a helper, a timeout, BLOCKED or
+INCONCLUSIVE: 16 at the export, which the base refuses with web.strip for every strip (12 where a bundle was wanted,
+4 where the refusal names no file, total or audio_max); 9 at the planted name, which the base answers bad_input;
+1 at the budgets table, which holds no task naming #294.c08e4074.
+
+What the base does hold was asked first in each file and passed there, so no failure below is a fixture's:
+- the decode worker decodes each of the ten stems to its 576,000 stereo frames at 48 kHz, each sample the integer
+  written ÷ 2^15 (stems, ready), the Opus fixture to 288,000 frames of sound (opus, budgets), the WAV effect to its
+  samples and the MP3 to frames (formats), and of the cut FLAC's 144,000 declared frames fewer than all (truncated);
+- media_import probes each of the fifteen large files as its frames of stereo FLAC, 200 MiB and 300 MiB at 16 bits (cap);
+- media_mix answers the app's mix of the ten-stem piece over the 20 spans and over its first second, and of the WAV
+  piece over its first 2.75 s, each WAV hashing to the SHA-256 it answers (stems, ready, formats);
+- every piece is presented by deep show, budget.class figure and its strips included;
+- a video strip is refused, naming the strip (formats);
+- the ten-stem piece with no strip exports, and its bundle is ready in headless Chrome on WebGPU, muted, where
+  probe() answers and the footprint of the browser's processes is read (readings).
+
+In a run of its own, not kept in the suite, the same bundle with no strip was also loaded with one file's response
+held back (not ready; play(), a seek, a click and three typed keys left the clock at 0; ready at 0 once released)
+and played 2.25 s with every frame held 6 ms (136 frames, each 6.9 ms or more, the longest wait between two 10.5 ms):
+the server, the hold and the page script work on the base's player, whose probe() answers no audio.
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 stems.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 38.81 at its start; 11 s with the wait for a grant)
+
+     × AC1 #294.9a61bd29 the ten-stem piece exported to the web carries the 10 FLAC files by hash and no PCM, each decoded whole in the decode worker, and its receipt lists their bytes and decoded bytes
+     × AC1 #294.9a61bd29 in headless Chrome on WebGPU each stem's samples, as the player decodes them, equal the decode worker's by hash
+     × AC1 #294.9a61bd29 the player's mix over 20 sampled 1 s spans is measured against the app's and recorded
+
+FAIL AC1 #294.9a61bd29 the ten-stem piece exported to the web carries the 10 FLAC files by hash and no PCM, each decoded whole in the decode worker, and its receipt lists their bytes and decoded bytes
+FAIL AC1 #294.9a61bd29 in headless Chrome on WebGPU each stem's samples, as the player decodes them, equal the decode worker's by hash
+FAIL AC1 #294.9a61bd29 the player's mix over 20 sampled 1 s spans is measured against the app's and recorded
+  AssertionError: the ten-stem piece is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"stem_0","code":"web.strip","why":"the strip stem_0 plays media the bundle can't carry decoded"},{"item":"stem_1","code":"web.strip","why":"the strip stem_1 plays media the bundle can't carry decoded"},{"item":"stem_2","code":"web.strip","why":"the strip stem_2 plays media the bundle can't carry decoded"},{"item":"stem_3","code":"web.strip","why":"the strip stem_3 plays media the bundle can't carry decoded"},{"item":"stem_4","code":"web.strip","why":"the strip stem_4 plays media the bundle can't carry decoded"},{"item":"stem_5","code":"web.strip","why":"t … (764 more characters)
+  at receiptOf helpers.ts:155:122 < stems.test.ts:36:40 < stems.test.ts:48:51
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 opus.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 33.34 at its start; 2 s with the wait for a grant)
+
+     × AC2 #294.ad473bb4 the 128 kbit/s Opus fixture decodes in the decode worker and in the player to the same samples by hash
+     × AC2 #294.ad473bb4 a planted decode worker whose Opus arithmetic is the other build's differs from the player and fails, naming the first sample
+     × AC2 #294.ad473bb4 a planted player whose Opus arithmetic is the other build's differs from the decode worker and fails, naming the first sample
+     × AC1 #294.9a61bd29 a planted player that decodes with the browser's own audio decoder differs on the Opus fixture and fails, naming the file and the first sample that differs
+
+FAIL AC2 #294.ad473bb4 the 128 kbit/s Opus fixture decodes in the decode worker and in the player to the same samples by hash
+  AssertionError: the Opus fixture is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"song","code":"web.strip","why":"the strip song plays media the bundle can't carry decoded"}],"why":"the web player's bundle can't carry song","core":"core@0.0.0","set_digest":"db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7"}: expected 'refused' to be 'exported' // Object.is equality
+  at receiptOf helpers.ts:155:122 < opus.test.ts:38:19 < opus.test.ts:53:64
+
+FAIL AC2 #294.ad473bb4 a planted decode worker whose Opus arithmetic is the other build's differs from the player and fails, naming the first sample
+  AssertionError: the Opus fixture in the planted decode worker: deep-show knows the planted program opus_other_arithmetic (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < decodeAll helpers.ts:121:29 < opus.test.ts:66:23
+
+FAIL AC2 #294.ad473bb4 a planted player whose Opus arithmetic is the other build's differs from the decode worker and fails, naming the first sample
+  AssertionError: the Opus fixture, exported: deep-show knows the planted program web_opus_other_arithmetic (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < plantedPlayer opus.test.ts:45:20 < opus.test.ts:73:48
+
+FAIL AC1 #294.9a61bd29 a planted player that decodes with the browser's own audio decoder differs on the Opus fixture and fails, naming the file and the first sample that differs
+  AssertionError: the Opus fixture, exported: deep-show knows the planted program web_decodes_with_browser (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < plantedPlayer opus.test.ts:45:20 < opus.test.ts:80:22
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 cap.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 33.34 at its start; 10 s with the wait for a grant)
+
+     × AC3 #294.1a029479 with audio_max 256, a piece whose decoded sound is 300 MiB is refused at export, naming its three largest files and 300 MiB
+     × AC3 #294.1a029479 with audio_max 256, a piece whose decoded sound is 200 MiB exports, its receipt listing 209,715,200 decoded bytes
+     × AC3 #294.1a029479 an audio_max above 256 is refused, naming audio_max
+     × AC3 #294.1a029479 a planted export that counts compressed bytes passes the 300 MiB piece and fails, naming the receipt
+
+FAIL AC3 #294.1a029479 with audio_max 256, a piece whose decoded sound is 300 MiB is refused at export, naming its three largest files and 300 MiB
+  AssertionError: the export is refused, naming the three largest files and the total:
+  the piece whose decoded sound is 300 MiB: no refusal web.audio_max: [{"item":"layer_0","code":"web.strip","why":"the strip layer_0 plays media the bundle can't carry decoded"},{"item":"layer_1","code":"web.strip","why":"the strip layer_1 plays media the bundle can't carry decoded"},{"item":"layer_2","code":"web.strip","why":"the strip layer_2 plays media the bundle can't carry decoded"},{"item":"layer_3","code":"web.strip","why":"the strip layer_3 plays media the bundle can't carry decoded"},{"item":"layer_4","code":"web.strip","why":"the strip layer_4 plays media the bundle can't carry decoded"},{"item":"layer_5","code":"web.strip","why":"the strip layer_5 plays media the bundle can't carry … (210 more characters)
+  at none ../169/helpers.ts:78:73 < cap.test.ts:37:5
+
+FAIL AC3 #294.1a029479 with audio_max 256, a piece whose decoded sound is 200 MiB exports, its receipt listing 209,715,200 decoded bytes
+  AssertionError: the piece whose decoded sound is 200 MiB is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"layer_0","code":"web.strip","why":"the strip layer_0 plays media the bundle can't carry decoded"},{"item":"layer_1","code":"web.strip","why":"the strip layer_1 plays media the bundle can't carry decoded"},{"item":"layer_2","code":"web.strip","why":"the strip layer_2 plays media the bundle can't carry decoded"},{"item":"layer_3","code":"web.strip","why":"the strip layer_3 plays media the bundle can't carry decoded"},{"item":"layer_4","code":"web.strip","why":"the strip layer_4 plays media the bundle can't carry decoded"},{"item":"lay … (816 more characters)
+  at receiptOf helpers.ts:155:122 < cap.test.ts:44:21
+
+FAIL AC3 #294.1a029479 an audio_max above 256 is refused, naming audio_max
+  AssertionError: the export is refused, naming audio_max:
+  the piece whose decoded sound is 200 MiB, asked with audio_max 257: the refusal doesn't name audio_max: {"outcome":"refused","code":"web.refused","refused":[{"item":"layer_0","code":"web.strip","why":"the strip layer_0 plays media the bundle can't carry decoded"},{"item":"layer_1","code":"web.strip","why":"the strip layer_1 plays media the bundle can't carry decoded"},{"item":"layer_2","code":"web.strip","why":"the strip layer_2 plays media the bundle can't carry decoded"},{"item":"layer_3","code":"web.strip","why":"the strip layer_3 plays media the bundle can't carry decoded"},{"item":"layer_4","code":"web.strip","why":"the strip layer_4 plays media the bundle can't carry decoded"},{"item": … (246 more characters)
+  at none ../169/helpers.ts:78:73 < cap.test.ts:55:5
+
+FAIL AC3 #294.1a029479 a planted export that counts compressed bytes passes the 300 MiB piece and fails, naming the receipt
+  AssertionError: the piece whose decoded sound is 300 MiB: deep-show knows the planted program web_counts_compressed_bytes (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < cap.test.ts:61:22
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 formats.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 34.73 at its start; 2 s with the wait for a grant)
+
+     × AC4 #294.982a1a26 a strip whose asset is MP3 is refused at export, naming the file, with transcoding to FLAC as the fix; the WAV beside it isn't named, and a video strip is refused as before
+     × AC4 #294.982a1a26 a 2 s WAV effect ships as it is and plays
+     × AC4 #294.982a1a26 a planted export that passes the MP3 leaves the player stopped before ready, naming the file, and fails
+
+FAIL AC4 #294.982a1a26 a strip whose asset is MP3 is refused at export, naming the file, with transcoding to FLAC as the fix; the WAV beside it isn't named, and a video strip is refused as before
+  AssertionError: the export is refused, naming the MP3 file, with FLAC as the fix:
+  the piece with a WAV effect and an MP3: no refusal web.audio_format names the file effect.mp3 (813f07491f0f177a252c9271488eaf790fb6fc0ead94b01ee473f27242005d0e): [{"item":"chime","code":"web.strip","why":"the strip chime plays media the bundle can't carry decoded"},{"item":"jingle","code":"web.strip","why":"the strip jingle plays media the bundle can't carry decoded"}]: expected [ Array(1) ] to deeply equal []
+  at none ../169/helpers.ts:78:73 < formats.test.ts:45:5
+
+FAIL AC4 #294.982a1a26 a 2 s WAV effect ships as it is and plays
+  AssertionError: the piece with a 2 s WAV effect is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"chime","code":"web.strip","why":"the strip chime plays media the bundle can't carry decoded"}],"why":"the web player's bundle can't carry chime","core":"core@0.0.0","set_digest":"db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7"}: expected 'refused' to be 'exported' // Object.is equality
+  at receiptOf helpers.ts:155:122 < formats.test.ts:55:21
+
+FAIL AC4 #294.982a1a26 a planted export that passes the MP3 leaves the player stopped before ready, naming the file, and fails
+  AssertionError: the piece with a WAV effect and an MP3: deep-show knows the planted program web_passes_mp3 (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < formats.test.ts:74:22
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 ready.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 35.12 at its start; 8 s with the wait for a grant)
+
+     × AC5 #294.b679d4dc until every file decodes, the clock stays at the start and the player takes no play, seek or input
+     × AC5 #294.b679d4dc once ready, the first second plays with no underrun
+     × AC5 #294.b679d4dc a planted player that decodes on first play underruns in the first second and fails, naming the underrun count
+
+FAIL AC5 #294.b679d4dc until every file decodes, the clock stays at the start and the player takes no play, seek or input
+FAIL AC5 #294.b679d4dc once ready, the first second plays with no underrun
+  AssertionError: the ten-stem piece is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"stem_0","code":"web.strip","why":"the strip stem_0 plays media the bundle can't carry decoded"},{"item":"stem_1","code":"web.strip","why":"the strip stem_1 plays media the bundle can't carry decoded"},{"item":"stem_2","code":"web.strip","why":"the strip stem_2 plays media the bundle can't carry decoded"},{"item":"stem_3","code":"web.strip","why":"the strip stem_3 plays media the bundle can't carry decoded"},{"item":"stem_4","code":"web.strip","why":"the strip stem_4 plays media the bundle can't carry decoded"},{"item":"stem_5","code":"web.strip","why":"t … (764 more characters)
+  at receiptOf helpers.ts:155:122 < ready.test.ts:30:40 < ready.test.ts:35:57
+
+FAIL AC5 #294.b679d4dc a planted player that decodes on first play underruns in the first second and fails, naming the underrun count
+  AssertionError: the ten-stem piece, exported: deep-show knows the planted program web_decodes_on_first_play (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < ready.test.ts:76:22
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 truncated.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (exit 1; 1-minute load 46.34 at its start; 23 s with the wait for a grant)
+
+     × AC6 #294.f2675e3f a FLAC file whose stream ends early is refused at export when the decode worker decodes it, naming the file
+     × AC6 #294.f2675e3f a planted export that skips that decode bundles it, the player stops before ready, and the check fails, naming the export
+
+FAIL AC6 #294.f2675e3f a FLAC file whose stream ends early is refused at export when the decode worker decodes it, naming the file
+  AssertionError: the export is refused, naming the file:
+  the web export of the piece with the cut stem: no refusal web.audio_undecoded names the file cut.flac (d0cee2bdb97c8adc1b728cadfd8a73818cfb651182dd58779efb11b67bef839d): [{"item":"cut","code":"web.strip","why":"the strip cut plays media the bundle can't carry decoded"}]: expected [ Array(1) ] to deeply equal []
+  at none ../169/helpers.ts:78:73 < truncated.test.ts:32:5
+
+FAIL AC6 #294.f2675e3f a planted export that skips that decode bundles it, the player stops before ready, and the check fails, naming the export
+  AssertionError: the web export of the piece with the cut stem: deep-show knows the planted program web_skips_worker_decode (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < truncated.test.ts:39:22
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 budgets.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 36.62 at its start; 7 s with the wait for a grant)
+
+     × AC7 #294.c08e4074 a task of benchmarks/budgets.json names #294.c08e4074, and the budgets are valid against the merge base's
+     × AC7 #294.c08e4074 the Opus fixture's bytes in the bundle are under 10% of its decoded bytes
+     × AC7 #294.c08e4074 a planted export that ships the Opus fixture decoded fails, naming the file
+     × AC7 #294.c08e4074 the FLAC fixture's ratio of bundle bytes to decoded bytes is read and recorded
+
+FAIL AC7 #294.c08e4074 a task of benchmarks/budgets.json names #294.c08e4074, and the budgets are valid against the merge base's
+  AssertionError: benchmarks/budgets.json has a task whose criteria name #294.c08e4074: expected [] to not deeply equal []
+  at budgets.test.ts:39:185
+
+FAIL AC7 #294.c08e4074 the Opus fixture's bytes in the bundle are under 10% of its decoded bytes
+  AssertionError: the Opus fixture is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"song","code":"web.strip","why":"the strip song plays media the bundle can't carry decoded"}],"why":"the web player's bundle can't carry song","core":"core@0.0.0","set_digest":"db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7"}: expected 'refused' to be 'exported' // Object.is equality
+  at receiptOf helpers.ts:155:122 < budgets.test.ts:64:21
+
+FAIL AC7 #294.c08e4074 a planted export that ships the Opus fixture decoded fails, naming the file
+  AssertionError: the Opus fixture: deep-show knows the planted program web_ships_opus_decoded (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < budgets.test.ts:77:22
+
+FAIL AC7 #294.c08e4074 the FLAC fixture's ratio of bundle bytes to decoded bytes is read and recorded
+  AssertionError: the ten-stem piece is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"stem_0","code":"web.strip","why":"the strip stem_0 plays media the bundle can't carry decoded"},{"item":"stem_1","code":"web.strip","why":"the strip stem_1 plays media the bundle can't carry decoded"},{"item":"stem_2","code":"web.strip","why":"the strip stem_2 plays media the bundle can't carry decoded"},{"item":"stem_3","code":"web.strip","why":"the strip stem_3 plays media the bundle can't carry decoded"},{"item":"stem_4","code":"web.strip","why":"the strip stem_4 plays media the bundle can't carry decoded"},{"item":"stem_5","code":"web.strip","why":"t … (764 more characters)
+  at receiptOf helpers.ts:155:122 < budgets.test.ts:87:21
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 readings.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 36.72 at its start; 8 s with the wait for a grant)
+
+     × AC7 #294.c08e4074 the decode time at load and the player's memory over its decoded sound are read and recorded, and count only on a reference Mac at rest
+
+FAIL AC7 #294.c08e4074 the decode time at load and the player's memory over its decoded sound are read and recorded, and count only on a reference Mac at rest
+  AssertionError: the ten-stem piece is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"stem_0","code":"web.strip","why":"the strip stem_0 plays media the bundle can't carry decoded"},{"item":"stem_1","code":"web.strip","why":"the strip stem_1 plays media the bundle can't carry decoded"},{"item":"stem_2","code":"web.strip","why":"the strip stem_2 plays media the bundle can't carry decoded"},{"item":"stem_3","code":"web.strip","why":"the strip stem_3 plays media the bundle can't carry decoded"},{"item":"stem_4","code":"web.strip","why":"the strip stem_4 plays media the bundle can't carry decoded"},{"item":"stem_5","code":"web.strip","why":"t … (764 more characters)
+  at receiptOf helpers.ts:155:122 < readings.test.ts:37:21
+
+== node node node_modules/vitest/vitest.mjs run --root tests/acceptance/294 frame-load.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism   (DEEP_BIN_DIR: the base's deep-show)   (exit 1; 1-minute load 37.13 at its start; 4 s with the wait for a grant)
+
+     × AC8 #294.d3745add with every frame held at 6 ms, 1.5 × the figure class's 4 ms of frame CPU, for 2 s the ten-stem piece records 0 underruns, and its mix in 10 ms blocks equals by hash the same span played without the load
+     × AC8 #294.d3745add a planted player that mixes inside the frame loop underruns under the held frames and fails, naming the underrun count
+
+FAIL AC8 #294.d3745add with every frame held at 6 ms, 1.5 × the figure class's 4 ms of frame CPU, for 2 s the ten-stem piece records 0 underruns, and its mix in 10 ms blocks equals by hash the same span played without the load
+  AssertionError: the ten-stem piece is exported to the web; the export answers {"outcome":"refused","code":"web.refused","refused":[{"item":"stem_0","code":"web.strip","why":"the strip stem_0 plays media the bundle can't carry decoded"},{"item":"stem_1","code":"web.strip","why":"the strip stem_1 plays media the bundle can't carry decoded"},{"item":"stem_2","code":"web.strip","why":"the strip stem_2 plays media the bundle can't carry decoded"},{"item":"stem_3","code":"web.strip","why":"the strip stem_3 plays media the bundle can't carry decoded"},{"item":"stem_4","code":"web.strip","why":"the strip stem_4 plays media the bundle can't carry decoded"},{"item":"stem_5","code":"web.strip","why":"t … (764 more characters)
+  at receiptOf helpers.ts:155:122 < frame-load.test.ts:45:5
+
+FAIL AC8 #294.d3745add a planted player that mixes inside the frame loop underruns under the held frames and fails, naming the underrun count
+  AssertionError: the ten-stem piece, exported: deep-show knows the planted program web_mixes_in_frame_loop (README: Planted programs); it answers {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  at run helpers.ts:94:171 < exportPiece helpers.ts:149:29 < frame-load.test.ts:75:22
+

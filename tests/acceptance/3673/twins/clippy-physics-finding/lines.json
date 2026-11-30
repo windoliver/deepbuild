@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-physics/src/lib.rs": [
+    {
+      "find": [
+        "pub mod backend;"
+      ],
+      "wrong": [
+        "pub mod backend;",
+        "pub fn plant_3673() -> u8 { return 1; }"
+      ]
+    }
+  ]
+}

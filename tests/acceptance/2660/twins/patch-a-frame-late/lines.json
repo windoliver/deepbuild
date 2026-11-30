@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/input.rs": [
+    {
+      "find": [
+        "        let late = if self.scenario.planted == Some(Planted::PatchShowsAFrameLate) {"
+      ],
+      "wrong": [
+        "        let late = if true {"
+      ]
+    }
+  ]
+}
