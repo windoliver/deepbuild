@@ -107,6 +107,12 @@ fn bound(argv: &[Val], ctx: &Ctx) -> Ctx {
 
 impl Reader {
     pub(super) fn find(&mut self, words: &[Val], env: &[(String, String)], ctx: &Ctx) {
+        let mut ctx = ctx.clone();
+        ctx.depth += 1;
+        if ctx.depth > DEPTH {
+            return self.too_deep(&ctx);
+        }
+        let ctx = &ctx;
         let texts: Vec<&str> = words
             .iter()
             .map(|v| v.text.as_deref().unwrap_or(""))

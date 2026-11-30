@@ -164,6 +164,9 @@ fn a_spelling_that_names_the_spec_reaches_it_and_its_twin_does_not() {
     assert!(bash("declare 1=build; rm -rf \"$1\"")
         .matches("effect:unknown-reach-delete")
         .is_some());
+    let starts = "a b c d e f g h i j k l m n o p q";
+    let nested = format!("find {starts} -exec ").repeat(14) + "true {} \\;";
+    assert!(bash(&nested).matches("write:/nowhere/*").is_some());
 }
 
 /// Paths under a folder that isn't there, so nothing resolves them on disk.
