@@ -1,0 +1,40 @@
+{
+  "living_artists": [
+    "Takashi Murakami",
+    "Yoshitomo Nara",
+    "Cindy Sherman",
+    "Kara Walker",
+    "Jeff Koons",
+    "Damien Hirst",
+    "Annie Leibovitz"
+  ],
+  "studios": [
+    "Pixar",
+    "Ghibli",
+    "Disney",
+    "DreamWorks",
+    "Aardman",
+    "Laika",
+    "Cartoon Saloon"
+  ],
+  "trademarks": [
+    "Risograph",
+    "Gestetner",
+    "Polaroid",
+    "Instax",
+    "Kodak",
+    "Kodachrome",
+    "Technicolor",
+    "Xerox",
+    "Pantone"
+  ],
+  "trademarked_characters": [
+    "Mickey Mouse",
+    "Hello Kitty",
+    "Pikachu",
+    "Snoopy",
+    "Batman",
+    "Superman",
+    "Bugs Bunny"
+  ]
+}
