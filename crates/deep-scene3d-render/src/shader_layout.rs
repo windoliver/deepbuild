@@ -107,6 +107,7 @@ pub(crate) fn lane() -> &'static Lane {
             "fill.wgsl",
             "flare.wgsl",
             "history.wgsl",
+            "lens.wgsl",
             "local_tone.wgsl",
             "mirror.wgsl",
             "motion.wgsl",

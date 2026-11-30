@@ -22,6 +22,7 @@ use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
 
+pub(crate) mod lens;
 pub(crate) mod measure;
 
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
@@ -59,6 +60,7 @@ pub struct PanelScope {
     pub(crate) texts: Option<((String, u64), Vec<TextBox>)>,
     /// #1217: its measure tool, session state.
     pub(crate) measure: measure::Viewer,
+    pub(crate) lens: deep_canvas_scene3d::reading::Viewer,
 }
 
 /// #1498: a panel's text, as its scope reads it.
@@ -242,6 +244,7 @@ impl Hub<'_> {
                     join: Default::default(),
                     texts: None,
                     measure: Default::default(),
+                    lens: Default::default(),
                 },
             );
             let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
@@ -396,6 +399,9 @@ impl Hub<'_> {
             Ok(Some(reply)) => return reply,
             Ok(None) => {}
             Err(e) => return e,
+        }
+        if let Some(reply) = self.lens_input(panel, &doc, event, g, serial) {
+            return reply;
         }
         // #504: a value for one of the document's own controls goes to its input track or its
         // session state (Control), never to the scope's view.
@@ -609,6 +615,7 @@ impl Hub<'_> {
             },
             _ => self.settle_focus(panel),
         }
+        self.lens_entered(panel, &doc, event, g);
         // #504: a click on a target, or Enter on a focused one, picks its option or stage: one
         // entry for a document-class control, stamped when the click pressed, and never a
         // selection.
@@ -705,6 +712,7 @@ impl Hub<'_> {
                 }
                 s.measure
                     .shown_in(&doc, self.scenario.module_planted.as_deref(), &mut state);
+                lens::shown_in(&s.lens, &mut state);
                 state
             }
             _ => Value::Null,
@@ -735,6 +743,7 @@ impl Hub<'_> {
         };
         // #539: the live view draws the viewer state of its pick controls, hover and focus.
         self.viewer_into(panel, &mut played);
+        let lens = self.lens_into(panel, &mut played, 0);
         // #548: and its logic items' previews of that state.
         if let Some(id) = id.filter(|_| live) {
             self.preview_into(&id, panel, 0, &mut played);
@@ -750,9 +759,13 @@ impl Hub<'_> {
             match self.view3d(&viewed, 0) {
                 Ok(Some((rgba, size))) => {
                     let png = crate::snapshot::png(rgba, size);
-                    return crate::evidence::put(&self.scenario.evidence, &png)
+                    let mut reply = crate::evidence::put(&self.scenario.evidence, &png)
                         .map(|sha| json!({"snapshot": {"sha256": sha, "w": size[0], "h": size[1]}}))
                         .unwrap_or_else(|_| refused("not_written"));
+                    if let (Some(lens), true) = (lens, reply.get("snapshot").is_some()) {
+                        reply["lens"] = lens;
+                    }
+                    return reply;
                 }
                 Ok(None) => {}
                 Err(e) => return e,
