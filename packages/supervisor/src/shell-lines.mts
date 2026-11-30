@@ -15,6 +15,7 @@ const PLAIN_TO_CMD = new RegExp(`^[A-Za-z0-9_+=.,:/@${BACKSLASH}${BACKSLASH}-]+$
 const ENDS_IN_BACKSLASHES = new RegExp(`(${BACKSLASH}${BACKSLASH}+)$`);
 const ESCAPED_IN_DOUBLE_QUOTES = ['"', '$', '`', BACKSLASH];
 const SELF = fileURLToPath(import.meta.url);
+const NODE_OPTIONS_OF_WHAT_IT_STARTS = 'DEEP_SHELL_NODE_OPTIONS';
 
 class NotRead extends Error {}
 class Exited extends Error { constructor(readonly status: number) { super('exit'); } }
@@ -127,13 +128,17 @@ function interpreterOf(file: string): string[] | undefined {
 
 function started(argv: string[], set: [string, string][], shell: Shell): number {
   const [name = '', ...args] = argv;
-  const env = Object.fromEntries([...[...shell.vars.values()].filter((v) => shell.exported.has(v.name.toUpperCase())).map((v) => [v.name, v.value]), ...set]);
-  const spawned = (file: string, given: string[], verbatim = false) => spawnSync(file, given, { cwd: shell.cwd, env, stdio: 'inherit', windowsHide: true, windowsVerbatimArguments: verbatim });
+  const env: Record<string, string> = Object.fromEntries([...[...shell.vars.values()].filter((v) => shell.exported.has(v.name.toUpperCase())).map((v) => [v.name, v.value]), ...set]);
+  const spawned = (file: string, given: string[], verbatim = false, withEnv = env) => spawnSync(file, given, { cwd: shell.cwd, env: withEnv, stdio: 'inherit', windowsHide: true, windowsVerbatimArguments: verbatim });
   const ended = (ran: ReturnType<typeof spawned>): number => {
     if (ran.error) { process.stderr.write(`sh: ${name}: ${ran.error.message}\n`); return CANNOT_RUN; }
     return ran.status ?? 1;
   };
-  if (SHELLS.has(basename(name).replace(/\.exe$/i, ''))) return ended(spawned(process.execPath, [...process.execArgv, SELF, ...args]));
+  if (SHELLS.has(basename(name).replace(/\.exe$/i, ''))) {
+    const options = Object.keys(env).find((key) => key.toUpperCase() === 'NODE_OPTIONS');
+    const forAShell = Object.fromEntries(Object.entries(env).filter(([key]) => key !== options));
+    return ended(spawned(process.execPath, [...process.execArgv, SELF, ...args], false, options === undefined ? forAShell : { ...forAShell, [NODE_OPTIONS_OF_WHAT_IT_STARTS]: env[options]! }));
+  }
   const file = programAt(name, shell);
   if (file === undefined) { process.stderr.write(`sh: ${name}: not found\n`); return NOT_FOUND; }
   const ending = extname(file).toLowerCase();
@@ -174,7 +179,9 @@ function ran(text: string, shell: Shell): number {
 
 function read(text: string, args: string[]): number {
   const shell: Shell = { cwd: process.cwd(), vars: new Map(), exported: new Set(), args, status: 0 };
-  for (const [name, value] of Object.entries(process.env)) if (value !== undefined) { assign(shell, name, value); shell.exported.add(name.toUpperCase()); }
+  for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== NODE_OPTIONS_OF_WHAT_IT_STARTS) { assign(shell, name, value); shell.exported.add(name.toUpperCase()); }
+  const options = process.env[NODE_OPTIONS_OF_WHAT_IT_STARTS];
+  if (options !== undefined) { assign(shell, 'NODE_OPTIONS', options); shell.exported.add('NODE_OPTIONS'); }
   for (const line of text.replace(/\r\n/g, '\n').split(`${BACKSLASH}\n`).join('').split('\n')) {
     try {
       let skip = false;

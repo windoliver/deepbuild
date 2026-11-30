@@ -14,8 +14,8 @@ import { availableParallelism, constants, homedir, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readSince, ulid, type Connection, type Event, type EventInput } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
-import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, whatWindowsNeeds, withShell, type Proc } from './procs.js';
-import { jobObject } from './job-object.js';
+import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, whatWindowsNeeds, type Proc } from './procs.js';
+import { inJob, jobObject } from './job-object.js';
 import { bubblewrapWith } from './bubblewrap.js';
 import type { Egress } from './egress.js';
 import { markerOf, quote, real, seatbeltWith } from './seatbelt.js';
@@ -786,7 +786,7 @@ class LocalSupervisor implements Supervisor {
     // The profile first: a grant the sandbox can't enforce refuses the start before anything is held or recorded.
     const launch = sandboxed
       ? await this.sandbox.confine({ argv: spec.argv, cwd, env }, grant, spec.run).catch(async (error: unknown) => { await egress?.close(); throw error; })
-      : { argv: process.platform === 'win32' ? [HELPER, 'job', markerOf(spec.run), '--', ...withShell(spec.argv)] : spec.argv, cwd, env };
+      : process.platform === 'win32' ? inJob({ argv: spec.argv, cwd, env }, spec.run) : { argv: spec.argv, cwd, env };
     // After a minute with no report, the stream is shown live again before a process can be refused anything.
     if (sandboxed) await this.warming;
     if (sandboxed && this.log && performance.now() - this.warmAt > WARM_MS) await this.warm(2000);

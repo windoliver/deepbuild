@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Launch } from './types.js';
 
 /** The native helper (native/helper.c), built beside the package's JavaScript. */
 export const HELPER = fileURLToPath(new URL('../dist/helper', import.meta.url));
@@ -15,7 +16,12 @@ const SHELL_LINES = fileURLToPath(new URL('./shell-lines.mjs', import.meta.url))
 const WINDOWS_NEEDS = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE'];
 
 export const readsShellLines = (argv: readonly string[]): boolean => WINDOWS && argv[0] === '/bin/sh';
-export const withShell = (argv: readonly string[]): string[] => (readsShellLines(argv) ? [process.execPath, '--preserve-symlinks', '--preserve-symlinks-main', SHELL_LINES, ...argv.slice(1)] : [...argv]);
+export const NODE_OPTIONS_OF_WHAT_THE_SHELL_STARTS = 'DEEP_SHELL_NODE_OPTIONS';
+export function withShell(launch: Launch): Launch {
+  if (!readsShellLines(launch.argv)) return launch;
+  const { NODE_OPTIONS: options, ...env } = launch.env;
+  return { ...launch, argv: [process.execPath, '--preserve-symlinks', '--preserve-symlinks-main', SHELL_LINES, ...launch.argv.slice(1)], env: options === undefined ? env : { ...env, [NODE_OPTIONS_OF_WHAT_THE_SHELL_STARTS]: options } };
+}
 
 export const whatWindowsNeeds = (): Record<string, string> => (WINDOWS ? Object.fromEntries(WINDOWS_NEEDS.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))) : {});
 
