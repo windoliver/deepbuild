@@ -116,9 +116,10 @@ export class Holds {
 
   private sorted(question: string): string | undefined {
     if (!this.o.sorter || !question) return undefined;
-    if (!isAbsolute(this.o.sorter)) return this.o.sorter;
+    const inline = this.o.sorter.trimStart().startsWith('{');
+    if (!inline && !isAbsolute(this.o.sorter)) return this.o.sorter;
     try {
-      const s = JSON.parse(readFileSync(this.o.sorter, 'utf8')) as { rule?: unknown; proceed?: unknown; answer?: unknown };
+      const s = JSON.parse(inline ? this.o.sorter : readFileSync(this.o.sorter, 'utf8')) as { rule?: unknown; proceed?: unknown; answer?: unknown };
       if (typeof s.rule !== 'string') return undefined;
       return s.answer === 'proceed' || (Array.isArray(s.proceed) && s.proceed.includes(question.trim())) ? s.rule : undefined;
     } catch {
