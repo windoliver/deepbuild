@@ -1,0 +1,14 @@
+{
+  "issue": 228,
+  "criterion": "#228.9ee1282e",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Fable 5.2), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-11-30T16:14:14Z",
+  "screenshots": {
+    "pythagoras-before.png": "b45054d51bed5672cde1dfc6f51156bda1f09c94fe2f0d194088c85cb71ab332",
+    "pythagoras-after.png": "7a43053b138af54e8e210a81285de9c07542634ea0b5a44b702020c09aa05c68",
+    "triangle-moving.apng": "d0fb1995a316a5a94b2a8c718f2daf9db553f51b308d0986f0e661f543ef846b"
+  },
+  "note": "Read from the two stills and from the recording: frames 0, 5, 10, 15 and 20 viewed, and in each of its 21 frames the triangle's edges, both braces' spans, starts and tips and the elbow's corner measured from the pixels, each within 1 px of where the triangle's keys put it. Before: a 3-4-5 triangle with a brace under leg a and one left of leg b, each spanning its leg with its tip at the middle and its label (a, b) centred past the tip; a square elbow in the right angle; the formula in a box with rounded corners and an even margin; the wrong step under a cross that runs corner to corner. After the triangle moves 80 u right and 60 u up: both braces, both labels and the elbow sit on the triangle as before, and the box and the cross stay with the formulas, which did not move. Plain, not wrong: the fixture's formula terms are blocks standing in for glyphs; a brace is shallow, 12 u deep, with narrow curls at the default sharpness; the cross reaches 6 u past its target's corners, its default gap.",
+  "maker": {"agent":{"model":"claude-fable-5-2","session":null}}
+}

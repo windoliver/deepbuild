@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/schedule/full.json": [
+    {
+      "find": [
+        "  \"build_set\": \"full\","
+      ],
+      "wrong": [
+        "  \"build_set\": \"full-3673\","
+      ]
+    }
+  ]
+}

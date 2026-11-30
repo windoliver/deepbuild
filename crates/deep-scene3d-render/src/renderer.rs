@@ -54,6 +54,7 @@ pub struct Renderer {
     pub(super) ies: local::Tables,
     /// The terrain overlays' cells (#537).
     pub(super) tints: tint::Store,
+    pub(super) covers: cover::Store,
     /// The projected insets (#506), and the unlit ones' pass with the clip-to-world matrix it
     /// reads, made when one draws.
     pub(super) insets: inset::Store,
@@ -210,6 +211,7 @@ pub struct Renderer {
     /// resolve_accumulates_frames' blend of the previous frame.
     pub(super) resolve: wgpu::RenderPipeline,
     pub(super) accumulate: Option<wgpu::RenderPipeline>,
+    pub(super) first_sample: Option<wgpu::RenderPipeline>,
     /// Render pipelines this renderer compiled, so a patch's new ones can be counted (#379).
     pub(super) compiled: u32,
     /// Each pipeline it compiled, by name, in the order it compiled them (#854).

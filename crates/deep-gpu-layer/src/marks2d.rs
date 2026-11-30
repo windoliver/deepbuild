@@ -794,13 +794,23 @@ impl Painter {
             .page
             .as_ref()
             .is_some_and(|p| p.sheet.is_some() || p.relief.is_some());
+        let inked = frame.print.as_ref().map(|p| p.inked()).unwrap_or_default();
         let groups = (on_paper || groups::composited(frame.marks())).then(|| {
             let mut clock = frame.clock;
             if planted == Some(Planted::DissolveReadsPlayback) {
                 clock.t = (self.played * groups::FLICKS as u64 / 60) as i64;
             }
             self.played += 1;
-            let layers: Vec<&[Arc<Drawn>]> = frame.layers.iter().map(Vec::as_slice).collect();
+            let uninked: Vec<Vec<Arc<Drawn>>>;
+            let layers: Vec<&[Arc<Drawn>]> = if inked.is_empty() {
+                frame.layers.iter().map(Vec::as_slice).collect()
+            } else {
+                let off_ink = |d: &&Arc<Drawn>| !inked.contains(d.mark.item());
+                uninked = (frame.layers.iter())
+                    .map(|l| l.iter().filter(off_ink).cloned().collect())
+                    .collect();
+                uninked.iter().map(Vec::as_slice).collect()
+            };
             let layer = groups::Layer {
                 layers: &layers,
                 size,
@@ -853,7 +863,6 @@ impl Painter {
             .clone();
         Box::new(move |encoder| {
             let base = stage.as_ref().map_or(&target, |s| &s.source.1);
-            let inked = printing.as_ref().map(|p| p.inked()).unwrap_or_default();
             // Each ink's coverage first, each Vello GPU draw on its own encoder and submit, since
             // its uploads land before any encoder that shares its buffers runs (#430).
             let mut inks = Ok(());

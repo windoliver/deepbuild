@@ -27,7 +27,7 @@ it.each([['30s',30_000],['2m',120_000],['1h',3_600_000],['1d',86_400_000]] as co
   let now = Date.UTC(2026, 0, 1, 12);
   const sent: string[] = [];
   writeFileSync(join(root, 'channels.json'), JSON.stringify({ channels: { first: {}, next: {} }, routes: [{ kinds: ['choice'], to: ['first'], next: ['next'], unseen, urgent: true }] }));
-  const ask: ChannelAsk = { handle: 'ask:ONE', kind: 'choice', question: 'Keep the heading?', options: [{ id: 'keep', label: 'Keep' }], status: 'shown', outcome: 'unanswered', answer: null, plan: null, revision: 1 };
+  const ask: ChannelAsk = { handle: 'ask:ONE', kind: 'choice', may_answer: null, question: 'Keep the heading?', options: [{ id: 'keep', label: 'Keep' }], status: 'shown', outcome: 'unanswered', answer: null, plan: null, revision: 1, routes: [] };
   const channels = new Channels({ root, hub: 'test', now: () => now, devices: new Devices(join(root,'devices.json')), loaded: () => [{ name: 'first', kind: 'chat', steps: false },{ name:'next', kind:'chat', steps:false }], asks: async () => [ask], append: async () => {}, answer: async () => {}, cancel: async () => {}, call: async (name, op) => { if (op === 'receive') return { answers: [], seen: [], conflict: null }; sent.push(name); return { outcome:'delivered', ack: 'accepted' }; } });
   vi.useFakeTimers({ toFake: ['setInterval','clearInterval','Date'] });
   vi.setSystemTime(now);

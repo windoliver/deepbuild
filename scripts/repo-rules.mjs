@@ -16,12 +16,15 @@ const fixes = {
   secret: `Remove or redact it (use ~/ or <name>); for a deliberate fixture, add an allowedFindings entry to ${config}.`,
   stale: `Remove the allowedFindings entry, or correct its path, kind or sha256.`,
   dep: `Remove it, or add it to ${config} with why the task needs it.`,
-  config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why.`,
+  config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why, and licenses its allow and dev_allow lists of names and its exceptions rows of package, version, license and why.`,
+  license: `Drop the dependency that pulls it in, or give it a licenses.exceptions row in ${config} naming the package, this version, its license and why; a license on dev_allow passes alone only where nothing but a dev-dependency, or npm's dev mark, reaches the package. Remove a stale row.`,
+  locks: 'Run cargo fetch --locked and npm ci once with the network, so every locked crate and installed package can be read offline.',
   flags: 'Remove the call: Node takes a V8 flag only when the process launches, so whoever launches Node passes it, as `deep hub start` passes --expose-gc.',
   read: 'Make the file readable, or remove it.',
   git: 'Install git and run this from a git checkout.',
   cargo: 'Install Rust with Cargo, which preflight already needs.',
   empty: 'Run this from a checkout whose files git lists.',
+  shaders: 'Build the web player again with node scripts/player-wasm.mjs and commit crates/deep-player/web/dist.',
   card: 'Give the folder a README.md with the headings What it is for, Where new code goes, What it may import and Deviations.',
   deviation: 'Correct the deviation to the file it is about, or remove it if the file is gone.',
   body: "Put <file>.statement.json beside it: drawn, with the script that drew it, or agreed, with a maintainer's signed agreement (scripts/body-fixtures.mjs).",
@@ -447,7 +450,10 @@ function checkPhysicsBuild() {
   const run = spawnSync(process.execPath, [join(root, 'scripts', 'physics-build.mjs')], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const lines = `${run.stdout ?? ''}`.split('\n').filter(Boolean);
   if (run.status === 0) report('PASS', 'physics-build', lines.join(' ').replace(/^PASS physics-build: /, ''));
-  else for (const l of lines.length ? lines : [`it didn't run: ${run.error?.message ?? run.stderr}`]) report('FAIL', 'physics-build', l.replace(/^FAIL /, ''), 'Remove the feature or flag the line names from the physics build: rapier3d stays at 0.36.1 with enhanced-determinism, without simd8 or parallel, built for the target\'s baseline features.');
+  else for (const l of lines.length ? lines : [`it didn't run: ${run.error?.message ?? run.stderr}`]) {
+    if (l.startsWith('BLOCKED physics-build: ')) report('BLOCKED', 'physics-build', l.slice('BLOCKED physics-build: '.length), 'Build the host\'s binary, which the reading never does: cargo build --locked --bin deep-physics.');
+    else report('FAIL', 'physics-build', l.replace(/^FAIL /, ''), 'Remove the feature or flag the line names from the physics build: rapier3d stays at 0.36.1 with enhanced-determinism, without simd8 or parallel, built for the target\'s baseline features. Send a math function the line names through the pinned libm at its call (deep_canvas::ops, or simba in a carried crate), or give an exact one its row in scripts/physics-imports.json.');
+  }
 }
 
 /** The display-text guard (#1456): a session's state never decided by words a person reads. */
@@ -464,6 +470,25 @@ function checkBodyFixtures() {
   const lines = run.status === 0 ? run.stdout.split('\n').filter(Boolean) : [];
   for (const line of lines) report(line.split(' ', 1)[0], 'body-fixtures', line.slice(line.indexOf(' ') + 1), line.startsWith('PASS ') ? undefined : fixes.body);
   if (!lines.length) report('BLOCKED', 'body-fixtures', `it didn't run: ${run.error?.message ?? /^\w*Error.*$/m.exec(run.stderr)?.[0] ?? `exit ${run.status}`}`, 'Run this from a git checkout that holds scripts/body-fixtures.mjs.');
+}
+
+function checkPlayerShaders() {
+  const run = spawnSync(process.execPath, [join(root, 'scripts', 'player-shaders.mjs')], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const lines = `${run.stdout ?? ''}`.split('\n').filter((line) => /^(?:PASS|FAIL|BLOCKED) player-shaders: /.test(line));
+  for (const line of lines) report(line.split(' ', 1)[0], 'player-shaders', line.slice(line.indexOf(': ') + 2), line.startsWith('PASS ') ? undefined : fixes.shaders);
+  if (!lines.length) report('BLOCKED', 'player-shaders', `it didn't run: ${run.error?.message ?? /^\w*Error.*$/m.exec(run.stderr)?.[0] ?? `exit ${run.status}`}`, 'Run this from a git checkout that holds scripts/player-shaders.mjs.');
+}
+
+async function checkLicenses(licenses) {
+  const problems = ['allow', 'dev_allow'].filter((list) => !Array.isArray(licenses?.[list]) || licenses[list].some((name) => typeof name !== 'string' || !name.trim())).map((list) => `licenses.${list} is not a list of license names`);
+  if (!Array.isArray(licenses?.exceptions)) problems.push('licenses.exceptions is not a list');
+  else licenses.exceptions.forEach((row, index) => {
+    for (const field of ['package', 'version', 'license', 'why']) if (typeof row?.[field] !== 'string' || !row[field].trim()) problems.push(`licenses.exceptions[${index}] has no ${field}`);
+  });
+  if (problems.length) return report('INVALID', 'licenses', `${config}: ${problems[0]}`, fixes.config);
+  const reader = await import('./licenses.mjs').catch((error) => error);
+  if (reader instanceof Error) return report('BLOCKED', 'licenses', `scripts/licenses.mjs could not be loaded (${reader.code ?? reader.message})`, 'Run this from a checkout that holds scripts/licenses.mjs.');
+  for (const [state, message] of reader.licenseFindings(root, licenses)) report(state, 'licenses', message, { FAIL: fixes.license, BLOCKED: fixes.locks }[state]);
 }
 
 function readConfig() {
@@ -483,7 +508,7 @@ function readConfig() {
     for (const [section, names] of Object.entries(sections ?? {}))
       for (const [name, entry] of Object.entries(names ?? {}))
         for (const field of ['spec', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) problems.push(`${manifest} ${section} ${name} has no ${field}`);
-  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {} };
+  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {}, licenses: rules.licenses };
 }
 
 checkWorkflows();
@@ -497,8 +522,8 @@ try {
   report('BLOCKED', 'deps', error.message, fixes.git);
   report('BLOCKED', 'security', error.message, fixes.git);
 }
+const rules = readConfig();
 if (files) {
-  const rules = readConfig();
   if (rules.error && !rules.error.endsWith('is missing')) report('INVALID', 'secrets', rules.error, fixes.config);
   else checkSecrets(files, rules.allowed ?? []);
   if (rules.error) report('INVALID', 'deps', rules.error, fixes.config);
@@ -509,9 +534,12 @@ if (files) {
   checkLeftovers();
   noteSize();
 }
+if (rules.error) report('INVALID', 'licenses', rules.error, fixes.config);
+else await checkLicenses(rules.licenses);
 checkPhysicsBuild();
 checkDisplayText();
 checkBodyFixtures();
+checkPlayerShaders();
 const order = ['FAIL', 'INVALID', 'BLOCKED', 'PASS', 'NOTE'];
 for (const { line, fix } of results.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))) console.log(fix ? `${line}\n  Fix: ${fix}` : line);
 if (results.some(({ state }) => ['FAIL', 'INVALID', 'BLOCKED'].includes(state))) process.exitCode = 1;
