@@ -290,9 +290,18 @@ fn sheet(flat: &[[f64; 2]], stood: &[[f64; 3]], thick: f64, under: bool) -> Opti
         .map(|q| [(q[0] - middle[0]) * METRES, (q[1] - middle[1]) * METRES])
         .collect();
     Some((
-        json!({"outline": plan, "thickness": thick}),
-        json!({"pos": pos, "rot": turns([across, normal, along])}),
+        json!({"outline": plan, "thickness": thick, "uv0": {"planar": {"axis": "y"}}, "uv_scale": 1}),
+        json!({"pos": pos, "rot": turns([across, normal, along]), "middle": middle}),
     ))
+}
+
+fn printed(front: &str, outline: &[[f64; 2]], middle: [f64; 2]) -> Value {
+    let [x0, y0, x1, y1] = deep_canvas_popup::dieline::bounds(outline);
+    let (wide, high) = (x1 - x0, y1 - y0);
+    json!({"base_color": [1, 1, 1, 1], "roughness": 0.9, "double_sided": true, "alpha_mode": "mask",
+        "maps": {"base_color": {"sha256": front, "wrap": "clamp", "transform": {
+            "rotation": 90, "scale": [-1000.0 / high, 1000.0 / wide],
+            "offset": [(middle[0] - x0) / wide, (middle[1] - y0) / high]}}}})
 }
 
 pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
@@ -312,13 +321,25 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
         item
     };
     let mut made: Vec<(String, Value)> = Vec::new();
-    let mut put = |from: &str, id: String, paper: [f64; 4], shape: Option<(Value, Value)>| {
-        let Some((params, at)) = shape else {
+    let mut put = |from: &str,
+                   id: String,
+                   paper: Result<[f64; 4], (&str, &[[f64; 2]])>,
+                   shape: Option<(Value, Value)>| {
+        let Some((params, mut at)) = shape else {
             return;
         };
-        let material = format!("{from}.paper");
+        let middle = at.as_object_mut().and_then(|a| a.remove("middle"));
+        let middle: [f64; 2] = middle
+            .and_then(|m| serde_json::from_value(m).ok())
+            .unwrap_or_default();
+        let (material, look) = match paper {
+            Ok(plain) => (
+                format!("{from}.paper"),
+                json!({"base_color": plain, "roughness": 0.9, "double_sided": true}),
+            ),
+            Err((front, outline)) => (format!("{id}.paper"), printed(front, outline, middle)),
+        };
         if !made.iter().any(|(m, _)| *m == material) {
-            let look = json!({"base_color": paper, "roughness": 0.9, "double_sided": true});
             made.push((material.clone(), like(from, &material, "material@1", look)));
         }
         let mut item = like(from, &id, "slab@1", params);
@@ -342,7 +363,7 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
             put(
                 &spread.id,
                 format!("{}.page{k}", spread.id),
-                PAGE_PAPER,
+                Ok(PAGE_PAPER),
                 sheet(&flat_pages[k], &corners, PAGE_BOARD_M, true),
             );
         }
@@ -353,7 +374,9 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
                 put(
                     &card.flat.id,
                     format!("{}.sheet{k}", card.flat.id),
-                    CARD_PAPER,
+                    card.front
+                        .as_deref()
+                        .map_or(Ok(CARD_PAPER), |f| Err((f, &card.flat.outline[..]))),
                     sheet(flat, &corners, card.caliper * METRES, false),
                 );
             }
