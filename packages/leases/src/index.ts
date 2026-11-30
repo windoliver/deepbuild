@@ -477,7 +477,8 @@ class Table implements LeaseTable {
     // One read of the process table per agent a tick: a leased command holds several leases under one agent.
     const starts = new Map<number, ReturnType<typeof startOf>>();
     for (const h of [...this.held.values()]) {
-      if (!this.held.has(h.lease.id)) continue;
+      // A lease whose release is being appended has ended for the tick: nothing is recorded of it after its release.
+      if (!this.held.has(h.lease.id) || this.ending.has(h.lease.id)) continue;
       if (now > h.lease.expires && this.plant === 'releases-at-expiry') {
         await this.end(h, []);
         continue;
