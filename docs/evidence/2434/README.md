@@ -58,3 +58,21 @@ The bound world is one box, whose inertia matrix has no off-diagonal term, so th
 ## The bake key
 
 `record.json`, `convex_bake`: the runtime digest and the convex world's bake key, before and after. Both moved, so the store's bake from before the change is not returned.
+
+## Pictures
+
+The fault has one visible form: the same world, stepped on two machines, ends in two places. These pictures are the convex world's hull as each machine stepped it, drawn by the app's renderer (`deep-gpu run`, `view3d`) from the poses `bake` answered natively and in wasm32. No mark kind draws a hull, so its eight corners are drawn: an orange ball where this Mac put a corner, a blue pin where wasm32 put the same corner. The strip above each frame is outside it: red is main at `de320cc80`, green is this change.
+
+- `rest-before-after.png`: the hull at rest, step 480, from 1.3 m. Before, each pin stands beside its ball: the two machines rest the hull 45.4 mm and 0.46° apart. After, each pin runs through its ball's centre.
+- `wide-rest-before-after.png`: the same moment from 5 m.
+- `drop-before-after.mp4`: the first 2.5 s of the drop at half speed, before beside after.
+
+The numbers under them, over 1,200 steps of each free world, the Mac against wasm32:
+
+| World | Before: steps whose pose differs, and apart at rest | After |
+|---|---|---|
+| convex | 1,199 of 1,201; 45.430 mm | 0 of 1,201; 0 mm |
+| compound | 1,200 of 1,201; 0.058 mm | 0 of 1,201; 0 mm |
+| offset | 1,200 of 1,201; 0.023 mm | 0 of 1,201; 0 mm |
+
+On one machine alone the change shows nothing: the Mac steps these worlds to a picture no eye tells from before.
