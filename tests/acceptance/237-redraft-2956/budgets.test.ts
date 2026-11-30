@@ -87,13 +87,13 @@ describe('#237.5459ad56 Budgets, on the reference Mac in the local preflight, co
 
   it('#237.5459ad56 a free port is granted, from the call to its answer, in under 50 ms at p95 (five runs of 100 grants after a warm-up)', async (ctx: TestContext) => {
     const { status, shown } = await judged('p95 of 100 exclusive port grants on the lease table', fiveRuns());
-    if (status === 'FAIL') throw Error(`${ID} FAIL ${shown}`);
+    expect(status, `${ID} FAIL ${shown}`).not.toBe('FAIL');
     if (status !== 'PASS') ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 900_000);
 
   it('#237.5459ad56 a planted table that spends 100 ms on each grant reads FAIL on the same runs', async (ctx: TestContext) => {
     const { status, shown } = await judged('the planted slow grant', fiveRuns('slow-grant'));
-    if (status === 'PASS') throw Error(`${ID} the planted table that spends 100 ms per grant must read FAIL, not PASS: ${shown}`);
+    expect(status, `${ID} the planted table that spends 100 ms per grant must read FAIL, not PASS: ${shown}`).not.toBe('PASS');
     if (status !== 'FAIL') ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 900_000);
 });
