@@ -58,7 +58,7 @@ pub const SIDECAR_KEYS: [&str; 9] = [
     "inputs",
     "at_times",
 ];
-pub const CHECK_KEYS: [&str; 11] = [
+pub const CHECK_KEYS: [&str; 13] = [
     "kind",
     "probe",
     "at_times",
@@ -72,6 +72,8 @@ pub const CHECK_KEYS: [&str; 11] = [
     "instruments",
     // logic.tuning's catalog records by hash, which a verdict reads from the store (#194).
     "catalogs",
+    "entry",
+    "loudness",
 ];
 /// Where a fixture's expected value came from, when not from the implementation itself.
 pub const EXPECTED_FROM: [&str; 4] = ["analytic", "upstream", "issue", "second_implementation"];

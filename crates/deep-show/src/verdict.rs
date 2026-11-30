@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{check_packed, Issue, Notice, CHECK};
 use deep_canvas::registry::{Raised, CORE_CHECK_KINDS};
+use deep_canvas_media::profiles::MIX_LOUDNESS;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted, Requirement, Show};
@@ -964,6 +965,9 @@ impl<'a> Hub<'a> {
             }
             if let Some((m, check)) = registered {
                 let mut input = r.check.clone();
+                if let (true, Some(map)) = (kind == MIX_LOUDNESS, input.as_object_mut()) {
+                    map.retain(|k, _| !["resolved", "loudness", "unmixed"].contains(&k.as_str()));
+                }
                 if let (Some(map), Some(values)) = (input.as_object_mut(), read.get(doc)) {
                     map.insert("read".into(), values.clone());
                 }
@@ -1003,7 +1007,7 @@ impl<'a> Hub<'a> {
                             map.insert("planted".into(), json!(p));
                         }
                     }
-                    if kind == deep_canvas_media::profiles::MIX_LOUDNESS {
+                    if kind == MIX_LOUDNESS {
                         match self.media.mix_read.get(doc) {
                             Some(Ok(read)) => input["loudness"] = read.clone(),
                             Some(Err(why)) => input["unmixed"] = why.clone(),

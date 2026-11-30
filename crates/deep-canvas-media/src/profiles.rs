@@ -412,9 +412,13 @@ pub fn mix_loudness(_doc: &Value, input: &Value) -> Report {
     let mut out = Report::default();
     let entry = input["entry"].as_str().unwrap_or_default();
     let resolved = &input["resolved"];
-    let row = (resolved["registry"] == LOUDNESS)
-        .then(|| loudness_targets(&resolved["value"]).ok())
-        .flatten();
+    let row = if resolved.is_null() {
+        delivery::profile(entry).map(delivery::Profile::targets)
+    } else {
+        (resolved["registry"] == LOUDNESS)
+            .then(|| loudness_targets(&resolved["value"]).ok())
+            .flatten()
+    };
     let Some(targets) = row else {
         out.raised.push((
             String::new(),
@@ -492,14 +496,13 @@ pub fn register(r: &mut Registrar) {
         "Name a shipped row, or pin the pack that fills the row and name it <pack>.<name>.",
         false,
     );
-    let held = json!({"registry": LOUDNESS, "value": broadcast()});
     let loud = json!({"integrated": -20.0, "true_peak": -6.0, "max_m": -18.0, "max_s": -19.0, "lra": 1.0, "seconds": 4.0});
     r.fixture("mix-loud", crate::fixtures::reverb_board(), None)
         .planted()
-        .sidecar(json!({"codes": [MIX_LOUDNESS], "checks": [{"kind": MIX_LOUDNESS, "entry": "planted.broadcast", "resolved": held, "loudness": loud}]}));
+        .sidecar(json!({"codes": [MIX_LOUDNESS], "checks": [{"kind": MIX_LOUDNESS, "entry": "r128", "loudness": loud}]}));
     r.fixture("mix-rowless", crate::fixtures::reverb_board(), None)
         .planted()
-        .sidecar(json!({"codes": [ROW_UNRESOLVED], "checks": [{"kind": MIX_LOUDNESS, "entry": "nowhere.row"}]}));
+        .sidecar(json!({"codes": [ROW_UNRESOLVED], "checks": [{"kind": MIX_LOUDNESS, "entry": "nowhere"}]}));
 }
 
 #[cfg(test)]
@@ -585,6 +588,18 @@ mod tests {
         assert_eq!(named, [&json!("integrated")]);
         assert_eq!(loud.raised[0].2["target"], json!(-24.0));
         assert_eq!(loud.raised[0].2["tolerance"], json!(2.0));
+    }
+
+    #[test]
+    fn a_shipped_row_is_read_by_its_name_where_no_row_was_resolved() {
+        let at = |integrated: f64| {
+            json!({"kind": MIX_LOUDNESS, "entry": "r128",
+                "loudness": {"integrated": integrated, "true_peak": -6.0, "max_m": -20.0, "max_s": -21.0, "lra": 1.0, "seconds": 10.0}})
+        };
+        assert!(mix_loudness(&Value::Null, &at(-23.0)).raised.is_empty());
+        let loud = mix_loudness(&Value::Null, &at(-20.0));
+        assert_eq!(loud.raised.len(), 1);
+        assert_eq!(loud.raised[0].1.code, MIX_LOUDNESS);
     }
 
     #[test]
