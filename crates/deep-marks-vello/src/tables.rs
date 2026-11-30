@@ -18,6 +18,12 @@ fn refused(code: &'static str, path: String) -> Refused {
     Refused { code, path }
 }
 
+fn stored(evidence: &Path, hash: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+    deep_canvas::stored::read(hash, |name| {
+        std::fs::read(evidence.join(&name[..2]).join(&name[2..])).ok()
+    })
+}
+
 /// Every mark set column of `doc` that reads a table (`{from: table asset ID, column: name}`,
 /// Mark set and columns; Asset: tables), read from the `evidence` store a `deep-show run` wrote:
 /// the table's bytes by the document asset's hash and its probe record beside them. Written in
@@ -56,7 +62,7 @@ pub fn tables(doc: &mut Map<String, Value>, evidence: Option<&Path>) -> Result<(
             };
             let file = evidence
                 .ok_or(deep_canvas::stored::Unread::Missing)
-                .and_then(|e| deep_canvas::stored::read(e, hash))
+                .and_then(|e| stored(e, hash))
                 .map_err(|unread| refused(unread.code(), format!("{path}: {hash}")))?;
             let record = evidence
                 .and_then(|e| std::fs::read(e.join("tables").join(format!("{hash}.json"))).ok())
@@ -165,7 +171,7 @@ impl Derived {
             });
         }
         let hash = record["lineage"].as_str()?;
-        let bytes = deep_canvas::stored::read(evidence?, hash).ok()?;
+        let bytes = stored(evidence?, hash).ok()?;
         let lineage: Value = serde_json::from_slice(&bytes).ok()?;
         let weakest = if Self::inputs(&lineage).any(|(_, sha)| {
             depth >= DEPTH

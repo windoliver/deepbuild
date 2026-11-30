@@ -10,6 +10,7 @@ pub mod building;
 pub mod cloud;
 pub mod clusters;
 pub mod contributed;
+pub mod cover;
 pub mod curve;
 pub mod cut;
 pub mod deviation;

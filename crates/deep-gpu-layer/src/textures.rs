@@ -102,7 +102,7 @@ pub fn prepare(
             let out =
                 std::env::temp_dir().join(format!("deep-gpu-map-{}-{key}", std::process::id()));
             let job = json!({"op": "transcode", "path": path, "role": role, "alpha_cutoff": of.cutoff,
-                             "bc": cfg!(target_os = "macos"), "out": out});
+                             "bc": cfg!(target_os = "macos") && of.block_format(), "out": out});
             let reply = decoder(app)?.ask(&job);
             let (Some(format), Some(size), Some(mips)) = (
                 reply["format"].as_str(),

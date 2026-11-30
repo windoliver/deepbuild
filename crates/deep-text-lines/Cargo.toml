@@ -1,0 +1,17 @@
+[package]
+name = "deep-text-lines"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# The text module's proof binary, `deep-text` (#390, #381, #856, #1430): JSON lines in, one answer
+# per line. Outside deep-text, which the canvas lint reads, because `shape`'s `ms` reads the clock
+# (#1430), and the lint keeps the clock out of checked code; nothing a check reads is computed here.
+[[bin]]
+name = "deep-text"
+path = "src/main.rs"
+
+[dependencies]
+deep-text = { path = "../deep-text" }
+serde_json = "1"

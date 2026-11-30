@@ -413,10 +413,10 @@ export class Workspaces {
     }
     return { drifted: [...out.drifted].sort(), stale: out.stale, reran: [...out.reran] };
   }
-  /** Every reading a `state.read` pins: evidence the retention pass keeps, or a later diff has nothing to read. */
-  async pinned(): Promise<string[]> {
-    const rows = (await this.o.raw(`SELECT DISTINCT json_extract(j.value, '$.digest') AS digest FROM events e, json_each(e.data, '$.readings') j WHERE e.kind = 'state.read'`)) as { digest: string }[];
-    return rows.map((r) => r.digest);
+  /** Of the files `among` names, each reading a `state.read` pins: evidence the retention pass keeps, or a later diff has nothing to read. */
+  async pinned(among: readonly string[]): Promise<string[]> {
+    const rows = (await this.o.raw(`SELECT hash FROM cites WHERE hash IN (SELECT value FROM json_each(?)) AND kind = 'state.read'`, [JSON.stringify(among)])) as { hash: string }[];
+    return rows.map((r) => r.hash);
   }
   /** Every workspace's drift, for the hub's timer. */
   async driftAll(): Promise<void> {

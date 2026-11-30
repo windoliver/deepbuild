@@ -178,6 +178,30 @@ export class AnswerDelivery {
     (r.notices ??= []).push(text);
   }
 
+  private readonly inReply = new Map<string, { session: string; later: string[]; notices: string[]; at: number }>();
+
+  inPromptReply(hook: string, session: string, later: string[], notices: string[], gone: boolean): void {
+    const now = this.options.services.now();
+    for (const [id, c] of this.inReply) if (c.at < now - 60_000) this.inReply.delete(id);
+    if (later.length || notices.length) this.inReply.set(hook, { session, later, notices, at: now });
+    if (gone) this.promptReplyGone(hook);
+  }
+
+  hookGone(hook: string, session: string): void {
+    for (const wake of this.waiting.get(session) ?? []) wake();
+    for (const [ask, handed] of this.handed) if (handed.hook === hook) void this.options.schedule.queue(() => this.unwoken(handed.session, ask)).catch(() => undefined);
+    this.promptReplyGone(hook);
+  }
+
+  promptReplyGone(hook: string): void {
+    const c = this.inReply.get(hook);
+    if (!c) return;
+    this.inReply.delete(hook);
+    const r = this.routesOf(c.session);
+    r.later.unshift(...c.later);
+    if (c.notices.length) r.notices = [...c.notices, ...(r.notices ?? [])];
+  }
+
   /**
    * The checks a stop's last message promises for later: the first sets the session's wake-up, or sets it again,
    * keeping its first end; a wake-up never sets itself again. A promise set a fourth time, or due past its end, is
@@ -312,7 +336,7 @@ export class AnswerDelivery {
 
   /** The promises the record holds that still wait, after a restart or of a session forgotten: each set one is armed again, each due one waits for its hook. */
   private async restorePromises(of?: string): Promise<void> {
-    const rows = (await this.options.services.record.raw(`SELECT session_id AS session, kind, data, ts FROM events WHERE kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked', 'session.end') AND ${of === undefined ? 'session_id IS NOT NULL' : `session_id = '${sql(of)}'`} ORDER BY log_pos`)) as { session: string; kind: string; data: string | Obj; ts: number }[];
+    const rows = (await this.options.services.record.raw(`SELECT session_id AS session, kind, data, ts FROM events WHERE (kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked') OR (kind = 'session.end' AND session_id IN (SELECT session_id FROM events WHERE kind = 'promise.set'))) AND ${of === undefined ? 'session_id IS NOT NULL' : `session_id = '${sql(of)}'`} ORDER BY log_pos`)) as { session: string; kind: string; data: string | Obj; ts: number }[];
     const handedAt = new Map<string, number>();
     for (const row of rows) {
       // A session's end takes its promise with it: nothing wakes a session that is gone.
