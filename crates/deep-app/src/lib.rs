@@ -51,9 +51,9 @@ pub mod gpu_view;
 pub mod hdr_fixture;
 #[cfg(target_os = "macos")]
 pub mod hdr_layer;
+pub mod hosted;
 pub mod hub;
 pub mod icons;
-pub mod hosted;
 /// #1486: chrome thumbnails through the one image service.
 pub mod images;
 pub mod installed;

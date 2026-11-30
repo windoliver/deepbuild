@@ -453,3 +453,20 @@ pub fn mount(
     .detach();
     Ok(view)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hosted_tree_may_key_its_elements_by_id() {
+        let keyed = parse("v_flex .size_full :id[Str(\"board\")]\n  text \"alpha\"\n").unwrap();
+        assert_eq!(unknown_element(&keyed), None);
+    }
+
+    #[test]
+    fn an_id_that_is_not_a_string_is_refused() {
+        let odd = parse("v_flex :id[Number(1.0)]\n").unwrap();
+        assert_eq!(unknown_element(&odd), Some(".id".to_owned()));
+    }
+}
