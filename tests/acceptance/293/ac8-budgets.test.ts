@@ -1,10 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  AC, REPO, TIMEOUT, asset, failsNaming, inconclusive, int, mediaMixCall, mixOf, none, once, obj, prebuild, runShow, runShowTimed, secs, useTemp,
+  AC, REPO, TIMEOUT, asset, benchmark, failsNaming, fiveAfterWarmUp, int, mediaMixCall, mixOf, none, once, obj, prebuild, recordReading, runShow, runShowTimed, secs, useTemp,
   type ShowPlanted,
 } from './helpers.ts';
 import { CROWD, CROWD_SECONDS, TRACK_B, crowdDoc, crowdTone, firstFixture, trackNoise } from './fixtures.ts';
@@ -16,15 +15,6 @@ const TAG = AC[8].split(' ')[1]!;
 const EACH_BLOCK = 'spawn_requantizes_each_block';
 const TWO_PERCENT_OF_ONE_CORE_MS = 0.02 * CROWD_SECONDS * 1000;
 const MIB = 1024 * 1024;
-
-interface Load { start: number; end: number }
-interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; reason?: string }
-interface Benchmark {
-  validateBudgets(current: unknown, base: unknown): void;
-  fingerprint(): Record<string, unknown>;
-  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; loads: Load[] }): Judged;
-}
-const benchmark = () => import(join(REPO, 'scripts', 'benchmark.mjs')) as Promise<Benchmark>;
 
 function gridLineFailures(planted?: ShowPlanted): string[] {
   const what = `media_mix of the first fixture, whose Spawn b is quantized${planted ? ` (planted ${planted})` : ''}`;
@@ -69,23 +59,12 @@ describe(`${AC[8]} budgets: quantized planning adds no work per block, and what 
       const mix = mixOf(replies[0]!, tenSeconds, what);
       return { ms, sha256: mix.segments[0]!.sha256, voices: mix.voices.length };
     };
-    const runs: number[] = [];
-    const loads: Load[] = [];
-    for (let r = 0; r < 6; r++) {
-      const start = loadavg()[0]!;
+    const { runs, loads } = fiveAfterWarmUp(() => {
       const [withAir, without] = [played(true), played(false)];
       expect([withAir.voices, without.voices], `each side plays its ${CROWD} voices`).toEqual([CROWD, CROWD]);
       expect(withAir.sha256, 'air changes what the 48 voices sound like, so the side timed with air runs its filters and sends').not.toBe(without.sha256);
-      if (r > 0) { runs.push(Math.max(0, withAir.ms - without.ms)); loads.push({ start, end: loadavg()[0]! }); }
-    }
-    const { fingerprint, judgeLimit } = await benchmark();
-    const machine = fingerprint();
-    const readable = judgeLimit({ limit: Number.MAX_SAFE_INTEGER, runs, fingerprint: machine, loads });
-    const against = judgeLimit({ limit: TWO_PERCENT_OF_ONE_CORE_MS, runs, fingerprint: machine, loads });
-    const median = [...runs].sort((x, y) => x - y)[2]!;
-    const reading = `${CROWD} voices with air add ${runs.map((ms) => ms.toFixed(0)).join(', ')} ms to 10 s at 48 kHz on this suite's debug build: a median of ${median.toFixed(0)} ms, ${(median / (CROWD_SECONDS * 10)).toFixed(1)}% of one core, against the estimate of 2% (${TWO_PERCENT_OF_ONE_CORE_MS} ms); loads ${loads.map((l) => `${l.start.toFixed(1)} to ${l.end.toFixed(1)}`).join(', ')} on ${String(machine['model'])} macOS ${String(machine['macosBuild'])}`;
-    console.log(`${AC[8]} reading: ${reading}; against the estimate: ${against.status}`);
-    expect(readable.status, reading).not.toBe('BLOCKED');
-    if (readable.status !== 'PASS') inconclusive(`${reading}: ${readable.reason ?? readable.status}`);
+      return Math.max(0, withAir.ms - without.ms);
+    });
+    await recordReading(AC[8], `${CROWD} voices with air add, to 10 s at 48 kHz on this suite's debug build`, TWO_PERCENT_OF_ONE_CORE_MS, CROWD_SECONDS * 1000, runs, loads);
   }, TIMEOUT);
 });

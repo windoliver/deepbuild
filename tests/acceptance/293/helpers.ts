@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { loadavg, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
@@ -406,3 +406,33 @@ export function firstSampleThatDiffers(straight: Pcm, seeked: SegmentReply, pcm:
   return firstDifference(straight, pcm, from, to) ?? from;
 }
 export const inBlock = (sample: number): string => `${atSample(sample)}, in block ${blockOf(sample)} (128 samples a block)`;
+
+export interface Load { start: number; end: number }
+interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; reason?: string }
+interface Benchmark {
+  validateBudgets(current: unknown, base: unknown): void;
+  fingerprint(): Record<string, unknown>;
+  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; loads: Load[] }): Judged;
+}
+export const benchmark = (): Promise<Benchmark> => import(join(REPO, 'scripts', 'benchmark.mjs')) as Promise<Benchmark>;
+export function fiveAfterWarmUp(once: () => number): { runs: number[]; loads: Load[] } {
+  const runs: number[] = [];
+  const loads: Load[] = [];
+  for (let r = 0; r < 6; r++) {
+    const start = loadavg()[0]!;
+    const ms = once();
+    if (r > 0) { runs.push(ms); loads.push({ start, end: loadavg()[0]! }); }
+  }
+  return { runs, loads };
+}
+export async function recordReading(tag: string, what: string, estimateMs: number, wholeMs: number, runs: number[], loads: Load[]): Promise<void> {
+  const { fingerprint, judgeLimit } = await benchmark();
+  const machine = fingerprint();
+  const readable = judgeLimit({ limit: Number.MAX_SAFE_INTEGER, runs, fingerprint: machine, loads });
+  const against = judgeLimit({ limit: estimateMs, runs, fingerprint: machine, loads });
+  const median = [...runs].sort((x, y) => x - y)[2]!;
+  const reading = `${what}: ${runs.map((ms) => ms.toFixed(0)).join(', ')} ms, a median of ${median.toFixed(0)} ms, ${((100 * median) / wholeMs).toFixed(1)}% of one core, against the estimate of ${((100 * estimateMs) / wholeMs).toFixed(0)}% (${estimateMs} ms); loads ${loads.map((l) => `${l.start.toFixed(1)} to ${l.end.toFixed(1)}`).join(', ')} on ${String(machine['model'])} macOS ${String(machine['macosBuild'])}`;
+  console.log(`${tag} reading: ${reading}; against the estimate: ${against.status}`);
+  expect(readable.status, reading).not.toBe('BLOCKED');
+  if (readable.status !== 'PASS') inconclusive(`${reading}: ${readable.reason ?? readable.status}`);
+}

@@ -56,8 +56,9 @@ each waited for, none stopped by name or port.
 `lane.json` says how the folder runs: alone (`binary`: its files build with cargo and read `target/`), with
 `ac8-budgets.test.ts` timed. No file is listed slow: none has a recorded run on an implementation yet, and on the
 base's mixer each file's work took under a minute here (a cold seek to 1,935 s, criterion 4's, renders forward from 0
-in about 20 s under a load of 30). A file holds the real program to its judgement once and reuses the result in its
-planted tests.
+in about 20 s on this Mac while other sessions built on it). A file holds the real program to its judgement once and
+reuses the result in its planted tests. A run leaves vitest's cache in `tests/acceptance/293/node_modules/.vite`,
+which git ignores.
 
 **`scripts/repo-rules.json` needs two rows for `tests/acceptance/293/wat/Cargo.toml`**, as each suite with an
 assembler of its own has (#544's, #3605's): `wat` `=1.263.0` ("Issue #293's blind suite: its own assembler for the
@@ -87,7 +88,11 @@ The harness was checked against the base's real components before the base run, 
 - the measurements read known signals: through the base's `eq` low-pass (Q 1/√2) at 4,242.6407 Hz the response reads
   −0.012 dB at 1,000 Hz, −3.0103 dB at 4,242.6 Hz and −21.8 dB at 12,000 Hz, and at 10,450 Hz it reads −0.064 dB at
   4,242.6 Hz; a bus send at −23 dB reads −22.999999 dB; with no filter the response is flat within 2e-7 dB; a muted
-  send bus leaves the dry mix bit for bit.
+  send bus leaves the dry mix bit for bit;
+- criterion 8's reading runs end to end: with the crowd 1 dB quieter standing in for `air` (the base's mixer then
+  takes a power a sample), five differences read a median of 3,859 ms over 10 s, and the test's path failed
+  `INCONCLUSIVE` on this Mac (a reference Mac, its thermal state fair and its load 38 on 18 cores); the base's
+  `benchmarks/budgets.json` passes `validateBudgets` against itself.
 
 ## The surface under test
 
@@ -125,7 +130,7 @@ answers. A seek is a segment that doesn't start where the one before ended (or, 
 | What a voice's send carries | *(chosen reading)* the voice as it reaches its own bus, after its gain, pan and distance gain, times the send's gain, added into the send's bus: the level is read as the power the send adds to the master, both channels, against the power of the same voice with `send: "none"`. The tests read it on a 200 Hz tone, far under every cutoff, so whether the send is taken before or after the low-pass doesn't show | the design's "a send of the voice to `bus`"; #1818's sends |
 | A voice that moves | *(chosen)* `scene.items.<ID>.position: {keys: [{t, value: [x, y, z], interp}]}`: a scene item's position as keys, linear to the next or held, held before the first and after the last, as the base reads an item's `yaw` keys; an Emitter on that item reads its distance and pan from it per block | the base's `yaw` keys |
 | `mix.spawns.<ID>.grid_lines` | *(chosen)* a report a Spawn in the reply, as `mix.processors` and `mix.synths` report by ID: `grid_lines` is how many grid lines the mix computed for that Spawn's voices in this call, planning and rendering together. One for each occurrence a quantized Spawn plans, whatever the segments' length | chosen (criterion 8's counter) |
-| The scenario's `planted` | the eleven names below, and `occurrences_drop_offset` | #500's form |
+| The scenario's `planted` | the twelve names below, and `occurrences_drop_offset` | #500's form |
 | `benchmarks/budgets.json` | a task whose `criteria` hold `#293.bf4f3590`, valid by `validateBudgets` against the merge base's file | the perf lane's form (#204's, #3033's) |
 
 ### Planted twins
@@ -283,5 +288,10 @@ shorter strip; `air`'s `near`, `far`, `from` and `to` other than the defaults, v
 item (`at: a | b`); offsets read by bursts, `start_on`, `since`, `last`, `next` and `rank`; the list's order with
 offsets; a rollback dropping rows with their offsets; offsets in step hashes, the bake key and logic.determinism;
 `occurrence.undeclared`; a video export; the web runner. They are follow-ups for the implementer's own tests.
+
+The issue's one comment moves here, from #491, the half of the cue alignment record that needs sound bakes (the strip
+cue, the word, onset, peak and occurrence anchors, `move: sound` and `land: sample`). No criterion of this issue
+reaches a cue, so none is tested here; the base's `media_mix` already resolves a strip cue on an onset or a peak with
+`land: frame | sample` (#500).
 
 `BASE-FAILURE.txt` is the run at the base.

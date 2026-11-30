@@ -1,73 +1,94 @@
-# #293 acceptance suite at the base: d63e9cdf01dc5716af68fbeda51c899cec2d5427 ("Merge pull request #3881"; it holds
-# #544, #500, #499, #1818 and #204), clean but for tests/acceptance/293 added.
+# #293 acceptance suite at the base: this worktree's HEAD d63e9cdf01dc5716af68fbeda51c899cec2d5427 ("Merge pull
+# request #3881"; it holds #544, #500, #499, #1818 and #204), clean but for tests/acceptance/293 added.
 # Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
 #   scripts/lease npx vitest run --root tests/acceptance/293 --testTimeout=600000 --no-file-parallelism
-# Result: 31 of 31 tests fail (12 of 12 files). The base refuses `offset` on an emitted kind, ignores a Spawn's
-# `quantize`, `ends`, `enter` and `air`, refuses an Emitter whose item's `position` holds keys, answers no
-# `mix.spawns`, knows none of the planted names, and benchmarks/budgets.json holds no task for #293.bf4f3590.
-# This is the blind job's own run, its one run at the base, as it left it in its scratch folder. The job was held at
-# a command waiting for a person's approval before it wrote this file, so the implementing session copied the run
-# here whole, with the job's worktree path written as <tmp>/blind and nothing else changed.
+# (scripts/lease found no `deep` CLI here, as its first line says; DEEP_LEASE_WAIT=120 was set for its wait. The
+# worktree's folder is written <tmp>. The Mac's 18 cores were shared with other sessions' builds.) Exit status 1.
+# Result: 31 of 31 tests fail (12 of 12 files), every one on an assertion naming the missing behaviour; nothing is
+# BLOCKED or INCONCLUSIVE and nothing crashed in this suite's helpers. The base's deep-logic and deep-show build and
+# run, and answer:
+#   - a piece whose kind declares `offset: true` (bake) with logic_refused, "note: an emitted kind has no field
+#     offset" (AC1 tests 1 and 3, AC2 tests 1 to 3), and `media_mix` of the sequencer's document with that refusal
+#     as a document.validate issue (AC1 test 2, AC3 tests 1 and 2);
+#   - `media_mix` of a Spawn with `quantize` as of one without: the cue's voice from its occurrence, 4,704,000,000
+#     flicks, sample 320,000, and the drift's voices from theirs, the first 1,365,677,418 flicks before bar line
+#     1,000 (AC4 tests 1 and 2; tests 3 and 4 fail there, on the real program's judgement);
+#   - `media_mix` of a Spawn with `air` as of one without: each response flat (0.000 dB at 1,000, 4,242.6 and
+#     12,000 Hz) and no send (AC5 tests 1 and 2, AC6 tests 1 and 2), and 48 voices whose PCM is the same with `air`
+#     and without (AC8 test 4, which so fails before it times anything);
+#   - `media_mix` of an Emitter whose item's `position` is keys with bad_media, "emitter siren: position" (AC7
+#     tests 1 and 2);
+#   - a `media_mix` reply with no `spawns` report (AC8 tests 2 and 3), and a benchmarks/budgets.json with no task
+#     whose criteria name #293.bf4f3590 (AC8 test 1);
+#   - `media_mix` of Spawns with `ends` and `enter` as of ones without: B from its occurrence at 5.2 s
+#     (3,669,120,000 flicks), A at full gain at 6.25 s and still sounding at 7 s, planned to its strip's end (AC9
+#     tests 1 to 3, AC12 tests 1 and 2: A's gain at 6.2 s reads 0.000 dB, so the seek is into no fade); B from its
+#     strip's start and A's second voice from its occurrence at 37.2 s (AC10 tests 1 and 2); B and C both from
+#     their occurrences, none on bar line 3 (AC11 tests 1 and 2).
+# Each planted test holds the real program to its judgement first, so at the base it fails there, before its planted
+# name (which the base doesn't know) is used. Not reached at the base, since an earlier assertion fails: every seek
+# comparison (AC3, AC7, AC12), the trap's fields (AC2), and criterion 8's five timed readings and `judgeLimit`.
+# Before this run, probes (not committed) checked the harness on the base's components: README, Run them.
 
 scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npx vitest run --root tests/acceptance/293 --testTimeout=600000 --no-file-parallelism` runs under the throttle's grant with no lease
 
- RUN  v5.0.5 <tmp>/blind/tests/acceptance/293
+ RUN  v5.0.5 <tmp>/tests/acceptance/293
 
- ❯ ac8-budgets.test.ts (4 tests | 4 failed) 9267ms
-   ❯ AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core (4)
-     × AC8 #293.bf4f3590 the perf lane holds a task whose criteria name #293.bf4f3590, and its budgets are valid against the merge base's 41ms
-     × AC8 #293.bf4f3590 a quantized Spawn computes one grid line a voice at planning, the same over 7 s and over 8 s of blocks 3927ms
-     × AC8 #293.bf4f3590 a planted Spawn that recomputes its grid line each block (spawn_requantizes_each_block) adds work and fails, naming the Spawn 551ms
-     × AC8 #293.bf4f3590 on the reference Mac the time 48 voices with air add over 10 s at 48 kHz is recorded against 200 ms, 2% of one core (five readings after a warm-up) 2604ms
- ❯ ac4-tempo-grid.test.ts (4 tests | 4 failed) 23709ms
+ ❯ ac4-tempo-grid.test.ts (4 tests | 4 failed) 40081ms
    ❯ AC4 #293.cf41e198 a quantized Spawn starts on the first line of its tempo grid at or after its occurrence, and the lines never drift (4)
-     × AC4 #293.cf41e198 at 140 beats a minute a Spawn on the bar starts its strip at bar line 4, 4,838,400,000 flicks (6.857 s), for an occurrence at step 400 of a 60 Hz item (6.667 s) 3899ms
-     × AC4 #293.cf41e198 at 124 beats a minute bar line 1,000 sits at 1,365,677,419,354 flicks, and an occurrence on a line starts on it 17443ms
+     × AC4 #293.cf41e198 at 140 beats a minute a Spawn on the bar starts its strip at bar line 4, 4,838,400,000 flicks (6.857 s), for an occurrence at step 400 of a 60 Hz item (6.667 s) 23129ms
+     × AC4 #293.cf41e198 at 124 beats a minute bar line 1,000 sits at 1,365,677,419,354 flicks, and an occurrence on a line starts on it 14752ms
      × AC4 #293.cf41e198 a planted Spawn that starts at the occurrence (spawn_starts_at_occurrence) fails, naming it 1ms
-     × AC4 #293.cf41e198 a planted grid that adds a rounded bar length 1,000 times (quantize_adds_rounded_lengths) sits 354 flicks early and fails, naming the line 0ms
- ❯ ac2-offset-trap.test.ts (3 tests | 3 failed) 1647ms
-   ❯ AC2 #293.c3cc1835 an offset at or past the step length traps (3)
-     × AC2 #293.c3cc1835 an offset equal to the step length, 11,760,000 flicks, traps with kind occurrences, naming the kind note and the offset, and the list keeps the row one flick short of it 713ms
-     × AC2 #293.c3cc1835 an offset past the step length, 4,294,967,295 flicks, traps with kind occurrences, naming the kind note and the offset 18ms
-     × AC2 #293.c3cc1835 a planted module that clamps the offset to the step (occurrence_offset_clamped) plays on and fails, naming the row 13ms
- ❯ ac1-sequencer.test.ts (3 tests | 3 failed) 6749ms
+     × AC4 #293.cf41e198 a planted grid that adds a rounded bar length 1,000 times (quantize_adds_rounded_lengths) sits 354 flicks early and fails, naming the line 1ms
+ ❯ ac8-budgets.test.ts (4 tests | 4 failed) 8795ms
+   ❯ AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core (4)
+     × AC8 #293.bf4f3590 the perf lane holds a task whose criteria name #293.bf4f3590, and its budgets are valid against the merge base's 57ms
+     × AC8 #293.bf4f3590 a quantized Spawn computes one grid line a voice at planning, the same over 7 s and over 8 s of blocks 4272ms
+     × AC8 #293.bf4f3590 a planted Spawn that recomputes its grid line each block (spawn_requantizes_each_block) adds work and fails, naming the Spawn 479ms
+     × AC8 #293.bf4f3590 on the reference Mac the time 48 voices with air add over 10 s at 48 kHz is recorded against 200 ms, 2% of one core (five readings after a warm-up) 2375ms
+ ❯ ac1-sequencer.test.ts (3 tests | 3 failed) 9860ms
    ❯ AC1 #293.3db8fc48 a 60 Hz sequencer's sixteenths at 140 beats a minute fall on their lines, not on its steps (3)
-     × AC1 #293.3db8fc48 the note kind with offset holds 128 rows over 8 bars, row n at the step holding line n with the line's offset, its flick n × 75,600,000 exactly 652ms
-     × AC1 #293.3db8fc48 a Spawn on the list starts each of the 128 voices on the first sample at or after its row's flick 3506ms
-     × AC1 #293.3db8fc48 a planted logic module that drops the offset (occurrences_drop_offset) puts every row at its step's time and starts every voice there, up to 16.7 ms early, and fails, naming the first note 39ms
- ❯ ac7-air-seek.test.ts (2 tests | 2 failed) 6034ms
+     × AC1 #293.3db8fc48 the note kind with offset holds 128 rows over 8 bars, row n at the step holding line n with the line's offset, its flick n × 75,600,000 exactly 823ms
+     × AC1 #293.3db8fc48 a Spawn on the list starts each of the 128 voices on the first sample at or after its row's flick 3865ms
+     × AC1 #293.3db8fc48 a planted logic module that drops the offset (occurrences_drop_offset) puts every row at its step's time and starts every voice there, up to 16.7 ms early, and fails, naming the first note 29ms
+ ❯ ac10-same-position.test.ts (2 tests | 2 failed) 6439ms
+   ❯ AC10 #293.86d52532 under enter: same_position a new track enters where the ending one has reached (2)
+     × AC10 #293.86d52532 with two 60 s strips B's first sample at 6.0 s is its strip's sample at 6.0 s, and A, changing back on the bar line at 38 s from an occurrence at 37.2 s, enters at 38.0 s of its strip 4998ms
+     × AC10 #293.86d52532 a planted Spawn that enters at 0 (enter_same_position_at_zero) fails, naming the voice 1ms
+ ❯ ac7-air-seek.test.ts (2 tests | 2 failed) 6329ms
    ❯ AC7 #293.ed1cc52b a moving voice's filter is carried across a seek (2)
-     × AC7 #293.ed1cc52b a voice that moves from 10 m to 60 m over 2 s grows duller, and seeked to 1.3 s and played it equals playing straight bit for bit 3587ms
-     × AC7 #293.ed1cc52b a planted filter that restarts its state at the seek (air_filter_restarts_at_seek) differs and fails, naming the first block 179ms
- ❯ ac9-ends.test.ts (3 tests | 3 failed) 5606ms
+     × AC7 #293.ed1cc52b a voice that moves from 10 m to 60 m over 2 s grows duller, and seeked to 1.3 s and played it equals playing straight bit for bit 4069ms
+     × AC7 #293.ed1cc52b a planted filter that restarts its state at the seek (air_filter_restarts_at_seek) differs and fails, naming the first block 213ms
+ ❯ ac9-ends.test.ts (3 tests | 3 failed) 5320ms
    ❯ AC9 #293.4a293bee a new track on the bar ends the old one over a beat (3)
-     × AC9 #293.4a293bee at 120 beats a minute an occurrence at 5.2 s starts B at 4,233,600,000 flicks (6.0 s); A's gain reads −3.01 dB within 0.05 dB at 6.25 s, and A is gone from 4,586,400,000 flicks (6.5 s) 3959ms
+     × AC9 #293.4a293bee at 120 beats a minute an occurrence at 5.2 s starts B at 4,233,600,000 flicks (6.0 s); A's gain reads −3.01 dB within 0.05 dB at 6.25 s, and A is gone from 4,586,400,000 flicks (6.5 s) 4034ms
      × AC9 #293.4a293bee a planted Spawn that never ends A (ends_never_ends) still sounds A at 7 s and fails, naming the voice 1ms
      × AC9 #293.4a293bee a planted Spawn that starts the fade at the occurrence (ends_fade_from_occurrence) is already fading at 5.5 s and fails, naming the sample 0ms
- ❯ ac3-sequencer-seek.test.ts (2 tests | 2 failed) 5445ms
-   ❯ AC3 #293.964b035c the sequencer seeked into bar 5 sounds as it does played straight (2)
-     × AC3 #293.964b035c played straight, seeked back to bar 5's line and seeked into bar 5 from nothing, the PCM from the seek on is the same bit for bit 3794ms
-     × AC3 #293.964b035c a planted Spawn that reads offsets from the live step clock (spawn_offsets_from_live_clock) differs after the seek and fails, naming the first voice 191ms
- ❯ ac12-seek-into-fade.test.ts (2 tests | 2 failed) 4869ms
-   ❯ AC12 #293.4d752e8b a seek into a fade reads the same starts, ends and gains (2)
-     × AC12 #293.4d752e8b the first fixture played from a seek to 6.2 s, inside A's fade, equals the same span of a straight play bit for bit 3853ms
-     × AC12 #293.4d752e8b a planted planner that restores only the new voice (seek_restores_only_new_voice) drops A's fade, differs and fails, naming the first block 1ms
- ❯ ac5-air.test.ts (2 tests | 2 failed) 4845ms
-   ❯ AC5 #293.f220fe81 air at its defaults dulls a far voice and sends it to the reverb bus by its distance (2)
-     × AC5 #293.f220fe81 a voice 35 m from the listener is filtered at 4,242.6 Hz, the −3 dB point of its measured response within 0.1 dB, and a voice at 21.5 m is sent to the reverb bus at −23 dB 3620ms
-     × AC5 #293.f220fe81 a planted cutoff linear in Hz (air_cutoff_linear_in_hz) filters the voice 35 m away at 10,450 Hz and fails, naming the voice 1ms
- ❯ ac10-same-position.test.ts (2 tests | 2 failed) 6354ms
-   ❯ AC10 #293.86d52532 under enter: same_position a new track enters where the ending one has reached (2)
-     × AC10 #293.86d52532 with two 60 s strips B's first sample at 6.0 s is its strip's sample at 6.0 s, and A, changing back on the bar line at 38 s from an occurrence at 37.2 s, enters at 38.0 s of its strip 4687ms
-     × AC10 #293.86d52532 a planted Spawn that enters at 0 (enter_same_position_at_zero) fails, naming the voice 2ms
- ❯ ac6-air-direction.test.ts (2 tests | 2 failed) 5502ms
+ ❯ ac6-air-direction.test.ts (2 tests | 2 failed) 5654ms
    ❯ AC6 #293.2352ec03 only distance moves a voice's filter and send (2)
-     × AC6 #293.2352ec03 two voices 35 m from the listener, one ahead and one behind, get the same cutoff and the same send 3589ms
+     × AC6 #293.2352ec03 two voices 35 m from the listener, one ahead and one behind, get the same cutoff and the same send 4066ms
      × AC6 #293.2352ec03 a planted air that dulls the voice behind (air_dulls_voice_behind) fails, naming it 1ms
- ❯ ac11-one-voice-a-line.test.ts (2 tests | 2 failed) 4639ms
+ ❯ ac3-sequencer-seek.test.ts (2 tests | 2 failed) 7353ms
+   ❯ AC3 #293.964b035c the sequencer seeked into bar 5 sounds as it does played straight (2)
+     × AC3 #293.964b035c played straight, seeked back to bar 5's line and seeked into bar 5 from nothing, the PCM from the seek on is the same bit for bit 4247ms
+     × AC3 #293.964b035c a planted Spawn that reads offsets from the live step clock (spawn_offsets_from_live_clock) differs after the seek and fails, naming the first voice 240ms
+ ❯ ac12-seek-into-fade.test.ts (2 tests | 2 failed) 7741ms
+   ❯ AC12 #293.4d752e8b a seek into a fade reads the same starts, ends and gains (2)
+     × AC12 #293.4d752e8b the first fixture played from a seek to 6.2 s, inside A's fade, equals the same span of a straight play bit for bit 4285ms
+     × AC12 #293.4d752e8b a planted planner that restores only the new voice (seek_restores_only_new_voice) drops A's fade, differs and fails, naming the first block 1ms
+ ❯ ac5-air.test.ts (2 tests | 2 failed) 6035ms
+   ❯ AC5 #293.f220fe81 air at its defaults dulls a far voice and sends it to the reverb bus by its distance (2)
+     × AC5 #293.f220fe81 a voice 35 m from the listener is filtered at 4,242.6 Hz, the −3 dB point of its measured response within 0.1 dB, and a voice at 21.5 m is sent to the reverb bus at −23 dB 4046ms
+     × AC5 #293.f220fe81 a planted cutoff linear in Hz (air_cutoff_linear_in_hz) filters the voice 35 m away at 10,450 Hz and fails, naming the voice 1ms
+ ❯ ac11-one-voice-a-line.test.ts (2 tests | 2 failed) 6469ms
    ❯ AC11 #293.b2999da4 Spawns that end one another start one voice a grid line (2)
-     × AC11 #293.b2999da4 occurrences at 5.2 s on B's Spawn and at 5.6 s on C's start only C at 6.0 s 3620ms
-     × AC11 #293.b2999da4 a planted Spawn that starts both (ends_starts_both) has two new voices at 6.0 s and fails, naming the line 4ms
+     × AC11 #293.b2999da4 occurrences at 5.2 s on B's Spawn and at 5.6 s on C's start only C at 6.0 s 4313ms
+     × AC11 #293.b2999da4 a planted Spawn that starts both (ends_starts_both) has two new voices at 6.0 s and fails, naming the line 1ms
+ ❯ ac2-offset-trap.test.ts (3 tests | 3 failed) 1825ms
+   ❯ AC2 #293.c3cc1835 an offset at or past the step length traps (3)
+     × AC2 #293.c3cc1835 an offset equal to the step length, 11,760,000 flicks, traps with kind occurrences, naming the kind note and the offset, and the list keeps the row one flick short of it 742ms
+     × AC2 #293.c3cc1835 an offset past the step length, 4,294,967,295 flicks, traps with kind occurrences, naming the kind note and the offset 37ms
+     × AC2 #293.c3cc1835 a planted module that clamps the offset to the step (occurrence_offset_clamped) plays on and fails, naming the row 16ms
 
 ⎯⎯⎯⎯⎯⎯ Failed Tests 31 ⎯⎯⎯⎯⎯⎯⎯
 
@@ -720,7 +741,7 @@ AssertionError: media_mix of an Emitter with air whose item moves from 10 m to 6
 
  FAIL  ac8-budgets.test.ts > AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core > AC8 #293.bf4f3590 the perf lane holds a task whose criteria name #293.bf4f3590, and its budgets are valid against the merge base's
 AssertionError: benchmarks/budgets.json has a task whose criteria name #293.bf4f3590, the comparison of a quantized Spawn's planning with the merge base: expected 0 to be greater than 0
- ❯ ac8-budgets.test.ts:48:208
+ ❯ ac8-budgets.test.ts:38:208
 
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/31]⎯
@@ -741,11 +762,11 @@ AssertionError: media_mix of the first fixture, whose Spawn b is quantized: mix.
        |                                                                    ^
      65|   return v as JsonObject;
      66| }
- ❯ ac8-budgets.test.ts:36:20
- ❯ gridLineFailures ac8-budgets.test.ts:35:33
- ❯ ac8-budgets.test.ts:42:32
+ ❯ ac8-budgets.test.ts:26:20
+ ❯ gridLineFailures ac8-budgets.test.ts:25:33
+ ❯ ac8-budgets.test.ts:32:32
  ❯ helpers.ts:89:35
- ❯ ac8-budgets.test.ts:54:10
+ ❯ ac8-budgets.test.ts:44:10
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/31]⎯
 
@@ -765,23 +786,25 @@ AssertionError: media_mix of the first fixture, whose Spawn b is quantized: mix.
        |                                                                    ^
      65|   return v as JsonObject;
      66| }
- ❯ ac8-budgets.test.ts:36:20
- ❯ gridLineFailures ac8-budgets.test.ts:35:33
- ❯ ac8-budgets.test.ts:42:32
+ ❯ ac8-budgets.test.ts:26:20
+ ❯ gridLineFailures ac8-budgets.test.ts:25:33
+ ❯ ac8-budgets.test.ts:32:32
  ❯ helpers.ts:89:35
- ❯ ac8-budgets.test.ts:58:10
+ ❯ ac8-budgets.test.ts:48:10
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/31]⎯
 
  FAIL  ac8-budgets.test.ts > AC8 #293.bf4f3590 budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core > AC8 #293.bf4f3590 on the reference Mac the time 48 voices with air add over 10 s at 48 kHz is recorded against 200 ms, 2% of one core (five readings after a warm-up)
 AssertionError: air changes what the 48 voices sound like, so the side timed with air runs its filters and sends: expected '040e4da86a4b716158daf55ef1dda528eb88c…' not to be '040e4da86a4b716158daf55ef1dda528eb88c…' // Object.is equality
- ❯ ac8-budgets.test.ts:78:134
-     76|       const [withAir, without] = [played(true), played(false)];
-     77|       expect([withAir.voices, without.voices], `each side plays its ${…
-     78|       expect(withAir.sha256, 'air changes what the 48 voices sound lik…
+ ❯ ac8-budgets.test.ts:65:134
+     63|       const [withAir, without] = [played(true), played(false)];
+     64|       expect([withAir.voices, without.voices], `each side plays its ${…
+     65|       expect(withAir.sha256, 'air changes what the 48 voices sound lik…
        |                                                                                                                                      ^
-     79|       if (r > 0) { runs.push(Math.max(0, withAir.ms - without.ms)); lo…
-     80|     }
+     66|       return Math.max(0, withAir.ms - without.ms);
+     67|     });
+ ❯ fiveAfterWarmUp helpers.ts:423:16
+ ❯ ac8-budgets.test.ts:62:29
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[28/31]⎯
 
@@ -881,7 +904,5 @@ AssertionError: the Spawn's own ends passes:
 
  Test Files  12 failed (12)
       Tests  31 failed (31)
-   Start at  03:57:08
-   Duration  86.34s (tests 99%)
-
-exit=1
+   Start at  08:28:26
+   Duration  113.77s (tests 100%)
