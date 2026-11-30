@@ -3062,8 +3062,7 @@ class Host implements ExtensionHost {
     // A call that was under way finishes, or finds its package unloaded, before close returns.
     await Promise.all(this.calls);
     // A terminal that lives past the app runs on, its run kept by the supervisor; AC1's wrong program stops them all.
-    const stopping = this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host');
-    await Promise.all(stopping.map((t) => this.terminals.stop(t).catch(() => undefined)));
+    await Promise.all(this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host').map((t) => this.terminals.stop(t).catch(() => undefined)));
     this.terminals.close();
   }
 }
