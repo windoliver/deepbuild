@@ -68,13 +68,10 @@ function planFor(source: string, does: string, changes: string[], targets: Targe
 }
 /**
  * A push's words up to the end of its command, each tool's own flags before its push skipped: git's, jj's, sl's, and
- * gt's and git town's commands that push (#1523). git's own flags are kept for the settings its `-c`s give, and the `&`
- * or `|` of a redirection (`2>&1`, `&>file`, `>&2`, `>|file`) doesn't end the command (#3858). A bare `-c` or `-C` takes
- * the next word as its value, and no other flag of git's matches it, so a run of them is read one way only.
+ * gt's and git town's commands that push (#1523), git's own kept for its `-c`s, a redirection's `&` or `|` read on (#3858).
  */
 const PUSH = /\b(?:(git)((?:\s+(?:-[cC]\s+\S+|-(?![cC](?:\s|$))\S+))*)\s+push|(jj)(?:\s+-\S+(?:\s+\S+)?)*?\s+git\s+push|(sl)(?:\s+-\S+(?:\s+\S+)?)*?\s+push|gt\s+(?:submit|ss?|(?:stack|upstack|downstack|us|ds|branch|b)\s+(?:submit|s))|git[\s-]town\s+(?:propose|new-pull-request|ship|sync))\b((?:[<>]&|&>|>\||[^;&|)\n])*)/g;
 const unquote = (w: string): string => w.replace(/^["']|["']$/g, '');
-/** A `-c` or `--config-env` setting: its key as git compares it (undefined when the shell would compute or unquote it), its value (undefined when none is given or the environment gives it) and its words as written. */
 interface Setting { key: string | undefined; value: string | undefined; written: string }
 function settings(flags: string): Setting[] {
   const words = flags.trim().split(/\s+/).filter(Boolean);
@@ -93,13 +90,7 @@ function settings(flags: string): Setting[] {
   }
   return out;
 }
-/**
- * Where a git push goes once its `-c`s are read (#3858): `remote.pushDefault` names the remote of a push that names
- * none, and each `remote.<name>.pushurl` of the remote it goes to is a URL it pushes to. Any other setting of a remote,
- * a branch, a URL rewrite or an included file, one with no value, and one whose key the shell would compute, is kept
- * as written, so the card reads the target unknown, never as the remote it would otherwise name.
- */
-function gitTargets(named: string | undefined, flags: string): string[] {
+function gitTargetsOrUnknownSettingAsWritten(named: string | undefined, flags: string): string[] {
   const set = settings(flags);
   const pushDefault = named === undefined ? set.filter((s) => s.key === 'remote.pushdefault').at(-1) : undefined;
   const remote = named ?? (pushDefault ? pushDefault.value || pushDefault.written : 'origin');
@@ -139,7 +130,7 @@ export function pushTargets(line: string): Target[] {
       }
       return undefined;
     })();
-    return git ? gitTargets(named, flags ?? '') : (named ?? 'default');
+    return git ? gitTargetsOrUnknownSettingAsWritten(named, flags ?? '') : (named ?? 'default');
   });
   return [...new Set(refs)].map((ref): Target => ({ kind: 'remote', ref }));
 }
