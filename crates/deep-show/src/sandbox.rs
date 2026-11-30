@@ -22,6 +22,7 @@ use serde_json::{json, Map, Value};
 
 use providers::{pack_runs, PROVIDER_KEYS};
 
+mod graph_layouts;
 mod make;
 mod mesh;
 mod providers;
@@ -64,6 +65,7 @@ pub struct Host {
     /// Each pack version whose providers passed its check, by its manifest's hash.
     vetted: std::collections::BTreeSet<String>,
     key_planted: Option<String>,
+    laid: BTreeMap<String, Vec<(String, String, Value)>>,
     /// Each hash `put` kept, in order (#1172: a check's are given to the next host).
     kept: std::cell::RefCell<Vec<String>>,
 }
@@ -566,6 +568,9 @@ impl Host {
         if issues.is_empty() {
             self.packs.insert(pack.id.text(), manifest.clone());
             issues.extend(self.vet_providers(manifest, sealed, &mut entries));
+        }
+        if issues.is_empty() {
+            issues.extend(self.vet_layouts(manifest, pack, sealed, &mut entries));
         }
         if issues.is_empty() {
             self.layout_entries.extend(entries);
@@ -1116,6 +1121,24 @@ impl Host {
                         continue;
                     }
                 };
+                let graphs = match providers::graph_in(doc, &value) {
+                    Ok(g) => g,
+                    Err((target, why)) => {
+                        let mut issue = Issue::envelope(
+                            "provider_graph_in",
+                            path,
+                            json!({"provider": gen, "item": target, "of": id}),
+                            &format!("provider `{gen}` of item `{id}` can't take the graph `{target}`: {why}"),
+                        );
+                        issue.ids = vec![target];
+                        issues.push(issue);
+                        provided.push(json!({"item": id, "provider": gen, "key": null, "trap": null, "out": null}));
+                        continue;
+                    }
+                };
+                let keys: Vec<String> = (keys.into_iter())
+                    .chain(graphs.iter().map(|g| hash(g)))
+                    .collect();
                 let seed = value
                     .get("seed")
                     .and_then(Value::as_i64)
@@ -1126,7 +1149,8 @@ impl Host {
                     None => {
                         let m = match providers::meshes(doc, &value) {
                             Ok(meshes) => {
-                                self.make(sealed, &manifest, &spec, &given, seed, &meshes)
+                                let inputs = [meshes, graphs].concat();
+                                self.make(sealed, &manifest, &spec, &given, seed, &inputs)
                             }
                             Err(e) => Made {
                                 trap: json!({"kind": "mesh_in", "what": e}),
@@ -1174,6 +1198,7 @@ impl Host {
         }
         self.provided.insert(doc_id.to_string(), provided);
         issues.extend(self.layouts_named(sealed, doc));
+        issues.extend(self.lay_out(sealed, doc_id, doc));
         issues
     }
 

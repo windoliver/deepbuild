@@ -682,7 +682,7 @@
   "crates/deep-canvas/src/document/packs/cap.rs": 24,
   "crates/deep-canvas/src/document/packs/census.rs": 12,
   "crates/deep-canvas/src/document/packs/deps.rs": 29,
-  "crates/deep-canvas/src/document/packs/entries.rs": 10,
+  "crates/deep-canvas/src/document/packs/entries.rs": 7,
   "crates/deep-canvas/src/document/packs/expand.rs": 51,
   "crates/deep-canvas/src/document/packs/inputs.rs": 8,
   "crates/deep-canvas/src/document/packs/module_fields.rs": 9,

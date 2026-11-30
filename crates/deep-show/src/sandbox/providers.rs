@@ -329,6 +329,34 @@ pub fn mesh_in(doc: &Value, use_: &Value) -> Result<Vec<String>, (String, String
     Ok(keys)
 }
 
+pub fn graph_in(doc: &Value, use_: &Value) -> Result<Vec<Vec<u8>>, (String, String)> {
+    let mut out = Vec::new();
+    for named in use_["graph_in"].as_array().into_iter().flatten() {
+        let target = named["item"].as_str().unwrap_or_default().to_string();
+        let item = &doc["items"][&target];
+        if item["kind"] != "graph@1" {
+            return Err((target, "no such graph item".into()));
+        }
+        if let Some(written) = super::graph_layouts::written(doc, &target) {
+            return Err((target, format!("a driver or a channel writes `{written}`")));
+        }
+        let params = &item["params"];
+        let bytes = deep_canvas_graph::read_graph(&params["graph"]).and_then(|graph| {
+            deep_canvas_graph::layouts::columns(&graph, &params["layout"], params.get("memory"))
+        });
+        match bytes {
+            Ok(bytes) => out.push(bytes),
+            Err(r) => {
+                return Err((
+                    target,
+                    format!("its `{}` can't be read ({})", r.names, r.code),
+                ))
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The built meshes a use's `mesh_in` takes, in the output's byte layout, each before its item's
 /// own transform.
 pub fn meshes(doc: &Value, use_: &Value) -> Result<Vec<Vec<u8>>, String> {

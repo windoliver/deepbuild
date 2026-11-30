@@ -9,7 +9,8 @@ use serde_json::Value;
 
 use crate::route::{self, Ask, Obstacle, Point, Side, Style};
 use crate::{
-    grouped, lay, read_graph, read_layout, read_memory, Algo, Graph, GroupBox, Memory, Refused,
+    grouped, lay, read_graph, read_layout, read_memory, refuse, Algo, Graph, GroupBox, Memory,
+    Place, Refused,
 };
 
 /// How edges are routed: around obstacles, or #399 AC7's planted straight router.
@@ -18,6 +19,19 @@ pub enum Router {
     #[default]
     Orthogonal,
     Straight,
+    Spline,
+}
+
+pub fn router(params: &Value) -> Router {
+    let asked = match params.pointer("/route/mode").and_then(Value::as_str) {
+        Some("straight") => Router::Straight,
+        Some("spline") => Router::Spline,
+        _ => Router::Orthogonal,
+    };
+    match (params.pointer("/layout/mix").is_some(), asked) {
+        (true, Router::Orthogonal) => Router::Straight,
+        (_, asked) => asked,
+    }
 }
 
 /// A graph item's laid-out view.
@@ -26,6 +40,111 @@ pub struct Drawn {
     pub nodes: BTreeMap<String, [f64; 4]>,
     pub groups: BTreeMap<String, GroupBox>,
     pub routes: BTreeMap<String, Vec<Point>>,
+    pub faded: BTreeMap<String, f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Placed {
+    pub memory: Memory,
+    pub groups: BTreeMap<String, GroupBox>,
+    pub boxes: BTreeMap<String, [f64; 4]>,
+    pub tree: bool,
+}
+
+fn laid(
+    graph: &Graph,
+    layout: &Value,
+    outer: Option<&Value>,
+    (boxed, strict): (bool, bool),
+) -> Result<Placed, Refused> {
+    let read = read_layout(layout)?;
+    let memory = match layout.get("memory").or(outer) {
+        None | Some(Value::Null) => None,
+        Some(m) => Some(read_memory(m)?),
+    };
+    let tree = read.algo == Algo::Tree;
+    let (memory, groups, boxes) = match (memory, read.algo) {
+        (Some(m), Algo::Pinned) => (m, BTreeMap::new(), BTreeMap::new()),
+        (None, Algo::Pinned) => return refuse("bad_input", "memory"),
+        (None, Algo::Layered) if boxed => {
+            let (places, groups) = grouped(graph, &read)?;
+            (places, groups, BTreeMap::new())
+        }
+        (memory, _) => match lay(graph, &read, memory.as_ref())? {
+            Ok(laid) => (laid.memory, BTreeMap::new(), laid.boxes),
+            Err(_) if strict => return refuse("layout.relayout_needed", "memory"),
+            Err(_) => (memory.unwrap_or_default(), BTreeMap::new(), BTreeMap::new()),
+        },
+    };
+    Ok(Placed {
+        memory,
+        groups,
+        boxes,
+        tree,
+    })
+}
+
+fn mixed(graph: &Graph, params: &Value, mix: &Value, strict: bool) -> Result<Placed, Refused> {
+    let named = |end: &str| {
+        let path = format!("layout/mix/{end}");
+        let layout = mix
+            .get(end)
+            .and_then(Value::as_str)
+            .and_then(|id| params.get("layouts")?.get(id));
+        match layout {
+            None => refuse("ref_unresolved", path),
+            Some(layout) if layout.get("mix").is_some() => refuse("bad_input", path),
+            Some(layout) => laid(graph, layout, None, (false, strict)),
+        }
+    };
+    let (from, to) = (named("from")?, named("to")?);
+    let at = match mix.get("at").and_then(Value::as_f64) {
+        Some(at) if at.is_finite() => at,
+        _ => return refuse("bad_input", "layout/mix/at"),
+    };
+    let between = |a: f64, b: f64| {
+        if at <= 0.0 {
+            a
+        } else if at >= 1.0 {
+            b
+        } else {
+            a + (b - a) * at
+        }
+    };
+    let memory = from
+        .memory
+        .iter()
+        .filter_map(|(id, a)| {
+            let b = to.memory.get(id)?;
+            let place = Place {
+                x: between(a.x, b.x),
+                y: between(a.y, b.y),
+                ..*a
+            };
+            Some((id.clone(), place))
+        })
+        .collect();
+    Ok(Placed {
+        memory,
+        boxes: from.boxes,
+        ..Placed::default()
+    })
+}
+
+pub fn placed(
+    graph: &Graph,
+    params: &Value,
+    (boxed, strict): (bool, bool),
+) -> Result<Placed, Refused> {
+    match params.pointer("/layout/mix") {
+        Some(mix) => mixed(graph, params, mix, strict),
+        None => laid(
+            graph,
+            &params["layout"],
+            params.get("memory"),
+            (boxed, strict),
+        ),
+    }
 }
 
 /// The graph of a `graph@1` item's params and its nodes' boxes at `origin`: pinned to its memory,
@@ -35,44 +154,30 @@ pub struct Drawn {
 /// spreads a side's ports in, so no two routes out of one parent cross.
 pub fn place(params: &Value, origin: [f64; 2]) -> Result<(Graph, Drawn), Refused> {
     let mut graph = read_graph(&params["graph"])?;
-    let layout = read_layout(&params["layout"])?;
-    let memory = match params.get("memory") {
-        None | Some(Value::Null) => None,
-        Some(m) => Some(read_memory(m)?),
-    };
     let boxed = params.get("groups").and_then(Value::as_str) != Some("none")
         && graph.nodes.iter().any(|n| n.group.is_some());
-    let mut boxes = BTreeMap::new();
-    let (places, groups): (Memory, BTreeMap<String, GroupBox>) = match (&memory, layout.algo) {
-        (Some(m), Algo::Pinned) => (m.clone(), BTreeMap::new()),
-        (None, Algo::Pinned) => {
-            return Err(Refused {
-                code: "bad_input",
-                names: "memory".into(),
-            })
-        }
-        (None, Algo::Layered) if boxed => grouped(&graph, &layout)?,
-        _ => match lay(&graph, &layout, memory.as_ref())? {
-            Ok(laid) => {
-                boxes = laid.boxes;
-                (laid.memory, BTreeMap::new())
-            }
-            Err(_) => (memory.clone().unwrap_or_default(), BTreeMap::new()),
-        },
-    };
-    if layout.algo == Algo::Tree {
+    let Placed {
+        memory: places,
+        groups,
+        boxes,
+        tree,
+    } = placed(&graph, params, (boxed, false))?;
+    if tree {
         graph
             .edges
             .sort_by_key(|e| places.get(&e.b).map(|p| (p.rank, p.order)));
     }
     let mut drawn = Drawn::default();
-    for n in &graph.nodes {
+    for n in graph.nodes.iter().filter(|n| n.appear > 0.0) {
         if let Some(p) = places.get(&n.id) {
             // A treemap's leaf draws at its rectangle's size.
             let [w, h] = boxes.get(&n.id).map_or([n.w, n.h], |b| [b[2], b[3]]);
             drawn
                 .nodes
                 .insert(n.id.clone(), [origin[0] + p.x, origin[1] + p.y, w, h]);
+            if n.appear < 1.0 {
+                drawn.faded.insert(n.id.clone(), n.appear);
+            }
         }
     }
     let at = |r: [f64; 4]| [origin[0] + r[0], origin[1] + r[1], r[2], r[3]];
@@ -146,12 +251,38 @@ pub fn routes(
         let (Some(&a), Some(&b)) = (drawn.nodes.get(&e.a), drawn.nodes.get(&e.b)) else {
             continue;
         };
+        let centre = |r: [f64; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        let straight = [border(a, centre(b)), border(b, centre(a))];
         if router == Router::Straight {
-            let centre = |r: [f64; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
-            drawn.routes.insert(
-                e.id.clone(),
-                vec![border(a, centre(b)), border(b, centre(a))],
+            drawn.routes.insert(e.id.clone(), straight.to_vec());
+            continue;
+        }
+        if router == Router::Spline {
+            let (ca, cb) = (centre(a), centre(b));
+            let control = (
+                (ca.0 + cb.0) / 2.0 + (cb.1 - ca.1) / 6.0,
+                (ca.1 + cb.1) / 2.0 - (cb.0 - ca.0) / 6.0,
             );
+            let holds = |r: [f64; 4]| {
+                control.0 > r[0]
+                    && control.0 < r[0] + r[2]
+                    && control.1 > r[1]
+                    && control.1 < r[1] + r[3]
+            };
+            let end = |r: [f64; 4], straight: Point| match holds(r) {
+                true => straight,
+                false => border(r, control),
+            };
+            let (from, to) = (end(a, straight[0]), end(b, straight[1]));
+            let curve = (0..=16).map(|k| {
+                let t = f64::from(k) / 16.0;
+                let u = 1.0 - t;
+                (
+                    u * u * from.0 + 2.0 * u * t * control.0 + t * t * to.0,
+                    u * u * from.1 + 2.0 * u * t * control.1 + t * t * to.1,
+                )
+            });
+            drawn.routes.insert(e.id.clone(), curve.collect());
             continue;
         }
         let (a_side, b_side) = sides(a, b);

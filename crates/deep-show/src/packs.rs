@@ -531,7 +531,11 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 2] = ["expansion_counts_after", "expansion_copies_items"];
+pub const PLANTED: [&str; 3] = [
+    "expansion_counts_after",
+    "expansion_copies_items",
+    "bare_names_from_any_pack",
+];
 
 /// The expansion's and the pack check's wrong programs the scenario plants.
 pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
@@ -542,6 +546,7 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         drops_stroke: scenario.planted == Some(Planted::ExpansionDropsStroke),
         overwrite_broken_out: scenario.planted == Some(Planted::ReexpansionOverwritesBrokenOut),
         skip_requires_modules: scenario.planted == Some(Planted::PackCheckSkipsRequiresModules),
+        bare_from_any_pack: module == Some(PLANTED[2]),
         key_by_name: matches!(
             scenario.planted,
             Some(Planted::PacksKeyedByName | Planted::LoaderDrawsMissingWithInstalled)
