@@ -202,6 +202,7 @@ class Table implements LeaseTable {
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
   private readonly ends = new Map<string, string>();
+  private readonly ending = new Set<string>();
   /** Each run's recorded processes: by ID, the process.ended that proves it gone, once there is one. */
   private readonly procs = new Map<string, Map<number, string | undefined>>();
   private cursor = 0;
@@ -475,7 +476,7 @@ class Table implements LeaseTable {
     // One read of the process table per agent a tick: a leased command holds several leases under one agent.
     const starts = new Map<number, ReturnType<typeof startOf>>();
     for (const h of [...this.held.values()]) {
-      if (!this.held.has(h.lease.id)) continue;
+      if (!this.held.has(h.lease.id) || this.ending.has(h.lease.id)) continue;
       if (now > h.lease.expires && this.plant === 'releases-at-expiry') {
         await this.end(h, []);
         continue;
@@ -538,12 +539,18 @@ class Table implements LeaseTable {
     return this.end(h, proof);
   }
   private async end(h: Held, proof: string[]): Promise<number | undefined> {
-    // A tick and its holder's release can each reach a lease across an await: it ends once.
-    if (!this.held.has(h.lease.id)) return undefined;
+    // Held until the record takes its release (#3862); `ending` keeps a tick and its holder's release from ending it twice.
+    const { id } = h.lease;
+    if (!this.held.has(id) || this.ending.has(id)) return undefined;
     const now = this.options.now();
-    this.held.delete(h.lease.id);
+    this.ending.add(id);
+    try {
+      await this.append('lease.released', 2, id, { resource: h.lease.resource, holder: h.lease.holder, mode: h.lease.mode, expires: h.lease.expires, proof }, now);
+    } finally {
+      this.ending.delete(id);
+    }
+    this.held.delete(id);
     this.endedAt.set(keyOf(h.lease.resource), now);
-    await this.append('lease.released', 2, h.lease.id, { resource: h.lease.resource, holder: h.lease.holder, mode: h.lease.mode, expires: h.lease.expires, proof }, now);
     return now;
   }
 
