@@ -128,12 +128,16 @@ describe("the planted sorter's file (DEEP_HUB_TEST_SORTER, #321)", () => {
     expect(plantedFor(body, 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'every-question' });
     expect(plantedFor(body, 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'every-question' });
   });
+  const inline = (sorter: string, question: string) => new Holds({
+    raw: async () => [], asks: () => { throw Error('no asks'); }, now: () => 0, plant: undefined, sorter,
+    append: async () => undefined, connection: (s) => ({ writer: 'core', actor: 'you', scope: 'you', session: s, agent: 'claude-code' }),
+    pin: async () => ({}), archived: async () => undefined, reading: async () => undefined,
+  }).planted({ fields: { last_assistant_message: question } } as unknown as HookMeta);
+  it('reads a setting that is neither JSON nor an absolute path as the rule, for every question', () => {
+    expect(inline('planted-rule', 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'planted-rule' });
+    expect(inline('sorter.json', 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'sorter.json' });
+  });
   it('reads the setting itself as the JSON when it holds one, as #321.70212996 plants it', () => {
-    const inline = (sorter: string, question: string) => new Holds({
-      raw: async () => [], asks: () => { throw Error('no asks'); }, now: () => 0, plant: undefined, sorter,
-      append: async () => undefined, connection: (s) => ({ writer: 'core', actor: 'you', scope: 'you', session: s, agent: 'claude-code' }),
-      pin: async () => ({}), archived: async () => undefined, reading: async () => undefined,
-    }).planted({ fields: { last_assistant_message: question } } as unknown as HookMeta);
     expect(inline('{"rule":"planted-sorter-70212996","answer":"proceed"}', 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'planted-sorter-70212996' });
     expect(inline('{"answer":"proceed"}', 'want me to run the tests?')).toBeUndefined();
     expect(inline('{"rule":', 'want me to run the tests?')).toBeUndefined();

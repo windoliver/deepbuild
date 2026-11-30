@@ -44,6 +44,6 @@ that try at once, so origin is read at 9.5 s.
 Dogfooding (`docs/technical-design.md`): "When the new draft also fails on the work, the test stands and no one is
 asked." This draft fails on the work, so #1101 AC1 stands as written, and the swap of the first redraft for it doesn't.
 Each test is redrafted at most once. #321 AC1 (`#321.69952336`) still fails on main
-(`../failing-first.txt`). A hub that keeps a call sent during the hold waiting until the hold ends passes #321 AC1 and
+(`../absolute-path-runs.txt`). A hub that keeps a call sent during the hold waiting until the hold ends passes #321 AC1 and
 fails this draft and the first one (the first at 994a4b076, `tests/acceptance/1101-redraft-ac1/DISPUTE.md`). A hub
 that refuses it at once does the opposite.
