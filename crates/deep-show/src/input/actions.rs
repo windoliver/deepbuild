@@ -145,12 +145,14 @@ pub(crate) struct Viewer {
 pub(crate) fn profiles(dir: &Path, world: &mut World) -> Value {
     let mut written = deep_logic::profile::written(world);
     written.dedup();
-    let kept = written.into_iter().map(|r| match deep_logic::profile::write(dir, &r["record"]) {
-        Ok((hash, file)) => {
-            json!({"item": r["item"], "step": r["step"], "hash": hash, "file": file})
-        }
-        Err(e) => json!({"ok": false, "code": "profile_failed", "step": r["step"], "what": e}),
-    });
+    let kept = written
+        .into_iter()
+        .map(|r| match deep_logic::profile::write(dir, &r["record"]) {
+            Ok((hash, file)) => {
+                json!({"item": r["item"], "step": r["step"], "hash": hash, "file": file})
+            }
+            Err(e) => json!({"ok": false, "code": "profile_failed", "step": r["step"], "what": e}),
+        });
     kept.collect()
 }
 
