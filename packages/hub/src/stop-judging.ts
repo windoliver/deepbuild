@@ -529,7 +529,7 @@ export class StopJudging {
       const n = named.get(q.req);
       if (!n) return [];
       const on = standing.filter((c) => c.covers.includes(q.req) && c.result !== 'PASS');
-      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'your answer'}`];
+      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'the person\'s answer'}`];
     });
   }
 
@@ -896,13 +896,25 @@ export class StopJudging {
     await this.judgeEnded(session);
   }
 
+  async stopReplayed(session: string): Promise<void> {
+    const live = this.options.state().live.get(session);
+    if (live && !live.judged) {
+      const [made] = (await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'claim.made' AND log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop') AND log_pos > COALESCE((SELECT MAX(e.log_pos) FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND e.log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop')), 0) ORDER BY log_pos DESC LIMIT 1`, [session, session, session, session]).catch(() => [])) as { id: string }[];
+      if (made) {
+        this.claimed(session, `claim:${made.id}`);
+        live.judged = true;
+      }
+    }
+    await this.judgeEnded(session);
+  }
+
   /** Judges a turn that ended with no stop's reply to hold: its claim is made, its fast lane runs and its slow checks start. */
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working') return;
     live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd)))().catch((): string[] => []);
     live.deferred = undefined;
-    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd } as HookMeta)).catch(() => undefined);
+    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
     live.judged = false;
     if (!judged?.claim) return;
@@ -1313,7 +1325,7 @@ export class StopJudging {
     // Nor while what its task left open stays open (#323): an item closes on evidence, your answer or a rule, never the agent's word.
     if (v.outcome === 'PASS') {
       const open = (await this.options.services.record.raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = (SELECT subject_ref FROM claims WHERE id = ?)`, [claim.slice(6)])) as { text: string }[];
-      const left = `open items: ${open.length} still open, each closed only by evidence, your answer or a rule: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
+      const left = `open items: ${open.length} still open, each closed only by evidence, a rule or the person: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
       if (open.length) v = { ...v, outcome: 'BLOCKED', reasons: [...v.reasons, left], why: [...(v.why ?? []), ...coded('open_items', [left])] };
     }
     // You chose another option after the agent went on with one (#84): the claim can't pass until a check of yours runs.

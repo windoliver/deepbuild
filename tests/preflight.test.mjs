@@ -15,7 +15,7 @@ function entry(t, { checks, perf = '', limit = 300_000 }) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'deep-preflight-entry-')));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   for (const directory of ['scripts', 'benchmarks']) mkdirSync(join(cwd, directory));
-  for (const file of readdirSync(scripts)) copyFileSync(new URL(file, scripts), join(cwd, 'scripts', file));
+  for (const file of readdirSync(scripts, { withFileTypes: true })) if (file.isFile()) copyFileSync(new URL(file.name, scripts), join(cwd, 'scripts', file.name));
   writeFileSync(join(cwd, 'scripts/checks.mjs'), checks);
   writeFileSync(join(cwd, 'scripts/perf.mjs'), perf);
   writeFileSync(join(cwd, 'benchmarks/budgets.json'), JSON.stringify({ preflight: { margin: 0.5, limits: { elapsedMs: limit }, initialReason: 'Fixture.' }, tasks: [] }));
@@ -27,16 +27,16 @@ const preflight = (cwd) => spawnSync(process.execPath, [join(cwd, 'scripts/prefl
 function fixture(t, steps) {
   const cwd = mkdtempSync(join(tmpdir(), 'deep-preflight-test-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const lanes = steps.map(({ name, error, missing, prelude = 'check started', laterOutput }) => ({
-    name,
-    fix: `Repair ${name}.`,
-    commands: [missing ? [join(cwd, 'missing-executable')] : [process.execPath, '-e', `
+  const lanes = steps.map(({ name, error, missing, prelude = 'check started', laterOutput }) => {
+    const body = join(cwd, `${name.replace(/\W/g, '-')}.cjs`);
+    if (!missing) writeFileSync(body, `
       require('node:fs').appendFileSync('ran', ${JSON.stringify(`${name}\n`)});
       console.log(${JSON.stringify(prelude)});
       ${error ? `console.error(${JSON.stringify(error)}); process.exitCode = 1;` : ''}
       ${laterOutput ? `console.log(${JSON.stringify(laterOutput)});` : ''}
-    `]],
-  }));
+    `);
+    return { name, fix: `Repair ${name}.`, commands: [missing ? [join(cwd, 'missing-executable')] : [process.execPath, body]] };
+  });
   writeFileSync(join(cwd, 'run.mjs'), `
     import { runLanes } from ${JSON.stringify(runner)};
     process.exitCode = await runLanes(${JSON.stringify(lanes)}, { cwd: process.cwd() });
@@ -183,10 +183,11 @@ test('the unit lane runs each reference-Mac budget file alone, after the paralle
   // A file gated by environmentProblem() times the issue's budget on the reference Mac; a sibling
   // file running beside it starves it, so it ran under its frozen budget inside the lane while
   // passing on its own.
+  const ruledParallel = ['tests/acceptance/237/'];
   const gated = readdirSync(new URL('tests/acceptance/', root), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .flatMap(({ name: issue }) => readdirSync(new URL(`tests/acceptance/${issue}/`, root)).map((file) => `tests/acceptance/${issue}/${file}`))
-    .filter((file) => file.endsWith('.test.ts') && !listed([...byHand, ...ownLane], file)
+    .filter((file) => file.endsWith('.test.ts') && !listed([...byHand, ...ownLane, ...ruledParallel], file)
       && readFileSync(new URL(file, root), 'utf8').includes('environmentProblem()'));
   assert.ok(gated.includes('tests/acceptance/14/budgets.test.ts'), gated.join('\n'));
   const vitest = checks.find(({ name }) => name === 'unit').commands.filter((parts) => parts[1]?.endsWith('vitest.mjs'));
