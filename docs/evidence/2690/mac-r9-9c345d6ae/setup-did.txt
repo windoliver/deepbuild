@@ -1,0 +1,5 @@
+head 9c345d6ae3247463ecb4cb7d98e3a6520e442115 tests(#2690): the two twins as lines.json, by a blind redraft against main's list.rs (Part of #2690)
+-rwxr-xr-x  1 user  staff   10079688 Nov 29 07:53 target/debug/deep-hook
+-rwxr-xr-x  1 user  staff  204312824 Nov 29 08:00 target/debug/deep-live
+-rwxr-xr-x  1 user  staff  496811656 Nov 29 07:57 target/debug/deep-show
+109
