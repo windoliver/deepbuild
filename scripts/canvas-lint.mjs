@@ -234,8 +234,8 @@ function scanLibm(scope) {
     };
     // `static_mut_refs` catches a reference to a mutable static, not its declaration or a direct
     // read or write, and an atomic, a lock, a cell or a thread local counts with neither `mut`
-    // nor `unsafe`, so every static declaration is refused, wherever it sits: an address state a
-    // check could carry between runs. A `const` and the `'static` lifetime stay.
+    // nor `unsafe`, so a static declaration is refused, wherever it sits: state a check could carry
+    // between runs. A `const`, `'static` and a cache that declares its bounds (cache-lint.mjs) stay.
     const staticItem = /(?<!')\bstatic\b|\bthread_local\s*!/g;
     // `unsafe` is what lets a transmute of a reference, a union read or a pointer dereference
     // compile, each an address with no pointer token to match; a check needs none of it.
@@ -361,7 +361,18 @@ function scanLibm(scope) {
       // A macro defined in scope expands to code the scan never reads: `cfg!($p)` names no
       // predicate where the scan looks, and `platform!(unix)` holds no `cfg`.
       for (const match of code.matchAll(macroDefinition)) report('FAIL', `${where(match.index)} a macro definition, whose expansion the scan never reads`, fixes.finding);
-      for (const match of code.matchAll(staticItem)) report('FAIL', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
+      const lines = source.split('\n');
+      const boundedCache = (index) => {
+        if (/^static\s+mut\b/.test(code.slice(index, index + 16))) return false;
+        let at = source.slice(0, index).split('\n').length - 1;
+        const run = [lines[at]];
+        while (at > 0 && /^\s*(?:\/\/|#\[|thread_local\s*!\s*\{\s*$)/.test(lines[at - 1])) run.push(lines[--at]);
+        return run.some((line) => {
+          const bounds = line.match(/\/\/\/?\s*cache:\s*(.*)$/)?.[1].split(',').map((part) => part.trim()) ?? [];
+          return bounds.some((part) => /^entries\s+\S/.test(part)) && bounds.some((part) => /^bytes\s+\S/.test(part));
+        });
+      };
+      for (const match of code.matchAll(staticItem)) if (!boundedCache(match.index)) report('FAIL', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
       for (const match of code.matchAll(unsafeCode)) report('FAIL', `${where(match.index)} unsafe code, whose reads (an address, a transmute, a union) the scan can't bound`, fixes.finding);
       for (const match of code.matchAll(unionDecl)) report('FAIL', `${where(match.index)} a union, whose fields alias one address`, fixes.finding);
       for (const match of code.matchAll(foreignBlock)) report('FAIL', `${where(match.index)} a foreign function block, which can import the platform's math library`, fixes.libm);

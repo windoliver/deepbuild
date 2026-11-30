@@ -600,6 +600,15 @@ test('every static item is refused, since a static with interior mutability is s
   for (const mark of ['// twin: const', '// twin: static lifetime']) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:`, 'm'), output);
 });
 
+test('a static that declares both bounds of a cache is let through; one that declares a single bound, or a static mut that declares both, is refused', (t) => {
+  const lib = `${TWIN}\nuse std::sync::Mutex;\n\n// cache: entries 64, bytes 4096\nstatic MEMO: Mutex<Vec<u64>> = Mutex::new(Vec::new()); // twin: both bounds\n// cache: entries 64\nstatic HALF: Mutex<Vec<u64>> = Mutex::new(Vec::new()); // plant: no byte bound\n// cache: entries 1, bytes 8\nstatic mut N: u64 = 0; // plant: static mut\n// cache: entries 8, bytes 512\nthread_local! {\n    static LOCAL: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) }; // twin: thread local\n}\n\npub fn kept() -> usize {\n    MEMO.lock().unwrap().len() + HALF.lock().unwrap().len() + LOCAL.with(|l| l.borrow().len())\n}\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const { status, output } = lint(t, lib);
+  assert.equal(status, 1, output);
+  for (const mark of ['// plant: no byte bound', '// plant: static mut']) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:1 a static item`, 'm'), output);
+  for (const line of [at('// twin: both bounds'), at('// twin: thread local') - 1, at('// twin: thread local')]) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${line}:\\d+ a static item`, 'm'), output);
+});
+
 test('an attribute macro, a derive or an import in the ops module is refused as a macro the lint cannot read', (t) => {
   // An attribute macro (`#[helper::leak(libm)]`) sees the item's tokens, libm included; every
   // path-qualified attribute is refused, so a tool attribute plants the form and still compiles.
