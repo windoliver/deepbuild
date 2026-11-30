@@ -8,7 +8,7 @@
 use deep_canvas::camera::{Offsets, Spec};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::interval::Iv;
-use deep_canvas::ops::{acos, deg, sqrt};
+use deep_canvas::ops::{acos, deg, powi, sqrt};
 use deep_canvas::schedule::core_ops::Datum;
 use deep_canvas_motion::curve::Ease;
 use deep_canvas_motion::eval::Validity;
@@ -695,7 +695,7 @@ impl Clearance<'_> {
             return false;
         };
         let centre: V3 = std::array::from_fn(|k| (bx[k].lo + bx[k].hi) / 2.0);
-        let half = sqrt((0..3).map(|k| (bx[k].width() / 2.0).powi(2)).sum::<f64>());
+        let half = sqrt((0..3).map(|k| powi(bx[k].width() / 2.0, 2)).sum::<f64>());
         // The solids where they stand at the span's start, and how far any of them can move.
         let near_reach = match self.still {
             Some(idx) => Some((

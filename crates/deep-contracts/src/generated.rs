@@ -7253,6 +7253,36 @@ impl Contract for AdapterFactsV11TurnWithoutPrompt {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Process {
+    pub readBy: AdapterFactsV11Text,
+    pub binary: AdapterFactsV11Text,
+    pub commandLines: Option<AdapterFactsV11Texts>,
+}
+
+impl Contract for AdapterFactsV11Process {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "binary", "commandLines"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "binary", &RULE_3)?;
+        deep_contracts::check_member(members, at, "commandLines", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            binary: deep_contracts::required(members, at, "binary")?,
+            commandLines: deep_contracts::optional(members, at, "commandLines")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("binary".to_string(), self.binary.to_json()));
+        if let Some(value) = &self.commandLines {
+            members.push(("commandLines".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV11SignIn {
     pub readBy: AdapterFactsV11Text,
     pub conformance: AdapterFactsV11Text,
@@ -7856,6 +7886,7 @@ pub struct AdapterFactsV11 {
     pub toolDetail: Option<AdapterFactsV11ToolDetail>,
     pub patch: Option<AdapterFactsV11Patch>,
     pub turnWithoutPrompt: Option<AdapterFactsV11TurnWithoutPrompt>,
+    pub process: Option<AdapterFactsV11Process>,
     pub signIn: Option<AdapterFactsV11SignIn>,
     pub stop: Option<AdapterFactsV11Stop>,
     pub readUsage: Option<AdapterFactsV11Operation>,
@@ -7867,7 +7898,7 @@ pub struct AdapterFactsV11 {
 
 impl Contract for AdapterFactsV11 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "continuation", "launch", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "signIn", "stop", "readUsage", "classifyStop", "skills", "install", "providers"])?;
+        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "continuation", "launch", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "process", "signIn", "stop", "readUsage", "classifyStop", "skills", "install", "providers"])?;
         deep_contracts::check_member(members, at, "versions", &RULE_36)?;
         deep_contracts::check_member(members, at, "agent", &RULE_18)?;
         deep_contracts::check_member(members, at, "providers", &RULE_67)?;
@@ -7891,6 +7922,7 @@ impl Contract for AdapterFactsV11 {
             toolDetail: deep_contracts::optional(members, at, "toolDetail")?,
             patch: deep_contracts::optional(members, at, "patch")?,
             turnWithoutPrompt: deep_contracts::optional(members, at, "turnWithoutPrompt")?,
+            process: deep_contracts::optional(members, at, "process")?,
             signIn: deep_contracts::optional(members, at, "signIn")?,
             stop: deep_contracts::optional(members, at, "stop")?,
             readUsage: deep_contracts::optional(members, at, "readUsage")?,
@@ -7926,6 +7958,9 @@ impl Contract for AdapterFactsV11 {
         }
         if let Some(value) = &self.turnWithoutPrompt {
             members.push(("turnWithoutPrompt".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.process {
+            members.push(("process".to_string(), value.to_json()));
         }
         if let Some(value) = &self.signIn {
             members.push(("signIn".to_string(), value.to_json()));
@@ -30327,6 +30362,36 @@ impl Contract for AdapterFactsV9TurnWithoutPrompt {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV9Process {
+    pub readBy: AdapterFactsV9Text,
+    pub binary: AdapterFactsV9Text,
+    pub commandLines: Option<AdapterFactsV9Texts>,
+}
+
+impl Contract for AdapterFactsV9Process {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "binary", "commandLines"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "binary", &RULE_3)?;
+        deep_contracts::check_member(members, at, "commandLines", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            binary: deep_contracts::required(members, at, "binary")?,
+            commandLines: deep_contracts::optional(members, at, "commandLines")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("binary".to_string(), self.binary.to_json()));
+        if let Some(value) = &self.commandLines {
+            members.push(("commandLines".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV9SignIn {
     pub readBy: AdapterFactsV9Text,
     pub conformance: AdapterFactsV9Text,
@@ -31821,6 +31886,7 @@ pub struct AdapterFactsV9 {
     pub toolDetail: Option<AdapterFactsV9ToolDetail>,
     pub patch: Option<AdapterFactsV9Patch>,
     pub turnWithoutPrompt: Option<AdapterFactsV9TurnWithoutPrompt>,
+    pub process: Option<AdapterFactsV9Process>,
     pub signIn: Option<AdapterFactsV9SignIn>,
     pub stop: Option<AdapterFactsV9Stop>,
     pub readUsage: Option<AdapterFactsV9Operation>,
@@ -31841,7 +31907,7 @@ pub struct AdapterFactsV9 {
 
 impl Contract for AdapterFactsV9 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "routes", "continuation", "launch", "sandbox", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "signIn", "stop", "readUsage", "taskList", "tokenizer", "mods", "contextOutput", "classifyStop", "skills", "entries", "daemon", "retries", "ruleLoad", "toolResult", "toolLoading", "mcpHandshake"])?;
+        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "routes", "continuation", "launch", "sandbox", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "process", "signIn", "stop", "readUsage", "taskList", "tokenizer", "mods", "contextOutput", "classifyStop", "skills", "entries", "daemon", "retries", "ruleLoad", "toolResult", "toolLoading", "mcpHandshake"])?;
         deep_contracts::check_member(members, at, "versions", &RULE_36)?;
         deep_contracts::check_member(members, at, "agent", &RULE_18)?;
         Ok(Self {
@@ -31866,6 +31932,7 @@ impl Contract for AdapterFactsV9 {
             toolDetail: deep_contracts::optional(members, at, "toolDetail")?,
             patch: deep_contracts::optional(members, at, "patch")?,
             turnWithoutPrompt: deep_contracts::optional(members, at, "turnWithoutPrompt")?,
+            process: deep_contracts::optional(members, at, "process")?,
             signIn: deep_contracts::optional(members, at, "signIn")?,
             stop: deep_contracts::optional(members, at, "stop")?,
             readUsage: deep_contracts::optional(members, at, "readUsage")?,
@@ -31916,6 +31983,9 @@ impl Contract for AdapterFactsV9 {
         }
         if let Some(value) = &self.turnWithoutPrompt {
             members.push(("turnWithoutPrompt".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.process {
+            members.push(("process".to_string(), value.to_json()));
         }
         if let Some(value) = &self.signIn {
             members.push(("signIn".to_string(), value.to_json()));
@@ -69799,12 +69869,13 @@ pub struct HookRequestV3 {
     pub payload: deep_contracts::Value,
     pub late: Option<bool>,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
+    pub route: Option<std::collections::BTreeMap<String, bool>>,
     pub inbox: Option<String>,
 }
 
 impl Contract for HookRequestV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "payload", "late", "billing", "inbox"])?;
+        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "payload", "late", "billing", "route", "inbox"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_3)?;
         deep_contracts::check_member(members, at, "event", &RULE_3)?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
@@ -69814,6 +69885,7 @@ impl Contract for HookRequestV3 {
         deep_contracts::check_member(members, at, "notes", &RULE_237)?;
         deep_contracts::check_member(members, at, "stage", &RULE_240)?;
         deep_contracts::check_member(members, at, "billing", &RULE_235)?;
+        deep_contracts::check_member(members, at, "route", &RULE_235)?;
         deep_contracts::check_member(members, at, "inbox", &RULE_6)?;
         Ok(Self {
             v: deep_contracts::required(members, at, "v")?,
@@ -69830,6 +69902,7 @@ impl Contract for HookRequestV3 {
             payload: deep_contracts::required(members, at, "payload")?,
             late: deep_contracts::optional(members, at, "late")?,
             billing: deep_contracts::optional(members, at, "billing")?,
+            route: deep_contracts::optional(members, at, "route")?,
             inbox: deep_contracts::optional(members, at, "inbox")?,
         })
     }
@@ -69858,6 +69931,9 @@ impl Contract for HookRequestV3 {
         }
         if let Some(value) = &self.billing {
             members.push(("billing".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.route {
+            members.push(("route".to_string(), value.to_json()));
         }
         if let Some(value) = &self.inbox {
             members.push(("inbox".to_string(), value.to_json()));
@@ -95355,6 +95431,7 @@ pub struct SessionStartV3Data {
     pub branch: Option<String>,
     pub thread: String,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
+    pub route: Option<std::collections::BTreeMap<String, bool>>,
     pub inbox: Option<String>,
     pub loads: Vec<SessionStartV3DataLoadsItem>,
     pub toolLoad: Option<SessionStartV3DataToolLoad>,
@@ -95362,12 +95439,13 @@ pub struct SessionStartV3Data {
 
 impl Contract for SessionStartV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "inbox", "loads", "toolLoad"])?;
+        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "route", "inbox", "loads", "toolLoad"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
         deep_contracts::check_member(members, at, "thread", &RULE_6)?;
         deep_contracts::check_member(members, at, "billing", &RULE_235)?;
+        deep_contracts::check_member(members, at, "route", &RULE_45)?;
         deep_contracts::check_member(members, at, "inbox", &RULE_6)?;
         Ok(Self {
             agent: deep_contracts::required(members, at, "agent")?,
@@ -95375,6 +95453,7 @@ impl Contract for SessionStartV3Data {
             branch: deep_contracts::required(members, at, "branch")?,
             thread: deep_contracts::required(members, at, "thread")?,
             billing: deep_contracts::optional(members, at, "billing")?,
+            route: deep_contracts::optional(members, at, "route")?,
             inbox: deep_contracts::optional(members, at, "inbox")?,
             loads: deep_contracts::required(members, at, "loads")?,
             toolLoad: deep_contracts::optional(members, at, "toolLoad")?,
@@ -95388,6 +95467,9 @@ impl Contract for SessionStartV3Data {
         members.push(("thread".to_string(), self.thread.to_json()));
         if let Some(value) = &self.billing {
             members.push(("billing".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.route {
+            members.push(("route".to_string(), value.to_json()));
         }
         if let Some(value) = &self.inbox {
             members.push(("inbox".to_string(), value.to_json()));
@@ -95637,6 +95719,7 @@ pub struct SessionStartV4Data {
     pub branch: Option<String>,
     pub thread: String,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
+    pub route: Option<std::collections::BTreeMap<String, bool>>,
     pub inbox: Option<String>,
     pub loads: Vec<SessionStartV4DataLoadsItem>,
     pub parent: Option<String>,
@@ -95645,12 +95728,13 @@ pub struct SessionStartV4Data {
 
 impl Contract for SessionStartV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "inbox", "loads", "parent", "toolLoad"])?;
+        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "route", "inbox", "loads", "parent", "toolLoad"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
         deep_contracts::check_member(members, at, "thread", &RULE_6)?;
         deep_contracts::check_member(members, at, "billing", &RULE_235)?;
+        deep_contracts::check_member(members, at, "route", &RULE_45)?;
         deep_contracts::check_member(members, at, "inbox", &RULE_6)?;
         deep_contracts::check_member(members, at, "parent", &RULE_6)?;
         Ok(Self {
@@ -95659,6 +95743,7 @@ impl Contract for SessionStartV4Data {
             branch: deep_contracts::required(members, at, "branch")?,
             thread: deep_contracts::required(members, at, "thread")?,
             billing: deep_contracts::optional(members, at, "billing")?,
+            route: deep_contracts::optional(members, at, "route")?,
             inbox: deep_contracts::optional(members, at, "inbox")?,
             loads: deep_contracts::required(members, at, "loads")?,
             parent: deep_contracts::optional(members, at, "parent")?,
@@ -95673,6 +95758,9 @@ impl Contract for SessionStartV4Data {
         members.push(("thread".to_string(), self.thread.to_json()));
         if let Some(value) = &self.billing {
             members.push(("billing".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.route {
+            members.push(("route".to_string(), value.to_json()));
         }
         if let Some(value) = &self.inbox {
             members.push(("inbox".to_string(), value.to_json()));

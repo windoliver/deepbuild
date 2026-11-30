@@ -49,7 +49,8 @@ fn read(store: Option<&Path>, hash: &str, path: &str) -> Result<Vec<u8>, Value> 
 }
 
 pub fn stored(store: Option<&Path>, hash: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
-    deep_canvas::stored::read_flat(store.ok_or(deep_canvas::stored::Unread::Missing)?, hash)
+    let store = store.ok_or(deep_canvas::stored::Unread::Missing)?;
+    deep_canvas::stored::read(hash, |name| std::fs::read(store.join(name)).ok())
 }
 
 /// The bytes of `hash` in the store, checked against it, if it holds them.

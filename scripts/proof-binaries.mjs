@@ -283,8 +283,9 @@ export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 *
   mkdirSync(bin, { recursive: true });
   // The proof tooling's JavaScript-only fixture repositories have no Rust build.
   if (!names.length) return bin;
-  const grant = compile ? acquire('build', { wait: 30 }) : null;
-  if (compile && !grant) throw Error('INCONCLUSIVE no grant: no build grant came within 30 min for test binaries');
+  const stall = Number(process.env.DEEP_TEST_GRANT_STALL ?? '720');
+  const grant = compile ? acquire('build', { stall }) : null;
+  if (compile && !grant) throw Error(`INCONCLUSIVE no grant: no build grant changed hands within ${stall} min for test binaries`);
   const artifactsDirectory = join(bin, '.artifacts');
   try {
     const env = grant ? { ...process.env, DEEP_THROTTLE: grant.token } : refusing(process.env);
