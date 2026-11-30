@@ -24,6 +24,7 @@ mod hubcopy;
 mod locate;
 mod memory;
 mod motion;
+mod opener;
 mod plant;
 mod play;
 mod said;
@@ -56,6 +57,7 @@ use crate::{
 };
 use glyphs::Glyphs;
 use locate::{contains, Frame, Miss, Target};
+use opener::opener;
 pub use plant::Plant;
 
 /// Flicks a second: every time a replica answers is in flicks since its launch.
@@ -492,7 +494,7 @@ impl Replica {
             "empty" => (Vec::new(), crate::NOW, None),
             _ => {
                 let socket = deep_app::hub::address();
-                let token = deep_app::hub::root().join("control.token");
+                let token = deep_app::hub::token(&socket);
                 let unread = |e: String| {
                     fail(
                         "blocked",
@@ -765,17 +767,17 @@ impl Replica {
                     shell.set_commands(palette, window, cx);
                     shell.set_box(words, cx);
                     // GPUI asks the window where the pointer is when it activates or moves, and the headless one
-                    // answers its top-left corner: the pointer goes back where the replica has it.
+                    // answers its top-left corner: the replica's pointer goes back once the shell's update ends (#1546).
                     let pointer = kept_pointer.clone();
                     cx.observe_window_bounds(window, move |_, window, cx| {
                         let at = pointer.get();
                         if window.mouse_position() != at {
-                            let event = MouseMoveEvent {
+                            let input = MouseMoveEvent {
                                 position: at,
-                                pressed_button: None,
-                                modifiers: Modifiers::default(),
-                            };
-                            window.dispatch_event(event.to_platform_input(), cx);
+                                ..Default::default()
+                            }
+                            .to_platform_input();
+                            window.defer(cx, move |w, cx| _ = w.dispatch_event(input, cx));
                         }
                     })
                     .detach();
@@ -1942,44 +1944,6 @@ fn recency(plant: Option<Plant>) -> Vec<String> {
     } else {
         Vec::new()
     }
-}
-
-/// What opening a ⌘K entry does in a replica (#366): a page mounts its view's panel in the extension slot, given the
-/// page as `props.page`; a command runs on the replica's copy of the hub (#1462).
-fn opener(plant: Option<Plant>) -> deep_app::commands::Open {
-    // Each page's runtime lives as long as ⌘K does, as the panel's does.
-    let runtimes = RefCell::new(Vec::new());
-    Rc::new(move |entry, window, cx| {
-        if let deep_app::commands::Entry::Preference { name, .. } = entry {
-            deep_app::words::open_preference(name, window, cx);
-            return None;
-        }
-        // A command runs as the app runs it, on the replica's copy of the hub (#1462).
-        if let deep_app::commands::Entry::Command { name, action } = entry {
-            deep_app::installed::run_command(name, action, cx);
-            return None;
-        }
-        let (Some(mut page), deep_app::commands::Entry::Page { panel, .. }) =
-            (entry.page_props(), entry)
-        else {
-            return None;
-        };
-        if plant == Some(Plant::PageDropsParam) {
-            page["params"] = json!({});
-        }
-        let mounted = deep_app::new_runtime().and_then(|runtime| {
-            let view = deep_app::mount_page(&runtime, panel, &page, window, cx)?;
-            runtimes.borrow_mut().push(runtime);
-            Ok(view)
-        });
-        match mounted {
-            Ok(view) => Some(view.into()),
-            Err(e) => {
-                eprintln!("deep-drive: {} didn't open: {e:#}", entry.name());
-                None
-            }
-        }
-    })
 }
 
 /// The panel's bounds in the window, in device pixels at `scale`.

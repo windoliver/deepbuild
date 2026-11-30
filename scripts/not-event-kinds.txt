@@ -4,7 +4,6 @@
 # fails an entry whose issue is closed or no longer names it. A file or a method is not listed: the issue writes it
 # as a path or with its call marks.
 move.feel #274
-learn.paused #311
 stack.slot #335
 process.conserve #983
 process.busy #983
@@ -18,7 +17,4 @@ lease.gpu #2133
 layer.puffs #2142
 holds.ts #2764
 hub.address #2958
-hub.stop #2975
-hub.restart #2975
-hub.health #2975
 spend.usd #3250

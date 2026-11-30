@@ -3,7 +3,7 @@
   "core": "core@0.0.0",
   "build_set": "full",
   "set_digest": "b53078dc804388045e83a244e69c9d8da2afe5fe64dbea695d5236a00a77f377",
-  "runtime_digest": "b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
+  "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
       "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
@@ -523,6 +523,18 @@
               "std",
               "wide"
             ]
+          },
+          "vendor/glamx": {
+            "version": "a37182f3532e3a4a",
+            "features": []
+          },
+          "vendor/parry3d": {
+            "version": "67952ff1c1db5616",
+            "features": []
+          },
+          "vendor/rapier3d": {
+            "version": "29f30295fb18f00f",
+            "features": []
           },
           "wide": {
             "version": "1.7.1",
