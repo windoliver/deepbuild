@@ -370,7 +370,6 @@ function materialize(suite: Suite): { input: CheckInput; cleanup(): void } {
 
 // ---- The judge -----------------------------------------------------------------------------------------
 
-
 function hold(answer: unknown, expected: Expected, deadline: number, elapsed: number): void {
   const r = object('the result', answer);
   if ('verdict' in r) throw new Finding('FAIL', 'the result carries a verdict; a runner reports a run outcome and the core matches the place', ['unlisted_field']);

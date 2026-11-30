@@ -43,8 +43,8 @@ export function parseClaimLine(line: string): ClaimLine | undefined {
     return undefined;
   }
 }
-/** The writers whose learn.rolled_back takes a change out of force: you, through the app or the CLI, and the core. */
 export const YOURS: ReadonlySet<string> = new Set(Object.keys(TRUSTED));
+/** The writers whose learn.rolled_back takes a change out of force: you, through the app or the CLI, and the core. */
 export const ROLLERS = new Set([...YOURS, 'core']);
 /** The learn.* kinds that change what is in force, which the core checks. */
 export const CHECKED = new Set(['learn.applied', 'learn.widened']);
