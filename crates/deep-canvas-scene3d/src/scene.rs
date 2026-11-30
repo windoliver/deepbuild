@@ -1488,10 +1488,13 @@ fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], R
 
 /// The camera's evaluated pose on a frame of `size`, with near and far from the params or
 /// from `bounds` (each a world point the scene draws).
+pub(crate) type Placed = ([[f64; 4]; 3], Arc<crate::geom::Mesh>);
+pub(crate) type Reach<'a> = (&'a [Vec3], &'a [Placed]);
+
 pub(crate) fn camera(
     params: &Map<String, Value>,
     size: [f64; 2],
-    bounds: &[Vec3],
+    bounds: Reach<'_>,
     path: &str,
 ) -> Result<Camera, Refused> {
     let spec = lensed(params, size, path)?;
@@ -1504,7 +1507,12 @@ pub(crate) fn camera(
         &mut cam,
         num(params.get("near")),
         num(params.get("far")),
-        bounds.iter().copied(),
+        bounds.0.iter().copied().chain(
+            bounds
+                .1
+                .iter()
+                .flat_map(|(model, mesh)| mesh.positions.iter().map(move |p| apply(model, *p))),
+        ),
     );
     Ok(cam)
 }
@@ -1794,6 +1802,7 @@ pub(crate) fn evaluate_compiled(
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut bounds: Vec<Vec3> = Vec::new();
+    let mut placed: Vec<Placed> = Vec::new();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -2541,7 +2550,7 @@ pub(crate) fn evaluate_compiled(
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
         if crate::slots::fed(params) {
-            let sink = (&mut batches, &mut layers[*l], &mut bounds);
+            let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
             crate::slots::place(map, id, params, t, (&at, &of, &from, assets), &protos, sink)?;
             continue;
         }
@@ -2557,6 +2566,16 @@ pub(crate) fn evaluate_compiled(
         // sways as a shear of each element's place, so every element keeps the one rest mesh.
         type Sheared = BTreeMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
         let mut sheared: Sheared = BTreeMap::new();
+        layers[*l].solids.reserve(
+            elements
+                .iter()
+                .map(|e| {
+                    of.get(e.proto)
+                        .and_then(|p| protos.get(p))
+                        .map_or(0, Vec::len)
+                })
+                .sum(),
+        );
         for e in elements {
             let Some(solids) = protos.get(&of[e.proto]) else {
                 return refused("ref_unresolved", format!("{path}/of"));
@@ -2606,7 +2625,10 @@ pub(crate) fn evaluate_compiled(
                 s.id = own;
                 s.model = matmul(&place, &s.model);
                 s.op = None;
-                bounds.extend(s.points());
+                match &s.mesh {
+                    Some(mesh) => placed.push((s.model, mesh.clone())),
+                    None => bounds.extend(s.points()),
+                }
                 // #1636: an element draws its prototype's mesh in its prototype's material.
                 if named.insert(s.shape) {
                     let p = &of[e.proto];
@@ -2668,7 +2690,7 @@ pub(crate) fn evaluate_compiled(
     let camera = camera(
         cam_params,
         [f64::from(size[0]), f64::from(size[1])],
-        &bounds,
+        (&bounds, &placed),
         &cam_path,
     )?;
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
@@ -2699,7 +2721,7 @@ pub(crate) fn evaluate_compiled(
             doc: map,
             get: &get,
             world: &world_of,
-            bounds: &bounds,
+            bounds: (&bounds, &placed),
             camera: &camera,
             planted: outlines.planted,
         },

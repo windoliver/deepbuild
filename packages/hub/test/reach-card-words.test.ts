@@ -3,8 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { advanceTo, answer, choice, cleanup, created, deepAs, FIRST, PersonSession, reaching, record, shown, sleep, world, type Line, type World } from '../../../tests/acceptance/1340/helpers.ts';
+import { advanceTo, answer, choice, cleanup, created, deepAs, FIRST, PersonSession, reaching, record, shown, world, type Line, type World } from '../../../tests/acceptance/1340/helpers.ts';
 import { hookRequest } from '../../../tests/acceptance/16/helpers.ts';
+import { first } from './stream.js';
 
 afterEach(cleanup, 120_000);
 
@@ -58,14 +59,10 @@ it('deep inbox says who an ask goes to next, then who had it first, and a held s
   const commit = git(w.bob.clone, 'rev-parse', 'HEAD');
   const held = await matchedHook(w, bob, { tool_name: 'Bash', tool_input: { command: `git tag -s deep/approved/drafts -m 'Approves: api/orders.ts' ${commit}` }, tool_use_id: `toolu_${randomBytes(10).toString('hex')}` }, ['no-approval-tag-sign']);
   expect(held).toContain('DeepBuild blocked this');
-  let approval: string | undefined;
-  for (let i = 0; i < 80 && !approval; i++) {
-    approval = (await record(w)).filter((e) => e.kind === 'ask.created' && String(e.data?.question).startsWith(`Approve commit ${commit.slice(0, 12)}`)).map((e) => `ask:${e.id}`)[0];
-    if (!approval) await sleep(250);
-  }
-  expect(approval, 'the held signing call raised an approval ask').toBeDefined();
-  expect(String((await created(w, approval!)).data.question)).toContain('+export const orders = ["draft"];');
-  expect(await reaching(w, w.maya, approval!)).toContain(approval);
+  const raised = await first(w.hub.root, 'ask.created', 'the held signing call raised no approval ask in 30 s', (e) => String(e.data?.question).startsWith(`Approve commit ${commit.slice(0, 12)}`));
+  const approval = `ask:${raised.id}`;
+  expect(String((await created(w, approval)).data.question)).toContain('+export const orders = ["draft"];');
+  expect(await reaching(w, w.maya, approval)).toContain(approval);
   expect((await record(w)).filter((e) => e.kind === 'ask.routed' && e.subject === approval).map((e) => e.data)).toEqual([{ to: 'maya', first: null, next: 'bob', because: 'approvers' }]);
 
   const ask = await created(w, handle);
@@ -87,10 +84,7 @@ it('deep inbox closes a second person\'s ask the first person\'s answer decided,
   expect(await reaching(w, w.maya, mayas.handle)).toContain(mayas.handle);
   expect(await reaching(w, w.bob, bobs.handle)).toContain(bobs.handle);
   await answer(w, w.maya, mayas.handle, 'usd');
-  let said = '';
-  for (let i = 0; i < 40 && !said.includes(`decided for you  ${bobs.handle}`); i++) {
-    said = await inboxSays(w);
-    await sleep(250);
-  }
+  await first(w.hub.root, 'decision.applied', `${bobs.handle} was not closed in 30 s of maya's answer`, (e) => e.subject === bobs.handle);
+  const said = await inboxSays(w);
   expect(said).toMatch(new RegExp(`decided for you  ${bobs.handle}  .*, answered by maya\\n`));
 }, 600_000);

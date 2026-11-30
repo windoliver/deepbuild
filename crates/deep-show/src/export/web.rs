@@ -157,6 +157,9 @@ fn modules_used(doc: &Value, sealed: &Sealed) -> BTreeMap<String, String> {
     for (id, _) in section("worlds") {
         add("physics", format!("worlds/{id}"));
     }
+    for (id, _) in section("strips") {
+        add("media", format!("strips/{id}"));
+    }
     for (module, _) in doc
         .pointer("/requires/modules")
         .and_then(Value::as_object)
@@ -196,13 +199,13 @@ fn name_of(sha: &str, bytes: &[u8], ext: Option<&str>) -> String {
 
 /// The bundle's files by path, each with what the receipt says of it besides its hash.
 #[derive(Default)]
-struct Files {
+pub(super) struct Files {
     by_path: BTreeMap<String, (Vec<u8>, Map<String, Value>)>,
 }
 
 impl Files {
     /// Adds `bytes` under its hash's name; its path and SHA-256.
-    fn put(
+    pub(super) fn put(
         &mut self,
         bytes: Vec<u8>,
         ext: Option<&str>,
@@ -328,18 +331,6 @@ fn refusals(doc: &Value, missing: &BTreeMap<String, String>, set: &str) -> Vec<V
                 format!("the control {id} reads {class}; the web player has no capture"),
             );
         }
-    }
-    for (id, _) in doc
-        .get("strips")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        refuse(
-            id,
-            "web.strip",
-            format!("the strip {id} plays media the bundle can't carry decoded"),
-        );
     }
     for (id, item) in doc
         .get("items")
@@ -786,6 +777,10 @@ impl Hub<'_> {
             Guard::WebInflatesBeforeCheck,
             Guard::WebGzipHeaderTime,
             Guard::WebPlayerOver12mb,
+            Guard::WebDecodesWithBrowser,
+            Guard::WebOpusOtherArithmetic,
+            Guard::WebDecodesOnFirstPlay,
+            Guard::WebMixesInFrameLoop,
         ]
         .into_iter()
         .find(|g| self.planted(Planted::Export(*g)))
@@ -881,6 +876,7 @@ impl Hub<'_> {
             };
             refused.extend(super::sources::refusals(&sources, &ca));
         }
+        let sound = self.web_sound(job, doc, &mut refused)?;
         if !refused.is_empty() {
             let names: Vec<&str> = refused.iter().filter_map(|r| r["item"].as_str()).collect();
             return Err(
@@ -916,9 +912,10 @@ impl Hub<'_> {
                 "    const opened = JSON.parse(this.#player.join(",
                 "    this.#player.net_plant('web_catch_up_jumps');\n    const opened = JSON.parse(this.#player.join(",
             ),
-            _ => element(guard),
+            _ => super::web_sound::planted_element(element(guard), guard),
         };
         let (element_path, _) = files.put(element.clone().into_bytes(), Some("js"), Map::new());
+        let heard = sound.map(|carried| carried.put(&mut files, guard));
         // The document as the app's frames draw it, and the recorded input track as the hub holds
         // it (#1164's `track` call), its bytes the ones its hash is of, so it is the app's by hash.
         let doc_bytes = serde_json::to_vec(doc).map_err(|_| json!({"code": "bad_input"}))?;
@@ -932,6 +929,9 @@ impl Hub<'_> {
         shown.document(doc);
         shown.document(&json!(job.track));
         for (_, path, sha) in crate::extended::hashes(doc, true) {
+            if heard.as_ref().is_some_and(|h| h.dropped.contains(&sha)) {
+                continue;
+            }
             let bytes = crate::evidence::read(&root, &sha).ok_or_else(|| {
                 json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
                        "why": format!("the document names {sha} at {path}, which the store doesn't hold")})
@@ -1002,10 +1002,12 @@ impl Hub<'_> {
         // Planted (#2892 AC4): the player stored as it is.
         let as_is = guard == Some(Guard::WebStoresPlayerAsIs);
         let player_kept = if as_is { &wasm_path } else { &glue_path };
+        let worklet = heard.as_ref().map_or("", |h| h.worklet.as_str());
         let kept = [
             glue_path.as_str(),
             element_path.as_str(),
             player_kept.as_str(),
+            worklet,
         ];
         let header_time = (guard == Some(Guard::WebGzipHeaderTime)).then(|| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -1051,6 +1053,9 @@ impl Hub<'_> {
         }
         if let Some(sha) = &readings {
             manifest["readings"] = json!(sha);
+        }
+        if let Some(h) = &heard {
+            manifest["sound"] = h.manifest.clone();
         }
         let stamp = (guard == Some(Guard::WebIndexExportTime)).then(|| {
             // Planted (#172 AC6): the export's time written into the index page.
@@ -1188,7 +1193,8 @@ impl Hub<'_> {
                 f
             })
             .collect();
-        Ok(json!({
+        let audio = heard.map(|h| h.receipt(&receipt_files));
+        let mut receipt = json!({
             "target": "web",
             "player": {"core_version": about["core_version"], "module_set_digest": about["set_digest"], "hash": player_sha,
                        "module_set": set.name},
@@ -1200,6 +1206,10 @@ impl Hub<'_> {
             "stand_in": stand_ins.into_iter().chain(light_fallbacks(doc)).collect::<Vec<_>>(),
             "gpu_needs": needs,
             "files": receipt_files,
-        }))
+        });
+        if let Some(audio) = audio {
+            receipt["audio"] = audio;
+        }
+        Ok(receipt)
     }
 }

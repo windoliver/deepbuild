@@ -1,0 +1,61 @@
+{
+  "opus-fixture": {
+    "fixture.opus": {
+      "file": "79043960e320360dd7b475fc6184cafae45a239eb9e91f8ab5d33c0075c2e383",
+      "decode_worker": "f44544b9abcb1226a94e0aa229e3997fb9c5da7cc7698d9181d3ad24f13a48a8",
+      "player": "f44544b9abcb1226a94e0aa229e3997fb9c5da7cc7698d9181d3ad24f13a48a8"
+    }
+  },
+  "flac-fixture": {
+    "stem-0.flac": {
+      "file": "235a809f9e992cdf16760e539eabc141cc6599e21a95f136f0486290c86958a9",
+      "decode_worker": "6112c39419d945f6947827720462239914a46d3646f18c4c7d23bb5fb316f082",
+      "player": "6112c39419d945f6947827720462239914a46d3646f18c4c7d23bb5fb316f082"
+    },
+    "stem-1.flac": {
+      "file": "cd8d90222372da2efee9cbcfa10497898364c86ca4120f6ea5200e0a33fe6439",
+      "decode_worker": "19d947ac6744d3a85b3dc33f4996398c6317c6715b5df27e44aff7dba00ddffd",
+      "player": "19d947ac6744d3a85b3dc33f4996398c6317c6715b5df27e44aff7dba00ddffd"
+    },
+    "stem-2.flac": {
+      "file": "1fd1e1952e9a7590d16a17eb35a9d3b70939bddd3bfebdf6480efcb1587949b6",
+      "decode_worker": "448d0bafa014deae80f9ae9782276eff35702d0850202c40689e4c7ddee97bc2",
+      "player": "448d0bafa014deae80f9ae9782276eff35702d0850202c40689e4c7ddee97bc2"
+    },
+    "stem-3.flac": {
+      "file": "a7692f628548c629a1ab1000b2d3640897ee1f3caa45d8f33c711c7bca98feaa",
+      "decode_worker": "61ae408814ac85718ee9915c449f0323e61c94a33f8bd7465bf689713a199490",
+      "player": "61ae408814ac85718ee9915c449f0323e61c94a33f8bd7465bf689713a199490"
+    },
+    "stem-4.flac": {
+      "file": "0fdb0670b635c1034c0fa8401e080342aa3d1bf01e8249ebd78b44a33033bff2",
+      "decode_worker": "3a99bb487e8cd047db6751f2cdb498b8d404d53dc150b81896c04caad2704950",
+      "player": "3a99bb487e8cd047db6751f2cdb498b8d404d53dc150b81896c04caad2704950"
+    },
+    "stem-5.flac": {
+      "file": "306ab561b156ff76501d74ca406dfdb3579fc7e078632e472d9086d682bb6aef",
+      "decode_worker": "de4e58c689d10ba4f4955235cd9052eb2c7a894d21a03a264a08989611e6e212",
+      "player": "de4e58c689d10ba4f4955235cd9052eb2c7a894d21a03a264a08989611e6e212"
+    },
+    "stem-6.flac": {
+      "file": "a88ff72999c95849d6a7e4f825757b3b299d83cab4a0c55f88ad2a31131bf7ab",
+      "decode_worker": "6dbb16c187dc85465fd06fa97951e6cda0d26cedf6c667c065433aea292467ef",
+      "player": "6dbb16c187dc85465fd06fa97951e6cda0d26cedf6c667c065433aea292467ef"
+    },
+    "stem-7.flac": {
+      "file": "97db36c9cd421d4f9531bc2d9730943f33a935ca02987b6395726233e00f4647",
+      "decode_worker": "27cc624d9da471ac9dd9cccf4101f6be48074ea2ef2446e65db637244967558d",
+      "player": "27cc624d9da471ac9dd9cccf4101f6be48074ea2ef2446e65db637244967558d"
+    },
+    "stem-8.flac": {
+      "file": "24a78d185dabcbc5e6a5a2f0a626828e2c74f9967aa8f046e3521926bbf07358",
+      "decode_worker": "dd4d611489ffeef696c1897af3fe166efa16393f7421f9bd6ccfbe311a14976d",
+      "player": "dd4d611489ffeef696c1897af3fe166efa16393f7421f9bd6ccfbe311a14976d"
+    },
+    "stem-9.flac": {
+      "file": "95f725d0bf8f5856b769dd8834e2a7e57f467409cdea5bd93aa7459b4f4e9134",
+      "decode_worker": "e2bf1ce16c7161aa314a01d1f9fb552b2fc4670be8e38eec2d00e39d0527b1b5",
+      "player": "e2bf1ce16c7161aa314a01d1f9fb552b2fc4670be8e38eec2d00e39d0527b1b5"
+    }
+  }
+}

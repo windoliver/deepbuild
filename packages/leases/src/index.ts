@@ -127,6 +127,23 @@ function globs(a: string[], b: string[]): boolean {
   };
   return walk(0, 0);
 }
+function settle(key: string): string {
+  const refuse = (why: string): never => { throw Error(`the glob key ${key} ${why}`); };
+  if (key.startsWith('/')) refuse('starts at /: a path key is relative to its repo root');
+  const settled: string[] = [];
+  for (const segment of key.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      const parent = settled.pop();
+      if (parent === undefined) refuse('leaves its root with ..');
+      if (parent === '*' || parent === '**') refuse(`has .. after ${parent}, which names no one folder`);
+    } else if (segment.includes('*') && segment !== '*' && segment !== '**') {
+      refuse(`has a star inside the name ${segment}: a segment is a name, * or **`);
+    } else settled.push(segment);
+  }
+  if (!settled.length) refuse('names no path under its root');
+  return settled.join('/');
+}
 export const overlap: Overlap = (form, a, b) => (form === 'prefix'
   ? prefixes(a.split('.'), b.split('.')) || prefixes(b.split('.'), a.split('.'))
   : globs(a.split('/'), b.split('/')));
@@ -185,6 +202,7 @@ class Table implements LeaseTable {
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
   private readonly ends = new Map<string, string>();
+  private readonly ending = new Set<string>();
   /** Each run's recorded processes: by ID, the process.ended that proves it gone, once there is one. */
   private readonly procs = new Map<string, Map<number, string | undefined>>();
   private cursor = 0;
@@ -206,7 +224,8 @@ class Table implements LeaseTable {
    */
   sync(): Promise<void> {
     const next = this.reading.then(async () => {
-      this.cursor = await readSince(this.options.record, this.cursor, FOLDED, (e) => this.fold(e));
+      const holders = this.cursor ? undefined : (await this.options.record.raw("SELECT id FROM sessions WHERE 'session:' || replace(replace(replace(replace(replace(replace(replace(id, '-', ''), '_', ''), '.', ''), ':', ''), '/', ''), '+', ''), ' ', '') IN (SELECT json_extract(data, '$.holder') FROM events WHERE kind = 'lease.acquired')")) as { id: string }[];
+      this.cursor = await readSince(this.options.record, this.cursor, FOLDED, (e) => this.fold(e), holders && [{ kinds: ['session.start', 'session.end', 'session.gone'], sessions: holders.map((h) => h.id) }]);
     });
     this.reading = next.catch(() => undefined);
     return next;
@@ -295,11 +314,15 @@ class Table implements LeaseTable {
     return refusal;
   }
 
-  async ask(caller: Caller, asks: readonly Need[]): Promise<AskResult> {
+  async ask(caller: Caller, written: readonly Need[]): Promise<AskResult> {
     await this.sync();
-    if (!asks.length) throw Error('an ask names at least one resource');
+    if (!written.length) throw Error('an ask names at least one resource');
     const kinds: Kind[] = [];
-    for (const ask of asks) {
+    const asks: Need[] = [];
+    for (const need of written) {
+      const glob = this.kindsByName.get(need.resource.kind)?.match === 'glob';
+      const ask = glob ? { ...need, resource: { ...need.resource, key: settle(need.resource.key) } } : need;
+      asks.push(ask);
       const kind = this.kindsByName.get(ask.resource.kind);
       if (!kind) {
         if (this.plant === 'fixed-kinds') return { status: 'refused', reason: 'taken', holders: [], message: `${ask.resource.kind} is not one of the resources this table knows`, resource: ask.resource };
@@ -453,7 +476,7 @@ class Table implements LeaseTable {
     // One read of the process table per agent a tick: a leased command holds several leases under one agent.
     const starts = new Map<number, ReturnType<typeof startOf>>();
     for (const h of [...this.held.values()]) {
-      if (!this.held.has(h.lease.id)) continue;
+      if (!this.held.has(h.lease.id) || this.ending.has(h.lease.id)) continue;
       if (now > h.lease.expires && this.plant === 'releases-at-expiry') {
         await this.end(h, []);
         continue;
@@ -516,12 +539,18 @@ class Table implements LeaseTable {
     return this.end(h, proof);
   }
   private async end(h: Held, proof: string[]): Promise<number | undefined> {
-    // A tick and its holder's release can each reach a lease across an await: it ends once.
-    if (!this.held.has(h.lease.id)) return undefined;
+    // Held until the record takes its release (#3862); `ending` keeps a tick and its holder's release from ending it twice.
+    const { id } = h.lease;
+    if (!this.held.has(id) || this.ending.has(id)) return undefined;
     const now = this.options.now();
-    this.held.delete(h.lease.id);
+    this.ending.add(id);
+    try {
+      await this.append('lease.released', 2, id, { resource: h.lease.resource, holder: h.lease.holder, mode: h.lease.mode, expires: h.lease.expires, proof }, now);
+    } finally {
+      this.ending.delete(id);
+    }
+    this.held.delete(id);
     this.endedAt.set(keyOf(h.lease.resource), now);
-    await this.append('lease.released', 2, h.lease.id, { resource: h.lease.resource, holder: h.lease.holder, mode: h.lease.mode, expires: h.lease.expires, proof }, now);
     return now;
   }
 

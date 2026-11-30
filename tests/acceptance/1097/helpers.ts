@@ -351,6 +351,7 @@ export function p95(samples: readonly number[]): number {
 const REFERENCE_MACS = [
   { model: 'Mac15,7', chip: 'Apple M3 Pro', gib: 36 },
   { model: 'Mac15,12', chip: 'Apple M3', gib: 16 },
+  { model: 'Mac18,1', chip: 'Apple M6', gib: 32 },
 ];
 const read = (cmd: string, ...args: string[]): string => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
 /** Why this machine's timings are a reading only, or null on a reference Mac in a fit state and not loaded past its cores. */

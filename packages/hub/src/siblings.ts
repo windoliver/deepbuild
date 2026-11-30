@@ -98,6 +98,7 @@ export interface SiblingOptions {
   /** Whether a session DeepBuild started has ended: its agent is gone, though it may have sent no SessionEnd. */
   over(session: string): boolean;
   plant?: Plant;
+  gone?(hook: string): boolean;
 }
 /** A merged pull request's first line, as GitHub writes it: the number and the branch, nothing of its title. */
 const MERGED = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)$/;
@@ -385,6 +386,7 @@ export class Siblings {
       const now = this.o.now();
       for (const [hook, r] of this.inReply) if (r.at < now - IN_REPLY_MS) this.inReply.delete(hook);
       this.inReply.set(meta.id, { session: meta.session, notices: [...waiting.values()], at: now });
+      if (this.o.gone?.(meta.id)) this.gone(meta.id);
     }
     return texts.length ? texts.join('\n') : undefined;
   }
