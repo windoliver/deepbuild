@@ -1,4 +1,4 @@
-# 0036: Cycles on instancers
+# 0037: Cycles on instancers
 
 Status: accepted (#307). The design gives `cycle` its fields and semantics (canvas primitives: Instance `instance@1`: cycles; Mesh sequence `mesh.sequence@1`). These are the choices it leaves open, each with the symbol that holds it.
 
