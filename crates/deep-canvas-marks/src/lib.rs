@@ -13,6 +13,7 @@
 
 pub mod animated;
 pub mod animator;
+pub mod annotate;
 pub mod arrays;
 pub mod atlas;
 pub mod axes3d;

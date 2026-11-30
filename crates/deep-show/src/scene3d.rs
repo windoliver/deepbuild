@@ -397,6 +397,7 @@ impl Gpu3 {
             module: &self.fills,
             planted: self.planted.as_deref(),
             memo: None,
+            clock_ms: None,
         };
         deep_play::scene::evaluate_in(doc, t, look, size, &mut self.labels, assets, fills).map_err(
             |r| Unfit {
@@ -452,7 +453,9 @@ impl Gpu3 {
         let device = &self.device;
         let counter = self
             .counter
-            .get_or_insert_with(|| Arc::new(deep_scene3d_render::exposure::finite::Counter::new(device)))
+            .get_or_insert_with(|| {
+                Arc::new(deep_scene3d_render::exposure::finite::Counter::new(device))
+            })
             .clone();
         let (image, ids, size) = self.renderer.light_source()?;
         counter.count(&self.device, image, ids, size, last_writer)
@@ -475,7 +478,12 @@ impl Gpu3 {
                 continue;
             }
             let (w, h) = (x1 - x, y1 - y);
-            let texels: Vec<u8> = nan.iter().copied().cycle().take((w * h * 8) as usize).collect();
+            let texels: Vec<u8> = nan
+                .iter()
+                .copied()
+                .cycle()
+                .take((w * h * 8) as usize)
+                .collect();
             self.device.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture,

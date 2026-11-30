@@ -1,0 +1,34 @@
+Acceptance tests for #3857 on the base 9cfbd1cd7 (origin/main when this suite was written), run on 2026-11-30 (UTC)
+with Node v24.22.0 on macOS 27.2, a MacBook Pro, AC power, 1-minute load 38.4, in a fresh GitHub clone with the base's
+workspaces built and the suite's three files laid in uncommitted, by
+`NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3857 --reporter=verbose`.
+Trimmed to each test's result and each failure's message and frame; vitest's code frames and diffs are left out.
+
+Of 4 tests, 3 fail at an assertion of this suite, each for the fault its criterion names: the quoted trap that exits 0
+reads null, `make -is` reads null, and the command carried over two lines reads `; --reporter=json`. 1 passes:
+criterion 4 keeps today's readings, so it holds on the base by its nature and fails only on its planted wrong program
+(twins/any-make-flag-masks).
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3857
+ × mask-forms.test.ts > #3857.f1123c11 a trap whose quoted action exits reads as masked, and one whose action exits nothing reads null 4ms
+   → maskIn of "trap 'exit 0' EXIT && npm test" is not null: expected null not to be null
+ × mask-forms.test.ts > #3857.686a6bd3 make -i or -k masks wherever the letter stands in a cluster of short flags 1ms
+   → maskIn of "make -is test" is not null: expected null not to be null
+ × mask-forms.test.ts > #3857.da4a58d8 a backslash at a line's end carries one command onto the next line 1ms
+   → maskIn of "npm test \\\n  --reporter=json" is null: expected '; --reporter=json' to be null
+ ✓ mask-forms.test.ts > #3857.67a0eb14 forms outside the three keep the reading they have today 0ms
+
+ FAIL  mask-forms.test.ts > #3857.f1123c11 a trap whose quoted action exits reads as masked, and one whose action exits nothing reads null
+AssertionError: maskIn of "trap 'exit 0' EXIT && npm test" is not null: expected null not to be null
+ ❯ mask-forms.test.ts:9:55
+
+ FAIL  mask-forms.test.ts > #3857.686a6bd3 make -i or -k masks wherever the letter stands in a cluster of short flags
+AssertionError: maskIn of "make -is test" is not null: expected null not to be null
+ ❯ mask-forms.test.ts:19:55
+
+ FAIL  mask-forms.test.ts > #3857.da4a58d8 a backslash at a line's end carries one command onto the next line
+AssertionError: maskIn of "npm test \\\n  --reporter=json" is null: expected '; --reporter=json' to be null
+ ❯ mask-forms.test.ts:29:56
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed (4)

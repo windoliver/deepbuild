@@ -34,7 +34,7 @@ export const alone = ['tests/acceptance/149/', 'tests/acceptance/1523/', 'tests/
   ...['cycles', 'planted', 'leftovers', 'sessions/readings', 'sessions/planted'].map((f) => `tests/acceptance/824/${f}.test.ts`), 'tests/acceptance/1285/', 'tests/acceptance/1294/', 'tests/acceptance/1507/', 'tests/acceptance/1998/', 'tests/acceptance/1999/', 'tests/acceptance/1848/', 'tests/acceptance/2653/', 'tests/acceptance/1868/', 'tests/acceptance/1868-redraft-ac2/',
   'tests/acceptance/1334-redraft-2565/'];
 
-export const LANE_FILE = /^tests\/acceptance\/(\d+)(-[a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*)?\/(?:([a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*)\/)?lane\.json$/;
+export const LANE_FILE = /^tests\/acceptance\/(\d+)(-[a-z0-9-]+)?\/(?:([a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*)\/)?lane\.json$/;
 function laneLists(text, folder, isFile) {
   let lane;
   try { lane = JSON.parse(text); } catch { return null; }
@@ -49,7 +49,7 @@ const isFile = (path) => statSync(join(root, path), { throwIfNoEntry: false })?.
 const laneFolders = [];
 export const fromLaneFiles = { alone: [], timed: [], slow: [] };
 for (const folder of existsSync(suites) ? readdirSync(suites, { withFileTypes: true }) : []) {
-  if (!folder.isDirectory() || !/^\d+(?:-[a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*)?$/.test(folder.name)) continue;
+  if (!folder.isDirectory() || !/^\d+(?:-[a-z0-9-]+)?$/.test(folder.name)) continue;
   const at = `tests/acceptance/${folder.name}/`;
   const subfolders = readdirSync(join(suites, folder.name), { withFileTypes: true }).filter((sub) => sub.isDirectory()).map((sub) => `${at}${sub.name}/`);
   for (const entry of [at, ...subfolders]) if (LANE_FILE.test(`${entry}lane.json`) && isFile(`${entry}lane.json`)) laneFolders.push(entry);
@@ -930,6 +930,9 @@ byHand.push('tests/acceptance/3461/once.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3461/table.test.ts': 'tests/acceptance/3461-redraft-1814/', 'tests/acceptance/1812/hub-down.test.ts': 'tests/acceptance/1812-redraft-1814/', 'tests/acceptance/1812/not-set-up.test.ts': 'tests/acceptance/1812-redraft-1814/' });
 byHand.push('tests/acceptance/3461/table.test.ts', 'tests/acceptance/1812/hub-down.test.ts', 'tests/acceptance/1812/not-set-up.test.ts');
 
+Object.assign(redrafted, { 'tests/acceptance/3481/hub-check.test.ts': 'tests/acceptance/3481-redraft-2958/' });
+byHand.push('tests/acceptance/3481/hub-check.test.ts');
+
 timed.push('tests/acceptance/3467/players.test.ts');
 
 Object.assign(redrafted, Object.fromEntries([['1113', 'cli'], ['3238', 'serial'], ['3238', 'no-grant'], ['3240', 'line'], ['3334', 'stall'], ['3334', 'far-stalled'], ['3567', 'grant'], ['2820', 'failures']]
@@ -1024,6 +1027,13 @@ for (const file of ['2570/exiting', '2570/start', '2570-redraft-ac1/exiting', '2
   byHand.push(`tests/acceptance/${file}.test.mjs`);
 }
 
+for (const name of ['ac1-journeys', 'ac2-reader', 'ac3-reduced', 'ac5-repeat', 'ac6-pacing', 'scope-recording']) {
+  redrafted[`tests/acceptance/1427/${name}.test.ts`] = 'tests/acceptance/1427-redraft-panel/';
+  byHand.push(`tests/acceptance/1427/${name}.test.ts`);
+}
+Object.assign(redrafted, { 'tests/acceptance/2764/proceed-codex-subagent.test.ts': 'tests/acceptance/2764-redraft/' });
+byHand.push('tests/acceptance/2764/proceed-codex-subagent.test.ts');
+
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
   try { text = readFileSync(join(root, entry, 'lane.json'), 'utf8'); } catch {}
@@ -1051,3 +1061,8 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
+
+byHand.push('tests/acceptance/313/fakes.test.ts', 'tests/acceptance/313-redraft-2551/fakes.test.ts');
+
+Object.assign(redrafted, { 'tests/acceptance/2434/ac1-decomposition.test.ts': 'tests/acceptance/2434-redraft-ac1/' });
+byHand.push('tests/acceptance/2434/ac1-decomposition.test.ts');

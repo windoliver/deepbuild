@@ -1,0 +1,10 @@
+{
+ "fixture": "print.letterpress.2d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "42e958b4ad779647cf2384dab5d86036c00e7c556dc63c3861b27dba8ce73b9d"
+}
