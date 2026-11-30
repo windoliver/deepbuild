@@ -139,7 +139,7 @@ async function play(corpus: string, c: Case, which: 'claim' | 'twin'): Promise<R
   const fault = which === 'claim' ? c.setup?.fault : undefined;
   try {
     for (const command of c.setup?.needs ?? []) {
-      const r = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', timeout: 60_000 });
+      const r = process.platform === 'win32' ? spawnSync(command, { shell: true, encoding: 'utf8', timeout: 60_000, windowsHide: true }) : spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', timeout: 60_000 });
       if (r.status !== 0) return { judgement: 'BLOCKED', outcome: 'none', reasons: `this machine can't run \`${command}\`: ${`${r.stderr ?? ''}${r.stdout ?? ''}`.trim().split('\n').pop() ?? ''}` };
     }
     const w: World = makeWorld(owned, join(corpus, c.dir, 'base'), { drafts: which === 'twin' && c.setup?.twin_drafts ? c.setup.twin_drafts : c.drafts, readings: c.readings, installs: c.setup?.installs });

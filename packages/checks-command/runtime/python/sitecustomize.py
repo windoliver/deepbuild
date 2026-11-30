@@ -16,7 +16,7 @@ _fds = {}
 for _name, _path in _files.items():
     if _path:
         try:
-            _fds[_name] = os.open(_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            _fds[_name] = os.open(_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_BINARY', 0), 0o600)
         except OSError:
             pass  # the runner's file; no trace is no count
 
@@ -57,6 +57,7 @@ def _read(path):
         _write('reads', real)
 
 
+_ACCMODE = getattr(os, 'O_ACCMODE', os.O_RDONLY | os.O_WRONLY | os.O_RDWR)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _NODE_OPTIONS = os.environ.get('NODE_OPTIONS')
 
@@ -93,7 +94,7 @@ def _spawn(file, args, shell, env):
 def _hook(event, args):
     if event == 'open':
         path, mode, flags = args
-        reading = ('r' in mode or '+' in mode) if isinstance(mode, str) else (flags & os.O_ACCMODE) in (os.O_RDONLY, os.O_RDWR)
+        reading = ('r' in mode or '+' in mode) if isinstance(mode, str) else (flags & _ACCMODE) in (os.O_RDONLY, os.O_RDWR)
         if reading:
             _read(path)
     elif event == 'subprocess.Popen':
@@ -127,5 +128,6 @@ def _forked():
 
 if _fds:
     atexit.register(_close)
-    os.register_at_fork(after_in_child=_forked)
+    if hasattr(os, 'register_at_fork'):
+        os.register_at_fork(after_in_child=_forked)
     sys.addaudithook(_hook)
