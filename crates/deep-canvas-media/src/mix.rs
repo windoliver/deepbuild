@@ -27,6 +27,8 @@ use crate::shape::{
 };
 use crate::FLICKS;
 
+pub use crate::held::{Layout, Samples};
+
 /// One audio block (canvas primitives: Blocks).
 pub const BLOCK: i64 = 128;
 /// The shortest fade a strip that starts or stops inside its source gets: 5 ms.
@@ -36,14 +38,14 @@ pub const MIN_FADE: i64 = FLICKS / 200;
 pub struct Source {
     pub rate: i64,
     pub channels: usize,
-    pub samples: Vec<f32>,
+    pub samples: Samples,
     /// The asset's loop points, in source flicks.
     pub loop_region: Option<(i64, i64)>,
 }
 
 impl Source {
     pub fn frames(&self) -> i64 {
-        (self.samples.len() / self.channels.max(1)) as i64
+        (self.samples.count() / self.channels.max(1)) as i64
     }
 
     /// The source's length in flicks.
@@ -57,8 +59,8 @@ impl Source {
         }
         let at = i as usize * self.channels;
         match self.channels {
-            1 => (self.samples[at], self.samples[at]),
-            _ => (self.samples[at], self.samples[at + 1]),
+            1 => (self.samples.at(at), self.samples.at(at)),
+            _ => (self.samples.at(at), self.samples.at(at + 1)),
         }
     }
 
@@ -948,7 +950,7 @@ mod tests {
         let source = Arc::new(Source {
             rate,
             channels: 2,
-            samples,
+            samples: samples.into(),
             loop_region: None,
         });
         let span = source.duration();

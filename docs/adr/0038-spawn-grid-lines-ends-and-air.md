@@ -1,4 +1,4 @@
-# 0036: A Spawn's grid lines, its ends, and a voice's air
+# 0038: A Spawn's grid lines, its ends, and a voice's air
 
 Status: accepted (#293). The design states the fields and what they mean (canvas primitives: Logic: occurrences: offsets in a step; Spawn: tempo grid and air). This page holds what it leaves open, each decision beside the file and the symbol it governs.
 

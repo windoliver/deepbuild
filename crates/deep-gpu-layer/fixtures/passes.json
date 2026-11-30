@@ -25,6 +25,12 @@
       "twin": "strokes_twin"
     },
     {
+      "pass": "drawn",
+      "file": "crates/deep-effects-render/src/drawn.wgsl",
+      "fixture": "crates/deep-gpu-layer/fixtures/passes/drawn.json",
+      "twin": "drawn_twin"
+    },
+    {
       "pass": "particles_draw",
       "file": "crates/deep-effects-render/src/particles.wgsl",
       "fixture": "crates/deep-gpu-layer/fixtures/passes/particles_draw.json",

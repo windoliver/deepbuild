@@ -1,0 +1,10 @@
+{
+ "fixture": "print.linen_card.2d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "850c14a8b9de5967d88e2ee701e1e5a995b196c837e65facbf18c6b66fcec730"
+}

@@ -1,0 +1,12 @@
+{
+  "packages/jobs/import/index.ts": [
+    {
+      "find": [
+        "const TOOL = 'lottie-import@1.0.0';"
+      ],
+      "wrong": [
+        "const TOOL: number = 'lottie-import@1.0.0';"
+      ]
+    }
+  ]
+}

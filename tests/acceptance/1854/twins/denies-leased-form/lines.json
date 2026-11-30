@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  const retried = plant === 'denies-every-retry' && !rewrites && command !== undefined && /^\\s*deep lease\\b/.test(command);"
+      ],
+      "wrong": [
+        "  // The planted wrong program for #1854's AC3: a call already under `deep lease` is denied again, from every agent that can't rewrite.",
+        "  const retried = !rewrites && command !== undefined && /^\\s*deep lease\\b/.test(command);"
+      ]
+    }
+  ]
+}

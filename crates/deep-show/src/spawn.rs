@@ -45,7 +45,7 @@ fn ceil_div(a: i128, b: i128) -> i128 {
 /// The attack starts of a source's onset bake (transient, its default threshold).
 pub fn onsets_of(s: &Source) -> Vec<Onset> {
     onsets::onsets(
-        &s.samples,
+        s.samples.floats(),
         s.channels,
         s.rate,
         Method::Transient,
@@ -78,6 +78,7 @@ pub fn aligned_start(
                 strip
                     .source
                     .samples
+                    .floats()
                     .get(o.peak as usize * c + k)
                     .map_or(0.0, |x| x.abs())
             })
@@ -504,7 +505,7 @@ impl Hub<'_> {
                     let source = Arc::new(Source {
                         rate: 48_000,
                         channels: 1,
-                        samples: Vec::new(),
+                        samples: Vec::new().into(),
                         loop_region: None,
                     });
                     templates.push(Template {
