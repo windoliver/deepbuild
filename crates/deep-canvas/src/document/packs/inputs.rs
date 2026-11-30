@@ -99,7 +99,10 @@ pub(super) fn soft_faults(input: &Input, at: &str) -> Vec<Issue> {
     [("soft_min", input.soft.0), ("soft_max", input.soft.1)]
         .into_iter()
         .filter_map(|(name, v)| Some((name, v?)))
-        .filter(|&(_, v)| !numeric || !(lo..=hi).contains(&v))
+        .filter(|&(_, v)| {
+            let crossed = input.soft.0.zip(input.soft.1).is_some_and(|(a, b)| a > b);
+            !numeric || crossed || !(lo..=hi).contains(&v)
+        })
         .map(|(name, v)| {
             Issue::envelope(
                 "out_of_range",

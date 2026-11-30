@@ -467,20 +467,25 @@ pub fn kind_rules(
                 recipe,
                 params,
                 derived: &e.derived,
+                broken: &e.broken_out,
+                items,
                 frame: resolved.frame,
             };
             let moved = driven.get(id.as_str()).filter(|_| !planted.reads_authored);
+            let above = *id != e.instance && driven.contains_key(&e.instance);
+            let below = values::reads_derived(rule) && values::below(&driven, id, &e.channels);
+            let unread = above || below || (moved.is_some() && values::reads_derived(rule));
             let failed: Result<Option<(Option<i64>, values::Broke)>, &'static str> = match &rule.at {
                 At::Rest => values::first_break(&at, rule, &[]).map(|b| b.map(|n| (None, n))),
+                At::Times(_) if unread => Err("not_run"),
                 At::Times(times) if moved.is_none() => values::first_break(&at, rule, &[])
                     .map(|b| b.map(|n| (times.first().copied(), n))),
-                At::Times(_) if values::reads_derived(rule) => Err("not_run"),
                 At::Times(times) => {
                     let params = moved.into_iter().flatten().cloned().collect();
                     values::first_time(doc, (&at, rule), (&params, times), sealed)
                         .map(|t| t.map(|t| (Some(t), None)))
                 }
-                At::Sweep if moved.is_some() => Err("sweep_unbounded"),
+                At::Sweep if moved.is_some() || unread => Err("sweep_unbounded"),
                 At::Sweep => {
                     let vars: Vec<Iv> = rule
                         .expr
@@ -785,6 +790,7 @@ type KitResult = (Value, Value, BTreeSet<String>);
 struct Run {
     errors: Vec<Value>,
     rules: Vec<String>,
+    unread: Vec<String>,
     over: Option<Value>,
     bytes: Vec<u8>,
     /// The evaluated frame: the items the instance expands into (#1399).
@@ -867,6 +873,12 @@ fn kit_check(
                     .and_then(Value::as_str)
                     .map(str::to_string)
             })
+            .collect(),
+        unread: checked
+            .issues
+            .iter()
+            .filter(|i| matches!(i.code, "not_run" | "sweep_unbounded"))
+            .filter_map(|i| i.actual.get("rule").and_then(Value::as_str).map(str::to_string))
             .collect(),
         over: checked
             .issues
@@ -1030,7 +1042,17 @@ fn kit_one(
     // A recipe-level rule's twin is the recipe's own, which its pack check already ran (#490).
     let mut clean = Vec::new();
     for (sha, p) in &kind.examples {
-        let raised = check("kit", p).rules;
+        let run = check("kit", p);
+        if let Some(rule) = run.unread.first() {
+            return Err(kit_fail(
+                name,
+                "rules",
+                "not_run",
+                json!({"example": sha, "rule": rule}),
+                &format!("clean example `{sha}` leaves rule `{rule}` unread"),
+            ));
+        }
+        let raised = run.rules;
         if let Some(rule) = raised.first() {
             return Err(kit_fail(
                 name,

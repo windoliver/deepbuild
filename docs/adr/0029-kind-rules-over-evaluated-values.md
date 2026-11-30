@@ -32,7 +32,8 @@ params alone, with no expansion.
 ## What a failing rule names
 
 A rule broken by a derived item's field raises `kind_rule` as before, with `ids` of the derived item first and then the
-instance, its path `items/<derived item>/params/<field>` (the first field the rule reads, in the order of its text),
+instance, its path `items/<derived item>/params/<field>` (the first field the rule reads, in the order of its text, of
+the repeated step whose item broke it when it names one),
 and `actual.item` the derived item's ID beside `actual.rule`, `actual.expr` and `actual.pack`. A rule broken with no
 derived item names the instance, at `items/<instance>/params`, as before.
 
@@ -44,13 +45,23 @@ the document at a time (the motion module registers that reading, as it register
 outputs are evaluated again from those values. The first time it fails is the issue's `actual.t`, in flicks, and the
 rule is not read at later times. A build with no module that reads a param at a time, or a document that module
 refuses, raises `not_run` as before, and so does a rule at times that reads a derived item's field of a moving
-instance: derived items are expanded once, at check, from the inputs as written, never per frame. A sweep over a
-moving param stays `sweep_unbounded`.
+instance: derived items are expanded once, at check, from the inputs as written, never per frame. So does a rule at times
+that reads a derived item's field when a channel or driver, the document's or the recipe's, moves any derived item of
+the instance, and every rule at times on a nested instance whose parent instance moves. A sweep over any of these stays
+`sweep_unbounded`. The motion module reads the document with its lowered items, so a param left out reads its
+default.
+
+## The kind kit
+
+A derived item a patch broke out is read as the writer's item of that ID. A clean example on which a rule raises
+`not_run` or `sweep_unbounded` fails the kit's rules part, as a clean example that breaks a rule does: a rule left
+unread is never a pass.
 
 ## Soft ranges
 
 A recipe input of type `number` or `integer` takes `soft_min` and `soft_max`, numbers within its `min` and `max`
-(else `out_of_range` at the pack check, at `recipes/<recipe>/inputs/<input>/soft_min` or `soft_max`). An instance
+with `soft_min` at most `soft_max` (else `out_of_range` at the pack check, at
+`recipes/<recipe>/inputs/<input>/soft_min` or `soft_max`). An instance
 whose param lies inside the hard range and outside the soft range raises a warning, code `soft_range`, naming the
 instance, at path `items/<instance>/params/<input>`, with `actual` the value; the document still checks. A value
 outside the hard range raises `out_of_range` only, never `soft_range` beside it. A param left out takes its default,

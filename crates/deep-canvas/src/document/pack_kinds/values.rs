@@ -12,6 +12,8 @@ pub(in crate::document) struct Instance<'a> {
     pub recipe: &'a Recipe,
     pub params: &'a Map<String, Value>,
     pub derived: &'a Map<String, Value>,
+    pub broken: &'a [String],
+    pub items: &'a Map<String, Value>,
     pub frame: [f64; 2],
 }
 
@@ -63,19 +65,34 @@ fn with_outputs(at: &Instance<'_>, rule: &KindRule, mut env: Vec<(String, Value)
 
 fn derived_of<'a>(at: &Instance<'a>, step: &str) -> Vec<(&'a str, &'a Value)> {
     let one = format!("{}.{step}", at.id);
-    if let Some((k, v)) = at.derived.get_key_value(&one) {
+    let written = at.derived.iter().map(|(k, _)| k.as_str());
+    let broken = at.broken.iter().map(String::as_str);
+    let item = |k: &'a str| at.derived.get_key_value(k).or_else(|| at.items.get_key_value(k));
+    if let Some((k, v)) = written.clone().chain(broken.clone()).find(|k| *k == one).and_then(item) {
         return vec![(k.as_str(), v)];
     }
     let prefix = format!("{one}.");
-    let mut many: Vec<(&str, &Value)> = at
-        .derived
-        .iter()
-        .filter(|(k, _)| k.strip_prefix(&prefix).is_some_and(|r| !r.contains('.')))
+    let mut many: Vec<(&str, &Value)> = written
+        .chain(broken)
+        .filter(|k| k.strip_prefix(&prefix).is_some_and(|r| !r.contains('.')))
+        .filter_map(item)
         .map(|(k, v)| (k.as_str(), v))
         .collect();
     let index = |k: &str| k[prefix.len()..].parse::<u64>().ok();
     many.sort_by(|a, b| (index(a.0), a.0).cmp(&(index(b.0), b.0)));
+    many.dedup_by(|a, b| a.0 == b.0);
     many
+}
+
+pub(in crate::document) fn below(
+    driven: &BTreeMap<String, BTreeSet<String>>,
+    id: &str,
+    channels: &Map<String, Value>,
+) -> bool {
+    let prefix = format!("{id}.");
+    let targets = channels.values().filter_map(|c| super::member(c, "target").and_then(Value::as_str));
+    driven.keys().any(|k| k.starts_with(&prefix))
+        || targets.into_iter().any(|t| t.strip_prefix("items/").is_some_and(|r| r.starts_with(&prefix)))
 }
 
 pub(in crate::document) fn reads_derived(rule: &KindRule) -> bool {
@@ -117,7 +134,8 @@ pub(in crate::document) fn first_break(at: &Instance<'_>, rule: &KindRule, overr
         }
         let x = rule.expr.eval_num(&vars);
         if !(x.is_finite() && x != 0.0) {
-            let first = rule.expr.vars.iter().find_map(|v| v.split_once('.'));
+            let breaking = |step: &str| many.is_none_or(|k| steps[k].0 == step);
+            let first = rule.expr.vars.iter().filter_map(|v| v.split_once('.')).find(|(s, _)| breaking(s));
             let named = first.map(|(step, field)| {
                 let k = steps.iter().position(|(s, _)| *s == step).unwrap_or(0);
                 (pick(k).0.to_string(), field.to_string())
@@ -136,9 +154,14 @@ pub(in crate::document) fn first_time(
 ) -> Result<Option<i64>, &'static str> {
     let read = sealed.modules.iter().flat_map(|m| m.shapes.rule_reads.param_at.iter()).next();
     let read = read.ok_or("not_run")?;
+    if params.iter().any(|p| !at.recipe.inputs.contains_key(p)) {
+        return Err("not_run");
+    }
+    let mut lowered = doc.clone();
+    lowered["items"] = Value::Object(at.items.clone());
     let mut columns = Vec::new();
-    for p in params.iter().filter(|p| at.recipe.inputs.contains_key(*p)) {
-        let values = read(doc, at.id, p, times).map_err(|_| "not_run")?;
+    for p in params {
+        let values = read(&lowered, at.id, p, times).map_err(|_| "not_run")?;
         if values.len() != times.len() {
             return Err("not_run");
         }
