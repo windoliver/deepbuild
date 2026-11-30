@@ -103,4 +103,4 @@ path = "../../tests/acceptance/2660/shape.rs"
 
 [[test]]
 name = "acceptance_2660_mesh"
-path = "../../tests/acceptance/2660/mesh.rs"
+path = "../../tests/acceptance/2660-redraft-3502/mesh.rs"
