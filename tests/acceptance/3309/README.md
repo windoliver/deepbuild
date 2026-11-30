@@ -56,8 +56,10 @@ deep-hook gone during it, before the hub's deadline for handing notices (`until`
 2. As soon as the forge has the read, the test stops A's deep-hook for that prompt by its PID (`SIGKILL`), as Claude
    Code stops a hook it has given up on; the PID is the deep-hook child of A's agent process, read from `ps`. Its
    connection closes, so the hub hears the hook is gone while the reply is still being built.
-3. 200 ms later the forge answers 404: the read ends with nothing read, and the reply is built, with the notice, for a
-   deep-hook that is gone. The prompt itself reached the model without it (the agent saw no reply).
+3. The test then reads the hub's record once, and when the hub has answered that read the forge answers 404: the read
+   ends with nothing read, and the reply is built, with the notice, for a deep-hook that is gone. The order rests on
+   the hub handling the closed connection before it answers the record read; the test can't observe that itself. The
+   prompt itself reached the model without it (the agent saw no reply).
 
 Killing by PID rather than shortening the entry's `timeout` keeps setup's entries as setup writes them, and puts the
 moment exactly inside the held read. The run is BLOCKED, never a failure, when the timing it relies on wasn't met: the

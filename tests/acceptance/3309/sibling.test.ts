@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  allEvents, ClaudeSession, cleanup, decision, fromSession, makeWorld, noticesTo, noticeText, shown, short, sleep, startHub, trust, worktree, type Ev, type Fired,
+  allEvents, ClaudeSession, cleanup, decision, fromSession, makeWorld, noticesTo, noticeText, shown, short, startHub, trust, worktree, type Ev, type Fired,
 } from '../352/helpers.ts';
+import { waitFor } from '../83/helpers.ts';
 import { HeldForge, hookChildren, SIBLING } from './helpers.ts';
 
 const forges: HeldForge[] = [];
@@ -56,7 +57,7 @@ describe(`${SIBLING} A sibling notice handed in a reply whose deep-hook was alre
     for (const pid of pids) try { process.kill(pid, 'SIGKILL'); } catch { }
     const lost = await firing;
     const goneAt = Date.now();
-    await sleep(200);
+    await allEvents(hub);
     forge.release();
     if (!seen) throw Error(`BLOCKED: the hub never read ${ISSUE} from the test's forge for "${LOST}", so its reply's build was never held there; the forge saw ${JSON.stringify(forge.paths)}; the hook: ${shown(lost)}`);
     if (pids.length !== 1 || lost.signal !== 'SIGKILL') throw Error(`BLOCKED: deep-hook for "${LOST}" wasn't stopped while its reply was held (deep-hook processes found under the agent: ${JSON.stringify(pids)}); the hook: ${shown(lost)}`);
@@ -64,7 +65,7 @@ describe(`${SIBLING} A sibling notice handed in a reply whose deep-hook was alre
     const releaseMs = forge.releasedAt! - forge.seenAt!;
     if (killMs > KILL_WITHIN_MS || releaseMs > RELEASE_WITHIN_MS) throw Error(`BLOCKED: the timing this run relies on wasn't met: deep-hook was gone ${killMs} ms and the read let go ${releaseMs} ms after the forge had it (limits ${KILL_WITHIN_MS} and ${RELEASE_WITHIN_MS} ms, inside the hub's 1 s read and its hold's deadline, about 1.5 s); rerun`);
     expect(carries(lost.stdout, b.id) || carries(lost.stderr, b.id), `the run's precondition: deep-hook was stopped before printing anything, so "${LOST}" went to the model without the notice: ${shown(lost)}`).toBe(false);
-    await sleep(2500);
+    await waitFor(async () => (await allEvents(hub)).some((e) => e.kind === 'user.ask' && e.session === a.id && e.data?.text === LOST), 30_000, `the record to hold "${LOST}" as ${a.id}'s prompt (the hub takes a prompt in once its issue read has ended, and builds its reply from that)`);
 
     await a.typed(NEXT);
     const nextAt = a.fired.length - 1;

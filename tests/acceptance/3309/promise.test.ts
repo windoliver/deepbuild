@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { allEvents, begin, cleanup, firedShown, makeHome, newSession, sleep, stop, waitFor } from '../83/helpers.ts';
-import { firedCarries, lateHub, lostPrompt, modelPrompts, reached, reachedShown, typed } from '../3305/helpers.ts';
+import { allEvents, begin, cleanup, firedShown, makeHome, newSession, stop, waitFor } from '../83/helpers.ts';
+import { firedCarries, lateHub, lostPrompt, modelPrompts, reached, reachedShown, readAsLate, typed } from '../3305/helpers.ts';
 import { PROMISE } from './helpers.ts';
 
 afterAll(cleanup, 60_000);
@@ -27,7 +27,7 @@ describe(`${PROMISE} A promised check carried in a prompt reply deep-hook never 
     const lost = await lostPrompt(h, claude, s, LOST);
     expect(firedCarries(lost, token), `the run's precondition: with the planted late reply in place deep-hook printed nothing for "${LOST}", so the prompt went without the check: ${firedShown(lost)}`).toBe(false);
     expect(lost.model, `the run's precondition: "${LOST}" still reaches the model: ${firedShown(lost)}`).toBe(true);
-    await sleep(2000);
+    await readAsLate(hub, s, LOST);
 
     const next = await typed(claude, s, NEXT);
     expect(next.model, `"${NEXT}" reaches the model: ${firedShown(next)}`).toBe(true);

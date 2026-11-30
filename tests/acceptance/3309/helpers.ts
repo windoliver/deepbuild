@@ -19,6 +19,7 @@ export function noteFromApp(hub: Hub, session: string, text: string, request: st
     const sock = net.connect(hub.socket);
     let buffer = '';
     let step = 0;
+    // deadline: a hub that never answers session.note is BLOCKED, not a hang
     const timer = setTimeout(() => { sock.destroy(); reject(Error(`BLOCKED: no reply to session.note within ${timeoutMs} ms`)); }, timeoutMs);
     sock.setEncoding('utf8');
     sock.on('error', (error) => { clearTimeout(timer); reject(Error(`BLOCKED: session.note couldn't reach the hub: ${String(error)}`)); });
@@ -80,6 +81,7 @@ export class HeldForge {
   seen(timeoutMs: number): Promise<boolean> {
     if (this.seenAt !== undefined) return Promise.resolve(true);
     return new Promise((resolve) => {
+      // deadline: a read the hub never sends ends the wait as not seen, which the test reports as BLOCKED
       const timer = setTimeout(() => resolve(false), timeoutMs);
       this.seenWaiters.push(() => { clearTimeout(timer); resolve(true); });
     });
