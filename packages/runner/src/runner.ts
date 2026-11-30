@@ -77,7 +77,7 @@ const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').upda
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-interface Facts { agent: string; versions: string[]; launch: { readOnlyJob: { args: string[] } }; billing: { apiKeyVariables: string[] }; errorTexts: { causes?: Record<string, string> }; stop: { cause: { errors: { field: string; values: Record<string, string> } } } }
+interface Facts { agent: string; versions: string[]; launch: { readOnlyJob: { args: string[] } }; billing: { apiKeyVariables: string[] }; errorTexts: { causes?: Record<string, string> }; stop: { cause: { errors: { field: string; values: Record<string, string> } } }; jobResult?: { field: string; versions: Record<string, { stops: Record<string, string>; leaves: string[] }> } }
 /** A binary as it was verified: where the PATH named it, the file it is, its bytes' digest, its version and its file's identity. */
 interface Verified { path: string; real: string; digest: string; version: string; id: string }
 const identity = (st: Stats): string => `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
@@ -1063,6 +1063,10 @@ class LocalRunner implements Runner {
         settle: () => { job.resultAt ??= Date.now(); for (const cancel of job.timers) cancel(); void this.settle(job, job.resultAt); },
         cause: (error) => this.causeOf(job.spec.agent, error),
         errors: () => this.facts(job.spec.agent).stop.cause.errors,
+        reasons: () => {
+          const read = this.facts(job.spec.agent).jobResult;
+          return read && { field: read.field, ...read.versions[job.rec.binary?.version ?? ''] };
+        },
         ...(this.o.plant ? { plant: this.o.plant } : {}),
       });
     }
