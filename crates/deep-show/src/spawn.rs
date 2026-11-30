@@ -16,9 +16,11 @@ use deep_canvas_media::{doc, FLICKS};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
-use crate::mixdown::listener;
+use crate::mixdown::{along, listener, path_of, Path};
 
 pub(crate) mod quantize;
+#[cfg(test)]
+mod tests;
 pub(crate) mod twins;
 
 use twins::{Gridded, Planning};
@@ -337,27 +339,27 @@ impl Hub<'_> {
         let three_d = d.get("scene").is_some_and(Value::is_object);
         let (ear, right) = listener(d);
         // Each item's place by the body it shows.
-        let bodies: BTreeMap<i64, [f64; 3]> = d
+        let bodies: BTreeMap<i64, Path> = d
             .pointer("/scene/items")
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
-            .filter_map(|(_, it)| Some((it.get("body")?.as_i64()?, vec3(it.get("position"))?)))
+            .filter_map(|(_, it)| Some((it.get("body")?.as_i64()?, path_of(it.get("position"))?)))
             .collect();
-        let heard = |r: &Value, at: &str, panned: bool| -> Option<[f64; 3]> {
+        let heard = |r: &Value, at: &str, panned: bool| -> Option<Path> {
             if !three_d || panned {
                 return None;
             }
             let body = |k: &str| {
                 r.get(k)
                     .and_then(Value::as_i64)
-                    .and_then(|b| bodies.get(&b).copied())
+                    .and_then(|b| bodies.get(&b).cloned())
             };
             match at {
                 "point" if planted("spawn_pans_from_item_origin") => {
                     body("a").or_else(|| body("b"))
                 }
-                "point" => vec3(r.get("point")),
+                "point" => path_of(r.get("point")),
                 "a" => body("a"),
                 "b" => body("b"),
                 _ => None,
@@ -703,7 +705,8 @@ impl Hub<'_> {
                     (Some(l), Some((_, beats))) => l.beats_from(start, *beats),
                     _ => 0,
                 };
-                let distance = heard(r, at, pan.is_some()).map_or(0.0, |p| {
+                let distance = heard(r, at, pan.is_some()).map_or(0.0, |path| {
+                    let p = along(&path, start);
                     let v = [p[0] - ear[0], p[1] - ear[1], p[2] - ear[2]];
                     deep_canvas::ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
                 });
@@ -803,15 +806,15 @@ impl Hub<'_> {
             for (n, v) in voices.iter().enumerate() {
                 let t = &templates[v.template];
                 let row = &rows[index[v.occurrence]];
-                let emitter = heard(row, r.at, pan.is_some()).map(|source| Emit {
+                let emitter = heard(row, r.at, pan.is_some()).map(|path| Emit {
                     id: format!("{sid}.{n}"),
                     distance: distance.unwrap_or(Distance {
                         rolloff: 0.0,
                         ..Distance::default()
                     }),
                     cone: Cone::default(),
-                    place: Arc::new(move |_| Place {
-                        source,
+                    place: Arc::new(move |t| Place {
+                        source: along(&path, t),
                         forward: [0.0, 0.0, 1.0],
                         listener: ear,
                         right,
@@ -1043,13 +1046,4 @@ impl Num {
             }
         }
     }
-}
-
-fn vec3(v: Option<&Value>) -> Option<[f64; 3]> {
-    let a = v?.as_array()?;
-    Some([
-        a.first()?.as_f64()?,
-        a.get(1)?.as_f64()?,
-        a.get(2)?.as_f64()?,
-    ])
 }

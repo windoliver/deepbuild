@@ -1091,6 +1091,27 @@ fn processor(id: &str, p: &Value, bus: &dyn Fn(&str) -> Option<usize>) -> Result
     })
 }
 
+pub(crate) type Path = [Vec<(i64, f64, bool)>; 3];
+
+pub(crate) fn path_of(position: Option<&Value>) -> Option<Path> {
+    let position = position?;
+    let axis = |k: usize| -> Option<Vec<(i64, f64, bool)>> {
+        match vec3(Some(position)) {
+            Some(fixed) => Some(vec![(0, fixed[k], false)]),
+            None => keys(position)?
+                .into_iter()
+                .map(|(t, v, linear)| Some((t, vec3(Some(v))?[k], linear)))
+                .collect::<Option<Vec<_>>>()
+                .filter(|keys| !keys.is_empty()),
+        }
+    };
+    Some([axis(0)?, axis(1)?, axis(2)?])
+}
+
+pub(crate) fn along(path: &Path, t: i64) -> [f64; 3] {
+    [0, 1, 2].map(|k| at_keys(&path[k], t))
+}
+
 /// The listener (the camera) and its right, forward × up.
 pub(crate) fn listener(d: &Value) -> ([f64; 3], [f64; 3]) {
     let cam = vec3(d.pointer("/scene/camera/position")).unwrap_or([0.0; 3]);
@@ -1122,20 +1143,7 @@ fn emitter(
     let it = d
         .pointer(&format!("/scene/items/{item}"))
         .ok_or(format!("emitter {id}: no scene item {item}"))?;
-    let axis = |k: usize| -> Option<Vec<(i64, f64, bool)>> {
-        let position = it.get("position")?;
-        match vec3(Some(position)) {
-            Some(fixed) => Some(vec![(0, fixed[k], false)]),
-            None => keys(position)?
-                .into_iter()
-                .map(|(t, v, linear)| Some((t, vec3(Some(v))?[k], linear)))
-                .collect(),
-        }
-    };
-    let pos = [axis(0), axis(1), axis(2)].map(|a| a.filter(|keys| !keys.is_empty()));
-    let [Some(x), Some(y), Some(z)] = pos else {
-        return Err(format!("emitter {id}: position"));
-    };
+    let path = path_of(it.get("position")).ok_or(format!("emitter {id}: position"))?;
     let yaw: Vec<(i64, f64, bool)> = match it.get("yaw") {
         None => vec![(0, 0.0, false)],
         Some(Value::Number(n)) => vec![(0, n.as_f64().unwrap_or(0.0), false)],
@@ -1176,7 +1184,7 @@ fn emitter(
         place: Arc::new(move |t| {
             let a = deep_canvas::ops::rad(at_keys(&yaw, t));
             Place {
-                source: [at_keys(&x, t), at_keys(&y, t), at_keys(&z, t)],
+                source: along(&path, t),
                 forward: [deep_canvas::ops::sin(a), 0.0, deep_canvas::ops::cos(a)],
                 listener: cam,
                 right,
