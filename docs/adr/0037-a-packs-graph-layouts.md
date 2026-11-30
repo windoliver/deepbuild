@@ -1,4 +1,4 @@
-# 0032: A pack's graph layouts
+# 0037: A pack's graph layouts
 
 Status: accepted (#227). The design is canvas primitives, Graph and layout memory: network layouts; these are the choices its code makes that no line of it can say.
 
