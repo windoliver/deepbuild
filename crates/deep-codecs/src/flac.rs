@@ -91,22 +91,33 @@ fn comments(b: &[u8]) -> Vec<(String, String)> {
     out
 }
 
-/// A native FLAC file, its samples kept to STREAMINFO's count when it gives one.
-pub fn parse(data: &[u8]) -> Option<Flac> {
-    if !data.starts_with(b"fLaC") {
-        return None;
+pub struct Whole {
+    pub info: Info,
+    pub ints: Vec<i32>,
+    pub loop_region: Option<(u64, u64)>,
+}
+
+pub fn whole(data: &[u8]) -> Result<Whole, String> {
+    let undecoded = || "a FLAC stream that doesn't decode".to_string();
+    let n = Some(data)
+        .filter(|d| d.starts_with(b"fLaC"))
+        .and_then(native)
+        .ok_or_else(undecoded)?;
+    let info = info(n.streaminfo)
+        .filter(|i| i.rate > 0)
+        .ok_or_else(undecoded)?;
+    let mut ints = decode(&info, n.frames).map_err(|_| undecoded())?;
+    let nch = info.channels as usize;
+    let decoded = (ints.len() / nch) as u64;
+    if decoded < info.frames {
+        return Err(format!(
+            "a FLAC stream that ends early: {decoded} of its {} frames",
+            info.frames
+        ));
     }
-    let n = native(data)?;
-    let i = info(n.streaminfo)?;
-    if i.rate == 0 {
-        return None;
+    if info.frames > 0 {
+        ints.truncate(info.frames as usize * nch);
     }
-    let mut ints = decode(&i, n.frames).ok()?;
-    let nch = i.channels as usize;
-    if i.frames > 0 {
-        ints.truncate(i.frames as usize * nch);
-    }
-    let scale = (1u64 << (i.bits - 1)) as f32;
     let tags = n.comment.map(comments).unwrap_or_default();
     let tag = |k: &str| {
         tags.iter()
@@ -117,16 +128,27 @@ pub fn parse(data: &[u8]) -> Option<Flac> {
         (Some(s), Some(l)) if l > 0 => Some((s, s + l)),
         _ => None,
     };
-    Some(Flac {
-        rate: i.rate,
-        channels: nch as u16,
-        frames: (ints.len() / nch) as u64,
+    Ok(Whole {
+        info,
+        ints,
         loop_region,
-        samples: ints.iter().map(|&v| v as f32 / scale).collect(),
     })
 }
 
-/// An MSB-first bit reader that answers `None` past the end.
+/// A native FLAC file, its samples kept to STREAMINFO's count when it gives one.
+pub fn parse(data: &[u8]) -> Result<Flac, String> {
+    let w = whole(data)?;
+    let nch = w.info.channels as usize;
+    let scale = (1u64 << (w.info.bits - 1)) as f32;
+    Ok(Flac {
+        rate: w.info.rate,
+        channels: nch as u16,
+        frames: (w.ints.len() / nch) as u64,
+        loop_region: w.loop_region,
+        samples: w.ints.iter().map(|&v| v as f32 / scale).collect(),
+    })
+}
+
 struct Bits<'a> {
     b: &'a [u8],
     at: usize,

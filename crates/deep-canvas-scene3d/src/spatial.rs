@@ -273,7 +273,7 @@ impl Index {
                     .unwrap_or(&empty);
                 cameras.insert(
                     id.clone(),
-                    camera(params, size, &corners, &format!("items/{id}/params"))?,
+                    camera(params, size, (&corners, &[]), &format!("items/{id}/params"))?,
                 );
             }
         }

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/jobs.ts": [
+    {
+      "find": [
+        "      if (!job.callers.delete(caller) || closed) continue;"
+      ],
+      "wrong": [
+        "      if (!job.callers.delete(caller) || (closed && caller === '')) continue;"
+      ]
+    }
+  ]
+}
