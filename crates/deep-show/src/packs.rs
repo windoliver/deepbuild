@@ -146,7 +146,10 @@ pub fn install(
             let held = packs.get(&format!("{id}@{version}")).is_some();
             let row = kept
                 .filter(|_| twin.is_none() && known.is_none() && !held)
-                .filter(|_| manifest.get("providers").is_none())
+                .filter(|_| {
+                    let mut providers = manifest["providers"].as_object().into_iter().flatten();
+                    providers.all(|(_, provider)| provider.pointer("/out/data").is_none())
+                })
                 .map(|store| store.bound(&manifest, packs));
             let taken = row.as_ref().and_then(|row| row.read(evidence));
             let taken = taken.and_then(|found| match found.refused {
