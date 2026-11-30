@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each file builds deep-show (r1) with cargo, a cold build of the canvas crates that would race another suite's cargo build of the same target folder" }
