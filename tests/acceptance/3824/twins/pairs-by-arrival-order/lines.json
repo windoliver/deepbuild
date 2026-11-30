@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/canvas.ts": [
+    {
+      "find": [
+        "      if (oldest && isObj(value) && value.id === oldest.id) {"
+      ],
+      "wrong": [
+        "      if (oldest && isObj(value)) {"
+      ]
+    }
+  ]
+}
