@@ -84,7 +84,7 @@ it('deep inbox closes a second person\'s ask the first person\'s answer decided,
   expect(await reaching(w, w.maya, mayas.handle)).toContain(mayas.handle);
   expect(await reaching(w, w.bob, bobs.handle)).toContain(bobs.handle);
   await answer(w, w.maya, mayas.handle, 'usd');
-  await first(w.hub.root, 'ask.answered', `${bobs.handle} was not closed in 30 s of maya's answer`, (e) => e.subject === bobs.handle);
+  await first(w.hub.root, 'decision.applied', `${bobs.handle} was not closed in 30 s of maya's answer`, (e) => e.subject === bobs.handle);
   const said = await inboxSays(w);
   expect(said).toMatch(new RegExp(`decided for you  ${bobs.handle}  .*, answered by maya\\n`));
 }, 600_000);
