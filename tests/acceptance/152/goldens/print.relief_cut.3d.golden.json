@@ -1,0 +1,10 @@
+{
+ "fixture": "print.relief_cut.3d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "ae314e788f40f6054fb18f28a2188d263ff58dc70f4af8e5e9c256b34811a417"
+}

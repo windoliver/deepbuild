@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "    if (c.notes.length) this.givenBack.set(c.session, [...c.notes, ...(this.givenBack.get(c.session) ?? [])]);"
+      ],
+      "wrong": []
+    }
+  ]
+}

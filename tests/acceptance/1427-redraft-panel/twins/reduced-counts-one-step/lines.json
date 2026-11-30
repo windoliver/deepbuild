@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "                if let Some((k, steps)) = episodes.values().find(|(_, n)| *n > 1) {"
+      ],
+      "wrong": [
+        "                if let Some((k, steps)) = episodes.values().find(|(_, n)| *n > 0) {"
+      ]
+    }
+  ]
+}

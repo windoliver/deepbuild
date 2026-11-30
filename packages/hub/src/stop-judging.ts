@@ -23,6 +23,7 @@ import { reachOf, type Reach, type ReachTool } from './could-do.js';
 import { coveredBy } from './adapter-facts.js';
 import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
+import { priceIn } from './price-table.js';
 import { plantedKeeps } from './plant.js';
 import { checksIn, docChecksIn, outsideOf } from './spec-entries.js';
 import { approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
@@ -212,14 +213,7 @@ export class StopJudging {
    * knows, without one.
    */
   priceOf(check: string, of: 'prices' | 'costs' = 'prices'): number | null {
-    if (!this.options.settings.prices) return null;
-    try {
-      const table = (JSON.parse(readFileSync(this.options.settings.prices, 'utf8')) as Obj)[of];
-      const usd = isObj(table) ? table[check] : undefined;
-      return typeof usd === 'number' && Number.isFinite(usd) && usd >= 0 ? usd : null;
-    } catch {
-      return null;
-    }
+    return priceIn(this.options.settings.prices, check, of);
   }
 
   /**
