@@ -474,12 +474,8 @@ fn cores() -> usize {
 /// Runs `work` over `entries` in one chunk per core, on scoped threads once there are
 /// [`SPLIT_FROM`] or more, and returns each chunk's result in order.
 fn in_chunks<T: Send, R: Send>(entries: &mut [T], work: impl Fn(&mut [T]) -> R + Sync) -> Vec<R> {
-    let threads = if entries.len() < SPLIT_FROM {
-        1
-    } else {
-        cores()
-    };
-    in_threads(entries, threads, work)
+    let few = entries.len() < SPLIT_FROM;
+    in_threads(entries, if few { 1 } else { cores() }, work)
 }
 
 /// Runs `work` on each index below `count`, a chunk of indexes per core, up to 8, on scoped threads
