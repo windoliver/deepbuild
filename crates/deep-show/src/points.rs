@@ -33,6 +33,7 @@ pub struct Gesture {
     /// #549: posted by a process, not hardware (`source: synthetic`), so it holds no gesture
     /// serial.
     pub synthetic: bool,
+    pub action: crate::input::actions::Raw,
 }
 
 pub fn gesture(v: &Value) -> Gesture {
@@ -55,6 +56,7 @@ pub fn gesture(v: &Value) -> Gesture {
         line: v.get("unit").and_then(Value::as_str) == Some("line"),
         momentum: v.get("momentum").and_then(Value::as_bool) == Some(true),
         synthetic: v.get("source").and_then(Value::as_str) == Some("synthetic"),
+        action: crate::input::actions::raw(v),
     }
 }
 

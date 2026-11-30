@@ -1982,6 +1982,8 @@ pub struct RelocatableCode {
     target: Triple,
     host_publishable: bool,
     clif: String,
+    // DeepBuild patch (windoliver/deepbuild#3673): read only under disassembly cfgs this build leaves off.
+    #[allow(dead_code)]
     machine_disassembly: Option<String>,
     osr_codes: Vec<(crate::runtime::OsrMap, RelocatableCode)>,
 }

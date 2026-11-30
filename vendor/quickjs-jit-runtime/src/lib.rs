@@ -1384,6 +1384,8 @@ const fn is_generated_osr_retry(pc: u32, exit_kind: u32, validation_retry: bool)
 }
 
 #[cfg(all(feature = "compiler", not(target_family = "wasm")))]
+// DeepBuild patch (windoliver/deepbuild#3673): called only under stress-GC cfgs this build leaves off.
+#[allow(dead_code)]
 fn apply_stress_gc_after_validation(
     frame: &mut rquickjs_core::qjs::JSJitExecFrame,
     stress_gc: bool,

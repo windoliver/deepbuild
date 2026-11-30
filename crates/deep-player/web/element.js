@@ -58,6 +58,11 @@
 const bundle = JSON.parse(document.getElementById('deep-bundle').textContent);
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async (bytes) => hex(await crypto.subtle.digest('SHA-256', bytes));
+const base64 = (bytes) => {
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+};
 
 /** #2892: a stored file's bytes inflated by the browser's gzip stream inflater into the size the index gives (`f.inflated`),
  * stopping as soon as they would pass it, and checked against the SHA-256 the document names the file by. */
@@ -200,11 +205,15 @@ class DeepPlayer extends HTMLElement {
   #waiting = null;
   // #2856: where a failure the player can't recover from stopped the play, `{step, message}`, or null.
   #stopped = null;
+  #unmapped = new Set();
+  #raised = [];
   // #1042: the piece's public sources, each with where the page shows it and the value it last gave.
   #sources = [];
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
   #measured = null;
   #down = null;
+  #sound = null;
+  #heard = null;
 
   connectedCallback() {
     // #2856: the index page's line saying the player hasn't started goes first, so only a page whose script never ran
@@ -313,9 +322,13 @@ class DeepPlayer extends HTMLElement {
     if (this.#t >= this.#duration) this.#seek(0);
     this.#paused = false;
     this.#last = performance.now();
+    this.#hear();
     requestAnimationFrame((now) => this.#tick(now));
   }
-  pause() { this.#paused = true; }
+  pause() {
+    this.#paused = true;
+    this.#hush();
+  }
   next() {
     const s = this.#ready && this.#stages.find((x) => x.t > this.#t);
     if (s) this.#seek(s.t);
@@ -332,7 +345,7 @@ class DeepPlayer extends HTMLElement {
   }
 
   /** What the player holds: its step, step and full-state hashes, backend, adapter and evaluated data. It reads only. */
-  async probe() {
+  async probe(ask) {
     if (!this.#player) return null;
     let p;
     try {
@@ -343,11 +356,13 @@ class DeepPlayer extends HTMLElement {
       p = { step: this.#stopped.step };
     }
     p.stopped = this.#stopped;
+    p.raised = [...this.#raised];
     p.backend = this.#backend;
     p.adapter = this.#adapter;
     p.frames = this.#frames;
     p.first_frame_ms = this.#firstFrameMs;
     p.load = { inflate_ms: this.#inflateMs };
+    if (this.#sound) p.load.audio_decode_ms = this.#sound.decodeMs;
     p.decoded = { ...this.#decoded };
     p.saves = (await this.#kept()).map(({ slot, step, deep_hash }) => ({ slot, step, deep_hash }));
     p.records = (await this.#records()).map(({ hash, step, layout }) => ({ hash, step, layout }));
@@ -357,7 +372,94 @@ class DeepPlayer extends HTMLElement {
     // The first player's link carries the match in its fragment, which the host serving the piece never sees.
     p.match ??= null;
     if (p.match?.fragment) p.match.link = `${location.href.split('#')[0]}#${p.match.fragment}`;
+    if (this.#sound) await this.#listen(p, ask ?? {});
     return p;
+  }
+
+  async #openSound(files) {
+    const sound = bundle.sound;
+    if (!sound) return;
+    const module = files.get(sound.module);
+    const ctx = new AudioContext({ sampleRate: sound.rate });
+    await ctx.audioWorklet.addModule(`./${sound.worklet}`);
+    const node = new AudioWorkletNode(ctx, 'deep-mix', { numberOfInputs: 0, outputChannelCount: [2] });
+    node.connect(ctx.destination);
+    const asks = new Map();
+    let planned;
+    const plan = new Promise((done) => { planned = done; });
+    node.port.onmessage = ({ data }) => (data.ask === undefined ? planned(data.planned) : asks.get(data.ask)?.(data));
+    const decoder = (await WebAssembly.instantiate(module, {})).instance.exports;
+    node.port.postMessage({ module });
+    this.#sound = { ctx, node, asks, plan, decoder, rate: sound.rate, files: {}, asked: 0 };
+    const wake = () => { if (!this.#paused && ctx.state !== 'running') this.#hear(); };
+    for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, wake, true);
+  }
+
+  #heldSound(file) {
+    const decoder = this.#sound.decoder;
+    const given = decoder.deep_sound_alloc(file.length);
+    new Uint8Array(decoder.memory.buffer, given, file.length).set(file);
+    const packed = decoder.deep_sound_held(given, file.length);
+    const [at, length] = [Number(packed >> 32n), Number(packed & 0x7fffffffn)];
+    const held = new Uint8Array(decoder.memory.buffer, at, length).slice();
+    decoder.deep_sound_free(at, length);
+    if (packed & 0x80000000n) throw Error(new TextDecoder().decode(held));
+    return held;
+  }
+
+  async #decodeSounds(files) {
+    const sound = this.#sound;
+    if (!sound) return;
+    const decoding = performance.now();
+    for (const file of bundle.sound.files) {
+      let held;
+      try {
+        held = await this.#heldSound(files.get(file));
+      } catch (e) {
+        const path = bundle.files.find((f) => (f.inflated?.sha256 ?? f.sha256) === file)?.path;
+        throw Error(`the sound file ${path} (${file}) doesn't decode (${e?.message ?? e}); the player doesn't start`);
+      }
+      const head = new DataView(held.buffer);
+      const [sample_rate, channels, bits] = [head.getUint32(0, true), head.getUint32(4, true), head.getUint32(8, true)];
+      sound.files[file] = { sample_rate, channels, frames: (held.length - 32) / (Math.ceil(bits / 8) * channels) };
+      sound.node.port.postMessage({ source: file, held: held.buffer }, [held.buffer]);
+    }
+    sound.decodeMs = performance.now() - decoding;
+    const plan = files.get(bundle.sound.plan);
+    sound.node.port.postMessage({ plan });
+    const refused = await sound.plan;
+    if (refused) throw Error(`the piece's mix doesn't open (${refused}); the player doesn't start`);
+  }
+
+  #hear() {
+    const sound = this.#sound;
+    if (!sound) return;
+    const start = () => {
+      if (this.#paused) return;
+      const at = Math.ceil(sound.ctx.currentTime * sound.rate) + 512;
+      this.#heard = { t: this.#t, at: at / sound.rate };
+      sound.node.port.postMessage({ play: { pos: Math.round(this.#t * sound.rate), at } });
+    };
+    if (sound.ctx.state === 'running') start();
+    else sound.ctx.resume().then(start, () => {});
+  }
+
+  #hush() {
+    this.#heard = null;
+    this.#sound?.node.port.postMessage({ pause: true });
+  }
+
+  async #listen(p, ask) {
+    const sound = this.#sound;
+    const id = sound.asked++;
+    const heard = await new Promise((done) => {
+      sound.asks.set(id, done);
+      sound.node.port.postMessage({ ask: id, pcm: ask.pcm, mix: ask.mix });
+    });
+    sound.asks.delete(id);
+    p.audio = { underruns: heard.underruns, sample_rate: sound.rate, files: sound.files };
+    if (ask.pcm) p.pcm = { ...ask.pcm, channels: sound.files[ask.pcm.file]?.channels, f32le: base64(heard.f32le) };
+    if (ask.mix) p.mix = heard.f32le ? { ...ask.mix, f32le: base64(heard.f32le) } : null;
   }
 
   /** A notice the page shows, marked with its kind when it has one. */
@@ -820,7 +922,10 @@ class DeepPlayer extends HTMLElement {
     await glue.default({ module_or_path: files.get(bundle.player.wasm) });
     for (const f of bundle.fonts) glue.provide_font(f.file, files.get(f.sha256));
     const player = new glue.Player();
-    for (const [sha, bytes] of files) player.add_file(sha, bytes);
+    const sounds = new Set(bundle.sound ? [...bundle.sound.files, bundle.sound.module, bundle.sound.plan] : []);
+    for (const [sha, bytes] of files) if (!sounds.has(sha)) player.add_file(sha, bytes);
+    await this.#openSound(files);
+    await this.#decodeSounds(files);
     player.levels(JSON.stringify(bundle.images));
     player.load(bundle.document, bundle.track, JSON.stringify(bundle.logic));
     if (bundle.readings) player.recorded_readings(bundle.readings);
@@ -1063,6 +1168,7 @@ class DeepPlayer extends HTMLElement {
   #seek(seconds) {
     const t = Math.min(Math.max(0, Number.isFinite(seconds) ? seconds : 0), this.#duration);
     this.#t = t;
+    if (!this.#paused) this.#hear();
     this.#draw();
     this.dispatchEvent(new Event('timeupdate'));
   }
@@ -1083,13 +1189,30 @@ class DeepPlayer extends HTMLElement {
     }
   }
 
+  #pads() {
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (!pad) continue;
+      if (pad.mapping !== 'standard') {
+        if (!this.#unmapped.has(pad.id)) this.#raised.push({ reading: 'control.pad_unmapped', id: pad.id });
+        this.#unmapped.add(pad.id);
+        continue;
+      }
+      const buttons = pad.buttons.slice(0, 16).map((b) => b.value);
+      const axes = pad.axes.slice(0, 4);
+      this.#player.pad(pad.index, Float64Array.from(buttons), Float64Array.from(axes));
+    }
+  }
+
   #tick(now) {
     if (this.#paused) return;
     const dt = (now - this.#last) / 1000;
     this.#last = now;
-    this.#t = Math.min(this.#t + dt, this.#duration);
+    const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
+    const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + dt;
+    this.#t = Math.min(t, this.#duration);
     try {
       this.#draw();
+      this.#pads();
     } catch (e) {
       this.#stop(e);
       return;
@@ -1097,6 +1220,7 @@ class DeepPlayer extends HTMLElement {
     this.dispatchEvent(new Event('timeupdate'));
     if (this.#t >= this.#duration) {
       this.#paused = true;
+      this.#hush();
       this.dispatchEvent(new Event('ended'));
       return;
     }
@@ -1108,6 +1232,7 @@ class DeepPlayer extends HTMLElement {
    * the step the player held and the failure's first line, and probe() reads them as `stopped`. */
   #stop(e) {
     this.#paused = true;
+    this.#hush();
     this.#stopped = { step: this.#held(), message: String(e?.message ?? e).split('\n')[0] };
     this.#notice(`The piece stopped at step ${this.#stopped.step}: ${this.#stopped.message}`, 'stopped');
   }
