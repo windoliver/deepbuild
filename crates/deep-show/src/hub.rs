@@ -234,6 +234,7 @@ pub enum Planted {
     OwnRuleCountsAsCover,
     /// #202: the kind_rules check evaluates a pack kind's recipe rules a second time.
     RulesEvaluatedTwice,
+    KindRulesReadsAuthored,
     /// #202: the kind kit tests each kind at its defaults only.
     KitDefaultsOnly,
     /// #202: the expander walks an instance's inputs in a hash map's order.
@@ -484,8 +485,7 @@ pub enum Planted {
     DeviationOneWay,
     /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
-    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test
-    /// out.
+    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
