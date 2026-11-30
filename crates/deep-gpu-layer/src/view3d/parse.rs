@@ -42,7 +42,7 @@ pub(super) struct Args {
     /// `ground_points: {item, at: [[x, z]]}`: each frame reports the height a terrain plate draws
     /// at each point, with its tile and level (#2017).
     pub(super) ground_points: Option<(String, Vec<[f64; 2]>)>,
-    pub(super) cover_points: Option<(String, Vec<[f64; 2]>)>,
+    pub(super) cover_points: Option<Points>,
     /// The glTF files `mesh.asset@1` items name, by sha256 (#420), and the images a material's
     /// maps or a glTF name (#423).
     pub(super) assets: std::collections::BTreeMap<String, std::path::PathBuf>,
@@ -1000,7 +1000,9 @@ pub(super) fn crop_share(b: [u32; 4], size: [u32; 2]) -> [f64; 4] {
     ]
 }
 
-fn points_of(call: &Value, name: &str) -> Result<Option<(String, Vec<[f64; 2]>)>, Value> {
+type Points = (String, Vec<[f64; 2]>);
+
+fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
     let asked = &call[name];
     if asked.is_null() {
         return Ok(None);
