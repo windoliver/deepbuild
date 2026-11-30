@@ -1,0 +1,34 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { CLI, MINUTE, NODE, built, cleanup, deep, makeWorld, own, requireOwnHome, requireWindows, shown } from '../../acceptance/1355/helpers.ts';
+
+afterEach(cleanup, 3 * MINUTE);
+
+const NEWLINE = String.fromCharCode(10);
+const INSTALLS_A_STAND_IN_WHERE_THE_AGENTS_INSTALLER_PUTS_IT = [
+  "$bin = Join-Path $env:USERPROFILE '.local/bin'",
+  'New-Item -ItemType Directory -Force -Path $bin | Out-Null',
+  "Copy-Item -Path $env:DH1355_STAND_IN -Destination (Join-Path $bin 'claude.exe')",
+].join(NEWLINE);
+
+describe('#1355 deep setup on Windows', () => {
+  it('#1355 in a home with no agent, setup installs one with its installer, adds DeepBuild to it, starts the hub through the login service, and says it finished', async () => {
+    requireWindows();
+    const w = makeWorld();
+    await requireOwnHome(w);
+    const launched = join(w.dir, 'launched');
+    const installer = join(w.dir, 'installer.ps1');
+    writeFileSync(installer, INSTALLS_A_STAND_IN_WHERE_THE_AGENTS_INSTALLER_PUTS_IT);
+    const setup = await deep(w, ['setup'], { DEEP_HUB_LAUNCHER: built(w, 'launcher'), DH1355_NODE: NODE, DH1355_CLI: CLI, DH1355_LAUNCHED: launched, DEEP_HUB_TEST_INSTALLER: installer, DH1355_STAND_IN: built(w, 'no-proof') }, 5 * MINUTE);
+    for (const pid of existsSync(launched) ? readFileSync(launched, 'utf8').split(NEWLINE).map(Number).filter((n) => n > 0) : []) own(pid);
+    expect(setup.code, `deep setup exits 0: ${shown(setup)}`).toBe(0);
+    expect(setup.stdout, 'it says the agent was installed and the hub starts at login').toMatch(/Claude Code is installed with its maker's own installer[\s\S]*the hub starts at login/);
+    expect(existsSync(join(w.home, '.local', 'bin', 'claude.exe')), "the agent's program is where its installer puts it on Windows").toBe(true);
+    const hooks = JSON.stringify((JSON.parse(readFileSync(join(w.home, '.claude', 'settings.json'), 'utf8')) as { hooks?: unknown }).hooks ?? {});
+    expect(hooks, "Claude Code's settings hand its tool calls and its stops to deep-hook's Windows program").toMatch(/deep-hook\.exe[^"]*claude-code PreToolUse[\s\S]*claude-code Stop/);
+    expect(existsSync(join(w.root, 'setup-finished.json')), 'setup recorded that it finished, under DeepBuild in %LOCALAPPDATA%').toBe(true);
+    const status = await deep(w, ['hub', 'status'], {}, MINUTE);
+    expect(status.code, `the hub the login service started answers deep hub status: ${shown(status)}`).toBe(0);
+  }, 10 * MINUTE);
+});
