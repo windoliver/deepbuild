@@ -5,6 +5,6 @@
     "allowImportingTsExtensions": true,
     "rootDir": "../../../.."
   },
-  "include": ["./**/*.ts", "../redraft-3300/helpers.ts", "../helpers.ts"],
+  "include": ["./**/*.ts"],
   "exclude": ["./node_modules/**"]
 }
