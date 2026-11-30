@@ -27,6 +27,8 @@ const ACTION = 'dev.deepbuild.confirm';
  */
 interface Subject { handle: string; revision: string; process?: { pid: number; start: string } | undefined }
 
+const isProgram = (file: string): Promise<boolean> => (process.platform === 'win32' ? Promise.resolve(/\.(exe|cmd|bat)$/i.test(file)) : access(file, constants.X_OK).then(() => true, () => false));
+
 /** A program's output, whatever its exit code: that counts for nothing here. */
 function ran(file: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: Uint8Array } = {}): Promise<{ stdout: string; stderr: string; failed?: Error }> {
   return new Promise((done) => {
@@ -100,7 +102,7 @@ export class Confirmer {
    */
   async you(words: string, subject: Subject): Promise<string | undefined> {
     const { stub } = this.o;
-    if (stub !== undefined && (await access(stub, constants.X_OK).then(() => true, () => false))) {
+    if (stub !== undefined && (await isProgram(stub))) {
       return new Promise((done) => execFile(stub, [words], (error) => done(error ? 'the prompt was cancelled' : undefined)));
     }
     if (stub !== undefined) {

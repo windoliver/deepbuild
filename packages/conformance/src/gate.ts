@@ -164,7 +164,7 @@ async function play(corpus: string, c: Case, which: 'claim' | 'twin'): Promise<R
         const stopping = s.stop(c.stop ?? 'Done.');
         const started = await until(hub, (all) => all.some((e) => e.kind === 'run.started' && !all.some((f) => f.kind === 'run.finished' && f.data.run === e.data.run)), 120_000);
         if (!started) return { judgement: 'INCONCLUSIVE', outcome: 'none', reasons: 'no run of the claim started, so the hub could not be killed mid-run' };
-        await killHub(hub);
+        await killHub(hub, w);
         last = await stopping;
         hub = await startHub(owned, w, env);
       } else last = await s.stop(c.stop ?? 'Done.');

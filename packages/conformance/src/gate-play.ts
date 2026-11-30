@@ -172,8 +172,9 @@ export async function startHub(owned: Owned, w: World, env: Record<string, strin
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), root: w.root, exit, stderr: () => err };
 }
 /** Kills the hub as `kill` does (SIGTERM), mid-run, and waits for it to be gone; a SIGKILL is a power cut, whose open claims the record reads as events lost. */
-export async function killHub(hub: Hub): Promise<void> {
-  try { process.kill(hub.pid, 'SIGTERM'); } catch { /* gone */ }
+export async function killHub(hub: Hub, w: World): Promise<void> {
+  if (process.platform === 'win32') await new Promise<void>((done) => { spawn(NODE, [CLI, 'hub', 'stop'], { cwd: w.tmp, env: worldEnv(w.home), stdio: 'ignore', windowsHide: true }).on('error', () => done()).on('close', () => done()); });
+  else try { process.kill(hub.pid, 'SIGTERM'); } catch { /* gone */ }
   await Promise.race([hub.exit, idle(30_000)]);
 }
 
