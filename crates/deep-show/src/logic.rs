@@ -163,7 +163,8 @@ impl Hub<'_> {
             let read = self.world_reads(form, &track, p)?;
             track.extend(read);
         }
-        deep_play::logic::inline_logic(form, piece, &track, drops)
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        deep_play::logic::inline_logic(form, piece, &track, drops, planted)
     }
 
     /// `form`'s logic items as one piece, checked by the logic module, each program read from the
@@ -429,7 +430,8 @@ impl Hub<'_> {
 }
 
 /// #1164: the logic twins a scenario's `planted` may name, alone or as a list applied together.
-const PLANTED: [&str; 4] = [
+const PLANTED: [&str; 5] = [
+    "occurrences_drop_offset",
     "restore_zeroes_move_count",
     "check_compares_step_hashes",
     // #1250: the planted piece that reads the wall clock, in the live play and its clip's replica.

@@ -1020,8 +1020,7 @@ impl Logic {
                     "regions": regions, "writes": writes, "globals": n.globals, "pages": n.pages,
                     "assets": (!i.assets.is_empty()).then(|| B64.encode(i.asset_bytes())), "assets_at": i.assets_at,
                     "emits_at": i.emits_at, "world_pages": i.pages.as_ref().map(pages::Pages::web),
-                    "emits": i.emits.iter().map(|e| json!({"kind": e.kind, "max": e.max, "row": e.row(), "size": e.size(),
-                        "fields": e.fields.iter().map(|(n, t)| json!([n, t.name()])).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                    "emits": i.emits.iter().map(piece::Emit::web).collect::<Vec<_>>(),
                 })
             })
             .collect();

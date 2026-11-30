@@ -169,7 +169,10 @@ impl Media {
             return Vec::new();
         };
         (info.iter().zip(strips))
-            .filter_map(|(v, strip)| {
+            .filter_map(|(v, mut strip)| {
+                if let Some(air) = strip.emitter.as_mut().and_then(|e| e.air.as_mut()) {
+                    air.send = None;
+                }
                 let spawn = v["spawn"].as_str()?.to_string();
                 let list = d["spawns"][&spawn]["on"]["list"].as_str()?;
                 let k = v["occurrence"].as_u64()? as usize;

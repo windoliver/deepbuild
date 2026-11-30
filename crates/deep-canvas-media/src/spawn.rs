@@ -40,6 +40,12 @@ pub struct Plan {
     /// The round robin by hash moves past the level's previous take; `false` is `none`, and the
     /// planted twin that picks by hash alone.
     pub round_robin: bool,
+    pub ends: Option<Ends>,
+}
+
+pub struct Ends {
+    pub spawns: Vec<usize>,
+    pub same_position: bool,
 }
 
 /// One occurrence as the planner reads it, in list order sorted by flick.
@@ -58,6 +64,8 @@ pub struct Occ {
     pub level: usize,
     /// #155: its voice's length from the spawn's `span`, never past the template's.
     pub span: Option<i64>,
+    pub row: usize,
+    pub fade: i64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,6 +83,23 @@ pub struct Voice {
     pub stop: Option<i64>,
     /// The index of the voice that stole it.
     pub stolen_by: Option<usize>,
+    pub enter: i64,
+    pub fade: Option<(i64, i64)>,
+    pub ended_by: Option<(usize, usize)>,
+}
+
+impl Voice {
+    fn end(&self) -> i64 {
+        self.stop.unwrap_or(self.start + self.length)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Twists {
+    pub never_ends: bool,
+    pub fades_from_occurrence: bool,
+    pub enters_at_start: bool,
+    pub starts_every_voice_on_a_line: bool,
 }
 
 /// A uniform draw in [0, 1) from hash(seed, spawn ID, occurrence index, round).
@@ -116,17 +141,120 @@ fn weighted(weights: &[f64], u: f64, skip: Option<usize>) -> usize {
 /// Every voice the spawn plays over `occs` (sorted by `t`, ties in list order); `span` is a
 /// template's length, so the planner knows which voices still sound when another starts.
 pub fn plan(p: &Plan, occs: &[Occ], span: impl Fn(usize) -> i64) -> Vec<Voice> {
-    let mut voices: Vec<Voice> = Vec::new();
-    let mut last: Vec<(&(String, String), i64)> = Vec::new();
-    let mut prev: Option<usize> = None;
-    // Each level's previous take.
-    let mut taken: Vec<Option<usize>> = vec![None; p.levels.len()];
+    let mut fold = Fold::new(p);
     for (i, o) in occs.iter().enumerate() {
-        if last
+        fold.start(i, o, occs, None, &span);
+    }
+    fold.voices
+}
+
+pub fn plan_all(
+    spawns: &[(&Plan, &[Occ])],
+    span: impl Fn(usize, usize) -> i64,
+    twists: Twists,
+) -> Vec<Vec<Voice>> {
+    let ends = |s: usize, other: usize| {
+        let named = spawns[s].0.ends.as_ref();
+        named.is_some_and(|e| e.spawns.contains(&other))
+    };
+    let mut order: Vec<(i64, i64, usize, usize, usize)> = Vec::new();
+    for (s, (_, occs)) in spawns.iter().enumerate() {
+        order.extend((occs.iter().enumerate()).map(|(i, o)| (o.start, o.t, o.row, s, i)));
+    }
+    order.sort();
+    let mut lost = vec![false; order.len()];
+    let mut line = 0;
+    while line < order.len() && !twists.starts_every_voice_on_a_line {
+        let next = (line..order.len())
+            .find(|&k| order[k].0 != order[line].0)
+            .unwrap_or(order.len());
+        for k in (line..next).rev() {
+            let s = order[k].3;
+            lost[k] = (k + 1..next).any(|later| {
+                let other = order[later].3;
+                !lost[later] && ends(s, other) && ends(other, s)
+            });
+        }
+        line = next;
+    }
+    let mut folds: Vec<Fold> = spawns.iter().map(|(p, _)| Fold::new(p)).collect();
+    for (k, &(start, t, _, s, i)) in order.iter().enumerate() {
+        if lost[k] {
+            continue;
+        }
+        let (p, occs) = spawns[s];
+        let ending: Vec<(usize, usize)> = match &p.ends {
+            Some(e) if !twists.never_ends => (e.spawns.iter())
+                .flat_map(|&j| (0..folds[j].voices.len()).map(move |v| (j, v)))
+                .filter(|&(j, v)| {
+                    let u = &folds[j].voices[v];
+                    u.start < start && u.end() > start && u.fade.is_none()
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let reached = (ending.iter())
+            .map(|&(j, v)| &folds[j].voices[v])
+            .max_by_key(|u| u.start)
+            .map(|u| u.enter + (start - u.start));
+        let same_position = p.ends.as_ref().is_some_and(|e| e.same_position);
+        let enter = reached.filter(|_| same_position && !twists.enters_at_start);
+        let Some(voice) = folds[s].start(i, &occs[i], occs, enter, &|k| span(s, k)) else {
+            continue;
+        };
+        let from = if twists.fades_from_occurrence {
+            t
+        } else {
+            start
+        };
+        for (j, v) in ending {
+            let u = &mut folds[j].voices[v];
+            if u.end() <= start {
+                continue;
+            }
+            u.fade = Some((from, occs[i].fade));
+            u.stop = Some(from + occs[i].fade);
+            u.ended_by = Some((s, voice));
+        }
+    }
+    folds.into_iter().map(|f| f.voices).collect()
+}
+
+struct Fold<'a> {
+    p: &'a Plan,
+    voices: Vec<Voice>,
+    last: Vec<(&'a (String, String), i64)>,
+    prev: Option<usize>,
+    taken: Vec<Option<usize>>,
+}
+
+impl<'a> Fold<'a> {
+    fn new(p: &'a Plan) -> Fold<'a> {
+        Fold {
+            p,
+            voices: Vec::new(),
+            last: Vec::new(),
+            prev: None,
+            taken: vec![None; p.levels.len()],
+        }
+    }
+
+    fn start(
+        &mut self,
+        i: usize,
+        o: &'a Occ,
+        occs: &[Occ],
+        enter: Option<i64>,
+        span: &dyn Fn(usize) -> i64,
+    ) -> Option<usize> {
+        let p = self.p;
+        let voices = &mut self.voices;
+        if self
+            .last
             .iter()
             .any(|(pair, t)| *pair == &o.pair && o.t - t < p.cooldown)
         {
-            continue;
+            return None;
         }
         let (mut level, mut take) = (0, 0);
         let template = if p.pick == Pick::ByVariant && !p.levels.is_empty() {
@@ -136,7 +264,7 @@ pub fn plan(p: &Plan, occs: &[Occ], span: impl Fn(usize) -> i64) -> Vec<Voice> {
             let takes = &p.levels[level - 1];
             let n = takes.len().max(1);
             take = ((draw(&p.seed, &p.id, i, 0) * n as f64) as usize).min(n - 1);
-            if p.round_robin && n > 1 && taken[level - 1] == Some(take) {
+            if p.round_robin && n > 1 && self.taken[level - 1] == Some(take) {
                 take = (take + 1) % n;
             }
             takes.get(take).copied().unwrap_or(0)
@@ -144,16 +272,19 @@ pub fn plan(p: &Plan, occs: &[Occ], span: impl Fn(usize) -> i64) -> Vec<Voice> {
             0
         } else {
             let skip = (p.pick == Pick::NoRepeat && p.weights.len() > 1)
-                .then_some(prev)
+                .then_some(self.prev)
                 .flatten();
             weighted(&p.weights, draw(&p.seed, &p.id, i, 0), skip)
         };
-        let length = o
-            .span
-            .map_or(span(template), |s| s.clamp(0, span(template)));
-        let ends = |v: &Voice| v.stop.unwrap_or(v.start + v.length);
+        let whole = span(template);
+        let enter = match enter {
+            Some(reached) if whole > 0 => reached.rem_euclid(whole),
+            _ => 0,
+        };
+        let left = whole - enter;
+        let length = o.span.map_or(left, |s| s.clamp(0, left));
         let live: Vec<usize> = (0..voices.len())
-            .filter(|&k| voices[k].start <= o.start && ends(&voices[k]) > o.start)
+            .filter(|&k| voices[k].start <= o.start && voices[k].end() > o.start)
             .collect();
         if live.len() >= p.max_voices.max(1) {
             // Ties by start flick, then the occurrence's place in the list (its stable ID).
@@ -176,17 +307,17 @@ pub fn plan(p: &Plan, occs: &[Occ], span: impl Fn(usize) -> i64) -> Vec<Voice> {
                     ga.total_cmp(&gb).then(key(a).cmp(&key(b)))
                 }),
             };
-            let Some(&victim) = victim else { continue };
+            let &victim = victim?;
             voices[victim].stop = Some(o.start);
             voices[victim].stolen_by = Some(voices.len());
         }
-        match last.iter_mut().find(|(pair, _)| *pair == &o.pair) {
+        match self.last.iter_mut().find(|(pair, _)| *pair == &o.pair) {
             Some(l) => l.1 = o.t,
-            None => last.push((&o.pair, o.t)),
+            None => self.last.push((&o.pair, o.t)),
         }
-        prev = Some(template);
+        self.prev = Some(template);
         if level > 0 {
-            taken[level - 1] = Some(take);
+            self.taken[level - 1] = Some(take);
         }
         voices.push(Voice {
             occurrence: i,
@@ -197,9 +328,12 @@ pub fn plan(p: &Plan, occs: &[Occ], span: impl Fn(usize) -> i64) -> Vec<Voice> {
             length,
             stop: None,
             stolen_by: None,
+            enter,
+            fade: None,
+            ended_by: None,
         });
+        Some(voices.len() - 1)
     }
-    voices
 }
 
 #[cfg(test)]
@@ -217,6 +351,8 @@ mod tests {
             distance: 0.0,
             level: 1,
             span: None,
+            row: 0,
+            fade: 0,
         }
     }
 
@@ -231,6 +367,7 @@ mod tests {
             steal: Steal::Oldest,
             levels: Vec::new(),
             round_robin: true,
+            ends: None,
         }
     }
 
@@ -285,5 +422,108 @@ mod tests {
         assert!(w.windows(2).any(|w| w[0].template == w[1].template));
         let heavy = w.iter().filter(|v| v.template == 2).count();
         assert!((400..600).contains(&heavy), "{heavy}");
+    }
+
+    const BAR: i64 = 2 * crate::FLICKS;
+    const BEAT: i64 = crate::FLICKS / 2;
+
+    fn track(id: &str, ends: &[usize], same_position: bool) -> Plan {
+        Plan {
+            id: id.into(),
+            ends: Some(Ends {
+                spawns: ends.to_vec(),
+                same_position,
+            }),
+            ..spawn(vec![1.0], Pick::Weighted)
+        }
+    }
+
+    fn on_the_bar(t: i64, row: usize) -> Occ {
+        Occ {
+            start: (t + BAR - 1).div_euclid(BAR) * BAR,
+            row,
+            fade: BEAT,
+            ..occ(t, "music")
+        }
+    }
+
+    #[test]
+    fn a_voice_on_a_bar_line_fades_the_named_spawns_voice_from_that_line() {
+        let (a, b) = (track("a", &[], false), track("b", &[0], false));
+        let (first, change) = ([on_the_bar(0, 0)], [on_the_bar(52 * BEAT / 5, 1)]);
+        let spawns = [(&a, &first[..]), (&b, &change[..])];
+        let minute = |_, _| 60 * crate::FLICKS;
+        let voices = plan_all(&spawns, minute, Twists::default());
+        assert_eq!(voices[1][0].start, 3 * BAR);
+        assert_eq!(voices[0][0].fade, Some((3 * BAR, BEAT)));
+        assert_eq!(voices[0][0].stop, Some(3 * BAR + BEAT));
+        assert_eq!(voices[0][0].ended_by, Some((1, 0)));
+        let never = Twists {
+            never_ends: true,
+            ..Twists::default()
+        };
+        assert_eq!(plan_all(&spawns, minute, never)[0][0].stop, None);
+        let early = Twists {
+            fades_from_occurrence: true,
+            ..Twists::default()
+        };
+        let faded = plan_all(&spawns, minute, early)[0][0].fade;
+        assert_eq!(faded, Some((52 * BEAT / 5, BEAT)));
+    }
+
+    #[test]
+    fn spawns_that_end_one_another_start_only_the_latest_occurrence_on_a_line() {
+        let (a, b, c) = (
+            track("a", &[], false),
+            track("b", &[0, 2], false),
+            track("c", &[0, 1], false),
+        );
+        let (first, to_b, to_c) = (
+            [on_the_bar(0, 0)],
+            [on_the_bar(52 * BEAT / 5, 1)],
+            [on_the_bar(56 * BEAT / 5, 2)],
+        );
+        let spawns = [(&a, &first[..]), (&b, &to_b[..]), (&c, &to_c[..])];
+        let minute = |_, _| 60 * crate::FLICKS;
+        let voices = plan_all(&spawns, minute, Twists::default());
+        assert_eq!((voices[1].len(), voices[2].len()), (0, 1));
+        assert_eq!(voices[0][0].ended_by, Some((2, 0)));
+        let both = Twists {
+            starts_every_voice_on_a_line: true,
+            ..Twists::default()
+        };
+        let voices = plan_all(&spawns, minute, both);
+        assert_eq!((voices[1].len(), voices[2].len()), (1, 1));
+    }
+
+    #[test]
+    fn same_position_enters_where_the_ending_voice_is_and_wraps_a_shorter_strip() {
+        let (a, b) = (track("a", &[1], true), track("b", &[0], true));
+        let (of_a, of_b) = (
+            [on_the_bar(0, 0), on_the_bar(372 * BEAT / 5, 2)],
+            [on_the_bar(52 * BEAT / 5, 1)],
+        );
+        let spawns = [(&a, &of_a[..]), (&b, &of_b[..])];
+        let length = |s, _| {
+            if s == 1 {
+                5 * crate::FLICKS
+            } else {
+                60 * crate::FLICKS
+            }
+        };
+        let voices = plan_all(&spawns, length, Twists::default());
+        assert_eq!(voices[1][0].enter, crate::FLICKS);
+        assert_eq!(voices[1][0].length, 4 * crate::FLICKS);
+        assert_eq!(voices[0][1].start, 19 * BAR);
+        assert_eq!(voices[0][1].enter, 0);
+        let length = |_, _| 60 * crate::FLICKS;
+        let voices = plan_all(&spawns, length, Twists::default());
+        assert_eq!(voices[1][0].enter, 3 * BAR);
+        assert_eq!(voices[0][1].enter, 19 * BAR);
+        let at_start = Twists {
+            enters_at_start: true,
+            ..Twists::default()
+        };
+        assert_eq!(plan_all(&spawns, length, at_start)[1][0].enter, 0);
     }
 }

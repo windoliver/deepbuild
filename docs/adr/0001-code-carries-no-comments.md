@@ -70,6 +70,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
 - [0030](0030-a-sandboxed-packages-process.md): how a sandboxed package's process starts and stops, when it sleeps and how it starts again
 - [0031](0031-the-hosts-tally.md): what the extension host's tally counts for each loaded package, and what it leaves to #1788
+- [0032](0032-spawn-grid-lines-ends-and-air.md): a logic row's offset, a Spawn's grid lines and its ends, and a voice's air: what the design leaves open
 
 ## Open
 

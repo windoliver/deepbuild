@@ -161,6 +161,7 @@ pub fn inline_logic(
     piece: Option<Piece>,
     track: &[Value],
     drops_last_range: bool,
+    planted: deep_logic::Planted,
 ) -> Result<(), Box<Issue>> {
     let Some(piece) = piece else {
         return Ok(());
@@ -194,7 +195,7 @@ pub fn inline_logic(
         piece.clone(),
         track_of(&entries),
         false,
-        Default::default(),
+        planted,
         &mut rec,
         None,
     )
