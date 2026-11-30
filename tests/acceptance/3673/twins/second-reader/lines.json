@@ -1,0 +1,13 @@
+{
+  "crates/deep-app/src/brand.rs": [
+    {
+      "find": [
+        "pub const APP_ICON: &[u8] = include_bytes!(\"../../../brand/DeepBuild.icns\");"
+      ],
+      "wrong": [
+        "pub const APP_ICON: &[u8] = include_bytes!(\"../../../brand/DeepBuild.icns\");",
+        "pub const READS_3673: &str = \"events.read\";"
+      ]
+    }
+  ]
+}

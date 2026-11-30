@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { AnswerDelivery, type AnswerDeliveryOptions } from '../src/answer-delivery.js';
+import { AnswerDelivery } from '../src/answer-delivery.js';
+
+type AnswerDeliveryOptions = ConstructorParameters<typeof AnswerDelivery>[0];
 
 function delivery() {
   const clock = { now: Date.UTC(2026, 10, 23, 12) };

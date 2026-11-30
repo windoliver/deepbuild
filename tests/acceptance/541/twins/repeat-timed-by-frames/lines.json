@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-input/src/session/actions.rs": [
+    {
+      "find": [
+        "                t: wrote.t,"
+      ],
+      "wrong": [
+        "                t: match wrote.value[\"repeat\"].as_i64() {",
+        "                    Some(k) if k > 0 => {",
+        "                        let frame = (wrote.t + self.frame - 1).div_euclid(self.frame) * self.frame;",
+        "                        crate::actions::step_at_or_after(frame, super::F / 60)",
+        "                    }",
+        "                    _ => wrote.t,",
+        "                },"
+      ]
+    }
+  ]
+}

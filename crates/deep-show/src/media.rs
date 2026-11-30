@@ -128,9 +128,9 @@ pub struct Media {
     /// #509: whether the state folder's narration exception asks were read back.
     pub(crate) heard_restored: bool,
     pub(crate) mix_read: std::collections::BTreeMap<String, Result<Value, Value>>,
-    /// #1967: each terminal recording a cell grid plays, by SHA-256, as the decode worker
-    /// converted it: its keyframes and row patches, which sessions read as `terminal:<sha256>`.
-    pub recordings: std::collections::BTreeMap<String, Value>,
+    /// #1967: each terminal recording a cell grid plays, by `terminal:<sha256>`, as the decode
+    /// worker converted it: its keyframes and row patches, one copy every session shares.
+    pub recordings: std::collections::BTreeMap<String, std::sync::Arc<Value>>,
     /// #1729: each 3D map the decode worker made ready, by `<sha256>:<role>`.
     pub(crate) maps:
         std::collections::BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
@@ -258,12 +258,13 @@ impl Hub<'_> {
             }
             // #1967: a terminal recording is converted once, in the worker, and kept by its hash.
             let terminal = reply.pointer("/asset/kind").and_then(Value::as_str) == Some("terminal");
-            if terminal && !self.media.recordings.contains_key(&sha) {
+            let handle = format!("terminal:{sha}");
+            if terminal && !self.media.recordings.contains_key(&handle) {
                 let (mut reply, _) =
                     self.media_job(DECODE_WORKER, json!({"op": "decode", "path": file}));
                 match reply.get_mut("decoded").map(Value::take) {
                     Some(converted) => {
-                        self.media.recordings.insert(sha, converted);
+                        self.media.recordings.insert(handle, converted.into());
                     }
                     None => out.push(issue(
                         "unreadable_asset",

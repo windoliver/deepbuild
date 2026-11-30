@@ -103,6 +103,18 @@ describe('a table opened again on the log', () => {
     expect((await record.read({ after: ended.log_pos })).filter((e) => e.kind === 'lease.released'), 'one lease.released').toHaveLength(1);
   });
 
+  it('records nothing of a lease after its release, when a tick reaches it while the release is appended', async () => {
+    let t = T0;
+    const table = await openLeases({ record, now: () => t, lease_ms: 1000 });
+    await table.declare('env-local', PORT);
+    const granted = await table.lease({ holder: 'ext:acme/x' }, port, 'exclusive');
+    if (granted.status !== 'granted') throw Error('granted');
+    t = T0 + 2000;
+    await Promise.all([table.release(granted.lease.id, []), table.tick()]);
+    const kinds = (await record.read({ after: 0 })).filter((e) => e.subject === granted.lease.id).map((e) => e.kind);
+    expect(kinds, 'the lease ends with its release').toEqual(['lease.acquired', 'lease.released']);
+  });
+
   it('holds a lease the supervisor recorded for a run, until the supervisor releases it', async () => {
     const run = `run:${ulid(T0)}`;
     const lease = { resource: port, holder: 'core', mode: 'exclusive', expires: T0 + 60_000 };

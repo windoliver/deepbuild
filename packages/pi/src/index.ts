@@ -51,7 +51,7 @@ function hookBinary(): string | undefined {
 }
 
 /** What deep-hook read of a call: the fields of its hook request, and what holds the call with the hub away. */
-interface Ruling { matched: string[]; notes?: Obj; stage?: Obj; denials: string[]; unread?: boolean; rules_unread?: boolean }
+interface Ruling { matched: string[]; notes?: Obj; stage?: Obj; heavy?: Obj; denials: string[]; unread?: boolean; rules_unread?: boolean }
 const MATCH_MS = 1000;
 /** One `deep-hook match` for the session, off pi's exit: it ends when its stdin closes. */
 class Matcher {
@@ -311,7 +311,7 @@ export default function deepbuild(pi: Pi): void {
     const at = BigInt(when.at) * 1_000_000n;
     lastSeq = at > lastSeq ? at : lastSeq + 1n;
     const id = ulid(when.at);
-    const request = line({ agent: 'pi', event, seq: lastSeq.toString(), id, pid: process.pid, ppid: process.pid, matched: ruling?.matched ?? [], ...(ruling?.notes ? { notes: ruling.notes } : {}), ...(ruling?.stage ? { stage: ruling.stage } : {}), payload });
+    const request = line({ agent: 'pi', event, seq: lastSeq.toString(), id, pid: process.pid, ppid: process.pid, matched: ruling?.matched ?? [], ...(ruling?.notes ? { notes: ruling.notes } : {}), ...(ruling?.stage ? { stage: ruling.stage } : {}), ...(ruling?.heavy ? { heavy: ruling.heavy } : {}), payload });
     let acked!: () => void;
     const ack = new Promise<void>((done) => { acked = done; });
     const reply = sending.then(() => sendHook(socket, request, id, when, acked));
