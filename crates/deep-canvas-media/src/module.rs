@@ -392,6 +392,8 @@ mod tests {
     use super::*;
     use deep_canvas::registry::lists::schema_fault;
 
+    use crate::profiles::{CAPTION, LOUDNESS};
+
     /// #501: media fills `video` and `png` into `export.target@1`, each passing the core's kit;
     /// only the planted layout declares the registry here.
     #[test]
@@ -401,7 +403,7 @@ mod tests {
         (module().register)(&mut r);
         // #204: media declares synth.preset@1, and never export.target@1.
         let declared: Vec<&str> = r.registries.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(declared, [crate::synth::REGISTRY]);
+        assert_eq!(declared, [crate::synth::REGISTRY, LOUDNESS, CAPTION]);
         let targets: Vec<_> = r
             .entries
             .iter()
@@ -417,6 +419,9 @@ mod tests {
         let mut planted = Registrar::default();
         (declaring_export_targets().register)(&mut planted);
         let declared: Vec<&str> = planted.registries.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(declared, ["export.target@1", crate::synth::REGISTRY]);
+        assert_eq!(
+            declared,
+            ["export.target@1", crate::synth::REGISTRY, LOUDNESS, CAPTION]
+        );
     }
 }
