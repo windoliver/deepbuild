@@ -70,13 +70,13 @@
       "module_set_digest": "cc8804b99e168a1456b8c79f2c80f81aca17a6e86f73098db401730fdd0335f8",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "27784d66081857789695068ad45c859c0eef4ff39fae35e397b1df450299f536"
+        "sha256": "91d289595ad99ce94a380513483d58c06452965d5ec4870b9a55f64f802db197"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
         "sha256": "f41e9f95d49ebb5379c72954567471e3bc2b60d59c9e266b25717fb29c19c869"
       },
-      "compressed": 8118633
+      "compressed": 8121385
     }
   }
 }

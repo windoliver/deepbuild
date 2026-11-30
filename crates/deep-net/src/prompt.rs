@@ -101,12 +101,12 @@ pub fn carried_by(cfg: &Config, hello: &Value, protocol: &str) -> Result<Limits,
     let (bytes, control) = cfg.largest_frame();
     let Some(limits) = wire::limits(hello) else {
         return Err(format!(
-            "refused the relay {host}: its hello names no limits, and this match needs {rate} frames a second, one a match step, in frames of up to {bytes} bytes"
+            "The relay {host}'s hello names no limits, and this match needs {rate} frames a second, one a match step, in frames of up to {bytes} bytes."
         ));
     };
     if (limits.frames_per_s as i64) < rate {
         return Err(format!(
-            "refused the relay {host}: its hello allows {} frames a second, and this match needs {rate}, one a match step",
+            "The relay {host} allows {} frames a second, and this match needs {rate}, one a match step.",
             limits.frames_per_s
         ));
     }
@@ -116,7 +116,7 @@ pub fn carried_by(cfg: &Config, hello: &Value, protocol: &str) -> Result<Limits,
             None => "its largest message".to_string(),
         };
         return Err(format!(
-            "refused the relay {host}: its hello allows frames of {} bytes, and this piece needs {bytes}, a frame's and a message's headers and {entry}",
+            "The relay {host} allows frames of {} bytes, and this piece needs {bytes}: a frame's and a message's headers and {entry}.",
             limits.frame_bytes
         ));
     }
