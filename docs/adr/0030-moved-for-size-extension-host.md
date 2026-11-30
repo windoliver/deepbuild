@@ -1,4 +1,4 @@
-# 0029: What the extension host's options moved for size said in comments
+# 0030: What the extension host's options moved for size said in comments
 
 Status: accepted. The size ratchet's fix moves one named concept to a file of its own, and a new file starts with no comments ([0001](0001-code-carries-no-comments.md)). `ReleaseEntry`, `Plant` and `ExtensionHostOptions` moved from `packages/extension-host/src/host.ts` to `packages/extension-host/src/host-options.ts`. Each note below is what a comment on the moved code said, lightly reworded with its meaning kept. Nothing here is a new decision.
 

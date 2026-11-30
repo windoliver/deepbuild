@@ -532,6 +532,8 @@ pub enum Planted {
     ClusterArrivalOrder,
     ClusterCapByListOrder,
     AutoRangeFixedCut,
+    CoverKeepsPlanarUv,
+    TriplanarByShadedNormal,
     // #483: the structural steps' wrong programs.
     IterateFeedsFirst,
     SortTiesDecreasing,
@@ -996,6 +998,8 @@ impl Planted {
             "cluster_arrival_order" => Planted::ClusterArrivalOrder,
             "cluster_cap_by_list_order" => Planted::ClusterCapByListOrder,
             "auto_range_fixed_cut" => Planted::AutoRangeFixedCut,
+            "cover_keeps_planar_uv" => Planted::CoverKeepsPlanarUv,
+            "triplanar_by_shaded_normal" => Planted::TriplanarByShadedNormal,
             "iterate_feeds_first" => Planted::IterateFeedsFirst,
             "sort_ties_decreasing" => Planted::SortTiesDecreasing,
             "compact_by_atomic" => Planted::CompactByAtomic,

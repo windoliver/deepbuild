@@ -66,7 +66,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0025](0025-gpui-paths-are-outlines.md): how the app's crates hand a mesh, a stroke and a large glyph to GPUI's outline paths
 - [0027](0027-a-hubs-collector-is-given-at-launch.md): who gives a hub its collector's flag, and what setup records for Codex
 - [0028](0028-commandk-lookup.md): ⌘K's lookup, what a reference names and words find, and a replica's copy of it
-- [0029](0029-moved-for-size-extension-host.md): what the comments on the extension host's options said, moved to a file of their own for size
+- [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
+- [0030](0030-moved-for-size-extension-host.md): what the comments on the extension host's options said, moved to a file of their own for size
 
 ## Open
 
