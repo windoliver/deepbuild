@@ -1057,3 +1057,5 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
+
+byHand.push('tests/acceptance/313/fakes.test.ts', 'tests/acceptance/313-redraft-2551/fakes.test.ts');
