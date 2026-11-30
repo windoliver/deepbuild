@@ -241,7 +241,7 @@ pub const ADJUST_FIELDS: &[&str] = &[
 pub const AT_VECTORS: &[&str] = &["pos", "rot", "scale", "pivot"];
 
 /// The `at` members that place an item by relation (Item and kind: relations).
-pub const AT_RELATIONS: &[&str] = &["place", "align"];
+pub const AT_RELATIONS: &[&str] = &["place", "align", "fit"];
 
 /// The nine box points every 2D item has, read-only (closed: determinism).
 pub const BOX_POINTS: &[&str] = &["n", "ne", "e", "se", "s", "sw", "w", "nw", "c"];

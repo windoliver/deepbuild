@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: hub-check.test.ts builds deep-hook and deep-app with cargo through scripts/lease into this checkout's target/, and starts real hubs (deep hub run, one with --root), which run deep-hook from there", "slow": ["hub-check.test.ts"] }

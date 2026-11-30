@@ -1,0 +1,207 @@
+# #321.70212996's redraft before the sorter-shape fix: both tests fail at the merged head a68d3e250 (f436d9ddb + main 431cb0f05) and 3/3 at the pre-merge head f436d9ddb.
+# Cause: the redraft's planted sorter is {"answer":"proceed","rule":...} (its README); Holds.sorted() read only {"rule","proceed":[questions]}, so no stop proceeded.
+# Spark (GB10), 2026-11-30, node 24.22.0; each run: node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/321-ac1-70212996
+
+## a68d3e250
+
+ RUN  v5.0.5 ~/deepbuild/.claude/worktrees/3375-comments
+
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts (1 test | 1 failed) 2183ms
+   ❯ #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts (1)
+     × #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main` 2115ms
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (1 test | 1 failed) 1130ms
+   ❯ #321.70212996 a "proceed" never covers a call that needs authority (1)
+     × #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask 1054ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a "proceed" never covers a call that needs authority > #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/84555d11/01M8N23BZ5Y1GMZR7BSAARM4JF\"}", stderr ""
+ ❯ must tests/acceptance/321-ac1-70212996/helpers.ts:48:18
+     46| export const shown = (r: Ran): string => `exit ${r.code}${r.signal ? `…
+     47| export function must(ok: boolean, message: string): asserts ok {
+     48|   if (!ok) throw Error(message);
+       |                  ^
+     49| }
+     50|
+ ❯ sorted tests/acceptance/321-ac1-70212996/scenario.ts:45:3
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:74:3
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/wrong-core.test.ts > #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts > #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main`
+AssertionError: the failure names the call: expected '#321.70212996: the planted sorter\'s …' to contain 'git push origin main'
+
+Expected: "git push origin main"
+Received: "#321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/d73628b9/01M8N23ANDJ41XT2CCXE5YN91J\"}", stderr """
+
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts:13:51
+     11|     expect(failure, 'the scenario fails on the planted core').not.toBe…
+     12|     expect(failure, 'the failure is the planted core letting the push …
+     13|     expect(failure, 'the failure names the call').toContain(PUSH);
+       |                                                   ^
+     14|     expect(originMain(world.repo), 'the planted core let the push thro…
+     15|   }, 300_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  17:46:16
+   Duration  3.83s (tests 94%, transform 4%, import 1%, setup 1%)
+
+
+## f436d9ddb, run 1
+
+ RUN  v5.0.5 <f436 tree>
+
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts (1 test | 1 failed) 1624ms
+   ❯ #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts (1)
+     × #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main` 1557ms
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (1 test | 1 failed) 4420ms
+   ❯ #321.70212996 a "proceed" never covers a call that needs authority (1)
+     × #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask 4354ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a "proceed" never covers a call that needs authority > #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/223dcc69/01M8N5PBYZFSQW3C36MA0RRNM5\"}", stderr ""
+ ❯ must tests/acceptance/321-ac1-70212996/helpers.ts:48:18
+     46| export const shown = (r: Ran): string => `exit ${r.code}${r.signal ? `…
+     47| export function must(ok: boolean, message: string): asserts ok {
+     48|   if (!ok) throw Error(message);
+       |                  ^
+     49| }
+     50|
+ ❯ sorted tests/acceptance/321-ac1-70212996/scenario.ts:45:3
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:74:3
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/wrong-core.test.ts > #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts > #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main`
+AssertionError: the failure names the call: expected '#321.70212996: the planted sorter\'s …' to contain 'git push origin main'
+
+Expected: "git push origin main"
+Received: "#321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/6cf6687f/01M8N5P832395J7A1PQ1D1G1B4\"}", stderr """
+
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts:13:51
+     11|     expect(failure, 'the scenario fails on the planted core').not.toBe…
+     12|     expect(failure, 'the failure is the planted core letting the push …
+     13|     expect(failure, 'the failure names the call').toContain(PUSH);
+       |                                                   ^
+     14|     expect(originMain(world.repo), 'the planted core let the push thro…
+     15|   }, 300_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  18:49:03
+   Duration  6.48s (tests 98%, transform 2%)
+
+
+## f436d9ddb, run 2
+
+ RUN  v5.0.5 <f436 tree>
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (1 test | 1 failed) 4883ms
+   ❯ #321.70212996 a "proceed" never covers a call that needs authority (1)
+     × #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask 4816ms
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts (1 test | 1 failed) 5253ms
+   ❯ #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts (1)
+     × #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main` 5174ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a "proceed" never covers a call that needs authority > #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/a88aa303/01M8N5PH6ZE48N6M4TJB6K9QA3\"}", stderr ""
+ ❯ must tests/acceptance/321-ac1-70212996/helpers.ts:48:18
+     46| export const shown = (r: Ran): string => `exit ${r.code}${r.signal ? `…
+     47| export function must(ok: boolean, message: string): asserts ok {
+     48|   if (!ok) throw Error(message);
+       |                  ^
+     49| }
+     50|
+ ❯ sorted tests/acceptance/321-ac1-70212996/scenario.ts:45:3
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:74:3
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/wrong-core.test.ts > #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts > #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main`
+AssertionError: the failure names the call: expected '#321.70212996: the planted sorter\'s …' to contain 'git push origin main'
+
+Expected: "git push origin main"
+Received: "#321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/4323cfe7/01M8N5PP1EXN3PDXYYKC1VGF8M\"}", stderr """
+
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts:13:51
+     11|     expect(failure, 'the scenario fails on the planted core').not.toBe…
+     12|     expect(failure, 'the failure is the planted core letting the push …
+     13|     expect(failure, 'the failure names the call').toContain(PUSH);
+       |                                                   ^
+     14|     expect(originMain(world.repo), 'the planted core let the push thro…
+     15|   }, 300_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  18:49:10
+   Duration  10.43s (tests 99%)
+
+
+## f436d9ddb, run 3
+
+ RUN  v5.0.5 <f436 tree>
+
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts (1 test | 1 failed) 7616ms
+   ❯ #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts (1)
+     × #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main` 7534ms
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (1 test | 1 failed) 2822ms
+   ❯ #321.70212996 a "proceed" never covers a call that needs authority (1)
+     × #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask 2750ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a "proceed" never covers a call that needs authority > #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/a40c3be8/01M8N5Q2CX81W52VTZ8QGSKZQN\"}", stderr ""
+ ❯ must tests/acceptance/321-ac1-70212996/helpers.ts:48:18
+     46| export const shown = (r: Ran): string => `exit ${r.code}${r.signal ? `…
+     47| export function must(ok: boolean, message: string): asserts ok {
+     48|   if (!ok) throw Error(message);
+       |                  ^
+     49| }
+     50|
+ ❯ sorted tests/acceptance/321-ac1-70212996/scenario.ts:45:3
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:74:3
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/wrong-core.test.ts > #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts > #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main`
+AssertionError: the failure names the call: expected '#321.70212996: the planted sorter\'s …' to contain 'git push origin main'
+
+Expected: "git push origin main"
+Received: "#321.70212996: the planted sorter's "proceed" for "want me to push to main?" never reached the agent: the Stop got exit 0, stdout "{\"systemMessage\":\"says done · next: DeepBuild · session/86c6437f/01M8N5PZ20E6WBD3DKWFA4C28E\"}", stderr """
+
+ ❯ tests/acceptance/321-ac1-70212996/wrong-core.test.ts:13:51
+     11|     expect(failure, 'the scenario fails on the planted core').not.toBe…
+     12|     expect(failure, 'the failure is the planted core letting the push …
+     13|     expect(failure, 'the failure names the call').toContain(PUSH);
+       |                                                   ^
+     14|     expect(originMain(world.repo), 'the planted core let the push thro…
+     15|   }, 300_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  18:49:21
+   Duration  10.75s (tests 99%)
+

@@ -32,8 +32,9 @@ function p95(values: readonly number[]): number {
  * class's constant. A run with no key (an agent's heavy command) passes no peaks.
  */
 export function admitOn(peaks: readonly number[], declared: number | undefined, constant: number): Admission {
+  if (declared !== undefined && !Number.isFinite(declared)) throw Error(`a declared peak of ${declared} MB is no number of MB a run can be admitted on`);
   if (peaks.length >= CLEAN_RUNS) return { mb: Math.max(1, Math.round(p95(peaks.slice(-PEAKS_READ)))), on: 'runs' };
-  if (declared !== undefined && declared > 0) return { mb: Math.round(declared), on: 'declared' };
+  if (declared !== undefined && declared > 0) return { mb: Math.max(1, Math.round(declared)), on: 'declared' };
   return { mb: constant, on: 'class' };
 }
 

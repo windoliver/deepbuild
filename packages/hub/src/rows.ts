@@ -349,3 +349,7 @@ export async function listRows(query: Query): Promise<Placed[]> {
   if (!(await query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rows'")).length) return [];
   return ((await query('SELECT ord, row FROM rows ORDER BY ord, id')) as { ord: string; row: string }[]).map((r) => ({ order: r.ord, row: JSON.parse(r.row) as Row }));
 }
+
+export function listedSessions(rows: readonly Row[]): Set<string> {
+  return new Set(rows.flatMap((r) => (r.id.startsWith('session:') ? [r.id.slice('session:'.length)] : [])));
+}
