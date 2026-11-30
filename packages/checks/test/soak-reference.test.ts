@@ -1,5 +1,10 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
-import { references } from '../../../scripts/benchmark.mjs';
+
+type ReferenceMac = { name: string; model: string; chip: string; memoryBytes: number; cores: number };
+const REPO = fileURLToPath(new URL('../../../', import.meta.url));
+const { references } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { references: ReferenceMac[] };
 
 const machine: Record<string, string> = {};
 vi.mock('node:child_process', async (actual) => ({
