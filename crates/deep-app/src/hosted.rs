@@ -1,7 +1,7 @@
 use std::{
     cell::RefCell,
     io::{BufRead as _, BufReader, Read as _, Write as _},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     rc::Rc,
     sync::mpsc,
@@ -361,6 +361,28 @@ fn update_of(reply: &Value) -> Option<Update> {
     })
 }
 
+fn host_path() -> Result<PathBuf, String> {
+    let beside = std::env::current_exe()
+        .map_err(|error| error.to_string())?
+        .with_file_name("deep-panel-host");
+    if beside.exists() {
+        return Ok(beside);
+    }
+    #[cfg(debug_assertions)]
+    {
+        let built = option_env!("CARGO_TARGET_DIR")
+            .map_or_else(
+                || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
+                PathBuf::from,
+            )
+            .join("debug/deep-panel-host");
+        if built.exists() {
+            return Ok(built);
+        }
+    }
+    Err(format!("no panel host at {}", beside.display()))
+}
+
 pub fn mount(
     name: &str,
     dir: &Path,
@@ -368,12 +390,7 @@ pub fn mount(
     first: fn(&Node) -> Result<(), String>,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
-    let path = std::env::current_exe()
-        .map_err(|error| error.to_string())?
-        .with_file_name("deep-panel-host");
-    if !path.exists() {
-        return Err(format!("no panel host at {}", path.display()));
-    }
+    let path = host_path()?;
     let view = cx.new(|_| Hosted {
         tree: None,
         stale: false,
