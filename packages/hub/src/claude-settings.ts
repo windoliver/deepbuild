@@ -11,15 +11,14 @@ import { shellQuote } from './shell.js';
 import { writeThrough } from './agent-files.js';
 import { activePlant } from './plant.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
+import { readFacts } from '@deepbuild/adapters';
 
 type Obj = Record<string, unknown>;
 
 /** The longest a stop is held, and how long before the Stop hook's timeout a hold must end. */
 export const STOP_HOLD_MS = 60_000;
 export const HOLD_MARGIN_MS = 5_000;
-/** Claude Code's own timeouts, unless an entry sets one (its facts' hookTimeouts). */
-const DEFAULT_TIMEOUT_S: Record<string, number> = { Stop: 600, UserPromptSubmit: 30 };
-const DEFAULT_TIMEOUT = 60;
+const FACTS = readFacts<{ hookTimeouts: { defaultMs: number; perHook: Record<string, number> }; continuation: { cap: number } }>('claude-code.facts.json');
 /**
  * The hooks the adapter maps (#18), each one entry; Stop also carries the waiter. FileChanged maps to no event: it is
  * the route a line takes into the terminal while a call still runs (#120), fired by the session's ticker file, which
@@ -202,7 +201,7 @@ export const ASK_WAIT_MS = 40_000;
 /** The MCP tool timeout DeepBuild takes when Claude Code's MCP_TOOL_TIMEOUT isn't set. */
 const MCP_TOOL_TIMEOUT_MS = 60_000;
 /** Claude Code's cap on consecutive stop-hook continuations in a turn, reset when the agent calls a tool. */
-export const CONTINUATION_CAP = 8;
+export const CONTINUATION_CAP = FACTS.continuation.cap;
 
 /** A duration in words: seconds as "300 s", whole minutes, hours or days in words. */
 export function words(ms: number): string {
@@ -222,7 +221,7 @@ const entriesOf = (settings: Obj | undefined, event: string, ours: Set<string>):
   const groups = settings && isObj(settings.hooks) && Array.isArray(settings.hooks[event]) ? (settings.hooks[event] as unknown[]) : [];
   return groups.flatMap((g) => (isObj(g) && Array.isArray(g.hooks) ? g.hooks.filter((h): h is Obj => isObj(h) && ours.has(String(h.command))) : []));
 };
-const seconds = (entry: Obj, event: string): number => (typeof entry.timeout === 'number' ? entry.timeout : DEFAULT_TIMEOUT_S[event] ?? DEFAULT_TIMEOUT);
+const seconds = (entry: Obj, event: string): number => (typeof entry.timeout === 'number' ? entry.timeout : (FACTS.hookTimeouts.perHook[event] ?? FACTS.hookTimeouts.defaultMs) / 1000);
 
 /** The relations our entries in `settings` keep, or none before setup. `env` is where sessions start, for MCP_TOOL_TIMEOUT. */
 export function relations(root: string, settings: Obj | undefined = readJson(claudeSettings()), env: NodeJS.ProcessEnv = process.env): Relation[] {

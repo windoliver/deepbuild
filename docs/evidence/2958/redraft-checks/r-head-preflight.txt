@@ -1,0 +1,41 @@
+✔ every lane runs after failures, with each first error and named fix (3255.969542ms)
+✔ successful checks produce evidence and a zero exit (555.229901ms)
+✔ an unavailable check is blocked and does not suppress the later lane (755.815804ms)
+✔ failure summary names a diagnostic instead of an error-related test title (483.410186ms)
+✔ first failure preserves ordering across stderr and stdout (482.338935ms)
+✔ the unit lane runs every tooling test file (73.958407ms)
+✔ the unit lane runs only test files inside the declared test paths, which perf sets apart (261.62855ms)
+✖ the lint lane fails Rust code that clippy warns about (90.748192ms)
+✔ the unit lane runs each reference-Mac budget file alone, after the parallel block (134.032555ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 8
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6222.791225
+
+✖ failing tests:
+
+test at tests/preflight.test.mjs:165:1
+✖ the lint lane fails Rust code that clippy warns about (90.748192ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /function `unused` is never used/. Input:
+  
+  "error: 'cargo-clippy' is not installed for the toolchain 'stable-aarch64-unknown-linux-gnu'.\n" +
+    'help: run `rustup component add clippy` to install it\n'
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/i2958/tree/tests/preflight.test.mjs:178:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "error: 'cargo-clippy' is not installed for the toolchain 'stable-aarch64-unknown-linux-gnu'.\nhelp: run `rustup component add clippy` to install it\n",
+    expected: /function `unused` is never used/,
+    operator: 'match',
+    diff: 'simple'
+  }

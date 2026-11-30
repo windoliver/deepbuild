@@ -1,0 +1,1 @@
+{"alone":true,"why":"binary: runs the built deep CLI and its hub, deep-hook, git against a local origin and npm test, and starts a hub per test"}

@@ -1,0 +1,13 @@
+r7e setup start: room; cloning 22:42:05 load { 32.94 29.42 38.75 } thermal 0 free KB 108080124 lock 0 front [Claude]
+tree differs from fe8e7a676 only in: docs/evidence/2690/mac-r7-fe8e7a676 docs/evidence/2690/mac-r7-fe8e7a676/r7b 22:42:47 load { 28.36 28.90 38.09 } thermal 0 free KB 106858368 lock 0 front [Claude]
+clone at 259fc5e44edcafc5b2406a11ca78e6fa51b7aa28 exit=0 22:42:47 load { 28.36 28.90 38.09 } thermal 0 free KB 106858356 lock 0 front [Claude]
+setup exit=0 22:49:36 load { 43.95 44.00 42.54 } thermal 0 free KB 81608404 lock 0 front [Claude]
+R7E SETUP DONE (clone kept for the test; no watchdog while it waits) 22:49:36 load { 43.95 44.00 42.54 } thermal 0 free KB 81614300 lock 0 front [Claude]
+ARM: setup done; waiting for an unlocked screen with no Claude window on it 22:49:48
+note: #3077 R script is live beside this test (builds only, no screen step, per the Mac coordinator) 22:58:00 load { 22.11 28.97 35.77 } thermal 0 free KB 79272644 lock 0 front [Windows App]
+RULE (fixed 2026-11-28 before the run, not to change after it): "non-test app frontmost" counts only when a deep-app test app is running in that sample and the one before; a lock or a Claude window on screen counts in every sample, test app or not. Any counting sample makes the run INVALID whatever its exit, a pass included. 22:58:00 load { 22.11 28.97 35.77 } thermal 0 free KB 79272624 lock 0 front [Windows App]
+r7e test start: unlocked, no Claude window on screen 22:58:00 load { 22.11 28.97 35.77 } thermal 0 free KB 79271052 lock 0 front [Windows App]
+INVALID: Claude window on screen at 22:59:00; test stopped by PID; no verdict, whatever its exit would have been 22:59:01 load { 27.18 29.19 35.39 } thermal 0 free KB 76750232 lock 0 front [Claude]
+git status lines: 0 22:59:01 load { 26.37 28.99 35.28 } thermal 0 free KB 76746132 lock 0 front [Claude]
+clone ~/mac-runs/d2880r7e removed 22:59:06 load { 25.14 28.69 35.14 } thermal 0 free KB 82365116 lock 0 front [Claude]
+R7E ALL DONE 22:59:06 load { 25.14 28.69 35.14 } thermal 0 free KB 82365356 lock 0 front [Claude]

@@ -8,7 +8,7 @@
 //! Box, cylinder and sphere are unit meshes, 1 m across and centred on the item's origin, scaled
 //! by `size`; a cylinder's axis is +Y.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::ops::Index;
 use std::sync::Arc;
 
@@ -945,6 +945,7 @@ pub struct Scene {
     pub probes: Vec<crate::probe::Probe>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
+    pub covers: Vec<crate::cover::Cover>,
     /// #462: each box, cylinder and sphere item's shape and world matrix (its size applied) at t,
     /// drawn or not, by ID: the world-space volumes a look region's mask names.
     pub volumes: BTreeMap<String, (Shape, [[f64; 4]; 3])>,
@@ -994,28 +995,6 @@ impl Scene {
         for m in solids.filter_map(|s| s.material.as_mut()) {
             m.lobes.dispersion = 0.0;
         }
-    }
-
-    /// #268's wrong field, reachable only through `deep-gpu --planted`: the water's shore baked
-    /// with each item's centre standing for where it meets the water.
-    pub fn plant_shore_from_centre(&mut self, doc: &Value) -> Result<(), Refused> {
-        let (Some(map), Some(water)) = (doc.as_object(), self.water.as_mut()) else {
-            return Ok(());
-        };
-        let w = Arc::make_mut(water);
-        let plates: Vec<[f64; 4]> = w.plates.iter().map(|(_, p)| *p).collect();
-        if let Some(shore) = &mut w.shore {
-            shore.field = Some(crate::shore::field(
-                map,
-                &w.material,
-                shore,
-                &self.layers,
-                &plates,
-                w.level,
-                crate::shore::Planted::FromCentre,
-            )?);
-        }
-        Ok(())
     }
 
     /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
@@ -1226,33 +1205,32 @@ pub(crate) struct Items<'a> {
     written: &'a Map<String, Value>,
     /// Each item as evaluated, and for an object nothing writes, its index in the program: its
     /// transform is its `TRANSFORM` slots from there.
-    entries: HashMap<&'a str, (&'a Value, Option<usize>)>,
+    entries: BTreeMap<&'a str, (&'a Value, Option<usize>)>,
     slots: &'a [f64],
     /// #2013: each item a `rest_on` rested on true shapes, with its own position and rotation
     /// as solved.
     rested: BTreeMap<String, (Vec3, Vec3)>,
     /// #504: each assembly's world transform at this state, by ID.
-    assemblies: HashMap<String, Affine3>,
+    assemblies: BTreeMap<String, Affine3>,
 }
 
 impl<'a> Items<'a> {
-    /// `doc`'s items, with `written` from [`eval::written`] of its program at `state`. The
-    /// program's items are the document's in its order, so item `i`'s transform is its
-    /// `TRANSFORM` slots from `i * TRANSFORM`.
+    /// `doc`'s items, with `written` from [`eval::written`] of its program at `state`. Item `id`'s
+    /// `TRANSFORM` slots start at `i * TRANSFORM`, `i` its place in the program's items, which a
+    /// canonical-form program lists in ID order whatever order `doc` lists them in (#2396).
     fn new(
         doc: &'a Map<String, Value>,
         written: &'a Map<String, Value>,
         state: &'a State,
         program: &Program,
     ) -> Self {
-        let mut entries = HashMap::with_capacity(doc.len());
+        let slot: BTreeMap<_, _> = program.items.iter().map(String::as_str).zip(0..).collect();
+        let mut entries = BTreeMap::new();
         let mut copies = written.iter().peekable();
-        for (i, (id, item)) in doc.iter().enumerate() {
-            let entry = match copies.next_if(|(w, _)| *w == id) {
-                Some((_, evaluated)) => (evaluated, None),
-                None => (item, item.is_object().then_some(i)),
-            };
-            entries.insert(id.as_str(), entry);
+        for (id, item) in doc {
+            let at = slot.get(id.as_str()).copied().filter(|_| item.is_object());
+            let entry = copies.next_if(|(w, _)| *w == id).map(|(_, e)| (e, None));
+            entries.insert(id.as_str(), entry.unwrap_or((item, at)));
         }
         let assemblies = program
             .assemblies
@@ -1860,7 +1838,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
-    let mut protos: HashMap<String, Vec<Solid>> = HashMap::new();
+    let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
     let mut instancers: Vec<(usize, String)> = Vec::new();
@@ -1870,6 +1848,7 @@ pub(crate) fn evaluate_compiled(
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
+    let mut covers = Vec::new();
     for layer_id in &order {
         let Some(list) = by_layer.get_mut(layer_id) else {
             continue;
@@ -2242,16 +2221,13 @@ pub(crate) fn evaluate_compiled(
                     if layer.solids.len() == before {
                         continue;
                     }
+                    let last = layer.solids.last().expect("just pushed");
+                    covers.extend(last.cover(k, params, &whole, &items, look)?);
                     // #224: a surface's grid lines, along its mesh's edges.
                     if k == "surface@1" {
-                        let solid = layer.solids.last().expect("just pushed");
-                        let built = whole.clone().or_else(|| solid.mesh.clone());
-                        let built = built.expect("a built mesh");
-                        if let Some(l) =
-                            crate::surface::grid_line(id, &built, params, look, solid.model)?
-                        {
-                            layer.lines.push(l);
-                        }
+                        let built = whole.as_ref().or(last.mesh.as_ref()).expect("a built mesh");
+                        let line = crate::surface::grid_line(id, built, params, look, last.model);
+                        layer.lines.extend(line?);
                     }
                     // #2017: a plate with levels draws as its tiles, each at the level its error
                     // projected at the view chooses; one split by material draws whole.
@@ -2588,8 +2564,8 @@ pub(crate) fn evaluate_compiled(
         }
         // #2017: a prototype whose sway weighs each vertex by its height, batched on the GPU,
         // sways as a shear of each element's place, so every element keeps the one rest mesh.
-        type Sheared = HashMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
-        let mut sheared: Sheared = HashMap::new();
+        type Sheared = BTreeMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
+        let mut sheared: Sheared = BTreeMap::new();
         layers[*l].solids.reserve(
             elements
                 .iter()
@@ -2904,6 +2880,7 @@ pub(crate) fn evaluate_compiled(
         read_normal: false,
         probes,
         tints: crate::tints::tints(map, look, t)?,
+        covers,
         volumes,
         stroked: BTreeMap::new(),
         pictures: insets.pictures,
@@ -2944,6 +2921,7 @@ pub(crate) fn evaluate_compiled(
                 &plates,
                 w.level,
                 crate::shore::Planted::None,
+                outlines.clock_ms,
             )?);
         }
         // #968: the flow sampled over the plates.

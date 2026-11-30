@@ -44,8 +44,8 @@ import { refuse, Refused, refusal, ulid, ulidTime, type CoreOptions, type Draft,
 import type { CallContext, Routes, CutOff, Note, Session } from './session-types.js';
 import { parents } from './children.js';
 
-import type { LiveTranscriptReader } from '@deepbuild/adapters';
-import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, FOREIGN, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
+import { FOREIGN, type LiveTranscriptReader } from '@deepbuild/adapters';
+import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
 
 interface AnswerDeliveryOptions {
   settings: CoreOptions & { forge: string };
@@ -171,6 +171,49 @@ export class AnswerDelivery {
   /** Words for an agent whose hooks take no context: carried by its next prompt. */
   later(session: string, cwd: string, text: string): void {
     this.routesOf(session, cwd).later.push(text);
+  }
+
+  notice(session: string, cwd: string, text: string): void {
+    const r = this.routesOf(session, cwd);
+    (r.notices ??= []).push(text);
+  }
+
+  private readonly inReply = new Map<string, { session: string; later: string[]; notices: string[]; notes: Note[]; promise: string | undefined; at: number }>();
+
+  private readonly givenBack = new Map<string, Note[]>();
+
+  inPromptReply(hook: string, session: string, later: string[], notices: string[], gone: boolean, also: { notes?: Note[] | undefined; promised?: string | undefined } = {}): void {
+    const now = this.options.services.now();
+    for (const [id, c] of this.inReply) if (c.at < now - 60_000) this.inReply.delete(id);
+    const notes = also.notes ?? [];
+    const promise = also.promised ? this.promises.get(session)?.id : undefined;
+    if (later.length || notices.length || notes.length || promise) this.inReply.set(hook, { session, later, notices, notes, promise, at: now });
+    if (gone) this.promptReplyGone(hook);
+  }
+
+  hookGone(hook: string, session: string): void {
+    for (const wake of this.waiting.get(session) ?? []) wake();
+    for (const [ask, handed] of this.handed) if (handed.hook === hook) void this.options.schedule.queue(() => this.unwoken(handed.session, ask)).catch(() => undefined);
+    this.promptReplyGone(hook);
+  }
+
+  promptReplyGone(hook: string): void {
+    const c = this.inReply.get(hook);
+    if (!c) return;
+    this.inReply.delete(hook);
+    const r = this.routesOf(c.session);
+    r.later.unshift(...c.later);
+    if (c.notices.length) r.notices = [...c.notices, ...(r.notices ?? [])];
+    if (c.notes.length) this.givenBack.set(c.session, [...c.notes, ...(this.givenBack.get(c.session) ?? [])]);
+    const p = c.promise ? this.promises.get(c.session) : undefined;
+    if (p && p.id === c.promise && p.status === 'woken') {
+      p.status = 'due';
+      const agent = this.options.state().sessions.get(c.session)?.agent ?? 'claude-code';
+      void this.options.schedule.queue(async () => {
+        await this.options.events.appendSession(c.session, agent, 'promise.due', { promise: p.id, due: p.due, route: 'next_hook' });
+        this.options.schedule.askingSoon();
+      }).catch(() => undefined);
+    }
   }
 
   /**
@@ -307,7 +350,7 @@ export class AnswerDelivery {
 
   /** The promises the record holds that still wait, after a restart or of a session forgotten: each set one is armed again, each due one waits for its hook. */
   private async restorePromises(of?: string): Promise<void> {
-    const rows = (await this.options.services.record.raw(`SELECT session_id AS session, kind, data, ts FROM events WHERE kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked', 'session.end') AND ${of === undefined ? 'session_id IS NOT NULL' : `session_id = '${sql(of)}'`} ORDER BY log_pos`)) as { session: string; kind: string; data: string | Obj; ts: number }[];
+    const rows = (await this.options.services.record.raw(`SELECT session_id AS session, kind, data, ts FROM events WHERE (kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked') OR (kind = 'session.end' AND session_id IN (SELECT session_id FROM events WHERE kind = 'promise.set'))) AND ${of === undefined ? 'session_id IS NOT NULL' : `session_id = '${sql(of)}'`} ORDER BY log_pos`)) as { session: string; kind: string; data: string | Obj; ts: number }[];
     const handedAt = new Map<string, number>();
     for (const row of rows) {
       // A session's end takes its promise with it: nothing wakes a session that is gone.
@@ -455,9 +498,10 @@ export class AnswerDelivery {
    */
   takeCarried(session: string, held?: Draft[]): Note[] | undefined {
     if (held && !this.carried.has(session)) this.appNotes(held, session);
-    const notes = this.carried.get(session);
+    const notes = [...(this.givenBack.get(session) ?? []), ...(this.carried.get(session) ?? [])];
+    this.givenBack.delete(session);
     this.carried.delete(session);
-    return notes;
+    return notes.length ? notes : undefined;
   }
 
   /** The notes as the agent reads them, each labelled as yours, sent from the app, with its request ID. */
@@ -521,6 +565,7 @@ export class AnswerDelivery {
       // A continue parked for the next prompt goes with the first prompt after a resume (#85); a clear or a
       // compaction starts a new session ID, and the cleared one's continues end with it.
       if (old) fresh.later = [...(old.handed ?? []), ...old.later];
+      if (old?.notices?.length) fresh.notices = old.notices;
       if (old?.places) fresh.places = true;
       // A session this hub forgot, or never met: the record holds what its resume needs (#1866).
       if (!old && meta.fields?.source === 'resume' && !this.options.state().sessions.has(meta.session)) void this.options.schedule.queue(() => this.recall(meta.session)).catch(() => undefined);
@@ -544,6 +589,7 @@ export class AnswerDelivery {
       // Its parked continues wait for the session to be resumed (#85), in an entry of no folder, so nothing reads
       // it as the folder's last session.
       if (r.later.length || r.handed?.length) this.routesOf(meta.session).later = [...(r.handed ?? []), ...r.later];
+      if (r.notices?.length) this.routesOf(meta.session).notices = r.notices;
       this.over(meta.session);
     } else if (meta.event === 'StopFailure') {
       // A turn that ends on an API error ends like a Stop, and Claude Code starts its waiter as at a Stop; one an

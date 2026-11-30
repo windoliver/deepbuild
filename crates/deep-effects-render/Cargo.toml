@@ -33,3 +33,46 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 [[test]]
 name = "acceptance_1312"
 path = "../../tests/acceptance/1312/operator.rs"
+
+# Issues #1397 and #3799: deep-canvas-effects' acceptance tests, written blind in tests/acceptance/1397 and
+# tests/acceptance/3799, with #3799's example that records its base pixels (here for #1312's reason: the canvas lint
+# reads only files inside deep-canvas-effects, and a target rooted outside it is a finding there).
+[[test]]
+name = "acceptance_1397_refusal"
+path = "../../tests/acceptance/1397/refusal.rs"
+
+[[test]]
+name = "acceptance_1397_textures"
+path = "../../tests/acceptance/1397/textures.rs"
+
+[[test]]
+name = "acceptance_1397_transfer"
+path = "../../tests/acceptance/1397/transfer.rs"
+
+[[test]]
+name = "acceptance_1397_ledger"
+path = "../../tests/acceptance/1397/ledger.rs"
+
+[[test]]
+name = "acceptance_1397_ablation"
+path = "../../tests/acceptance/1397/ablation.rs"
+
+[[test]]
+name = "acceptance_3799_release"
+path = "../../tests/acceptance/3799/release.rs"
+
+[[test]]
+name = "acceptance_3799_ablation"
+path = "../../tests/acceptance/3799/ablation.rs"
+
+[[test]]
+name = "acceptance_3799_pixels"
+path = "../../tests/acceptance/3799/pixels.rs"
+
+[[test]]
+name = "acceptance_3799_ledger_rows"
+path = "../../tests/acceptance/3799/ledger_rows.rs"
+
+[[example]]
+name = "acceptance_3799_base_pixels"
+path = "../../tests/acceptance/3799/base_pixels.rs"

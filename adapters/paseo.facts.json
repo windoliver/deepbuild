@@ -5,6 +5,10 @@
     "0.17.6"
   ],
   "agent": "paseo",
+  "process": {
+    "readBy": "the agent's own process: the program found on PATH",
+    "binary": "paseo"
+  },
   "hookTimeouts": {
     "readBy": "a hold waits no longer than the agent lets a hook run",
     "conformance": "paseo/hookTimeouts/notifications",

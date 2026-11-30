@@ -1025,6 +1025,11 @@ export interface AdapterFactsV11 {
     values: AdapterFactsV11MarkerMap;
     otherwise: AdapterFactsV11Text;
   };
+  process?: {
+    readBy: AdapterFactsV11Text;
+    binary: AdapterFactsV11Text;
+    commandLines?: AdapterFactsV11Texts;
+  };
   signIn?: {
     readBy: AdapterFactsV11Text;
     conformance: AdapterFactsV11Text;
@@ -4398,6 +4403,11 @@ export interface AdapterFactsV9 {
     messageText: AdapterFactsV9Text;
     values: AdapterFactsV9MarkerMap;
     otherwise: AdapterFactsV9Text;
+  };
+  process?: {
+    readBy: AdapterFactsV9Text;
+    binary: AdapterFactsV9Text;
+    commandLines?: AdapterFactsV9Texts;
   };
   signIn?: {
     readBy: AdapterFactsV9Text;
@@ -9212,6 +9222,7 @@ export interface HookRequestV3 {
   payload: unknown;
   late?: boolean;
   billing?: { [key: string]: boolean };
+  route?: { [key: string]: boolean };
   inbox?: string;
 }
 
@@ -9996,6 +10007,11 @@ export interface McpHandshake {
   protocolVersion: "2025-06-18" | "2025-11-25";
 }
 
+/** mcp.meta@1 */
+export interface McpMeta {
+  protocolVersion: "2026-07-28";
+}
+
 /** mcp.tools_listed@1 */
 export interface McpToolsListed {
   v: 1;
@@ -10075,6 +10091,61 @@ export interface McpToolsListedV2 {
         bytes?: number;
       };
     };
+  };
+  evidence?: Array<string>;
+}
+
+/** mcp.tools_listed@3 */
+export interface McpToolsListedV3 {
+  v: 3;
+  id: string;
+  kind: "mcp.tools_listed";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    server: string;
+    scope: "user" | "local" | "project";
+    version: string | null;
+    tools: Array<{
+      name: string;
+      digest: string;
+      hints: unknown;
+    }>;
+    held?: {
+      ask: string;
+      tools: Array<string>;
+    };
+    limit?: {
+      client: string | null;
+      client_version: string | null;
+      from: string;
+      result: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error_cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+    };
+    handshake: boolean;
   };
   evidence?: Array<string>;
 }
@@ -12380,6 +12451,7 @@ export interface SessionStartV3 {
     branch: string | null;
     thread: string;
     billing?: { [key: string]: boolean };
+    route?: { [key: string]: boolean };
     inbox?: string;
     loads: Array<{
       kind: "instructions" | "skill" | "hooks" | "mcp";
@@ -12415,6 +12487,7 @@ export interface SessionStartV4 {
     branch: string | null;
     thread: string;
     billing?: { [key: string]: boolean };
+    route?: { [key: string]: boolean };
     inbox?: string;
     loads: Array<{
       kind: "instructions" | "skill" | "hooks" | "mcp";

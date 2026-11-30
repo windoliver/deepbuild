@@ -24,6 +24,7 @@ mod hubcopy;
 mod locate;
 mod memory;
 mod motion;
+mod opener;
 mod plant;
 mod play;
 mod said;
@@ -56,6 +57,7 @@ use crate::{
 };
 use glyphs::Glyphs;
 use locate::{contains, Frame, Miss, Target};
+use opener::opener;
 pub use plant::Plant;
 
 /// Flicks a second: every time a replica answers is in flicks since its launch.
@@ -492,7 +494,7 @@ impl Replica {
             "empty" => (Vec::new(), crate::NOW, None),
             _ => {
                 let socket = deep_app::hub::address();
-                let token = deep_app::hub::root().join("control.token");
+                let token = deep_app::hub::token(&socket);
                 let unread = |e: String| {
                     fail(
                         "blocked",
@@ -577,6 +579,10 @@ impl Replica {
             shared_clock.clone(),
         );
         let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        hub_copy.answers_as(&hub_state);
+        if from == "record_copy" {
+            hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
+        }
         let taker = hub_copy.clone();
         deep_app::hub::set_local(Some(Arc::new(move |method, params| {
             taker.take(method, params)
@@ -761,17 +767,17 @@ impl Replica {
                     shell.set_commands(palette, window, cx);
                     shell.set_box(words, cx);
                     // GPUI asks the window where the pointer is when it activates or moves, and the headless one
-                    // answers its top-left corner: the pointer goes back where the replica has it.
+                    // answers its top-left corner: the replica's pointer goes back once the shell's update ends (#1546).
                     let pointer = kept_pointer.clone();
                     cx.observe_window_bounds(window, move |_, window, cx| {
                         let at = pointer.get();
                         if window.mouse_position() != at {
-                            let event = MouseMoveEvent {
+                            let input = MouseMoveEvent {
                                 position: at,
-                                pressed_button: None,
-                                modifiers: Modifiers::default(),
-                            };
-                            window.dispatch_event(event.to_platform_input(), cx);
+                                ..Default::default()
+                            }
+                            .to_platform_input();
+                            window.defer(cx, move |w, cx| _ = w.dispatch_event(input, cx));
                         }
                     })
                     .detach();
@@ -1254,7 +1260,7 @@ impl Replica {
             for _ in 0..events {
                 let delta = ScrollDelta::Pixels(point(px(0.), px(-dy)));
                 self.input(
-                    ScrollWheelEvent {
+                    ScrollEvent {
                         position,
                         delta,
                         ..Default::default()
@@ -1318,7 +1324,7 @@ impl Replica {
                 if keys.is_empty() {
                     return Err(fail("refused", "act press needs its keys, as space-separated keystrokes"));
                 }
-                if let Some(bad) = keys.iter().find(|k| Keystroke::parse(k).is_err()) {
+                if let Some(bad) = keys.iter().find(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_err()) {
                     return Err(fail("refused", format!("{bad:?} is no keystroke")));
                 }
                 for key in keys {
@@ -1331,7 +1337,7 @@ impl Replica {
                 self.input(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input());
                 for _ in 0..SCROLL_FRAMES {
                     let delta = ScrollDelta::Pixels(point(px(-dx / SCROLL_FRAMES as f32), px(-dy / SCROLL_FRAMES as f32)));
-                    self.input(ScrollWheelEvent { position, delta, ..Default::default() }.to_platform_input());
+                    self.input(ScrollEvent { position, delta, ..Default::default() }.to_platform_input());
                     self.tick();
                 }
             }
@@ -1667,11 +1673,7 @@ impl Replica {
             ));
         }
         self.hub_state = state.to_owned();
-        deep_app::record::set_local_hub(match state {
-            "stopped" => deep_app::record::LocalHub::Stops,
-            "slow" => deep_app::record::LocalHub::Slow,
-            _ => deep_app::record::LocalHub::Answers,
-        });
+        self.hub_copy.answers_as(state);
         self.tick();
         Ok(json!({"hub": state}))
     }
@@ -1942,44 +1944,6 @@ fn recency(plant: Option<Plant>) -> Vec<String> {
     } else {
         Vec::new()
     }
-}
-
-/// What opening a ⌘K entry does in a replica (#366): a page mounts its view's panel in the extension slot, given the
-/// page as `props.page`; a command runs on the replica's copy of the hub (#1462).
-fn opener(plant: Option<Plant>) -> deep_app::commands::Open {
-    // Each page's runtime lives as long as ⌘K does, as the panel's does.
-    let runtimes = RefCell::new(Vec::new());
-    Rc::new(move |entry, window, cx| {
-        if let deep_app::commands::Entry::Preference { name, .. } = entry {
-            deep_app::words::open_preference(name, window, cx);
-            return None;
-        }
-        // A command runs as the app runs it, on the replica's copy of the hub (#1462).
-        if let deep_app::commands::Entry::Command { name, action } = entry {
-            deep_app::installed::run_command(name, action, cx);
-            return None;
-        }
-        let (Some(mut page), deep_app::commands::Entry::Page { panel, .. }) =
-            (entry.page_props(), entry)
-        else {
-            return None;
-        };
-        if plant == Some(Plant::PageDropsParam) {
-            page["params"] = json!({});
-        }
-        let mounted = deep_app::new_runtime().and_then(|runtime| {
-            let view = deep_app::mount_page(&runtime, panel, &page, window, cx)?;
-            runtimes.borrow_mut().push(runtime);
-            Ok(view)
-        });
-        match mounted {
-            Ok(view) => Some(view.into()),
-            Err(e) => {
-                eprintln!("deep-drive: {} didn't open: {e:#}", entry.name());
-                None
-            }
-        }
-    })
 }
 
 /// The panel's bounds in the window, in device pixels at `scale`.
