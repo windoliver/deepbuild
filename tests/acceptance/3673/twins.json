@@ -1,0 +1,69 @@
+{
+  "#3673.9b0071d5": [
+    "clippy-physics-finding"
+  ],
+  "#3673.4bd8c804": [
+    "ring-triples"
+  ],
+  "#3673.d9770d74": [
+    "clippy-scene3d-finding",
+    "lint-lists-3016"
+  ],
+  "#3673.267fb19c": [
+    "mirror-not-drawn"
+  ],
+  "#3673.ef5cacb5": [
+    "rpc-preview-untracked"
+  ],
+  "#3673.daef0d15": [
+    "integer-unbounded"
+  ],
+  "#3673.1821145d": [
+    "closure-table-drift"
+  ],
+  "#3673.da3999d3": [
+    "second-reader"
+  ],
+  "#3673.198485dc": [
+    "guard-forgets-events-read"
+  ],
+  "#3673.3d03bd4b": [
+    "vendor-unmarked-hunk"
+  ],
+  "#3673.4f9efc43": [
+    "unmarked-hunk-passes"
+  ],
+  "#3673.988f119d": [
+    "jobs-type-error"
+  ],
+  "#3673.306caf2b": [
+    "close-stops-job"
+  ],
+  "#3673.e88bb8a1": [
+    "show-does-not-build"
+  ],
+  "#3673.ad4c88fb": [
+    "landing-unnamed"
+  ],
+  "#3673.3cf00073": [
+    "snapshot-drift"
+  ],
+  "#3673.894a57b5": [
+    "numbers-whole-only"
+  ],
+  "#3673.3edc9b2a": [
+    "no-rollback-notice"
+  ],
+  "#3673.72ed0828": [
+    "no-rollback-notice"
+  ],
+  "#3673.1c248e60": [
+    "host-without-asks"
+  ],
+  "#3673.4537282a": [
+    "host-without-asks"
+  ],
+  "#3673.77a8c737": [
+    "host-without-asks"
+  ]
+}

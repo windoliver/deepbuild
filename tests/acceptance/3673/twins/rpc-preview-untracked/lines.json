@@ -1,0 +1,17 @@
+{
+  "packages/contracts/rpc-methods.json": [
+    {
+      "find": [
+        "    \"method\": \"views.installed\",",
+        "    \"since\": \"R1\",",
+        "    \"stability\": \"preview\",",
+        "    \"tracking\": \"#1454\","
+      ],
+      "wrong": [
+        "    \"method\": \"views.installed\",",
+        "    \"since\": \"R1\",",
+        "    \"stability\": \"preview\","
+      ]
+    }
+  ]
+}

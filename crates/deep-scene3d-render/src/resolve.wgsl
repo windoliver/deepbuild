@@ -45,3 +45,10 @@ fn resolve_fs(@builtin(position) p: vec4<f32>) -> Resolved {
 fn previous_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     return textureLoad(previous, vec2<i32>(p.xy), 0);
 }
+
+@group(0) @binding(3) var color_ms: texture_multisampled_2d<f32>;
+
+@fragment
+fn first_sample_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    return textureLoad(color_ms, vec2<i32>(p.xy), 0);
+}

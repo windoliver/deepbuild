@@ -133,6 +133,8 @@ fn refused(code: &str) -> Value {
 
 pub(crate) use deep_play::read::{at_field, item_path, item_value, values};
 
+mod plays;
+
 /// A list of names (`eval`'s `arrays` and `paths`).
 pub(crate) fn names(v: &Value) -> Option<Vec<String>> {
     v.as_array()?
@@ -584,14 +586,19 @@ impl Hub<'_> {
         }
         for path in &q.paths {
             let hidden_by = item_path(path).and_then(|(id, _)| hidden.get(id));
+            let media = match hidden_by {
+                Some(_) => None,
+                None => self.media_read(&drawn, path),
+            };
             let mut vs = Vec::new();
             let mut ks = Vec::new();
             for (s, t) in sessions.iter().zip(&times) {
                 let read = match hidden_by {
                     Some(_) => None,
-                    None => self
-                        .text_at(s, &drawn, path, *t)
-                        .or_else(|| self.read_path(s, &revision.doc, path)),
+                    None => media.clone().or_else(|| {
+                        self.text_at(s, &drawn, path, *t)
+                            .or_else(|| self.read_path(s, &revision.doc, path))
+                    }),
                 };
                 match read {
                     Some((v, k)) => {
