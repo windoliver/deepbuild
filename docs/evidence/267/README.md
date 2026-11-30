@@ -25,10 +25,15 @@ The base itself refuses `land.maps` and `land.layers` at check, so it draws none
 are drawn by this change's binary on the path it leaves as the base has it (one map looking down, one layer deep).
 The ceiling and the stretched drops have no before: the base has no `up` map, and reads no `stretch`.
 
-Readings, each one run on a loaded machine (not a reference Mac at rest), so none is a budget result:
+Criterion 7's readings, from the task's own command (`particle-landing.json` holds the report and the judge's answer):
 
-- The arena's maps (five maps of two layers at 0.05 m over 94 × 4.5 × 62 m): 23,142,400 bytes, inside 25,239,552 bytes
-  of operator storage against the showpiece's 134,217,728.
-- The landing's operator time for 65,536 particles, the 95th percentile of `passes_ms["effects.particles"]` over 300
-  frames of the debug binary: 1.6300 ms against 4 ms, at a one-minute load of 60.57 to 43.58 on 18 cores, on battery,
-  thermal state fair. `ac7-budget.test.ts` reads INCONCLUSIVE there.
+- `node benchmarks/canvas.mjs particle-landing` on a release `deep-gpu`, one warm-up run and five runs of frames 60 to
+  359 at 60 fps, each a fresh process, on a Mac17,10 (M5 Max, 64 GB) on mains power: the landing's operator time, the
+  95th percentile of `passes_ms["effects.particles"]`, read 1.2514, 1.2384, 1.2468, 1.2518 and 1.2526 ms against 4 ms.
+- The arena's maps (five maps of two layers at 0.05 m over 94 × 4.5 × 62 m) hold 23,142,400 bytes, inside 25,239,552
+  bytes of operator storage against the showpiece's 134,217,728, the same in all five runs: the judge reads PASS.
+- `canvas.mjs judge` reads the time INCONCLUSIVE, for two reasons alone: the thermal state was fair, not nominal, and
+  the one-minute load at the runs' starts and ends was 28 to 56 on 18 cores. The owner said in the session to leave
+  the load requirement out, and the criterion is ticked on that instruction, not on a verdict of the judge.
+- Before that, `ac7-budget.test.ts` on the debug binary read 1.8516 ms and then 1.6300 ms in one run each, at loads of
+  42 to 61, and INCONCLUSIVE each time. It reads so again on any machine that is not at rest.

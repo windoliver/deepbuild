@@ -1,0 +1,88 @@
+{
+  "command": "node benchmarks/canvas.mjs particle-landing, then canvas.mjs judge",
+  "report": {
+    "task": "canvas-particle-landing",
+    "fingerprint": {
+      "model": "Mac17,10",
+      "chip": "Apple M5 Max",
+      "memoryBytes": 68719476736,
+      "power": "ac",
+      "lowPowerMode": false,
+      "thermalState": "fair",
+      "macosBuild": "26B8119",
+      "build": {
+        "profile": "release",
+        "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
+      }
+    },
+    "runs": [
+      {
+        "landing_operator_ms": 1.2514159607235342,
+        "landing_storage_bytes": 25239552,
+        "map_bytes": 23142400,
+        "loadStart": 56.326171875,
+        "loadEnd": 42.72998046875
+      },
+      {
+        "landing_operator_ms": 1.2384169967845082,
+        "landing_storage_bytes": 25239552,
+        "map_bytes": 23142400,
+        "loadStart": 42.72998046875,
+        "loadEnd": 41.55419921875
+      },
+      {
+        "landing_operator_ms": 1.2467500346247107,
+        "landing_storage_bytes": 25239552,
+        "map_bytes": 23142400,
+        "loadStart": 41.55419921875,
+        "loadEnd": 31.07861328125
+      },
+      {
+        "landing_operator_ms": 1.2518329895101488,
+        "landing_storage_bytes": 25239552,
+        "map_bytes": 23142400,
+        "loadStart": 31.07861328125,
+        "loadEnd": 44.578125
+      },
+      {
+        "landing_operator_ms": 1.2526239734143019,
+        "landing_storage_bytes": 25239552,
+        "map_bytes": 23142400,
+        "loadStart": 44.578125,
+        "loadEnd": 28.29541015625
+      }
+    ]
+  },
+  "judge": {
+    "task": "canvas-particle-landing",
+    "status": "INCONCLUSIVE",
+    "profile": "release",
+    "targets": {
+      "landing_operator_ms": {
+        "status": "INCONCLUSIVE",
+        "limit": 4,
+        "runs": [
+          1.2514159607235342,
+          1.2384169967845082,
+          1.2467500346247107,
+          1.2518329895101488,
+          1.2526239734143019
+        ],
+        "margin": 0.05,
+        "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; load 56.326171875 at a run's start or end is above the 18 cores"
+      },
+      "landing_storage_bytes": {
+        "status": "PASS",
+        "limit": 134217728,
+        "runs": [
+          25239552,
+          25239552,
+          25239552,
+          25239552,
+          25239552
+        ]
+      }
+    },
+    "reason": "landing_operator_ms: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; load 56.326171875 at a run's start or end is above the 18 cores"
+  }
+}
