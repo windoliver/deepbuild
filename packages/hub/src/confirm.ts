@@ -15,7 +15,7 @@ import type { Devices } from './trusted.js';
 import { startOf, ulid } from './wire.js';
 
 const HELPER = fileURLToPath(new URL('./deep-confirm', import.meta.url));
-const HELLO = fileURLToPath(new URL('./deep-hello.exe', import.meta.url));
+const HELLO = fileURLToPath(new URL('./deep-hello.ps1', import.meta.url));
 const CODESIGN = '/usr/bin/codesign';
 const PKCHECK = '/usr/bin/pkcheck';
 /** The action native/dev.deepbuild.confirm.policy declares: your own password each time, never kept. */
@@ -30,7 +30,7 @@ interface Subject { handle: string; revision: string; process?: { pid: number; s
 /** A program's output, whatever its exit code: that counts for nothing here. */
 function ran(file: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: Uint8Array } = {}): Promise<{ stdout: string; stderr: string; failed?: Error }> {
   return new Promise((done) => {
-    const child = execFile(file, args, { env: o.env ?? process.env, maxBuffer: 1 << 20 }, (error, stdout, stderr) => done({ stdout, stderr, ...(error ? { failed: error } : {}) }));
+    const child = execFile(file, args, { env: o.env ?? process.env, maxBuffer: 1 << 20, windowsHide: true }, (error, stdout, stderr) => done({ stdout, stderr, ...(error ? { failed: error } : {}) }));
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(o.input ?? new Uint8Array());
   });
@@ -78,6 +78,20 @@ export class Confirmer {
     return { ...process.env, DEEP_CONFIRM_KEY: this.o.key };
   }
 
+  private helloRan(mode: 'enroll' | 'sign', input?: Uint8Array): ReturnType<typeof ran> {
+    const [program, args] = this.o.hello ? [this.o.hello, [mode]] : ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', HELLO, mode]];
+    return ran(program, args, { env: this.helperEnv(), ...(input ? { input } : {}) });
+  }
+
+  private async enrollHello(at: number): Promise<string | undefined> {
+    const { stdout, stderr } = await this.helloRan('enroll');
+    const reply = replyOf(stdout);
+    if (reply?.error === 'cancelled') return 'the Windows Hello prompt was cancelled';
+    if (typeof reply?.public_key !== 'string') return `Windows Hello made no key: ${String(reply?.error ?? (stderr.trim().slice(0, 200) || 'no public key'))}`;
+    this.o.devices.enroll({ device: `device:${ulid(at)}`, name: 'Windows Hello on this PC', kind: 'enclave', public_key: reply.public_key, paired: at });
+    return undefined;
+  }
+
   /**
    * Asks the OS to confirm you, showing `words`; resolves with why it didn't, or undefined once it did. The stub, a
    * file only tests name: read at each ask, `confirmed` stands for the OS confirming you and anything else, a missing
@@ -118,7 +132,7 @@ export class Confirmer {
     const device = this.o.devices.enclave();
     if (!device) return 'Windows Hello holds no key for DeepBuild yet; deep setup makes one';
     const bytes = canonicalize({ v: 1, ask: subject.handle, revision: subject.revision, words, nonce: randomBytes(32).toString('base64url') });
-    const { stdout, stderr } = await ran(this.o.hello ?? HELLO, ['sign'], { env: this.helperEnv(), input: Buffer.concat([bytes, Buffer.from('\n')]) });
+    const { stdout, stderr } = await this.helloRan('sign', Buffer.concat([bytes, Buffer.from('\n')]));
     const reply = replyOf(stdout);
     if (reply?.error === 'cancelled') return 'the Windows Hello prompt was cancelled';
     if (typeof reply?.error === 'string') return `Windows Hello didn't confirm you: ${reply.error}`;
@@ -147,6 +161,7 @@ export class Confirmer {
    * with why it didn't.
    */
   async enroll(at: number, confirm?: { words: string; subject: Subject }): Promise<string | undefined> {
+    if (process.platform === 'win32') return this.enrollHello(at);
     const requirement = await requirementOf(HELPER);
     if (!requirement) return `${HELPER} carries no code signature to record`;
     const { stdout, stderr } = await ran(HELPER, ['enroll'], { env: this.helperEnv() });

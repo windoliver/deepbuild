@@ -337,12 +337,12 @@ export function editConfig(root: string, edit: (config: Obj) => void): void {
  * a test file stands in for the OS confirming you, or off macOS, there is nothing to set up.
  */
 async function enrollConfirm(root: string, tell: (text: string) => void): Promise<void> {
-  if (process.platform !== 'darwin' || process.env.DEEP_HUB_TEST_CONFIRM) return;
+  if ((process.platform !== 'darwin' && process.platform !== 'win32') || process.env.DEEP_HUB_TEST_CONFIRM) return;
   const paths = rootOf(root);
   const devices = new Devices(paths.devices);
   if (devices.enclave()) return;
-  const why = await new Confirmer({ devices, key: paths.confirmKey }).enroll(Date.now());
-  if (why) tell(`deep setup: deep-confirm's key wasn't set up (${why}), so no answer from the CLI counts until it is; run deep setup again.\n`);
+  const why = await new Confirmer({ devices, key: paths.confirmKey, ...(process.env.DEEP_HUB_TEST_HELLO ? { hello: process.env.DEEP_HUB_TEST_HELLO } : {}) }).enroll(Date.now());
+  if (why) tell(`deep setup: ${process.platform === 'win32' ? "Windows Hello's" : "deep-confirm's"} key wasn't set up (${why}), so no answer from the CLI counts until it is; run deep setup again.\n`);
 }
 /** Your login shell's PATH, so the hub, started with a login service's short PATH, runs the same claude and codex. */
 function recordLoginPath(root: string, also: readonly string[] = []): void {
