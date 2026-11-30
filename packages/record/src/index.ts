@@ -121,7 +121,7 @@ export interface RecordStore {
    * through the kind index, which suits a few rare kinds; `most` says the kinds are most of the log, so it is walked in
    * order and each event's kind tested, where seeking them would sort every later event of theirs for each page (#2646).
    */
-  read(query: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean }): Promise<Event[]>;
+  read(query: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { kinds: readonly string[]; sessions: readonly string[]; through: number } }): Promise<Event[]>;
   table(name: string): Promise<Table>;
   session(id: string): Promise<SessionView | undefined>;
   rebuild(): Promise<void>;
@@ -927,10 +927,11 @@ class SqliteRecord implements RecordStore {
 
   // ---- Reads.
 
-  async read({ after, limit = 1000, kinds, most }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean }): Promise<Event[]> {
-    const only = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
-    const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${only} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
-      .all(after, ...(kinds ? [JSON.stringify(kinds)] : []), limit) as StoredRow[];
+  async read({ after, limit = 1000, kinds, most, only }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { kinds: readonly string[]; sessions: readonly string[]; through: number } }): Promise<Event[]> {
+    const of = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
+    const within = only ? ` AND (${most ? '+' : ''}kind NOT IN (SELECT value FROM json_each(?)) OR session_id IS NULL OR session_id IN (SELECT value FROM json_each(?)) OR log_pos > ?)` : '';
+    const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${of}${within} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
+      .all(after, ...(kinds ? [JSON.stringify(kinds)] : []), ...(only ? [JSON.stringify(only.kinds), JSON.stringify(only.sessions), only.through] : []), limit) as StoredRow[];
     return rows.map(toEvent);
   }
 
