@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ADAPTERS, factsAdapter, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
 import type { AdapterParts } from '@deepbuild/adapters';
+export { FOREIGN } from '@deepbuild/adapters/unchecked';
 
 /**
  * `base`; DEEP_HUB_TEST_FACTS (only tests set it) names a folder whose facts files its adapters read instead, in a

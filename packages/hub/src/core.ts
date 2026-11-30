@@ -1539,7 +1539,7 @@ export class Core {
     // Replayed permission prompts still raise an ask once their request is recorded (#2026).
     const readBefore = this.options.plant === 'asks-keep-place-by-id' && meta.id <= this.askedThrough;
     if (this.options.plant === 'asks-keep-place-by-id' && !readBefore) this.askedThrough = meta.id;
-    if (replayed && !readBefore && !meta.late && meta.event === 'PermissionRequest' && meta.call && meta.session && !meta.watchOnly && adapterOf(meta.agent)?.caps.answerPermission === true) {
+    if (replayed && !readBefore && !meta.late && meta.event === 'PermissionRequest' && meta.call && meta.session && !meta.watchOnly && !FOREIGN.has(meta.agent) && adapterOf(meta.agent)?.caps.answerPermission === true) {
       const call = meta.call;
       void settled.then(async () => { this.delivery.prompts.set((await this.holds.asked(meta, aboutPermission(call.tool, call.input))).ask, meta.session); })
         .catch((error: unknown) => process.stderr.write(`deep hub: the replayed permission request ${meta.id} raised no ask: ${error instanceof Error ? error.message : String(error)}\n`));
