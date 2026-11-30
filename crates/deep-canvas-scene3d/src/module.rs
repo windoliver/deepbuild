@@ -240,6 +240,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         module: v.fills(),
         planted: v.planted(),
         memo: None,
+        clock_ms: None,
     };
     let labels = &mut crate::scene::Labels::new();
     let scene = crate::scene::evaluate_any(doc, t, &look, labels, None, fills)

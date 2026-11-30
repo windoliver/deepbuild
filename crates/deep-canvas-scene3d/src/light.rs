@@ -10,11 +10,12 @@ use serde_json::Value;
 use crate::look::Look3;
 use deep_canvas::budget::Class;
 use deep_canvas::camera::Vec3;
+use deep_canvas::ops;
 
 use crate::scene::{num, Camera, Depth, Refused};
 
 mod chains;
-use chains::map_use;
+use chains::{cover_uses, map_use};
 pub use chains::{Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
@@ -284,6 +285,7 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     for i in scene.layers.iter().flat_map(|l| &l.images) {
         map_use(&mut out, &i.asset, "base_color", None);
     }
+    cover_uses(&mut out, &scene.covers);
     out
 }
 
@@ -402,7 +404,8 @@ fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
         None => 0.0,
         Some(r) => num(Some(r)).ok_or_else(|| bad("transform/rotation"))?,
     };
-    let (sn, cs) = rotation.to_radians().sin_cos();
+    let rad = rotation.to_radians();
+    let (sn, cs) = (ops::sin(rad), ops::cos(rad));
     let wrap = match o.get("wrap") {
         None => [Wrap::Repeat; 2],
         Some(Value::Array(a)) if a.len() == 2 => [
@@ -594,7 +597,7 @@ pub fn range_cut(exposure: f64) -> f64 {
 /// Gives each light that names no range the one the shot's exposure cuts it at.
 pub fn follow_exposure(lights: &mut [Light], exposure: f64) {
     if exposure > 0.0 {
-        let k = (THRESHOLD / range_cut(exposure)).sqrt();
+        let k = ops::sqrt(THRESHOLD / range_cut(exposure));
         for l in lights.iter_mut().filter(|l| l.auto_range) {
             l.range *= k;
         }
@@ -610,12 +613,7 @@ fn color3(v: Option<&Value>) -> Option<Vec3> {
 }
 
 fn srgb_decode(c: u8) -> f64 {
-    let c = f64::from(c) / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
 }
 
 /// The `material@1` item `item` names in its `material` field, read from `params` at t: `None`
@@ -782,7 +780,7 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
     let distance = num(att.and_then(|a| a.get("distance"))).unwrap_or(f64::INFINITY);
     let attenuation = att_color.map(|c| {
         if distance.is_finite() && distance > 0.0 {
-            -c.max(1e-6).ln() / distance
+            -ops::log(c.max(1e-6)) / distance
         } else {
             0.0
         }
@@ -822,10 +820,7 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         flakes: color("flakes").ok_or("flakes/color")?,
         flake_weight: flake_w,
         flake_size: at("flakes", "size", 0.001).max(1e-5),
-        flake_cos_tilt: at("flakes", "tilt", 15.0)
-            .clamp(0.0, 90.0)
-            .to_radians()
-            .cos(),
+        flake_cos_tilt: ops::cos(at("flakes", "tilt", 15.0).clamp(0.0, 90.0).to_radians()),
         tinted: color3(p.get("specular_color")).is_some_and(|c| c != [1.0; 3]),
         subsurface: unit(at("subsurface", "weight", 0.0), "subsurface/weight")?,
         subsurface_color: match sub("subsurface", "color") {
@@ -890,13 +885,13 @@ fn seed(v: &Value) -> u32 {
 pub fn temperature(kelvin: f64) -> Vec3 {
     let lobe = |l: f64, mu: f64, s1: f64, s2: f64| {
         let t = (l - mu) / if l < mu { s1 } else { s2 };
-        (-0.5 * t * t).exp()
+        ops::exp(-0.5 * t * t)
     };
     let t = kelvin.clamp(1000.0, 40_000.0);
     let mut xyz = [0.0; 3];
     for nm in 380..=780 {
         let l = f64::from(nm);
-        let b = 1.0 / ((l * 1e-9).powi(5) * ((1.4388e-2 / (l * 1e-9 * t)).exp() - 1.0));
+        let b = 1.0 / (ops::powi(l * 1e-9, 5) * (ops::exp(1.4388e-2 / (l * 1e-9 * t)) - 1.0));
         xyz[0] += b
             * (1.056 * lobe(l, 599.8, 37.9, 31.0) + 0.362 * lobe(l, 442.0, 16.0, 26.7)
                 - 0.065 * lobe(l, 501.1, 20.4, 26.2));
@@ -952,13 +947,13 @@ pub fn light(
         LightKind::Sun => (at("illuminance", 10_000.0), f64::INFINITY),
         _ => {
             let power = at("power", 800.0).max(0.0);
-            let auto = (power / (4.0 * PI * THRESHOLD)).sqrt();
+            let auto = ops::sqrt(power / (4.0 * PI * THRESHOLD));
             (power / (4.0 * PI), at("range", auto))
         }
     };
     // `inner` and `outer` are the cone's half angles, measured from its axis as the tools whose
     // words the familiar-names packs carry measure them (#433).
-    let half = |k: &str, d: f64| at(k, d).clamp(0.0, 90.0).to_radians().cos();
+    let half = |k: &str, d: f64| ops::cos(at(k, d).clamp(0.0, 90.0).to_radians());
     let outer = half("outer", 45.0);
     Some(Light {
         id: id.to_string(),
@@ -1108,7 +1103,7 @@ pub fn policy_by(lights: &[Light], camera: &Camera, tie: Tie) -> Policy {
 /// A score's bucket, eight per stop, the brightest first: a light's rank moves only when its
 /// score does.
 fn bucket(score: f64) -> i64 {
-    -(score.log2() * 8.0).floor() as i64
+    -(ops::log2(score) * 8.0).floor() as i64
 }
 
 /// The fill lights a view shades (#1634), each with its score, by the policy's order: score
@@ -1140,14 +1135,14 @@ pub fn scores(lights: &[Light], camera: &Camera) -> Vec<f64> {
                     let d2 = dot(d, d);
                     let inside = planes
                         .iter()
-                        .all(|(n, w)| dot(*n, l.pos) + w >= -l.range * dot(*n, *n).sqrt());
+                        .all(|(n, w)| dot(*n, l.pos) + w >= -l.range * ops::sqrt(dot(*n, *n)));
                     if !inside {
                         0.0
                     } else {
                         l.intensity * 4.0 * PI / d2.max(l.radius * l.radius)
                     }
                 }
-            }) * l.priority.exp2()
+            }) * ops::pow(2.0, l.priority)
         })
         .collect()
 }
@@ -1345,7 +1340,7 @@ mod tests {
         )
         .expect("a spot");
         assert!((s.intensity - 800.0 / (4.0 * PI)).abs() < 1e-12);
-        assert!((s.range - (800.0 / (4.0 * PI * 0.05_f64)).sqrt()).abs() < 1e-9);
+        assert!((s.range - deep_canvas::ops::sqrt(800.0 / (4.0 * PI * 0.05_f64))).abs() < 1e-9);
     }
 
     #[test]
@@ -1466,7 +1461,9 @@ mod tests {
         };
         let mut bright = lamps(800.0);
         follow_exposure(&mut bright, today);
-        assert!((bright[0].range - (800.0 / (4.0 * PI * THRESHOLD)).sqrt()).abs() < 1e-9);
+        assert!(
+            (bright[0].range - deep_canvas::ops::sqrt(800.0 / (4.0 * PI * THRESHOLD))).abs() < 1e-9
+        );
         // A hundredth of the power under a hundred times the exposure reaches as far.
         let mut dim = lamps(8.0);
         follow_exposure(&mut dim, today * 100.0);

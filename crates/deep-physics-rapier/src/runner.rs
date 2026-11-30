@@ -31,6 +31,7 @@ use deep_canvas_physics::track::{self, Entry};
 use serde_json::{json, Map, Value};
 
 mod audit;
+mod bits;
 pub mod centre;
 pub mod contact;
 mod dims;
@@ -63,6 +64,7 @@ pub struct Run {
     round_hashes: bool,
     /// #2010 criterion 5's twin: the bake key leaves out the frame rate.
     key_without_rate: bool,
+    key_without_carried: bool,
     /// The role table roles expand through; #2011 criterion 3's twin makes a pickup solid.
     table: &'static [Row],
     /// #1918 criterion 5's twin: the list keeps each step's rows as the backend reads them.
@@ -452,6 +454,7 @@ impl Run {
             restore_any_version: false,
             round_hashes: false,
             key_without_rate: false,
+            key_without_carried: false,
             table: &roles::TABLE,
             engine_order: false,
             bypass: false,
@@ -485,6 +488,7 @@ impl Run {
             Some("caps_allow_dynamic_gear") => run.caps.dynamic_couplings = true,
             Some("hash_rounds_1e6") => run.round_hashes = true,
             Some("key_omits_frame_rate") => run.key_without_rate = true,
+            Some("key_omits_runtime_digest") => run.key_without_carried = true,
             Some("restore_ignores_version") => run.restore_any_version = true,
             Some("role_table_pickup_solid") => run.table = &roles::PLANTED_SOLID_PICKUP,
             Some("occurrences_in_engine_order") => run.engine_order = true,
@@ -592,7 +596,11 @@ impl Run {
             frame_rate: if self.key_without_rate { "" } else { rate },
             steps,
         };
-        bake::key(&parts, &self.build_of(world), target)
+        let mut build = self.build_of(world);
+        if self.key_without_carried {
+            build.carried.clear();
+        }
+        bake::key(&parts, &build, target)
     }
 
     /// The world `v` holds, built, or the issues that refuse it.
@@ -1044,6 +1052,8 @@ impl Run {
                 }))
             }
             "golden_verify" => self.verify(call),
+            "decompose" => bits::decompose(call),
+            "start" => self.start(call),
             "seek" => self.seek(call),
             "determinism" => self.determinism(call),
             "audit" => self.audit(call),

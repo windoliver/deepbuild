@@ -8,13 +8,14 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 28] = [
+pub const PLANTED: [&str; 29] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
     "restore_ignores_version",
     "hash_rounds_1e6",
     "key_omits_frame_rate",
+    "key_omits_runtime_digest",
     "role_table_pickup_solid",
     "occurrences_in_engine_order",
     "query_bypasses_backend",
@@ -39,10 +40,10 @@ pub const PLANTED: [&str; 28] = [
     "set_applies_both",
 ];
 
-/// #2098's planted wind noise: the platform's sin of the place and the seed, where the shipped
+/// #2098's planted wind noise: the sin of the place and the seed, where the shipped
 /// wind reads the closed function list's `noise`, gradient noise on the integer lattice hash.
 pub(crate) fn noise_from_sin(p: &[f64], seed: u32) -> f64 {
-    (p.iter().sum::<f64>() + f64::from(seed)).sin()
+    deep_canvas::ops::sin(p.iter().sum::<f64>() + f64::from(seed))
 }
 
 /// What a planted restore leaves out of the checkpoint it loads.
@@ -98,4 +99,9 @@ impl Rapier {
             }
         }
     }
+}
+
+#[cfg(feature = "test-f32-sin-by-method")]
+pub(crate) fn sin_by_method(x: f32) -> f32 {
+    x.sin()
 }

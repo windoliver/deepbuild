@@ -164,7 +164,6 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   } catch (error) {
     add('hub.disk', 'deepbuild', 'not_checked', 'skip', `the free space at ${root} couldn't be read: ${error instanceof Error ? error.message : String(error)}`, 'Check the disk by hand.');
   }
-  // The record the last restore replaced (#3459), with its size and the day it was kept: removing it is yours.
   const kept = rootOf(root).kept;
   if (existsSync(kept)) {
     const at = statSync(kept);

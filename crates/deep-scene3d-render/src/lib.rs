@@ -11,6 +11,7 @@ mod albedo;
 pub mod ao;
 mod backdrop;
 pub mod clouds;
+mod cover;
 pub mod created;
 pub mod cull;
 mod diag;
@@ -27,6 +28,7 @@ pub mod history;
 pub mod inset;
 mod kept;
 mod lend;
+mod lights_bind;
 pub mod local;
 pub mod local_tone;
 pub mod maps;
@@ -79,6 +81,7 @@ use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
+use crate::lights_bind::lights_bind;
 pub use crate::mesh::tangents_derived;
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
@@ -117,6 +120,7 @@ const SHADER: &str = concat!(
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
+    include_str!("cover.wgsl"),
     include_str!("caps.wgsl"),
     include_str!("inset_lit.wgsl"),
     include_str!("inset.wgsl")
@@ -1327,6 +1331,7 @@ struct Drawn {
         wgpu::Texture,
         Arc<AtomicBool>,
     )>,
+    first_sample: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
 }
 
 /// The key light's shadow map and what draws it.
@@ -1521,57 +1526,6 @@ fn instance(
         step_mode: wgpu::VertexStepMode::Instance,
         attributes,
     }
-}
-
-/// A draw pipeline into the linear and object-ID targets with reversed-Z depth (or the planted
-/// forward Z).
-/// The lights' bind group: the lights, the DFG table, the key sun's cascades and the
-/// environment's cubes.
-#[allow(clippy::too_many_arguments)]
-fn lights_bind(
-    d: &deep_gpu::counted::Wgpu,
-    layout: &wgpu::BindGroupLayout,
-    [lights, dfg, adjusts, lobes]: [&wgpu::Buffer; 4],
-    oit: &oit::Oit,
-    cascades: &wgpu::TextureView,
-    env: &EnvState,
-    glass: &wgpu::TextureView,
-    locals: &wgpu::TextureView,
-    ies: &local::Tables,
-    grid: &wgpu::Buffer,
-    [tints, insets]: [&wgpu::Buffer; 2],
-) -> wgpu::BindGroup {
-    let cube = env.cube.as_ref().map_or(&env.stub, |c| &c.view);
-    let to = env.to.as_ref().map_or(&env.stub, |c| &c.view);
-    bind_group(
-        d,
-        "scene3d lights",
-        layout,
-        [
-            lights.as_entire_binding(),
-            dfg.as_entire_binding(),
-            wgpu::BindingResource::TextureView(cascades),
-            wgpu::BindingResource::TextureView(cube),
-            wgpu::BindingResource::Sampler(&env.sampler),
-            env.buffer.as_entire_binding(),
-            wgpu::BindingResource::TextureView(to),
-            wgpu::BindingResource::Sampler(&env.compare),
-            adjusts.as_entire_binding(),
-            oit.heads.as_entire_binding(),
-            oit.nodes.as_entire_binding(),
-            oit.info.as_entire_binding(),
-            lobes.as_entire_binding(),
-            wgpu::BindingResource::TextureView(glass),
-            wgpu::BindingResource::TextureView(locals),
-            wgpu::BindingResource::TextureView(&ies.view),
-            wgpu::BindingResource::Sampler(&ies.sampler),
-            grid.as_entire_binding(),
-            wgpu::BindingResource::TextureView(env.bg[0].as_ref().map_or(&env.stub, |c| &c.view)),
-            wgpu::BindingResource::TextureView(env.bg[1].as_ref().map_or(&env.stub, |c| &c.view)),
-            tints.as_entire_binding(),
-            insets.as_entire_binding(),
-        ],
-    )
 }
 
 /// A fragment-stage layout entry for a filterable cube texture.
@@ -2075,6 +2029,8 @@ impl Renderer {
     /// A renderer whose geometry pass draws `samples` samples a pixel: one under frame
     /// history's temporal upscale, whose window rebuilds the pixels a box filter would blur (#173).
     pub fn sampled(device: &Device, planted: Planted, samples: u32) -> Renderer {
+        let first_sample = samples == 1 && !planted.single_sample;
+        let samples = if first_sample { MSAA } else { samples };
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d"),
@@ -2258,6 +2214,7 @@ impl Renderer {
                 },
                 tint::entry(),
                 inset::entry(),
+                cover::entry(),
             ],
         });
         let oit = oit::Oit::new(d);
@@ -2315,6 +2272,7 @@ impl Renderer {
         let fill = fill::Fill::new(d, planted.fill);
         let tints = tint::Store::new(d);
         let insets = inset::Store::new(d);
+        let covers = cover::Store::new(d);
         let lights_bind = lights_bind(
             d,
             &lights_layout,
@@ -2326,7 +2284,7 @@ impl Renderer {
             &cascade_stub(d),
             &ies,
             &cluster_buffer,
-            [&tints.buffer, &insets.buffer],
+            [&tints.buffer, &insets.buffer, &covers.buffer],
         );
         let ao = ao::Passes::new(device);
         let maps = maps::Store::new(d, &device.queue);
@@ -2424,54 +2382,8 @@ impl Renderer {
         };
         let output_pipeline = output_into(FORMAT);
         let output_f32 = output_into(status::FINISHED);
-        // The object IDs and depth from their first covered sample, which reads its targets as
-        // plain textures at one sample (#1173).
-        let resolve_source = if samples == 1 {
-            RESOLVE
-                .replace("multisampled_2d", "2d")
-                .replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1")
-        } else {
-            RESOLVE.to_string()
-        };
-        let resolve_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(RESOLVE_PASS),
-            source: wgpu::ShaderSource::Wgsl(resolve_source.into()),
-        });
-        let accumulate = planted.resolve_accumulates.then(|| {
-            let half = wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Constant,
-                dst_factor: wgpu::BlendFactor::OneMinusConstant,
-                operation: wgpu::BlendOperation::Add,
-            };
-            let blend = wgpu::BlendState {
-                color: half,
-                alpha: half,
-            };
-            pipeline(
-                d,
-                RESOLVE_PASS,
-                None,
-                &resolve_module,
-                ("resolve_vs", &[]),
-                Some(("previous_fs", &[target(LINEAR, Some(blend))])),
-                None,
-            )
-        });
-        let resolve = pipeline(
-            d,
-            RESOLVE_PASS,
-            None,
-            &resolve_module,
-            ("resolve_vs", &[]),
-            Some(("resolve_fs", &[target(IDS, None)])),
-            Some(wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-        );
+        let (resolve, accumulate, first_sample) =
+            passes::resolve_pipelines(d, samples, first_sample, planted.resolve_accumulates);
         // Thin lines and outlines at full size: output.wgsl's `finish` for their color, the
         // core's depth target to test against (#386).
         let outline_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -2612,6 +2524,7 @@ impl Renderer {
             shadow_mark,
             ies,
             tints,
+            covers,
             insets,
             unlit: None,
             to_world: None,
@@ -2710,7 +2623,8 @@ impl Renderer {
             normal: None,
             resolve,
             accumulate,
-            compiled: 2,
+            compiled: 2 + u32::from(first_sample.is_some()),
+            first_sample,
             log: created::Log::default(),
             logged: 0,
             made_for: BTreeMap::new(),
@@ -2835,11 +2749,27 @@ impl Renderer {
         let color = if samples > 1 {
             let transient =
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
-            let ms = ms("scene3d linear ms", LINEAR, transient);
+            let usage = if self.first_sample.is_some() {
+                read
+            } else {
+                transient
+            };
+            let ms = ms("scene3d linear ms", LINEAR, usage);
             (ms, Some(linear_view.clone()))
         } else {
             (linear_view.clone(), None)
         };
+        let first_sample = self.first_sample.clone().map(|p| {
+            let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(RESOLVE_PASS),
+                layout: &p.get_bind_group_layout(0),
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&color.0),
+                }],
+            });
+            (p, bind)
+        });
         let ids_ms = ms("scene3d ids ms", IDS_MS, read);
         let depth_ms = ms("scene3d depth ms", DEPTH, read);
         let resolve_bind = bind_group(
@@ -2880,6 +2810,7 @@ impl Renderer {
             depth: depth_view.clone(),
             resolve: (self.resolve.clone(), resolve_bind),
             accumulates,
+            first_sample,
         };
         let o = &self.outlines;
         self.outlines.binds = Some([&o.display, &o.internal].map(|buffer| {
@@ -3353,7 +3284,7 @@ impl Renderer {
             locals,
             &self.ies,
             &self.cluster_buffer,
-            [&self.tints.buffer, &self.insets.buffer],
+            [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
         );
         self.lights_generation += 1;
         self.bound = self.shared_bound();
@@ -4205,6 +4136,7 @@ impl Renderer {
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, &scene.projected, &scene.texels);
+        let remade = remade | self.covers.upload(device, scene);
         if self.tints.upload(device, &scene.tints, keep) | remade {
             self.rebind_lights(device);
         }
@@ -4215,6 +4147,7 @@ impl Renderer {
         self.sways
             .move_all(device, scene, self.planted.sway_first_frame_only);
         self.counts.overlay_rows = self.tints.table(device, &scene.tints, &self.picks);
+        self.covers.table(device, scene, &self.picks, self.planted);
         self.insets
             .write(device, &scene.projected, &scene.texels, &self.picks);
         if self.insets.unlit && self.unlit.is_none() {
@@ -8149,7 +8082,7 @@ impl Renderer {
         size: [u32; 2],
         finished: bool,
     ) -> Option<PrintStage> {
-        let (print, frame, ground) = self.print.clone()?;
+        let (print, frame, ground) = self.print.clone().filter(|_| !self.planted.draws_black)?;
         let format = if finished { status::FINISHED } else { FORMAT };
         if self
             .print_source

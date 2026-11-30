@@ -129,6 +129,7 @@ export interface EvidenceStore {
   verify(sha256: string): Promise<boolean>;
   /** Resolves only for a whole file, so a truncated one never becomes a baseline. */
   admitBaseline(sha256: string): Promise<void>;
+  expiring(): string[];
   retain(input: RetainInput): Promise<RetainResult>;
   /** The only way evidence leaves the machine: by hash, after your yes where one is needed. */
   send(request: SendRequest, boundary: SendBoundary): Promise<Receipt>;
@@ -489,6 +490,11 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
       if (!record) throw new EvidenceError('refused', `no evidence ${sha} to take as a baseline`, sha);
       if (record.intake === 'truncated') throw new EvidenceError('refused', `evidence ${sha} is truncated (missing ${record.missing}), so it can't be a baseline`, sha);
       await read(sha).catch((error: Error) => { throw new EvidenceError('refused', `${error.message}, so it can't be a baseline`, sha); });
+    },
+
+    expiring() {
+      const at = now() + DAY;
+      return [...index.each()].flatMap(([sha, record]) => (index.field(sha)?.parts || at - record.storedAt > (KEPT_MS[record.kind] ?? RETENTION_MS) ? [sha] : []));
     },
 
     async retain({ cited, archived, installed = new Set(), kinds }) {
