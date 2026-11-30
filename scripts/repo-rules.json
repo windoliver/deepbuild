@@ -2784,6 +2784,12 @@
           "spec": "=49.0.5",
           "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
         }
+      },
+      "dev-dependencies": {
+        "wasm-encoder": {
+          "spec": "=0.258.3",
+          "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
+        }
       }
     },
     "tests/acceptance/190/wat/Cargo.toml": {
