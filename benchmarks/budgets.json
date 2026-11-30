@@ -2674,7 +2674,7 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay names no settable limits, its copies keep to none and its app shows no overlay. One release deep-relay refuses 21 joins with open false to matches it does not hold: a refusal reaches the Join prompt within that one round trip, whose median the script prints in ms. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. One release deep-relay refuses 21 joins with open false to matches it doesn't hold: a refusal reaches the Join prompt within that one round trip, whose median the script prints in ms. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#281.df2c2353"
       ]
@@ -2688,7 +2688,7 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay names no settable limits, its copies keep to none and its app shows no overlay. One release deep-show plays the gallery eight-seat fixture, eight copies for 600 match steps over the test relay at one-way latencies from 0 to 80 ms, and reads each copy overlay once a second: the overlay per-frame cost under the eight-copy match, in ms a frame, with the match highest frames a second and largest frame beside the limits defaults, 240 and 65,536 B. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. One release deep-show plays the gallery's eight-seat fixture, eight copies for 600 match steps over the test relay at one-way latencies from 0 to 80 ms, with every copy's lag metered and each copy's overlay read once a second: the eight-copy match's wall time a frame with the overlay, in ms, which the window holds against the merge base's, and the match's highest frames a second and largest frame beside the limits' defaults, 240 and 65,536 B. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#281.df2c2353"
       ]
@@ -2702,7 +2702,7 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay names no settable limits, its copies keep to none and its app shows no overlay. Eight connections seated in one match of a release deep-relay each send 600 frames of 77 B at 200 a second, under its limits of 240 frames_per_s and 65,536 B frame_bytes: the shipped relay limits per-frame cost under the eight-copy match, its CPU time a frame, with no copy closed. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. Eight connections seated in one match of a release deep-relay each send 600 frames of 77 B at 200 a second, under its limits of 240 frames_per_s and 65,536 B frame_bytes: the shipped relay's CPU time a frame with its limits counted, in microseconds, with no copy closed. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#281.df2c2353"
       ]
