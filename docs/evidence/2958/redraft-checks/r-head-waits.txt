@@ -1,0 +1,4 @@
+FAIL waits: packages/hub/test/reach-card-words.test.ts:64:26: sleep(…) is a fixed wait
+  Fix: Wait for the event the test needs (a promise, `once(emitter, …)`, a channel), inject the clock where code reads time, or mark a timer or clock check that only bounds a wait with // deadline: <why>.
+FAIL waits: packages/hub/test/reach-card-words.test.ts:93:11: sleep(…) is a fixed wait
+  Fix: Wait for the event the test needs (a promise, `once(emitter, …)`, a channel), inject the clock where code reads time, or mark a timer or clock check that only bounds a wait with // deadline: <why>.
