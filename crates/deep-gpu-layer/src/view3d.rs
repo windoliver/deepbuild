@@ -712,7 +712,7 @@ fn run_view(
             }
             let selected = levels.select(&composed, &scene);
             let settled = levels.settle(&selected);
-            let seeding = effects::seeding(app.planted, n - args.from);
+            let seeding = effects::seeding(app.planted, n.wrapping_sub(args.from));
             // #420 AC1's wrong program steps the operators' clock from the last frame drawn,
             // so a seek starts it again at zero; the shipped one reads t itself.
             let fx_t = match app.planted {
