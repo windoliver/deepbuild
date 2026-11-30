@@ -738,7 +738,10 @@ fn mount_with(
 mod tests {
     use std::{cell::RefCell, rc::Rc};
 
-    use gpui_kit::{point, px, test::TestWindowExt as _, AppContext as _, ScrollDelta, TestAppContext, WindowHandle};
+    use gpui_kit::{
+        point, px, test::TestWindowExt as _, AppContext as _, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent,
+        TestAppContext, VisualTestContext, WindowHandle,
+    };
     use serde_json::{json, Value};
 
     use super::{mount_with, unknown_element, update_of, Hosted, Taken, Update};
@@ -776,6 +779,17 @@ mod tests {
             .unwrap()
     }
 
+    fn center(laid: [f64; 4]) -> Point<Pixels> {
+        point(px((laid[0] + laid[2] / 2.) as f32), px((laid[1] + laid[3] / 2.) as f32))
+    }
+
+    fn click_go(cx: &mut TestAppContext, window: WindowHandle<Hosted>) -> VisualTestContext {
+        let at = center(bounds(cx, window)[1]);
+        let mut visual = VisualTestContext::from_window(window.into(), cx);
+        visual.simulate_click(at, Modifiers::none());
+        visual
+    }
+
     #[test]
     fn a_hosted_tree_may_key_its_elements_by_id() {
         let keyed = parse("v_flex .size_full :id[Str(\"board\")]\n  text \"alpha\"\n").unwrap();
@@ -791,18 +805,14 @@ mod tests {
     #[gpui_kit::test]
     fn a_click_on_a_panel_button_reaches_its_host_as_a_press(cx: &mut TestAppContext) {
         let (window, sent) = shown(cx, BUTTON);
-        cx.update_window(window.into(), |_, window, cx| window.click("go", cx)).unwrap();
+        click_go(cx, window);
         assert_eq!(*sent.borrow(), vec![json!({ "cmd": "press", "id": "go", "serial": 1 })]);
     }
 
     #[gpui_kit::test]
     fn a_key_typed_while_the_panel_has_focus_reaches_its_host(cx: &mut TestAppContext) {
         let (window, sent) = shown(cx, BUTTON);
-        cx.update_window(window.into(), |_, window, cx| {
-            window.click("go", cx);
-            window.press("x", cx);
-        })
-        .unwrap();
+        click_go(cx, window).simulate_keystrokes("x");
         assert_eq!(sent.borrow().last(), Some(&json!({ "cmd": "key", "key": "x", "serial": 2 })));
     }
 
@@ -811,11 +821,15 @@ mod tests {
         let rows: String = (0..10).map(|_| "    div .h[Number(50.0)]\n").collect();
         let tree = format!("v_flex .size_full\n  v_flex .h[Number(100.0)] :id[Str(\"rows\")] :overflow_y_scroll[]\n{rows}");
         let (window, _) = shown(cx, &tree);
-        let before = bounds(cx, window)[2][1];
-        cx.update_window(window.into(), |_, window, cx| {
-            window.scroll("rows", ScrollDelta::Pixels(point(px(0.), px(-60.))), cx);
-        })
-        .unwrap();
+        let laid = bounds(cx, window);
+        let (before, at) = (laid[2][1], center(laid[1]));
+        let mut visual = VisualTestContext::from_window(window.into(), cx);
+        visual.simulate_mouse_move(at, None::<gpui_kit::MouseButton>, Modifiers::none());
+        visual.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-60.))),
+            ..Default::default()
+        });
         let after = bounds(cx, window)[2][1];
         assert!(after < before, "the first row stayed at {before} after a scroll");
     }
