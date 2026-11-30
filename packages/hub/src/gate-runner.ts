@@ -784,9 +784,9 @@ export class GateRunner {
       if (superseded.has(c.check)) continue;
       const key = `${r.session}\0${c.check}`;
       const queued = this.queue.get(key);
+      this.queue.replaced(key, r.claim);
       if (queued) {
         queued.stale = true;
-        this.queue.replaced(key);
         this.leftQueue(queued, { replaced_by: snapshot });
         const owner = older.find((o) => o.claim === queued.claim);
         if (owner) this.cleanup(owner);
