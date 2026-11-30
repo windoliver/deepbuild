@@ -834,8 +834,8 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     for (name, place) in PASSES {
         r.pass(name, place);
     }
-    r.pack_field("operators", pack_operators)
-        .pack_field("functions", pack_functions);
+    r.pack_field("operators", |m, _| pack_operators(m))
+        .pack_field("functions", |m, _| pack_functions(m));
     // #483: the structural steps, entries of the core's gpu.step@1, each with its exactness
     // fixture and planted twin.
     for (name, value) in crate::table::structural_entries() {

@@ -958,7 +958,9 @@ impl<'a> Hub<'a> {
         {
             sched.look_hook = Some(crate::planted::look_hook);
         }
-        let pack_planted = crate::packs::planted(scenario);
+        let mut packs = Packs::new(crate::packs::planted(scenario));
+        // #306 AC8: a big document's check splits across the scheduler's worker threads.
+        packs.pool = sched.options.pool.clone();
         let mut hub = Hub {
             scenario,
             startup,
@@ -1009,7 +1011,7 @@ impl<'a> Hub<'a> {
             audit_asks: BTreeMap::new(),
             review: Default::default(),
             light_cost: Default::default(),
-            packs: Packs::new(pack_planted),
+            packs,
             pack_rows: Vec::new(),
             pack_authors: BTreeMap::new(),
             expansions: BTreeMap::new(),

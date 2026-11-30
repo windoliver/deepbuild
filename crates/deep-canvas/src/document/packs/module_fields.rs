@@ -6,10 +6,11 @@ use serde_json::Value;
 
 use crate::document::Issue;
 use crate::registry::{Registrar, Sealed};
+use crate::schedule::Pool;
 
-/// A module's check of a pack field it reads: over the whole manifest, each refusal as
-/// `(path under the field, why)`.
-pub type PackField = fn(&Value) -> Vec<(String, String)>;
+/// A module's check of a pack field it reads: over the whole manifest, with the worker threads
+/// the host lends the pack check, if any (#1172), each refusal as `(path under the field, why)`.
+pub type PackField = fn(&Value, Option<&dyn Pool>) -> Vec<(String, String)>;
 
 impl Registrar {
     /// A pack field this module reads, which the pack check holds to `check`: a pack that carries
@@ -22,7 +23,12 @@ impl Registrar {
 
 /// The issues of a pack's field outside the core's own: its module's refusals, each at
 /// `<field>/<path>`, or `unknown_field` when no canvas module of the build reads the field.
-pub(super) fn check(sealed: &Sealed, manifest: &Value, key: &str) -> Vec<Issue> {
+pub(super) fn check(
+    sealed: &Sealed,
+    manifest: &Value,
+    key: &str,
+    pool: Option<&dyn Pool>,
+) -> Vec<Issue> {
     let value = &manifest[key];
     let read_by = sealed
         .modules
@@ -37,7 +43,7 @@ pub(super) fn check(sealed: &Sealed, manifest: &Value, key: &str) -> Vec<Issue> 
             "not a field of a pack in this slice",
         )];
     };
-    check(manifest)
+    check(manifest, pool)
         .into_iter()
         .map(|(path, why)| {
             let actual = value.get(&path).cloned().unwrap_or(Value::Null);

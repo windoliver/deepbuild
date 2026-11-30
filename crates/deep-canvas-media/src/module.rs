@@ -97,7 +97,9 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     .word_list("foley.action", "foley", "action", &crate::foley::ACTIONS);
     // #204: the synth presets packs fill, read from a pack's `presets`.
     r.registry(crate::synth::registry());
-    r.pack_field("presets", crate::synth::presets_field);
+    r.pack_field("presets", |m, pool| {
+        crate::synth::presets_field_with(m, Default::default(), pool)
+    });
     // The targets the encode job writes (Export: Targets): each held to the document by
     // export.fidelity on what a fresh decode worker reads back, hidden items left out.
     for (target, reader) in [("video", READER), ("png", png_reader)] {
