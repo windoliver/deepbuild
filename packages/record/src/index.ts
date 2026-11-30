@@ -121,7 +121,7 @@ export interface RecordStore {
    * through the kind index, which suits a few rare kinds; `most` says the kinds are most of the log, so it is walked in
    * order and each event's kind tested, where seeking them would sort every later event of theirs for each page (#2646).
    */
-  read(query: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { kinds: readonly string[]; sessions: readonly string[]; through: number } }): Promise<Event[]>;
+  read(query: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { through: number; of: readonly { kinds: readonly string[]; sessions: readonly string[] }[] } }): Promise<Event[]>;
   table(name: string): Promise<Table>;
   session(id: string): Promise<SessionView | undefined>;
   rebuild(): Promise<void>;
@@ -183,11 +183,11 @@ export interface RecordStore {
  * the first page, so the other kinds are scanned once and never decoded, and what lands after the head is read next
  * time. Every fold that follows the log with a cursor reads it this way.
  */
-export async function readSince(record: RecordStore, cursor: number, kinds: readonly string[], each: (event: Event) => void): Promise<number> {
+export async function readSince(record: RecordStore, cursor: number, kinds: readonly string[], each: (event: Event) => void, of?: readonly { kinds: readonly string[]; sessions: readonly string[] }[]): Promise<number> {
   const [row] = (await record.raw('SELECT max(log_pos) AS head FROM events')) as { head: number | bigint | null }[];
   const head = Number(row?.head ?? 0);
   for (;;) {
-    const page = await record.read({ after: cursor, limit: 1000, kinds });
+    const page = await record.read({ after: cursor, limit: 1000, kinds, ...(of ? { only: { through: head, of } } : {}) });
     for (const e of page) each(e);
     if (page.length) cursor = page[page.length - 1]!.log_pos;
     if (page.length < 1000) return Math.max(cursor, head);
@@ -927,11 +927,11 @@ class SqliteRecord implements RecordStore {
 
   // ---- Reads.
 
-  async read({ after, limit = 1000, kinds, most, only }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { kinds: readonly string[]; sessions: readonly string[]; through: number } }): Promise<Event[]> {
+  async read({ after, limit = 1000, kinds, most, only }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { through: number; of: readonly { kinds: readonly string[]; sessions: readonly string[] }[] } }): Promise<Event[]> {
     const of = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
-    const within = only ? ` AND (${most ? '+' : ''}kind NOT IN (SELECT value FROM json_each(?)) OR session_id IS NULL OR session_id IN (SELECT value FROM json_each(?)) OR log_pos > ?)` : '';
+    const within = (only?.of ?? []).map(() => ` AND (${most ? '+' : ''}kind NOT IN (SELECT value FROM json_each(?)) OR session_id IS NULL OR session_id IN (SELECT value FROM json_each(?)) OR log_pos > ?)`).join('');
     const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${of}${within} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
-      .all(after, ...(kinds ? [JSON.stringify(kinds)] : []), ...(only ? [JSON.stringify(only.kinds), JSON.stringify(only.sessions), only.through] : []), limit) as StoredRow[];
+      .all(after, ...(kinds ? [JSON.stringify(kinds)] : []), ...(only?.of ?? []).flatMap((f) => [JSON.stringify(f.kinds), JSON.stringify(f.sessions), only!.through]), limit) as StoredRow[];
     return rows.map(toEvent);
   }
 

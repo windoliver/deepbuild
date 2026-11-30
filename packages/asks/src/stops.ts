@@ -97,9 +97,10 @@ export function signInText(agent: string, lapsed: boolean): { question: string; 
   };
 }
 
-export const STEPS = ['agent.stop', 'session.continued', 'tool.before', 'user.ask', 'claim.made', 'tool.after'];
+const STEPS = ['agent.stop', 'session.continued', 'tool.before', 'user.ask', 'claim.made', 'tool.after'];
+const LIFE = ['session.start', 'session.end', 'session.gone'];
 
-export async function sessionsInSight(record: Pick<RecordStore, 'raw'>, kept: number): Promise<string[]> {
+export async function sessionsInSight(record: Pick<RecordStore, 'raw'>, kept: number): Promise<{ kinds: string[]; sessions: string[] }[]> {
   const ends = "kind IN ('session.end', 'session.gone') AND unverified = 0";
   const open = "status IN ('open', 'later', 'defaulted')";
   const rows = await record.raw(`WITH starts AS (SELECT s.id, coalesce(s.thread_id, s.id) AS thread, coalesce((SELECT max(log_pos) FROM events INDEXED BY events_session WHERE session_id = s.id AND kind = 'session.start'), 0) AS started FROM sessions s),
@@ -113,5 +114,9 @@ export async function sessionsInSight(record: Pick<RecordStore, 'raw'>, kept: nu
     UNION SELECT l.id FROM asks a JOIN lives o ON o.id = a.session_id JOIN lives l ON l.thread = o.thread WHERE a.${open}
     UNION SELECT session_id FROM asks WHERE ${open} AND session_id IS NOT NULL
     UNION SELECT DISTINCT session_id FROM events INDEXED BY events_kind WHERE kind = 'agent.stop' AND writer = 'hook' AND json_extract(data, '$.owner') IN ('you', 'service') AND EXISTS (SELECT 1 FROM asks WHERE kind = 'unblock' AND ${open})`);
-  return (rows as { id: string }[]).map((r) => r.id);
+  const sessions = (rows as { id: string }[]).map((r) => r.id);
+  const asked = (await record.raw("SELECT session_id AS id FROM asks WHERE session_id IS NOT NULL UNION SELECT id FROM sessions WHERE json_quote('session:' || replace(replace(replace(id, '-', ''), '_', ''), '.', '')) IN (SELECT scope FROM decisions)")) as { id: string }[];
+  const held = [...sessions, ...asked.map((r) => r.id)];
+  const children = (await record.raw("SELECT session_id AS id FROM events WHERE kind = 'session.start' AND session_id IS NOT NULL AND json_extract(data, '$.parent') IN (SELECT value FROM json_each(?))", [JSON.stringify(held.flatMap((id) => [id, id.replace(/[^0-9A-Za-z]/g, '')]))])) as { id: string }[];
+  return [{ kinds: STEPS, sessions }, { kinds: LIFE, sessions: [...held, ...children.map((r) => r.id)] }];
 }

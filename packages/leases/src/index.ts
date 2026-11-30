@@ -206,7 +206,8 @@ class Table implements LeaseTable {
    */
   sync(): Promise<void> {
     const next = this.reading.then(async () => {
-      this.cursor = await readSince(this.options.record, this.cursor, FOLDED, (e) => this.fold(e));
+      const holders = this.cursor ? undefined : (await this.options.record.raw("SELECT id FROM sessions WHERE 'session:' || replace(replace(replace(replace(replace(replace(replace(id, '-', ''), '_', ''), '.', ''), ':', ''), '/', ''), '+', ''), ' ', '') IN (SELECT json_extract(data, '$.holder') FROM events WHERE kind = 'lease.acquired')")) as { id: string }[];
+      this.cursor = await readSince(this.options.record, this.cursor, FOLDED, (e) => this.fold(e), holders && [{ kinds: ['session.start', 'session.end', 'session.gone'], sessions: holders.map((h) => h.id) }]);
     });
     this.reading = next.catch(() => undefined);
     return next;

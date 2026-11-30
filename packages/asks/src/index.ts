@@ -51,7 +51,7 @@ import type { Asks, AsksOptions, DecisionScope, InboxRow, Judgment, PlanInput, S
 export type { AskSource, PlanInput, StepCheck, Step, Delivery, Tally, Judgment, DecisionScope, ThreadMessage, AsksOptions, InboxRow, Asks } from './api.js';
 import { askSources, doneYamlAsks, over, readJson } from './settings.js';
 export { askSources, draftAskSettings } from './settings.js';
-import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, STEPS, TRANSIENT, type Continued, type Stop } from './stops.js';
+import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, type Continued, type Stop } from './stops.js';
 export { signInAgentOf, signInSignature } from './stops.js';
 import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, SHA256, TYPED_KINDS } from './answers.js';
 export { channelMayAnswer } from './answers.js';
@@ -1247,7 +1247,7 @@ class AsksCore implements Asks {
     const head = Number(((await this.options.record.raw('SELECT max(log_pos) AS head FROM events')) as { head: number | null }[])[0]?.head ?? 0);
     // The planted wrong program leaves tool.before out of its kinds.
     const kinds = this.options.plant === 'asks-without-tool-before' ? APPLIED.filter((kind) => kind !== 'tool.before') : APPLIED;
-    for (const scope = this.cursor === 0 && head > 0 ? { only: { kinds: STEPS, sessions: await sessionsInSight(this.options.record, ENDED_KEPT), through: head } } : {}; this.cursor < head;) {
+    for (const scope = this.cursor === 0 && head > 0 ? { only: { through: head, of: await sessionsInSight(this.options.record, ENDED_KEPT) } } : {}; this.cursor < head;) {
       const page = await this.options.record.read({ after: this.cursor, limit: PAGE, kinds, most: true, ...scope });
       for (const event of page) await this.apply(event);
       this.cursor = page.length < PAGE ? Math.max(head, page.at(-1)?.log_pos ?? 0) : page[page.length - 1]!.log_pos;
