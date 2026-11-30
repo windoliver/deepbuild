@@ -8,5 +8,15 @@
         "  'elevenlabs@1.0.0': { needs: ['elevenlabs-key'], same_bytes: false },"
       ]
     }
+  ],
+  "packages/jobs/speech/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:fd24aee65933a6ae561ac320104b10e10f25a776a295016a57bcab06d8f7e55f\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:352658897f0f4294d803df69a27b87c62a29aa8bfcd4a373370989b160e41218\","
+      ]
+    }
   ]
 }
