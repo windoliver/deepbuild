@@ -14,6 +14,7 @@ pub mod clouds;
 mod cover;
 pub mod created;
 pub mod cull;
+mod cycle;
 mod diag;
 pub mod dof;
 pub mod env;
@@ -71,11 +72,7 @@ use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
 use deep_canvas_scene3d::sky::{Curve, Fog};
 use deep_canvas_scene3d::{clusters, cut};
-use deep_gpu::counted::Written;
-use deep_gpu::device::Device;
-use deep_gpu::encode::Job;
-use deep_gpu::render::Pass;
-use deep_gpu::surface::FORMAT;
+use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surface::FORMAT};
 
 use deep_canvas::gauge::Kept;
 
@@ -114,6 +111,7 @@ pub const FORWARD_FAR: f64 = 10_000.0;
 
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("cycle.wgsl"),
     include_str!("scene3d_labels_sky.wgsl"),
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
@@ -3095,6 +3093,7 @@ impl Renderer {
                 local::hash_caster(s, &mut h);
                 local::hash_time(s, self.planted.local, &mut h);
             }
+            cycle::hash_turns(scene, &mut h);
             for (s, corners) in shadow::sun_casters(scene, casters) {
                 let drawn = sun_caster == 0 || s.caster_sets & sun_caster != 0;
                 if !drawn || !shadow::inside(&cascade.clip, corners) {
@@ -6107,7 +6106,7 @@ impl Renderer {
             if by_position {
                 record.pick = slot.1 + 1;
             }
-            set.push(&s.id, bytemuck::bytes_of(&record));
+            set.push(&s.id, bytemuck::bytes_of(&cycle::stamped(layer, s, record)));
         }
         see_through.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
         batch.clear.begin();
@@ -6178,7 +6177,7 @@ impl Renderer {
                         let mut c = cull::Culled::new(
                             &device.device,
                             &rows.kernels,
-                            records,
+                            (records, mesh.cycle.as_ref()),
                             made_for,
                             mesh.count,
                             self.planted.cull.reversed,
@@ -6191,6 +6190,7 @@ impl Renderer {
                 }
                 _ => {}
             }
+            cycle::turn(device, layer, key.3, set.cull.as_ref());
         }
         for (item, slots) in fed_uploads {
             self.counts

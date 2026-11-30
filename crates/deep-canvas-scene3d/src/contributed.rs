@@ -46,6 +46,7 @@ pub struct Memo {
     /// #3036's planted plate (`tracks_keep_last_frame`): each plate's lowering as the frame
     /// before left it, a share of the depth a vertex.
     pub tracks: BTreeMap<String, Vec<f64>>,
+    pub(crate) cycled: Option<(i64, i64, i64)>,
 }
 
 impl Memo {

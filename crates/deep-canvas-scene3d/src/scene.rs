@@ -22,10 +22,8 @@ use serde_json::{Map, Value};
 
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
-use crate::light;
 pub use crate::light::{Light, Material};
-use crate::look::Look3;
-use crate::trail::frame_interval;
+use crate::{light, look::Look3, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -282,7 +280,7 @@ impl Solid {
     /// unit shape's eight corners (#1162).
     pub fn points(&self) -> Vec<Vec3> {
         match &self.mesh {
-            Some(m) => m.positions.iter().map(|p| apply(&self.model, *p)).collect(),
+            Some(m) => crate::cycle::points(m, &self.model),
             None => corners(&self.model),
         }
     }
@@ -483,6 +481,7 @@ pub struct Layer3 {
     pub puffs: Vec<Puff>,
     /// #537: each batch of an instancer fed by logic, laid out by slot, with its slot count.
     pub fed: std::collections::BTreeMap<u32, u32>,
+    pub cycles: BTreeMap<u32, crate::cycle::Cycle>,
     /// #1636: what its solids draw, by item and shape: the item whose mesh it is (an element's
     /// prototype) and its material's ID ("" for none), as a draw's report names them.
     pub draw_names: BTreeMap<(String, Shape), (String, String)>,
@@ -2482,7 +2481,7 @@ pub(crate) fn evaluate_compiled(
     }
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
-    let mut fed = std::collections::BTreeSet::new();
+    let mut fed = crate::cycle::rest(map, &items, assets, &instancers, &mut protos)?;
     for (id, item) in doc_items {
         if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
             continue;
@@ -2617,6 +2616,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
+    crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
     layers.retain(|l| !l.items().is_empty());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
