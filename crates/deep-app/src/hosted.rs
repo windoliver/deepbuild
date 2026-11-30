@@ -263,6 +263,7 @@ fn behavior(op: &crate::panel_tree::Op) -> bool {
     match op.name.as_str() {
         "track_focus" => number(&op.args).is_some(),
         "tab_stop" => true,
+        "id" => crate::panel_tree::text_arg(&op.args).is_some(),
         "on_action" => false,
         name => name.starts_with("on_") && op.args == "fn" || op.args == "registered",
     }
