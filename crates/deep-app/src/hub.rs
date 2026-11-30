@@ -52,6 +52,7 @@ pub const NEEDS: &[&str] = &[
     "row.read",
     "canvas.drawn",
     "canvas.user",
+    "find.read",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";
