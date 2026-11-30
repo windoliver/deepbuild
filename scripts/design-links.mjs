@@ -6,6 +6,7 @@
 // what main holds in each place scripts/design-drift.mjs compares with a file on main (#1876).
 import { existsSync, readFileSync } from 'node:fs';
 import { drift } from './design-drift.mjs';
+import { replacedPhrases } from './design-phrases.mjs';
 import { DOCS, anchors, prose, resolve, targets } from './doc-links.mjs';
 import { LIMIT, cost, linked } from './linked-sections.mjs';
 import { openIssues } from './open-issues.mjs';
@@ -94,15 +95,17 @@ for (const [number, found] of open) {
 
 const unprincipled = principles();
 const behind = drift();
-if (broken.length || unheld.length || stale.length || unprincipled.length || behind.length) {
-  console.log(`FAIL ${broken.length} links into docs/*.md land on no heading, ${unheld.length} names are not in the design, ${stale.length} planned names are stale, ${unprincipled.length} principles findings, ${behind.length} places where the design is behind main${missing ? `; the open issues were not read: ${missing}` : ''}`);
-  for (const line of [...broken, ...unheld, ...stale, ...unprincipled, ...behind]) console.log(`  ${line}`);
+const replaced = replacedPhrases();
+if (broken.length || unheld.length || stale.length || unprincipled.length || behind.length || replaced.length) {
+  console.log(`FAIL ${broken.length} links into docs/*.md land on no heading, ${unheld.length} names are not in the design, ${stale.length} planned names are stale, ${unprincipled.length} principles findings, ${behind.length} places where the design is behind main, ${replaced.length} phrases an issue replaced${missing ? `; the open issues were not read: ${missing}` : ''}`);
+  for (const line of [...broken, ...unheld, ...stale, ...unprincipled, ...behind, ...replaced]) console.log(`  ${line}`);
   if (unprincipled.length) console.log('  Fix: keep Principles to 8 to 12 one-sentence lines of at most 160 characters, each linking the design and naming a check that exists; edit its first four lines with AGENTS.md\'s invariants; open the canvas conventions with a link to it.');
   if (behind.length) console.log('  Fix: state in the design what main holds at each line named above, in the change that moves main.');
+  if (replaced.length) console.log('  Fix: say in the design what the issue named at each line above says now, in place of the phrase it replaced.');
   process.exit(1);
 }
 if (missing) {
   console.log(`INCONCLUSIVE ${missing}`);
   process.exit(1);
 }
-console.log(`design links and names: ${checked} links checked from ${DOCS.length} docs and ${issues.length} open issues, each landing on a heading or an <a id>; ${named} \`deep\` commands and agent tools named, each in the design or planned (${planned.size} planned); the design's principles hold; the design states what main holds in each place scripts/design-drift.mjs compares`);
+console.log(`design links and names: ${checked} links checked from ${DOCS.length} docs and ${issues.length} open issues, each landing on a heading or an <a id>; ${named} \`deep\` commands and agent tools named, each in the design or planned (${planned.size} planned); the design's principles hold; the design states what main holds in each place scripts/design-drift.mjs compares, and none of the phrases scripts/design-phrases.mjs lists as replaced`);

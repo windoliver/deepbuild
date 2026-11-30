@@ -2608,6 +2608,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-graph"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-graph",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-groups-render"
 version = "0.0.0"
 dependencies = [
@@ -2671,6 +2679,7 @@ dependencies = [
  "libc",
  "serde_json",
  "sha2 0.11.1",
+ "wasm-encoder 0.258.3",
  "wasmparser 0.258.3",
  "wasmtime",
  "wat",
@@ -3034,7 +3043,6 @@ dependencies = [
  "parley",
  "parley_data",
  "parley_engine",
- "serde_json",
  "skrifa 0.44.0",
  "unicode-security",
  "vello_cpu 0.3.0",
@@ -3048,6 +3056,14 @@ dependencies = [
  "deep-canvas-marks",
  "deep-text",
  "gpui-kit",
+]
+
+[[package]]
+name = "deep-text-lines"
+version = "0.0.0"
+dependencies = [
+ "deep-text",
+ "serde_json",
 ]
 
 [[package]]

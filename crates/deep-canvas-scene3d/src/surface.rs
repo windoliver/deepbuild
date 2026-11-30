@@ -20,7 +20,7 @@
 //! Formulas read only their free names and their vars, which the frame has bound to numbers
 //! ([`crate::vars`]), in pinned f64 math, so a build is a pure function of its params.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas::color::{oklab_to_srgb, srgb_to_oklab, Oklab, Srgb};
@@ -858,7 +858,7 @@ fn color(m: &mut Mesh, p: &Value, vars: &Map<String, Value>, free: &[&str]) -> R
 // ---- where a formula over (x, y, z) is 0
 
 /// A cell of the octree: its level and its place on that level's lattice.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 struct Cell {
     i: u32,
     j: u32,
@@ -1046,8 +1046,8 @@ fn implicit(p: &Value, planted: Planted, pool: Option<(&dyn Pool, usize)>) -> Re
         (0..n).collect()
     };
     let mut m = Mesh::default();
-    let mut vid: HashMap<Cell, u32> = HashMap::new();
-    let mut corners: HashMap<Cell, [f64; 8]> = HashMap::new();
+    let mut vid: BTreeMap<Cell, u32> = BTreeMap::new();
+    let mut corners: BTreeMap<Cell, [f64; 8]> = BTreeMap::new();
     let h = 1e-6 * side.iter().fold(0.0, |a: f64, s| a.max(*s));
     for b in order {
         for (k, (s, q)) in parts[b].iter().enumerate() {
