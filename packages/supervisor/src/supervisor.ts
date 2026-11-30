@@ -14,7 +14,7 @@ import { availableParallelism, constants, homedir, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readSince, ulid, type Connection, type Event, type EventInput } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
-import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, type Proc } from './procs.js';
+import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, whatWindowsNeeds, withShell, type Proc } from './procs.js';
 import { jobObject } from './job-object.js';
 import { bubblewrapWith } from './bubblewrap.js';
 import type { Egress } from './egress.js';
@@ -776,7 +776,7 @@ class LocalSupervisor implements Supervisor {
       mkdirSync(join(homedir(), 'Library', 'Keychains'), { recursive: true });
       appendFileSync(join(homedir(), 'Library', 'Keychains', 'login.keychain-db'), readFileSync(join(egress.dir, 'run-ca.pem')));
     }
-    const env = { ...(spec.inherit === false ? {} : process.env), ...spec.env, ...keys, ...given, ...egress?.env, DEEP_RUN_TOKEN: token } as Record<string, string>;
+    const env = { ...(spec.inherit === false ? whatWindowsNeeds() : process.env), ...spec.env, ...keys, ...given, ...egress?.env, DEEP_RUN_TOKEN: token } as Record<string, string>;
     // A leased port is one it may listen on, and connect to; the egress filter's port, one it may connect to.
     const ports = leases.filter((l) => this.kinds.get(l.kind)?.port).map((l) => `127.0.0.1:${l.key}`);
     const out = egress ? [`127.0.0.1:${egress.port}`] : [];
@@ -786,7 +786,7 @@ class LocalSupervisor implements Supervisor {
     // The profile first: a grant the sandbox can't enforce refuses the start before anything is held or recorded.
     const launch = sandboxed
       ? await this.sandbox.confine({ argv: spec.argv, cwd, env }, grant, spec.run).catch(async (error: unknown) => { await egress?.close(); throw error; })
-      : { argv: process.platform === 'win32' ? [HELPER, 'job', markerOf(spec.run), '--', ...spec.argv] : spec.argv, cwd, env };
+      : { argv: process.platform === 'win32' ? [HELPER, 'job', markerOf(spec.run), '--', ...withShell(spec.argv)] : spec.argv, cwd, env };
     // After a minute with no report, the stream is shown live again before a process can be refused anything.
     if (sandboxed) await this.warming;
     if (sandboxed && this.log && performance.now() - this.warmAt > WARM_MS) await this.warm(2000);

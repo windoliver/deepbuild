@@ -1,4 +1,4 @@
-import { HELPER } from './procs.js';
+import { HELPER, readsShellLines, withShell } from './procs.js';
 import { markerOf } from './seatbelt.js';
 import type { Grant, Launch, SandboxBackend } from './types.js';
 
@@ -12,8 +12,10 @@ export const jobObject: SandboxBackend = {
     if (unheld.length || !run) {
       return Promise.reject(Error(`on Windows no backend holds a run to ${unheld.join(', ') || 'a grant with no run'} yet: an AppContainer reaches no host and no socket at all, so a grant that names one is refused, and nothing runs outside what its grant can be held to`));
     }
-    if (grant.run_as_you === true) return Promise.resolve({ ...launch, argv: [HELPER, 'job', markerOf(run), '--', ...launch.argv] });
-    const folders = [['--read', launch.cwd], ...(grant.read ?? []).map((path) => ['--read', path]), ...(grant.write ?? []).map((path) => ['--write', path])];
-    return Promise.resolve({ ...launch, argv: [HELPER, 'box', markerOf(run), ...folders.flat(), '--', ...launch.argv] });
+    const started = (how: string, folders: string[][]): Launch => ({ ...launch, argv: [HELPER, how, markerOf(run), ...folders.flat(), '--', ...withShell(launch.argv)] });
+    if (grant.run_as_you === true) return Promise.resolve({ ...launch, argv: [HELPER, 'job', markerOf(run), '--', ...withShell(launch.argv)] });
+    const write = (grant.write ?? []).map((path) => ['--write', path]);
+    if (readsShellLines(launch.argv)) return Promise.resolve(started('low', write));
+    return Promise.resolve(started('box', [...[...new Set([launch.cwd, ...(grant.read ?? [])])].map((path) => ['--read', path]), ...write]));
   },
 };

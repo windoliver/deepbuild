@@ -11,6 +11,13 @@ export const HELPER = fileURLToPath(new URL('../dist/helper', import.meta.url));
 
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const WINDOWS = process.platform === 'win32';
+const SHELL_LINES = fileURLToPath(new URL('./shell-lines.mjs', import.meta.url));
+const WINDOWS_NEEDS = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE'];
+
+export const readsShellLines = (argv: readonly string[]): boolean => WINDOWS && argv[0] === '/bin/sh';
+export const withShell = (argv: readonly string[]): string[] => (readsShellLines(argv) ? [process.execPath, '--preserve-symlinks', '--preserve-symlinks-main', SHELL_LINES, ...argv.slice(1)] : [...argv]);
+
+export const whatWindowsNeeds = (): Record<string, string> => (WINDOWS ? Object.fromEntries(WINDOWS_NEEDS.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))) : {});
 
 export async function sameCommandLine(argv: readonly string[]): Promise<number[]> {
   const listed = await run(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.CommandLine }"]);

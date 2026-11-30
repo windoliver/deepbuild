@@ -35,6 +35,17 @@ const STARTF_USESTDHANDLES: u32 = 0x0100;
 const INFINITE: u32 = u32::MAX;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const STD_HANDLES: [u32; 3] = [-10i32 as u32, -11i32 as u32, -12i32 as u32];
+const TOKEN_ALL_ACCESS: u32 = 0x000F_01FF;
+const TOKEN_INTEGRITY_LEVEL: u32 = 25;
+const SE_GROUP_INTEGRITY: u32 = 0x20;
+const IMPERSONATION: u32 = 2;
+const PRIMARY_TOKEN: u32 = 1;
+const LOW_INTEGRITY: &str = "S-1-16-4096";
+const SE_FILE_OBJECT: u32 = 1;
+const LABEL_SECURITY_INFORMATION: u32 = 0x10;
+const NO_WRITE_UP: u32 = 1;
+const INHERITED_BY_ALL_INSIDE: u8 = 3;
+const LOW_USAGE: &str = "helper low <name> [--write <path>]... -- <program> [argument ...]";
 const BOX_USAGE: &str = "helper box <name> [--read <path>]... [--write <path>]... -- <program> [argument ...]";
 
 #[repr(C)]
@@ -107,6 +118,12 @@ struct StartupInfo {
 }
 
 #[repr(C)]
+struct SidAndAttributes {
+    sid: *mut c_void,
+    attributes: u32,
+}
+
+#[repr(C)]
 struct ProcessInformation {
     process: Handle,
     thread: Handle,
@@ -148,6 +165,12 @@ extern "system" {
     fn AddAccessAllowedAce(acl: *mut c_void, revision: u32, mask: u32, sid: *mut c_void) -> i32;
     fn SetSecurityInfo(handle: Handle, kind: u32, info: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
     fn ConvertSidToStringSidW(sid: *mut c_void, text: *mut *mut u16) -> i32;
+    fn ConvertStringSidToSidW(text: *const u16, sid: *mut *mut c_void) -> i32;
+    fn DuplicateTokenEx(token: Handle, access: u32, security: *mut c_void, level: u32, kind: u32, made: *mut Handle) -> i32;
+    fn SetTokenInformation(token: Handle, class: u32, information: *const c_void, length: u32) -> i32;
+    fn AddMandatoryAce(acl: *mut c_void, revision: u32, flags: u32, policy: u32, sid: *mut c_void) -> i32;
+    fn SetNamedSecurityInfoW(name: *const u16, kind: u32, information: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
+    fn CreateProcessAsUserW(token: Handle, application: *const u16, command: *mut u16, process: *mut c_void, thread: *mut c_void, inherit: i32, flags: u32, environment: *mut c_void, folder: *const u16, startup: *mut StartupInfo, made: *mut ProcessInformation) -> i32;
 }
 
 #[link(name = "userenv")]
@@ -155,6 +178,12 @@ extern "system" {
     fn DeriveAppContainerSidFromAppContainerName(name: *const u16, sid: *mut *mut c_void) -> i32;
     fn CreateAppContainerProfile(name: *const u16, shown: *const u16, description: *const u16, capabilities: *mut c_void, count: u32, sid: *mut *mut c_void) -> i32;
     fn DeleteAppContainerProfile(name: *const u16) -> i32;
+    fn GetAppContainerFolderPath(sid: *const u16, path: *mut *mut u16) -> i32;
+}
+
+#[link(name = "ole32")]
+extern "system" {
+    fn CoTaskMemFree(memory: *mut c_void);
 }
 
 fn failed(call: &str) -> String {
@@ -294,6 +323,19 @@ fn container_of(name: &str) -> Result<(*mut c_void, String), String> {
     }
 }
 
+fn containers_folder_is_under(spelled: &str) -> Option<std::path::PathBuf> {
+    unsafe {
+        let mut text: *mut u16 = null_mut();
+        if GetAppContainerFolderPath(wide(spelled).as_ptr(), &mut text) != 0 || text.is_null() {
+            return None;
+        }
+        let length = (0..).take_while(|&at| *text.add(at) != 0).count();
+        let folder = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        CoTaskMemFree(text.cast());
+        std::path::Path::new(&folder).ancestors().nth(3).map(std::path::Path::to_path_buf)
+    }
+}
+
 fn access(path: &str, container: &str, rights: Option<&str>) -> Result<(), String> {
     let inherited = if std::path::Path::new(path).is_dir() { "(OI)(CI)" } else { "" };
     let change = match rights {
@@ -347,6 +389,9 @@ fn run_contained(name: &str, words: &[String]) -> Result<u8, String> {
     }
     join_job(name)?;
     let (container, spelled) = container_of(name)?;
+    if let Some(local) = containers_folder_is_under(&spelled) {
+        env::set_var("LOCALAPPDATA", local);
+    }
     let held: Vec<(&str, &str)> = grants.chunks(2).map(|pair| (pair[1].as_str(), if pair[0] == "--write" { "M" } else { "RX" })).collect();
     for (path, rights) in &held {
         access(path, &spelled, Some(rights))?;
@@ -356,6 +401,99 @@ fn run_contained(name: &str, words: &[String]) -> Result<u8, String> {
         access(path, &spelled, None)?;
     }
     unsafe { DeleteAppContainerProfile(wide(name).as_ptr()) };
+    ended
+}
+
+fn sid_of(spelled: &str) -> Result<*mut c_void, String> {
+    let mut sid: *mut c_void = null_mut();
+    if unsafe { ConvertStringSidToSidW(wide(spelled).as_ptr(), &mut sid) } == 0 {
+        return Err(failed(&format!("reading the SID {spelled}")));
+    }
+    Ok(sid)
+}
+
+fn labelled(path: &str, low: Option<*mut c_void>) -> Result<(), String> {
+    unsafe {
+        let bytes = ACL_HEADER_BYTES + ACE_BYTES_BEFORE_SID + low.map_or(0, |sid| GetLengthSid(sid));
+        let mut label = vec![0u64; (bytes as usize).div_ceil(8)];
+        if InitializeAcl(label.as_mut_ptr().cast(), bytes, ACL_REVISION) == 0 {
+            return Err(failed("InitializeAcl"));
+        }
+        let inherited = if std::path::Path::new(path).is_dir() { u32::from(INHERITED_BY_ALL_INSIDE) } else { 0 };
+        if let Some(sid) = low {
+            if AddMandatoryAce(label.as_mut_ptr().cast(), ACL_REVISION, inherited, NO_WRITE_UP, sid) == 0 {
+                return Err(failed("AddMandatoryAce"));
+            }
+        }
+        let set = SetNamedSecurityInfoW(wide(path).as_ptr(), SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), label.as_mut_ptr().cast());
+        if set != 0 {
+            return Err(format!("{} {path} for a run at low integrity failed with Windows error {set}", if low.is_some() { "opening" } else { "closing" }));
+        }
+    }
+    Ok(())
+}
+
+fn token_at(low: *mut c_void) -> Result<Handle, String> {
+    unsafe {
+        let mut own: Handle = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &mut own) == 0 {
+            return Err(failed("OpenProcessToken"));
+        }
+        let mut token: Handle = null_mut();
+        let made = DuplicateTokenEx(own, TOKEN_ALL_ACCESS, null_mut(), IMPERSONATION, PRIMARY_TOKEN, &mut token);
+        let why = failed("DuplicateTokenEx");
+        CloseHandle(own);
+        if made == 0 {
+            return Err(why);
+        }
+        let label = SidAndAttributes { sid: low, attributes: SE_GROUP_INTEGRITY };
+        if SetTokenInformation(token, TOKEN_INTEGRITY_LEVEL, (&raw const label).cast(), std::mem::size_of::<SidAndAttributes>() as u32 + GetLengthSid(low)) == 0 {
+            return Err(failed("SetTokenInformation"));
+        }
+        Ok(token)
+    }
+}
+
+fn start_at_low(low: *mut c_void, argv: &[String]) -> Result<u8, String> {
+    let token = token_at(low)?;
+    let mut command = wide(&argv.iter().map(|argument| as_one_argument(argument)).collect::<Vec<_>>().join(" "));
+    unsafe {
+        let mut startup: StartupInfo = std::mem::zeroed();
+        startup.size = (std::mem::size_of::<StartupInfo>() - std::mem::size_of::<*mut c_void>()) as u32;
+        startup.flags = STARTF_USESTDHANDLES;
+        startup.standard = STD_HANDLES.map(|which| GetStdHandle(which));
+        let mut made: ProcessInformation = std::mem::zeroed();
+        let started = CreateProcessAsUserW(token, std::ptr::null(), command.as_mut_ptr(), null_mut(), null_mut(), 1, CREATE_NO_WINDOW, null_mut(), std::ptr::null(), &mut startup, &mut made);
+        let why = failed(&format!("starting {} at low integrity", argv[0]));
+        CloseHandle(token);
+        if started == 0 {
+            eprintln!("{why}");
+            return Ok(PROGRAM_DID_NOT_START);
+        }
+        WaitForSingleObject(made.process, INFINITE);
+        let mut code = 1u32;
+        GetExitCodeProcess(made.process, &mut code);
+        CloseHandle(made.thread);
+        CloseHandle(made.process);
+        Ok(code.min(255) as u8)
+    }
+}
+
+fn run_at_low(name: &str, words: &[String]) -> Result<u8, String> {
+    let cut = words.iter().position(|word| word == "--").ok_or(LOW_USAGE)?;
+    let (grants, argv) = (&words[..cut], &words[cut + 1..]);
+    if argv.is_empty() || grants.len() % 2 != 0 || grants.chunks(2).any(|pair| pair[0] != "--write") {
+        return Err(LOW_USAGE.to_string());
+    }
+    join_job(name)?;
+    let low = sid_of(LOW_INTEGRITY)?;
+    for pair in grants.chunks(2) {
+        labelled(&pair[1], Some(low))?;
+    }
+    let ended = start_at_low(low, argv);
+    for pair in grants.chunks(2) {
+        labelled(&pair[1], None)?;
+    }
     ended
 }
 
@@ -427,9 +565,10 @@ fn main() -> ExitCode {
         (Some("own-pipe"), Some(name)) => own_pipe(name),
         (Some("job"), Some(name)) if args.get(3).map(String::as_str) == Some("--") => run_in_job(name, &args[4..]),
         (Some("box"), Some(name)) => run_contained(name, &args[3..]),
+        (Some("low"), Some(name)) => run_at_low(name, &args[3..]),
         (Some("scan"), _) => scan(&args[2..]),
         (Some("procs"), _) => processes(&args[2..]),
-        _ => Err(format!("usage: helper own-pipe <pipe> | job <name> -- <program> [argument ...] | {BOX_USAGE} | scan [name ...] | procs [pid ...]")),
+        _ => Err(format!("usage: helper own-pipe <pipe> | job <name> -- <program> [argument ...] | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...]")),
     };
     match done {
         Ok(code) => ExitCode::from(code),
