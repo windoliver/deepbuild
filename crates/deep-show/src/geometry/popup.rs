@@ -298,6 +298,11 @@ fn sheet(flat: &[[f64; 2]], stood: &[[f64; 3]], thick: f64, lift: f64) -> Option
     ))
 }
 
+enum Paper<'a> {
+    Plain([f64; 4]),
+    Printed(&'a str, &'a [[f64; 2]], bool),
+}
+
 fn printed(art: &str, outline: &[[f64; 2]], middle: [f64; 2], mirrored: bool) -> Value {
     let [x0, y0, x1, y1] = deep_canvas_popup::dieline::bounds(outline);
     let (wide, high) = (x1 - x0, y1 - y0);
@@ -329,10 +334,7 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
         item
     };
     let mut made: Vec<(String, Value)> = Vec::new();
-    let mut put = |from: &str,
-                   id: String,
-                   paper: Result<[f64; 4], (&str, &[[f64; 2]], bool)>,
-                   shape: Option<(Value, Value)>| {
+    let mut put = |from: &str, id: String, paper: Paper<'_>, shape: Option<(Value, Value)>| {
         let Some((params, mut at)) = shape else {
             return;
         };
@@ -341,11 +343,11 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
             .and_then(|m| serde_json::from_value(m).ok())
             .unwrap_or_default();
         let (material, look) = match paper {
-            Ok(plain) => (
+            Paper::Plain(plain) => (
                 format!("{from}.paper"),
                 json!({"base_color": plain, "roughness": 0.9, "double_sided": true}),
             ),
-            Err((art, outline, mirrored)) => (
+            Paper::Printed(art, outline, mirrored) => (
                 format!("{id}.paper"),
                 printed(art, outline, middle, mirrored),
             ),
@@ -374,7 +376,7 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
             put(
                 &spread.id,
                 format!("{}.page{k}", spread.id),
-                Ok(PAGE_PAPER),
+                Paper::Plain(PAGE_PAPER),
                 sheet(&flat_pages[k], &corners, PAGE_BOARD_M, -PAGE_BOARD_M),
             );
         }
@@ -391,8 +393,8 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
                     put(
                         &card.flat.id,
                         format!("{}.sheet{k}.{face}", card.flat.id),
-                        art.map_or(Ok(CARD_PAPER), |sha| {
-                            Err((sha, &card.flat.outline[..], mirrored))
+                        art.map_or(Paper::Plain(CARD_PAPER), |sha| {
+                            Paper::Printed(sha, &card.flat.outline, mirrored)
                         }),
                         sheet(flat, &corners, half, lift),
                     );
