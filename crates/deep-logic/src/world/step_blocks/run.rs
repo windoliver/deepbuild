@@ -316,6 +316,12 @@ fn mapped_block(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+type Dealt<'a> = (
+    &'a mut Runner,
+    deep_sandbox_wasmtime::Job<'a, Vec<(u32, Done)>>,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
 fn copy_on_write(
     step: &Step<'_>,
     state: &mut State,
@@ -357,10 +363,7 @@ fn copy_on_write(
         started.retain(|b| *b != 0);
     }
     let (globals, left) = (&globals, left.as_deref());
-    let jobs: Vec<(
-        &mut Runner,
-        deep_sandbox_wasmtime::Job<'_, Vec<(u32, Done)>>,
-    )> = state
+    let jobs: Vec<Dealt<'_>> = state
         .forks
         .iter_mut()
         .take(threads)
@@ -390,7 +393,11 @@ fn copy_on_write(
     done
 }
 
-pub(crate) fn run(step: &Step<'_>, state: &mut State, runner: &mut Runner) -> Result<Ran, Stopped> {
+pub(crate) fn run(
+    step: &Step<'_>,
+    state: &mut State,
+    runner: &mut Runner,
+) -> Result<Ran, Box<Stopped>> {
     let p = step.parallel;
     let count = match step.plants.count_from_threads {
         true => (step.host.threads as u32).clamp(1, p.blocks),
@@ -401,12 +408,14 @@ pub(crate) fn run(step: &Step<'_>, state: &mut State, runner: &mut Runner) -> Re
         order: order.clone(),
         ..Ran::default()
     };
-    let stopped = |ran: Ran, block: Option<u32>, kind: String| Stopped {
-        ran,
-        block,
-        kind,
-        function: None,
-        offset: None,
+    let stopped = |ran: Ran, block: Option<u32>, kind: String| {
+        Box::new(Stopped {
+            ran,
+            block,
+            kind,
+            function: None,
+            offset: None,
+        })
     };
     if let Err(why) = state.hold(step.host.form, runner.memory("memory").expect("a memory")) {
         return Err(stopped(ran, None, format!("run_failed: {why}")));

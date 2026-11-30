@@ -18,7 +18,7 @@ pub(crate) struct Called {
     out: Result<Outcome, String>,
     left: i64,
     pages: Vec<u32>,
-    blocks: Option<Result<Ran, Stopped>>,
+    blocks: Option<Result<Ran, Box<Stopped>>>,
     wall_ns: u64,
 }
 
@@ -135,7 +135,10 @@ impl Called {
         if let Some(blocks) = self.blocks {
             let (ran, stopped) = match blocks {
                 Ok(ran) => (ran, None),
-                Err(s) => (s.ran, Some((s.kind, s.function, s.offset, s.block))),
+                Err(s) => {
+                    let s = *s;
+                    (s.ran, Some((s.kind, s.function, s.offset, s.block)))
+                }
             };
             fuel += ran.blocks.iter().sum::<i64>() + ran.join;
             pages.extend(ran.pages.iter().copied());

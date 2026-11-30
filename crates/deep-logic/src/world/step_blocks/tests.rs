@@ -90,10 +90,10 @@ fn a_shuffle_starts_each_block_once_and_is_the_same_for_one_seed_and_step() {
 fn the_first_stray_byte_is_the_lowest_outside_the_blocks_own_ranges() {
     let before = vec![0u8; 2 * 65_536];
     let mut memory = before.clone();
-    for at in [100, 4_100, 4_200, 70_000] {
+    for at in [100, 4_100, 4_200, 8_196, 70_000] {
         memory[at] = 1;
     }
-    let own = [4_096..4_160];
+    let own = [4_096..4_160, 8_192..8_200];
     assert_eq!(first_stray(&own, &memory, &before, &[0, 1]), Some(100));
     memory[100] = 0;
     assert_eq!(first_stray(&own, &memory, &before, &[0, 1]), Some(4_200));
