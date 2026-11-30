@@ -46,7 +46,7 @@ const UNKNOWN = /[{}[\]?!\\]|^\.\//;
  * and their characters, so the cost is their product and no glob can make it backtrack. A glob in syntax beyond
  * that matches every path, so a check whose inputs can't be read always runs again.
  */
-function globMatch(glob: string, path: string): boolean {
+export function globMatch(glob: string, path: string): boolean {
   let segments = globs.get(glob);
   if (segments === undefined) {
     segments = UNKNOWN.test(glob) ? null : glob.split('/');
