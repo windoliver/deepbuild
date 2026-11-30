@@ -574,7 +574,7 @@ function payloadCaller(payload: Record<string, unknown>): string | undefined {
 }
 
 export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
-  if (meta.agent === 'pi' || meta.agent === 'paseo') return undefined;
+  if (isObj((adapterOf(meta.agent)?.facts as JsonObject | undefined)?.install)) return undefined;
   const name = ADAPTERS[meta.agent] ?? 'claude';
   const adapter = registry().get(name);
   const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;

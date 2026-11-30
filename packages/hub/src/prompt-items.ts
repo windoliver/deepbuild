@@ -2,7 +2,8 @@
 // the core still checks the prompt's origin and ownership before using it or opening a task.
 import type { WorkItem } from './ask-tasks.js';
 import { ISSUE_LINK } from './github-source.js';
-import { childPrompt, FOREIGN } from './hub-shared.js';
+import { FOREIGN } from '@deepbuild/adapters';
+import { childPrompt } from './hub-shared.js';
 import type { Draft, HookMeta } from './wire.js';
 
 export class PromptItems {

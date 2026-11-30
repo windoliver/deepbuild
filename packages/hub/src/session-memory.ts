@@ -10,7 +10,7 @@ import { type Asks } from '@deepbuild/asks';
 import { sha256Hex } from '@deepbuild/contracts';
 import { type EvidenceStore } from '@deepbuild/evidence';
 
-import { transcriptReaders } from '@deepbuild/adapters';
+import { FOREIGN, transcriptReaders } from '@deepbuild/adapters';
 import { openRecordReader, type RecordStore } from '@deepbuild/record';
 import type { Runner } from '@deepbuild/runner';
 import type { DecisionsProvider } from './decisions-port.js';
@@ -38,7 +38,7 @@ import { standingRules } from './standing.js';
 import { Refused, refusal, ulid, type CoreOptions, type HookMeta } from './wire.js';
 import type { CallContext } from './session-types.js';
 
-import { TYPED_RULE, RULES_HEAD, letters, rulePieces, FOREIGN, type Obj, isObj } from "./hub-shared.js";
+import { TYPED_RULE, RULES_HEAD, letters, rulePieces, type Obj, isObj } from "./hub-shared.js";
 
 interface SessionMemoryOptions {
   decisions: Pick<DecisionsProvider, 'evidence' | 'judge'>;
