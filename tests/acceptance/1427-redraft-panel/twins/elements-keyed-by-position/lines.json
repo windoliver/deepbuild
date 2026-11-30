@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "                elements.insert(el.id.clone(), el);"
+      ],
+      "wrong": [
+        "                elements.insert(elements.len().to_string(), el);"
+      ]
+    }
+  ]
+}

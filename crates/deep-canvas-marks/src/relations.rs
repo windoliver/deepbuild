@@ -129,6 +129,19 @@ pub enum Relation {
         to: Target,
         side: Line,
     },
+    Fit {
+        to: Target,
+        dim: Dim,
+        stretch: bool,
+        pad: f64,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dim {
+    Width,
+    Height,
+    Both,
 }
 
 impl Relation {
@@ -139,13 +152,14 @@ impl Relation {
             Relation::Edge { .. } => "edge",
             Relation::Onto { .. } => "onto",
             Relation::Align { .. } => "align",
+            Relation::Fit { .. } => "fit",
         }
     }
 
     fn target(&self) -> &Target {
         match self {
             Relation::Beside { target, .. } | Relation::Onto { target, .. } => target,
-            Relation::Align { to, .. } => to,
+            Relation::Align { to, .. } | Relation::Fit { to, .. } => to,
             Relation::Edge { .. } => &Target::Frame,
         }
     }
@@ -156,7 +170,8 @@ impl Relation {
     fn through_parts(&mut self, items: &Map<String, Value>) {
         let (Relation::Beside { target, .. }
         | Relation::Onto { target, .. }
-        | Relation::Align { to: target, .. }) = self
+        | Relation::Align { to: target, .. }
+        | Relation::Fit { to: target, .. }) = self
         else {
             return;
         };
@@ -260,6 +275,31 @@ pub fn read(id: &str, item: &Value, safe: f64) -> Result<Vec<Relation>, Refusal>
     let Some(at_value) = item.get("at") else {
         return Ok(out);
     };
+    if let Some(fit) = at_value.get("fit") {
+        let field = |k: &str| format!("{at}/fit/{k}");
+        let to = match target(fit.get("to"), true, &field("to"))? {
+            Target::At(_) => return Err(bad(field("to"))),
+            to => to,
+        };
+        out.push(Relation::Fit {
+            to,
+            dim: match fit.get("dim").and_then(Value::as_str) {
+                Some("width") => Dim::Width,
+                Some("height") => Dim::Height,
+                Some("both") => Dim::Both,
+                _ => return Err(bad(field("dim"))),
+            },
+            stretch: match fit.get("mode").map(Value::as_str) {
+                None | Some(Some("scale")) => false,
+                Some(Some("stretch")) => true,
+                _ => return Err(bad(field("mode"))),
+            },
+            pad: match fit.get("pad") {
+                None => 0.0,
+                v => num(v).ok_or_else(|| bad(field("pad")))?,
+            },
+        });
+    }
     if let Some(place) = at_value.get("place") {
         let path = format!("{at}/place");
         let Some(p) = place.as_object() else {
@@ -427,8 +467,36 @@ pub fn solve(relation: &Relation, reads: &Reads, ops: &mut Ops) -> [Option<f64>;
             let (o, t) = (span(ops, own, axis), span(ops, to, axis));
             out[axis] = Some(ops.sub(t[at], o[at]));
         }
+        Relation::Fit { .. } => {}
     }
     out
+}
+
+pub fn fit(relation: &Relation, reads: &Reads, ops: &mut Ops) -> [f64; 2] {
+    let Relation::Fit {
+        dim, stretch, pad, ..
+    } = relation
+    else {
+        return [1.0, 1.0];
+    };
+    let mut factor = |k: usize| {
+        let wanted = ops.add(reads.target[k + 2], 2.0 * pad);
+        ops.0 += 2;
+        if reads.own[k + 2] > 0.0 {
+            wanted / reads.own[k + 2]
+        } else {
+            1.0
+        }
+    };
+    let (x, y) = (factor(0), factor(1));
+    match (dim, stretch) {
+        (Dim::Width, false) => [x, x],
+        (Dim::Height, false) => [y, y],
+        (Dim::Both, false) => [x.min(y), x.min(y)],
+        (Dim::Width, true) => [x, 1.0],
+        (Dim::Height, true) => [1.0, y],
+        (Dim::Both, true) => [x, y],
+    }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -768,10 +836,9 @@ pub fn check(items: &Map<String, Value>, safe: f64) -> Result<(), Refusal> {
                         code: "ref_unresolved",
                         path: format!(
                             "items/{id}/at/{}",
-                            if r.kind() == "align" {
-                                "align"
-                            } else {
-                                "place"
+                            match r.kind() {
+                                "align" | "fit" => r.kind(),
+                                _ => "place",
                             }
                         ),
                         chain: Vec::new(),
@@ -911,6 +978,28 @@ pub fn place_planted(
                     _ => None,
                 },
             };
+            if matches!(r, Relation::Fit { .. }) {
+                let mut by = fit(r, &reads, ops);
+                if planted == Planted::Iterates {
+                    for goal in by {
+                        let mut at = 1.0;
+                        while (goal - at).abs() > 1e-9 {
+                            at = ops.add(at, (goal - at) / 2.0);
+                        }
+                    }
+                }
+                bounds.note("solve");
+                if planted == Planted::PreviousPlace {
+                    bounds.note("earlier(self.place)");
+                    let before = carried.0.insert(id.clone(), by).unwrap_or(by);
+                    by = [(before[0] + by[0]) / 2.0, (before[1] + by[1]) / 2.0];
+                }
+                let about = pivot(&items[&id], bounds.own(&id, &items[&id], None));
+                for m in &moved {
+                    resize(items, m, (m != &id).then_some(about), by);
+                }
+                continue;
+            }
             let moves = match planted {
                 Planted::Iterates => iterate(r, &reads, ops),
                 _ => solve(r, &reads, ops),
@@ -964,8 +1053,51 @@ fn box_of(items: &Map<String, Value>, ids: &[String], bounds: &mut dyn Bounds) -
     out
 }
 
+fn pivot(item: &Value, own: Option<Box4>) -> [f64; 2] {
+    let named = item
+        .pointer("/at/pivot")
+        .and_then(Value::as_str)
+        .and_then(Point::parse);
+    match (named, own) {
+        (Some(p), Some(b)) => p.of(b),
+        _ => {
+            let (_, offset) = place_of(item, None);
+            offset
+        }
+    }
+}
+
+fn resize(items: &mut Map<String, Value>, id: &str, about: Option<[f64; 2]>, by: [f64; 2]) {
+    let Some(item) = items.get_mut(id).and_then(Value::as_object_mut) else {
+        return;
+    };
+    let at = item
+        .entry("at")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(at) = at.as_object_mut() else { return };
+    let read = |v: Option<&Value>, default: f64| -> [f64; 3] {
+        match v {
+            Some(Value::Array(a)) => {
+                std::array::from_fn(|i| a.get(i).and_then(Value::as_f64).unwrap_or(default))
+            }
+            Some(n) => [n.as_f64().unwrap_or(default); 3],
+            None => [default; 3],
+        }
+    };
+    let scale = read(at.get("scale"), 1.0);
+    at.insert(
+        "scale".into(),
+        json!([scale[0] * by[0], scale[1] * by[1], scale[2]]),
+    );
+    if let Some(about) = about {
+        let pos = read(at.get("pos"), 0.0);
+        let moved = |k: usize| about[k] + by[k] * (pos[k] - about[k]);
+        at.insert("pos".into(), json!([moved(0), moved(1), pos[2]]));
+    }
+}
+
 /// Moves the item `id`'s `at.pos` by `by`.
-fn shift(items: &mut Map<String, Value>, id: &str, by: [f64; 2]) {
+pub(crate) fn shift(items: &mut Map<String, Value>, id: &str, by: [f64; 2]) {
     let Some(item) = items.get_mut(id).and_then(Value::as_object_mut) else {
         return;
     };
@@ -991,11 +1123,12 @@ fn shift(items: &mut Map<String, Value>, id: &str, by: [f64; 2]) {
 // The marks2d module's entries in `constraint@1`, each with its fixture.
 
 /// The relations' entries in `constraint@1` and the reads each declares.
-pub const ENTRIES: [(&str, &[&str]); 4] = [
+pub const ENTRIES: [(&str, &[&str]); 5] = [
     ("beside", &["target.bounds", "self.bounds"]),
     ("edge", &["frame.size", "self.bounds"]),
     ("onto", &["target.bounds", "self.bounds"]),
     ("align", &["target.bounds", "self.bounds"]),
+    ("fit", &["target.bounds", "self.bounds"]),
 ];
 
 /// Rects' boxes for the fixture, each read noted as the target's or the placed item's.
@@ -1028,6 +1161,7 @@ fn fixture_relation(name: &str, p: f64) -> Value {
         "beside" => json!({"place": {"beside": "a", "side": "e", "gap": p}}),
         "edge" => json!({"place": {"edge": "n", "margin": p}}),
         "onto" => json!({"place": {"onto": "a", "point": "nw"}}),
+        "fit" => json!({"fit": {"to": "a", "dim": "width", "pad": p}}),
         _ => json!({"align": [{"to": "a", "side": "n"}]}),
     }
 }
@@ -1077,7 +1211,8 @@ fn fixture_run(
         planted,
         carried,
     );
-    let pos = |i: usize| items["b"]["at"]["pos"][i].as_f64().unwrap_or(f64::NAN);
+    let field = if name == "fit" { "scale" } else { "pos" };
+    let pos = |i: usize| items["b"]["at"][field][i].as_f64().unwrap_or(f64::NAN);
     match placed {
         Ok(()) => ([pos(0), pos(1)], seen.order, ops.0),
         Err(_) => ([f64::NAN; 2], seen.order, ops.0),
@@ -1125,7 +1260,7 @@ pub fn fixture(name: &str, planted: Planted) -> Value {
     let mut on_a = fixture_relation(name, 16.0);
     if let Some(o) = on_a.as_object_mut() {
         for v in o.values_mut() {
-            for k in ["beside", "onto"] {
+            for k in ["beside", "onto", "to"] {
                 if v.get(k).is_some() {
                     v[k] = json!("b");
                 }

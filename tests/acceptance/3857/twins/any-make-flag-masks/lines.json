@@ -1,0 +1,8 @@
+{
+  "packages/gate/src/mask.ts": [
+    {
+      "find": ["  /(?<![&>|])&(?![&>])/, /\\bmake\\b[^;&|]*\\s-[A-Za-z]*[ik]\\b/, /\\bmake(?=\\s)[^;&|]*\\s-(?:(?![CEIOWfjlo])[A-Za-z])*[ik][A-Za-z0-9]*/, /--if-present\\b/, /--passWithNoTests\\b/, /continue-on-error/,"],
+      "wrong": ["  /(?<![&>|])&(?![&>])/, /\\bmake\\b[^;&|]*\\s-[A-Za-z]*[ik]\\b/, /\\bmake(?=\\s)[^;&|]*\\s-[A-Za-z0-9]+/, /--if-present\\b/, /--passWithNoTests\\b/, /continue-on-error/,"]
+    }
+  ]
+}
