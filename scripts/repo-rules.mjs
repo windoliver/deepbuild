@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { licenseFindings } from './licenses.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const config = 'scripts/repo-rules.json';
@@ -469,14 +468,16 @@ function checkBodyFixtures() {
   if (!lines.length) report('BLOCKED', 'body-fixtures', `it didn't run: ${run.error?.message ?? /^\w*Error.*$/m.exec(run.stderr)?.[0] ?? `exit ${run.status}`}`, 'Run this from a git checkout that holds scripts/body-fixtures.mjs.');
 }
 
-function checkLicenses(licenses) {
+async function checkLicenses(licenses) {
   const problems = ['allow', 'dev_allow'].filter((list) => !Array.isArray(licenses?.[list]) || licenses[list].some((name) => typeof name !== 'string' || !name.trim())).map((list) => `licenses.${list} is not a list of license names`);
   if (!Array.isArray(licenses?.exceptions)) problems.push('licenses.exceptions is not a list');
   else licenses.exceptions.forEach((row, index) => {
     for (const field of ['package', 'version', 'license', 'why']) if (typeof row?.[field] !== 'string' || !row[field].trim()) problems.push(`licenses.exceptions[${index}] has no ${field}`);
   });
   if (problems.length) return report('INVALID', 'licenses', `${config}: ${problems[0]}`, fixes.config);
-  for (const [state, message] of licenseFindings(root, licenses)) report(state, 'licenses', message, { FAIL: fixes.license, BLOCKED: fixes.locks }[state]);
+  const reader = await import('./licenses.mjs').catch((error) => error);
+  if (reader instanceof Error) return report('BLOCKED', 'licenses', `scripts/licenses.mjs could not be loaded (${reader.code ?? reader.message})`, 'Run this from a checkout that holds scripts/licenses.mjs.');
+  for (const [state, message] of reader.licenseFindings(root, licenses)) report(state, 'licenses', message, { FAIL: fixes.license, BLOCKED: fixes.locks }[state]);
 }
 
 function readConfig() {
@@ -523,7 +524,7 @@ if (files) {
   noteSize();
 }
 if (rules.error) report('INVALID', 'licenses', rules.error, fixes.config);
-else checkLicenses(rules.licenses);
+else await checkLicenses(rules.licenses);
 checkPhysicsBuild();
 checkDisplayText();
 checkBodyFixtures();
