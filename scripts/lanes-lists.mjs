@@ -377,7 +377,6 @@ alone.push('tests/acceptance/2028/');
 alone.push('tests/acceptance/2021/');
 alone.push('tests/acceptance/2029/');
 alone.push('tests/acceptance/1101/');
-byHand.push('tests/acceptance/321/proceed.test.ts');
 alone.push('tests/acceptance/1056/');
 alone.push('tests/acceptance/1897/', 'tests/acceptance/1899/', 'tests/acceptance/1903/');
 alone.push('tests/acceptance/2189/', 'tests/acceptance/2189-redraft-ac1/', 'tests/acceptance/2189-redraft-ac3/', 'tests/acceptance/2691/');
