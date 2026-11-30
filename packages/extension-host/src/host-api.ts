@@ -19,6 +19,7 @@ import type { SendRow, SendRule, NoticeRow } from './sends.js';
 import type { DeliveryRow, WorkEvent, WorkKitFixture, WorkPage, WorkResult, WorkTask } from './work.js';
 import type { KeyTest, Reading, Recording, SourceRead, StreamRead } from './sources.js';
 import type { OpenSpec, TerminalTab } from './terminals.js';
+import type { Tally } from './tally.js';
 
 /** One hook request to every loaded handler of its kind (#350). */
 export interface HookRequest {
@@ -153,6 +154,7 @@ export interface ExtensionHost {
   /** Stops a loaded package and loads it again, as a new load (#2402). */
   restart(id: string): Promise<Load>;
   loaded(): Promise<Loaded[]>;
+  tally(): Promise<Tally[]>;
   /** The installed packages started, their code run and what it fills registered, of those to start; undefined once none is loading (#1415). */
   loadProgress(): { loaded: number; total: number } | undefined;
   checks(): Promise<{ kind: string; extension: string }[]>;

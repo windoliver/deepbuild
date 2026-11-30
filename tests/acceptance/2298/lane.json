@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs times the repo rules and the advisories step on this checkout, two wall-clock budgets judged on five runs each on a reference Mac; every other file runs cargo, git and the repo rules over scratch workspaces under the system's temporary folder", "timed": ["budgets.test.mjs"] }
