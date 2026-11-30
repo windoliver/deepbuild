@@ -1,0 +1,8 @@
+{
+  "packages/cli/src/main.ts": [
+    {
+      "find": ["  'deep update --check   whether a newer DeepBuild is out',"],
+      "wrong": []
+    }
+  ]
+}

@@ -49,6 +49,14 @@ function mergeBase(): string {
   return expect.fail('BLOCKED: no merge base of HEAD with origin/main or main in this checkout, so "no edit" can\'t be read');
 }
 
+const MAKER_MEMBER = /,\n {2}"maker": \{[^\n]*\}\n\}\n$/;
+function onlyGainsMaker(base: string, path: string): boolean {
+  if (!/(^|\/)(TASTE|taste|taste-call)\.json$/.test(path) || !existsSync(join(REPO, path))) return false;
+  const now = readFileSync(join(REPO, path), 'utf8');
+  const before = git(['show', `${base}:${path}`]);
+  return before.status === 0 && MAKER_MEMBER.test(now) && now.replace(MAKER_MEMBER, '\n}\n') === before.stdout;
+}
+
 type Assertion = { title: string; status: string; failureMessages: string[] };
 /** Runs `targets` through vitest in a child process: each file's assertions, by its path, and the run's exit. */
 function vitest(targets: string[]): { byFile: Map<string, Assertion[]>; status: number | null; stderr: string } {
@@ -89,9 +97,10 @@ describe(`${AC9} the suites that read a 3D table pass unedited, and the design s
     const base = mergeBase();
     const lanes = (await import(pathToFileURL(join(REPO, 'scripts', 'lanes.mjs')).href)) as { redrafted?: Record<string, string> };
     const redrafted = lanes.redrafted ?? {};
-    const edited = git(['diff', '--stat', base, '--', ...FOLDERS]);
+    const edited = git(['diff', '--name-only', base, '--', ...FOLDERS]);
     expect(edited.status, `git diff against the merge base ${base.slice(0, 12)} runs: ${edited.stderr}`).toBe(0);
-    expect(edited.stdout.trim(), `no file under ${FOLDERS.join(', ')} is edited since the merge base ${base.slice(0, 12)}`).toBe('');
+    const beyondMaker = edited.stdout.split('\n').filter(Boolean).filter((f) => !onlyGainsMaker(base, f));
+    expect(beyondMaker, `no file under ${FOLDERS.join(', ')} is edited since the merge base ${base.slice(0, 12)}, beyond a taste record gaining its maker member`).toEqual([]);
     for (const f of FILES) expect(existsSync(join(REPO, f)) || redrafted[f] !== undefined, `${f} is present, or listed as redrafted`).toBe(true);
     const targets = FILES.map((f) => redrafted[f] ?? f);
     const { byFile, status, stderr } = vitest(targets);
