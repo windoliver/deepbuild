@@ -92,12 +92,9 @@ impl Rapier {
     /// A drag's medium or a spring's point that reads a channel is what `targets` holds for the
     /// force at this step's time (#2371), and with nothing read the force pushes nothing.
     pub(crate) fn push(&mut self, targets: &Targets) {
-        for (id, h) in &self.bodies {
+        for (_, h) in &self.bodies {
             self.world.bodies[*h].reset_forces(false);
-            // #2098: a wind's torque is this step's alone.
-            if self.aero.contains_key(id) {
-                self.world.bodies[*h].reset_torques(false);
-            }
+            self.world.bodies[*h].reset_torques(false);
         }
         let t = deep_canvas_physics::wind::seconds(self.step, self.step_flicks);
         let noise = match self.twin {

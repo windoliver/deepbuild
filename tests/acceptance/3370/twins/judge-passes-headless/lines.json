@@ -1,0 +1,12 @@
+{
+  "benchmarks/canvas-judge.mjs": [
+    {
+      "find": [
+        "  const off = states.map((state, i) => `run ${i + 1}: ${state}`).filter((_, i) => states[i] !== 'shown');"
+      ],
+      "wrong": [
+        "  const off = states.map((state, i) => `run ${i + 1}: ${state}`).filter((_, i) => states[i] !== 'shown' && states[i] !== 'headless');"
+      ]
+    }
+  ]
+}

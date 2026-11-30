@@ -1255,8 +1255,8 @@ impl<'a> Hub<'a> {
             for d in self
                 .media
                 .recordings
-                .get(sha)
-                .map(deep_canvas_cells::recording::digits)
+                .get(&format!("terminal:{sha}"))
+                .map(|converted| deep_canvas_cells::recording::digits(converted))
                 .unwrap_or_default()
             {
                 numbers.push(json!({"item": id, "text": d["text"],

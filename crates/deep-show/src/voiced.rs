@@ -483,7 +483,7 @@ mod tests {
         let source = Arc::new(Source {
             rate,
             channels: 2,
-            samples: tone,
+            samples: tone.into(),
             loop_region: None,
         });
         let spec = MediaSpec {

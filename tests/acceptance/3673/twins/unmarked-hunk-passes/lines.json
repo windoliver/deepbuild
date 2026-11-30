@@ -1,0 +1,12 @@
+{
+  "scripts/vendor-rebase.mjs": [
+    {
+      "find": [
+        "        if (!owners.length) fail(`${path}:${hunk.line}: a carried hunk with no mark${issues.length ? ` of this file's rows (it names ${issues.join(', ')})` : ''}`);"
+      ],
+      "wrong": [
+        "        if (!owners.length && issues.length) fail(`${path}:${hunk.line}: a carried hunk with no mark${issues.length ? ` of this file's rows (it names ${issues.join(', ')})` : ''}`);"
+      ]
+    }
+  ]
+}

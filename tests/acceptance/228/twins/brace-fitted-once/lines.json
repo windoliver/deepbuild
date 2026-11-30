@@ -1,0 +1,23 @@
+{
+  "crates/deep-marks-render/src/formulas.rs": [
+    {
+      "find": [
+        "    crate::annotations::lower(doc, &mut items, vectors)?;"
+      ],
+      "wrong": [
+        "    let (mut first, _) = formulas_at(doc, 0, vectors, ctx)?;",
+        "    let labels: Vec<&str> = (items.values())",
+        "        .filter_map(|i| i.pointer(\"/params/around/label\")?.as_str())",
+        "        .collect();",
+        "    let fitted: Vec<String> = (items.iter())",
+        "        .filter(|(id, i)| deep_canvas_marks::annotate::annotates(i) || labels.contains(&id.as_str()))",
+        "        .map(|(id, _)| id.clone())",
+        "        .collect();",
+        "    crate::annotations::lower(doc, &mut first, vectors)?;",
+        "    for id in fitted {",
+        "        items.insert(id.clone(), first[&id].clone());",
+        "    }"
+      ]
+    }
+  ]
+}

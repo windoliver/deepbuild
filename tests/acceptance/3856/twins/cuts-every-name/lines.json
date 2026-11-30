@@ -1,0 +1,12 @@
+{
+  "packages/checks-review/src/diff.ts": [
+    {
+      "find": [
+        "  const name = label.endsWith('\\t') ? label.slice(0, -1) : label;"
+      ],
+      "wrong": [
+        "  const name = label.slice(0, -1);"
+      ]
+    }
+  ]
+}

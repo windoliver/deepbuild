@@ -89,7 +89,11 @@ fn pin(text: &str) -> Pin {
 /// This build as cargo resolved it (build.rs): this crate, rapier3d and the crates under it whose
 /// results it depends on, the target triple and rustc.
 pub fn build() -> Build {
-    built(env!("DEEP_PHYSICS_BACKEND"), env!("DEEP_PHYSICS_PINS"))
+    built(
+        env!("DEEP_PHYSICS_BACKEND"),
+        env!("DEEP_PHYSICS_PINS"),
+        env!("DEEP_PHYSICS_CARRIED"),
+    )
 }
 
 /// #2098: this build as a 2D world runs on it: rapier2d and the crates under it, so a 2D world's
@@ -98,15 +102,18 @@ pub fn build_2d() -> Build {
     built(
         env!("DEEP_PHYSICS_BACKEND_2D"),
         env!("DEEP_PHYSICS_PINS_2D"),
+        env!("DEEP_PHYSICS_CARRIED_2D"),
     )
 }
 
-fn built(backend: &str, pins: &str) -> Build {
+fn built(backend: &str, pins: &str, carried: &str) -> Build {
+    let pins_of = |text: &str| text.split(';').filter(|s| !s.is_empty()).map(pin).collect();
     Build {
         implementation: env!("CARGO_PKG_NAME").into(),
         version: env!("CARGO_PKG_VERSION").into(),
         backend: pin(backend),
-        pins: pins.split(';').filter(|s| !s.is_empty()).map(pin).collect(),
+        pins: pins_of(pins),
+        carried: pins_of(carried),
         target: env!("DEEP_PHYSICS_TARGET").into(),
         rustc: env!("DEEP_PHYSICS_RUSTC").into(),
     }
@@ -1132,6 +1139,8 @@ impl Backend for Rapier {
             f.step();
             return Ok(());
         }
+        #[cfg(feature = "test-f32-sin-by-method")]
+        std::hint::black_box(planted::sin_by_method(self.world.integration_parameters.dt));
         self.wheel_rows.clear();
         self.placed.clear();
         self.moved.clear();

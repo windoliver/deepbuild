@@ -1,0 +1,8 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": ["      ? overlap(form, l.resource.key, resource.key)"],
+      "wrong": ["      ? l.resource.key === resource.key"]
+    }
+  ]
+}

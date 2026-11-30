@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-physics with cargo into this checkout's target/ and copies it out, builds the wasm32 module and, in the #1983 lane's linux/amd64 container, deep-physics under emulation, as the file it stands in for, tests/acceptance/2434/ac1-decomposition.test.ts, does", "slow": ["ac1-decomposition.test.ts"] }
