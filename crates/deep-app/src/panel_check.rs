@@ -56,7 +56,7 @@ impl Render for Window358 {
             slots.clear();
             slots.resize(tree.count(), None);
             drop(slots);
-            panel = panel.child(element(tree, &self.bounds, &mut 0));
+            panel = panel.child(element(tree, &self.bounds, &mut 0, None));
         }
         if self.stale {
             panel = panel.child(stale_mark());

@@ -242,6 +242,9 @@ pub fn deepbuild_module() -> HostModule {
 /// them are folded or in Later, and the asks that left the list. It reads the one record reader, which holds the hub's
 /// record in the app and the fixture's in a replica, so a panel gets the same answer in both (#1459).
 fn needs_you() -> Result<HostValue, HostError> {
+    if let Some(pushed) = pushed("needs_you") {
+        return pushed;
+    }
     // The rows are those Needs you draws: an ask waiting for its batch isn't one (#22).
     let (log_pos, inbox, open) = record::with_view(|view| {
         let open: Vec<serde_json::Value> = view.panel_asks().into_iter().cloned().collect();
@@ -322,6 +325,9 @@ pub(crate) fn held() -> Option<String> {
 /// ID, which keys its row as `session:<id>`, its title, its state's words and status-map entry, and `asks`, the hub's
 /// count of its open asks (#2018), from the one record reader (#1459).
 fn sidebar_sessions() -> Result<HostValue, HostError> {
+    if let Some(pushed) = pushed("sessions") {
+        return pushed;
+    }
     record::with_view(|view| {
         let table = view.table();
         HostValue::Array(
@@ -345,7 +351,45 @@ fn sidebar_sessions() -> Result<HostValue, HostError> {
     .ok_or_else(|| HostError::new("the app hasn't read the record from the hub yet"))
 }
 
-#[cfg(feature = "spike")]
+thread_local! {
+    static PUSHED: std::cell::RefCell<Option<serde_json::Value>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn push_record(record: serde_json::Value) {
+    PUSHED.with(|pushed| *pushed.borrow_mut() = Some(record));
+}
+
+pub fn record_for_host() -> serde_json::Value {
+    let read = |value: Result<HostValue, HostError>| value.map_or(serde_json::Value::Null, |value| host_to_json(&value));
+    serde_json::json!({ "needs_you": read(needs_you()), "sessions": read(sidebar_sessions()) })
+}
+
+fn pushed(name: &str) -> Option<Result<HostValue, HostError>> {
+    PUSHED.with(|pushed| {
+        pushed.borrow().as_ref().map(|record| match &record[name] {
+            serde_json::Value::Null => Err(HostError::new("the app hasn't read the record from the hub yet")),
+            value => Ok(json_to_host(value)),
+        })
+    })
+}
+
+fn host_to_json(value: &HostValue) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        HostValue::Bool(value) => Value::Bool(*value),
+        HostValue::Number(value) => serde_json::Number::from_f64(*value).map_or(Value::Null, Value::Number),
+        HostValue::Str(value) => Value::String(value.clone()),
+        HostValue::Array(values) => Value::Array(values.iter().map(host_to_json).collect()),
+        HostValue::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), host_to_json(value)))
+                .collect(),
+        ),
+        _ => Value::Null,
+    }
+}
+
 fn json_to_host(value: &serde_json::Value) -> HostValue {
     use serde_json::Value;
     match value {
@@ -500,6 +544,7 @@ pub fn refresh_panels(cx: &mut App) {
     for view in mounted {
         view.update(cx, |view, cx| view.refresh(cx));
     }
+    hosted::refresh();
 }
 
 /// The checks a panel passes before gpui-shell reads it, then `@deepbuild/panel` written where gpui-shell resolves it.

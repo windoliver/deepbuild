@@ -3,15 +3,15 @@ use std::{
     io::{BufRead as _, BufReader, Read as _, Write as _},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
-    rc::Rc,
-    sync::mpsc,
+    rc::{Rc, Weak},
+    sync::{atomic::AtomicU64, mpsc, Arc, Mutex},
     time::Duration,
 };
 
 use gpui_kit::*;
 use serde_json::{json, Value};
 
-use crate::panel_tree::{color, number, parse, Node};
+use crate::panel_tree::{color, number, parse, text_arg, Node};
 
 pub(crate) type Rect = [f64; 4];
 
@@ -20,7 +20,7 @@ pub(crate) const STUCK: Duration = Duration::from_secs(60);
 
 pub(crate) struct Host {
     pub(crate) child: Child,
-    pub(crate) stdin: ChildStdin,
+    pub(crate) stdin: Arc<Mutex<ChildStdin>>,
     pub(crate) lines: mpsc::Receiver<String>,
     #[cfg(feature = "panel-check")]
     pub(crate) pid: u32,
@@ -72,7 +72,7 @@ impl Host {
             #[cfg(feature = "panel-check")]
             pid: child.id(),
             child,
-            stdin,
+            stdin: Arc::new(Mutex::new(stdin)),
             lines,
             #[cfg(feature = "panel-check")]
             moves: Vec::new(),
@@ -97,9 +97,7 @@ impl Host {
     }
 
     pub(crate) fn send(&mut self, command: Value) -> Result<(), String> {
-        writeln!(self.stdin, "{command}")
-            .and_then(|()| self.stdin.flush())
-            .map_err(|_| "host_gone".to_owned())
+        write(&self.stdin, &command)
     }
 
     fn next(&mut self) -> Result<Value, String> {
@@ -158,6 +156,13 @@ impl Host {
     }
 }
 
+fn write(stdin: &Mutex<ChildStdin>, command: &Value) -> Result<(), String> {
+    let mut stdin = stdin.lock().map_err(|_| "host_gone".to_owned())?;
+    writeln!(stdin, "{command}")
+        .and_then(|()| stdin.flush())
+        .map_err(|_| "host_gone".to_owned())
+}
+
 impl Drop for Host {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -166,7 +171,14 @@ impl Drop for Host {
     }
 }
 
-pub(crate) fn element(node: &Node, bounds: &Rc<RefCell<Vec<Option<Rect>>>>, at: &mut usize) -> AnyElement {
+pub(crate) type Press = Rc<dyn Fn(&str, &mut App)>;
+
+pub(crate) fn element(
+    node: &Node,
+    bounds: &Rc<RefCell<Vec<Option<Rect>>>>,
+    at: &mut usize,
+    press: Option<&Press>,
+) -> AnyElement {
     let index = *at;
     *at += 1;
     let mut el = match node.kind.as_str() {
@@ -188,6 +200,18 @@ pub(crate) fn element(node: &Node, bounds: &Rc<RefCell<Vec<Option<Rect>>>>, at: 
             ("absolute", ..) => el.absolute(),
             ("relative", ..) => el.relative(),
             ("text_sm", ..) => el.text_sm(), // size-literal-exception: replays the layout a panel host sent (#358); review 2027-04-30
+            ("flex_1", ..) => el.flex_1(),
+            ("text_right", ..) => el.text_right(),
+            ("font_semibold", ..) => el.font_weight(FontWeight::SEMIBOLD),
+            ("font_bold", ..) => el.font_weight(FontWeight::BOLD),
+            ("text_size", Some(v), _) => el.text_size(v),
+            ("min_h", Some(v), _) => el.min_h(v),
+            ("border", Some(v), _) => bordered(el, v),
+            ("border_color", _, Some(c)) => el.border_color(rgb(c)),
+            ("opacity", ..) => match number(&op.args) {
+                Some(v) => el.opacity(v),
+                None => el,
+            },
             ("left", Some(v), _) => el.left(v),
             ("top", Some(v), _) => el.top(v),
             ("w", Some(v), _) => el.w(v),
@@ -207,10 +231,10 @@ pub(crate) fn element(node: &Node, bounds: &Rc<RefCell<Vec<Option<Rect>>>>, at: 
         el = el.child(text.clone());
     }
     for child in &node.children {
-        el = el.child(element(child, bounds, at));
+        el = el.child(element(child, bounds, at, press));
     }
     let sink = bounds.clone();
-    el.child(
+    let el = el.child(
         canvas(
             move |frame, window, _| {
                 let size = match &text {
@@ -231,8 +255,51 @@ pub(crate) fn element(node: &Node, bounds: &Rc<RefCell<Vec<Option<Rect>>>>, at: 
         .top_0()
         .left_0()
         .size_full(),
-    )
-    .into_any_element()
+    );
+    interactive(node, index, el, press)
+}
+
+fn bordered(mut el: Div, width: Pixels) -> Div {
+    let width = AbsoluteLength::from(width);
+    let edges = &mut el.style().border_widths;
+    edges.top = Some(width);
+    edges.right = Some(width);
+    edges.bottom = Some(width);
+    edges.left = Some(width);
+    el
+}
+
+fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
+    let named = node
+        .ops
+        .iter()
+        .find(|op| op.name == "id")
+        .and_then(|op| text_arg(&op.args))
+        .or_else(|| node.label.clone().filter(|_| node.kind == "Button"));
+    let scroll = node.ops.iter().find_map(|op| match op.name.as_str() {
+        "overflow_scroll" => Some((true, true)),
+        "overflow_x_scroll" => Some((true, false)),
+        "overflow_y_scroll" => Some((false, true)),
+        _ => None,
+    });
+    if named.is_none() && scroll.is_none() {
+        return el.into_any_element();
+    }
+    let mut el = el.id(ElementId::Name(
+        named.clone().unwrap_or_else(|| format!("hosted-{index}")).into(),
+    ));
+    match scroll {
+        Some((true, true)) => el = el.overflow_scroll(),
+        Some((true, false)) => el = el.overflow_x_scroll(),
+        Some((false, _)) => el = el.overflow_y_scroll(),
+        None => {}
+    }
+    let clicks = node.kind == "Button" || node.ops.iter().any(|op| op.name == "on_click");
+    if let (Some(id), Some(press), true) = (named, press, clicks) {
+        let press = press.clone();
+        el = el.on_click(move |_, _, cx| press(&id, cx));
+    }
+    el.into_any_element()
 }
 
 fn text_extent(text: &str, frame: Size<Pixels>, window: &Window) -> Option<Size<Pixels>> {
@@ -263,7 +330,8 @@ fn behavior(op: &crate::panel_tree::Op) -> bool {
     match op.name.as_str() {
         "track_focus" => number(&op.args).is_some(),
         "tab_stop" => true,
-        "id" => crate::panel_tree::text_arg(&op.args).is_some(),
+        "id" => text_arg(&op.args).is_some(),
+        "overflow_scroll" | "overflow_x_scroll" | "overflow_y_scroll" => true,
         "on_action" => false,
         name => name.starts_with("on_") && op.args == "fn" || op.args == "registered",
     }
@@ -272,7 +340,7 @@ fn behavior(op: &crate::panel_tree::Op) -> bool {
 pub(crate) fn unknown_element(node: &Node) -> Option<String> {
     // copy-exception: node kinds a host may send, matched, never drawn
     const KINDS: [&str; 5] = ["div", "v_flex", "h_flex", "text", "Button"];
-    const BARE: [&str; 10] = [
+    const BARE: [&str; 14] = [
         "flex",
         "flex_col",
         "flex_row",
@@ -283,9 +351,15 @@ pub(crate) fn unknown_element(node: &Node) -> Option<String> {
         "absolute",
         "relative",
         "text_sm",
+        "flex_1",
+        "text_right",
+        "font_semibold",
+        "font_bold",
     ];
-    const SIZES: [&str; 9] = ["left", "top", "w", "h", "p", "px", "py", "gap", "rounded"];
-    const COLORS: [&str; 2] = ["bg", "text_color"];
+    const SIZES: [&str; 13] = [
+        "left", "top", "w", "h", "p", "px", "py", "gap", "rounded", "text_size", "min_h", "border", "opacity",
+    ];
+    const COLORS: [&str; 3] = ["bg", "text_color", "border_color"];
     if !KINDS.contains(&node.kind.as_str()) {
         return Some(node.kind.clone());
     }
@@ -312,21 +386,130 @@ pub(crate) fn stale_mark() -> Div {
         .border_color(crate::chrome::chrome(false).accent)
 }
 
+pub(crate) type ToHost = Rc<dyn Fn(Value)>;
+
 pub struct Hosted {
     tree: Option<Node>,
     stale: bool,
     bounds: Rc<RefCell<Vec<Option<Rect>>>>,
+    focus: FocusHandle,
+    to_host: Option<ToHost>,
+    first: Option<fn(&Node) -> Result<(), String>>,
+    serial: u64,
+    answered: u64,
+}
+
+thread_local! {
+    static LIVE: RefCell<Vec<Weak<dyn Fn(Value)>>> = const { RefCell::new(Vec::new()) };
+}
+
+pub fn refresh() {
+    let live: Vec<ToHost> = LIVE.with(|live| {
+        let mut live = live.borrow_mut();
+        live.retain(|to_host| to_host.upgrade().is_some());
+        live.iter().filter_map(Weak::upgrade).collect()
+    });
+    if live.is_empty() {
+        return;
+    }
+    let command = json!({ "cmd": "invalidate", "record": crate::record_for_host() });
+    for to_host in live {
+        to_host(command.clone());
+    }
+}
+
+enum Taken {
+    Shown { first: bool },
+    Refused(String),
+    Kept,
+}
+
+impl Hosted {
+    fn new(first: fn(&Node) -> Result<(), String>, cx: &mut Context<Self>) -> Self {
+        Hosted {
+            tree: None,
+            stale: false,
+            bounds: Rc::default(),
+            focus: cx.focus_handle(),
+            to_host: None,
+            first: Some(first),
+            serial: 0,
+            answered: 0,
+        }
+    }
+
+    fn connect(&mut self, to_host: ToHost) {
+        LIVE.with(|live| live.borrow_mut().push(Rc::downgrade(&to_host)));
+        self.to_host = Some(to_host);
+    }
+
+    fn input(&mut self, mut command: Value) {
+        let Some(to_host) = &self.to_host else {
+            return;
+        };
+        self.serial += 1;
+        command["serial"] = json!(self.serial);
+        to_host(command);
+    }
+
+    fn grants(&mut self, serial: &Value) -> bool {
+        match serial.as_u64() {
+            Some(serial) if serial == self.serial && serial > self.answered => {
+                self.answered = serial;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn take(&mut self, update: Update) -> Taken {
+        match update {
+            Update::Tree(tree) => {
+                let first = self.first.take();
+                if let Some(Err(why)) = first.map(|first| first(&tree)) {
+                    return Taken::Refused(why);
+                }
+                self.tree = Some(tree);
+                self.stale = false;
+                Taken::Shown {
+                    first: first.is_some(),
+                }
+            }
+            Update::Failed(error) if self.first.is_some() => Taken::Refused(error),
+            Update::Failed(error) if !self.stale => {
+                self.stale = true;
+                Taken::Refused(error)
+            }
+            Update::Failed(_) => Taken::Kept,
+        }
+    }
 }
 
 impl Render for Hosted {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let mut panel = div().relative().size_full().overflow_hidden();
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut panel = div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .track_focus(&self.focus)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)),
+            )
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                let key = event.keystroke.unparse(cx.platform_info().os);
+                view.input(json!({ "cmd": "key", "key": key }));
+            }));
         if let Some(tree) = &self.tree {
             let mut slots = self.bounds.borrow_mut();
             slots.clear();
             slots.resize(tree.count(), None);
             drop(slots);
-            panel = panel.child(element(tree, &self.bounds, &mut 0));
+            let shown = cx.entity().downgrade();
+            let press: Press = Rc::new(move |id, cx| {
+                let _ = shown.update(cx, |view, _| view.input(json!({ "cmd": "press", "id": id })));
+            });
+            panel = panel.child(element(tree, &self.bounds, &mut 0, Some(&press)));
         }
         if self.stale {
             panel = panel.child(stale_mark());
@@ -341,6 +524,9 @@ enum Update {
 }
 
 fn update_of(reply: &Value) -> Option<Update> {
+    if reply.get("pressed").is_some() || reply.get("keyed").is_some() {
+        return None;
+    }
     let sent = if reply["frame"].is_null() {
         reply
     } else {
@@ -383,37 +569,65 @@ fn host_path() -> Result<PathBuf, String> {
     Err(format!("no panel host at {}", beside.display()))
 }
 
+struct PageCopy(PathBuf);
+
+impl Drop for PageCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn page_copy(dir: &Path) -> Result<PageCopy, String> {
+    static PAGES: AtomicU64 = AtomicU64::new(0);
+    let name = dir.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+    let n = PAGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let copy = PageCopy(dir.with_file_name(format!("{name}.page-{n}")));
+    crate::installed::copy_folder(dir, &copy.0).map_err(|error| error.to_string())?;
+    Ok(copy)
+}
+
+pub type Shown = Box<dyn FnOnce(Result<Entity<Hosted>, String>, &mut App)>;
+
 pub fn mount(
     name: &str,
     dir: &Path,
     page: Option<&Value>,
     first: fn(&Node) -> Result<(), String>,
+    shown: Shown,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
     let path = host_path()?;
-    let view = cx.new(|_| Hosted {
-        tree: None,
-        stale: false,
-        bounds: Rc::default(),
-    });
+    let view = cx.new(|cx| Hosted::new(first, cx));
     let (name, dir, page) = (name.to_owned(), dir.to_owned(), page.cloned());
-    let shown = view.downgrade();
+    let record = crate::record_for_host();
+    let weak = view.downgrade();
+    let mut shown = Some(shown);
     cx.spawn(async move |cx| {
         let started = cx
             .background_spawn(async move {
-                let mut host = Host::start(&path, &dir, true, page.as_ref())?;
-                host.send(json!({ "cmd": "invalidate" }))?;
-                Ok::<_, String>(host)
+                let copy = page.as_ref().map(|_| page_copy(&dir)).transpose()?;
+                let at = copy.as_ref().map_or(dir.as_path(), |copy| copy.0.as_path());
+                let mut host = Host::start(&path, at, true, page.as_ref())?;
+                host.send(json!({ "cmd": "invalidate", "record": record }))?;
+                Ok::<_, String>((host, copy))
             })
             .await;
-        let mut host = match started {
-            Ok(host) => host,
+        let (mut host, _copy) = match started {
+            Ok(started) => started,
             Err(why) => {
-                cx.update(|cx| crate::installed::failed(&name, &why, cx));
+                if let Some(shown) = shown.take() {
+                    cx.update(|cx| shown(Err(why), cx));
+                }
                 return;
             }
         };
-        let mut judged = false;
+        let stdin = host.stdin.clone();
+        let to_host: ToHost = Rc::new(move |command| {
+            let _ = write(&stdin, &command);
+        });
+        if weak.update(cx, |view, _| view.connect(to_host.clone())).is_err() {
+            return;
+        }
         loop {
             let (back, next) = cx
                 .background_spawn(async move {
@@ -425,45 +639,51 @@ pub fn mount(
             let ended = next.is_err();
             let reply = match next {
                 Ok(Some(reply)) => reply,
-                Ok(None) if shown.upgrade().is_some() => continue,
+                Ok(None) if weak.upgrade().is_some() => continue,
                 Ok(None) => break,
                 Err(error) => json!({ "error": error }),
             };
             if !reply["move"].is_null() {
-                let _ = host.send(json!({ "granted": false }));
+                let granted = weak
+                    .update(cx, |view, _| view.grants(&reply["move"]["serial"]))
+                    .unwrap_or(false);
+                let _ = host.send(json!({ "granted": granted }));
                 continue;
             }
             let Some(update) = update_of(&reply) else {
                 continue;
             };
-            if let (false, Update::Tree(tree)) = (judged, &update) {
-                judged = true;
-                if let Err(why) = first(tree) {
-                    cx.update(|cx| crate::installed::failed(&name, &why, cx));
-                    return;
+            let Ok(taken) = weak.update(cx, |view, cx| {
+                let taken = view.take(update);
+                cx.notify();
+                taken
+            }) else {
+                break;
+            };
+            match taken {
+                Taken::Shown { first: true } => {
+                    if let (Some(shown), Some(view)) = (shown.take(), weak.upgrade()) {
+                        cx.update(|cx| shown(Ok(view), cx));
+                    }
                 }
-            }
-            let gone = shown
-                .update(cx, |view, cx| {
-                    match update {
-                        Update::Tree(tree) => {
-                            view.tree = Some(tree);
-                            view.stale = false;
-                        }
-                        Update::Failed(error) if !view.stale => {
-                            view.stale = true;
-                            eprintln!("deep-app: {name}: {error}");
+                Taken::Refused(why) => match shown.take() {
+                    Some(shown) => {
+                        cx.update(|cx| shown(Err(why), cx));
+                        break;
+                    }
+                    None => {
+                        eprintln!("deep-app: {name}: {why}");
+                        cx.update(|cx| {
                             crate::notice::show(
-                                crate::copy::fill("installed.update_failed", &[&name, &error]),
+                                crate::copy::fill("installed.update_failed", &[&name, &why]),
                                 cx,
                             );
-                        }
-                        Update::Failed(_) => {}
+                        });
                     }
-                    cx.notify();
-                })
-                .is_err();
-            if gone || ended {
+                },
+                Taken::Shown { first: false } | Taken::Kept => {}
+            }
+            if ended {
                 break;
             }
         }
@@ -474,8 +694,45 @@ pub fn mount(
 
 #[cfg(test)]
 mod tests {
-    use super::unknown_element;
-    use crate::panel_tree::parse;
+    use std::{cell::RefCell, rc::Rc};
+
+    use gpui_kit::{point, px, test::TestWindowExt as _, AppContext as _, ScrollDelta, TestAppContext, WindowHandle};
+    use serde_json::{json, Value};
+
+    use super::{page_copy, unknown_element, Hosted, Taken, Update};
+    use crate::panel_tree::{parse, Node};
+
+    const BUTTON: &str = "v_flex .size_full\n  Button \"go\" .w[Number(100.0)] .h[Number(40.0)] :on_click(fn)\n";
+
+    fn passes(_: &Node) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn held(_: &Node) -> Result<(), String> {
+        Err("held".to_owned())
+    }
+
+    fn shown(cx: &mut TestAppContext, tree: &str) -> (WindowHandle<Hosted>, Rc<RefCell<Vec<Value>>>) {
+        let tree = parse(tree).unwrap();
+        assert_eq!(unknown_element(&tree), None);
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let sink = sent.clone();
+        let window = cx.add_window(move |_, cx| {
+            let mut view = Hosted::new(passes, cx);
+            view.connect(Rc::new(move |command| sink.borrow_mut().push(command)));
+            assert!(matches!(view.take(Update::Tree(tree)), Taken::Shown { first: true }));
+            view
+        });
+        cx.update_window(window.into(), |_, window, cx| window.render_frame(cx)).unwrap();
+        (window, sent)
+    }
+
+    fn bounds(cx: &mut TestAppContext, window: WindowHandle<Hosted>) -> Vec<[f64; 4]> {
+        cx.update_window(window.into(), |_, window, cx| window.render_frame(cx)).unwrap();
+        window
+            .update(cx, |view, _, _| view.bounds.borrow().iter().map(|slot| slot.unwrap()).collect())
+            .unwrap()
+    }
 
     #[test]
     fn a_hosted_tree_may_key_its_elements_by_id() {
@@ -487,5 +744,110 @@ mod tests {
     fn an_id_that_is_not_a_string_is_refused() {
         let odd = parse("v_flex :id[Number(1.0)]\n").unwrap();
         assert_eq!(unknown_element(&odd), Some(".id".to_owned()));
+    }
+
+    #[gpui_kit::test]
+    fn a_click_on_a_panel_button_reaches_its_host_as_a_press(cx: &mut TestAppContext) {
+        let (window, sent) = shown(cx, BUTTON);
+        cx.update_window(window.into(), |_, window, cx| window.click("go", cx)).unwrap();
+        assert_eq!(*sent.borrow(), vec![json!({ "cmd": "press", "id": "go", "serial": 1 })]);
+    }
+
+    #[gpui_kit::test]
+    fn a_key_typed_while_the_panel_has_focus_reaches_its_host(cx: &mut TestAppContext) {
+        let (window, sent) = shown(cx, BUTTON);
+        cx.update_window(window.into(), |_, window, cx| {
+            window.click("go", cx);
+            window.press("x", cx);
+        })
+        .unwrap();
+        assert_eq!(sent.borrow().last(), Some(&json!({ "cmd": "key", "key": "x", "serial": 2 })));
+    }
+
+    #[gpui_kit::test]
+    fn a_scrolled_region_moves_its_rows_in_the_app(cx: &mut TestAppContext) {
+        let rows: String = (0..10).map(|_| "    div .h[Number(50.0)]\n").collect();
+        let tree = format!("v_flex .size_full\n  v_flex .h[Number(100.0)] :id[Str(\"rows\")] :overflow_y_scroll[]\n{rows}");
+        let (window, _) = shown(cx, &tree);
+        let before = bounds(cx, window)[2][1];
+        cx.update_window(window.into(), |_, window, cx| {
+            window.scroll("rows", ScrollDelta::Pixels(point(px(0.), px(-60.))), cx);
+        })
+        .unwrap();
+        let after = bounds(cx, window)[2][1];
+        assert!(after < before, "the first row stayed at {before} after a scroll");
+    }
+
+    #[gpui_kit::test]
+    fn only_the_newest_input_may_move_focus_and_only_once(cx: &mut TestAppContext) {
+        let (window, _) = shown(cx, BUTTON);
+        window
+            .update(cx, |view, _, _| {
+                view.input(json!({ "cmd": "press", "id": "go" }));
+                view.input(json!({ "cmd": "press", "id": "go" }));
+                assert!(!view.grants(&json!(1)));
+                assert!(view.grants(&json!(2)));
+                assert!(!view.grants(&json!(2)));
+                assert!(!view.grants(&Value::Null));
+            })
+            .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn a_record_move_asks_every_live_host_to_draw_again_with_the_record(cx: &mut TestAppContext) {
+        let (_window, sent) = shown(cx, BUTTON);
+        super::refresh();
+        let last = sent.borrow().last().cloned().unwrap();
+        assert_eq!(last["cmd"], "invalidate");
+        assert!(["needs_you", "sessions"].iter().all(|name| last["record"].get(name).is_some()), "{last}");
+    }
+
+    #[gpui_kit::test]
+    fn a_first_tree_the_rules_refuse_is_never_shown(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, cx| Hosted::new(held, cx));
+        window
+            .update(cx, |view, _, _| {
+                let taken = view.take(Update::Tree(parse("div\n").unwrap()));
+                assert!(matches!(taken, Taken::Refused(why) if why == "held"));
+                assert!(view.tree.is_none());
+            })
+            .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn a_panel_that_fails_before_its_first_tree_is_never_shown(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, cx| Hosted::new(passes, cx));
+        window
+            .update(cx, |view, _, _| {
+                assert!(matches!(view.take(Update::Failed("thrown".to_owned())), Taken::Refused(_)));
+                assert!(view.tree.is_none());
+            })
+            .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn the_styles_installed_panels_use_are_drawn(cx: &mut TestAppContext) {
+        let tree = "v_flex .size_full\n  div .border[Number(6.0)] .border_color[Str(\"#336699\")] .min_h[Number(70.0)]\n    div .w[Number(10.0)] .h[Number(10.0)]\n  text \"x\" .flex_1 .text_right .opacity[Number(0.5)] .font_semibold .font_bold .text_size[Number(20.0)]\n";
+        let (window, _) = shown(cx, tree);
+        let laid = bounds(cx, window);
+        assert_eq!(laid[2][0] - laid[0][0], 6.0, "the border moved nothing: {laid:?}");
+        assert!(laid[1][3] >= 58.0, "the box ignored its minimum height: {laid:?}");
+    }
+
+    #[test]
+    fn each_page_runs_from_a_folder_of_its_own_that_goes_with_it() {
+        let dir = std::env::temp_dir().join(format!("deep-hosted-page-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("main.js"), "export default 1;\n").unwrap();
+        let (one, two) = (page_copy(&dir).unwrap(), page_copy(&dir).unwrap());
+        assert_ne!(one.0, two.0);
+        assert_ne!(one.0, dir);
+        let gone = one.0.clone();
+        assert!(gone.join("main.js").exists());
+        drop(one);
+        assert!(!gone.exists());
+        assert!(two.0.join("main.js").exists());
+        drop(two);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

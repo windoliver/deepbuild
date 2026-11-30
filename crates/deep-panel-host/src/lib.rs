@@ -193,6 +193,13 @@ impl Panel {
         Ok((tree, nanos))
     }
 
+    fn update_with(&mut self, record: &Value) -> Result<(String, u64), String> {
+        if !record.is_null() {
+            deep_app::push_record(record.clone());
+        }
+        self.update()
+    }
+
     /// Lets `elapsed` of real time pass on the host's clock. A repeating timer re-arms from the moment it fired, so one
     /// jump past its deadline makes every later tick late; short steps keep a 1 Hz timer to a second.
     fn pump(&mut self, elapsed: Duration) {
@@ -219,6 +226,20 @@ impl Panel {
         let _ = self
             .cx
             .update_window(self.window.into(), |_, window, cx| window.blur(cx));
+    }
+
+    fn key(&mut self, key: &str) -> Result<(), String> {
+        self.cx
+            .update_window(self.window.into(), |_, window, cx| {
+                Keystroke::parse_with_os(key, cx.platform_info().os)
+                    .map_err(|error| error.to_string())?;
+                window.press(key, cx);
+                window.render_frame(cx);
+                Ok(())
+            })
+            .map_err(|error| error.to_string())??;
+        self.cx.run_until_parked();
+        Ok(())
     }
 
     fn press(&mut self, id: &str) -> Result<(), String> {
@@ -316,7 +337,7 @@ pub fn serve(
                 let command: Value =
                     serde_json::from_str(&line).map_err(|error| error.to_string())?;
                 match command["cmd"].as_str().unwrap_or_default() {
-                    "invalidate" => match panel.update() {
+                    "invalidate" => match panel.update_with(&command["record"]) {
                         Ok((tree, nanos)) => {
                             // The app asked for this draw: it is the baseline later renders are compared with.
                             let hash = hash_of(&tree);
@@ -369,7 +390,23 @@ pub fn serve(
                                     report_move(&mut panel, &inbox, &mut pending, &serial, held)?;
                                 say(&json!({ "pressed": true }));
                             }
-                            Err(error) => say(&json!({ "error": error })),
+                            Err(error) => say(&json!({ "pressed": false, "error": error })),
+                        }
+                    }
+                    "key" => {
+                        let now = Instant::now();
+                        panel.pump(now - last);
+                        last = now;
+                        held = report_move(&mut panel, &inbox, &mut pending, &serial, held)?;
+                        serial = command["serial"].clone();
+                        let key = command["key"].as_str().unwrap_or_default();
+                        match panel.key(key) {
+                            Ok(()) => {
+                                held =
+                                    report_move(&mut panel, &inbox, &mut pending, &serial, held)?;
+                                say(&json!({ "keyed": true }));
+                            }
+                            Err(error) => say(&json!({ "keyed": false, "error": error })),
                         }
                     }
                     "blur" => {
