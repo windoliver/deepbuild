@@ -2299,7 +2299,7 @@
   "packages/hub/src/contracts.ts": 21,
   "packages/hub/src/core-providers.ts": 1,
   "packages/hub/src/core-worker.ts": 13,
-  "packages/hub/src/core.ts": 545,
+  "packages/hub/src/core.ts": 544,
   "packages/hub/src/could-do.ts": 14,
   "packages/hub/src/decisions-port.ts": 1,
   "packages/hub/src/dependencies.ts": 29,
