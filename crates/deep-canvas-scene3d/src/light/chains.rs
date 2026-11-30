@@ -58,7 +58,7 @@ impl MapUse {
         let has = |f: &str| self.fields.contains(f);
         if self.drawn {
             "base_color"
-        } else if has("base_color") || has("emission") {
+        } else if has("base_color") || has("emission") || has(crate::cover::ROLE) {
             "color"
         } else if has("normal_map") {
             "normal"
@@ -67,6 +67,10 @@ impl MapUse {
         } else {
             "data"
         }
+    }
+
+    pub fn block_format(&self) -> bool {
+        !self.fields.contains(crate::cover::ROLE)
     }
 }
 
@@ -80,4 +84,13 @@ pub(super) fn map_use(out: &mut MapUses, sha: &str, field: &'static str, chain: 
     u.fields.insert(field);
     u.drawn = chain.is_some();
     u.cutoff = chain.and_then(|c| c.cutoff);
+}
+
+pub(super) fn cover_uses(out: &mut MapUses, covers: &[crate::cover::Cover]) {
+    let maps = covers.iter().flat_map(|c| &c.entries);
+    for m in maps.filter_map(|e| e.map.as_ref()) {
+        let u = out.entry(crate::cover::texels(&m.sha)).or_default();
+        u.sha.clone_from(&m.sha);
+        u.fields.insert(crate::cover::ROLE);
+    }
 }

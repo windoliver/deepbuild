@@ -2,6 +2,83 @@
   "advisories": {
     "ignore": []
   },
+  "licenses": {
+    "allow": [
+      "MIT",
+      "Apache-2.0",
+      "Apache-2.0 WITH LLVM-exception",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "0BSD",
+      "ISC",
+      "Zlib",
+      "CC0-1.0",
+      "Unicode-3.0",
+      "CDLA-Permissive-2.0",
+      "NCSA",
+      "BlueOak-1.0.0"
+    ],
+    "dev_allow": [
+      "MPL-2.0",
+      "CC-BY-4.0"
+    ],
+    "exceptions": [
+      {
+        "package": "option-ext",
+        "version": "0.2.0",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: linked into the app unchanged, through dirs-sys; its license covers its own files."
+      },
+      {
+        "package": "cbindgen",
+        "version": "0.28.0",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: runs in a build script on Apple targets and leaves nothing of itself in the app."
+      },
+      {
+        "package": "dwrote",
+        "version": "0.11.5",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: only a Windows build links it, unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-bundle-mp3",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-codec-alac",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-common",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-core",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-metadata",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      }
+    ]
+  },
   "deps": {
     "tests/mitex-archive/Cargo.toml": {
       "dependencies": {
@@ -873,10 +950,6 @@
           "spec": "^0.7",
           "why": "Issue #390: only its force_support_fallback feature, so Vello CPU's scalar level exists on arm64 and x86_64 and the atlas rasterizes at it."
         },
-        "serde_json": {
-          "spec": "^1",
-          "why": "Issue #390: the deep-text CLI's JSON lines; already in the workspace tree."
-        },
         "parley_engine": {
           "spec": "^0.12",
           "why": "Issue #381: the analysis parley's layout runs (UAX #14 opportunities, UAX #29 graphemes, UAX #9 levels), read for the conformance files; already in parley's tree."
@@ -908,6 +981,18 @@
         "unicode-security": {
           "spec": "^0.1.3",
           "why": "Issue #297: UTS #39 skeletons, so two seats' look-alike names are told apart; its confusables table is the one the locked version pins (Unicode 18.0.0)."
+        }
+      }
+    },
+    "crates/deep-text-lines/Cargo.toml": {
+      "dependencies": {
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #390: the shaper, fit check, caches and Unicode readings the deep-text proof binary answers its lines from; the binary moved out of deep-text because #1430's `ms` reads the clock (#2382)."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #390: the deep-text CLI's JSON lines; already in the workspace tree."
         }
       }
     },
@@ -1197,7 +1282,19 @@
         },
         "serde_json": {
           "spec": "^1",
-          "why": "Issue #394: the deep-graph CLI's JSON lines and the layout memory it reads and writes. Already in the workspace tree."
+          "why": "Issue #394: the graphs, layouts and layout memory it reads and writes as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-graph/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-graph": {
+          "spec": "* path=../deep-canvas-graph",
+          "why": "Issue #394: the layout and layout memory the deep-graph proof binary reads, lays out and writes; the binary moved out of the deep-canvas* crate because #399's `ms` reads the clock (#2382)."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #394: the deep-graph CLI's JSON lines. Already in the workspace tree."
         }
       }
     },
@@ -2686,6 +2783,12 @@
         "wasmtime": {
           "spec": "=49.0.5",
           "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
+        }
+      },
+      "dev-dependencies": {
+        "wasm-encoder": {
+          "spec": "=0.258.3",
+          "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
         }
       }
     },

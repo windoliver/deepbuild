@@ -11,6 +11,7 @@ mod albedo;
 pub mod ao;
 mod backdrop;
 pub mod clouds;
+mod cover;
 pub mod created;
 pub mod cull;
 mod diag;
@@ -27,6 +28,7 @@ pub mod history;
 pub mod inset;
 mod kept;
 mod lend;
+mod lights_bind;
 pub mod local;
 pub mod local_tone;
 pub mod maps;
@@ -79,6 +81,7 @@ use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
+use crate::lights_bind::lights_bind;
 pub use crate::mesh::tangents_derived;
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
@@ -117,6 +120,7 @@ const SHADER: &str = concat!(
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
+    include_str!("cover.wgsl"),
     include_str!("caps.wgsl"),
     include_str!("inset_lit.wgsl"),
     include_str!("inset.wgsl")
@@ -1523,57 +1527,6 @@ fn instance(
     }
 }
 
-/// A draw pipeline into the linear and object-ID targets with reversed-Z depth (or the planted
-/// forward Z).
-/// The lights' bind group: the lights, the DFG table, the key sun's cascades and the
-/// environment's cubes.
-#[allow(clippy::too_many_arguments)]
-fn lights_bind(
-    d: &deep_gpu::counted::Wgpu,
-    layout: &wgpu::BindGroupLayout,
-    [lights, dfg, adjusts, lobes]: [&wgpu::Buffer; 4],
-    oit: &oit::Oit,
-    cascades: &wgpu::TextureView,
-    env: &EnvState,
-    glass: &wgpu::TextureView,
-    locals: &wgpu::TextureView,
-    ies: &local::Tables,
-    grid: &wgpu::Buffer,
-    [tints, insets]: [&wgpu::Buffer; 2],
-) -> wgpu::BindGroup {
-    let cube = env.cube.as_ref().map_or(&env.stub, |c| &c.view);
-    let to = env.to.as_ref().map_or(&env.stub, |c| &c.view);
-    bind_group(
-        d,
-        "scene3d lights",
-        layout,
-        [
-            lights.as_entire_binding(),
-            dfg.as_entire_binding(),
-            wgpu::BindingResource::TextureView(cascades),
-            wgpu::BindingResource::TextureView(cube),
-            wgpu::BindingResource::Sampler(&env.sampler),
-            env.buffer.as_entire_binding(),
-            wgpu::BindingResource::TextureView(to),
-            wgpu::BindingResource::Sampler(&env.compare),
-            adjusts.as_entire_binding(),
-            oit.heads.as_entire_binding(),
-            oit.nodes.as_entire_binding(),
-            oit.info.as_entire_binding(),
-            lobes.as_entire_binding(),
-            wgpu::BindingResource::TextureView(glass),
-            wgpu::BindingResource::TextureView(locals),
-            wgpu::BindingResource::TextureView(&ies.view),
-            wgpu::BindingResource::Sampler(&ies.sampler),
-            grid.as_entire_binding(),
-            wgpu::BindingResource::TextureView(env.bg[0].as_ref().map_or(&env.stub, |c| &c.view)),
-            wgpu::BindingResource::TextureView(env.bg[1].as_ref().map_or(&env.stub, |c| &c.view)),
-            tints.as_entire_binding(),
-            insets.as_entire_binding(),
-        ],
-    )
-}
-
 /// A fragment-stage layout entry for a filterable cube texture.
 fn cube_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
@@ -2258,6 +2211,7 @@ impl Renderer {
                 },
                 tint::entry(),
                 inset::entry(),
+                cover::entry(),
             ],
         });
         let oit = oit::Oit::new(d);
@@ -2315,6 +2269,7 @@ impl Renderer {
         let fill = fill::Fill::new(d, planted.fill);
         let tints = tint::Store::new(d);
         let insets = inset::Store::new(d);
+        let covers = cover::Store::new(d);
         let lights_bind = lights_bind(
             d,
             &lights_layout,
@@ -2326,7 +2281,7 @@ impl Renderer {
             &cascade_stub(d),
             &ies,
             &cluster_buffer,
-            [&tints.buffer, &insets.buffer],
+            [&tints.buffer, &insets.buffer, &covers.buffer],
         );
         let ao = ao::Passes::new(device);
         let maps = maps::Store::new(d, &device.queue);
@@ -2612,6 +2567,7 @@ impl Renderer {
             shadow_mark,
             ies,
             tints,
+            covers,
             insets,
             unlit: None,
             to_world: None,
@@ -3353,7 +3309,7 @@ impl Renderer {
             locals,
             &self.ies,
             &self.cluster_buffer,
-            [&self.tints.buffer, &self.insets.buffer],
+            [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
         );
         self.lights_generation += 1;
         self.bound = self.shared_bound();
@@ -4205,6 +4161,7 @@ impl Renderer {
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, &scene.projected, &scene.texels);
+        let remade = remade | self.covers.upload(device, scene);
         if self.tints.upload(device, &scene.tints, keep) | remade {
             self.rebind_lights(device);
         }
@@ -4215,6 +4172,7 @@ impl Renderer {
         self.sways
             .move_all(device, scene, self.planted.sway_first_frame_only);
         self.counts.overlay_rows = self.tints.table(device, &scene.tints, &self.picks);
+        self.covers.table(device, scene, &self.picks, self.planted);
         self.insets
             .write(device, &scene.projected, &scene.texels, &self.picks);
         if self.insets.unlit && self.unlit.is_none() {
