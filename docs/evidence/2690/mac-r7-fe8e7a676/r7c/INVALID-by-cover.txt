@@ -1,0 +1,1 @@
+r7d output is INVALID by cover (merger ruling 2026-11-28): Claude window on screen 13:11:03-13:12:53 inside the failing test. Not a FAIL, not a PASS.

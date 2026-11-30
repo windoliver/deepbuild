@@ -9,7 +9,7 @@ import net from 'node:net';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFacts } from '@deepbuild/adapters';
+import { ADAPTERS, readFacts } from '@deepbuild/adapters';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { canvasItems } from './canvas-doctor.js';
 import { appFootprintItem } from './footprint-doctor.js';
@@ -61,7 +61,7 @@ async function which(name: string, path: string): Promise<string | undefined> {
   }
   return undefined;
 }
-const facts = (agent: string): { billing?: { apiKeyVariables?: string[] } } => readFacts(`${agent}.facts.json`);
+const facts = (agent: string): { billing?: { apiKeyVariables?: string[] }; process: { binary: string } } => readFacts(`${agent}.facts.json`);
 /** A job is reported only at this many failures in a row (#909), so one blip stays quiet. */
 const JOB_FAILURES = 3;
 
@@ -206,7 +206,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   // Each agent's binary, version, sign-in and billing; Claude Code's token lifetime, test prompt and jobs' binary.
   const path = env.PATH ?? '';
   const loginPath = loginPathOf(root);
-  const [claude, codex, paseo] = await Promise.all([which('claude', path), which('codex', path), which('paseo', path)]);
+  const [claude, codex, paseo] = await Promise.all(['claude-code', 'codex', 'paseo'].map((agent) => which(facts(agent).process.binary, path)));
   await Promise.all([claudeItems(claude, loginPath, env, options.prompt, add), codexItems(codex, env, add), paseo ? paseoItems(paseo, add) : undefined]);
   // The canvas: its GPU adapter and tier, a fixture rendered headless against its golden, and its verdict (#140).
   items.push(...(await canvasItems(env)));
@@ -312,7 +312,7 @@ async function claudeItems(claude: string | undefined, loginPath: string | undef
     return;
   }
   const [version, signedIn, token, jobs] = await Promise.all([
-    ran(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which('claude', loginPath),
+    ran(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which(facts(agent).process.binary, loginPath),
   ]);
   const v = /(\d+\.\d+\.\d+[\w.-]*)/.exec(version?.out ?? '')?.[1];
   if (!v) add('claude.binary', agent, 'binary_missing', 'fail', `${claude} --version printed no version`, 'Reinstall Claude Code.');
@@ -405,8 +405,8 @@ async function paseoItems(paseo: string, add: (...a: [string, string, Item['code
 /** A billing key set where your sessions start makes them bill an API account; never shows its value. */
 function billing(agent: string, name: string, env: NodeJS.ProcessEnv, add: (...a: [string, string, Item['code'], Item['level'], string, string]) => void): void {
   const set = (facts(agent).billing?.apiKeyVariables ?? []).filter((k) => env[k]);
-  for (const key of set) add(`${agent === 'codex' ? 'codex' : 'claude'}.billing`, agent, 'billing_api_key', 'warn', `${key} is set in the shell your sessions start from, so ${name} sessions bill an API account, not your plan`, `Unset ${key} where you start sessions if you mean to use your plan.`);
-  if (!set.length) add(`${agent === 'codex' ? 'codex' : 'claude'}.billing`, agent, 'healthy', 'ok', `no API billing variable is set, so ${name} sessions use your plan`, 'Nothing to do.');
+  for (const key of set) add(`${ADAPTERS[agent]}.billing`, agent, 'billing_api_key', 'warn', `${key} is set in the shell your sessions start from, so ${name} sessions bill an API account, not your plan`, `Unset ${key} where you start sessions if you mean to use your plan.`);
+  if (!set.length) add(`${ADAPTERS[agent]}.billing`, agent, 'healthy', 'ok', `no API billing variable is set, so ${name} sessions use your plan`, 'Nothing to do.');
 }
 /** When your Claude Code sign-in token expires: the Keychain item, or the credentials file where there is no Keychain. */
 async function tokenExpiry(env: NodeJS.ProcessEnv): Promise<number | undefined> {
