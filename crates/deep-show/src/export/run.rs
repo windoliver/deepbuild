@@ -85,7 +85,6 @@ impl Hub<'_> {
         if job.software {
             return Err(no_software_adapter());
         }
-        // #502's planted normalizer and sidecar writer, from the scenario.
         let module = self.scenario.module_planted.as_deref();
         let (rides_gain, sidecar_24) = (module == Some(NORMALIZER), module == Some(SIDECAR_24));
         if job.codec == "pdf" {

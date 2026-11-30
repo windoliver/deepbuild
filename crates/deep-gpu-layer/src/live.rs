@@ -981,16 +981,15 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         Ok(a) => a,
         Err(e) => return e,
     };
-    let plants = Plants::of(app.planted);
+    let plants = (Plants::of(app.planted), app.memo.clone());
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
-    let memo = app.memo.clone();
     app.worker.call(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),
         };
-        Live::new(state.gpu.clone(), device, args, plants, path, noop, memo).run()
+        Live::new(state.gpu.clone(), device, args, plants, path, noop).run()
     })
 }
 
@@ -1063,10 +1062,9 @@ impl Live {
         gpu: Arc<Gpu>,
         device: Arc<Device>,
         args: Args,
-        plants: Plants,
+        (plants, memo): (Plants, Arc<deep_canvas_scene3d::memo::Memo>),
         path: Path,
         noop: bool,
-        memo: Arc<deep_canvas_scene3d::memo::Memo>,
     ) -> Live {
         let most = 1 + args
             .events

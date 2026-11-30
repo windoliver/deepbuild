@@ -616,7 +616,7 @@ impl Mesh {
 
     /// The crease set and whether this call derived it: derived once per content key (its
     /// positions and triangles, the angle and `border`, and with `materials` each triangle's
-    /// material, #1782) and kept in `memo`, the host's, at most 64 sets. #1640's planted
+    /// material, #1782) and kept in the host's `memo`, at most 64 sets. #1640's planted
     /// readers: `crease_below_angle` keeps the edges under the angle, `edges_derive_every_frame`
     /// skips the memo; #1782's [`PLANTED_SHARED`] keeps every edge two triangles share.
     pub fn crease_set(

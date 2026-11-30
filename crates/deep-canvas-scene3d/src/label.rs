@@ -53,9 +53,7 @@ impl PartialEq for AtlasPage {
     }
 }
 
-/// The labels' shaper, their runs (shaped once per text, role and size) and the core's atlas; and
-/// the memo of what evaluation derives once per content key, which the host owns and may share
-/// between its labels.
+/// The labels' shaper, their runs (shaped once per text, role and size) and the core's atlas.
 pub struct Labels {
     shaper: Shaper,
     atlas: Atlas,
@@ -88,9 +86,6 @@ impl Labels {
         Self::sharing(Arc::default())
     }
 
-    /// Labels whose evaluations keep what they derive in `memo`, which the host shares with
-    /// its other labels, so a crease set, an IES table, a shore field or a plate's tiles derived
-    /// for one is read by every other.
     pub fn sharing(memo: Arc<Memo>) -> Self {
         Labels {
             shaper: Shaper::new(),
@@ -105,9 +100,12 @@ impl Labels {
         }
     }
 
-    /// The memo evaluations keep what they derive in.
     pub fn memo(&self) -> &Arc<Memo> {
         &self.memo
+    }
+
+    pub fn twin(&self) -> Labels {
+        Labels::sharing(self.memo.clone())
     }
 
     /// The atlas pages, as the frame's glyphs sample them.

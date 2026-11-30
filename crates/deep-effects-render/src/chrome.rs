@@ -171,7 +171,6 @@ impl Operator {
     }
 }
 
-/// The chrome-fx@1 manifest this build ships, which the pack's reader takes as its input.
 const PACK: &str = include_str!("../../../packs/chrome-fx-1.0.0/pack.json");
 
 /// A chrome-fx@1 operator from the shipped pack.

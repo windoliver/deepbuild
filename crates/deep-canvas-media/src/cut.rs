@@ -289,8 +289,7 @@ fn kept_set(keep: Option<&Value>, n: usize, id: &str) -> Result<BTreeSet<usize>,
     Ok(out)
 }
 
-/// The recipe `id` of `doc`, planned: read through the host's `reads`, placed and crossfaded;
-/// `planted` is the module's planted wrong program, if the check's options name one.
+/// The recipe `id` of `doc`, planned: read through the host's `reads`, placed and crossfaded.
 pub fn plan(
     doc: &Value,
     id: &str,

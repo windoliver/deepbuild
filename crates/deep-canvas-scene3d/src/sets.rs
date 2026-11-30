@@ -57,18 +57,16 @@ pub fn read_light(
     assets: Option<Assets<'_>>,
 ) -> Result<(), Refused> {
     let memo = Memo::default();
-    read_light_in(light, params, path, doc, tables, assets, &memo)
+    read_light_in(light, params, path, doc, tables, (assets, &memo))
 }
 
-/// [`read_light`], a distribution's table parsed once per hash in `memo`, the host's.
 pub(crate) fn read_light_in(
     light: Option<&mut Light>,
     params: &Value,
     path: &str,
     doc: &Map<String, Value>,
     tables: &mut Vec<Arc<Distribution>>,
-    assets: Option<Assets<'_>>,
-    memo: &Memo,
+    (assets, memo): (Option<Assets<'_>>, &Memo),
 ) -> Result<(), Refused> {
     let Some(l) = light else { return Ok(()) };
     let field = |k: &str| format!("{path}/{k}");

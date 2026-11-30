@@ -2,10 +2,10 @@
 //! lowered form, which is returned with the issues, the notices and the draw list.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
+use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
 use super::{
@@ -214,8 +214,6 @@ fn lower<'a>(
     let mut issues = Vec::new();
     let mut notices = Vec::new();
     let mut draws = Vec::new();
-    // The host's worker threads, which the check's options lend it (#857's pool): the check
-    // starts none and reads no machine.
     let pool = packs.pool.as_deref();
     // `fw` and `fh` read the document's design size (Units and axes).
     if let (Some(size), Some(Value::Object(items))) = (frame_of(doc), items.as_deref_mut()) {
@@ -488,46 +486,6 @@ fn finish(
     }
 }
 
-/// The items a document holds before its per-item work splits across threads (AC8 of #306: a
-/// 10,000-item document checks in under 50 ms); below it, threads cost more than they save.
-const SPLIT_FROM: usize = 2048;
-
-/// The most chunks a big document's per-item work splits into.
-const MOST_CHUNKS: usize = 8;
-
-/// Runs `work` over `entries` in chunks once there are [`SPLIT_FROM`] or more (one per thread
-/// `pool` lends, its performance cores up to [`MOST_CHUNKS`]; with no pool, [`MOST_CHUNKS`] in
-/// turn), and in one chunk below that, and returns each chunk's result in order. Each chunk's
-/// work is the same whatever runs it, so the results joined in order are the same for any count.
-fn in_chunks<T: Send, R: Send>(
-    pool: Option<&dyn Pool>,
-    entries: &mut [T],
-    work: impl Fn(&mut [T]) -> R + Sync,
-) -> Vec<R> {
-    let threads = if entries.len() < SPLIT_FROM {
-        1
-    } else {
-        pool.map_or(MOST_CHUNKS, |p| p.performance_cores().clamp(1, MOST_CHUNKS))
-    };
-    in_threads(pool, entries, threads, work)
-}
-
-/// Runs `work` on each index below `count`, a chunk of indexes per thread `pool` lends, its
-/// performance cores up to [`MOST_CHUNKS`], and on the caller's thread with no pool (#1172: a pack
-/// field's entries, each checked on its own).
-#[inline(never)]
-pub fn each_index(pool: Option<&dyn Pool>, count: usize, work: &(dyn Fn(usize) + Sync)) {
-    let threads = pool.map_or(1, |p| {
-        p.performance_cores().clamp(1, MOST_CHUNKS).min(count)
-    });
-    let mut indexes: Vec<usize> = (0..count).collect();
-    in_threads(pool, &mut indexes, threads, |chunk| {
-        for i in chunk.iter() {
-            work(*i);
-        }
-    });
-}
-
 /// The steps of a check after its items, in their order.
 #[derive(Clone, Copy)]
 enum Tail {
@@ -536,81 +494,13 @@ enum Tail {
     Document,
 }
 
-/// Runs `work` over `entries` in `threads` chunks, on `pool`'s threads when there are two or
-/// more, and returns each chunk's result in order; with no pool, the chunks run in turn on the
-/// caller's thread.
-fn in_threads<T: Send, R: Send>(
-    pool: Option<&dyn Pool>,
-    entries: &mut [T],
-    threads: usize,
-    work: impl Fn(&mut [T]) -> R + Sync,
-) -> Vec<R> {
-    if threads <= 1 {
-        return vec![work(entries)];
-    }
-    let size = entries.len().div_ceil(threads).max(1);
-    let Some(pool) = pool else {
-        return entries.chunks_mut(size).map(&work).collect();
-    };
-    // Each chunk and its result in a slot of its own, which one job alone locks.
-    let slots: Vec<Mutex<(&mut [T], Option<R>)>> = entries
-        .chunks_mut(size)
-        .map(|chunk| Mutex::new((chunk, None)))
-        .collect();
-    pool.run(threads, slots.len(), &|k, _| {
-        let mut slot = slots[k].lock().unwrap_or_else(|e| e.into_inner());
-        let (chunk, out) = &mut *slot;
-        *out = Some(work(chunk));
-    });
-    // A chunk a pool left unrun runs here, so no chunk's findings are ever missing.
-    slots
-        .into_iter()
-        .map(|s| {
-            let (chunk, out) = s.into_inner().unwrap_or_else(|e| e.into_inner());
-            out.unwrap_or_else(|| work(chunk))
-        })
-        .collect()
-}
-
-/// A copy of `doc` to lower: its items copied in chunks across `pool`'s threads, in their order.
-fn copy_of(doc: &Value, pool: Option<&dyn Pool>) -> Value {
-    let Some(Value::Object(items)) = member(doc, "items") else {
-        return doc.clone();
-    };
-    let Some(fields) = doc.as_object() else {
-        return doc.clone();
-    };
-    let mut entries: Vec<(&String, &Value)> = items.iter().collect();
-    let parts = in_chunks(pool, &mut entries, |chunk| {
-        chunk
-            .iter()
-            .map(|(k, v)| ((*k).clone(), (*v).clone()))
-            .collect::<Vec<_>>()
-    });
-    let mut copied = Map::with_capacity(items.len());
-    for part in parts {
-        copied.extend(part);
-    }
-    let mut out = Map::with_capacity(fields.len());
-    for (k, v) in fields {
-        let v = if k == "items" {
-            Value::Object(std::mem::take(&mut copied))
-        } else {
-            v.clone()
-        };
-        out.insert(k.clone(), v);
-    }
-    Value::Object(out)
-}
-
 /// The frame CPU the budget estimate allows a document, in ms (`document.budget`).
 pub const FRAME_CPU_MS: f64 = 16.0;
 
 /// The checks canvas modules register over their kinds' items, and the budget estimate over
 /// the costs they register, and in a document with no budget class over what operators declare
 /// on the items they apply to: a module's code carries its catalog's fix, and the estimate past
-/// the frame's CPU is `over_budget`, naming the items that cost. Each check reads `planted`, the
-/// module's planted wrong program the check's options name.
+/// the frame's CPU is `over_budget`, naming the items that cost.
 fn module_checks(
     lowered: &Value,
     sealed: &Sealed,

@@ -269,7 +269,7 @@ pub struct Tile {
 }
 
 /// #2017: a plate's tiles from its full-detail mesh `full` (keyed by `hash`), made once per
-/// content key and kept in `memo`, the host's; none where the plate draws at full detail only: `lod_levels` under 2, or a mesh
+/// content key; none where the plate draws at full detail only: `lod_levels` under 2, or a mesh
 /// that is no longer one vertex per sample (a stack or flat shading changed it).
 pub fn tiles(
     params: &Value,

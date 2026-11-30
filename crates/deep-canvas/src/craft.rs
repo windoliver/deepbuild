@@ -13,16 +13,12 @@ use serde_json::Value;
 /// The pack's name, as its checks' registry entries give it.
 pub const PACK: &str = "craft@1";
 
-/// The table's text, compiled in: the crate's own data, read wherever a check is listed.
 const TABLE: &str = include_str!("craft.json");
 
-/// A check's name, as the table's text spells it: borrowed from that text, so a name outlives
-/// the parsed table it was read with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name(&'static str);
 
 impl Name {
-    /// The name.
     pub fn as_str(self) -> &'static str {
         self.0
     }
@@ -52,12 +48,10 @@ pub struct Check {
     pub fix: String,
 }
 
-/// Every craft@1 check, in the table's order, parsed from the table on each call: a caller
-/// that reads the table more than once holds what this returns.
+/// Every craft@1 check, in the table's order.
 pub fn checks() -> Vec<Check> {
     let table: Value = serde_json::from_str(TABLE).unwrap_or_default();
     let text = |c: &Value, k: &str| c[k].as_str().unwrap_or_default().to_string();
-    // A name is a plain string in the table (no escapes), so its quoted spelling there is it.
     let name = |c: &Value| {
         let name = c["name"].as_str().unwrap_or_default();
         let at = TABLE.find(&format!("\"{name}\"")).map_or(0, |i| i + 1);

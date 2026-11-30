@@ -993,3 +993,25 @@ fn euler_of(r: &[Vec3; 3]) -> Vec3 {
         deg(atan2(r[1][0], r[0][0])),
     ]
 }
+
+impl Scene {
+    pub fn plant_shore_from_centre(&mut self, doc: &Value, memo: &Memo) -> Result<(), Refused> {
+        let (Some(map), Some(water)) = (doc.as_object(), self.water.as_mut()) else {
+            return Ok(());
+        };
+        let w = Arc::make_mut(water);
+        let plates: Vec<[f64; 4]> = w.plates.iter().map(|(_, p)| *p).collect();
+        if let Some(shore) = &mut w.shore {
+            shore.field = Some(crate::shore::field(
+                map,
+                &w.material,
+                shore,
+                &self.layers,
+                &plates,
+                w.level,
+                (crate::shore::Planted::FromCentre, memo),
+            )?);
+        }
+        Ok(())
+    }
+}

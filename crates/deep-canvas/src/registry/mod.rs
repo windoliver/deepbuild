@@ -20,6 +20,7 @@ pub mod fields;
 mod implementation;
 pub mod lists;
 pub mod paths;
+mod rules;
 mod semver;
 mod shapes;
 
@@ -32,6 +33,7 @@ use serde_json::{json, Value};
 use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
+pub use rules::PlantedRule;
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
@@ -442,10 +444,6 @@ pub struct Raised {
 /// lowered it)`.
 pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
-/// A [`Rule`] that also reads the module's planted wrong program, when the check's options name
-/// one, so a module keeps no switch of its own.
-pub type PlantedRule = fn(&Value, &str, &Value, Option<&str>) -> Vec<Raised>;
-
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
 
@@ -753,7 +751,6 @@ pub struct Registrar {
     pub catalog: Vec<CatalogEntry>,
     /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
-    /// Its checks that read its planted wrong program, by kind (`family.name`).
     pub planted_rules: Vec<(String, PlantedRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
@@ -920,12 +917,6 @@ impl Registrar {
     /// Its check over items of the kind `family.name`.
     pub fn rule(&mut self, kind: &str, rule: Rule) -> &mut Self {
         self.rules.push((kind.into(), rule));
-        self
-    }
-
-    /// Its check over items of the kind `family.name` that reads its planted wrong program.
-    pub fn planted_rule(&mut self, kind: &str, rule: PlantedRule) -> &mut Self {
-        self.planted_rules.push((kind.into(), rule));
         self
     }
 
@@ -1668,33 +1659,6 @@ impl Sealed {
         out["params"] = params(item.get("params").unwrap_or(&Value::Null));
         out["kind"] = json!(to);
         Some(out)
-    }
-
-    /// Every module's check over items of the kind `family.name`, with its module.
-    pub fn rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, Rule)> {
-        let mut out = Vec::new();
-        for m in &self.modules {
-            for (k, rule) in &m.shapes.rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
-        }
-        out
-    }
-
-    /// Every module's check over items of the kind `family.name` that reads its planted wrong
-    /// program, with its module.
-    pub fn planted_rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, PlantedRule)> {
-        let mut out = Vec::new();
-        for m in &self.modules {
-            for (k, rule) in &m.shapes.planted_rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
-        }
-        out
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.

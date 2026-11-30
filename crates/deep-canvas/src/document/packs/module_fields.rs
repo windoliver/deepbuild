@@ -12,6 +12,12 @@ use crate::schedule::Pool;
 /// the host lends the pack check, if any (#1172), each refusal as `(path under the field, why)`.
 pub type PackField = fn(&Value, Option<&dyn Pool>) -> Vec<(String, String)>;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ran {
+    pub kits: u64,
+    pub fields: u64,
+}
+
 impl Registrar {
     /// A pack field this module reads, which the pack check holds to `check`: a pack that carries
     /// it is checked by this module, never refused as a field no one reads.

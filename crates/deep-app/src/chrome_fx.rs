@@ -146,7 +146,6 @@ pub const WORKING_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
 /// prompts.
 pub const FIXED_ROLES: [&str; 3] = ["status_mark", "card", "prompt"];
 
-/// The chrome-fx@1 manifest the app ships, which the pack's reader takes as its input.
 const PACK: &str = include_str!("../../../packs/chrome-fx-1.0.0/pack.json");
 
 /// The pack's operators, checked once.

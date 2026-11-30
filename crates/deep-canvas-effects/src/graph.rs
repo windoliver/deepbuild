@@ -1179,8 +1179,7 @@ fn read_responses(
 }
 
 /// The step functions canvas modules ship (#486: scene3d's `core.bump@1`), which any operator
-/// calls by name as it calls a pack's: built by the read or the inlining that first looks one
-/// up, and held by it, so an operator that calls none never builds them.
+/// calls by name as it calls a pack's.
 #[derive(Default)]
 struct Shipped(std::cell::OnceCell<Functions>);
 
@@ -1251,7 +1250,6 @@ pub fn inline_functions(
     inline_with(op, functions, &Shipped::default(), rule)
 }
 
-/// [`inline_functions`] with the shipped step functions `shipped` holds.
 fn inline_with(
     op: &Value,
     functions: &Functions,

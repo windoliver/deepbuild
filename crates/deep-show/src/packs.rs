@@ -533,6 +533,15 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// the document's items for each nested instance.
 pub const PLANTED: [&str; 2] = ["expansion_counts_after", "expansion_copies_items"];
 
+pub(crate) fn lent(
+    scenario: &crate::hub::Scenario,
+    pool: Option<std::sync::Arc<dyn deep_canvas::schedule::Pool>>,
+) -> Packs {
+    let mut packs = Packs::new(planted(scenario));
+    packs.pool = pool;
+    packs
+}
+
 /// The expansion's and the pack check's wrong programs the scenario plants.
 pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
     use crate::hub::Planted;
@@ -564,7 +573,6 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         drops_moved: scenario.planted == Some(Planted::LoaderDropsMovedInstances),
         walk_inputs: (scenario.planted == Some(Planted::ExpandsInHashOrder))
             .then_some(walk_in_hash_order as deep_canvas::document::packs::WalkInputs),
-        // #499: the media module's checks and expansions read its planted wrong program here.
         module: module.and_then(|p| deep_canvas_media::PLANTED.into_iter().find(|m| *m == p)),
         // #222: the planted cue-list expander.
         expander: scenario

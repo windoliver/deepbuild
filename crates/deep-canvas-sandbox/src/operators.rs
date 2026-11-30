@@ -1,16 +1,8 @@
-//! Each WebAssembly operator's proposal and visit name, as the pinned parser lists them: wasmparser
-//! 0.258.3's `for_each_operator!`, with the features this crate builds it with (`simd` among them).
-//! The table was written out from that list when the pin was set, so it is plain code the canvas
-//! lint reads, not a macro's expansion; a parser that adds an operator reaches the last arm, whose
-//! `unknown` proposal needs every feature and is refused by name. Bumping the pin means writing
-//! the table out again from the new list (one arm per `@proposal Op => visit_name` entry).
-//!
-//! The operator, proposal and visit names come from wasmparser (the Bytecode Alliance's
-//! wasm-tools), licensed Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
+// The operator, proposal and visit names are wasmparser 0.258.3's (the Bytecode Alliance's wasm-tools).
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 
 use wasmparser::Operator;
 
-/// The proposal and the visit name of `op`, from the parser's own list.
 pub(crate) fn classify(op: &Operator<'_>) -> (&'static str, &'static str) {
     match op {
         Operator::Unreachable { .. } => ("mvp", "visit_unreachable"),

@@ -25,6 +25,7 @@ use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 use crate::light;
 pub use crate::light::{Light, Material};
 use crate::look::Look3;
+use crate::memo::Memo;
 use crate::trail::frame_interval;
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
@@ -996,33 +997,6 @@ impl Scene {
         }
     }
 
-    /// #268's wrong field, reachable only through `deep-gpu --planted`: the water's shore baked
-    /// with each item's centre standing for where it meets the water.
-    pub fn plant_shore_from_centre(
-        &mut self,
-        doc: &Value,
-        memo: &crate::memo::Memo,
-    ) -> Result<(), Refused> {
-        let (Some(map), Some(water)) = (doc.as_object(), self.water.as_mut()) else {
-            return Ok(());
-        };
-        let w = Arc::make_mut(water);
-        let plates: Vec<[f64; 4]> = w.plates.iter().map(|(_, p)| *p).collect();
-        if let Some(shore) = &mut w.shore {
-            shore.field = Some(crate::shore::field(
-                map,
-                &w.material,
-                shore,
-                &self.layers,
-                &plates,
-                w.level,
-                crate::shore::Planted::FromCentre,
-                memo,
-            )?);
-        }
-        Ok(())
-    }
-
     /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
     /// read from the unwelded mesh, or drawn over what is in front of them; and #1640's
     /// (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`).
@@ -1030,8 +1004,7 @@ impl Scene {
         &mut self,
         unwelded: bool,
         over: bool,
-        planted: Option<&str>,
-        memo: &crate::memo::Memo,
+        (planted, memo): (Option<&str>, &Memo),
     ) {
         let spans = planted.and_then(crate::spans::Planted::named);
         for line in self.layers.iter_mut().flat_map(|l| &mut l.lines) {
@@ -1766,8 +1739,7 @@ pub(crate) fn evaluate_compiled(
     // #265: the places trails and wakes read at earlier times, kept across frames by the
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
-    // What evaluation derives once per content key, kept in the host's memo the labels carry.
-    let derived = labels.memo().clone();
+    let kept = labels.memo().clone();
     if crate::trail::samples(doc_items) {
         memo.borrow_mut().of(map, program);
     }
@@ -1999,7 +1971,7 @@ pub(crate) fn evaluate_compiled(
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
                     let l = edge_line(
-                        doc, &items, id, params, look, seconds, outlines, assets, &derived,
+                        doc, &items, id, params, look, seconds, outlines, assets, &kept,
                     )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
@@ -2267,7 +2239,7 @@ pub(crate) fn evaluate_compiled(
                         // #3036: its tracks lower and darken what it draws, tiles and all.
                         let read = (doc, map, program, t);
                         let (built, hash) = crate::tracks::of(plate, read, &memo, &items, &ask)?;
-                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash, &derived) {
+                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash, &kept) {
                             let plate = layer.solids.pop().expect("just pushed");
                             let lod_px = crate::lod::lod_px(map);
                             for t in tiles.iter() {
@@ -2405,8 +2377,7 @@ pub(crate) fn evaluate_compiled(
                         &path,
                         map,
                         &mut tables,
-                        assets,
-                        &derived,
+                        (assets, &kept),
                     )?;
                     sun = Some(Sun {
                         id: id.clone(),
@@ -2441,8 +2412,7 @@ pub(crate) fn evaluate_compiled(
                         &path,
                         map,
                         &mut tables,
-                        assets,
-                        &derived,
+                        (assets, &kept),
                     )?;
                 }
                 // A material draws nothing itself; the objects naming it read it (#418). A group
@@ -2939,8 +2909,7 @@ pub(crate) fn evaluate_compiled(
                 &scene.layers,
                 &plates,
                 w.level,
-                crate::shore::Planted::None,
-                &derived,
+                (crate::shore::Planted::None, &kept),
             )?);
         }
         // #968: the flow sampled over the plates.

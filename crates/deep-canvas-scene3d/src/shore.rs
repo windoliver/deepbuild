@@ -606,15 +606,12 @@ fn key_of(grid: &Grid, level: f64, reach: f64, solids: &[&Solid], planted: Plant
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The most fields a memo keeps baked, by key, so a frame never bakes again what an earlier one
-/// did.
+/// The fields a memo keeps baked, by key, so a frame never bakes again what an earlier one did.
 pub(crate) const KEPT: usize = 8;
 
 /// The field for `shore` over the plates `plates` ([min x, min z, max x, max z] at rest) at
 /// `level`, from the solids of `layers` the shore's collection holds: baked, or the one already
-/// baked under its key in `memo`, the host's. A field past [`MAX_SIDE`] cells a side is refused,
-/// naming the count.
-#[allow(clippy::too_many_arguments)]
+/// baked under its key. A field past [`MAX_SIDE`] cells a side is refused, naming the count.
 pub fn field(
     doc: &Map<String, Value>,
     material: &str,
@@ -622,8 +619,7 @@ pub fn field(
     layers: &[Layer3],
     plates: &[[f64; 4]],
     level: f64,
-    planted: Planted,
-    memo: &crate::memo::Memo,
+    (planted, memo): (Planted, &crate::memo::Memo),
 ) -> Result<Arc<Field>, Refused> {
     let set = members(doc, material, &shore.collection)?;
     let mut lo = [f64::INFINITY; 2];

@@ -1099,8 +1099,6 @@ pub struct App {
     pub relation_reads: std::collections::BTreeSet<&'static str>,
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
-    /// What scene evaluation derives once per content key (#1640's crease sets, #268's shore
-    /// fields, #2017's tiles), kept for the run and shared by its views.
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 

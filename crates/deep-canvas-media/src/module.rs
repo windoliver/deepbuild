@@ -258,8 +258,7 @@ fn strips_of<'d>(doc: &'d Value, asset: &str) -> Vec<(String, &'d Value)> {
     out
 }
 
-/// The fields a picture and its sound must agree on, as the check compares them; `planted`, the
-/// module's planted wrong program, compares `start` alone.
+/// The fields a picture and its sound must agree on, as the check compares them.
 fn linked_fields(planted: Option<&str>) -> &'static [&'static str] {
     if matches!(
         planted,
