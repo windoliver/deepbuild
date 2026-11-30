@@ -122,10 +122,10 @@ pub struct Plants {
 }
 
 impl Plants {
-    fn now() -> Plants {
+    fn of(planted: Option<&str>) -> Plants {
         Plants {
-            raw: crate::planted("cut_on_raw_times"),
-            silent: crate::planted("cut_drops_fragments"),
+            raw: planted == Some("cut_on_raw_times"),
+            silent: planted == Some("cut_drops_fragments"),
         }
     }
 }
@@ -289,12 +289,14 @@ fn kept_set(keep: Option<&Value>, n: usize, id: &str) -> Result<BTreeSet<usize>,
     Ok(out)
 }
 
-/// The recipe `id` of `doc`, planned: read through the host's `reads`, placed and crossfaded.
+/// The recipe `id` of `doc`, planned: read through the host's `reads`, placed and crossfaded;
+/// `planted` is the module's planted wrong program, if the check's options name one.
 pub fn plan(
     doc: &Value,
     id: &str,
     item: &Value,
     reads: Option<&dyn Reads>,
+    planted: Option<&str>,
 ) -> Result<Plan, Vec<Refusal>> {
     let p = item.get("params").unwrap_or(&Value::Null);
     let name = p
@@ -420,7 +422,7 @@ pub fn plan(
         min: at(min),
         max: at(max).max(at(min)),
     };
-    let (runs, fragments) = lay(&pcm, &words, &keep, &s, Plants::now());
+    let (runs, fragments) = lay(&pcm, &words, &keep, &s, Plants::of(planted));
     let removed = (0..words.len()).filter(|k| !keep.contains(k)).collect();
     Ok(Plan {
         asset: sha.to_string(),
@@ -523,7 +525,7 @@ fn lay(
 
 /// The expansion at check.
 pub fn expand(req: &Request<'_>) -> Result<Lowered, Vec<Refusal>> {
-    lower(req.doc, req.id, req.item, req.reads)
+    lower(req.doc, req.id, req.item, req.reads, req.module)
 }
 
 /// The recipe `id` of `doc` lowered: each run a strip, each strip's picture for a recording with
@@ -533,8 +535,9 @@ pub fn lower(
     id: &str,
     item: &Value,
     reads: Option<&dyn Reads>,
+    planted: Option<&str>,
 ) -> Result<Lowered, Vec<Refusal>> {
-    let plan = plan(doc, id, item, reads)?;
+    let plan = plan(doc, id, item, reads, planted)?;
     let f = |s: i64| plan.flicks(s);
     let fade = |n: i64| json!({"length": f(n), "curve": "equal_power"});
     let mut strips = Map::new();

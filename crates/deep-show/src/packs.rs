@@ -420,7 +420,7 @@ pub fn timings(
     let reads = packs.reads.as_ref().map(|r| r.0.as_ref());
     let started = std::time::Instant::now();
     for (id, item) in items.iter().filter(|(_, i)| i["kind"] == "cut.words@1") {
-        let _ = deep_canvas_media::cut::lower(doc, id, item, reads);
+        let _ = deep_canvas_media::cut::lower(doc, id, item, reads, packs.planted.module);
     }
     out.insert(
         "cut_ms".into(),
@@ -564,6 +564,8 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         drops_moved: scenario.planted == Some(Planted::LoaderDropsMovedInstances),
         walk_inputs: (scenario.planted == Some(Planted::ExpandsInHashOrder))
             .then_some(walk_in_hash_order as deep_canvas::document::packs::WalkInputs),
+        // #499: the media module's checks and expansions read its planted wrong program here.
+        module: module.and_then(|p| deep_canvas_media::PLANTED.into_iter().find(|m| *m == p)),
         // #222: the planted cue-list expander.
         expander: scenario
             .module_planted

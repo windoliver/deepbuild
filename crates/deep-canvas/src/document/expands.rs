@@ -27,6 +27,8 @@ pub struct Request<'a> {
     pub entries: &'a Entries<'a>,
     /// A planted wrong program of the module's, by name, off by default.
     pub planted: Option<&'static str>,
+    /// The module's planted wrong program its checks read, which the check's options name.
+    pub module: Option<&'static str>,
     /// What the host reads for it, when the host gave a reader (#1518).
     pub reads: Option<&'a dyn Reads>,
 }
@@ -187,6 +189,7 @@ pub(super) fn run(
             item: &item,
             entries: &entries,
             planted,
+            module: packs.planted.module,
             reads: packs.reads.as_ref().map(|r| r.0.as_ref()),
         };
         let lowered = match expand(&request) {

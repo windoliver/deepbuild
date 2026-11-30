@@ -20,7 +20,9 @@ use crate::grammar::{
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
 };
-use crate::registry::{self, core_name, Cost, Range, Rule, Sealed, SealedModule, Semver};
+use crate::registry::{
+    self, core_name, Cost, PlantedRule, Range, Rule, Sealed, SealedModule, Semver,
+};
 use crate::schedule::Pool;
 
 /// The closed list of item roles.
@@ -449,7 +451,13 @@ fn finish(
         let (mut issues, mut notices) = (Vec::new(), Vec::new());
         for step in part.iter() {
             match step {
-                Tail::Modules => module_checks(lowered, sealed, &mut issues, &mut notices),
+                Tail::Modules => module_checks(
+                    lowered,
+                    sealed,
+                    packs.planted.module,
+                    &mut issues,
+                    &mut notices,
+                ),
                 Tail::Budget => {
                     budget_check(lowered, sealed, coefficients, sizes, pool, &mut issues)
                 }
@@ -601,10 +609,12 @@ pub const FRAME_CPU_MS: f64 = 16.0;
 /// The checks canvas modules register over their kinds' items, and the budget estimate over
 /// the costs they register, and in a document with no budget class over what operators declare
 /// on the items they apply to: a module's code carries its catalog's fix, and the estimate past
-/// the frame's CPU is `over_budget`, naming the items that cost.
+/// the frame's CPU is `over_budget`, naming the items that cost. Each check reads `planted`, the
+/// module's planted wrong program the check's options name.
 fn module_checks(
     lowered: &Value,
     sealed: &Sealed,
+    planted: Option<&str>,
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) {
@@ -614,21 +624,36 @@ fn module_checks(
     let mut cost = 0.0;
     let mut costly = Vec::new();
     // A document holds few kinds and many items: each kind text's rules and costs are looked up once.
-    type Registered<'s> = Option<(Vec<(&'s SealedModule, Rule)>, Vec<Cost>)>;
+    type Registered<'s> = Option<(
+        Vec<(&'s SealedModule, Rule)>,
+        Vec<(&'s SealedModule, PlantedRule)>,
+        Vec<Cost>,
+    )>;
     let mut by_kind: BTreeMap<&str, Registered<'_>> = BTreeMap::new();
     for (id, item) in items {
         let Some(text) = kind_text(item) else {
             continue;
         };
         let registered = by_kind.entry(text).or_insert_with(|| {
-            crate::kinds::parse_kind(text)
-                .map(|(full, _)| (sealed.rules_for(&full), sealed.costs_for(&full)))
+            crate::kinds::parse_kind(text).map(|(full, _)| {
+                (
+                    sealed.rules_for(&full),
+                    sealed.planted_rules_for(&full),
+                    sealed.costs_for(&full),
+                )
+            })
         });
-        let Some((rules, costs)) = registered else {
+        let Some((rules, planted_rules, costs)) = registered else {
             continue;
         };
-        for &(module, rule) in rules.iter() {
-            for r in rule(lowered, id, item) {
+        let raised = (rules.iter())
+            .map(|&(module, rule)| (module, rule(lowered, id, item)))
+            .chain(
+                (planted_rules.iter())
+                    .map(|&(module, rule)| (module, rule(lowered, id, item, planted))),
+            );
+        for (module, raised) in raised {
+            for r in raised {
                 // The value refused at the issue's path, as the document holds it.
                 let actual = lowered
                     .pointer(&format!("/{}", r.path))

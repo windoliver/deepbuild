@@ -54,7 +54,8 @@ pub const FLICKS: i64 = 705_600_000;
 /// spawn whose round robin picks by hash alone, and a foley job named by its action alone that
 /// takes the first bound collection's material for every occurrence; and #1518's: a cut recipe
 /// that skips the move and cuts at each raw point, one that drops a fragment and lists nothing, and
-/// a `cut.heard` that reads a missing transcript as an empty one and fails no lost word.
+/// a `cut.heard` that reads a missing transcript as an empty one and fails no lost word. A scenario
+/// names one: the module's check reads it from the check's options, and deep-show from its scenario.
 pub const PLANTED: [&str; 42] = [
     "av_link_compares_start_only",
     "av_link_start_only",
@@ -99,16 +100,3 @@ pub const PLANTED: [&str; 42] = [
     "cut_drops_fragments",
     "cut_heard_passes_empty",
 ];
-
-static PLANTED_NOW: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
-
-/// Plants one of [`PLANTED`] for the checks that follow, or none.
-pub fn plant(name: Option<&str>) {
-    let found = name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied());
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) = found;
-}
-
-/// Whether `name` is planted.
-pub fn planted(name: &str) -> bool {
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) == Some(name)
-}

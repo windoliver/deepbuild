@@ -86,6 +86,9 @@ pub struct Planted {
     pub orphan_drops: bool,
     /// #1961: that load hands the broken-out ID to the new expansion, which writes it.
     pub orphan_hands_id: bool,
+    /// A canvas module's planted wrong program, which that module's checks read (#499's
+    /// `av_link_start_only`): the check's options carry it, so no module keeps a switch of its own.
+    pub module: Option<&'static str>,
     /// #222: a canvas module's planted wrong expansion of its own kind, by name.
     pub expander: Option<&'static str>,
     /// #1857: the expansion's count refuses nothing until everything is expanded.
