@@ -95,13 +95,13 @@ Outcome: pin moved
 | #1489 | pass |
 | #1546 | pass |
 | #1550 | pass |
-| #1551 | fail: the document check refuses its still board's label "Q3 revenue" as a number with no source, as the merge base's own build does; #3502's still-window test passes |
+| #1551 | fail: the document check refuses window.test.ts's still board for its label "Q3 revenue", as the merge base's own build does; its blind redraft, window-redraft.test.ts, reads 0 request-frame callbacks in the still minute and fails its requests and inputs from idle, which no frame answers on the merge base's own build either |
 | #1843 | pass |
 | #2471 | pass |
 | #3232 | not run: its unseen-window test passes; live.test.ts read BLOCKED six times, its window not in front or the screen locked, as its own README records at its base |
 | #3441 | pass |
 
-A suite's result here is the result of its carried rows' tests, the ones the table above names, each run on this tree on a loaded Mac17,10. `pass` means every one of them passed. The workspace builds (`cargo build --workspace --locked`) and `node scripts/vendor-rebase.mjs check` passes. #2471's test ran on Linux, in the deep-ubuntu VM. #499's frame rate and #140's pacing passed once the machine was at rest. #3441's row came with a merge of main, ported onto 0.3.14 as main wrote it for gpui-fast, and its tests pass. Three suites fail as they do on the merge base and one could not be read here, so this trial is open: the pin is moved on the branch, and the move is not proven.
+A suite's result here is the result of its carried rows' tests, the ones the table above names, each run on this tree on a loaded Mac17,10. `pass` means every one of them passed. The workspace builds (`cargo build --workspace --locked`) and `node scripts/vendor-rebase.mjs check` passes. #2471's test ran on Linux, in the deep-ubuntu VM. #499's frame rate and #140's pacing passed once the machine was at rest. #1551's redraft and #3502's still-window test were read on November 29 with nobody at the Mac: the still minute ran 0 request-frame callbacks in both, and the planted link 7,194. #3441's row came with a merge of main, ported onto 0.3.14 as main wrote it for gpui-fast, and its tests pass. Three suites fail as they do on the merge base and one could not be read here, so this trial is open: the pin is moved on the branch, and the move is not proven.
 
 No row was removed: 0.3.14's own line breaking does not pass #1550's test (right-to-left rows out of text order, and 14,259 boundaries LineBreakTest.txt does not allow), so that row is carried again.
 
