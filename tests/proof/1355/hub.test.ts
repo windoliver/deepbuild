@@ -1,8 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MINUTE, REPO, blocked, cleanup, events, makeWorld, requireWindows, startHub, tilde } from '../../acceptance/1355/helpers.ts';
+import { CLI, MINUTE, NODE, REPO, blocked, cleanup, events, makeWorld, own, parsed, requireWindows, startHub, tilde } from '../../acceptance/1355/helpers.ts';
 
 afterEach(cleanup, 3 * MINUTE);
 
@@ -47,5 +47,25 @@ describe('#1355 the hub on Windows: where its files live, its local socket, and 
     let recorded = await commands();
     for (const deadline = Date.now() + MINUTE; !recorded.length && Date.now() < deadline;) recorded = await commands();
     expect(recorded, "the hub's record holds the call's command once").toEqual(['echo dh1355']);
+  }, 10 * MINUTE);
+
+  it('#1355 a hub started with no console, as a launcher that detaches it starts it, is ready within half a minute, and stops once the process started is gone', async () => {
+    requireWindows();
+    const w = makeWorld();
+    const started = spawn(NODE, [CLI, 'hub', 'run'], { cwd: w.dir, env: w.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (started.pid) own(started.pid);
+    let said = '';
+    let complained = '';
+    started.stdout.setEncoding('utf8').on('data', (text: string) => { said += text; });
+    started.stderr.setEncoding('utf8').on('data', (text: string) => { complained += text; });
+    for (const deadline = Date.now() + MINUTE / 2; !said.includes('\n') && Date.now() < deadline;) await new Promise((done) => setTimeout(done, 100));
+    const ready = parsed(said.split('\n')[0] ?? '');
+    expect(ready?.ready, `the hub with no console says it is ready within half a minute: ${tilde(complained).slice(-600)}`).toBe(true);
+    const hub = Number(ready?.pid);
+    const runs = (): boolean => { try { process.kill(hub, 0); return true; } catch { return false; } };
+    expect(runs(), 'the hub the ready line names is running').toBe(true);
+    process.kill(started.pid!);
+    for (const deadline = Date.now() + MINUTE; runs() && Date.now() < deadline;) await new Promise((done) => setTimeout(done, 100));
+    expect(runs(), 'once the process the launcher started is gone, no hub of it is left running').toBe(false);
   }, 10 * MINUTE);
 });
