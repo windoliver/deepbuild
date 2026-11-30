@@ -62,8 +62,12 @@ Every process is stopped by its PID (#40's `cleanup`); the stand-in ends by its 
 - **The session**: real pi 1.4.0, `--mode rpc`, with `-e packages/pi` and #40's scripted provider, in a cargo workspace
   (`Cargo.toml` with member `one`). Its model's steps are a file it reads per request; a step is a `bash` call.
 - **Commands**: on the session's `PATH`, `cargo` is a stand-in that marks its start with its PID and arguments, waits
-  for its go file and prints `test result: ok`; `deep` is the built CLI. The test reads the record's leases
-  (`lease.acquired`, `lease.released`) when each stand-in starts, then lets it end. "Under the lease" is a `cpu.slot`
+  for its go file and prints `test result: ok`; `deep` is the built CLI, so the session can run `deep lease`. The
+  test watches the stand-ins' log (`fs.watch`, no polling), reads the record's leases (`lease.acquired`,
+  `lease.released`) when each stand-in starts, then lets it end.
+- **Code comments**: the suite's code carries none (the comment ratchet gives a new blind suite a ceiling of 0); what
+  they said is here. The one exception is the `// deadline:` marker on the timer that bounds the hub's ready line,
+  which turns a hub that never starts into `BLOCKED` instead of a hang (the wait ratchet). "Under the lease" is a `cpu.slot`
   lease held then by `session:<the pi session's ID>`, as #1015's suite reads it.
 
 ## Criteria to tests

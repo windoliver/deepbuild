@@ -1,6 +1,3 @@
-// #1854: a pi session's builds and test suites run under the heavy-command lease. Real pi 1.4.0 in RPC mode with the
-// package under test, the real hub and deep-hook built from this checkout; the model is #40's scripted provider and
-// `cargo` a stand-in (README). Each test is its own session and its own hub.
 import { describe, expect, it } from 'vitest';
 import {
   AC1, AC2, AC3, bash, FOCUSED, LEASED, leasedForm, openWorld, prompt, resultText, shownLeases, shownRuns, slotsOf, WORKSPACE,
@@ -23,7 +20,6 @@ describe('#1854 a pi session\'s heavy commands run under the lease', () => {
       expect(form, `the \`deep lease\` form the deny of ${call} gives runs the command the session asked for`).toContain(WORKSPACE);
       expect(w.runs, `the denied call ${call} must not run: ${shownRuns(w.runs)}`).toHaveLength(0);
 
-      // The session's next call is the command the deny gave.
       w.script([...steps, bash(form!), { text: 'Done.' }]);
       const [retry] = await prompt(w, 'Run the command DeepBuild gave.');
       expect(retry, `pi ran no retry \`${form}\``).toBeDefined();
