@@ -89,9 +89,8 @@ fn planted_copy(panel: &str) -> PathBuf {
 
 fn names_place(text: &str, file: &str, line: usize) -> bool {
     let place = format!("{file}:{line}");
-    text.match_indices(&place).any(|(at, _)| {
-        !text[at + place.len()..].starts_with(|next: char| next.is_ascii_digit())
-    })
+    text.match_indices(&place)
+        .any(|(at, _)| !text[at + place.len()..].starts_with(|next: char| next.is_ascii_digit()))
 }
 
 struct Slot(Option<Entity<ScriptView>>);
@@ -230,7 +229,9 @@ fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loa
                 .unwrap_or_else(|error| blocked("the window didn't draw", format!("{error:?}")));
             println!("#1847 load of {PLAIN}: Ok, build error {build_error:?}, tree {tree:?}");
             if let Some(error) = build_error {
-                failures.push(format!("the panel {PLAIN} loads but doesn't build: {error}"));
+                failures.push(format!(
+                    "the panel {PLAIN} loads but doesn't build: {error}"
+                ));
             }
             match tree {
                 None => failures.push(format!("the panel {PLAIN} loads but draws no tree")),
