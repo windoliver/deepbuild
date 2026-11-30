@@ -330,6 +330,7 @@ fn behavior(op: &crate::panel_tree::Op) -> bool {
     match op.name.as_str() {
         "track_focus" => number(&op.args).is_some(),
         "tab_stop" => true,
+        "track_scroll" => false,
         "id" => text_arg(&op.args).is_some(),
         "overflow_scroll" | "overflow_x_scroll" | "overflow_y_scroll" => true,
         "on_action" => false,
@@ -337,9 +338,16 @@ fn behavior(op: &crate::panel_tree::Op) -> bool {
     }
 }
 
+// copy-exception: node kinds a host may send, matched, never drawn
+const KINDS: [&str; 5] = ["div", "v_flex", "h_flex", "text", "Button"];
+
+fn unknown_kind(text: &str) -> Option<&str> {
+    text.lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .find(|kind| !KINDS.contains(kind))
+}
+
 pub(crate) fn unknown_element(node: &Node) -> Option<String> {
-    // copy-exception: node kinds a host may send, matched, never drawn
-    const KINDS: [&str; 5] = ["div", "v_flex", "h_flex", "text", "Button"];
     const BARE: [&str; 14] = [
         "flex",
         "flex_col",
@@ -539,7 +547,9 @@ fn update_of(reply: &Value) -> Option<Update> {
                 // copy-exception: a refusal's code and the node it names, the reason the table's sentence quotes
                 Some(kind) => Update::Failed(format!("unknown_element {kind}")),
             },
-            Err(error) => Update::Failed(error),
+            Err(error) => Update::Failed(
+                unknown_kind(text).map_or(error, |kind| format!("unknown_element {kind}")),
+            ),
         });
     }
     sent.get("error").map(|error| {
@@ -699,7 +709,7 @@ mod tests {
     use gpui_kit::{point, px, test::TestWindowExt as _, AppContext as _, ScrollDelta, TestAppContext, WindowHandle};
     use serde_json::{json, Value};
 
-    use super::{page_copy, unknown_element, Hosted, Taken, Update};
+    use super::{page_copy, unknown_element, update_of, Hosted, Taken, Update};
     use crate::panel_tree::{parse, Node};
 
     const BUTTON: &str = "v_flex .size_full\n  Button \"go\" .w[Number(100.0)] .h[Number(40.0)] :on_click(fn)\n";
@@ -812,6 +822,25 @@ mod tests {
                 assert!(view.tree.is_none());
             })
             .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn a_panel_using_a_component_outside_the_hosted_set_is_refused_by_name(cx: &mut TestAppContext) {
+        for (tree, named) in [
+            ("v_flex .size_full\n  Input #3\n", "Input"),
+            ("v_flex .size_full\n  VirtualList \"rows\" \u{d7}12\n", "VirtualList"),
+            ("v_flex .size_full :id[Str(\"rows\")] :track_scroll(registered)\n", ".track_scroll"),
+        ] {
+            let update = update_of(&json!({ "tree": tree })).unwrap();
+            let window = cx.add_window(|_, cx| Hosted::new(passes, cx));
+            window
+                .update(cx, |view, _, _| {
+                    let taken = view.take(update);
+                    assert!(matches!(&taken, Taken::Refused(why) if why == &format!("unknown_element {named}")), "{tree}");
+                    assert!(view.tree.is_none());
+                })
+                .unwrap();
+        }
     }
 
     #[gpui_kit::test]
