@@ -1,0 +1,359 @@
+The #2434 suite run once at base commit de320cc80 (no implementation of #2434), on macOS 27.2 arm64 (Apple M5 Max,
+rustc 1.99.1, Node 24.22.0, vitest 5.0.5), at load averages of 107, 87 and 117 on 18 cores, with
+`NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2434 --testTimeout=600000 --no-file-parallelism`
+(the checkout's path written `<checkout>`; deep-physics and its wasm32 module were already built there). The run took
+13 s of tests, 28 s with the wait for the throttle's grant.
+
+13 of 14 tests fail, each at an assertion, none in the helpers and none BLOCKED; 1 passes:
+- ac1's two decomposition tests and ac5's two quaternion tests: the base answers `decompose` and `start` with
+  `{"ok":false,"code":"bad_input"}`. ac1's third: no page of docs/adr/ records the choice.
+- ac2's two tests: recorded on this Mac and replayed in the base's wasm32 build, the convex, compound and offset
+  worlds each differ first at step 1, naming the body and the field, and the bound world still matched: the report
+  criterion 2 asks of the old decomposition. The Linux test fails at that same leg, which it runs first.
+- ac4's five tests: by this suite's own `nm -u` the base's binary imports each of the eight; given `--undefined` the
+  base's script hands the flag to cargo and names `cargo`, not `acosf`; scripts/physics-imports.json isn't there; the
+  two cargo features aren't declared, so no planted build starts.
+- ac6's test: the base returns the bake from its store under the same key, the runtime digest unmoved.
+- ac3's test passes: the pile's 241 step hashes are the fixture's, recorded on this same build, and the replay shifted
+  at step 120 is named at step 120. Criterion 3 holds at the base by its nature; its wrong program is the twin
+  box-moment-one-ulp-up (README: Planted wrong programs).
+No test reaches a container: the three Linux x86_64 tests fail before `onLane`. The type-check,
+`npx tsc -p tests/acceptance/2434/tsconfig.json`, exits 0.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/2434
+
+ ❯ ac2-four-goldens.test.ts (2 tests | 2 failed) 4804ms
+   ❯ #2434.bb5f4280 a golden of each of the four worlds, 480 steps, recorded on the reference Mac matches on Linux x86_64 and in the wasm32 build step for step (2)
+     × #2434.bb5f4280 the goldens of the four worlds (a convex body dropped spinning, a compound of two boxes with the second turned, a body of two shapes with the second at a turned offset, and a body bound to a scene item turned by degrees) recorded on this Mac match in the wasm32 build at every one of their 481 step hashes, and each replay shifted one ulp at step 240 differs first at step 240; the report names each world, its first differing step and the body, or says it still matched 1937ms
+     × #2434.bb5f4280 the goldens of the four worlds (a convex body dropped spinning, a compound of two boxes with the second turned, a body of two shapes with the second at a turned offset, and a body bound to a scene item turned by degrees) recorded on this Mac match on Linux x86_64 at every one of their 481 step hashes, and each replay shifted one ulp at step 240 differs first at step 240; the report names each world, its first differing step and the body, or says it still matched 1361ms
+ ❯ ac4-import-reading.test.ts (5 tests | 5 failed) 1822ms
+   ❯ #2434.c298fc2a scripts/physics-build.mjs reads the host binary's undefined symbols (4)
+     × #2434.c298fc2a the reading passes this checkout's build, which imports none of the eight (acosf, cos, cosf, expf, log2f, powf, sin, sinf) nor any other trigonometric, exponential, logarithm or power function, each other math function it imports allowed by a row that says why; a binary that isn't there never passes 634ms
+     × #2434.c298fc2a run on main's build, its undefined symbols as nm printed them at the base, the reading fails, naming acosf first and each of the eight 75ms
+     × #2434.c298fc2a a planted allow row for a function the binary no longer imports fails as stale, and the float remainder passes by its row alone 1ms
+     × #2434.c298fc2a a planted backend that calls f32::sin by method (--features test-f32-sin-by-method) fails the reading, naming sinf 1ms
+   ❯ #2434.655db6b0 a planted bound.rs that calls the platform's sin_cos is caught by the import reading (1)
+     × #2434.655db6b0 a planted bound.rs that turns degrees into a quaternion with the platform's sin_cos (--features test-bound-platform-sin-cos) is caught by the import reading, naming sin 0ms
+ ❯ ac6-runtime-digest-key.test.ts (1 test | 1 failed) 1406ms
+   ❯ #2434.260631ce a bake of the convex world made before the change is not returned after it: its key differs because the runtime digest moved (1)
+     × #2434.260631ce the store that holds the convex world's bake from before the change gives it back to no bake of this build, whose key and runtime digest have moved; a planted key that leaves the digest out is the old key, returns the old bake and is caught, naming the world 558ms
+ ❯ ac1-decomposition.test.ts (3 tests | 3 failed) 1530ms
+   ❯ #2434.69aba75f the decomposition of 1,000 seeded symmetric 3 × 3 matrices with off-diagonal terms returns the same bits on the reference Mac, on Linux x86_64 and in wasm32 (3)
+     × #2434.69aba75f the 1,000 matrices built from 24-bit integers decompose in the wasm32 build to the bits this Mac returns for the three moments and the nine frame entries, a difference naming the first case 464ms
+     × #2434.69aba75f the 1,000 matrices built from 24-bit integers decompose on Linux x86_64 to the bits this Mac returns for the three moments and the nine frame entries, a difference naming the first case 8ms
+     × #2434.69aba75f the choice between a carried glamx patch and the backend's own decomposition is recorded with its reason, and a carried patch has a row naming this suite's decomposition test and the upstream release that retires it 5ms
+ ❯ ac5-bound-quaternion.test.ts (2 tests | 2 failed) 1434ms
+   ❯ #2434.655db6b0 a body bound to an item at rot: [20, 35, 10] degrees starts at the same quaternion bits on the three targets (2)
+     × #2434.655db6b0 the body bound to the item at rot: [20, 35, 10] degrees starts in the wasm32 build at the four quaternion bits it starts at on this Mac 566ms
+     × #2434.655db6b0 the body bound to the item at rot: [20, 35, 10] degrees starts on Linux x86_64 at the four quaternion bits it starts at on this Mac 7ms
+ ✓ ac3-pile-hashes.test.ts (1 test) 1520ms
+   ✓ #2434.c394e05c #2012's pile of twelve boxes and a ball keeps every one of its 241 step hashes from before the change (1)
+     ✓ #2434.c394e05c the pile's golden recorded on this Mac holds, step for step, the 241 step hashes recorded on the build before the change, and a replay shifted one ulp at step 120 is named by that first step 634ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-decomposition.test.ts > #2434.69aba75f the decomposition of 1,000 seeded symmetric 3 × 3 matrices with off-diagonal terms returns the same bits on the reference Mac, on Linux x86_64 and in wasm32 > #2434.69aba75f the 1,000 matrices built from 24-bit integers decompose in the wasm32 build to the bits this Mac returns for the three moments and the nine frame entries, a difference naming the first case
+AssertionError: this Mac: decompose answers ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answered ../2010/helpers.ts:86:63
+     84|
+     85| export function answered(reply: JsonObject | undefined, what: string):…
+     86|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+     87|   return reply!;
+     88| }
+ ❯ decompositionsOf helpers.ts:52:20
+ ❯ decomposedOnThisMac ac1-decomposition.test.ts:20:16
+ ❯ ac1-decomposition.test.ts:39:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  ac1-decomposition.test.ts > #2434.69aba75f the decomposition of 1,000 seeded symmetric 3 × 3 matrices with off-diagonal terms returns the same bits on the reference Mac, on Linux x86_64 and in wasm32 > #2434.69aba75f the 1,000 matrices built from 24-bit integers decompose on Linux x86_64 to the bits this Mac returns for the three moments and the nine frame entries, a difference naming the first case
+AssertionError: this Mac: decompose answers ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answered ../2010/helpers.ts:86:63
+     84|
+     85| export function answered(reply: JsonObject | undefined, what: string):…
+     86|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+     87|   return reply!;
+     88| }
+ ❯ decompositionsOf helpers.ts:52:20
+ ❯ decomposedOnThisMac ac1-decomposition.test.ts:20:16
+ ❯ ac1-decomposition.test.ts:45:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  ac1-decomposition.test.ts > #2434.69aba75f the decomposition of 1,000 seeded symmetric 3 × 3 matrices with off-diagonal terms returns the same bits on the reference Mac, on Linux x86_64 and in wasm32 > #2434.69aba75f the choice between a carried glamx patch and the backend's own decomposition is recorded with its reason, and a carried patch has a row naming this suite's decomposition test and the upstream release that retires it
+AssertionError: one page of docs/adr/ records the choice, its Status line naming #2434: : expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ ac1-decomposition.test.ts:54:121
+     52|     const folder = join(REPO, 'docs', 'adr');
+     53|     const pages = readdirSync(folder).filter((name) => name.endsWith('…
+     54|     expect(pages.length, `one page of docs/adr/ records the choice, it…
+       |                                                                                                                         ^
+     55|     const page = readFileSync(join(folder, pages[0]!), 'utf8');
+     56|     const chosen = carried ? 'carried patch' : 'pinned operations';
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  ac2-four-goldens.test.ts > #2434.bb5f4280 a golden of each of the four worlds, 480 steps, recorded on the reference Mac matches on Linux x86_64 and in the wasm32 build step for step > #2434.bb5f4280 the goldens of the four worlds (a convex body dropped spinning, a compound of two boxes with the second turned, a body of two shapes with the second at a turned offset, and a body bound to a scene item turned by degrees) recorded on this Mac match in the wasm32 build at every one of their 481 step hashes, and each replay shifted one ulp at step 240 differs first at step 240; the report names each world, its first differing step and the body, or says it still matched
+AssertionError: the four goldens match in wasm32 step for step, and each shifted replay differs first at step 240:
+  world convex in wasm32: first differs at step 1, body hull, angular.x: 89.43086242675781 on the Mac and 89.4308853149414 in wasm32
+  world compound in wasm32: first differs at step 1, body pair, pos.x: -0.0016581863164901733 on the Mac and -0.0016581937670707703 in wasm32
+  world offset in wasm32: first differs at step 1, body twin, rot.x: 0.004310328513383865 on the Mac and 0.004310328979045153 in wasm32
+  world bound in wasm32: still matched, at all 481 step hashes: expected 6 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 6
+
+ ❯ matchesEverywhere helpers.ts:229:62
+    227|
+    228| export function matchesEverywhere({ report, wrong }: LegJudgement, wha…
+    229|   expect(wrong.length, `${what}:\n  ${report.join('\n  ')}`).toBe(0);
+       |                                                              ^
+    230| }
+    231|
+ ❯ ac2-four-goldens.test.ts:16:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  ac2-four-goldens.test.ts > #2434.bb5f4280 a golden of each of the four worlds, 480 steps, recorded on the reference Mac matches on Linux x86_64 and in the wasm32 build step for step > #2434.bb5f4280 the goldens of the four worlds (a convex body dropped spinning, a compound of two boxes with the second turned, a body of two shapes with the second at a turned offset, and a body bound to a scene item turned by degrees) recorded on this Mac match on Linux x86_64 at every one of their 481 step hashes, and each replay shifted one ulp at step 240 differs first at step 240; the report names each world, its first differing step and the body, or says it still matched
+AssertionError: the four goldens match in wasm32, the leg run before the container starts:
+  world convex in wasm32: first differs at step 1, body hull, angular.x: 89.43086242675781 on the Mac and 89.4308853149414 in wasm32
+  world compound in wasm32: first differs at step 1, body pair, pos.x: -0.0016581863164901733 on the Mac and -0.0016581937670707703 in wasm32
+  world offset in wasm32: first differs at step 1, body twin, rot.x: 0.004310328513383865 on the Mac and 0.004310328979045153 in wasm32
+  world bound in wasm32: still matched, at all 481 step hashes: expected 6 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 6
+
+ ❯ matchesEverywhere helpers.ts:229:62
+    227|
+    228| export function matchesEverywhere({ report, wrong }: LegJudgement, wha…
+    229|   expect(wrong.length, `${what}:\n  ${report.join('\n  ')}`).toBe(0);
+       |                                                              ^
+    230| }
+    231|
+ ❯ ac2-four-goldens.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  ac4-import-reading.test.ts > #2434.c298fc2a scripts/physics-build.mjs reads the host binary's undefined symbols > #2434.c298fc2a the reading passes this checkout's build, which imports none of the eight (acosf, cos, cosf, expf, log2f, powf, sin, sinf) nor any other trigonometric, exponential, logarithm or power function, each other math function it imports allowed by a row that says why; a binary that isn't there never passes
+AssertionError: none of the eight functions is imported:
+  the host binary imports acosf from the system library
+  the host binary imports cos from the system library
+  the host binary imports cosf from the system library
+  the host binary imports expf from the system library
+  the host binary imports log2f from the system library
+  the host binary imports powf from the system library
+  the host binary imports sin from the system library
+  the host binary imports sinf from the system library: expected [ …(8) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the host binary imports acosf from the system library",
++   "the host binary imports cos from the system library",
++   "the host binary imports cosf from the system library",
++   "the host binary imports expf from the system library",
++   "the host binary imports log2f from the system library",
++   "the host binary imports powf from the system library",
++   "the host binary imports sin from the system library",
++   "the host binary imports sinf from the system library",
++ ]
+
+ ❯ none ../2009/helpers.ts:66:73
+     64| /** No failures; the message lists them. */
+     65| export function none(failures: readonly string[], what: string): void {
+     66|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     67| }
+     68| /** A planted twin is caught: the judge that passes the real program f…
+ ❯ ac4-import-reading.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  ac4-import-reading.test.ts > #2434.c298fc2a scripts/physics-build.mjs reads the host binary's undefined symbols > #2434.c298fc2a run on main's build, its undefined symbols as nm printed them at the base, the reading fails, naming acosf first and each of the eight
+AssertionError: the first FAIL line names acosf: FAIL cargo: cargo tree can't resolve the physics build: Usage: cargo tree --locked --package [<SPEC>] --edges <KINDS> --prefix <PREFIX> --format <FORMAT>  For more information, try '--help'.
+: expected 'cargo' to be 'acosf' // Object.is equality
+
+Expected: "acosf"
+Received: "cargo"
+
+ ❯ ac4-import-reading.test.ts:49:95
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  ac4-import-reading.test.ts > #2434.c298fc2a scripts/physics-build.mjs reads the host binary's undefined symbols > #2434.c298fc2a a planted allow row for a function the binary no longer imports fails as stale, and the float remainder passes by its row alone
+AssertionError: scripts/physics-imports.json, the allow rows of the import reading, exists (README: The import reading): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ allowRows helpers.ts:327:141
+    325| export interface AllowRow { function: string; why: string }
+    326| export function allowRows(): AllowRow[] {
+    327|   expect(existsSync(ALLOW_FILE), 'scripts/physics-imports.json, the al…
+       |                                                                                                                                             ^
+    328|   const rows = arr(JSON.parse(readFileSync(ALLOW_FILE, 'utf8')) as Jso…
+    329|   return rows.map((v, i) => {
+ ❯ ac4-import-reading.test.ts:55:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  ac4-import-reading.test.ts > #2434.c298fc2a scripts/physics-build.mjs reads the host binary's undefined symbols > #2434.c298fc2a a planted backend that calls f32::sin by method (--features test-f32-sin-by-method) fails the reading, naming sinf
+AssertionError: deep-physics-rapier declares the cargo features of the two planted backends (README: Planted wrong programs): expected [ 'test-f32-sin-by-method', …(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "test-f32-sin-by-method",
++   "test-bound-platform-sin-cos",
++ ]
+
+ ❯ plantedTargetDir helpers.ts:359:134
+    357|   const features = manifest.slice(manifest.indexOf('\n[features]'));
+    358|   const undeclared = PLANTED_FEATURES.filter((feature) => !new RegExp(…
+    359|   expect(undeclared, 'deep-physics-rapier declares the cargo features …
+       |                                                                                                                                      ^
+    360|   if (!plantedBuild) {
+    361|     const target = scratch('planted-target');
+ ❯ plantedImports ac4-import-reading.test.ts:17:18
+ ❯ ac4-import-reading.test.ts:69:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  ac4-import-reading.test.ts > #2434.655db6b0 a planted bound.rs that calls the platform's sin_cos is caught by the import reading > #2434.655db6b0 a planted bound.rs that turns degrees into a quaternion with the platform's sin_cos (--features test-bound-platform-sin-cos) is caught by the import reading, naming sin
+AssertionError: deep-physics-rapier declares the cargo features of the two planted backends (README: Planted wrong programs): expected [ 'test-f32-sin-by-method', …(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "test-f32-sin-by-method",
++   "test-bound-platform-sin-cos",
++ ]
+
+ ❯ plantedTargetDir helpers.ts:359:134
+    357|   const features = manifest.slice(manifest.indexOf('\n[features]'));
+    358|   const undeclared = PLANTED_FEATURES.filter((feature) => !new RegExp(…
+    359|   expect(undeclared, 'deep-physics-rapier declares the cargo features …
+       |                                                                                                                                      ^
+    360|   if (!plantedBuild) {
+    361|     const target = scratch('planted-target');
+ ❯ plantedImports ac4-import-reading.test.ts:17:18
+ ❯ ac4-import-reading.test.ts:79:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  ac5-bound-quaternion.test.ts > #2434.655db6b0 a body bound to an item at rot: [20, 35, 10] degrees starts at the same quaternion bits on the three targets > #2434.655db6b0 the body bound to the item at rot: [20, 35, 10] degrees starts in the wasm32 build at the four quaternion bits it starts at on this Mac
+AssertionError: this Mac: start answers ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answered ../2010/helpers.ts:86:63
+     84|
+     85| export function answered(reply: JsonObject | undefined, what: string):…
+     86|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+     87|   return reply!;
+     88| }
+ ❯ startRotation helpers.ts:233:19
+ ❯ startsOnThisMac ac5-bound-quaternion.test.ts:17:16
+ ❯ ac5-bound-quaternion.test.ts:27:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  ac5-bound-quaternion.test.ts > #2434.655db6b0 a body bound to an item at rot: [20, 35, 10] degrees starts at the same quaternion bits on the three targets > #2434.655db6b0 the body bound to the item at rot: [20, 35, 10] degrees starts on Linux x86_64 at the four quaternion bits it starts at on this Mac
+AssertionError: this Mac: start answers ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answered ../2010/helpers.ts:86:63
+     84|
+     85| export function answered(reply: JsonObject | undefined, what: string):…
+     86|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+     87|   return reply!;
+     88| }
+ ❯ startRotation helpers.ts:233:19
+ ❯ startsOnThisMac ac5-bound-quaternion.test.ts:17:16
+ ❯ ac5-bound-quaternion.test.ts:33:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  ac6-runtime-digest-key.test.ts > #2434.260631ce a bake of the convex world made before the change is not returned after it: its key differs because the runtime digest moved > #2434.260631ce the store that holds the convex world's bake from before the change gives it back to no bake of this build, whose key and runtime digest have moved; a planted key that leaves the digest out is the old key, returns the old bake and is caught, naming the world
+AssertionError: the bake made before the change is not returned: the key differs, the runtime digest having moved:
+  world convex: the bake made before the change is returned from its store (reused is true)
+  world convex: its bake key is the one from before the change, 1805fbd268e737b4711dbcb9cfc7c758980dd7dd44565a2608e72484f1e49c47
+  world convex: the runtime digest didn't move with the change: b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "world convex: the bake made before the change is returned from its store (reused is true)",
++   "world convex: its bake key is the one from before the change, 1805fbd268e737b4711dbcb9cfc7c758980dd7dd44565a2608e72484f1e49c47",
++   "world convex: the runtime digest didn't move with the change: b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
++ ]
+
+ ❯ none ../2009/helpers.ts:66:73
+     64| /** No failures; the message lists them. */
+     65| export function none(failures: readonly string[], what: string): void {
+     66|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     67| }
+     68| /** A planted twin is caught: the judge that passes the real program f…
+ ❯ ac6-runtime-digest-key.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  5 failed | 1 passed (6)
+      Tests  13 failed | 1 passed (14)
+   Start at  22:58:23
+   Duration  13.23s (tests 99%, transform 1%, import 1%)
