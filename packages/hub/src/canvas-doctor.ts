@@ -28,9 +28,9 @@ function built(target: string, bin: string): string | undefined {
 }
 
 async function recordHoldsDocPatched(root: string): Promise<boolean> {
-  const ledger = rootOf(root).ledger;
-  if (!existsSync(ledger)) return false;
   try {
+    const ledger = rootOf(root).ledger;
+    if (!existsSync(ledger)) return false;
     const { default: Database } = await import('better-sqlite3');
     const db = new Database(ledger, { readonly: true, fileMustExist: true });
     try {
