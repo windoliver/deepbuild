@@ -154,12 +154,13 @@ const RETAIN_EVERY_MS = HOUR_MS;
 const DAY_MS = 86_400_000;
 
 /**
- * The evidence a check, notice or decision cites, which retention keeps (#262): every file a decision or verdict
- * cites, and, for 30 days, each batch file a notice cites by its handle. The hub's own retention pass reads it too.
+ * The evidence a check, notice or decision cites, which retention keeps (#262): each file a decision or verdict cites,
+ * of those `among` names when it names some (#3545), and, for 30 days, each batch file a notice cites by its handle.
+ * The hub's own retention pass reads it too.
  */
-export async function citedEvidence(record: RecordStore, now: number): Promise<Set<string>> {
-  const rows = (await record.raw("SELECT evidence FROM events WHERE kind IN ('decision.created', 'decision.applied', 'verdict.made') AND evidence IS NOT NULL")) as { evidence: string }[];
-  const cited = new Set(rows.flatMap((r) => JSON.parse(r.evidence) as string[]));
+export async function citedEvidence(record: RecordStore, now: number, among?: readonly string[]): Promise<Set<string>> {
+  const rows = (await record.raw(`SELECT hash FROM cites WHERE kind IN ('decision.created', 'decision.applied', 'verdict.made')${among ? ' AND hash IN (SELECT value FROM json_each(?))' : ''}`, among ? [JSON.stringify(among)] : [])) as { hash: string }[];
+  const cited = new Set(rows.map((r) => r.hash));
   const notices = (await record.raw(`SELECT json_extract(b.data, '$.file') AS file FROM events n, json_each(n.data, '$.cites') c JOIN events b ON b.id = substr(c.value, 9)
     WHERE n.kind = 'notice.sent' AND n.ts > ? AND c.value LIKE 'reading:%' AND b.kind = 'reading.batch'`, [now - 30 * DAY_MS])) as { file: string }[];
   for (const r of notices) cited.add(r.file);
@@ -255,7 +256,7 @@ export class SeriesStore {
     }
     if (now - this.retained >= RETAIN_EVERY_MS) {
       this.retained = now;
-      await this.o.evidence.retain({ cited: await citedEvidence(this.o.record, now), archived: new Set(), kinds: SERIES_KINDS });
+      await this.o.evidence.retain({ cited: await citedEvidence(this.o.record, now, this.o.evidence.expiring()), archived: new Set(), kinds: SERIES_KINDS });
     }
   }
 

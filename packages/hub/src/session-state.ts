@@ -22,7 +22,7 @@ import { sessionHomes } from './codex-settings.js';
 
 import { sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
 import { plantedKeeps } from './plant.js';
-import { buildRows, distinctTitles, ENTRY, jobRow, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
+import { buildRows, distinctTitles, ENTRY, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
 
 import { commitsBetween, headOf } from './session-facts.js';
 
@@ -1122,10 +1122,10 @@ export class SessionState {
     let rows = (await listRows(this.options.services.raw)).map((p) => p.row);
     const seen = role.startsWith('person:') ? this.seenBy(role) : '';
     if (seen) {
-      const visible = new Set(((await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events WHERE session_id IS NOT NULL${seen}`)) as { id: string }[]).map((r) => r.id));
+      const visible = await this.visibleOf(rows.flatMap((r) => (r.session ? [r.session] : [])), seen);
       rows = rows.filter((r) => visible.has(r.session));
     }
-    return { rows, ...(detail ? { detail: Object.fromEntries((await this.statusSeen(role)).map((r) => [`session:${r.id}`, r])) } : {}) } as unknown as Obj;
+    return { rows, ...(detail ? { detail: Object.fromEntries((await this.statusSeen(role, listedSessions(rows))).map((r) => [`session:${r.id}`, r])) } : {}) } as unknown as Obj;
   }
 
   /** deep status's rows, a person's only of the sessions they may see (#1338). */
@@ -1139,8 +1139,8 @@ export class SessionState {
     this.windowOf.set(params.session, { used: five.used_percentage, resets: typeof five.resets_at === 'number' ? five.resets_at * 1000 : null });
   }
 
-  async statusSeen(role: string): Promise<StatusRow[]> {
-    const rows = await statusRows(this.options.services.raw, this.options.services.now());
+  async statusSeen(role: string, only?: ReadonlySet<string>): Promise<StatusRow[]> {
+    const rows = await statusRows(this.options.services.raw, this.options.services.now(), only);
     for (const row of rows) {
       const own = this.windowOf.get(row.id);
       const unread = row.readings?.[0]?.startsWith(UNREAD_WINDOW);
@@ -1151,8 +1151,14 @@ export class SessionState {
     }
     const seen = role.startsWith('person:') ? this.seenBy(role) : '';
     if (!seen) return rows;
-    const visible = new Set(((await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events WHERE session_id IS NOT NULL${seen}`)) as { id: string }[]).map((r) => r.id));
+    const visible = await this.visibleOf(rows.map((r) => r.id), seen);
     return rows.filter((row) => visible.has(row.id));
+  }
+
+  /** Which of these sessions have an event the reader may see, through the session index (#3545), not every session ID in the log. */
+  private async visibleOf(ids: readonly string[], seen: string): Promise<Set<string>> {
+    const found = (await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events INDEXED BY events_session WHERE session_id IN (SELECT value FROM json_each(?))${seen}`, [JSON.stringify(ids)])) as { id: string }[];
+    return new Set(found.map((r) => r.id));
   }
 
   /**

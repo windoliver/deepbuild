@@ -50,6 +50,9 @@ const TABLES: readonly TableDef[] = [
   T('decisions', ['id'], 'id TEXT, key TEXT, scope TEXT, answer TEXT, by TEXT, ask_id TEXT, state TEXT, created INTEGER, overruled_by TEXT, applied INTEGER NOT NULL DEFAULT 0', ['scope']),
   T('leases', ['kind', 'key'], 'kind TEXT, key TEXT, host TEXT, mode TEXT, holder TEXT, expires INTEGER, state TEXT'),
   T('evidence', ['hash'], 'hash TEXT, kind TEXT, type TEXT, size INTEGER, source TEXT, origin TEXT, redaction TEXT, license TEXT, step_times TEXT, derived_from TEXT'),
+  // Each file an event cites for good, with the event's kind (#3545): retention looks up by hash only the files that
+  // could leave, where it read every citing event the record ever took.
+  T('cites', ['hash', 'kind'], 'hash TEXT, kind TEXT'),
   T('commits', ['sha'], 'sha TEXT, session_id TEXT, worktree TEXT, created INTEGER'),
   T('rollups', ['source', 'span', 'start'], 'source TEXT, span TEXT, start INTEGER, evidence TEXT'),
   T('layer_rows', ['layer', 'project', 'parent', 'level'], 'layer TEXT, project TEXT, parent TEXT, level INTEGER, evidence TEXT, log_pos INTEGER'),
@@ -111,6 +114,10 @@ const WIKI_KINDS = new Set(['learn.applied', 'learn.widened', 'learn.rolled_back
 const ENDED = new Set(['finished', 'failed']);
 /** The kinds that do more than move a lifecycle object: a refused move leaves out only the move. */
 const PARTIAL = new Set(['ask.batched', 'decision.applied', 'run.started', 'verdict.made', 'claim.sent_back', 'claim.stalled']);
+/** The kinds whose files retention keeps. */
+const CITING = new Set(['reading.recorded', 'transcript.archived', 'ci.archived', 'decision.created', 'decision.applied', 'verdict.made', 'state.read']);
+/** The files an event of those kinds cites: a transcript.archived its data's file, a state.read each reading it pins, the rest their evidence. */
+const citedBy = (e: Projected, d: Obj): unknown[] => (e.kind === 'transcript.archived' ? [str(d.evidence)] : e.kind === 'state.read' ? (Array.isArray(d.readings) ? d.readings.map((r) => (isObj(r) ? r.digest : null)) : []) : e.evidence);
 
 export class Projector {
   private readonly statements = new Map<string, Statement<unknown[]>>();
@@ -133,6 +140,8 @@ export class Projector {
         stale ??= t.name;
         continue;
       }
+      // A table this version adds to a record that holds events is filled by the same rebuild (#3545), never left empty.
+      if (!have && this.db.prepare('SELECT 1 FROM events LIMIT 1').get()) stale ??= t.name;
       if (t.fts) this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ${t.name} USING fts5(${t.columns}, tokenize = 'unicode61')`);
       else this.db.exec(`CREATE TABLE IF NOT EXISTS ${t.name} (${t.columns}, PRIMARY KEY (${t.pk.join(', ')})) STRICT`);
       for (const [i, columns] of (t.indexes ?? []).entries()) this.db.exec(`CREATE INDEX IF NOT EXISTS ${t.name}_${i} ON ${t.name} (${columns})`);
@@ -260,6 +269,8 @@ export class Projector {
       // Nor is a subagent's stop: it ends no turn of the session's.
       if (e.kind !== 'session.reading' && (!d.child || this.plant === 'turn-closes-at-child-stop')) this.turn(e, d);
     }
+    // A citation holds whatever the gate makes of the event's moves.
+    if (CITING.has(e.kind)) for (const hash of citedBy(e, d)) if (typeof hash === 'string' && hash) this.stmt('INSERT OR IGNORE INTO cites (hash, kind) VALUES (?, ?)').run(hash, e.kind);
     const { moves, refused } = gate(e, (sql, ...params) => this.stmt(sql).get(...params) as Row | undefined, gated);
     // An event that does more than move objects keeps the rest; one that only moves them changes nothing more.
     if (refused.length && !PARTIAL.has(e.kind)) return refused;
