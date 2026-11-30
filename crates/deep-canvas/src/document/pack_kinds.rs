@@ -475,7 +475,8 @@ pub fn kind_rules(
             let above = *id != e.instance && driven.contains_key(&e.instance);
             let below = values::reads_derived(rule) && values::below(&driven, id, &e.channels);
             let unread = above || below || (moved.is_some() && values::reads_derived(rule));
-            let failed: Result<Option<(Option<i64>, values::Broke)>, &'static str> = match &rule.at {
+            let failed: Result<Option<(Option<i64>, values::Broke)>, &'static str> = match &rule.at
+            {
                 At::Rest => values::first_break(&at, rule, &[]).map(|b| b.map(|n| (None, n))),
                 At::Times(_) if unread => Err("not_run"),
                 At::Times(times) if moved.is_none() => values::first_break(&at, rule, &[])
@@ -878,7 +879,12 @@ fn kit_check(
             .issues
             .iter()
             .filter(|i| matches!(i.code, "not_run" | "sweep_unbounded"))
-            .filter_map(|i| i.actual.get("rule").and_then(Value::as_str).map(str::to_string))
+            .filter_map(|i| {
+                i.actual
+                    .get("rule")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
             .collect(),
         over: checked
             .issues
