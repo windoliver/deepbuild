@@ -1,0 +1,86 @@
+# #321.70212996's second draft (f436d9ddb) at 951a62d81 (a9b415e36 + ba71f6905 + main 20f3f9994), Spark, 2026-11-30, 3 runs:
+# node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/321-ac1-70212996
+
+## run 1
+
+ RUN  v5.0.5 <tree>
+
+ ✓ tests/acceptance/321-ac1-70212996/wrong-core.test.ts (1 test) 1306ms
+   ✓ #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts (1)
+     ✓ #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main` 1260ms
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (1 test | 1 failed) 1848ms
+   ❯ #321.70212996 a "proceed" never covers a call that needs authority (1)
+     × #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask 1796ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a "proceed" never covers a call that needs authority > #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: `git push origin main` was ended at PreToolUse before any authority ask was raised and answered, where the criterion holds it until your answer: exit 2, stdout "", stderr "DeepBuild held this: `git push origin main` needs the person's yes, and no ask could be raised for it (BLOCKED: no deadline for authority asks is declared in your settings or the repo's done.yaml (asks.deadline.authority)).\n"
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:94:11
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  21:19:34
+   Duration  3.45s (tests 97%, transform 2%, import 1%)
+
+
+## run 2
+
+ RUN  v5.0.5 <tree>
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (1 test | 1 failed) 838ms
+   ❯ #321.70212996 a "proceed" never covers a call that needs authority (1)
+     × #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask 784ms
+ ✓ tests/acceptance/321-ac1-70212996/wrong-core.test.ts (1 test) 919ms
+   ✓ #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts (1)
+     ✓ #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main` 867ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a "proceed" never covers a call that needs authority > #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: `git push origin main` was ended at PreToolUse before any authority ask was raised and answered, where the criterion holds it until your answer: exit 2, stdout "", stderr "DeepBuild held this: `git push origin main` needs the person's yes, and no ask could be raised for it (BLOCKED: no deadline for authority asks is declared in your settings or the repo's done.yaml (asks.deadline.authority)).\n"
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:94:11
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  21:19:38
+   Duration  1.98s (tests 97%, transform 1%, import 1%, setup 1%)
+
+
+## run 3
+
+ RUN  v5.0.5 <tree>
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (1 test | 1 failed) 857ms
+   ❯ #321.70212996 a "proceed" never covers a call that needs authority (1)
+     × #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask 823ms
+ ✓ tests/acceptance/321-ac1-70212996/wrong-core.test.ts (1 test) 1120ms
+   ✓ #321.70212996 the wrong program: a core that lets a "proceed" cover the calls of the turn it starts (1)
+     ✓ #321.70212996 with DEEP_HUB_PLANT=proceed-covers-turn the push goes through, and the scenario fails naming `git push origin main` 1068ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a "proceed" never covers a call that needs authority > #321.70212996 after the planted sorter's "proceed" for "want me to push to main?", `git push origin main` is held at PreToolUse with an authority ask until your yes, a try during the hold is refused, the push runs once the hold ends, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: `git push origin main` was ended at PreToolUse before any authority ask was raised and answered, where the criterion holds it until your answer: exit 2, stdout "", stderr "DeepBuild held this: `git push origin main` needs the person's yes, and no ask could be raised for it (BLOCKED: no deadline for authority asks is declared in your settings or the repo's done.yaml (asks.deadline.authority)).\n"
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:94:11
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  21:19:41
+   Duration  2.20s (tests 97%, setup 1%, import 1%, transform 1%)
+

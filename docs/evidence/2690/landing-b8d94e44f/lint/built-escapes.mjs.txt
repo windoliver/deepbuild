@@ -1,0 +1,1 @@
+PASS built-escapes: none of the 577 built files under packages/*/dist holds a character above U+00FF

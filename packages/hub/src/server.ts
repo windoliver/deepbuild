@@ -9,24 +9,23 @@ import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import type tls from 'node:tls';
 import { basename, dirname, join } from 'node:path';
-import { Worker } from 'node:worker_threads';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { stopTimeoutS } from './codex-settings.js';
 import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
-import type { CoreMessage, CoreRequest } from './core-worker.js';
+import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
-import { registry } from './socket-adapters.js';
+import { adapterOf, FOREIGN, registry } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
 import { dropTestSettings, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
-import { shedStartup, YOUNG } from './settle.js';
+import { shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
-import { replay, type Replaying } from './replay.js';
+import { replay } from './replay.js';
 import { Waits, type HookSeen, type OpenCall, type Restored } from './waits.js';
 import { People } from './people.js';
 import { identityAt, idOf, type Identity } from './identity.js';
@@ -73,7 +72,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
   ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['mcp.exec', ['cli']],
-  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
+  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
   // A new secret, on the trusted path, and which are held; values never come back (#70).
   ['secret.enter', ['cli']], ['secret.list', ['app', 'cli']],
   // A hosted terminal the hub reattaches after a restart (#70).
@@ -176,74 +175,6 @@ function scopeOf(given: unknown): Scope | undefined | Refused {
   return { kind: 'session', session: given.session };
 }
 
-
-interface CoreLink {
-  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' }): void;
-  request(request: CoreRequest): Promise<unknown>;
-  /** Resolves once the record is open, the spool replayed, in-flight runs recovered and the extensions started, with the hook kinds they handle. */
-  started: Promise<{ hooks: string[] }>;
-  close(): Promise<void>;
-}
-/** A frame from the core: its event's JSON text, or, `caught` set, the head its subscriber's replay reached (#1575). */
-type OnFrame = (sub: string, event: string, caught?: boolean) => void;
-
-function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
-  const worker = new Worker(new URL('./core-worker.js', import.meta.url), { workerData: { core: options }, resourceLimits: YOUNG });
-  const pending = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void }>();
-  let n = 0;
-  let started!: (v: { hooks: string[] }) => void;
-  const ready = new Promise<{ hooks: string[] }>((resolve) => { started = resolve; });
-  worker.on('message', (m: { op?: string; n?: number; sub?: string; event?: string; caught?: boolean; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
-    if (m.op === 'rebuilding') return onRebuilding(m.at);
-    if (m.op === 'frame') return onFrame(m.sub!, m.event!, m.caught);
-    if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? []);
-    if (m.op === 'acking') return onAcking(m.session!);
-    if (m.op === 'scrub') return onScrub(m.values ?? []);
-    if (m.op === 'forgot') return onForgot(m.session!);
-    if (m.op === 'started') return started({ hooks: m.hooks ?? [] });
-    if (m.op === 'fatal') return onFatal(m.message!);
-    const waiting = pending.get(m.n!);
-    pending.delete(m.n!);
-    if (m.error) waiting?.reject(new Refused(m.error));
-    else waiting?.resolve(m.result);
-  });
-  worker.on('error', (error) => onFatal(error.stack ?? error.message));
-  return {
-    post: (message) => worker.postMessage(message),
-    request: (request) => new Promise((resolve, reject) => {
-      pending.set(++n, { resolve, reject });
-      worker.postMessage({ ...request, n });
-    }),
-    started: ready,
-    close: async () => { await worker.terminate(); },
-  };
-}
-/** The commit-on-event-loop plant: the core on the event loop, committing through the synchronous binding there. */
-async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void): Promise<CoreLink> {
-  const { createCore } = await import('./hub-runtime.js');
-  const { answer, asRefusal } = await import('./core-worker.js');
-  const core = createCore(options, onFrame, onAsking, onAcking, onScrub, onForgot);
-  const started = core.started().then(() => ({ hooks: core.hooks() }));
-  started.catch((error: unknown) => onFatal(error instanceof Error ? error.stack ?? error.message : String(error)));
-  return {
-    started,
-    post: (message) => {
-      if (message.op === 'hook') void core.hook(message.drafts, message.meta, message.writer).catch(() => undefined);
-      else if (message.op === 'replayed') void core.replayed(message.drafts, message.meta).catch(() => undefined);
-      else if (message.op === 'waiter-gone') core.waiterGone(message.key);
-      else if (message.op === 'notifier-gone') void core.notifierGone();
-      else if (message.op === 'hook-gone') core.hookGone(message.id, message.session);
-      else if (message.op === 'overrun') void core.overrun(message).catch(() => undefined);
-      else if (message.op === 'later') core.later(message.session, message.cwd, message.text);
-      else if (message.op === 'line') void core.line(message.session, message.agent, message.text).catch(() => undefined);
-      else if (message.op === 'denied') core.denied(message.session, message.call, { guard: message.guard, label: message.label });
-      else if (message.op === 'call-gone') core.callGone(message.call, message.closed === true);
-      else core.unsubscribe(message.sub);
-    },
-    request: (request) => answer(core, request).catch((error: unknown) => { throw new Refused(asRefusal(error)); }),
-    close: async () => undefined,
-  };
-}
 
 /**
  * One subscription: how many of its frames the socket holds and hasn't taken, and their bytes, the frames waiting
@@ -810,9 +741,9 @@ class Hub {
     const tool = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (effect === data.effect ? [{ rule, effect }] : []));
     return [...shell, ...tool.filter((t) => !shell.some((s) => s.rule === t.rule))].filter((n) => blocks(n.rule));
   }
-  /** Whether a hook is a permission prompt the hub holds for its ask: Claude Code's, in a session its facts cover, gates on. */
+  /** Whether a hook is a permission prompt the hub holds for its ask: its own adapter's can be answered, in a session its facts cover, gates on. */
   private prompted(meta: HookMeta): boolean {
-    return meta.event === 'PermissionRequest' && (meta.agent === 'claude-code' || meta.agent === 'claude' || meta.agent === 'codex' || meta.agent === 'paseo') && !meta.watchOnly && !this.off && meta.call !== undefined;
+    return meta.event === 'PermissionRequest' && !FOREIGN.has(meta.agent) && adapterOf(meta.agent)?.caps.answerPermission === true && !meta.watchOnly && !this.off && meta.call !== undefined;
   }
   /**
    * How long a permission prompt is held: one paseo's plugin gates waits for your answer, since paseo doesn't wait on
@@ -840,7 +771,7 @@ class Hub {
     const request = { payload: { permission_suggestions: meta.call?.suggestions ?? [] } } as unknown as HookRequestLine;
     // A Codex deny carries its reason, or Codex treats the reply as a failed hook.
     const words = meta.agent === 'codex' && decision === 'deny' ? `DeepBuild denied this by your saved decision ${because ?? ''}`.trim() : null;
-    const reply = registry().get(meta.agent === 'codex' ? 'codex' : 'claude').permissionReply!({ ask: '', session: meta.session, option: null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
+    const reply = adapterOf(meta.agent)!.permissionReply!({ ask: '', session: meta.session, option: null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
     // The planted wrong program picks the agent's own "always allow", writing a lasting rule into its settings.
     if (this.plant === 'permission-always-allow' && decision === 'allow' && isObj(reply.hookSpecificOutput) && isObj(reply.hookSpecificOutput.decision)) {
       reply.hookSpecificOutput.decision.updatedPermissions = meta.call?.suggestions ?? [];
@@ -858,8 +789,8 @@ class Hub {
     const gate = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
     await this.lateReply(hold);
     if (!conn.sock.writable) return;
-    const why = 'late' in gate ? `DeepBuild held this: it couldn't check whether \`${call.label}\` needs your authority in time. Run it again.`
-      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs your authority failed (${gate.failed}). Run it again.` : gate.held ?? gate.deny;
+    const why = 'late' in gate ? `DeepBuild held this: couldn't check whether \`${call.label}\` needs the person's authority in time. Run it again.`
+      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs the person's authority failed (${gate.failed}). Run again.` : gate.held ?? gate.deny;
     if (why) {
       this.waits.drop(meta.session, meta.toolUse);
       // The deny that reached the agent, late and failed checks included, is kept for a PostToolUse that shows it ran anyway (#1033).
@@ -1009,7 +940,7 @@ class Hub {
     }
     // A patch the adapter can't read is Codex's deny, with its reason and nothing else.
     if (meta.denied && !this.off) return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: meta.denied } }), stderr: '' });
-    const before = meta.event === 'PreToolUse' || (meta.agent === 'paseo' && meta.event === 'PermissionRequest');
+    const before = meta.event === 'PreToolUse' || (meta.event === 'PermissionRequest' && adapterOf(meta.agent)?.caps.nativeTools === false);
     if (!before || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
     // A watch-only session (one past its facts, #1501) gets the reply every session gets under `deep off`: a matched
     // entry is recorded, never a block, but the floor's, which deep-hook applies with no facts and no hub at all.
@@ -1033,7 +964,7 @@ class Hub {
     if (blocks.length) {
       meta.blockedBy = blocks;
       const stderr = blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('');
-      return line({ exit: 2, stdout: meta.agent === 'paseo' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
+      return line({ exit: 2, stdout: meta.event === 'PermissionRequest' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');
@@ -1475,7 +1406,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   // A restore cut off midway may have put back the record without its evidence and wiki, or the reverse (#572).
   if (existsSync(root.restoring)) {
     lock.release();
-    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').trim()} again, then start the hub\n`);
+    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').split('\n')[0]!.trim()} again, then start the hub\n`);
     return 1;
   }
   // A hangup isn't a stop: closing the terminal or SSH session that started the hub leaves it running.

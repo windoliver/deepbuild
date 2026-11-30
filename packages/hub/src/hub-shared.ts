@@ -34,12 +34,6 @@ export const TYPED_RULE = /(?:^|\s)rule:[ \t]*([^\n]*?)\.(?=\s|$)/gi;
 
 export const RULES_HEAD = 'Your rules, which DeepBuild gives every agent (from your rule files, the rules you typed and your decisions)';
 
-/** A process running Codex's own binary, by the path it was started from. */
-export const CODEX_BINARY = /^(?:\S*\/)?codex(?:-[^\s/]+)?(?:\s|$)/;
-
-/** A Claude Code process: its native binary (`claude`, `claude.exe`, `claude/versions/<version>`) or its npm entry. */
-export const CLAUDE_BINARY = /^(?:\S*\/)?claude(?:\.exe)?(?:\s|$)|^\S*\/claude\/versions\/[^\s/]+(?:\s|$)|@anthropic-ai\/claude-code\//;
-
 export const HOUR = 3_600_000;
 
 /** The least time between two appends of one running job's row (#1925), however fast its tool counts. */
@@ -112,8 +106,7 @@ export const SLEPT = 10_000;
 /** How soon after a hook's reply the transcript is read for the answers it carried (#906). */
 export const SHOWN_SOON = 2_000;
 
-/** What only an answer's own text says, as the transcript shows it in a turn (#906). */
-export const said = (ask: string) => `Your answer to ask:${ask}`;
+export { said } from './answers.js';
 
 /** The most transcript entries of one turn the core keeps for its stop's records. */
 export const TURN_ENTRIES = 5_000;
@@ -139,9 +132,6 @@ export const machineLoad = (): { load: number; cores: number } => {
 
 /** How many ended sessions the core still answers for, newest first. */
 export const ENDED_KEPT = 64;
-
-/** The agents whose hooks run Claude Code's entries but who aren't Claude Code: never a session's asks or claims. */
-export const FOREIGN = new Set(['cursor', 'grok']);
 
 /** The agents whose adapter has no route to hold a prompt at its submit: pi's package and paseo's plugin take none (#40, #55). */
 export const HOLDS_NO_PROMPT = new Set(['pi', 'paseo']);

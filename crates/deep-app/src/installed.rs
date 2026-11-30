@@ -78,7 +78,7 @@ pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
             None
         }
         // ⌘K runs an action of the table and opens an address itself.
-        Entry::Open { .. } | Entry::Action { .. } => None,
+        Entry::Open { .. } | Entry::Action { .. } | Entry::Hit(_) => None,
         Entry::Preference { name, .. } => {
             crate::words::open_preference(name, window, cx);
             None
