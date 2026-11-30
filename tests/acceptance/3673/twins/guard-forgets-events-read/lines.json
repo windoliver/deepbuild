@@ -1,0 +1,12 @@
+{
+  "scripts/record-reader-guard.mjs": [
+    {
+      "find": [
+        "const METHODS = ['stream.subscribe', 'events.read', 'inbox.read', 'sessions.read', 'changes.read', 'evidence.read', 'numbers.read'];"
+      ],
+      "wrong": [
+        "const METHODS = ['stream.subscribe', 'inbox.read', 'sessions.read', 'changes.read', 'evidence.read', 'numbers.read'];"
+      ]
+    }
+  ]
+}

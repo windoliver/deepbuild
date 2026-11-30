@@ -1195,22 +1195,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .as_ref()
         .filter(|_| event == "PreToolUse")
         .and_then(|p| heavy_call(p, called.as_ref(), plant.as_deref()));
-    let heavy_field = heavy
-        .as_ref()
-        .map(|(hit, command)| {
-            let kinds = hit
-                .kinds
-                .iter()
-                .map(|k| quoted(k))
-                .collect::<Vec<_>>()
-                .join(",");
-            format!(
-                ",\"heavy\":{{\"name\":{},\"kinds\":[{kinds}],\"form\":{}}}",
-                quoted(&hit.name),
-                quoted(&heavy::form(command, &hit.kinds))
-            )
-        })
-        .unwrap_or_default();
+    let heavy_field = heavy::field(heavy.as_ref());
     let billing = session_start::session_start_fields(event);
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
