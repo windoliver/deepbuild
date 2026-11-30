@@ -43,7 +43,7 @@ test at tests/acceptance/1905/ac1-one-definition.test.mjs:39:1
   + ]
   - []
   
-      at TestContext.<anonymous> (file:///Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-1850-pi-50ms-cc39d5/tests/acceptance/1905/ac1-one-definition.test.mjs:48:10)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1905/ac1-one-definition.test.mjs:48:10)
       at Test.runInAsyncScope (node:async_hooks:227:14)
       at Test.run (node:internal/test_runner/test:1402:25)
       at Test.start (node:internal/test_runner/test:1262:17)
@@ -73,7 +73,7 @@ test at tests/acceptance/1905/ac2-doctor-fixes.test.mjs:27:1
   + ]
   - []
   
-      at TestContext.<anonymous> (file:///Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-1850-pi-50ms-cc39d5/tests/acceptance/1905/ac2-doctor-fixes.test.mjs:33:10)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1905/ac2-doctor-fixes.test.mjs:33:10)
       at Test.runInAsyncScope (node:async_hooks:227:14)
       at Test.run (node:internal/test_runner/test:1402:25)
       at Test.start (node:internal/test_runner/test:1262:17)
