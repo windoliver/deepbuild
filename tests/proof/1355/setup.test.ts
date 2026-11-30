@@ -30,8 +30,11 @@ describe('#1355 deep setup on Windows', () => {
     expect(setup.code, `deep setup exits 0: ${shown(setup)}`).toBe(0);
     expect(setup.stdout, 'it says the agent was installed and the hub starts at login').toMatch(/Claude Code is installed with its maker's own installer[\s\S]*the hub starts at login/);
     expect(existsSync(join(w.home, '.local', 'bin', 'claude.exe')), "the agent's program is where its installer puts it on Windows").toBe(true);
-    const hooks = JSON.stringify((JSON.parse(readFileSync(join(w.home, '.claude', 'settings.json'), 'utf8')) as { hooks?: unknown }).hooks ?? {});
-    expect(hooks, "Claude Code's settings hand its tool calls and its stops to deep-hook's Windows program").toMatch(/deep-hook\.exe[^"]*claude-code PreToolUse[\s\S]*claude-code Stop/);
+    const settings = JSON.parse(readFileSync(join(w.home, '.claude', 'settings.json'), 'utf8')) as { hooks?: Record<string, { hooks: { command: string; args?: string[] }[] }[]>; statusLine?: { command?: string } };
+    const startedBy = (event: string) => (settings.hooks?.[event] ?? []).flatMap((group) => group.hooks).map((entry) => [/deep-hook\.exe$/.test(entry.command), entry.args]);
+    expect([startedBy('PreToolUse'), startedBy('Stop')], "Claude Code starts deep-hook's Windows program itself for a tool call and for a stop, with no shell between, so it runs with Git Bash or without").toEqual([[[true, ['claude-code', 'PreToolUse']]], [[true, ['claude-code', 'Stop']], [true, ['claude-code', 'waiter']]]]);
+    const [forwarder = '', ...words] = (settings.statusLine?.command ?? '').split(' ');
+    expect([words, forwarder.endsWith('/deep-hook.exe'), [String.fromCharCode(39), String.fromCharCode(34), String.fromCharCode(92)].some((mark) => forwarder.includes(mark))], 'the status line forwarder is a line Git Bash and PowerShell both run: the program by forward slashes, no quote, no backslash').toEqual([['statusline'], true, false]);
     expect(existsSync(join(w.root, 'setup-finished.json')), 'setup recorded that it finished, under DeepBuild in %LOCALAPPDATA%').toBe(true);
     const devices = JSON.parse(readFileSync(join(w.root, 'devices.json'), 'utf8')) as { name: string; kind?: string; public_key: string }[];
     expect(devices.map((device) => [device.name, device.kind, device.public_key]), 'setup recorded the key Windows Hello made, as the one device that confirms you').toEqual([['Windows Hello on this PC', 'enclave', key]]);
