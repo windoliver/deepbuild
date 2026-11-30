@@ -31,6 +31,7 @@ import { statKey } from './agent-files.js';
 import { Beats } from './beat.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
+import { forgeAppIn, stackSlotsIn } from './root-config.js';
 import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
@@ -71,7 +72,7 @@ import { aboutPermission, decide } from './standing.js';
 import { Channels } from './channels.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { Devices } from './trusted.js';
-import type { ForgeObserver, AppKey } from './forge-port.js';
+import type { ForgeObserver } from './forge-port.js';
 
 import { ISSUE_LINK, ISSUE_UNREAD, liveFetch, liveGraphql, readIssue, recordedFetch, recordedGraphql } from './github-source.js';
 import { OpenItems } from './open-items.js';
@@ -86,7 +87,6 @@ import { ReviewPasses } from './review-passes.js';
 import { ReviewRounds } from './review-rounds.js';
 import type { CheckSpec } from '@deepbuild/conformance';
 import type { DocSpec } from './doc-checks.js';
-const PROMPTED = new Set(['claude-code', 'claude', 'codex', 'paseo']);
 
 import { Stacks } from './stacks.js';
 import { Variants, variantSealer } from './variants.js';
@@ -155,7 +155,7 @@ export class Core {
     this.judging = new StopJudging({ settings: this.options, services: lazyServices({ tasks: () => this.tasks, openItems: () => this.openItems, now: () => this.now, asks: () => this.asks, agents: () => this.agents, box: () => this.box, ledger: () => this.ledger, record: () => this.record, gate: () => this.gate, raw: () => this.raw, leases: () => this.leases, extensions: () => this.extensions, sizing: () => this.sizing, root: () => this.root, holds: () => this.holds, questions: () => this.questions, runner: () => this.runner, checkKinds: () => this.checkKinds, reviewRounds: () => this.reviewRounds, store: () => this.store, trust: () => this.trust, heavy: () => this.heavy, host: () => this.host, runs: () => this.runs, hosts: () => this.hosts, stacks: () => this.stacks, canvasSide: () => this.canvasSide }), state: () => this.state, mcp: () => this.mcp, delivery: () => this.delivery, transcripts: () => this.transcripts, control: () => this.control, flags: () => this.flags, events: { appendReading: (session, agent, reading, hook, code) => this.appendReading(session, agent, reading, hook, code), connection: (writer, extra) => this.connection(writer, extra), append: (connection, input, backfill) => this.append(connection, input, backfill) }, kernel: { get stopping() { return readstopping(); }, get overrides() { return readoverrides(); }, get blocked() { return readblocked(); } }, schedule: { askingSoon: () => this.askingSoon(), queue: (work, starting) => this.queue(work, starting), get abandoned() { return readabandoned(); }, wakeable, askingNow: () => this.askingNow() } });
   }
   private wireSessionMemory(): void {
-    this.memory = new SessionMemory({ decisions: this.providers.decisions, cwdOf: this.providers.knowledge.cwdOf, removal: this.providers.knowledge.removal, settings: this.options, services: lazyServices({ record: () => this.record, now: () => this.now, asks: () => this.asks, raw: () => this.raw, root: () => this.root, store: () => this.store, wikiBuild: () => this.wikiBuild, confirmer: () => this.confirmer, runner: () => this.runner, durable: () => this.durable }), delivery: () => this.delivery, mcp: () => this.mcp, state: () => this.state, events: { connection: (writer, extra) => this.connection(writer, extra), append: (connection, input, backfill) => this.append(connection, input, backfill) }, kernel: { config: () => this.config() } });
+    this.memory = new SessionMemory({ decisions: this.providers.decisions, cwdOf: this.providers.knowledge.cwdOf, removal: this.providers.knowledge.removal, settings: this.options, services: lazyServices({ record: () => this.record, now: () => this.now, asks: () => this.asks, raw: () => this.raw, root: () => this.root, store: () => this.store, wikiBuild: () => this.wikiBuild, confirmer: () => this.confirmer, runner: () => this.runner, durable: () => this.durable }), delivery: () => this.delivery, mcp: () => this.mcp, state: () => this.state, events: { connection: (writer, extra) => this.connection(writer, extra), append: (connection, input, backfill) => this.append(connection, input, backfill), appendReading: (session, agent, reading, hook) => this.appendReading(session, agent, reading, hook) }, kernel: { config: () => this.config() } });
   }
   private wireTranscripts(): void {
     const readreplaying = () => this.replaying;
@@ -594,7 +594,7 @@ export class Core {
       invalid: (claim, commit, reason, outcome) => this.judging.invalid(claim, commit, reason, outcome), recorded: (run, record) => this.gate.recorded(run, record), keyed: (key, run, record, used) => this.gate.keyed(key, run, record, used),
       stopping: () => this.stopping, stacks: this.stacks, store: () => this.store, host: () => this.host, supervisor: () => this.supervisor, leases: () => this.leases, extensions: () => this.extensions,
       kind: async (run, checkout, deadline, stop) => {
-        const of: ReviewOf = this.judging.kindChecks.get(run.claim)?.get(run.check)?.of ?? { claim: run.claim, task: '', agent: 'claude-code', transcript: undefined };
+        const of: ReviewOf = this.judging.kindChecks.get(run.claim)?.get(run.check)?.of ?? { claim: run.claim, task: '', agent: 'claude-code', transcript: undefined, route: null };
         const spec = run.spec as unknown as CheckSpec;
         // A document check runs through the canvas core's verdict on the document's revision (#1723).
         if ((spec as DocSpec).runner === 'canvas') return this.canvasSide.documentCheck(run, spec as DocSpec);
@@ -772,7 +772,7 @@ export class Core {
     const pools = draftedPools(CORES);
     for (const [name, n] of Object.entries(pools)) await leases.declare('core', { name, match: `pool(${n})`, cap: 1000, cooldown: 0, cost: 0 });
     // The warm stacks' pool (#580): your settings size it, drafted as 4 on the reference Mac, an estimate until week 4 measures it.
-    await leases.declare('core', { name: 'stack.slot', match: `pool(${this.stackSlots()})`, cap: 1000, cooldown: 0, cost: 0 });
+    await leases.declare('core', { name: 'stack.slot', match: `pool(${stackSlotsIn(this.root.dir)})`, cap: 1000, cooldown: 0, cost: 0 });
     // One compile job pool per host (#1016): every build deep lease runs joins it.
     this.pool = new JobPool(join(this.root.dir, 'jobserver'), poolTokens(CORES));
     this.heavy = new HeavyQueue({
@@ -900,7 +900,7 @@ export class Core {
       root: this.root.dir, socket: this.root.socket, lock: this.root.lock, loginPath: () => this.config().loginPath, now: this.now, plant: this.options.plant,
       supervisor: () => this.supervisor, asks: () => asks, raw: this.raw, appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who),
       agentAbove: (peer) => this.state.agentAbove(peer), windowUsed: (agent, home) => this.runner.windowUsed(agent as JobSpec['agent'], home),
-      forge: this.options.forge, agentsApp: () => this.forgeApp('agents'), gateToken: (repo) => this.gateToken(repo),
+      forge: this.options.forge, agentsApp: () => forgeAppIn(this.root.dir, 'agents'), gateToken: (repo) => this.gateToken(repo),
     });
     await this.sessionStarts.open();
     // Every installed extension loads, sandboxed until a signed release lists it; one refused is named and left out.
@@ -925,8 +925,8 @@ export class Core {
       root: this.root.dir, api: this.options.forge, plant: this.options.plant,
       repoOf: (remote) => this.providers.forge.repoOf(remote),
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
-      gateToken: (repo) => this.gateToken(repo), gateApp: () => this.forgeApp('gate'),
-      landingToken: (repo) => (this.landingTokens ??= this.providers.forge.gateTokens(this.options.forge, () => this.forgeApp('gate'), true))(repo),
+      gateToken: (repo) => this.gateToken(repo), gateApp: () => forgeAppIn(this.root.dir, 'gate'),
+      landingToken: (repo) => (this.landingTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate'), true))(repo),
       judge: (r) => this.judging.landing.judgeLanding(r), verdict: (claim) => this.judging.landing.recorded(claim),
       sendBack: (r) => this.delivery.landingSendBack(r),
       appendCore: (kind, data, extra) => this.appendCore(kind, data, extra),
@@ -1076,7 +1076,7 @@ export class Core {
       api: this.options.forge, state: join(this.root.dir, 'github.json'), snapshots: join(this.root.dir, 'objects'), raw: this.raw,
       reads: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       // The gate's own identity once your settings name it; until then your login, which no ruleset counts (#1325).
-      posts: async (repo) => (this.forgeApp('gate') ? this.gateToken(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      posts: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateToken(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
       settings: () => {
         let github: { delivery?: unknown; yours?: unknown } | undefined;
         try { github = (JSON.parse(readFileSync(join(this.root.dir, 'config.json'), 'utf8')) as { github?: typeof github }).github; } catch { /* none yet: nothing is on */ }
@@ -1092,26 +1092,12 @@ export class Core {
       ...(plant ? { plant } : {}),
     });
   }
-  /** An app your settings name as `github.gate` or `github.agents` (#1325): its ID, and its key from the Keychain service named. */
-  private forgeApp(which: 'gate' | 'agents'): AppKey | undefined {
-    let app: unknown;
-    try { app = (JSON.parse(readFileSync(join(this.root.dir, 'config.json'), 'utf8')) as { github?: Obj }).github?.[which]; } catch { /* none yet */ }
-    if (!isObj(app) || !Number.isSafeInteger(app.app_id) || typeof app.key !== 'string' || !app.key) return undefined;
-    const service = app.key;
-    return { app_id: app.app_id as number, key: () => keychain(service) };
-  }
   private gateTokens?: (repo: string) => Promise<string | undefined>;
   /** The gate's landing tokens (#1331), minted in this process and kept only in its memory, as its status tokens are. */
   private landingTokens?: (repo: string) => Promise<string | undefined>;
   /** The gate's token for a repo: minted in this process, kept only in its memory. */
   private gateToken(repo: string): Promise<string | undefined> {
-    return (this.gateTokens ??= this.providers.forge.gateTokens(this.options.forge, () => this.forgeApp('gate')))(repo);
-  }
-  /** `stack.slot` in <root>/config.json: how many warm stacks this machine keeps. */
-  private stackSlots(): number {
-    let slot: unknown;
-    try { slot = (JSON.parse(readFileSync(join(this.root.dir, 'config.json'), 'utf8')) as { stack?: { slot?: unknown } }).stack?.slot; } catch { /* none yet */ }
-    return typeof slot === 'number' && Number.isInteger(slot) && slot > 0 ? slot : 4;
+    return (this.gateTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate')))(repo);
   }
   private config(): ReturnType<typeof hubConfig> { return hubConfig(this.root.dir); }
 
@@ -1540,7 +1526,7 @@ export class Core {
     // Replayed permission prompts still raise an ask once their request is recorded (#2026).
     const readBefore = this.options.plant === 'asks-keep-place-by-id' && meta.id <= this.askedThrough;
     if (this.options.plant === 'asks-keep-place-by-id' && !readBefore) this.askedThrough = meta.id;
-    if (replayed && !readBefore && !meta.late && meta.event === 'PermissionRequest' && meta.call && meta.session && !meta.watchOnly && PROMPTED.has(meta.agent)) {
+    if (replayed && !readBefore && !meta.late && meta.event === 'PermissionRequest' && meta.call && meta.session && !meta.watchOnly && !FOREIGN.has(meta.agent) && adapterOf(meta.agent)?.caps.answerPermission === true) {
       const call = meta.call;
       void settled.then(async () => { this.delivery.prompts.set((await this.holds.asked(meta, aboutPermission(call.tool, call.input))).ask, meta.session); })
         .catch((error: unknown) => process.stderr.write(`deep hub: the replayed permission request ${meta.id} raised no ask: ${error instanceof Error ? error.message : String(error)}\n`));
@@ -2356,7 +2342,9 @@ export class Core {
         const rules = await this.memory.promptRules(meta, prompt, from).catch((error: unknown) => { process.stderr.write(`deep hub: rules at ${meta.session}'s prompt: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; });
         const siblings = await this.siblings.deliver(meta, until);
         const later = r.later.splice(0).filter((text) => !prompt.includes(text)).map((text) => ({ name: 'continues', text }));
+        const sent = [...(r.notices ?? [])];
         const context = await this.fitted(meta, [{ name: 'rules', ...(rules ? { pieces: rules } : {}) }, { name: 'answers', text: answers, keep: true }, { name: 'promised checks', text: promised }, { name: 'notes', text: notes ? this.delivery.noteText(notes) : undefined }, ...later, ...(r.notices ?? []).splice(0).map((text) => ({ name: 'notices', text })), { name: 'verdict', text: landed ? `DeepBuild: ${landed}` : undefined }, { name: 'slow verdicts', text: slow }, { name: 'acknowledgement', text: ack.context, keep: true }, { name: 'taste', text: taste }, { name: 'sibling sessions', text: siblings }]);
+        this.delivery.inPromptReply(meta.id, meta.session, later.map((p) => p.text), sent, this.abandoned.has(meta.id));
         const message = [status, ack.message].filter(Boolean).join('\n');
         return { ...(context ? { context } : {}), ...(message ? { message } : {}) };
       });
@@ -2426,9 +2414,7 @@ export class Core {
   /** A held hook whose deep-hook is gone: its stop hold ends at once and delivers nothing, and an answer its reply carried reads stalled. */
   hookGone(id: string, session: string): void {
     if (this.replying.has(id)) this.abandoned.add(id);
-    for (const wake of this.delivery.waiting.get(session) ?? []) wake();
-    // What its reply carried never reached the agent (#906): stalled, unless a turn shows it, and it goes by the next route.
-    for (const [ask, handed] of this.delivery.handed) if (handed.hook === id) void this.queue(() => this.delivery.unwoken(handed.session, ask)).catch(() => undefined);
+    this.delivery.hookGone(id, session);
     // The notices it carried wait for the session's next hook (#352).
     this.siblings.gone(id);
   }

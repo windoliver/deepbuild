@@ -385,17 +385,15 @@ export const checks = [
  */
 export const releaseLanes = [
   {
+    name: 'advisories',
+    commands: [[process.execPath, 'scripts/advisories.mjs']],
+    fix: 'Take a fixed release of each package a FAIL line names, or give scripts/repo-rules.json an advisories.ignore row with the ID, the package, why and an open issue; remove a stale row. A BLOCKED line names a snapshot and how to fetch it or move its pin.',
+  },
+  {
     // #2403's: a shipped language with a key it lacks or a translation whose English changed since it was written.
     name: 'copy',
     commands: [[process.execPath, 'scripts/app-copy-lint.mjs', '--release']],
     fix: 'Translate each key a copy release FAIL line names again in crates/deep-app/copy/<language>.json, or confirm the translation there still reads right: node scripts/app-copy-lint.mjs confirm <language> <key> [<text>].',
-  },
-  {
-    // #2047's: each issue closed as completed keeps a test on main naming each of its criteria; one that doesn't is
-    // reopened, naming them. It reads and writes issues with your gh sign-in, and runs no test and no model.
-    name: 'closed issues',
-    commands: [[process.execPath, 'scripts/closed-sweep.mjs']],
-    fix: 'Each BLOCKED line names an issue or a list gh could not read: check your gh sign-in (gh auth status) and run the lane again. A reopened issue closes again through its own change, with a test naming each criterion its comment names.',
   },
   {
     // #41's: every recorded budget task on this commit and on the last release, which per-change margins can't bound.

@@ -220,7 +220,9 @@ impl Pictures {
                 .and_then(|i| i.pointer("/params/outline/svg")?.as_str());
             match (inlined, self.store()) {
                 (Some(svg), _) => Ok(svg.as_bytes().to_vec()),
-                (None, Some(store)) => deep_canvas::stored::read_flat(store, sha),
+                (None, Some(store)) => {
+                    deep_canvas::stored::read(sha, |name| std::fs::read(store.join(name)).ok())
+                }
                 (None, None) => Err(deep_canvas::stored::Unread::Missing),
             }
         };
