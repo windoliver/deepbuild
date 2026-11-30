@@ -90,8 +90,9 @@ const PROFILE = ['CARGO_INCREMENTAL', 'CARGO_PROFILE_DEV_DEBUG'];
  * test finds it fresh. A `--bin` whose name is a variable stands for each workspace binary the test's sources name.
  */
 export function binaryPlan(cwd, patterns) {
-  const { bin, builds } = selectBinaries(cwd, patterns, false, true);
-  return { names: bin, builds };
+  const { bin, target, builds } = selectBinaries(cwd, patterns, true, true);
+  const missing = target.filter((name) => !['debug', 'release'].some((dir) => existsSync(join(cwd, 'target', dir, name))));
+  return { names: bin, builds: [...builds, ...missing.map((name) => ({ args: ['--locked', '--bin', name], profile: {}, outputs: [join('debug', name)] }))] };
 }
 
 /**
