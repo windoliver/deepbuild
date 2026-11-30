@@ -7,11 +7,14 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 runtime=${1:-}
-cargo build --quiet --manifest-path "$root/Cargo.toml" -p deep-app --bin deep-app
+# Issue #358: the panel host goes beside the app, which runs every panel that didn't ship with it there.
+cargo build --quiet --manifest-path "$root/Cargo.toml" -p deep-app --bin deep-app -p deep-panel-host --bin deep-panel-host
 app="$root/target/DeepBuild.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$root/target/debug/deep-app" "$app/Contents/MacOS/deep-app"
+cp "$root/target/debug/deep-panel-host" "$app/Contents/MacOS/deep-panel-host"
+codesign --force --timestamp=none --sign "${DEEP_APP_SIGN:--}" "$app/Contents/MacOS/deep-panel-host"
 cat >"$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

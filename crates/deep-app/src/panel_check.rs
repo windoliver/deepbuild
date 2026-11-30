@@ -5,9 +5,8 @@
 
 use std::{
     cell::RefCell,
-    io::{BufRead as _, BufReader, Read as _, Write as _},
-    path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Stdio},
+    io::{BufRead as _, Write as _},
+    path::PathBuf,
     rc::Rc,
     sync::{mpsc, Arc},
     time::{Duration, Instant},
@@ -16,9 +15,8 @@ use std::{
 use gpui_kit::{assets::Assets, test::TestWindowExt as _, *};
 use serde_json::{json, Value};
 
-use crate::panel_tree::{color, number, parse, Node};
-
-type Rect = [f64; 4];
+use crate::hosted::{element, stale_mark, unknown_element, Host, Rect, STUCK};
+use crate::panel_tree::{parse, Node};
 
 fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -40,146 +38,13 @@ fn rect(text: &str) -> Result<Rect, String> {
         .ok_or_else(wrong)
 }
 
-/// The longest line a host may send, and how long it may keep the app waiting: a script is interrupted long before
-/// this, so only a stuck or stopped host gets here.
-const MAX_LINE: u64 = 32 << 20;
-const STUCK: Duration = Duration::from_secs(60);
-
-/// The panel host as a child process: nothing of the app's environment goes with it.
-pub(crate) struct Host {
-    child: Child,
-    stdin: ChildStdin,
-    lines: mpsc::Receiver<String>,
-    pid: u32,
-    /// The focus moves refused before a client could press anything.
-    moves: Vec<Value>,
-}
-
-impl Host {
-    pub(crate) fn start(path: &Path, panel: &Path, draw: bool) -> Result<Self, String> {
-        let mut command = Command::new(path);
-        command.env_clear().args(["serve", "--panel"]).arg(panel);
-        if let Some(home) = std::env::var_os("HOME") {
-            command.env("HOME", home);
-        }
-        if draw {
-            command.arg("--draw");
-        }
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|error| format!("the panel host didn't start: {error}"))?;
-        let stdin = child.stdin.take().expect("piped");
-        let stdout = child.stdout.take().expect("piped");
-        let (send, lines) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            loop {
-                let mut line = String::new();
-                let read = (&mut reader).take(MAX_LINE).read_line(&mut line);
-                // An unfinished line is one over the limit, or a host that died writing it.
-                if !matches!(read, Ok(n) if n > 0) || !line.ends_with('\n') {
-                    break;
-                }
-                line.pop();
-                if send.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let pid = child.id();
-        let mut host = Host {
-            child,
-            stdin,
-            lines,
-            pid,
-            moves: Vec::new(),
-        };
-        let ready = host
-            .next()
-            .map_err(|_| "the panel host died before it was ready".to_owned())?;
-        if ready["ready"] != true {
-            return Err(format!("the panel host said {ready}"));
-        }
-        Ok(host)
-    }
-
-    pub(crate) fn pid(&self) -> u32 {
-        self.pid
-    }
-
-    pub(crate) fn gone(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
-    }
-
-    pub(crate) fn send(&mut self, command: Value) -> Result<(), String> {
-        writeln!(self.stdin, "{command}")
-            .and_then(|()| self.stdin.flush())
-            .map_err(|_| "host_gone".to_owned())
-    }
-
-    fn next(&mut self) -> Result<Value, String> {
-        let line = self
-            .lines
-            .recv_timeout(STUCK)
-            .map_err(|error| match error {
-                mpsc::RecvTimeoutError::Timeout => "host_stuck".to_owned(),
-                mpsc::RecvTimeoutError::Disconnected => "host_gone".to_owned(),
-            })?;
-        serde_json::from_str(&line).map_err(|_| format!("the panel host wrote {line:?}"))
-    }
-
-    /// The host's answer to the last command, refusing any focus move on the way, since no press is in hand to carry
-    /// a serial.
-    pub(crate) fn reply(&mut self) -> Result<Value, String> {
-        loop {
-            let reply = self.next()?;
-            if !reply["move"].is_null() {
-                self.moves
-                    .push(json!({ "serial": reply["move"]["serial"], "result": "refused" }));
-                self.send(json!({ "granted": false }))?;
-            } else if reply["released"].is_null() && reply["frame"].is_null() {
-                // A frame request (#1492) answers no command: the host asks for a draw its timer's render changed.
-                return Ok(reply);
-            }
-        }
-    }
-
-    /// One invalidation: the tree's text and the host's nanoseconds.
-    pub(crate) fn update(&mut self) -> Result<(Node, u64), String> {
-        let (tree, nanos) = self.tree("invalidate")?;
-        Ok((
-            tree,
-            nanos.ok_or("the panel host sent a tree with no scriptNs")?,
-        ))
-    }
-
-    /// The host's tree after `cmd`, and the script's time when it sent one: the one place the app reads gpui-shell's
-    /// text of a panel's snapshot (#1425), so no other code knows that format.
-    pub(crate) fn tree(&mut self, cmd: &str) -> Result<(Node, Option<u64>), String> {
-        self.send(json!({ "cmd": cmd }))?;
-        let reply = self.reply()?;
-        match reply["tree"].as_str() {
-            Some(text) => Ok((parse(text)?, reply["scriptNs"].as_u64())),
-            None => Err(format!("the panel failed: {}", reply["error"])),
-        }
-    }
-}
-
-impl Drop for Host {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        // blocking call: reaps the panel host it just killed; panel-check is headless, with no window to freeze.
-        let _ = self.child.wait();
-    }
-}
-
 /// The app's window for one panel: its area, clipped, so nothing a panel draws reaches past it or onto the card.
 struct Window358 {
     area: Rect,
     tree: Option<Node>,
     bounds: Rc<RefCell<Vec<Option<Rect>>>>,
+    /// The tree shown is the last good one: the update after it failed.
+    stale: bool,
 }
 
 impl Render for Window358 {
@@ -193,155 +58,14 @@ impl Render for Window358 {
             drop(slots);
             panel = panel.child(element(tree, &self.bounds, &mut 0));
         }
+        if self.stale {
+            panel = panel.child(stale_mark());
+        }
         div()
             .size_full()
             .bg(crate::chrome::chrome(false).ground)
             .child(panel)
     }
-}
-
-/// A node as a native element, with a measure of its laid-out box.
-fn element(node: &Node, bounds: &Rc<RefCell<Vec<Option<Rect>>>>, at: &mut usize) -> AnyElement {
-    let index = *at;
-    *at += 1;
-    let mut el = match node.kind.as_str() {
-        "v_flex" => div().flex().flex_col(),
-        "h_flex" => div().flex().flex_row().items_center(),
-        _ => div(),
-    };
-    for op in &node.ops {
-        let value = number(&op.args).map(px);
-        let shade = color(&op.args);
-        el = match (op.name.as_str(), value, shade) {
-            ("flex", ..) => el.flex(),
-            ("flex_col", ..) => el.flex_col(),
-            ("flex_row", ..) => el.flex_row(),
-            ("items_center", ..) => el.items_center(),
-            ("justify_center", ..) => el.justify_center(),
-            ("justify_between", ..) => el.justify_between(),
-            ("size_full", ..) => el.size_full(),
-            ("absolute", ..) => el.absolute(),
-            ("relative", ..) => el.relative(),
-            ("text_sm", ..) => el.text_sm(), // size-literal-exception: replays a panel script's own layout, behind panel-check (#358); review 2027-04-30
-            ("left", Some(v), _) => el.left(v),
-            ("top", Some(v), _) => el.top(v),
-            ("w", Some(v), _) => el.w(v),
-            ("h", Some(v), _) => el.h(v),
-            ("p", Some(v), _) => el.p(v),
-            ("px", Some(v), _) => el.px(v),
-            ("py", Some(v), _) => el.py(v),
-            ("gap", Some(v), _) => el.gap(v),
-            ("rounded", Some(v), _) => el.rounded(v),
-            ("bg", _, Some(c)) => el.bg(rgb(c)),
-            ("text_color", _, Some(c)) => el.text_color(rgb(c)),
-            _ => el,
-        };
-    }
-    let text = (node.kind == "text").then(|| node.label.clone().unwrap_or_default());
-    if let Some(text) = &text {
-        el = el.child(text.clone());
-    }
-    for child in &node.children {
-        el = el.child(element(child, bounds, at));
-    }
-    let sink = bounds.clone();
-    el.child(
-        canvas(
-            move |frame, window, _| {
-                let size = match &text {
-                    Some(text) => text_extent(text, frame.size, window),
-                    None => Some(frame.size),
-                };
-                if let (Some(slot), Some(size)) = (sink.borrow_mut().get_mut(index), size) {
-                    let origin = frame.origin;
-                    *slot = Some(
-                        [origin.x, origin.y, size.width, size.height]
-                            .map(|value| f64::from(f32::from(value))),
-                    );
-                }
-            },
-            |_, _, _, _| {},
-        )
-        // Pinned: with no inset, an absolute child sits after its earlier siblings.
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full(),
-    )
-    .into_any_element()
-}
-
-/// What a text node covers: its box, or its text where that spills past the box. None if the text won't shape.
-fn text_extent(text: &str, frame: Size<Pixels>, window: &Window) -> Option<Size<Pixels>> {
-    let style = window.text_style();
-    // A pixel's grace, so a box laid out to fit its text exactly doesn't wrap here.
-    let wrap = (frame.width > px(0.)).then_some(frame.width + px(1.)); // size-literal-exception: replays a panel script's own layout, behind panel-check (#358); review 2027-04-30
-    let lines = window
-        .text_system()
-        .shape_text(
-            text.to_owned().into(),
-            style.font_size.to_pixels(window.rem_size()),
-            &[style.to_run(text.len())],
-            wrap,
-            None,
-        )
-        .ok()?;
-    let mut extent = frame;
-    let mut height = px(0.);
-    for line in &lines {
-        let size = line.size(window.line_height());
-        extent.width = extent.width.max(size.width);
-        height += size.height;
-    }
-    extent.height = extent.height.max(height);
-    Some(extent)
-}
-
-/// A `:` call that is behavior and stays in the host: exactly a callback's text. A state style prints the same way and
-/// isn't one. Neither is any call that prints a script's string unescaped, `on_action` and `transition`: a newline in
-/// one forges the lines this reads, so the tree here wouldn't be the panel's, and no later look at the args can tell.
-fn behavior(op: &crate::panel_tree::Op) -> bool {
-    match op.name.as_str() {
-        "track_focus" => number(&op.args).is_some(),
-        // What DeepBuild's module adds to an element that tracks focus (#3233): which stop it is stays in the host.
-        "tab_stop" => true,
-        "on_action" => false,
-        name => name.starts_with("on_") && op.args == "fn" || op.args == "registered",
-    }
-}
-
-/// Everything a host may send that this app can draw. Behavior stays in the host; any other node or style, or a
-/// style with arguments this can't read, is refused, since the layout this app measures wouldn't be the panel's.
-pub(crate) fn unknown_element(node: &Node) -> Option<String> {
-    const KINDS: [&str; 5] = ["div", "v_flex", "h_flex", "text", "Button"];
-    const BARE: [&str; 10] = [
-        "flex",
-        "flex_col",
-        "flex_row",
-        "items_center",
-        "justify_center",
-        "justify_between",
-        "size_full",
-        "absolute",
-        "relative",
-        "text_sm",
-    ];
-    const SIZES: [&str; 9] = ["left", "top", "w", "h", "p", "px", "py", "gap", "rounded"];
-    const COLORS: [&str; 2] = ["bg", "text_color"];
-    if !KINDS.contains(&node.kind.as_str()) {
-        return Some(node.kind.clone());
-    }
-    let drawable = |op: &&crate::panel_tree::Op| {
-        let name = op.name.as_str();
-        (!op.style && behavior(op))
-            || BARE.contains(&name)
-            || (SIZES.contains(&name) && number(&op.args).is_some())
-            || (COLORS.contains(&name) && color(&op.args).is_some())
-    };
-    if let Some(op) = node.ops.iter().find(|op| !drawable(op)) {
-        return Some(format!(".{}", op.name));
-    }
-    node.children.iter().find_map(unknown_element)
 }
 
 const EPSILON: f64 = 0.5;
@@ -450,6 +174,7 @@ impl Check {
                         area,
                         tree: None,
                         bounds: shared,
+                        stale: false,
                     })
                 })
             })
@@ -486,6 +211,7 @@ impl Check {
         self.cx.update(|cx| {
             root.update(cx, |root, cx| {
                 root.tree = Some(tree);
+                root.stale = false;
                 cx.notify();
             })
         });
@@ -493,6 +219,43 @@ impl Check {
             .update_window(self.window, |_, window, cx| window.render_frame(cx))
             .map_err(|error| error.to_string())?;
         Ok(self.bounds.borrow().clone())
+    }
+
+    /// An update that failed: the last good tree stays up, marked stale. The planted hosts are the wrong programs, in
+    /// the `panel-check` build only: one blanks the panel, one keeps the tree but drops the mark.
+    fn failed(&mut self, planted: Option<&str>) -> Result<(), String> {
+        let root = self.root.clone();
+        self.cx.update(|cx| {
+            root.update(cx, |root, cx| {
+                match planted {
+                    Some("blanks_on_error") => root.tree = None,
+                    Some("drops_stale_mark") => {}
+                    _ => root.stale = true,
+                }
+                cx.notify();
+            })
+        });
+        self.cx
+            .update_window(self.window, |_, window, cx| window.render_frame(cx))
+            .map_err(|error| error.to_string())
+    }
+
+    /// What the window shows for the panel now, drawn afresh: its tree with the bounds it was laid out in, or null for
+    /// none, and whether it is marked stale. With `png`, the render too.
+    fn shown(&mut self, png: Option<&str>) -> Result<(Value, bool), String> {
+        self.cx
+            .update_window(self.window, |_, window, cx| window.render_frame(cx))
+            .map_err(|error| error.to_string())?;
+        if let Some(png) = png {
+            self.png(png)?;
+        }
+        let root = self.root.clone();
+        let (tree, stale) = self.cx.update(|cx| {
+            let root = root.read(cx);
+            (root.tree.clone(), root.stale)
+        });
+        let bounds = self.bounds.borrow().clone();
+        Ok((tree.map_or(Value::Null, |tree| tree.to_json(&bounds)), stale))
     }
 
     fn png(&mut self, path: &str) -> Result<(), String> {
@@ -585,7 +348,7 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         Ok(1)
     };
     let checked = (|| {
-        let mut host = Host::start(&host_path, &panel, serving)?;
+        let mut host = Host::start(&host_path, &panel, serving, None)?;
         host_pid.set(Some(host.pid));
         for update in 0..updates {
             let (tree, _) = host.update()?;
@@ -618,7 +381,8 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         &held.found,
     )?;
     if serving {
-        let served = serve(check, host, app_pid, &mut held, |result, held| {
+        let author = Author::of(args, &panel)?;
+        let served = serve(check, host, app_pid, &author, &mut held, |result, held| {
             write(result, host_pid.get(), &held.trees, &held.found)
         });
         return served.or_else(|error| stopped(error, &held));
@@ -646,10 +410,56 @@ struct Held {
 /// move only on the newest serial, once, and only until that press has been answered. A tree served later is checked
 /// like the first ones: a failure, or a tree that couldn't be checked, goes in the report and the exit code, which
 /// comes once stdin has closed and everything sent before that is answered.
+/// Where a served panel's errors go, and which wrong host, if any, this check plays.
+struct Author {
+    /// The panel's id, from its manifest.
+    panel: String,
+    /// The panel's author's page: one JSON line per error sent there.
+    page: Option<PathBuf>,
+    planted: Option<String>,
+}
+
+impl Author {
+    fn of(args: &[String], dir: &std::path::Path) -> Result<Self, String> {
+        let planted = flag(args, "--planted");
+        if let Some(name) = planted.as_deref() {
+            if !["blanks_on_error", "drops_stale_mark"].contains(&name) {
+                return Err(format!("no planted host {name}"));
+            }
+        }
+        let panel = std::fs::read_to_string(dir.join("gpui-shell.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|manifest| manifest["id"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| dir.display().to_string());
+        Ok(Author {
+            panel,
+            page: flag(args, "--author-page").map(PathBuf::from),
+            planted,
+        })
+    }
+
+    /// Sends one failed update's error to the panel's author: once per failed update.
+    fn tell(&self, error: &Value) -> Result<(), String> {
+        let Some(page) = &self.page else {
+            return Ok(());
+        };
+        let error = error.as_str().map_or_else(|| error.to_string(), str::to_owned);
+        let line = json!({ "panel": self.panel, "error": error });
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(page)
+            .map_err(|error| error.to_string())?;
+        writeln!(file, "{line}").map_err(|error| error.to_string())
+    }
+}
+
 fn serve(
     mut check: Check,
     mut host: Host,
     app_pid: u32,
+    author: &Author,
     held: &mut Held,
     report: impl Fn(&str, &Held) -> Result<(), String>,
 ) -> Result<i32, String> {
@@ -674,7 +484,11 @@ fn serve(
         let mut stdout = std::io::stdout().lock();
         let _ = writeln!(stdout, "{value}").and_then(|()| stdout.flush());
     };
-    say(json!({ "ready": true, "appPid": app_pid, "hostPid": host.pid }));
+    let mut ready = json!({ "ready": true, "appPid": app_pid, "hostPid": host.pid });
+    if let Some(planted) = &author.planted {
+        ready["planted"] = json!(planted);
+    }
+    say(ready);
 
     let mut gone = false;
     let mut untold = false;
@@ -709,6 +523,15 @@ fn serve(
                 let message = match command["cmd"].as_str().unwrap_or_default() {
                     "focus_owner" => {
                         say(json!({ "owner": if owner { "panel" } else { "app" } }));
+                        None
+                    }
+                    "shown" => {
+                        say(match check.shown(command["png"].as_str()) {
+                            Ok((tree, stale)) => {
+                                json!({ "panel": author.panel, "stale": stale, "tree": tree })
+                            }
+                            Err(error) => json!({ "error": error }),
+                        });
                         None
                     }
                     "focus_log" => {
@@ -820,15 +643,21 @@ fn serve(
                                 }
                             }
                         }
+                        // An update that failed leaves the last good tree up, marked stale, and its error goes to the
+                        // panel's author once.
                         Some(Err(error)) => {
                             untold = true;
                             settle(held)?;
-                            say(json!({ "error": error }));
+                            check.failed(author.planted.as_deref())?;
+                            author.tell(&json!(error))?;
+                            say(json!({ "error": error, "stale": true }));
                         }
                         None => {
                             untold = true;
                             settle(held)?;
-                            say(json!({ "error": reply["error"] }));
+                            check.failed(author.planted.as_deref())?;
+                            author.tell(&reply["error"])?;
+                            say(json!({ "error": reply["error"], "stale": true }));
                         }
                     },
                     Some("press") => {
@@ -884,7 +713,7 @@ fn run_bench(args: &[String]) -> Result<(), String> {
     let mut reports = Vec::new();
     let mut last = None;
     for _ in 0..runs {
-        let mut host = Host::start(&host_path, &panel, false)?;
+        let mut host = Host::start(&host_path, &panel, false, None)?;
         for _ in 0..WARMUP {
             host.update()?;
         }

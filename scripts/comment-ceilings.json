@@ -154,7 +154,7 @@
   "crates/deep-app/src/notice.rs": 10,
   "crates/deep-app/src/notify.rs": 103,
   "crates/deep-app/src/open.rs": 97,
-  "crates/deep-app/src/panel_check.rs": 47,
+  "crates/deep-app/src/panel_check.rs": 38,
   "crates/deep-app/src/panel_keys.rs": 32,
   "crates/deep-app/src/panel_module.rs": 35,
   "crates/deep-app/src/panel_rules.rs": 32,

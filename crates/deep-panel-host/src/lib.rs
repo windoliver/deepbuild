@@ -72,7 +72,12 @@ fn hash_of(tree: &str) -> String {
 }
 
 impl Panel {
-    fn open(dir: &Path, draw: bool, redraw_every_render: bool) -> Result<Self, String> {
+    fn open(
+        dir: &Path,
+        draw: bool,
+        redraw_every_render: bool,
+        page: Option<&Value>,
+    ) -> Result<Self, String> {
         let id = std::fs::read_to_string(dir.join("gpui-shell.json"))
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -100,7 +105,10 @@ impl Panel {
         let window = cx
             .update(|cx| {
                 cx.open_window(options, |window, cx| {
-                    let view = deep_app::mount_panel_unheld(&runtime, dir, window, cx);
+                    let view = match page {
+                        Some(page) => deep_app::mount_page(&runtime, dir, page, window, cx),
+                        None => deep_app::mount_panel_unheld(&runtime, dir, window, cx),
+                    };
                     mounted = view
                         .as_ref()
                         .map(Clone::clone)
@@ -243,7 +251,7 @@ fn jit() -> Value {
 
 /// `run --panel DIR --renders N --out FILE`: the host alone, for the JIT's proof.
 pub fn run(dir: &Path, renders: usize, out: &Path) -> Result<(), String> {
-    let mut panel = Panel::open(dir, false, false)?;
+    let mut panel = Panel::open(dir, false, false, None)?;
     let mut times = Vec::with_capacity(renders);
     let mut tree = String::new();
     for _ in 0..renders {
@@ -269,14 +277,19 @@ fn say(value: &Value) {
     }
 }
 
-/// `serve --panel DIR [--draw]`: takes one command a line on stdin until it closes.
-pub fn serve(dir: &Path, draw: bool, planted: Option<&str>) -> Result<(), String> {
+/// `serve --panel DIR [--draw] [--page JSON]`: takes one command a line on stdin until it closes; a page is its view's.
+pub fn serve(
+    dir: &Path,
+    draw: bool,
+    planted: Option<&str>,
+    page: Option<&Value>,
+) -> Result<(), String> {
     let redraw = match planted {
         None => false,
         Some("redraw_every_render") => true,
         Some(other) => return Err(format!("no planted host {other}")),
     };
-    let mut panel = Panel::open(dir, draw, redraw)?;
+    let mut panel = Panel::open(dir, draw, redraw, page)?;
     let (commands, inbox) = mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -372,9 +385,11 @@ pub fn serve(dir: &Path, draw: bool, planted: Option<&str>) -> Result<(), String
                 let now = Instant::now();
                 panel.pump(now - last);
                 last = now;
-                // A render the panel's own timer made: a frame only if the tree changed.
-                if let Some(frame) = panel.look()? {
-                    say(&frame);
+                // A render the panel's own timer made: a frame only if the tree changed, or the error it ended in.
+                match panel.look() {
+                    Ok(Some(frame)) => say(&frame),
+                    Ok(None) => {}
+                    Err(error) => say(&json!({ "frame": { "panel": panel.id, "error": error } })),
                 }
                 held = report_move(&mut panel, &inbox, &mut pending, &serial, held)?;
             }
