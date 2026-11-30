@@ -328,7 +328,7 @@ mod tests {
         let s = &t.subpaths[0];
         assert_eq!(s.first(), s.last());
         for p in s {
-            let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+            let r = deep_canvas::ops::sqrt(p[0] * p[0] + p[1] * p[1]);
             assert!((r - 1.0).abs() < 0.01, "{r}");
         }
     }

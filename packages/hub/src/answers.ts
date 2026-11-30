@@ -13,25 +13,43 @@ export interface Answer {
 type DeliveryOutcome = 'delivered' | 'stalled' | 'timed_out' | 'replaced' | 'waiting';
 interface AnswersOptions {
   raw: RecordStore['raw'];
-  settled(): Promise<unknown>;
-  /** Already in flight or owned by a permission prompt: neither is offered by another route. */
+  /** Settles once every append in flight whose kind `readsAnswer` names has, but the one of event `except`. */
+  settled(except?: string): Promise<unknown>;
+  /** A session's thread as the core knows it, for a session whose start isn't in the record yet. */
+  thread?(session: string): string | undefined;
+  /** Already in flight or owned by a permission prompt still open: neither is offered by another route. */
   excluded(id: string): boolean;
   /** A delivered answer is also input to the session's loop, unless a planted program drops it. */
   delivered: ((session: string) => void) | undefined;
   append(data: { delivery: string; via: string; outcome: DeliveryOutcome }, version: 1 | 2): Promise<void>;
 }
 const sql = (text: string): string => text.replace(/'/g, "''");
+/**
+ * The kinds whose events change which answers wait (#2539): the asks' projection and the deliveries'. A reply waits
+ * for these in flight, never for another event's commit and the evidence sync a FULL one waits for.
+ */
+export const readsAnswer = (kind: string): boolean => kind.startsWith('ask.') || kind === 'default.undone' || kind === 'approval.withdrawn' || kind === 'delivery.outcome';
+
+/**
+ * Whether the ask `a` is a permission prompt's, or a saved offer's, by its subject (#23): its answer goes back through the
+ * prompt, never as a message. Its own event has the ask's ID.
+ */
+export const OF_PROMPT = `EXISTS (SELECT 1 FROM events p WHERE p.id = a.id AND json_extract(p.data, '$.subject.effect') = 'permission')`;
 
 export class Answers {
   constructor(private readonly o: AnswersOptions) {}
 
-  /** Thread answers not delivered or already in flight; an explicit scope is the caller's record predicate. */
-  async waitingFor(session: string, scope?: string): Promise<Answer[]> {
-    await this.o.settled();
-    const thread = `COALESCE((SELECT thread_id FROM sessions WHERE id = '${sql(session)}'), '${sql(session)}')`;
+  /**
+   * Thread answers not delivered or already in flight; an explicit scope is the caller's record predicate. A hook's
+   * reply passes its own event as `hook`, which it doesn't wait for.
+   */
+  async waitingFor(session: string, scope?: string, hook?: string): Promise<Answer[]> {
+    await this.o.settled(hook);
+    // The record's thread, else the core's: the session's start may still be on its way to the record (#2539).
+    const thread = `COALESCE((SELECT thread_id FROM sessions WHERE id = '${sql(session)}'), '${sql(this.o.thread?.(session) ?? session)}')`;
     const mine = scope ?? `COALESCE((SELECT thread_id FROM sessions WHERE id = a.session_id), a.session_id) = ${thread}`;
     const rows = ((await this.o.raw(`SELECT a.id, a.session_id AS session, a.question, a.options, a.answer, iif(a.provisional = 1, a.recommended, NULL) AS undoes FROM asks a WHERE a.status = 'answered' AND ${mine}
-      AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.delivery = a.id AND d.outcome = 'delivered') ORDER BY a.answered`)) as Omit<Answer, 'words' | 'image'>[])
+      AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.delivery = a.id AND d.outcome = 'delivered') AND NOT ${OF_PROMPT} ORDER BY a.answered`)) as Omit<Answer, 'words' | 'image'>[])
       .filter((row) => !this.o.excluded(row.id));
     if (!rows.length) return [];
     const events = (await this.o.raw(`SELECT subject, data FROM events WHERE kind = 'ask.answered' AND subject IN (${rows.map(() => '?').join(', ')}) ORDER BY log_pos`, rows.map((row) => `ask:${row.id}`))) as { subject: string; data: string }[];
@@ -59,19 +77,22 @@ export class Answers {
   }
 }
 
+export const said = (ask: string): string => `answer to ask:${ask}`;
+
 /** The answers as the agent reads them, each naming its ask; free text never becomes an authority decision. */
 export function answerText(rows: Answer[], commitsUnder?: (ask: string) => string[] | undefined): string {
   const lines = rows.map((row) => {
     const chosen = row.answer === null ? null : JSON.parse(row.answer) as unknown;
     const options = row.options === null ? [] : JSON.parse(row.options) as { id: string; label: string }[];
     const label = options.find((o) => o.id === chosen)?.label;
-    // Your answer differs from the option the agent went on with: it hears both, and the commits made under the old one.
+    // The person's answer differs from the option the agent went on with: it hears both, and the commits made under the old one.
+    const q = row.question ? `"${row.question}" ` : '';
     const under = row.undoes && chosen !== row.undoes && typeof chosen === 'string' && label ? commitsUnder?.(row.id) : undefined;
-    if (under) return `Your answer to ask:${row.id}${row.question ? ` ("${row.question}")` : ''}: ${label} (${chosen}), in place of ${options.find((o) => o.id === row.undoes)?.label ?? row.undoes}, which you went on with. Undo it${under.length ? `: the commits made under it are ${under.join(', ')}` : ''}, then move to ${label}.`;
-    const beside = [row.words === null || row.words === chosen ? [] : [`your words: "${row.words}"`], row.image === null ? [] : [`a screenshot, sha256 ${row.image}`]].flat();
-    if (row.image !== null && row.image === chosen) return `Your answer to ask:${row.id}${row.question ? ` ("${row.question}")` : ''}: a screenshot, sha256 ${row.image}${row.words === null ? '' : ` — with your words: "${row.words}"`}.`;
-    if (chosen === 'agent' && row.words) return `Your answer to ask:${row.id}: the agent can do it, so take this step yourself. ${row.words}`;
-    return `Your answer to ask:${row.id}${row.question ? ` ("${row.question}")` : ''}: ${label ? `${label} (${String(chosen)})` : String(chosen)}${beside.length ? ` — with ${beside.join(' and ')}` : ''}.`;
+    if (under) return `${q}${label} (${chosen}), in place of ${options.find((o) => o.id === row.undoes)?.label ?? row.undoes}, which you went on with. Undo it${under.length ? `: the commits made under it are ${under.join(', ')}` : ''}, then move to ${label}; ${said(row.id)}`;
+    const beside = [row.words === null || row.words === chosen ? [] : [`their words: "${row.words}"`], row.image === null ? [] : [`a screenshot, sha256 ${row.image}`]].flat();
+    if (row.image !== null && row.image === chosen) return `${q}a screenshot, sha256 ${row.image}${row.words === null ? '' : `, with their words: "${row.words}"`}; ${said(row.id)}`;
+    if (chosen === 'agent' && row.words) return `The agent can do it, so take this step yourself. ${row.words}; ${said(row.id)}`;
+    return `${q}${label ? `${label} (${String(chosen)})` : String(chosen)}${beside.length ? `, with ${beside.join(' and ')}` : ''}; ${said(row.id)}`;
   });
-  return `DeepBuild delivers your answers:\n${lines.join('\n')}`;
+  return `DeepBuild delivers answers:\n${lines.join('\n')}`;
 }

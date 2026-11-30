@@ -1,6 +1,3 @@
-// A claim's verdict from command runs (#30): each recorded run becomes the engine's run record and the core's
-// masked-exit rule makes a masked command one that can't fail. These are the mapping's own regressions on recorded
-// runs; the acceptance suite (tests/acceptance/30/claims.test.ts) makes every run for real.
 import { describe, expect, it } from 'vitest';
 import type { NumericContract } from '@deepbuild/verdicts';
 import { claimVerdict, type ClaimedCheck, type ClaimedRuns, type RecordedRun } from '../src/index.ts';
@@ -107,7 +104,6 @@ describe('claimVerdict (#30)', () => {
     expect(v.outcome).toBe('BLOCKED');
     expect(said(v)).toMatch(/pnpm isn't on the run's PATH/);
   });
-  // A stated speed's timing report (#1863) rides on its run: one that can't count reaches the verdict with its reasons.
   it('a speed run whose timing is INVALID makes the claim INVALID naming why; one that is a reading, INCONCLUSIVE', () => {
     const invalid = claimVerdict(claimOf({ check: 'speed: 1.8× faster', runs: [recorded('uncounted', { speed: { outcome: 'INVALID', reasons: ['the timing check names no baseline'], warm: false } })] }));
     expect(invalid.outcome).toBe('INVALID');
@@ -115,5 +111,18 @@ describe('claimVerdict (#30)', () => {
     const reading = claimVerdict(claimOf({ check: 'speed: 1.8× faster', runs: [recorded('uncounted', { speed: { outcome: 'reading', reasons: ['the change side ran on mac-2, where the check names mac-1'], warm: false } })] }));
     expect(reading.outcome).toBe('INCONCLUSIVE');
     expect(said(reading)).toMatch(/a reading, not a timing: the change side ran on mac-2/);
+  });
+  it('a check whose runs counted no test tool\'s tests reads static_check; one a test tool\'s report counted, test_run', () => {
+    const R2 = 'req:30#R2';
+    const v = claimVerdict({
+      ...claimOf({ runs: [] }),
+      requirements: [{ req: REQ, depth: 'unit', oracle: 'code', on_base: 'passes' }, { req: R2, depth: 'unit', oracle: 'code', on_base: 'passes' }],
+      checks: [
+        { check: 'types', command: 'tsc --noEmit', source: 'spec', covers: [REQ], runs: [recorded('passed', { testsRun: 1, tested: false })] },
+        { check: 'cart', command: 'node_modules/.bin/vitest run', source: 'spec', covers: [R2], runs: [recorded('passed', { tested: true })] },
+      ],
+    });
+    expect(v.outcome).toBe('PASS');
+    expect(v.requirements.map((r) => [r.req, r.proof])).toEqual([[REQ, 'static_check'], [R2, 'test_run']]);
   });
 });

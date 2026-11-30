@@ -2,23 +2,48 @@
 // never as a child of the terminal or hook that first needed it: launchd on macOS, a systemd user service on
 // Linux. A dev hub (--root) is started in a session of its own, so it outlives its terminal too.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { hubAddress, installedPrograms, installedRoot, lastingNode, rootOf, underTemp } from './paths.js';
-import { onPath } from './setup-steps.js';
+import { basename, dirname, join } from 'node:path';
+import { controlToken, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
+import { notAnswered, Unanswered } from './client.js';
+import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
+import { COLLECTOR } from './settle.js';
 import { line } from './wire.js';
 
 const LABEL = 'com.deepbuild.hub';
 const UNIT = 'deepbuild-hub.service';
 const WAIT_MS = 15_000;
+/** How long a stop waits for you to answer the OS prompt it asks inside the hub (#1865). */
+const CONFIRM_MS = 600_000;
+/** How long `deep hub start` waits, once the hub answers, for its core to start: a busy machine's start takes seconds (#2801). */
+const CORE_WAIT_MS = 120_000;
+/**
+ * How long `deep hub status` waits for the health of a hub that said hello: its readings start children (`ps`, the secret
+ * store's) that a busy machine can hold past the 2 s a missing hub gets (#2801).
+ */
+const STATUS_REPLY_MS = 25_000;
+/** How often `deep hub start` reads how far a record's replay is (#3544). */
+const REPLAY_POLL_MS = 200;
+const STEP_MS = 10;
+const ASK_MS = 1000;
 /** The file limit the login service raises the hub's to: a connection per hook in flight, the record, evidence and runs. */
 const FILES = 8192;
+export const PROCESS_TYPE = 'Interactive';
 type Obj = Record<string, unknown>;
 
-/** A connection's lines, read one at a time. */
-function connect(path: string, timeoutMs = 2000): Promise<{ hello: Obj; next(): Promise<Obj>; send(o: object): void; close(): void }> {
+interface Connection {
+  hello: Obj;
+  closed: Promise<void>;
+  /** The next line, within `ms` (the connection's wait by default). */
+  next(ms?: number): Promise<Obj>;
+  send(o: object): void;
+  close(): void;
+}
+
+/** A connection's lines, read one at a time, and the peer's close without a polling delay. */
+function connect(path: string, timeoutMs = 2000): Promise<Connection> {
   return new Promise((resolve, reject) => {
     const sock = net.connect(path);
     const lines: Obj[] = [];
@@ -27,6 +52,7 @@ function connect(path: string, timeoutMs = 2000): Promise<{ hello: Obj; next(): 
     let failed: Error | undefined;
     const timer = setTimeout(() => fail(Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
     const fail = (error: Error) => {
+      if (failed) return;
       failed = error;
       clearTimeout(timer);
       sock.destroy();
@@ -36,7 +62,10 @@ function connect(path: string, timeoutMs = 2000): Promise<{ hello: Obj; next(): 
     };
     sock.setEncoding('utf8');
     sock.on('error', (error) => fail(error));
-    sock.on('close', () => { if (!failed) failed = Error('the hub closed the connection'); });
+    const closed = new Promise<void>((done) => sock.once('close', () => {
+      fail(Object.assign(Error('the hub closed the connection'), { code: 'EOF' }));
+      done();
+    }));
     sock.on('data', (chunk: string) => {
       buffer += chunk;
       for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
@@ -47,40 +76,154 @@ function connect(path: string, timeoutMs = 2000): Promise<{ hello: Obj; next(): 
         else lines.push(o);
       }
     });
-    const next = () => new Promise<Obj>((done, stop) => {
+    const next = (ms = timeoutMs) => new Promise<Obj>((done, stop) => {
       const ready = lines.shift();
       if (ready) return done(ready);
       if (failed) return stop(failed);
-      const t = setTimeout(() => stop(Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
+      const t = setTimeout(() => fail(Error(`no answer within ${ms} ms`)), ms);
       waiting.push({ wake: (o) => { clearTimeout(t); done(o); }, stop: (e) => { clearTimeout(t); stop(e); } });
     });
     // Connected once the hub's hello arrives.
-    next().then((hello) => { clearTimeout(timer); resolve({ hello, next, send: (o) => sock.write(line(o)), close: () => sock.destroy() }); }, () => undefined);
+    next().then((hello) => { clearTimeout(timer); resolve({ hello, closed, next, send: (o) => sock.write(line(o)), close: () => sock.destroy() }); }, () => undefined);
   });
 }
 /** Whether a hub answers at `path` with its hello. */
-const answers = (path: string) => connect(path).then((c) => { c.close(); return true; }, () => false);
+const answers = (path: string, timeoutMs = 2000) => connect(path, timeoutMs).then((c) => { c.close(); return true; }, () => false);
 /** The hub's hello at `path`, which names its start ID and contract; undefined when no hub answers. */
 export const helloAt = (path: string): Promise<Obj | undefined> => connect(path).then((c) => { c.close(); return c.hello; }, () => undefined);
-async function waitForHub(path: string): Promise<boolean> {
-  const deadline = Date.now() + WAIT_MS;
-  while (Date.now() < deadline) {
-    if (await answers(path)) return true;
-    await new Promise((done) => setTimeout(done, 100));
+/** `again`, when given, asks the service manager once more about every ASK_MS while no hub answers (#2570). */
+async function waitForHub(path: string, deadline: number, again?: () => void): Promise<boolean> {
+  let asked = Date.now();
+  let wake = () => {};
+  let watcher: ReturnType<typeof watch> | undefined;
+  try {
+    watcher = watch(dirname(path), (_event, name) => { if (name === null || name.toString() === basename(path)) wake(); });
+    watcher.on('error', () => { watcher?.close(); wake(); });
+  } catch { /* A filesystem without notifications still gets the connection retries below. */ }
+  try {
+    while (Date.now() < deadline) {
+      if (await answers(path, Math.min(2000, deadline - Date.now()))) return true;
+      if (again && Date.now() - asked >= ASK_MS) {
+        asked = Date.now();
+        again();
+      }
+      await new Promise<void>((done) => {
+        // A socket file may appear before listen(), with no second filesystem event. Keep that race short too.
+        const retry = setTimeout(done, Math.min(STEP_MS, Math.max(0, deadline - Date.now())));
+        wake = () => { clearTimeout(retry); done(); };
+      });
+    }
+    return false;
+  } finally {
+    watcher?.close();
   }
-  return false;
 }
 
-/** One control call on the hub at `path`, as the CLI, with the token `tokenFile` holds. */
-export async function control(path: string, tokenFile: string, method: string, params: Obj = {}, timeoutMs = 2000): Promise<Obj> {
+/** A closed control connection alone isn't proof: another connection must no longer get a hello. */
+async function waitForStop(path: string, connection: Connection): Promise<void> {
+  const deadline = Date.now() + WAIT_MS;
+  const timeout = () => Error(`no answer within ${WAIT_MS} ms`);
+  try {
+    for (;;) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          connection.closed,
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(timeout()), Math.max(0, deadline - Date.now())); }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw timeout();
+      try {
+        // A still-answering peer is watched to closure. Silence is not proof that it stopped.
+        connection = await connect(path, remaining);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ECONNREFUSED') return;
+        // A connection accepted just before shutdown can close before its hello; verify the listener again.
+        if (code !== 'EOF' && code !== 'ECONNRESET') throw error;
+      }
+    }
+  } finally {
+    connection.close();
+  }
+}
+/**
+ * Waits for a hub that is still exiting (#2570), for as long as a hub gets to answer: one told to stop closes its
+ * socket before its process ends, and holds the root's lock until then. A start asked for in between starts nothing:
+ * a dev hub refuses on the lock, and a service manager does nothing for a job that still runs, then leaves one that
+ * exits 0 stopped. Whether a hub answers meanwhile: one that is starting holds the lock too. It waits until `deadline`;
+ * the new hub's wait then gets 15 s of its own from the ask, as before (the owner's reading of #2570's second criterion).
+ * 'held' when the budget ran out with the lock still held: a hub started then would come up after the start failed.
+ */
+async function exiting(root: { lock: string; socket: string }, deadline: number): Promise<'answers' | 'free' | 'held'> {
+  // No lock file: no hub ever ran on this root, so none is exiting. SQLite loads only past here.
+  if (!existsSync(root.lock)) return 'free';
+  const { takeLock } = await import('./lock.js');
+  while (Date.now() < deadline) {
+    let lock;
+    // A lock file that can't be opened is the hub's to report, as before: it says why in its log.
+    try { lock = takeLock(root.lock); } catch { return 'free'; }
+    if (lock) {
+      lock.release();
+      return 'free';
+    }
+    if (await answers(root.socket)) return 'answers';
+    await new Promise((done) => setTimeout(done, STEP_MS));
+  }
+  return 'held';
+}
+
+/**
+ * `hub.stop` of the installed hub as this process (#1865): the hello names `peer`, so the hub asks the OS to confirm you
+ * before it stops. A hub whose hello doesn't list `hub.restart` is from before #1865 and stops on the token alone, so
+ * `older` asks the OS first, as then. The refusal's words, or undefined once the hub closed this connection at its exit
+ * and no other gets a hello, as `control` reads a stop. Rejects with Unanswered when no hub answers at `path`.
+ */
+export async function stopAsPeer(path: string, token: string, params: Obj, peer: { pid: number; start: string }, older: () => Promise<string | undefined>): Promise<string | undefined> {
+  const reach = () => connect(path).catch((error: unknown) => { throw new Unanswered(`can't reach the hub at ${path}: ${error instanceof Error ? error.message : String(error)}`); });
+  let c = await reach();
+  const features = c.hello.features;
+  if (!(Array.isArray(features) && features.includes('hub.restart'))) {
+    c.close();
+    const why = await older();
+    if (why) return why;
+    c = await reach();
+  }
+  try {
+    c.send({ hello: 'cli', token, peer });
+    const hello = await c.next();
+    if (hello.error) return `the hub refused the CLI's credential: ${JSON.stringify(hello.error)}`;
+    c.send({ id: 'hub.stop', method: 'hub.stop', params });
+    // The OS prompt is yours to answer: the reply waits for it.
+    const reply = await c.next(CONFIRM_MS);
+    if (reply.error) {
+      const remediation = (reply.error as Obj).remediation;
+      return typeof remediation === 'string' ? remediation : `hub.stop was refused: ${JSON.stringify(reply.error)}`;
+    }
+    await waitForStop(path, c);
+    return undefined;
+  } finally {
+    c.close();
+  }
+}
+
+/**
+ * One control call on the hub at `path`, as the CLI, presenting `token`: the hub's hello within `timeoutMs`, and the
+ * call's reply within `replyMs`; with `peer`, the call names that process as its caller.
+ */
+export async function control(path: string, token: string, method: string, params: Obj = {}, timeoutMs = 2000, replyMs = timeoutMs, peer?: { pid: number; start: string }): Promise<Obj> {
   const c = await connect(path, timeoutMs);
   try {
-    c.send({ hello: 'cli', token: readFileSync(tokenFile, 'utf8').trim() });
+    c.send({ hello: 'cli', token, ...(peer ? { peer } : {}) });
     const hello = await c.next();
     if (hello.error) throw Error(`the hub refused the CLI's credential: ${JSON.stringify(hello.error)}`);
     c.send({ id: method, method, params });
-    const reply = await c.next();
+    const reply = await c.next(replyMs);
     if (reply.error) throw Error(`${method} was refused: ${JSON.stringify(reply.error)}`);
+    if (method === 'hub.stop') await waitForStop(path, c);
     return reply.result as Obj;
   } finally {
     c.close();
@@ -121,6 +264,8 @@ function definition(program: string[], logs: string): { file: string; text: stri
     <key>NumberOfFiles</key>
     <integer>${FILES}</integer>
   </dict>
+  <key>ProcessType</key>
+  <string>${PROCESS_TYPE}</string>
   <key>EnvironmentVariables</key>
   <dict>
     ${Object.entries(env).map(([k, v]) => `<key>${xml(k)}</key>\n    <string>${xml(v)}</string>`).join('\n    ')}
@@ -134,6 +279,10 @@ function definition(program: string[], logs: string): { file: string; text: stri
 `,
     };
   }
+  // 75 is the hub's restart (#1865, #2975): clean when systemd itself stops the unit, and restarted otherwise. RestartSec
+  // keeps signals sent back to back under systemd's start limit, 5 starts in 10 s, which would leave the hub down.
+  // SIGTERM, SIGINT and SIGHUP restart too: one that lands before the hub's handlers exist kills it, which systemd counts
+  // as clean. systemd's own stops are never restarted, whatever the exit.
   const config = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
   return {
     file: join(config, 'systemd', 'user', UNIT),
@@ -144,6 +293,9 @@ Description=DeepBuild hub
 ExecStart=${program.map(quoted).join(' ')}
 Environment=${Object.entries(env).map(([k, v]) => quoted(`${k}=${v}`)).join(' ')}
 Restart=on-failure
+RestartSec=3
+SuccessExitStatus=75
+RestartForceExitStatus=75 SIGTERM SIGINT SIGHUP
 LimitNOFILE=${FILES}
 
 [Install]
@@ -204,15 +356,81 @@ export function startService(program: string[], logs: string): string | undefine
 /** Where the login service's definition is: the launchd plist on macOS, the systemd user unit elsewhere. */
 export const serviceFile = (): string => definition([], '').file;
 
-/** `deep hub start [--root <folder>]`: exits 0 once a hub answers on the root's socket, started now or already running. */
-export async function startHub(options: { root?: string; cli: string }): Promise<number> {
+/**
+ * Waits for the hub that answers at the root's socket to answer `hub.health`, which it does once its core has started
+ * (#2801): 0 then, so `deep hub status` reads it from then on. Any answer ends the wait, a refusal too, as does a token
+ * this CLI can't read, since start never read the hub further. But a hub whose record replays its log answers at once
+ * with how far the replay is (#3544): that is said in one sentence, again each time the count has moved, and the health
+ * is asked again until the core answers. 3 when the hub closed the connection first, when the wait ran out with no
+ * answer, or when a replay's count has not moved for the wait, naming where it stands.
+ */
+async function coreAnswers(root: Root): Promise<number> {
+  let token: string;
+  try {
+    token = rootToken(root);
+  } catch {
+    return 0;
+  }
+  // The start's wait: only a test sets another (#3544).
+  const set = Number(process.env.DEEP_HUB_TEST_START_WAIT_MS);
+  const wait = set > 0 ? set : CORE_WAIT_MS;
+  let c: Connection | undefined;
+  try {
+    c = await connect(root.socket, wait);
+    c.send({ hello: 'cli', token });
+    if ((await c.next()).error) return 0;
+    let at: Replaying | undefined;
+    let moved = Date.now();
+    for (;;) {
+      c.send({ id: 'hub.health', method: 'hub.health', params: {} });
+      const now = replayingOf((await c.next()).result);
+      if (!now) return 0;
+      if (now.replayed !== at?.replayed) {
+        process.stderr.write(`${rebuilding(now)}\n`);
+        moved = Date.now();
+      } else if (Date.now() - moved >= wait) {
+        process.stderr.write(`deep hub start: the hub at unix:${root.socket} is rebuilding its tables from the log, and its replay has stood at ${counted(now.replayed)} of ${counted(now.events)} events for ${wait / 1000} s; see ${join(root.logs, 'hub.log')}\n`);
+        return 3;
+      }
+      at = now;
+      await new Promise((done) => setTimeout(done, REPLAY_POLL_MS));
+    }
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`deep hub start: the hub at unix:${root.socket} ${why.startsWith('no answer within') ? `answers, but its core didn't start within ${wait / 1000} s` : `closed the connection before it answered hub.health (${why})`}; see ${join(root.logs, 'hub.log')}\n`);
+    return 3;
+  } finally {
+    c?.close();
+  }
+}
+
+/**
+ * `deep hub start [--root <folder>]`: exits 0 once a hub, started now or already running, answers `hub.health` on the
+ * root's socket: its core has started, and a `deep hub status` run right after reads it (#2801). It says so in one line
+ * (#1812); setup, which starts it too, says what it set up instead.
+ */
+export async function startHub(options: { root?: string; cli: string; quiet?: boolean }): Promise<number> {
   const root = rootOf(options.root ?? installedRoot());
-  if (await answers(root.socket)) return 0;
+  const deadline = Date.now() + WAIT_MS;
+  const noHub = () => {
+    process.stderr.write(`deep hub start: no hub answered at unix:${root.socket} within ${WAIT_MS / 1000} s; see ${join(root.logs, 'hub.log')}\n`);
+    return 3;
+  };
+  const up = async (already: boolean): Promise<number> => {
+    const code = await coreAnswers(root);
+    if (code === 0 && !options.quiet) process.stdout.write(`The hub is up${already ? '; it was already running' : ''}.\n`);
+    return code;
+  };
+  if (await answers(root.socket)) return up(true);
+  const old = await exiting(root, deadline);
+  // A hub that answers while the old one exits was started by someone else: this start started nothing.
+  if (old === 'answers') return up(true);
+  if (old === 'held') return noHub();
   mkdirSync(root.logs, { recursive: true, mode: 0o700 });
   // An installed version's login service runs the versions folder's current link, which every update keeps, never a
   // version's own folder (#41); a checkout's runs its own CLI through Node.
   const installed = options.root ? undefined : installedPrograms(root.dir);
-  const program = installed ? [installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
+  const program = installed ? [installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
   if (options.root) {
     // A dev hub: in a session of its own, so its terminal's hangup never reaches it.
     const log = openSync(join(root.logs, 'hub.log'), 'a', 0o600);
@@ -224,9 +442,12 @@ export async function startHub(options: { root?: string; cli: string }): Promise
       return 3;
     }
   }
-  if (await waitForHub(root.socket)) return 0;
-  process.stderr.write(`deep hub start: no hub answered at unix:${root.socket} within ${WAIT_MS / 1000} s; see ${join(root.logs, 'hub.log')}\n`);
-  return 3;
+  // An installed hub's old process can still run after its lock is free, and a service manager does nothing for a job it
+  // still counts as running, then leaves it stopped once it exits 0 (#2570). So it is asked again while no hub answers:
+  // `launch` starts a stopped job and leaves a running one alone. An error on a later ask is the first ask's to report.
+  const again = options.root ? undefined : () => void launch(serviceFile());
+  if (await waitForHub(root.socket, Date.now() + WAIT_MS, again)) return up(false);
+  return noHub();
 }
 
 /** `deep hub status [--root <folder>]`: the hub's health as one JSON line; 3 when no hub could be read. */
@@ -238,27 +459,30 @@ export async function hubStatus(options: { root?: string }): Promise<number> {
     process.stderr.write(`deep hub status: ${error instanceof Error ? error.message : String(error)}\n`);
     return 3;
   }
-  const tokenFile = rootOf(options.root ?? installedRoot()).token;
   try {
-    process.stdout.write(`${JSON.stringify(await control(path, tokenFile, 'hub.health'))}\n`);
+    const token = options.root ? rootToken(rootOf(options.root)) : controlToken(path);
+    process.stdout.write(`${JSON.stringify(await control(path, token, 'hub.health', {}, 2000, STATUS_REPLY_MS))}\n`);
     return 0;
   } catch (error) {
-    process.stderr.write(`deep hub status: no hub could be read at unix:${path}: ${error instanceof Error ? error.message : String(error)}\n`);
-    return 3;
+    // No socket, nothing listening, or a home whose hub never wrote its token: the one sentence (#1812).
+    const code = (error as NodeJS.ErrnoException).code;
+    return notAnswered(code === 'ENOENT' || code === 'ECONNREFUSED' || code === 'EOF' ? new Unanswered(String(error)) : error, path);
   }
+}
+
+function stopFailed(path: string, error: unknown): number {
+  process.stderr.write(`deep hub stop: no hub could be stopped at unix:${path}: ${error instanceof Error ? error.message : String(error)}\n`);
+  return 3;
 }
 
 /** `deep hub stop --root <folder>`: stops a dev hub and waits for its socket to go quiet. */
 export async function stopHub(options: { root: string }): Promise<number> {
   const root = rootOf(options.root);
   try {
-    await control(root.socket, root.token, 'hub.stop');
+    await control(root.socket, rootToken(root), 'hub.stop');
   } catch (error) {
-    process.stderr.write(`deep hub stop: no hub could be stopped at unix:${root.socket}: ${error instanceof Error ? error.message : String(error)}\n`);
-    return 3;
+    return stopFailed(root.socket, error);
   }
-  const deadline = Date.now() + WAIT_MS;
-  while (Date.now() < deadline && (await answers(root.socket))) await new Promise((done) => setTimeout(done, 100));
   return 0;
 }
 
@@ -270,12 +494,4 @@ export function removeService(): void {
   if (process.platform === 'linux') run('systemctl', ['--user', 'disable', '--now', UNIT]);
   rmSync(file, { force: true });
   if (process.platform === 'linux') run('systemctl', ['--user', 'daemon-reload']);
-}
-/** Stops the hub at `root` if one answers there, and waits for its socket to go quiet. */
-export async function stopIfRunning(root: string): Promise<void> {
-  const at = rootOf(root);
-  if (!(await answers(at.socket))) return;
-  try { await control(at.socket, at.token, 'hub.stop'); } catch { return; }
-  const deadline = Date.now() + WAIT_MS;
-  while (Date.now() < deadline && (await answers(at.socket))) await new Promise((done) => setTimeout(done, 100));
 }

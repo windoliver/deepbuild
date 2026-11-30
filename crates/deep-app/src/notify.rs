@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::copy;
 use crate::record::View;
 use crate::states::{self, Table};
 
@@ -111,13 +112,14 @@ pub struct Reach {
     pub delivered: Vec<String>,
 }
 
-const HUB_DOWN: &str = "The hub isn't answering";
+/// The key of what the count says while the hub isn't answering.
+const HUB_DOWN: &str = "notify.hub_down";
 
 impl Reach {
     /// The count: `count`, or with the hub down that it isn't answering, since a number may be old.
     pub fn count(&self, count: String) -> String {
         if self.hub_down {
-            return HUB_DOWN.to_owned();
+            return copy::text(HUB_DOWN).to_owned();
         }
         count
     }
@@ -126,25 +128,21 @@ impl Reach {
     pub fn notice(&self) -> Option<&'static str> {
         match self.setting {
             NotificationSetting::Allowed | NotificationSetting::NotAsked => None,
-            NotificationSetting::Denied => Some(
-                "Notifications are off: turn on Allow notifications for DeepBuild in System Settings",
-            ),
-            NotificationSetting::AlertsNone => Some(
-                "Alerts are set to None: pick an Alert style for DeepBuild in System Settings",
-            ),
+            NotificationSetting::Denied => Some(copy::text("notify.denied")),
+            NotificationSetting::AlertsNone => Some(copy::text("notify.alerts_none")),
         }
     }
 
     /// The menu bar's room for the same: `None` when there's nothing to say.
     pub fn short(&self) -> Option<&'static str> {
         if self.hub_down {
-            return Some(HUB_DOWN);
+            return Some(copy::text(HUB_DOWN));
         }
         matches!(
             self.setting,
             NotificationSetting::Denied | NotificationSetting::AlertsNone
         )
-        .then_some("Notifications off")
+        .then(|| copy::text("notify.notifications_off"))
     }
 
     /// Whether `ask`'s row says it wasn't notified.
@@ -186,6 +184,11 @@ pub struct Notifier {
     /// The work runs whose end was told, by their approval's ask, and the log position last read for one (#1348).
     told: HashSet<String>,
     told_at: Option<u64>,
+    /// The asks that came due and posted nothing, for the session you're looking at or with notifications off, since
+    /// they were last taken: what the window says instead (#3232).
+    unposted: Vec<String>,
+    /// The asks the window said as they opened (#3232): each posts nothing when it comes due.
+    said: HashSet<String>,
 }
 
 impl Notifier {
@@ -203,7 +206,19 @@ impl Notifier {
             logged: 0,
             told: HashSet::new(),
             told_at: None,
+            unposted: Vec::new(),
+            said: HashSet::new(),
         }
+    }
+
+    /// The window said the ask `handle` as it opened (#3232): it posts nothing, so nothing is heard twice.
+    pub fn said(&mut self, handle: String) {
+        self.said.insert(handle);
+    }
+
+    /// The asks that came due and posted nothing since this was last asked, in the order they came due (#3232).
+    pub fn take_unposted(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.unposted)
     }
 
     /// The app read `setting` at `now`: asks missed while it was off and still open post once it allows.
@@ -240,7 +255,11 @@ impl Notifier {
     /// The app starts on the record's `view` with what Notification Center still holds from it: nothing already
     /// in the record notifies, since you could have seen it before.
     pub fn start(&mut self, view: &View, delivered: Vec<Notification>) {
-        self.read.extend(view.unseen.iter().filter_map(opening));
+        self.read
+            .extend(view.unseen.iter().flat_map(openings).map(|(key, _)| key));
+        // And nothing the hub's list already holds.
+        self.read
+            .extend(view.table().list().iter().filter_map(|row| listing(row)));
         self.delivered = delivered;
         // A run that had ended already was told, or could have been seen.
         self.told
@@ -250,18 +269,30 @@ impl Notifier {
 
     /// An event reached the app at `now`.
     pub fn saw(&mut self, event: &Value, now: u64) {
-        if let Some(id) = opening(event) {
-            if self.read.insert(id) {
-                let handle = match event["kind"].as_str() {
-                    Some("ask.created") => states::handle(event),
-                    _ => event["subject"].as_str().unwrap_or_default().to_owned(),
-                };
-                if !self.waiting.iter().any(|(waiting, _)| *waiting == handle) {
+        for (key, handle) in openings(event) {
+            if self.read.insert(key) && !self.waiting.iter().any(|(waiting, _)| *waiting == handle)
+            {
+                self.waiting
+                    .push((handle, now + self.after.as_millis() as u64));
+            }
+        }
+        // The hub's list takes an ask in a moment after the core shows it (#1463), and only a listed ask is in sight:
+        // being listed opens it too, so one that came due in between still notifies; leaving the list lets its next
+        // listing, when its Later ends, open it again.
+        if event["kind"] == "row.set" {
+            if let Some(key) = listing(&event["data"]) {
+                let handle = key["row ".len()..].to_owned(); // copy-exception: a record key read back, never drawn
+                if event["data"]["listed"] != true {
+                    self.read.remove(&key);
+                } else if self.read.insert(key)
+                    && !self.waiting.iter().any(|(waiting, _)| *waiting == handle)
+                {
                     self.waiting
                         .push((handle, now + self.after.as_millis() as u64));
                 }
             }
-        } else if event["kind"] == "notice.sent" {
+        }
+        if event["kind"] == "notice.sent" {
             self.notices
                 .push(event["session"].as_str().unwrap_or_default().to_owned());
         }
@@ -340,7 +371,7 @@ impl Notifier {
             }
             out.push(Notification {
                 ask: None,
-                title: "DeepBuild".to_owned(),
+                title: "DeepBuild".to_owned(), // copy-exception: the product's name
                 text: end_notice(table, &sessions),
                 session: ask,
                 sound: None,
@@ -358,26 +389,52 @@ impl Notifier {
                 sound: None,
             });
         }
-        // The open asks are read only for a tick with an ask come due.
+        // The open asks are read only for a tick with an ask come due; one waiting for its batch notifies nothing (#22).
         let open = if due.is_empty() {
             Vec::new()
         } else {
-            table.open_asks(None)
+            let shown = view.needs_you();
+            table
+                .open_asks(None)
+                .into_iter()
+                .filter(|ask| {
+                    shown
+                        .iter()
+                        .any(|row| row["ask"] == states::handle(ask).as_str())
+                })
+                .collect()
         };
+        // Asks shown together in one showing are one card, so they post one notification (#1345): the batch's, under
+        // its first ask, saying how many it holds.
+        let mut batches: Vec<(&[String], usize, usize)> = Vec::new();
         for (handle, _) in due {
+            if self.said.remove(&handle) {
+                continue;
+            }
             let Some(ask) = open.iter().find(|ask| states::handle(ask) == handle) else {
                 continue;
             };
             let session = ask["session"].as_str().unwrap_or_default();
             if looking_at == Some(session) {
+                self.unposted.push(handle);
                 continue;
             }
             if self.setting.off() {
                 if !self.missed.iter().any(|(ask, _)| *ask == handle) {
+                    self.unposted.push(handle.clone());
                     self.missed.push((handle, session.to_owned()));
                 }
                 continue;
             }
+            let batch = table.batch(&handle);
+            if let Some(seen) = batches
+                .iter_mut()
+                .find(|(b, ..)| !b.is_empty() && *b == batch)
+            {
+                seen.2 += 1;
+                continue;
+            }
+            batches.push((batch, out.len(), 1));
             out.push(Notification {
                 ask: Some(handle),
                 session: session.to_owned(),
@@ -385,6 +442,10 @@ impl Notifier {
                 text: ask_text(table, ask, now),
                 sound: None,
             });
+        }
+        for &(_, at, count) in batches.iter().filter(|(.., count)| *count > 1) {
+            out[at].title = "DeepBuild".to_owned(); // copy-exception: the product's name
+            out[at].text = batch_text(&out[at].text, count);
         }
         // Each session keeps its newest; the one sound goes on what is left.
         let mut kept: Vec<Notification> = Vec::new();
@@ -418,22 +479,51 @@ impl Notifier {
     }
 }
 
-/// Whether the notifier reads the event: it opens an ask, gives it a new deadline or sends a notice.
+/// Whether the notifier reads the event: it opens an ask, gives it a new deadline, shows asks or sends a notice.
 pub fn reads(event: &Value) -> bool {
-    opening(event).is_some() || event["kind"] == "notice.sent"
+    !openings(event).is_empty()
+        || event["kind"] == "notice.sent"
+        || (event["kind"] == "row.set" && listing(&event["data"]).is_some())
 }
 
-/// The id of the event, if it opens an ask or gives it a new deadline: its creation, the core's undo of its
-/// default, or the core moving its deadline (#908), so the notification names the time its default applies.
-fn opening(event: &Value) -> Option<String> {
-    let opens = event["kind"] == "ask.created"
-        || ((event["kind"] == "default.undone" || event["kind"] == "deadline.moved")
-            && event["writer"] == "core"
-            && event["data"]["deadline"].is_u64());
-    opens.then(|| event["id"].as_str().unwrap_or_default().to_owned())
+/// The key a list row of an ask is read under, `row ask:<id>`; `None` for a session's or a job's row.
+fn listing(row: &Value) -> Option<String> {
+    row["id"]
+        .as_str()
+        .filter(|id| id.starts_with("ask:"))
+        .map(|id| format!("row {id}")) // copy-exception: a record key, never drawn
 }
 
-/// The notification a session's state posts: DeepBuild and the session's task, then its mark and its state's words.
+/// Each ask the event puts in front of you, keyed by the event and the ask: the core showing it, at its batch or at
+/// once (#22), the core's undo of its default, or the core moving its deadline (#908), so the notification names the
+/// time its default applies. An ask being raised is one too, for a record nothing shows its asks in: it notifies only
+/// if the ask is in sight when it comes due, and one waiting for its batch isn't.
+fn openings(event: &Value) -> Vec<(String, String)> {
+    let id = event["id"].as_str().unwrap_or_default();
+    if event["kind"] == "ask.created" {
+        return vec![(id.to_owned(), states::handle(event))];
+    }
+    if event["writer"] != "core" {
+        return Vec::new();
+    }
+    if event["kind"] == "ask.batched" {
+        return event["data"]["asks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item["ask"].as_str())
+            .map(|ask| (format!("{id} {ask}"), ask.to_owned()))
+            .collect();
+    }
+    let reopens = (event["kind"] == "default.undone" || event["kind"] == "deadline.moved")
+        && event["data"]["deadline"].is_u64();
+    match event["subject"].as_str() {
+        Some(ask) if reopens => vec![(id.to_owned(), ask.to_owned())],
+        _ => Vec::new(),
+    }
+}
+
+/// The notification a session's state posts, with its plain sentence before its word (#3495).
 pub fn notification_text(table: &Table, session: &str, now: u64) -> String {
     match table.open_asks(Some(session)).first() {
         Some(ask) => ask_text(table, ask, now),
@@ -443,7 +533,7 @@ pub fn notification_text(table: &Table, session: &str, now: u64) -> String {
                 "{}\n{} {}",
                 title(table, session),
                 states::glyph(state.entry()),
-                state.text(now)
+                states::plain(state.word(), &state.text(now))
             )
         }
     }
@@ -455,8 +545,8 @@ pub fn carries(text: &str, question: &str) -> bool {
     !question.is_empty() && text.contains(&crate::question::visible(question))
 }
 
-/// The run's end notice (#1348), in plain words: its tasks have stopped, and how many each state holds, such as
-/// "DeepBuild\nAll 2 tasks have stopped: 1 PASS, 1 needs you."
+/// The run's end notice (#1348), with each state's sentence before its word (#3495), such as
+/// "DeepBuild\nAll 2 tasks have stopped: 1 done, and the checks agree · PASS, 1 needs you."
 pub fn end_notice(table: &Table, sessions: &[String]) -> String {
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
     for session in sessions {
@@ -466,15 +556,18 @@ pub fn end_notice(table: &Table, sessions: &[String]) -> String {
             None => counts.push((word, 1)),
         }
     }
-    let tasks = match sessions.len() {
-        1 => "The run's 1 task has stopped".to_owned(),
-        n => format!("All {n} tasks have stopped"),
-    };
+    let tasks = copy::count("notify.tasks_stopped", sessions.len() as u64, &[]);
     let counts: Vec<String> = counts
         .iter()
-        .map(|(word, count)| format!("{count} {word}"))
+        .map(|(word, count)| {
+            let said = states::plain(word, states::shown(word));
+            copy::count("notify.state_count", *count as u64, &[&said])
+        })
         .collect();
-    format!("DeepBuild\n{tasks}: {}.", counts.join(", "))
+    copy::fill(
+        "notify.end_notice",
+        &[&tasks, &counts.join(copy::text("notify.count_comma"))],
+    )
 }
 
 /// A notification's title: it names DeepBuild and the session's task.
@@ -493,7 +586,23 @@ fn title(table: &Table, session: &str) -> String {
             None => named,
         };
     }
-    format!("DeepBuild · {}", table.title(session))
+    format!("DeepBuild · {}", table.title(session)) // copy-exception: the product's name and a session's title
+}
+
+/// A batch's notification (#1345), from its first ask's: how many questions the one card holds, then the first's
+/// question and default.
+fn batch_text(first: &str, count: usize) -> String {
+    let line = first.split_once('\n').map_or(first, |(_, line)| line);
+    let first = line.split_once(" — ").map_or(line, |(_, rest)| rest);
+    copy::count(
+        "notify.batch",
+        count as u64,
+        &[
+            &states::glyph(states::State::NeedsYou.entry()),
+            &states::shown(states::State::NeedsYou.word()),
+            &first,
+        ],
+    )
 }
 
 /// An ask's notification: the session's task, the question, and the default with when it applies.
@@ -512,13 +621,16 @@ fn ask_text(table: &Table, ask: &Value, now: u64) -> String {
     );
     // The undo of its default gives it a new deadline.
     let deadline = table.deadline(ask).unwrap_or(now);
-    format!(
-        "{}\n{} {} — {} If you don't answer: {label}, at {}.",
-        title(table, ask["session"].as_str().unwrap_or_default()),
-        states::glyph(states::State::NeedsYou.entry()),
-        states::State::NeedsYou.word(),
-        question,
-        states::moment(deadline, now),
+    copy::fill(
+        "notify.ask",
+        &[
+            &title(table, ask["session"].as_str().unwrap_or_default()),
+            &states::glyph(states::State::NeedsYou.entry()),
+            &states::shown(states::State::NeedsYou.word()),
+            &question,
+            &label,
+            &states::moment(deadline, now),
+        ],
     )
 }
 
@@ -618,14 +730,16 @@ mod tests {
         let ask = json!({"kind": "ask.created", "id": "a1", "session": "s1", "data": {
             "question": "Push?", "default": "no", "deadline": raised + 3_600_000,
             "options": [{"id": "no", "label": "No"}]}});
+        let shown = json!({"kind": "ask.batched", "id": "b1", "writer": "core", "data": {
+            "batch": "now:1970-01-01T00:00:01.000Z", "asks": [{"ask": "ask:a1"}]}});
         let mut notifier = Notifier::new(Duration::from_secs(1));
-        notifier.start(&view(std::slice::from_ref(&ask)), Vec::new());
+        notifier.start(&view(&[ask.clone(), shown.clone()]), Vec::new());
         let woke = raised + 9 * 3_600_000;
         let moved = woke + 3_600_000;
         let event = json!({"kind": "deadline.moved", "id": "m1", "writer": "core", "subject": "ask:a1",
                            "data": {"span": moved - (raised + 3_600_000), "deadline": moved, "because": "notice"}});
         notifier.saw(&event, woke);
-        let posted = notifier.due(&view(&[ask, event]), woke + 1_000, None, false);
+        let posted = notifier.due(&view(&[ask, shown, event]), woke + 1_000, None, false);
         let want = Local
             .timestamp_millis_opt(moved as i64)
             .unwrap()
@@ -637,6 +751,99 @@ mod tests {
                 .ends_with(&format!("If you don't answer: No, at {want}.")),
             "{}",
             posted[0].text
+        );
+    }
+
+    #[test]
+    fn an_ask_notifies_when_the_core_shows_it_not_when_it_is_raised() {
+        // #22: an ask waits for its batch, and the notification interrupts you only once it shows.
+        let ask = json!({"kind": "ask.created", "id": "a1", "session": "s1", "writer": "mcp:agent", "data": {
+            "question": "Push?", "default": "no", "deadline": 99_000_000,
+            "options": [{"id": "no", "label": "No"}]}});
+        // The record is a batching core's: an earlier ask was shown and answered.
+        let before = [
+            json!({"kind": "ask.created", "id": "a0", "session": "s1", "writer": "mcp:agent", "data": {"question": "Lint?"}}),
+            json!({"kind": "ask.batched", "id": "b0", "writer": "core", "data": {"asks": [{"ask": "ask:a0"}]}}),
+            json!({"kind": "ask.answered", "id": "c0", "writer": "core", "subject": "ask:a0", "data": {}}),
+        ];
+        let with = |events: &[Value]| view(&[&before[..], events].concat());
+        let mut notifier = Notifier::new(Duration::from_secs(1));
+        notifier.start(&View::default(), Vec::new());
+        notifier.saw(&ask, 1_000);
+        let early = notifier.due(&with(std::slice::from_ref(&ask)), 5_000, None, false);
+        assert_eq!(early.len(), 0, "notified before its batch: {early:?}");
+
+        let shown = json!({"kind": "ask.batched", "id": "b1", "writer": "core", "data": {
+            "batch": "batch:1970-01-01T08:00:00.000Z", "asks": [{"ask": "ask:a1"}]}});
+        notifier.saw(&shown, 6_000);
+        let posted = notifier.due(&with(&[ask, shown]), 8_000, None, false);
+        let asks: Vec<Option<&str>> = posted.iter().map(|n| n.ask.as_deref()).collect();
+        assert_eq!(asks, [Some("ask:a1")], "{posted:?}");
+    }
+
+    #[test]
+    fn an_ask_notifies_once_the_hubs_list_holds_it_though_it_came_due_before() {
+        // The hub lists an ask a moment after the core shows it (#1463): one that came due in between still notifies.
+        let row = |event: &str, id: &str| {
+            json!({"kind": "row.set", "id": event, "writer": "core",
+            "data": {"id": id, "listed": true, "order": event, "session": "s1"}})
+        };
+        let (session, listed) = (row("r0", "session:s1"), row("r1", "ask:a1"));
+        let ask = json!({"kind": "ask.created", "id": "a1", "session": "s1", "writer": "mcp:agent", "data": {
+            "question": "Push?", "default": "no", "deadline": 99_000_000,
+            "options": [{"id": "no", "label": "No"}]}});
+        let shown = json!({"kind": "ask.batched", "id": "b1", "writer": "core", "data": {"asks": [{"ask": "ask:a1"}]}});
+        let asks = |posted: &[Notification]| -> Vec<String> {
+            posted.iter().filter_map(|n| n.ask.clone()).collect()
+        };
+        let mut notifier = Notifier::new(Duration::from_secs(1));
+        notifier.start(&view(std::slice::from_ref(&session)), Vec::new());
+        notifier.saw(&ask, 1_000);
+        notifier.saw(&shown, 1_500);
+        let before = view(&[session.clone(), ask.clone(), shown.clone()]);
+        let early = notifier.due(&before, 2_100, None, false);
+        assert_eq!(
+            asks(&early),
+            Vec::<String>::new(),
+            "before the hub listed it"
+        );
+
+        notifier.saw(&listed, 2_300);
+        let posted = notifier.due(&view(&[session, ask, shown, listed]), 3_400, None, false);
+        assert_eq!(asks(&posted), ["ask:a1"], "{posted:?}");
+    }
+
+    #[test]
+    fn an_ask_in_a_record_with_no_batches_notifies_when_it_is_raised() {
+        // A fixture's record, or an older hub's: nothing shows its asks, the list draws them at once, and so each notifies.
+        let ask = json!({"kind": "ask.created", "id": "a1", "session": "s1", "writer": "mcp:agent", "data": {
+            "question": "Push?", "default": "no", "deadline": 99_000_000,
+            "options": [{"id": "no", "label": "No"}]}});
+        let mut notifier = Notifier::new(Duration::from_secs(1));
+        notifier.start(&View::default(), Vec::new());
+        notifier.saw(&ask, 1_000);
+        let posted = notifier.due(&view(std::slice::from_ref(&ask)), 5_000, None, false);
+        let asks: Vec<Option<&str>> = posted.iter().map(|n| n.ask.as_deref()).collect();
+        assert_eq!(asks, [Some("ask:a1")], "{posted:?}");
+    }
+
+    #[test]
+    fn a_state_that_has_a_sentence_leads_its_notification_and_the_end_notice_with_it() {
+        let events = [
+            json!({"kind": "claim.made", "writer": "core", "session": "s1", "id": "c1", "log_pos": 1, "ts": 1, "data": {}}),
+            json!({"kind": "verdict.made", "writer": "core", "session": "s1", "id": "v1", "log_pos": 2, "ts": 2,
+                   "data": {"claim": "claim:c1", "verdict": "verdict:v1", "outcome": "PASS"}}),
+        ];
+        let view = view(&events);
+        let text = notification_text(&view.table(), "s1", 1_000);
+        assert!(
+            text.ends_with("✓ done, and the checks agree · PASS"),
+            "{text}"
+        );
+        let notice = end_notice(&view.table(), &["s1".to_owned()]);
+        assert!(
+            notice.ends_with(": 1 done, and the checks agree · PASS."),
+            "{notice}"
         );
     }
 }

@@ -23,6 +23,8 @@ pub struct Session {
     pub workers: usize,
     /// The module's own pipelines and those its last frame drew (#140).
     pub installed: Arc<std::sync::Mutex<Installed>>,
+    /// The planted encode-sleep toggle (#3617).
+    pub sleeps_in_encode: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A `view3d` call's session: a GPU-layer view drawing scene3d (#378), and what its render module
@@ -30,6 +32,8 @@ pub struct Session {
 pub struct Scene3Session {
     pub view: View,
     pub shared: Arc<std::sync::Mutex<deep_scene3d_render::Shared>>,
+    /// The stub display's HDR surface, off screen (#177).
+    pub hdr: Option<wgpu::Texture>,
 }
 
 pub struct State {
@@ -46,6 +50,8 @@ pub struct State {
     pub vello2d: Option<deep_marks_render::gpu::Vello2d>,
     pub groups: Option<crate::groups::Groups>,
     pub view2d: Option<View>,
+    /// #462: the look regions' composite, for `view3d`'s read-back renders.
+    pub regions: Option<crate::regions::Composite>,
 }
 
 /// The slot count every surface takes.
@@ -83,6 +89,7 @@ impl State {
             }
             let module = SceneModule::new(scene.clone());
             let installed = module.installed();
+            let sleeps_in_encode = module.sleeps_in_encode();
             let view = View::new(self.gpu.clone(), config, Box::new(module), pool)?;
             if self.releases_early {
                 view.ui().plant_early_release();
@@ -95,6 +102,7 @@ impl State {
                     path,
                     workers,
                     installed,
+                    sleeps_in_encode,
                 },
             );
         }
@@ -139,6 +147,7 @@ impl Worker {
                     vello2d: None,
                     groups: None,
                     view2d: None,
+                    regions: None,
                 };
                 for work in rx {
                     work(&mut state);

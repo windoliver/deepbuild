@@ -10,15 +10,25 @@
 
 #[cfg(target_os = "macos")]
 mod apple;
+mod audio;
+pub mod catalog;
+mod chunks;
 pub mod color;
 mod export;
 mod flac;
+mod live;
 pub mod maps;
+mod mkv;
 pub mod mov;
 pub mod mp4;
+mod ogg;
 mod pipe;
+mod still;
 mod stream;
+#[cfg(target_os = "macos")]
+pub mod surface;
 pub mod table;
+mod turn;
 mod wav;
 
 use std::collections::BTreeSet;
@@ -26,6 +36,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+pub use live::{serve_live, LIVE_MAGIC};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -113,18 +124,27 @@ enum Format<'a> {
     /// #154: a score's stem, decoded whole, with its loop points.
     Flac(flac::Flac),
     Png(u32, u32, bool),
+    /// #1488: a JPEG, probed and decoded here, its EXIF orientation applied.
+    Jpeg(still::Jpeg),
+    /// #1488: a still in another format, read by the platform's decoder and converted at intake.
+    Other(still::Other),
     Playlist(&'a str),
     Movie(mp4::Movie),
+    /// #503: an audio file in another container (audio.rs).
+    Audio(audio::Track),
 }
 
 fn format(data: &[u8]) -> Result<Format<'_>, Value> {
     if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WAVE") {
-        return wav::parse(data).map(Format::Wav).ok_or_else(|| {
-            refused(
-                "unreadable",
-                json!({"why": "a WAVE file without fmt and data"}),
-            )
-        });
+        return wav::parse(data)
+            .map(Format::Wav)
+            .ok_or_else(|| match wav::tag(data) {
+                Some(t) if t != 1 && t != 3 => audio::unsupported(&wav::tag_name(t)),
+                _ => refused(
+                    "unreadable",
+                    json!({"why": "a WAVE file without fmt and data"}),
+                ),
+            });
     }
     if data.starts_with(b"fLaC") {
         return flac::parse(data).map(Format::Flac).ok_or_else(|| {
@@ -142,17 +162,42 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
             srgb,
         ));
     }
+    if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return still::jpeg(data).map(Format::Jpeg).ok_or_else(|| {
+            refused(
+                "unreadable",
+                json!({"why": "a JPEG whose header doesn't read"}),
+            )
+        });
+    }
+    if still::is_other(data) {
+        return still::other(data).map(Format::Other);
+    }
     if let Ok(text) = std::str::from_utf8(data) {
         if text.trim_start().starts_with("#EXTM3U") {
             return Ok(Format::Playlist(text));
         }
     }
-    mp4::parse(data).map(Format::Movie).ok_or_else(|| {
+    if let Some(read) = audio::read(data) {
+        return read.map(Format::Audio);
+    }
+    let movie = mp4::parse(data).ok_or_else(|| {
         refused(
             "unreadable",
             json!({"why": "not a format the worker reads"}),
         )
-    })
+    })?;
+    backed(movie).map(Format::Movie)
+}
+
+fn backed(movie: mp4::Movie) -> Result<mp4::Movie, Value> {
+    match movie.unbacked {
+        Some(u) => Err(refused(
+            "count_unbacked",
+            json!({"box": String::from_utf8_lossy(&u.kind), "count": u.count, "limit": u.limit}),
+        )),
+        None => Ok(movie),
+    }
 }
 
 /// The planted worker that follows what a file points at: one request to it.
@@ -230,6 +275,8 @@ fn over_caps(f: &Format, caps: &Caps) -> Option<Value> {
             0u64,
         ),
         Format::Png(w, h, _) => (false, *w as u64 * *h as u64),
+        Format::Jpeg(j) => (false, j.stored[0] as u64 * j.stored[1] as u64),
+        Format::Other(o) => (false, o.size[0] as u64 * o.size[1] as u64),
         Format::Movie(m) => (
             m.tracks
                 .iter()
@@ -242,6 +289,14 @@ fn over_caps(f: &Format, caps: &Caps) -> Option<Value> {
                 .unwrap_or(0),
         ),
         Format::Playlist(_) => (false, 0),
+        Format::Audio(t) => (
+            seconds_over(
+                t.frames.unwrap_or(0) as i64,
+                t.rate.max(1),
+                caps.max_duration,
+            ),
+            0,
+        ),
     };
     if duration_over {
         return Some(refused(
@@ -257,10 +312,25 @@ fn over_caps(f: &Format, caps: &Caps) -> Option<Value> {
     })
 }
 
+/// #518: whether this machine's decode worker decodes `codec`, a video codec by its export name.
+/// The build's own codecs always; AV1 where the platform's decoder has it.
+pub fn decodes(codec: &str) -> bool {
+    match codec {
+        "av1" => {
+            #[cfg(target_os = "macos")]
+            return apple::decodes_av1();
+            #[cfg(not(target_os = "macos"))]
+            return false;
+        }
+        _ => true,
+    }
+}
+
 fn codec(fourcc: &[u8; 4]) -> String {
     match fourcc {
         b"avc1" | b"avc3" => "h264".into(),
         b"hvc1" | b"hev1" => "hevc".into(),
+        b"av01" => "av1".into(),
         b"mp4v" => "mpeg4".into(),
         b"mp4a" => "aac".into(),
         other => String::from_utf8_lossy(other).trim().to_string(),
@@ -332,11 +402,13 @@ fn probe(f: &Format, data: &[u8], sha: &str, planted: &Planted) -> Value {
                 "image",
                 vec![
                     json!({"index": 0, "type": "image", "codec": "png", "time_base": [1, 1],
-                    "size": [w, h], "color": c}),
+                    "size": still::png_size(data, [*w, *h], planted.is(still::PLANT)), "color": c}),
                 ],
                 json!({"name": "image png", "version": "0.25"}),
             )
         }
+        Format::Jpeg(j) => still::probe_jpeg(j, planted.is(still::PLANT)),
+        Format::Other(o) => still::probe_other(o, planted.is(still::PLANT)),
         Format::Movie(m) => {
             let edits = !planted.is("ignores_edit_lists");
             let mut streams = (m.tracks.iter().enumerate())
@@ -345,9 +417,21 @@ fn probe(f: &Format, data: &[u8], sha: &str, planted: &Planted) -> Value {
                     let mut s = json!({"index": i, "codec": codec(&t.entry.fourcc),
                         "time_base": [1, t.timescale], "duration": [t.span(m.timescale), t.timescale]});
                     if t.kind == mp4::Kind::Audio {
+                        // #503: the codec as ffprobe names it, an AAC stream's rate and channels
+                        // as its decoder gives them, and a codec the list doesn't hold refused.
+                        let (c, config) = audio::mp4_codec(&t.entry.fourcc, t.entry.config.as_ref());
+                        let mut shape = (t.entry.sample_rate, u32::from(t.entry.channels));
+                        if let Ok(audio::Codec::Aac) = c {
+                            let first = audio::mp4_packets(t, data, 8);
+                            shape = audio::aac_shape(&config, &first).map_or(shape, |a| (a.0, a.1));
+                        }
                         s["type"] = json!("audio");
-                        s["sample_rate"] = json!(t.entry.sample_rate);
-                        s["channels"] = json!(t.entry.channels);
+                        s["codec"] = json!(c.as_ref().map_or_else(String::clone, audio::Codec::name));
+                        s["sample_rate"] = json!(shape.0);
+                        s["channels"] = json!(shape.1);
+                        if let Err(name) = c {
+                            s["refused"] = audio::unsupported(&name)["refused"].take();
+                        }
                         return s;
                     }
                     let shown = t.presented(m.timescale, edits);
@@ -359,7 +443,12 @@ fn probe(f: &Format, data: &[u8], sha: &str, planted: &Planted) -> Value {
                     };
                     s["type"] = json!("video");
                     s["frame_rate"] = rate;
-                    s["size"] = json!([t.entry.width, t.entry.height]);
+                    // #1488: the size it shows at, its track header's turn applied, and the turn.
+                    let (w, h) = (t.entry.width as usize, t.entry.height as usize);
+                    s["size"] = json!(turn::size(w, h, t.rotation));
+                    if t.rotation != 0 {
+                        s["rotation"] = json!(t.rotation);
+                    }
                     s["color"] = track_color(t, planted);
                     // #157: ProRes 4444's alpha is full range, its colour limited.
                     if &t.entry.fourcc == b"ap4h" {
@@ -378,16 +467,21 @@ fn probe(f: &Format, data: &[u8], sha: &str, planted: &Planted) -> Value {
                     "drop_frame": t.drop_frame, "rate": t.rate, "time_base": [1, m.tracks[i].timescale]}),
                 );
             }
-            let kind = if m.tracks.iter().any(|t| t.kind == mp4::Kind::Video) {
-                "video"
+            if m.tracks.iter().any(|t| t.kind == mp4::Kind::Video) {
+                ("video", streams, platform_decoder())
             } else {
-                "audio"
-            };
-            (kind, streams, platform_decoder())
+                ("audio", streams, our_audio())
+            }
         }
         Format::Playlist(_) => ("video", vec![], platform_decoder()),
+        Format::Audio(t) => ("audio", vec![audio::probe(t)], our_audio()),
     };
     json!({"asset": {"sha256": sha, "kind": kind, "probe": {"streams": streams}, "decoder": decoder}})
+}
+
+/// #503: our own audio decoders, which read every listed audio format.
+fn our_audio() -> Value {
+    json!({"name": "deep-codecs audio", "version": env!("CARGO_PKG_VERSION")})
 }
 
 fn platform_decoder() -> Value {
@@ -445,7 +539,7 @@ fn decode(
     data: &[u8],
     job: &Job,
     planted: &Planted,
-    probe_v: &Value,
+    (probe_v, caps): (&Value, &Caps),
 ) -> Result<Value, String> {
     let out = PathBuf::from(job.s("out").ok_or("a decode names its out folder")?);
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -482,10 +576,15 @@ fn decode(
                 "loop": fl.loop_region.map(|(s, e)| json!([s, e]))}),
             );
         }
-        Format::Png(..) => {
-            let img = image::load_from_memory(data)
-                .map_err(|e| e.to_string())?
-                .into_rgba8();
+        Format::Png(..) | Format::Jpeg(_) | Format::Other(_) => {
+            let ignores = planted.is(still::PLANT);
+            let img = match f {
+                Format::Other(o) => {
+                    let png = o.png(ignores)?;
+                    still::rgba(&png, false)?
+                }
+                _ => still::rgba(data, ignores)?,
+            };
             let (w, h) = img.dimensions();
             let mut px = img.into_raw();
             if bgra {
@@ -515,36 +614,45 @@ fn decode(
                         let (chosen, feed) =
                             video_plan(t, m.timescale, edits, want, pick.as_deref());
                         let mut frames = Vec::new();
-                        let mut size = [t.entry.width as usize, t.entry.height as usize];
+                        let (w, h) = (t.entry.width as usize, t.entry.height as usize);
+                        let (w, h) = turn::size(w, h, t.rotation);
+                        let mut size = [w, h];
                         if !chosen.is_empty() {
                             let pictures = video_frames(t, data, &feed)?;
+                            let over = caps.max_pixels;
+                            if pictures.iter().any(|p| (p.width * p.height) as u64 > over) {
+                                return Err(OVER_PIXELS.into());
+                            }
                             for (k, (sample, pts)) in chosen.iter().enumerate() {
                                 let p = pictures
                                     .iter()
                                     .find(|p| p.sample == *sample)
                                     .ok_or_else(|| format!("sample {sample} didn't decode"))?;
-                                size = [p.width, p.height];
+                                // #1488: the planes turned as the track header shows them.
+                                let prores = &t.entry.fourcc == b"ap4h";
+                                let turn = if prores { 0 } else { t.rotation };
+                                let planes = turn::i420(&p.planes, p.width, p.height, turn);
+                                let (w, h) = turn::size(p.width, p.height, turn);
+                                size = [w, h];
                                 let name = format!("{i}-{k}.{}", if bgra { "bgra" } else { "yuv" });
                                 let matrix = color["matrix"].as_str().unwrap_or("bt709");
                                 let bytes = match bgra {
                                     // #157: ProRes 4444's 12-bit planes, its alpha straight.
-                                    true if &t.entry.fourcc == b"ap4h" => {
-                                        color::yuva12_to_bgra(&p.planes, p.width, p.height, matrix)
-                                    }
+                                    true if prores => color::yuva12_to_bgra(&planes, w, h, matrix),
                                     true => color::i420_to_bgra(
-                                        &p.planes,
-                                        p.width,
-                                        p.height,
+                                        &planes,
+                                        w,
+                                        h,
                                         color["matrix"].as_str().unwrap_or("bt709"),
                                         color["range"].as_str().unwrap_or("limited"),
                                     ),
-                                    false => p.planes.clone(),
+                                    false => planes.to_vec(),
                                 };
                                 write(&name, &bytes)?;
                                 let mut frame =
                                     json!({"pts": time(*pts, t.timescale, planted), "file": name});
                                 if pick.is_some() {
-                                    frame["planes"] = json!(sha256(&p.planes));
+                                    frame["planes"] = json!(sha256(&planes));
                                 }
                                 frames.push(frame);
                             }
@@ -554,8 +662,18 @@ fn decode(
                         );
                     }
                     mp4::Kind::Audio => {
+                        // #503: a stream in a codec the list doesn't hold is refused, naming it.
+                        if let (Err(name), _) =
+                            audio::mp4_codec(&t.entry.fourcc, t.entry.config.as_ref())
+                        {
+                            let mut s = audio::unsupported(&name);
+                            s["index"] = json!(i);
+                            s["type"] = json!("audio");
+                            streams.push(s);
+                            continue;
+                        }
                         let (samples, first, rate, channels) =
-                            audio(t, m.timescale, data, planted)?;
+                            audio::mp4_track(t, m.timescale, data, planted)?;
                         let name = format!("{i}.f32");
                         write(&name, &f32_bytes(&samples))?;
                         streams.push(json!({"index": i, "type": "audio", "sample_rate": rate,
@@ -567,6 +685,14 @@ fn decode(
             }
         }
         Format::Playlist(_) => {}
+        Format::Audio(t) => {
+            let (samples, rate, channels) = audio::decode_trimmed(t)?;
+            write("0.f32", &f32_bytes(&samples))?;
+            streams.push(
+                json!({"index": 0, "type": "audio", "sample_rate": rate, "channels": channels,
+                "first": [0, rate], "samples": samples.len() / channels.max(1) as usize, "file": "0.f32"}),
+            );
+        }
     }
     Ok(json!({"streams": streams}))
 }
@@ -594,11 +720,13 @@ fn video_frames(
             (*i, data.get(range).unwrap_or_default().to_vec())
         })
         .collect();
+    let full = track_color(t, &Planted::default())["range"] == "full";
     apple::decode_video(
         t.entry.fourcc,
         config,
         (t.entry.width, t.entry.height),
         &samples,
+        full,
     )
 }
 
@@ -613,91 +741,6 @@ struct Picture {
     width: usize,
     height: usize,
     planes: Vec<u8>,
-}
-
-/// #157: 16-bit integer PCM, little-endian (`sowt`) or big-endian (`twos`), as f32. QuickTime
-/// sizes each sample of uncompressed sound as one byte and stores a chunk's frames back to back,
-/// so a run of contiguous samples is read as that many whole frames from its first byte.
-fn int_pcm(t: &mp4::Track, data: &[u8], channels: u32, big: bool) -> Vec<f32> {
-    let frame = 2 * channels as usize;
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < t.samples.len() {
-        let (first, mut n, mut bytes) =
-            (t.samples[i].offset as usize, 1, t.samples[i].size as usize);
-        while i + n < t.samples.len()
-            && t.samples[i + n].offset
-                == t.samples[i + n - 1].offset + u64::from(t.samples[i + n - 1].size)
-        {
-            bytes += t.samples[i + n].size as usize;
-            n += 1;
-        }
-        let len = if bytes == n { n * frame } else { bytes };
-        let run = data
-            .get(first..first.saturating_add(len))
-            .unwrap_or_default();
-        out.extend(run.as_chunks::<2>().0.iter().map(|b| {
-            f32::from(if big {
-                i16::from_be_bytes(*b)
-            } else {
-                i16::from_le_bytes(*b)
-            }) / 32_768.0
-        }));
-        i += n;
-    }
-    out
-}
-
-/// A track's audio, decoded and trimmed by its edit list: the samples, the first kept sample's
-/// presentation time, the rate and the channel count. The encoder's priming lies before the
-/// edit's media time, so trimming to the edit removes it, as FATE's references do.
-fn audio(
-    t: &mp4::Track,
-    timescale: u32,
-    data: &[u8],
-    planted: &Planted,
-) -> Result<(Vec<f32>, Value, u32, u32), String> {
-    let (rate, channels) = (t.entry.sample_rate.max(1), t.entry.channels.max(1) as u32);
-    let packets: Vec<Vec<u8>> = (t.samples.iter())
-        .map(|s| {
-            data.get(s.offset as usize..s.offset.saturating_add(s.size as u64) as usize)
-                .unwrap_or_default()
-                .to_vec()
-        })
-        .collect();
-    let mut samples = match &t.entry.config {
-        // #502: float PCM as an export writes it (`fpcm`, or QuickTime's `lpcm`): 32-bit
-        // little-endian samples, kept as they are.
-        _ if matches!(&t.entry.fourcc, b"fpcm" | b"lpcm") => packets
-            .iter()
-            .flat_map(|p| p.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)))
-            .collect(),
-        _ if matches!(&t.entry.fourcc, b"sowt" | b"twos") && t.entry.bits == 16 => {
-            int_pcm(t, data, channels, t.entry.fourcc == *b"twos")
-        }
-        #[cfg(target_os = "macos")]
-        Some((k, esds)) if k == b"esds" => apple::decode_aac(esds, rate, channels, &packets)?,
-        _ => return Err(format!("no decoder for {}", codec(&t.entry.fourcc))),
-    };
-    let first_cts = t.samples.first().map_or(0, |s| s.cts);
-    let (media, at) = t.first_edit(timescale);
-    // Ticks of the track's timescale in samples at the stream's rate.
-    let to_samples = |ticks: i64| ticks * rate as i64 / t.timescale.max(1) as i64;
-    if planted.is("keeps_priming") || t.edits.is_empty() {
-        let first = first_cts - if t.edits.is_empty() { 0 } else { media - at };
-        return Ok((samples, json!([to_samples(first), rate]), rate, channels));
-    }
-    let skip = to_samples((media - first_cts).max(0)) as usize * channels as usize;
-    samples.drain(..skip.min(samples.len()));
-    let mut span = to_samples(t.span(timescale)) as usize;
-    // #157: the planted reader rounds the edit's end up to a whole 1,024-sample packet.
-    if planted.is("reader_pads_last_packet") {
-        let start = skip / channels as usize;
-        span = (start + span).div_ceil(1024) * 1024 - start;
-    }
-    samples.truncate(span * channels as usize);
-    let first = at + (first_cts - media).max(0);
-    Ok((samples, json!([to_samples(first), rate]), rate, channels))
 }
 
 /// A proxy: every frame decoded, scaled by `scale`, kept as raw I420 frames after a one-line
@@ -997,7 +1040,7 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
         return (v, sha);
     }
     let Some(path) = job.s("path") else {
-        return (json!({"error": "a job names its path"}), None);
+        return catalog::job(&job, planted);
     };
     let opened = match open(path, caps, planted) {
         Ok(o) => o,
@@ -1049,18 +1092,49 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
             return (r, sha);
         }
     }
+    // #503: a movie whose only sound is in a codec the list doesn't hold is refused, naming it.
+    if let Format::Movie(m) = &f {
+        let sound = m.tracks.iter().find(|t| t.kind == mp4::Kind::Audio);
+        if let (false, Some(t)) = (m.tracks.iter().any(|t| t.kind == mp4::Kind::Video), sound) {
+            if let (Err(name), _) = audio::mp4_codec(&t.entry.fourcc, t.entry.config.as_ref()) {
+                return (audio::unsupported(&name), sha);
+            }
+        }
+    }
     let probed = probe(&f, &opened.data, &opened.sha, planted);
+    // #1488: a decode or conversion that fails on the file's own bytes is refused, naming why.
+    let error = |e: String| json!({"error": e});
     let reply = match op {
         "probe" => Ok(probed),
-        "decode" => decode(&f, &opened.data, &job, planted, &probed).map(|d| json!({"decoded": d})),
-        "proxy" => proxy(&f, &opened.data, &job),
-        _ => Err(format!("no job {op}")),
+        "convert" | "decode" if job.s("out").is_none() => Err(error(format!("a {op} names out"))),
+        "convert" => still::convert(&f, &opened, &job, planted, probed).map_err(|e| bad(e, caps)),
+        "decode" => decode(&f, &opened.data, &job, planted, (&probed, caps))
+            .map(|d| json!({"decoded": d}))
+            .map_err(|e| bad(e, caps)),
+        "proxy" => proxy(&f, &opened.data, &job).map_err(error),
+        _ => Err(error(format!("no job {op}"))),
     };
-    (reply.unwrap_or_else(|e| json!({"error": e})), sha)
+    (reply.unwrap_or_else(|e| e), sha)
 }
 
-/// A `transcode` job: `role` (base_color, emission, normal, occlusion or data) and `bc` (the
-/// adapter samples BC) choose the format; the texels go to `out` (a file path).
+/// A decode that found a picture past the pixel cap the header didn't show.
+const OVER_PIXELS: &str = "a decoded picture is over the pixel cap";
+
+/// #1488: a decode that failed on the file's own bytes: refused at the pixel cap when it decoded
+/// past it, else refused as undecodable, naming why.
+fn bad(why: String, caps: &Caps) -> Value {
+    match why == OVER_PIXELS {
+        true => refused(
+            "over_cap",
+            json!({"cap": "max_pixels", "limit": caps.max_pixels}),
+        ),
+        false => refused("undecodable", json!({"why": why})),
+    }
+}
+
+/// A `transcode` job: `role` (base_color, color, emission, normal, occlusion or data) and `bc` (the
+/// adapter samples BC) choose the format, `alpha_cutoff` is the mask's that samples a base color
+/// (#3257); the texels go to `out` (a file path).
 fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
     let Some(role) = job.s("role").and_then(maps::Role::read) else {
         return json!({"error": "a transcode names its role"});
@@ -1076,7 +1150,14 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
     } else {
         "png"
     };
-    match maps::ready(data, role, bc, planted.is("applies_image_gamma")) {
+    let blocks = if bc {
+        maps::Blocks::Bc
+    } else {
+        maps::Blocks::None
+    };
+    let cutoff = job.v.get("alpha_cutoff").and_then(Value::as_f64);
+    let gamma = planted.is("applies_image_gamma");
+    match maps::ready(data, role, cutoff.map(|c| c as f32), blocks, gamma) {
         Ok(r) => match std::fs::write(out, &r.data) {
             Ok(()) => {
                 let mut v = r.json();
@@ -1147,136 +1228,16 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
             continue;
         }
         let (reply, sha) = if allowed {
-            run(&job, &caps, &planted)
+            // #503: a decoder that panics on a file answers an error for that job alone.
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job, &caps, &planted)))
+                .unwrap_or_else(|_| {
+                    let why = json!({"why": "the decoder failed on the file"});
+                    (refused("undecodable", why), None)
+                })
         } else {
             (json!({"error": format!("a {role} never runs {op}")}), None)
         };
         pipe.reply(&reply, sha.as_deref());
-    }
-    0
-}
-
-/// The live decode worker's header magic (#499).
-pub const LIVE_MAGIC: &[u8; 4] = b"DVL1";
-
-/// #499: the live view's decode worker for one video: sandboxed, it opens `path` and decodes the
-/// frames the view asks for, one session kept open so playing forward decodes each frame once, as
-/// NV12 at `out_w × out_h` (0 for the source's size) in the range the stream is tagged with.
-///
-/// On start it writes `DVL1`, then u32 LE source width, height, output width, height, matrix
-/// (0 BT.709, 1 BT.601, 2 BT.2020), full range (0 or 1), i64 timescale, u32 frame count and
-/// each frame's presentation time (i64 ticks, presentation order). Each request is a u32 frame
-/// index (u32::MAX ends it); each answer is u32 index, u32 ok, then the Y plane and the CbCr
-/// plane, rows top-down without padding.
-pub fn serve_live(args: &[String]) -> i32 {
-    let arg = |i: usize| args.get(i).cloned().unwrap_or_default();
-    let (path, out_w, out_h) = (
-        arg(0),
-        arg(1).parse().unwrap_or(0usize),
-        arg(2).parse().unwrap_or(0usize),
-    );
-    #[cfg(target_os = "macos")]
-    if let Err(e) = apple::sandbox() {
-        eprintln!("decode worker: {e}");
-        return 1;
-    }
-    let Ok(data) = std::fs::read(&path) else {
-        return 1;
-    };
-    let Some(m) = mp4::parse(&data) else { return 1 };
-    let Some(t) = m.tracks.iter().find(|t| t.kind == mp4::Kind::Video) else {
-        return 1;
-    };
-    let shown = t.presented(m.timescale, true);
-    let color = track_color(t, &Planted::default());
-    let matrix: u32 = match color["matrix"].as_str() {
-        Some(m) if m.contains("601") || m.contains("470") || m.contains("smpte170") => 1,
-        Some(m) if m.contains("2020") => 2,
-        _ => 0,
-    };
-    let full = color["range"] == "full";
-    let (sw, sh) = (t.entry.width as usize, t.entry.height as usize);
-    let (ow, oh) = if out_w == 0 || out_h == 0 {
-        (sw, sh)
-    } else {
-        (out_w & !1, out_h & !1)
-    };
-    let mut out = std::io::stdout().lock();
-    let mut head = LIVE_MAGIC.to_vec();
-    for v in [
-        sw as u32,
-        sh as u32,
-        ow as u32,
-        oh as u32,
-        matrix,
-        u32::from(full),
-    ] {
-        head.extend(v.to_le_bytes());
-    }
-    head.extend(i64::from(t.timescale).to_le_bytes());
-    head.extend((shown.len() as u32).to_le_bytes());
-    for (_, p) in &shown {
-        head.extend(p.to_le_bytes());
-    }
-    if out.write_all(&head).and_then(|()| out.flush()).is_err() {
-        return 1;
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let Some(config) = t.entry.config.as_ref() else {
-            return 1;
-        };
-        let Ok(mut dec) = apple::LiveDecoder::new(
-            t.entry.fourcc,
-            config,
-            (t.entry.width, t.entry.height),
-            (ow, oh),
-            full,
-        ) else {
-            return 1;
-        };
-        let size = ow * oh * 3 / 2;
-        let blank = vec![0u8; size];
-        let mut last: Option<usize> = None;
-        let mut stdin = std::io::stdin().lock();
-        let mut req = [0u8; 4];
-        while stdin.read_exact(&mut req).is_ok() {
-            let k = u32::from_le_bytes(req);
-            if k == u32::MAX {
-                break;
-            }
-            let picture = (|| {
-                let s = shown.get(k as usize)?.0;
-                let from = match last {
-                    Some(l) if l < s => l + 1,
-                    _ => (0..=s).rev().find(|i| t.samples[*i].key).unwrap_or(0),
-                };
-                let mut got = None;
-                for i in from..=s {
-                    let smp = &t.samples[i];
-                    let bytes =
-                        data.get(smp.offset as usize..smp.offset as usize + smp.size as usize)?;
-                    for p in dec.decode(i, bytes).ok()? {
-                        if p.sample == s {
-                            got = Some(p.planes);
-                        }
-                    }
-                    last = Some(i);
-                }
-                got.filter(|p| p.len() == size)
-            })();
-            let ok = picture.is_some();
-            let mut reply = k.to_le_bytes().to_vec();
-            reply.extend(u32::from(ok).to_le_bytes());
-            if out
-                .write_all(&reply)
-                .and_then(|()| out.write_all(picture.as_deref().unwrap_or(&blank)))
-                .and_then(|()| out.flush())
-                .is_err()
-            {
-                break;
-            }
-        }
     }
     0
 }
@@ -1376,6 +1337,7 @@ mod tests {
     fn track_past_the_end() -> mp4::Track {
         mp4::Track {
             kind: mp4::Kind::Audio,
+            rotation: 0,
             timescale: 1,
             duration: 0,
             edits: Vec::new(),
@@ -1412,6 +1374,7 @@ mod tests {
                 .collect();
             let track = mp4::Track {
                 kind: mp4::Kind::Audio,
+                rotation: 0,
                 timescale: 48_000,
                 duration: 3,
                 edits: Vec::new(),
@@ -1433,7 +1396,7 @@ mod tests {
                     .collect(),
             };
             let (got, _, rate, channels) =
-                audio(&track, 48_000, &data, &Planted::default()).unwrap();
+                audio::mp4_track(&track, 48_000, &data, &Planted::default()).unwrap();
             assert_eq!(
                 (got, rate, channels),
                 (want.clone(), 48_000, 2),
@@ -1444,8 +1407,34 @@ mod tests {
     }
 
     #[test]
+    fn a_stream_of_a_movie_whose_file_cannot_back_a_count_is_refused_naming_the_box() {
+        let be =
+            |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|w| w.to_be_bytes()).collect() };
+        let stbl = [
+            full_box(b"stsz", 0, &be(&[1, 1000])),
+            full_box(b"stco", 0, &be(&[1, 0])),
+            full_box(b"stsc", 0, &be(&[1, 1, 4, 1])),
+            full_box(b"stts", 0, &be(&[1, 4, 1])),
+        ];
+        let mdhd = full_box(b"mdhd", 0, &[0; 16]);
+        let hdlr = full_box(b"hdlr", 0, b"\0\0\0\0vide");
+        let minf = mp4_box(b"minf", &mp4_box(b"stbl", &stbl.concat()));
+        let trak = mp4_box(b"trak", &mp4_box(b"mdia", &[mdhd, hdlr, minf].concat()));
+        let movie = mp4_box(b"moov", &trak);
+        let path =
+            std::env::temp_dir().join(format!("deep-codecs-count-{}.mp4", std::process::id()));
+        std::fs::write(&path, &movie).unwrap();
+        let job = json!({"op": "stream", "path": path.to_str().unwrap(), "planes": "luma"});
+        let replies = pipe::tests::streamed(&job, "");
+        std::fs::remove_file(&path).unwrap();
+        let refusal =
+            json!({"code": "count_unbacked", "box": "stsz", "count": 1000, "limit": movie.len()});
+        assert_eq!(replies[0].0, json!({"refused": refusal}));
+    }
+
+    #[test]
     fn an_audio_sample_past_the_end_of_the_file_reads_as_empty() {
-        let got = audio(&track_past_the_end(), 1, &[], &Planted::default());
+        let got = audio::mp4_track(&track_past_the_end(), 1, &[], &Planted::default());
         assert!(got.is_err_and(|e| e.starts_with("no decoder for")));
     }
 

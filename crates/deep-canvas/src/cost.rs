@@ -221,9 +221,63 @@ pub struct Estimate {
     pub gpu_mb: f64,
     /// Each item's nanoseconds of CPU and GPU together, in item order.
     pub by_item: Vec<(String, f64)>,
+    /// Each item's share by term, in item order (#1801): what `deep_query`'s `cost` ranks.
+    pub items: Vec<ItemCost>,
+    /// What no one item costs: each pass's work per pixel of the frame and its targets' bytes,
+    /// by pass, in plan order.
+    pub passes: Vec<ItemCost>,
+    /// The bytes the assets' decodes hold, in MB (Image `image@1`; Material: texture maps).
+    pub decoded_mb: f64,
+    /// Each asset the items draw whose size is known, in the order the items first name them.
+    pub assets: Vec<AssetCost>,
+    /// Each frame operator's ms of CPU over the items it evaluates, by key, in plan order (#1417).
+    pub by_op: Vec<(String, f64)>,
+}
+
+/// An asset's size on the device (#1801; Image `image@1`, Material: texture maps, Cost): the
+/// bytes it holds there once decoded, and the vertices it draws, read from its file by the
+/// process that holds the evidence store; the pure check never reads a file.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AssetSize {
+    /// On the device: an image's levels, a mesh's vertex and index buffers.
+    pub bytes: f64,
+    /// What its decode holds: an image's pixels, a mesh's buffers.
+    pub decoded: f64,
+    pub vertices: f64,
+}
+
+/// The sizes of a document's assets, by SHA-256.
+pub type Sizes = BTreeMap<String, AssetSize>;
+
+/// One asset's part of the estimate (#1801): its bytes on the device, counted once however many
+/// items draw it, and those items, in item order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AssetCost {
+    pub sha256: String,
+    pub bytes: f64,
+    pub decoded: f64,
+    pub items: Vec<String>,
+}
+
+/// One item's part of the estimate (#1801), or the frame's own: nanoseconds of CPU and of GPU per
+/// frame, and bytes of GPU memory.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ItemCost {
+    pub id: String,
+    pub cpu_ns: f64,
+    pub gpu_ns: f64,
+    pub bytes: f64,
 }
 
 impl Estimate {
+    /// The operator that costs the most, and its ms; ties by key.
+    pub fn costliest_op(&self) -> Option<&(String, f64)> {
+        self.by_op
+            .iter()
+            .filter(|(_, ms)| *ms > 0.0)
+            .min_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)))
+    }
+
     /// The `n` items that cost the most, the costliest first, ties by ID.
     pub fn top(&self, n: usize) -> Vec<String> {
         let mut list: Vec<&(String, f64)> =
@@ -280,10 +334,16 @@ pub(crate) struct Facts<'e> {
     counts: Vec<Counts>,
     applies: Vec<bool>,
     named: Vec<(usize, &'e str)>,
+    /// Whether each item is `visible: false`, which no pass draws (#1938).
+    hidden: Vec<bool>,
+    /// The vertices each item's passes draw every frame (#1801): a builder's as its module
+    /// counts them and a mesh asset's, where its operators' terms keep the item's own counts.
+    drawn: Vec<f64>,
 }
 
 fn facts<'e>(
     doc: &Value,
+    sealed: &Sealed,
     items: &Map<String, Value>,
     item_ops: &[&SealedOp],
     run: &[Entry<'e>],
@@ -293,15 +353,24 @@ fn facts<'e>(
         counts: Vec::with_capacity(run.len()),
         applies: Vec::with_capacity(run.len() * item_ops.len()),
         named: Vec::new(),
+        hidden: Vec::with_capacity(run.len()),
+        drawn: Vec::with_capacity(run.len()),
     };
     for &(i, id, item) in run {
-        f.fulls.push(
-            item.get("kind")
-                .and_then(Value::as_str)
-                .and_then(|k| k.split('@').next())
-                .unwrap_or(""),
-        );
-        f.counts.push(counts(item));
+        f.hidden
+            .push(item.get("visible") == Some(&Value::Bool(false)));
+        let full = item
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(|k| k.split('@').next())
+            .unwrap_or("");
+        f.fulls.push(full);
+        let c = counts(item);
+        // #1801: a kind whose module counts what it builds, such as a builder's mesh, is drawn
+        // with those vertices; its build is kept by content key, so its operators keep their terms.
+        let drawn = sealed.vertices_for(full).and_then(|v| v(doc, id, item));
+        f.drawn.push(drawn.unwrap_or(c.vertices));
+        f.counts.push(c);
         f.applies.extend(
             item_ops
                 .iter()
@@ -332,9 +401,22 @@ fn item_ids_in<'d>(v: &'d Value, items: &Map<String, Value>, out: &mut Vec<&'d s
 /// items its own `applies` gives it (a document's operator over all of them) that the frame
 /// evaluates, while a check phase's operators run once at check and cost no frame; each pass over
 /// the frame and the items of its module's kinds; and the CPU each module's kinds register per
-/// item. GPU memory holds every item, moving or not.
+/// item. An operator that declares a cost (#1417) is charged it on each item it applies to, on
+/// top of its terms, moving or not.
+/// GPU memory holds every item, moving or not.
 pub fn estimate(doc: &Value, sealed: &Sealed, coefficients: &Coefficients) -> Estimate {
-    estimate_by(doc, sealed, coefficients, |entries, work| {
+    estimate_sized(doc, sealed, coefficients, &Sizes::new())
+}
+
+/// [`estimate`] with the sizes of the document's assets (#1801): each asset an item draws holds
+/// its bytes of GPU memory once, and a mesh's vertices are its item's to draw.
+pub fn estimate_sized(
+    doc: &Value,
+    sealed: &Sealed,
+    coefficients: &Coefficients,
+    sizes: &Sizes,
+) -> Estimate {
+    estimate_by(doc, sealed, coefficients, sizes, |entries, work| {
         vec![work(entries)]
     })
 }
@@ -346,6 +428,7 @@ pub(crate) fn estimate_by(
     doc: &Value,
     sealed: &Sealed,
     coefficients: &Coefficients,
+    sizes: &Sizes,
     split: impl for<'e> FnOnce(
         &mut [Entry<'e>],
         &(dyn Fn(&mut [Entry<'e>]) -> Facts<'e> + Sync),
@@ -381,16 +464,56 @@ pub(crate) fn estimate_by(
         counts: Vec::with_capacity(items.len()),
         applies: Vec::with_capacity(items.len() * item_ops.len()),
         named: Vec::new(),
+        hidden: Vec::with_capacity(items.len()),
+        drawn: Vec::with_capacity(items.len()),
     };
-    for part in split(&mut entries, &|run| facts(doc, items, &item_ops, run)) {
+    for part in split(&mut entries, &|run| {
+        facts(doc, sealed, items, &item_ops, run)
+    }) {
         f.fulls.extend(part.fulls);
         f.counts.extend(part.counts);
         f.applies.extend(part.applies);
         f.named.extend(part.named);
+        f.hidden.extend(part.hidden);
+        f.drawn.extend(part.drawn);
     }
     let ids: Vec<&str> = items.keys().map(String::as_str).collect();
+    // #1801: the assets each item draws, sized, each held once; a mesh's vertices are its item's.
+    if !sizes.is_empty() {
+        let index: BTreeMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+        for r in crate::refs::refs(doc, sealed) {
+            let crate::refs::Name::Asset(sha) = &r.name else {
+                continue;
+            };
+            let (Some(size), Some(id)) = (sizes.get(sha), r.row.strip_prefix("items/")) else {
+                continue;
+            };
+            let Some(&i) = index.get(id) else { continue };
+            match out.assets.iter_mut().find(|a| &a.sha256 == sha) {
+                Some(a) if a.items.iter().any(|x| x == id) => continue,
+                Some(a) => a.items.push(id.to_string()),
+                None => {
+                    bytes += size.bytes;
+                    out.assets.push(AssetCost {
+                        sha256: sha.clone(),
+                        bytes: size.bytes,
+                        decoded: size.decoded,
+                        items: vec![id.to_string()],
+                    });
+                }
+            }
+            f.drawn[i] += size.vertices;
+        }
+    }
     let evaluated = moving(&item_ops, &f, &ids);
     let mut by_item = vec![0.0; items.len()];
+    let mut parts: Vec<ItemCost> = ids
+        .iter()
+        .map(|id| ItemCost {
+            id: id.to_string(),
+            ..ItemCost::default()
+        })
+        .collect();
     // The next item operator's row in `f.applies`.
     let mut k = 0;
     for op in &sealed.ops {
@@ -407,32 +530,56 @@ pub(crate) fn estimate_by(
             k += 1;
             k - 1
         });
-        for i in 0..items.len() {
+        let mut op_ns = 0.0;
+        for (i, (id, item)) in items.iter().enumerate() {
             if row.is_some_and(|k| !f.applies[i * item_ops.len() + k]) {
                 continue;
             }
-            bytes += t.bytes_per_item;
-            if evaluated.as_ref().is_some_and(|e| !e[i]) {
+            // A document's operator that says which items it works over costs nothing on the
+            // rest (#1634: the 2D frame builds no mark from a light).
+            if document && op.op.applies.is_some_and(|a| !a(doc, id, item)) {
                 continue;
             }
-            let c = f.counts[i];
-            let ns =
-                t.ns_per_item + t.ns_per_vertex * c.vertices + t.ns_per_frame_glyph() * c.glyphs;
+            bytes += t.bytes_per_item;
+            parts[i].bytes += t.bytes_per_item;
+            // #1938: an item `visible: false` draws nothing, and the frame's evaluation skips
+            // it; a document's operator still works over it.
+            if f.hidden[i] && !document {
+                continue;
+            }
+            // What it declares is work the frame that shows or changes its item holds, whatever
+            // moves after (#1417); its terms only while the frame evaluates the item.
+            let mut ns = op.op.cost.map_or(0.0, |cost| cost(item) * 1e6);
+            if evaluated.as_ref().is_none_or(|e| e[i]) {
+                let c = f.counts[i];
+                ns += t.ns_per_item
+                    + t.ns_per_vertex * c.vertices
+                    + t.ns_per_frame_glyph() * c.glyphs;
+            }
             cpu_ns += ns;
+            op_ns += ns;
             by_item[i] += ns;
+            parts[i].cpu_ns += ns;
         }
+        out.by_op.push((op.key.clone(), op_ns / 1e6));
     }
     for m in &sealed.modules {
         let kinds: Vec<String> = m
             .shapes
             .kinds
             .iter()
-            .map(|k| format!("{}.{}", k.entry.family, k.entry.name))
+            // A core-named kind (`plate`, `material`) has no family: its full name is bare.
+            .map(|k| k.entry.full_name())
             .collect();
         // A GPU operator item (`gpu.*`, #429) runs as its own pass, never as the module's
-        // shipped ones, so it doesn't charge them.
+        // shipped ones, so it doesn't charge them; nor does an item `visible: false` (#1938),
+        // which no pass draws.
         let drawn: Vec<usize> = (0..f.fulls.len())
-            .filter(|&i| !f.fulls[i].starts_with("gpu.") && kinds.iter().any(|x| x == f.fulls[i]))
+            .filter(|&i| {
+                !f.hidden[i]
+                    && !f.fulls[i].starts_with("gpu.")
+                    && kinds.iter().any(|x| x == f.fulls[i])
+            })
             .collect();
         if drawn.is_empty() {
             continue;
@@ -441,16 +588,27 @@ pub(crate) fn estimate_by(
             let t = coefficients.get(&pass.name);
             gpu_ns += t.ns_per_px * px;
             bytes += t.bytes_per_px * px;
+            out.passes.push(ItemCost {
+                id: pass.name.clone(),
+                cpu_ns: 0.0,
+                gpu_ns: t.ns_per_px * px,
+                bytes: t.bytes_per_px * px,
+            });
             for &i in &drawn {
-                let ns = t.ns_per_vertex * f.counts[i].vertices + t.ns_per_item;
+                let ns = t.ns_per_vertex * f.drawn[i] + t.ns_per_item;
                 gpu_ns += ns;
                 bytes += t.bytes_per_item;
                 by_item[i] += ns;
+                parts[i].gpu_ns += ns;
+                parts[i].bytes += t.bytes_per_item;
             }
         }
     }
     let mut costs: BTreeMap<&str, Vec<_>> = BTreeMap::new();
     for (i, item) in items.values().enumerate() {
+        if f.hidden[i] {
+            continue;
+        }
         let registered = costs
             .entry(f.fulls[i])
             .or_insert_with(|| sealed.costs_for(f.fulls[i]));
@@ -458,12 +616,15 @@ pub(crate) fn estimate_by(
             let ns = c(item) * 1e6;
             cpu_ns += ns;
             by_item[i] += ns;
+            parts[i].cpu_ns += ns;
         }
     }
     out.cpu_ms = cpu_ns / 1e6;
     out.gpu_ms = gpu_ns / 1e6;
     out.gpu_mb = bytes / 1e6;
     out.by_item = items.keys().cloned().zip(by_item).collect();
+    out.items = parts;
+    out.decoded_mb = out.assets.iter().map(|a| a.decoded).sum::<f64>() / 1e6;
     out
 }
 
@@ -555,6 +716,207 @@ mod tests {
         // Nothing moves: the frame that shows it evaluates every item.
         let still = estimate(&board(100, false), &sealed, &coefficients);
         assert_eq!(still.cpu_ms, 0.103);
+    }
+
+    fn register_sized(r: &mut Registrar) {
+        r.array("sized.out", "f64", "item", "geometry", "items");
+        r.operator("work", "items", &["core.fields"], &["sized.out"])
+            .applies(|_, _, item| item.pointer("/params/rows").is_some())
+            .cost(|item| {
+                item.pointer("/params/rows")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+                    * 0.5
+            })
+            .run(|v| v.write("sized.out", Val::typed(0.0f64)));
+    }
+
+    #[test]
+    fn an_operator_that_declares_a_cost_is_charged_it_on_each_item_it_applies_to() {
+        let mut sized = tick();
+        sized.manifest.name = "sized".into();
+        sized.manifest.feature = "sized".into();
+        sized.manifest.implements = "sized@1".into();
+        sized.register = register_sized;
+        let sealed = Registry::new(BuildSet::Core)
+            .with(sized)
+            .seal()
+            .expect("seals");
+        let coefficients = Coefficients {
+            fingerprint: Value::Null,
+            build: Value::Null,
+            terms: BTreeMap::from([(
+                "sized.work".to_string(),
+                Terms {
+                    ns_per_item: 1000.0,
+                    ..Terms::default()
+                },
+            )]),
+        };
+        let mut doc = board(1, false);
+        doc["items"]["s0"]["params"]["rows"] = json!(4);
+        doc["items"]["m"]["params"]["rows"] = json!(10);
+        let e = estimate(&doc, &sealed, &coefficients);
+        // 2 ms and 5 ms declared, with 1 µs of terms on each of the two items it applies to.
+        assert_eq!(e.cpu_ms, 7.002);
+        assert_eq!(e.costliest_op(), Some(&("sized.work".to_string(), 7.002)));
+        assert_eq!(e.top(1), ["m"]);
+    }
+
+    #[test]
+    fn a_patch_that_adds_a_costly_item_is_checked_against_the_whole_documents_budget() {
+        let mut sized = tick();
+        sized.manifest.name = "sized".into();
+        sized.manifest.feature = "sized".into();
+        sized.manifest.implements = "sized@1".into();
+        sized.register = register_sized;
+        let sealed = Registry::new(BuildSet::Core)
+            .with(sized)
+            .seal()
+            .expect("seals");
+        let over =
+            |issues: &[crate::document::Issue]| issues.iter().any(|i| i.code == "over_budget");
+        // One item of 1.5 ms fits a data view's 2 ms; a second makes 3 ms, which doesn't.
+        let mut before = board(0, false);
+        before["budget"] = json!({"class": "data_view"});
+        before["items"]["m"]["params"]["rows"] = json!(3);
+        let prev = crate::document::check_in(&before, &sealed).issues;
+        assert!(!over(&prev));
+        let mut after = before.clone();
+        after["items"]["s0"] =
+            json!({"kind": "rect@1", "params": {"box": [0, 0, 1, 1], "rows": 3}});
+        assert!(over(&crate::document::check_in(&after, &sealed).issues));
+        let changed = std::collections::BTreeSet::from(["s0".to_string()]);
+        let rechecked = crate::document::recheck(&mut after, &prev, &changed, &sealed);
+        assert!(rechecked.is_none_or(|issues| over(&issues)));
+    }
+
+    #[test]
+    fn a_refusal_names_the_costliest_operator_only_when_the_cpu_is_past_its_cap() {
+        let mut sized = tick();
+        sized.manifest.name = "sized".into();
+        sized.manifest.feature = "sized".into();
+        sized.manifest.implements = "sized@1".into();
+        sized.register = register_sized;
+        let sealed = Registry::new(BuildSet::Core)
+            .with(sized)
+            .seal()
+            .expect("seals");
+        let refusal = |rows: f64, bytes: f64| {
+            let coefficients = Coefficients {
+                fingerprint: Value::Null,
+                build: Value::Null,
+                terms: BTreeMap::from([(
+                    "sized.work".to_string(),
+                    Terms {
+                        bytes_per_item: bytes,
+                        ..Terms::default()
+                    },
+                )]),
+            };
+            let mut doc = board(0, false);
+            doc["budget"] = json!({"class": "data_view"});
+            doc["items"]["m"]["params"]["rows"] = json!(rows);
+            let issues = crate::document::check_costed(&doc, &sealed, &coefficients).issues;
+            issues
+                .into_iter()
+                .find(|i| i.code == "over_budget")
+                .expect("refused")
+        };
+        // 5 ms of CPU: the operator that spent it is named.
+        assert!(refusal(10.0, 0.0)
+            .what
+            .contains("the costliest operator is sized.work"));
+        // Past only its GPU memory, at 0.5 ms of CPU: no operator's CPU is to blame.
+        assert!(!refusal(1.0, 1e9).what.contains("costliest operator"));
+    }
+
+    fn sized_with_tick() -> crate::registry::Sealed {
+        let mut sized = tick();
+        sized.manifest.name = "sized".into();
+        sized.manifest.feature = "sized".into();
+        sized.manifest.implements = "sized@1".into();
+        sized.register = register_sized;
+        Registry::new(BuildSet::Core)
+            .with(tick())
+            .with(sized)
+            .seal()
+            .expect("seals")
+    }
+
+    #[test]
+    fn a_declared_cost_is_charged_while_another_item_moves() {
+        let sealed = sized_with_tick();
+        let mut doc = board(1, true);
+        doc["items"]["s0"]["params"]["rows"] = json!(4);
+        // The still item's 2 ms land in the frame that shows it, whatever else moves.
+        let e = estimate(&doc, &sealed, &Coefficients::reference());
+        assert!(e.cpu_ms >= 2.0, "{}", e.cpu_ms);
+    }
+
+    #[test]
+    fn a_patch_nothing_costly_applies_to_is_rechecked_incrementally_unless_a_budget_is_named() {
+        let sealed = sized_with_tick();
+        let before = board(2, false);
+        let prev = crate::document::check_in(&before, &sealed).issues;
+        let mut after = before.clone();
+        after["items"]["s0"]["params"]["box"] = json!([0, 0, 2, 2]);
+        let changed = std::collections::BTreeSet::from(["s0".to_string()]);
+        assert!(crate::document::recheck(&mut after, &prev, &changed, &sealed).is_some());
+        after["budget"] = json!({"class": "data_view"});
+        assert!(crate::document::recheck(&mut after, &prev, &changed, &sealed).is_none());
+    }
+
+    #[test]
+    fn a_document_with_no_budget_is_warned_when_an_operators_declared_cost_passes_the_frame() {
+        let sealed = sized_with_tick();
+        let warned = |rows: f64| {
+            let mut doc = board(0, false);
+            doc["items"]["m"]["params"]["rows"] = json!(rows);
+            crate::document::check_in(&doc, &sealed)
+                .issues
+                .into_iter()
+                .find(|i| i.code == "over_budget")
+        };
+        // 20 ms declared, past the 16 ms frame: a warning naming the item.
+        let issue = warned(40.0).expect("warned");
+        assert_eq!(issue.severity, "warning");
+        assert_eq!(issue.ids, ["m"]);
+        // 10 ms fits the frame.
+        assert!(warned(20.0).is_none());
+    }
+
+    #[test]
+    fn a_document_with_a_budget_class_is_judged_by_its_class_not_the_frames_warning() {
+        let sealed = sized_with_tick();
+        // An export has no frame cap: 20 ms declared is neither refused nor warned.
+        let mut doc = board(0, false);
+        doc["budget"] = json!({"class": "export"});
+        doc["items"]["m"]["params"]["rows"] = json!(40);
+        let issues = crate::document::check_in(&doc, &sealed).issues;
+        assert!(
+            !issues.iter().any(|i| i.code == "over_budget"),
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn a_patch_to_one_costly_item_is_warned_on_what_the_whole_document_declares() {
+        let sealed = sized_with_tick();
+        // 1 ms and 10 ms fit the frame; the patch makes them 10 ms and 10 ms, which doesn't.
+        let mut before = board(1, false);
+        before["items"]["m"]["params"]["rows"] = json!(2);
+        before["items"]["s0"]["params"]["rows"] = json!(20);
+        let prev = crate::document::check_in(&before, &sealed).issues;
+        assert!(!prev.iter().any(|i| i.code == "over_budget"));
+        let mut after = before.clone();
+        after["items"]["m"]["params"]["rows"] = json!(20);
+        let changed = std::collections::BTreeSet::from(["m".to_string()]);
+        let rechecked = crate::document::recheck(&mut after, &prev, &changed, &sealed);
+        assert!(
+            rechecked.is_none_or(|issues| issues.iter().any(|i| i.code == "over_budget")),
+            "a recheck of the patched item alone misses the other's 10 ms"
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ type Obj = Record<string, unknown>;
  * What a connection brings to a call: its role, the session it is bound to, for deep mcp the process it serves, and
  * for the app or the CLI the process its hello named as its own.
  */
-export interface CallContext { role: string; session?: string | null; parent?: { pid: number; start: string }; cwd?: string; peer?: { pid: number; start: string }; waiter?: number; /** A deep mcp call's `<connection>:<call ID>`, which a cancel names (#1923). */ call?: string }
+export interface CallContext { role: string; session?: string | null; parent?: { pid: number; start: string }; cwd?: string; peer?: { pid: number; start: string }; waiter?: number; /** A deep mcp call's `<connection>:<call ID>`, which a cancel names (#1923). */ call?: string; /** The app connection it came on, for what that app has drawn (#1866). */ conn?: number }
 
 /**
  * A session as its own hooks established it: the agent process, its working folder and its transcript; and how
@@ -43,7 +43,7 @@ export interface Live {
    * stop, and what starts its slow checks whatever the loop does: a claim made in the turn, or your words since the
    * last turn end.
    */
-  turnFrom?: string; due?: { at: number; what: 'wake-up' | 'cron' } | null; claimedInTurn?: boolean; words?: 'words' | 'answer' | undefined;
+  turnFrom?: string; turnServer?: string; turnSender?: string | undefined; due?: { at: number; what: 'wake-up' | 'cron' } | null; claimedInTurn?: boolean; words?: 'words' | 'answer' | undefined;
   /**
    * Its turns as the verdict line judges them (#83): the turn's count and whether the stop rule reads its stop as a
    * claim; the newest claim the line reads and the turn it was made in; the line last delivered to the chat, so
@@ -86,6 +86,7 @@ export interface Routes {
   cwd: string; shown: Set<string>; covered: boolean; holding: number; busy: number; ended: number; prompt?: string | undefined; handed?: string[];
   waiter?: { key: number; at: number; since: number; give(reply: Obj): void } | undefined;
   continued: number; capped: boolean; sendBacks: string[]; later: string[]; wakes?: boolean;
+  notices?: string[];
   /** The claims whose slow checks a stop wasn't held for (#39): each one's verdict goes with the next prompt after it ends. */
   slowClaims?: string[];
   /** Its waiter is the agent's own package, which places an answer itself, busy or idle, and says what became of each (#40). */
@@ -105,7 +106,7 @@ export interface Routes {
 export interface CutOff { key: string; label: string; send: boolean; pr: boolean }
 
 /** Your words sent from the app into a session (#340), by the delivery's request ID. */
-export interface Note { session: string; text: string; request: string }
+export interface Note { session: string; text: string; request: string; from?: string }
 
 /**
  * Where a session's transcript is judged from after a restart, and the calls whose hooks reached the hub past there;

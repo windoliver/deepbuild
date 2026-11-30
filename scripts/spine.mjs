@@ -1,6 +1,6 @@
 // The spine re-judged (#33 AC8; design: The verdict spine is the first exit). Once this repo is gated, each of the 25
 // spine tasks is judged again at its merged commit against its issue's criteria and the tests it landed; a task that
-// doesn't reach PASS reopens, naming the criterion.
+// doesn't reach PASS reopens, naming the criterion; one with no criterion to name (its issue unreadable) is left as it is.
 //
 //   node scripts/spine.mjs list                    #<issue> <merged commit>, one line per task
 //   node scripts/spine.mjs judge [--issue <n>]...  one JSON line per task; exit 0 when every task is PASS, 1 otherwise
@@ -23,16 +23,19 @@ import { temporary } from './proof-runs.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SLUG = 'windoliver/deepbuild';
-/** The 25 spine tasks (the `spine` label) and their merged commits, read from GitHub on Nov 7, 2026. */
+/** The 25 spine tasks (the `spine` label) and their merged commits, read from GitHub on Nov 7, 2026; #12's is the commit that
+ * landed its acceptance tests and fixes after that re-judge reopened it, and #13's is PR #1675's merge, read
+ * on Nov 17, which added the third reference Mac (#1831); #44's is the main commit judged on Linux and on the reference
+ * Mac on Nov 18, the first to hold the fixes its parts needed (#2766, #2768, #2797). */
 const SPINE = [
-  [12, '4ce83187c96ce3bd92db02f6317ec664a3933d36'], [13, '7222b1696e35128335f7ef7218a5bd23add6787b'],
+  [12, 'c215f37a64ab79109c495269b687fa23b087bb6c'], [13, '96ee0fc4d7b8882145961ca215ad50c3e3d4a1ee'],
   [14, '554bebb6cc8e5693a887bdeac45771e046fcac5e'], [15, 'af779af3c8aed3ecf58690e214c186ff742ae91b'],
   [16, '925aa9f2d88a3b8c0f463fe4d8595230dded9570'], [17, 'e774443e7ee5c01daec128161753675b073437bc'],
   [18, '0350cf0c68e82b886bba712b37425c2b9ab52acf'], [22, 'a23eecaa674eef30ebafdad193023d9045384535'],
   [25, 'debda22a6ef976bd7ce20a92e005272406accf23'], [28, '8592ea38ae565001e7541266fb5e5364ae58d98a'],
   [29, '0966298b7a79e244aa651dfc9aacf1325e04b033'], [30, '2b7f9cddd1511300f93891c262834a99ac0df47b'],
   [31, '42f010f76bed289f711846f18f22f3813d6f5708'], [32, '588627893c214b1831d5054d40127fa737194e87'],
-  [44, '5a6d09a4f83e420fa34a9edf22b5161eda749878'], [47, '3b875bf1cf956ce640f294a615df8721b75437f2'],
+  [44, 'f6ddd396f404cd5538ab7c8026b35838c7bd6cdb'], [47, '3b875bf1cf956ce640f294a615df8721b75437f2'],
   [48, '366942a1507dd371ce60e3e9cf848eb1bceb7bfa'], [56, '3c4dd9d8aed45fcb7d2a0dabbba8b51ab13df9be'],
   [80, 'fcf82f4eeab72f9f271132b1fd13ddc713c366aa'], [83, '427645afc9405279d024e124f166ac96a3044974'],
   [86, '33eaad3375f422a265cd51b246281df3a2a17c74'], [236, '4d42ae41db5390efe7f94010900cb1c17f8dc966'],
@@ -158,7 +161,7 @@ function judge(issue, commit) {
   return { issue, commit, verdict, criteria, reopen: failing ? { criterion: failing.id } : null, ...(why ? { why } : {}) };
 }
 
-/** A task that didn't reach PASS opens again, its comment naming the criterion and how each ended. */
+/** A task that didn't reach PASS and names a criterion opens again, its comment naming it and how each ended. */
 function reopen(j) {
   const lines = j.criteria.filter((c) => c.outcome !== 'PASS').map((c) => `- ${c.id}: ${c.outcome}${c.why ? ` (${c.why})` : ''}`).join('\n');
   const body = `Re-judged at its merged commit ${j.commit} once this repo was gated (#33 AC8): ${j.verdict}, naming ${j.reopen.criterion}.\n\n${lines}${j.why ? `\n\n${j.why}` : ''}`;
@@ -174,7 +177,7 @@ if (command === 'list') {
   let all = true;
   for (const [issue, commit] of SPINE.filter(([n]) => !only.length || only.includes(n))) {
     const j = judge(issue, commit);
-    if (j.verdict !== 'PASS') { all = false; reopen(j); }
+    if (j.verdict !== 'PASS') { all = false; if (j.reopen) reopen(j); }
     console.log(JSON.stringify(j));
   }
   process.exitCode = all ? 0 : 1;

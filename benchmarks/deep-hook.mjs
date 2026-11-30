@@ -25,7 +25,7 @@
 // whose acknowledgement carries a hold (hold_until_ms) is left out: the overhead budget is "except holds".
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,17 +70,13 @@ async function stop(hub) {
   hub.kill('SIGTERM');
   await exited;
 }
-/** The floor, a native no-op: a build output like deep-hook, kept under target/ after the run. */
-function buildFloor() {
-  const floor = join(REPO, 'target', 'release', 'noop');
-  writeFileSync(`${floor}.rs`, 'fn main() {}\n');
-  execFileSync('rustc', ['-C', 'opt-level=3', '-o', floor, `${floor}.rs`]);
-  return floor;
-}
+// The floor, a native no-op: crates/deep-hook's deep-hook-floor binary, built with deep-hook by the release build below, so a
+// measured run compiles nothing once that build is current: the linker's children are in no count (#2960).
+const FLOOR = join(REPO, 'target/release/deep-hook-floor');
 
 const modes = {
   async overhead(home) {
-    const floor = buildFloor();
+    const floor = FLOOR;
     const { hub, cwd, call } = await setUp(home);
     try {
       const input = join(home, 'call.json');
@@ -234,7 +230,7 @@ const modes = {
   },
 
   async 'day-overhead'(home) {
-    const floor = buildFloor();
+    const floor = FLOOR;
     const up = await daySetUp(home);
     try {
       const calls = day(await unheld(up), up.s);
@@ -473,12 +469,12 @@ function day(calls, s) {
 
 /** A record grown past `bytes` through @deepbuild/record, before the hub starts: one session's shell calls, ~7 KB each. */
 async function seed(path, bytes) {
-  const { openRecord } = await import(join(REPO, 'packages/record/dist/index.js'));
+  const { openRecord, recordSize } = await import(join(REPO, 'packages/record/dist/index.js'));
   let now = Date.now() - 86_400_000;
   const record = await openRecord({ path, now: () => now });
   const conn = { writer: 'hook', actor: 'you', scope: 'you', session: 'bench-572', agent: 'claude-code' };
   const command = 'npm test -- src/cart/checkout.test.ts --reporter verbose '.repeat(120);
-  const size = () => ['', '-wal'].reduce((sum, f) => sum + (existsSync(path + f) ? statSync(path + f).size : 0), 0);
+  const size = () => recordSize(path);
   let n = 0;
   try {
     while (size() < bytes) {

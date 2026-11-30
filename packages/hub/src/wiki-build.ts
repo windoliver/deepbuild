@@ -12,13 +12,13 @@ import { basename, join, relative } from 'node:path';
 import { cwdOf } from '@deepbuild/archive';
 import { scrubText } from '@deepbuild/evidence';
 import { claimId, openReading } from '@deepbuild/reading';
+import { transcriptReaders } from '@deepbuild/adapters';
 import { openRecordReader, parseClaimLine, ulid, type Message } from '@deepbuild/record';
 import type { Agent } from '@deepbuild/runner';
 import { openWiki, type Candidate, type Wiki } from '@deepbuild/wiki';
 import { rulesAppendix } from './rules.js';
 import { writeJson } from './claude-settings.js';
 import { captureRejected } from './memory.js';
-import { repoOf } from './paths.js';
 import type { WikiBuildOptions, WikiBuilt } from './knowledge-port.js';
 export type { WikiBuilt } from './knowledge-port.js';
 
@@ -37,11 +37,6 @@ const CHECK = /^curl\b.*\/(?:health|healthz|ready|status|ping)(?=[\s"'?]|$)|^(?:
 const CREDENTIAL = /^(?:[A-Z][A-Z0-9]*_)+(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIALS?|URL)$/;
 const ENV_FILE = /(?:^|[\s=])(\.env(?:\.[\w-]+)*)(?=$|[\s;&|)])/;
 const AGENTS = ['claude-code', 'codex'] as const;
-/** Where pi and Cursor keep their transcripts (#111); Claude Code's and Codex's come from their adapters' facts. A Cursor line names no folder, but its project folder's name does. */
-export const MEMORY_TRANSCRIPTS = [
-  { agent: 'pi', transcripts: { home: ['~/.pi/agent'], path: 'sessions/{folder}/{stamp}_{session}.jsonl' } },
-  { agent: 'cursor', transcripts: { home: ['~/.cursor'], path: 'projects/{folder}/agent-transcripts/{session}.jsonl' }, folderNames: -3 },
-];
 /** The memory and instruction files you keep for every repo, one per agent: Claude Code's, Codex's, pi's and Cursor's rules. */
 function userMemory(home: string): string[] {
   const rules = join('.cursor', 'rules');
@@ -49,20 +44,6 @@ function userMemory(home: string): string[] {
   return [join('.claude', 'CLAUDE.md'), join('.codex', 'AGENTS.md'), join('.pi', 'agent', 'AGENTS.md'), ...cursor];
 }
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
-
-/**
- * The repo a session worked in, as its folder says: the repo's own ID, or, for a folder that is gone, the ID its name and
- * its path give. A folder that is neither is no repo's. The planted wrong programs merge by name, or by nothing but agent.
- */
-export function projectOf(cwd: string, agent: string, plant?: string): string | undefined {
-  let id = repoOf(cwd);
-  if (!id && !existsSync(cwd)) id = `${letters(basename(cwd))}${sha256(cwd).slice(0, 8)}`;
-  if (!id) return undefined;
-  if (plant === 'merge-by-name') id = id.slice(0, -8);
-  if (plant === 'never-merge') id += letters(agent).toLowerCase();
-  return id;
-}
 
 /** The page and scope a session's claims go to: its repo's, or the setup's when it worked in none. */
 const placeOf = (project: string | null): { page: string; scope: string } => project ? { page: `repos/${project.toLowerCase()}`, scope: `repo:${project}` } : { page: 'setup', scope: 'all' };
@@ -342,7 +323,7 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
           if (((await record.raw("SELECT 1 FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.key') = ? LIMIT 1", [key])) as unknown[]).length) continue;
           const ts = now();
           await o.asks.raise(o.core, 'wiki.merge', {
-            kind: 'exception',
+            kind: 'exception', may_answer: 'trusted_path',
             question: `Setup found two folders named ${basename(g.cwd)}: ${g.cwd}, which is no longer on disk, and ${x.cwd}. Are they one repo? Until you say, their pages stay apart.`,
             options: [{ id: 'apart', label: 'Keep them apart', decision: 'none' }, { id: 'same', label: 'Same repo', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
             recommended: 'apart', deadline: ts + 2 * 86_400_000, fallback: 'you', default: 'later', provisional: false, owner: o.core.actor,
@@ -427,7 +408,7 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
       for (const name of pagesOf().keys()) if (!/^(index|log)\.md$/.test(name)) rmSync(join(folder, name));
       await wiki.write();
     } else await wiki.keepEdits(o.cli);
-    const reader = openRecordReader({ path: root.ledger, evidence: o.store });
+    const reader = openRecordReader({ path: root.ledger, evidence: o.store, readers: transcriptReaders });
     try {
       const rows = (await record.raw("SELECT s.id AS id, s.project_id AS project, s.transcript AS transcript, (SELECT agent FROM events WHERE kind = 'transcript.archived' AND replace(replace(json_extract(data, '$.session'), 'session:', ''), '-', '') = s.id ORDER BY log_pos DESC LIMIT 1) AS agent FROM sessions s WHERE s.transcript IS NOT NULL ORDER BY s.id")) as Row[];
       // The folder each repo's sessions worked in, by agent, read from the first of its transcripts.
@@ -504,9 +485,9 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
       const built: WikiBuilt = { changed: [], reading: { jobs: 0, waiting: false } };
       if (batches.length) {
         const agent = await openReading({ record, runner: o.runner, root: root.dir, wiki, now });
+        for (const u of batches.flat()) reading.add(u.session);
         const chain = (async () => {
           for (const batch of batches) {
-            for (const u of batch) reading.add(u.session);
             try {
               built.reading.jobs++;
               const result = await agent.run({ kind: 'install', agent: readingAgent, handles: batch.flatMap((u) => own.get(u.session)!) });
@@ -516,19 +497,18 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
               process.stderr.write(`deep hub: wiki reading: ${error instanceof Error ? error.message : String(error)}\n`);
               return;
             } finally {
-              for (const u of batch) reading.delete(u.session);
               const changed = changedSince(seen);
               bookkeeping(changed);
               seen = pagesOf();
             }
           }
-        })();
+        })().finally(() => { for (const u of batches.flat()) reading.delete(u.session); });
         // Done is each job finished or waiting on the plan reserve: a job that waits goes on in the background.
         let settled = false;
         // A job's clean-up that can't read or write the wiki ends the reading there; the next build reads what is left.
         void chain.catch((error: unknown) => process.stderr.write(`deep hub: a wiki reading's changed pages weren't recorded: ${error instanceof Error ? error.message : String(error)}\n`)).finally(() => { settled = true; });
         while (!settled) {
-          if ((await o.runner.list()).some((j) => j.kind === 'read' && j.state === 'waiting' && j.blocked)) { built.reading.waiting = true; break; }
+          if ((await o.runner.recent()).some((j) => j.kind === 'read' && j.state === 'waiting' && j.blocked)) { built.reading.waiting = true; break; }
           await new Promise((r) => setTimeout(r, 100));
         }
       }

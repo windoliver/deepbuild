@@ -14,10 +14,14 @@ use std::rc::Rc;
 use deep_canvas::document::Issue;
 use deep_canvas::scope::{Event, Hit};
 use deep_canvas_input::rows::{self, Move, Row};
+use deep_logic::piece::Piece;
 use deep_logic::world::{track_of, Entry, Record, World};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+
+/// #3236: a reading focus on a set no pick control names, beside the pick control's focus.
+mod reading;
 
 /// A pick control on rows: `verb: pick` with `rows`, the sets it names in order, and its `focus`.
 pub(crate) struct Picker {
@@ -115,8 +119,13 @@ pub(crate) struct Viewer {
     focus: Option<(String, Drawn)>,
     /// Each focus announcement, `{t, id, text}`, in the order made.
     pub(crate) said: Vec<Value>,
+    /// #3236: the reading focus on a set no pick control names: the set and the stop it holds.
+    pub(crate) reading: Option<reading::Held>,
     /// Each pick control's hovered cell.
     hover: BTreeMap<String, [i64; 2]>,
+    /// #298: the pointer's place over each item a driver's `hover_at` names, 0 to 1 on each axis
+    /// of its bounds, while the pointer is over it.
+    hover_at: BTreeMap<String, [f64; 2]>,
     /// The press: the control and value its row picks, its time, and the camera then.
     pressed: Option<(String, Value, i64, Value)>,
     down: bool,
@@ -129,32 +138,263 @@ pub(crate) struct Viewer {
 impl Viewer {
     /// The focused row's ID, which `state.focus` reports for the control's stop.
     pub(crate) fn focused(&self) -> Option<&str> {
-        self.focus.as_ref().map(|(_, d)| d.id.as_str())
+        let reading = self.reading.as_ref().map(|h| h.id.as_str());
+        self.focus.as_ref().map(|(_, d)| d.id.as_str()).or(reading)
     }
 }
 
-/// `logic`: the document's logic items stepped from 0 to `steps` − 1 on its input track.
+/// `logic`: the document's logic items stepped from 0 to `steps` − 1 on its input track; #213:
+/// with `seeks` (`[{to}]`), each a restore of the nearest checkpoint run through step `to`; with
+/// `regions`, each step's services regions as the step read them; `at_times` (s), the steps
+/// logic.determinism samples.
 #[derive(Debug)]
 pub struct LogicCall {
     pub doc: String,
     pub steps: i64,
-    pub check: bool,
+    /// The check the call runs: logic.determinism, or #194's logic.tuning.
+    pub check: Option<&'static str>,
+    pub seeks: Vec<i64>,
+    pub regions: bool,
+    pub at_times: Option<Vec<f64>>,
+    /// #548: the input track the replay reads in place of the hub's.
+    pub track: Option<Vec<Value>>,
+    /// #189: the folder the app keeps the piece's saves in, and with `open_save` the slot the
+    /// viewer opens (physics/saves.rs).
+    pub saves_dir: Option<std::path::PathBuf>,
+    pub open: Option<i64>,
+    /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
+    pub web: Option<Option<Value>>,
 }
 
 pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
     let check = match c.get("check") {
-        None => false,
-        Some(v) => v.as_str()? == "logic.determinism",
+        None => None,
+        Some(v) => Some(
+            ["logic.determinism", "logic.tuning"]
+                .into_iter()
+                .find(|k| v.as_str() == Some(*k))?,
+        ),
     };
     let steps = c
         .get("steps")?
         .as_i64()
         .filter(|n| (1..=100_000).contains(n))?;
+    let seeks = match c.get("seeks") {
+        None => Vec::new(),
+        Some(v) => v
+            .as_array()?
+            .iter()
+            .map(|s| s.get("to")?.as_i64().filter(|k| (0..steps).contains(k)))
+            .collect::<Option<_>>()?,
+    };
+    let at_times = match c.get("at_times") {
+        None => None,
+        Some(v) => Some(
+            v.as_array()?
+                .iter()
+                .map(Value::as_f64)
+                .collect::<Option<_>>()?,
+        ),
+    };
+    let track = match c.get("track") {
+        None => None,
+        Some(t) => Some(t.as_array()?.clone()),
+    };
+    let web = match c.get("compare") {
+        None => None,
+        Some(v) if v.as_str() == Some("web") => Some(c.get("web").cloned()),
+        Some(_) => return None,
+    };
     Some(LogicCall {
         doc: c.get("doc")?.as_str()?.to_string(),
         steps,
         check,
+        seeks,
+        regions: c.get("regions").and_then(Value::as_bool).unwrap_or(false),
+        at_times,
+        track,
+        saves_dir: c.get("saves_dir").and_then(Value::as_str).map(Into::into),
+        open: match c.get("call").and_then(Value::as_str) {
+            Some("open_save") => Some(c.get("slot")?.as_i64()?),
+            _ => None,
+        },
+        web,
     })
+}
+
+/// #277: logic.determinism's `compare: "web"`: the web player's run's step hashes (its golden,
+/// `{step_hashes: {<item>: [hash | null]}}`) against the app's bake, step by step: PASS only when
+/// every step of the bake has the web run's same hash; a failure names each item's first step that
+/// differs or that the web run lacks. With no web run it stays BLOCKED.
+fn against_web(steps: &[Value], web: Option<&Value>, piece: &Piece) -> Value {
+    let Some(golden) = web.and_then(|w| w.get("step_hashes")) else {
+        let why = json!({"kind": "logic.determinism", "compare": "web",
+                         "what": "no web run: the web player's golden of the piece's steps is needed"});
+        return json!({"kind": "logic.determinism", "verdict": "BLOCKED", "failures": [why]});
+    };
+    let failures: Vec<Value> = piece
+        .items
+        .iter()
+        .filter_map(|i| {
+            let theirs = golden.get(&i.id).and_then(Value::as_array);
+            let k = steps.iter().position(|s| {
+                let mine = &s["hash"][&i.id];
+                let k = s["step"].as_u64().unwrap_or(0) as usize;
+                theirs.and_then(|t| t.get(k)).filter(|h| !h.is_null()) != Some(mine)
+            })?;
+            let step = steps[k]["step"].clone();
+            let theirs = theirs
+                .and_then(|t| t.get(k))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let what = match theirs.is_null() {
+                true => format!("the web run lacks step {step} of {}", i.id),
+                false => format!(
+                    "the web run's step hash at step {step} of {} differs from the app's",
+                    i.id
+                ),
+            };
+            Some(
+                json!({"kind": "logic.determinism", "compare": "web", "item": i.id, "step": step,
+                        "app": steps[k]["hash"][&i.id], "web": theirs, "what": what}),
+            )
+        })
+        .collect();
+    let verdict = if failures.is_empty() { "PASS" } else { "FAIL" };
+    json!({"kind": "logic.determinism", "verdict": verdict, "failures": failures})
+}
+
+/// #213: a seek to step `to` of `world`'s run: the nearest checkpoint at or before it restored
+/// and run through `to`, with the services regions step `to` read, each item's step hashes from
+/// `to` on, and the first checkpoint after it.
+fn seek_to(world: &World, to: i64, steps: i64, regions: bool) -> Result<Value, Value> {
+    let from = world.nearest(to).ok_or_else(
+        || json!({"code": "bad_input", "what": format!("no checkpoint at or before step {to}")}),
+    )?;
+    let mut w = world.restore(from, None)?;
+    let mut r = Record::default();
+    r.regions = regions.then(Default::default);
+    let ids: Vec<String> = w.piece.items.iter().map(|i| i.id.clone()).collect();
+    let after = |r: &Record| {
+        ids.iter()
+            .filter_map(|id| r.deep(id).into_iter().find(|(k, _)| *k > to))
+            .next()
+    };
+    // #1164: each step from `to` through the first checkpoint after it, as `logic`'s rows.
+    let piece = w.piece.clone();
+    let mut ran = Vec::new();
+    let mut until = from;
+    while until <= to || (after(&r).is_none() && until < steps) {
+        until += 1;
+        w.run(until, &mut r, &mut |_, _| {});
+        let k = until - 1;
+        if k >= to {
+            let hash: Map<String, Value> = r
+                .rows()
+                .get(&k)
+                .map(|(items, _)| {
+                    ids.iter()
+                        .filter_map(|id| Some((id.clone(), items.get(id)?.get("hash")?.clone())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            ran.push(json!({"step": k, "hash": hash, "arrays": arrays_of(&w, &piece)}));
+        }
+    }
+    let mut hashes = Map::new();
+    for id in &ids {
+        let list: Vec<Value> = r
+            .rows()
+            .range(to..)
+            .filter_map(|(_, (items, _))| items.get(id)?.get("hash").cloned())
+            .collect();
+        hashes.insert(id.clone(), json!(list));
+    }
+    let checkpoint = after(&r).map(|(k, _)| {
+        let deep: Map<String, Value> = ids
+            .iter()
+            .filter_map(|id| {
+                Some((
+                    id.clone(),
+                    json!(r.deep(id).into_iter().find(|(s, _)| *s == k)?.1),
+                ))
+            })
+            .collect();
+        json!({"step": k, "deep_hash": deep})
+    });
+    let read = r.regions.as_ref().and_then(|m| m.get(&to).cloned());
+    Ok(
+        json!({"to": to, "from": from, "regions": read, "hashes": hashes, "checkpoint": checkpoint, "steps": ran}),
+    )
+}
+
+/// Each step 0 … `count` − 1 of `world`: its hash and arrays per item and, with `full` (#213's
+/// `logic` call), its fuel, its services' and mirrors' times and, where `rec` keeps them, the
+/// services regions each step read.
+fn step_rows(
+    world: &mut World,
+    rec: &mut Record,
+    piece: &Piece,
+    count: i64,
+    full: bool,
+) -> (Vec<Value>, Option<Value>) {
+    let mut steps = Vec::new();
+    for k in 0..count {
+        world.run(k + 1, rec, &mut |_, _| {});
+        let row = rec.rows().get(&k).map(|r| &r.0);
+        let field = |f: &str| -> Map<String, Value> {
+            piece
+                .items
+                .iter()
+                .filter_map(|i| Some((i.id.clone(), row?.get(&i.id)?.get(f)?.clone())))
+                .collect()
+        };
+        let mut step = step_row(world, rec, piece, k);
+        if full {
+            for f in ["fuel", "service_ns", "mirror_ns"] {
+                step[f] = json!(field(f));
+            }
+            if let Some(r) = rec.regions.as_ref() {
+                step["regions"] = json!(r.get(&k).cloned().unwrap_or_default());
+            }
+        }
+        steps.push(step);
+        // #548: when an item traps, the replay stops there.
+        if let Some(trap) = rec.traps.first() {
+            return (steps, Some(trap.clone()));
+        }
+    }
+    (steps, None)
+}
+
+/// Step `k`'s row once it ran, as the `logic` call lists it: each item's step hash and arrays.
+pub(crate) fn step_row(world: &World, rec: &Record, piece: &Piece, k: i64) -> Value {
+    let len = piece.items.first().map_or(1, |i| i.step);
+    let row = rec.rows().get(&k).map(|r| &r.0);
+    let hash: Map<String, Value> = (piece.items.iter())
+        .filter_map(|i| Some((i.id.clone(), row?.get(&i.id)?.get("hash")?.clone())))
+        .collect();
+    json!({"step": k, "t": k * len, "hash": hash, "arrays": arrays_of(world, piece)})
+}
+
+/// Each item's arrays as its write region holds them now, by `<item>.<name>`.
+pub(crate) fn arrays_of(world: &World, piece: &Piece) -> Map<String, Value> {
+    let mut arrays = Map::new();
+    for (n, item) in piece.items.iter().enumerate() {
+        let region = world.write_region(n);
+        for w in &item.writes {
+            let Some(e) = item.write(&w.name) else {
+                continue;
+            };
+            let bytes = &region[e.offset as usize..(e.offset + e.size) as usize];
+            let values = bytes
+                .chunks_exact(w.ty.size() as usize)
+                .map(|b| w.ty.value(b))
+                .collect();
+            arrays.insert(format!("{}.{}", item.id, w.name), Value::Array(values));
+        }
+    }
+    arrays
 }
 
 /// Whether a logic item of `form` reads control `c`.
@@ -247,14 +487,10 @@ impl Hub<'_> {
             .iter()
             .map(|r| {
                 let order = &doc["items"][r.id.split('#').next().unwrap_or_default()]["order"];
-                let hull = if quads {
-                    Value::Null
-                } else {
-                    r.hull.clone().unwrap_or(Value::Null)
-                };
+                let hull = r.hull.as_ref().filter(|_| !quads);
                 (
                     r.id.clone(),
-                    json!({"id": r.id, "order": order, "params": {"box": r.b, "hull": hull}}),
+                    crate::spatial::target(&r.id, order, r.b, hull),
                 )
             })
             .collect();
@@ -278,6 +514,9 @@ impl Hub<'_> {
         event: &Event,
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
+        if let Event::Down { pos, .. } | Event::Move(pos) | Event::Up(pos) = event {
+            self.hover_at(panel, doc, *pos);
+        }
         let pickers = pickers(doc);
         let pos = match event {
             Event::Down { pos, .. } | Event::Move(pos) | Event::Up(pos) if !pickers.is_empty() => {
@@ -336,7 +575,7 @@ impl Hub<'_> {
     /// A pick: one entry on `doc`'s track at `t`. When a logic item reads the control, the
     /// document's logic is baked again on the track, as an export bakes it, so the live session
     /// draws what its rules make of the pick. The entry appended.
-    fn pick(
+    pub(crate) fn pick(
         &mut self,
         doc: &str,
         control: &str,
@@ -348,13 +587,21 @@ impl Hub<'_> {
             .enter(doc, control, value, t, serial)?
             .into_iter()
             .collect();
-        let Some(mut form) = self
+        if self
             .forms
             .get(doc)
-            .filter(|f| read_by_logic(f, control))
-            .cloned()
-        else {
-            return Ok(appended);
+            .is_some_and(|f| read_by_logic(f, control))
+        {
+            self.rebake(doc, t);
+        }
+        Ok(appended)
+    }
+
+    /// The document's logic baked again on its track, as an export bakes it, so the live
+    /// session draws what its rules make of the track; then shown at `t`.
+    pub(crate) fn rebake(&mut self, doc: &str, t: i64) {
+        let Some(mut form) = self.forms.get(doc).cloned() else {
+            return;
         };
         let track = self.track_json(doc);
         if self.inline_occurrences(&mut form, &track).is_ok() {
@@ -362,7 +609,6 @@ impl Hub<'_> {
             self.forms.insert(doc.to_string(), form);
             self.replay(doc, t);
         }
-        Ok(appended)
     }
 
     /// The roving focus on the stop the scope holds: a pick control with `focus` enters at its
@@ -370,6 +616,7 @@ impl Hub<'_> {
     /// drawing gives way to the nearest drawn row, each announced; any other stop holds no row.
     /// The planted `focus_stops_on_hidden_rows` takes rows that don't draw as drawn ones.
     pub(crate) fn settle_focus(&mut self, panel: &str) {
+        self.settle_reading(panel);
         let Some((doc, _)) = self.panel_document(panel) else {
             return;
         };
@@ -434,7 +681,13 @@ impl Hub<'_> {
         key: &str,
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
+        if key == "Tab" {
+            self.skip_empty(panel);
+        }
         self.settle_focus(panel);
+        if let Some(appended) = self.reading_key(panel, key) {
+            return Ok(appended);
+        }
         let Some((control, here)) = self.scopes.get(panel).and_then(|s| s.picks.focus.clone())
         else {
             return Ok(Vec::new());
@@ -466,15 +719,21 @@ impl Hub<'_> {
     /// Writes the panel's viewer state for its pick controls into `form`, a live view's: each
     /// control's hovered cell as its `hover`, and the focused row's outline, never a fill.
     pub(crate) fn viewer_into(&self, panel: &str, form: &mut Value) {
+        // #542: its text fields.
+        self.fields_into(panel, form);
+        // #298: the pointer's place over each item a driver's `hover_at` names.
+        self.hover_at_into(panel, form);
         let Some(v) = self.scopes.get(panel).map(|s| &s.picks) else {
             return;
         };
-        for (c, cell) in &v.hover {
+        let points = self.scopes.get(panel).map(|s| &s.points.hover);
+        let hovers = v.hover.iter().map(|(c, cell)| (c, json!(cell)));
+        for (c, h) in hovers.chain(points.into_iter().flatten().map(|(c, h)| (c, h.clone()))) {
             if let Some(control) = form
                 .get_mut("controls")
                 .and_then(|cs| cs.get_mut(c.as_str()))
             {
-                control["hover"] = json!(cell);
+                control["hover"] = h;
             }
         }
         if let (Some((c, d)), Some(items)) = (
@@ -516,7 +775,54 @@ impl Hub<'_> {
         }
     }
 
+    /// #298: where the pointer at panel point `pos` lies over each item a driver's `hover_at`
+    /// names in a flat view: 0 to 1 on each axis of the item's bounds, its box at its place on the
+    /// page as the scope's hit test reads it, kept only while the pointer is over it.
+    fn hover_at(&mut self, panel: &str, doc: &Value, pos: [f64; 2]) {
+        let flat = self.scopes.get(panel).is_some_and(|s| s.scope.pose().flat);
+        let Some([x, y]) = self.page_point(panel, pos).filter(|_| flat) else {
+            return;
+        };
+        let over = |id: &String| {
+            let n = |path: &str| doc["items"][id].pointer(path).and_then(Value::as_f64);
+            let at = |k: usize| n(&format!("/at/pos/{k}")).unwrap_or(0.0);
+            let side = |k: usize| n(&format!("/params/box/{k}"));
+            let (u, v) = (
+                (x - at(0) - side(0)?) / side(2)?,
+                (y - at(1) - side(1)?) / side(3)?,
+            );
+            ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)).then_some([u, v])
+        };
+        let places = deep_canvas_motion::view::hovered(doc)
+            .into_iter()
+            .filter_map(|id| over(&id).map(|place| (id, place)))
+            .collect();
+        if let Some(s) = self.scopes.get_mut(panel) {
+            s.picks.hover_at = places;
+        }
+    }
+
+    /// #298: the panel's `hover_at` places written on their items in `form`, a live view's.
+    fn hover_at_into(&self, panel: &str, form: &mut Value) {
+        let places = self.scopes.get(panel).map(|s| &s.picks.hover_at);
+        for (id, place) in places.into_iter().flatten() {
+            let item = form.get_mut("items").and_then(|items| items.get_mut(id));
+            if let Some(item) = item.and_then(Value::as_object_mut) {
+                item.insert("hover_at".into(), json!(place));
+            }
+        }
+    }
+
+    /// The planted `export_keeps_live_hover_at` (#298): document `doc`'s panel's live `hover_at`
+    /// places in `form`.
+    pub(crate) fn hover_at_kept(&self, doc: &str, form: &mut Value) {
+        if let Some(panel) = self.scenario.docs.get(doc) {
+            self.hover_at_into(panel, form);
+        }
+    }
+
     /// A 2D frame of `doc` for the window at `t`: its session's, with the panel's viewer state.
+    #[cfg(target_os = "macos")]
     pub(crate) fn window_drawn(
         &mut self,
         doc: &str,
@@ -526,6 +832,8 @@ impl Hub<'_> {
         let mut form = self.played_form(doc)?;
         let before = form.clone();
         self.viewer_into(panel, &mut form);
+        // #548: the live frame's logic previews, of the state at `t`.
+        self.preview_into(doc, panel, t, &mut form);
         if form == before {
             return self.live_drawn(doc, t);
         }
@@ -542,8 +850,10 @@ impl Hub<'_> {
 
     /// The hub's track of `doc` as a read takes it. The planted `pick_resolves_on_replay`
     /// resolves each pick's row again from its panel point through the camera as it is now.
-    fn track_read(&mut self, doc: &str) -> Vec<Value> {
+    pub(crate) fn track_read(&mut self, doc: &str) -> Vec<Value> {
         let mut track = self.track_json(doc);
+        // #540: the planted point twins that compute an entry again at a replay.
+        let _ = self.points_read(doc, &mut track);
         let panel = self.scenario.docs.get(doc).cloned().unwrap_or_default();
         let points = self
             .scopes
@@ -574,74 +884,114 @@ impl Hub<'_> {
     /// `check`, logic.determinism runs, and a run whose step hash differs from the record's
     /// fails, naming the step and the entry it read.
     pub fn logic_call(&mut self, l: &LogicCall) -> Value {
+        if let Some(slot) = l.open {
+            return crate::physics::saves::open(self, l, slot);
+        }
         let Some(form) = self.forms.get(&l.doc).cloned() else {
             return json!({"code": "no_revision"});
         };
-        let piece = match self.logic_piece(&form) {
+        let held = l.track.clone().unwrap_or_else(|| self.track_json(&l.doc));
+        let read = l.track.clone().unwrap_or_else(|| self.track_read(&l.doc));
+        let piece = match self.logic_piece(&form, &read) {
             Ok(Some(p)) => Rc::new(p),
             Ok(None) => return json!({"code": "no_logic"}),
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         };
-        let held = self.track_json(&l.doc);
-        let read = self.track_read(&l.doc);
-        let entries: Vec<Entry> = read.iter().filter_map(Entry::parse).collect();
+        let mut entries: Vec<Entry> = read.iter().filter_map(Entry::parse).collect();
+        // #189: each world's bake beside its readings, which saves and checkpoints keep.
+        let (readings, baked) = match self.world_bakes(&form, &read, &piece) {
+            Ok(x) => x,
+            Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
+        };
+        entries.extend(readings.iter().filter_map(Entry::parse));
+        let planted = deep_logic::Planted {
+            services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
+                crate::physics::Planted::ResultsAfterCheckpoint,
+            )),
+            // #1164's restore and check twins, named by the scenario.
+            ..self.scenario.logic_planted.unwrap_or_default()
+        };
         let mut rec = Record::default();
+        rec.regions = l.regions.then(Default::default);
         let mut world = match World::new(
             piece.clone(),
             track_of(&entries),
-            false,
-            Default::default(),
+            !l.seeks.is_empty(),
+            planted,
             &mut rec,
             None,
         ) {
             Ok(w) => w,
             Err(e) => return e,
         };
-        let len = piece.items.first().map_or(1, |i| i.step);
-        let mut steps = Vec::new();
-        for k in 0..l.steps {
-            world.run(k + 1, &mut rec, &mut |_, _| {});
-            let row = rec.rows().get(&k).map(|r| &r.0);
-            let hash: Map<String, Value> = piece
-                .items
-                .iter()
-                .filter_map(|i| Some((i.id.clone(), row?.get(&i.id)?.get("hash")?.clone())))
-                .collect();
-            let mut arrays = Map::new();
-            for (n, item) in piece.items.iter().enumerate() {
-                let region = world.write_region(n);
-                for w in &item.writes {
-                    let Some(e) = item.write(&w.name) else {
-                        continue;
-                    };
-                    let bytes = &region[e.offset as usize..(e.offset + e.size) as usize];
-                    let values = bytes
-                        .chunks_exact(w.ty.size() as usize)
-                        .map(|b| w.ty.value(b))
-                        .collect();
-                    arrays.insert(format!("{}.{}", item.id, w.name), Value::Array(values));
-                }
-            }
-            steps.push(json!({"step": k, "t": k * len, "hash": hash, "arrays": arrays}));
+        if l.saves_dir.is_some() {
+            world.held = Some(Vec::new());
         }
+        let (mut steps, trap) = step_rows(&mut world, &mut rec, &piece, l.steps, true);
+        // Planted (#1500): each step a carried-on run ran, taken from that run.
+        let capture = crate::hub::Planted::Join(crate::joins::Planted::ChecksReadCarriedRun);
+        let ran = self
+            .carried_rows
+            .get(&l.doc)
+            .filter(|_| self.planted(capture));
+        for s in &mut steps {
+            if let Some(r) = s["step"].as_i64().and_then(|k| ran?.get(&k)) {
+                *s = r.clone();
+            }
+        }
+        let len = piece.items.first().map_or(1, |i| i.step);
         let hashes: Vec<Value> = steps.iter().map(|s| s["hash"].clone()).collect();
         let replay = self.against_record(&l.doc, &held, &hashes, &piece, len);
-        let mut out = json!({"steps": steps, "track": held});
-        if l.check {
-            let at = [l.steps / 2];
-            let (verdict, mut failures) = match deep_logic::checks::determinism(
-                &piece,
-                &entries,
-                l.steps,
-                &at,
-                Default::default(),
-            ) {
-                Ok(v) => (
-                    "PASS",
-                    v["failures"].as_array().cloned().unwrap_or_default(),
-                ),
-                Err(e) => ("BLOCKED", vec![e]),
+        let mut checkpoints = rec.checkpoints.clone();
+        checkpoints.extend(crate::physics::saves::world_checkpoints(&baked, l.steps));
+        let mut out = json!({"steps": steps, "track": held, "trap": trap, "traps": rec.traps, "checkpoints": checkpoints,
+                             "handles": deep_physics_rapier::cast::handles(&form)});
+        if let Some(dir) = &l.saves_dir {
+            let kept = world.held.take().unwrap_or_default();
+            out["saves"] = self.write_saves(dir, &l.doc, &piece, kept, &baked, &readings, &read);
+        }
+        if !l.seeks.is_empty() {
+            let mut seeks = Vec::new();
+            for &to in &l.seeks {
+                match seek_to(&world, to, l.steps, l.regions) {
+                    Ok(s) => seeks.push(s),
+                    Err(e) => return e,
+                }
+            }
+            out["seeks"] = json!(seeks);
+        }
+        // #552: the full-state hashes a copy of the document's match takes, so a replay of a
+        // record compares with the match.
+        if let Some(cfg) = deep_net::Config::of(&form) {
+            let doc = self.presented_doc(&l.doc).unwrap_or_default();
+            let h = crate::matched::replay_hashes(piece.clone(), (&doc, &read), &cfg, l.steps);
+            out["hashes"] = h.map_or_else(|e| e, |h| json!(h));
+        }
+        if l.check == Some("logic.tuning") {
+            out["check"] = self.tuning_check(&form, &read, &piece, &entries, l.steps);
+        }
+        if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
+            out["check"] = against_web(&steps, web.as_ref(), &piece);
+            return out;
+        }
+        if l.check == Some("logic.determinism") {
+            let at: Vec<i64> = match &l.at_times {
+                Some(ts) => ts
+                    .iter()
+                    .map(|t| {
+                        (t * deep_canvas::grammar::FLICKS_PER_SECOND as f64).round() as i64 / len
+                    })
+                    .collect(),
+                None => vec![l.steps / 2],
             };
+            let (verdict, mut failures) =
+                match deep_logic::checks::determinism(&piece, &entries, l.steps, &at, planted) {
+                    Ok(v) => (
+                        "PASS",
+                        v["failures"].as_array().cloned().unwrap_or_default(),
+                    ),
+                    Err(e) => ("BLOCKED", vec![e]),
+                };
             failures.extend(replay);
             let verdict = if verdict == "PASS" && !failures.is_empty() {
                 "FAIL"

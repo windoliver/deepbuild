@@ -3,7 +3,8 @@
 //! read to one node's mesh in the node's own space: every triangle primitive's positions,
 //! normals (made from its faces where it has none) and indices. Only what a mesh needs is read.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
 
@@ -23,14 +24,41 @@ fn u32_at(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
+/// A `gen@1` provider's mesh output as the asset store holds it (#192): little-endian `u32
+/// vertex_count, u32 index_count, f32 positions[3n], f32 normals[3n], f32 uv0[2n], u32 indices`,
+/// exactly that long, read as a glTF of one node whose one primitive's accessors view those bytes.
+fn provided(bytes: &[u8]) -> Option<(Value, Vec<u8>)> {
+    let n = u32_at(bytes, 0)? as usize;
+    let ni = u32_at(bytes, 4)? as usize;
+    if bytes.len() != 8 + 32 * n + 4 * ni {
+        return None;
+    }
+    let view = |at: usize, len: usize| json!({"buffer": 0, "byteOffset": at, "byteLength": len});
+    let float = |view: usize, ty: &str| json!({"bufferView": view, "componentType": 5126, "count": n, "type": ty});
+    let doc = json!({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": bytes.len()}],
+        "bufferViews": [view(8, 12 * n), view(8 + 12 * n, 12 * n), view(8 + 24 * n, 8 * n), view(8 + 32 * n, 4 * ni)],
+        "accessors": [float(0, "VEC3"), float(1, "VEC3"), float(2, "VEC2"),
+                      {"bufferView": 3, "componentType": 5125, "count": ni, "type": "SCALAR"}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0,
+    });
+    Some((doc, bytes.to_vec()))
+}
+
 /// The document's JSON and its binary chunk (empty for a JSON file).
 fn split(bytes: &[u8]) -> Result<(Value, Vec<u8>), Fault> {
     if bytes.len() > MAX_BYTES {
         return Err(bad("larger than 64 MB"));
     }
     if bytes.get(..4) != Some(b"glTF") {
-        let json = serde_json::from_slice(bytes).map_err(|_| bad("neither GLB nor glTF JSON"))?;
-        return Ok((json, Vec::new()));
+        return match serde_json::from_slice(bytes) {
+            Ok(json) => Ok((json, Vec::new())),
+            Err(_) => provided(bytes).ok_or_else(|| bad("neither GLB nor glTF JSON")),
+        };
     }
     if u32_at(bytes, 4) != Some(2) {
         return Err(bad("not glTF 2.0"));
@@ -57,21 +85,28 @@ fn split(bytes: &[u8]) -> Result<(Value, Vec<u8>), Fault> {
 
 /// Buffer `i`'s bytes: the GLB's binary chunk, a base64 data URI, or an external file the host
 /// resolved by hash (`ext`, by buffer index; #423).
-fn buffer(doc: &Value, bin: &[u8], ext: &[Option<Vec<u8>>], i: usize) -> Result<Vec<u8>, Fault> {
+fn buffer<'a>(
+    doc: &Value,
+    bin: &'a [u8],
+    ext: &'a [Option<Vec<u8>>],
+    i: usize,
+) -> Result<Cow<'a, [u8]>, Fault> {
     let b = doc
         .pointer(&format!("/buffers/{i}"))
         .ok_or_else(|| bad("a missing buffer"))?;
     if let Some(Some(bytes)) = ext.get(i) {
-        return Ok(bytes.clone());
+        return Ok(Cow::Borrowed(bytes));
     }
     match b.get("uri").and_then(Value::as_str) {
-        None => Ok(bin.to_vec()),
+        None => Ok(Cow::Borrowed(bin)),
         Some(uri) => {
             let data = uri
                 .split_once(";base64,")
                 .map(|(_, d)| d)
                 .ok_or_else(|| bad("an external buffer"))?;
-            deep_canvas::base64::decode(data).ok_or_else(|| bad("a buffer's base64"))
+            deep_canvas::base64::decode(data)
+                .map(Cow::Owned)
+                .ok_or_else(|| bad("a buffer's base64"))
         }
     }
 }
@@ -88,6 +123,24 @@ fn accessor_in(
     i: usize,
     width: usize,
 ) -> Result<Vec<Vec<f64>>, Fault> {
+    Ok(numbers_in(doc, bin, ext, i, width)?
+        .chunks(width)
+        .map(<[f64]>::to_vec)
+        .collect())
+}
+
+/// Accessor `i`'s numbers, row after row of `width`.
+fn numbers(doc: &Value, bin: &[u8], i: usize, width: usize) -> Result<Vec<f64>, Fault> {
+    numbers_in(doc, bin, &[], i, width)
+}
+
+fn numbers_in(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    i: usize,
+    width: usize,
+) -> Result<Vec<f64>, Fault> {
     let a = doc
         .pointer(&format!("/accessors/{i}"))
         .ok_or_else(|| bad("a missing accessor"))?;
@@ -120,7 +173,11 @@ fn accessor_in(
         ext,
         view.get("buffer").and_then(Value::as_u64).unwrap_or(0) as usize,
     )?;
-    accessor_rows(a, view, &data, count, width, component, size, normalized)
+    accessor_rows(a, view, &data, count, width, component, size, normalized).map_err(|fault| {
+        let stride = view.get("byteStride").unwrap_or(&Value::Null);
+        let element = size * width;
+        format!("{fault}, in accessor {i} (byteStride {stride}, element {element} bytes)")
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -133,9 +190,9 @@ fn accessor_rows(
     component: u64,
     size: usize,
     normalized: bool,
-) -> Result<Vec<Vec<f64>>, Fault> {
-    let base = view.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize
-        + a.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
+) -> Result<Vec<f64>, Fault> {
+    let bytes = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0) as usize;
+    let (view_at, rows_at) = (bytes(view, "byteOffset"), bytes(a, "byteOffset"));
     let stride = view
         .get("byteStride")
         .and_then(Value::as_u64)
@@ -144,33 +201,48 @@ fn accessor_rows(
     if stride < size * width {
         return Err(bad("a byte stride under its element"));
     }
-    (0..count)
-        .map(|r| {
-            (0..width)
-                .map(|c| {
-                    let at = base + r * stride + c * size;
-                    let b = data
-                        .get(at..at + size)
-                        .ok_or_else(|| bad("an accessor past its buffer"))?;
-                    let v = match component {
-                        5120 => f64::from(b[0] as i8),
-                        5121 => f64::from(b[0]),
-                        5122 => f64::from(i16::from_le_bytes([b[0], b[1]])),
-                        5123 => f64::from(u16::from_le_bytes([b[0], b[1]])),
-                        5125 => f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-                        _ => f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-                    };
-                    Ok(match (normalized, component) {
-                        (true, 5120) => (v / 127.0).max(-1.0),
-                        (true, 5121) => v / 255.0,
-                        (true, 5122) => (v / 32767.0).max(-1.0),
-                        (true, 5123) => v / 65535.0,
-                        _ => v,
-                    })
-                })
-                .collect()
-        })
-        .collect()
+    let held = bytes(view, "byteLength");
+    let rows_end = match count.checked_sub(1) {
+        Some(last) => last
+            .checked_mul(stride)
+            .and_then(|b| b.checked_add(rows_at)?.checked_add(size * width)),
+        None => Some(rows_at),
+    };
+    if rows_end.is_none_or(|end| end > held) {
+        return Err(bad(&format!(
+            "{count} rows past its buffer view of {held} bytes"
+        )));
+    }
+    if view_at.checked_add(held).is_none_or(|end| end > data.len()) {
+        return Err(bad("a buffer view past its buffer"));
+    }
+    let base = view_at + rows_at;
+    // A row past the buffer fails, so the rows kept never outnumber what it holds.
+    let mut out = Vec::with_capacity(count.min(data.len() / stride.max(1) + 1) * width);
+    for r in 0..count {
+        for c in 0..width {
+            let at = base + r * stride + c * size;
+            let b = data
+                .get(at..at + size)
+                .ok_or_else(|| bad("an accessor past its buffer"))?;
+            let v = match component {
+                5120 => f64::from(b[0] as i8),
+                5121 => f64::from(b[0]),
+                5122 => f64::from(i16::from_le_bytes([b[0], b[1]])),
+                5123 => f64::from(u16::from_le_bytes([b[0], b[1]])),
+                5125 => f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                _ => f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+            };
+            out.push(match (normalized, component) {
+                (true, 5120) => (v / 127.0).max(-1.0),
+                (true, 5121) => v / 255.0,
+                (true, 5122) => (v / 32767.0).max(-1.0),
+                (true, 5123) => v / 65535.0,
+                _ => v,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// The node's index: `node` as a number, or the node of that name.
@@ -457,7 +529,11 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
             .is_some()
         {
             Some("draco")
-        } else if [pos_i, nrm_i, idx_i].into_iter().any(meshopt) {
+        } else if [pos_i, nrm_i, idx_i]
+            .into_iter()
+            .chain(texcoords(prim).into_iter().map(Some))
+            .any(meshopt)
+        {
             Some("meshopt")
         } else if prim.get("mode").and_then(Value::as_u64).unwrap_or(4) != 4 {
             Some("mode")
@@ -471,14 +547,11 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
             continue;
         }
         let pos_i = pos_i.ok_or_else(|| bad("a primitive without positions"))? as usize;
-        let positions: Vec<V3> = accessor(&doc, &bin, pos_i, 3)?
-            .into_iter()
-            .map(|r| [r[0], r[1], r[2]])
-            .collect();
+        let positions: Vec<V3> = numbers(&doc, &bin, pos_i, 3)?.as_chunks().0.to_vec();
         let indices: Vec<u32> = match idx_i {
-            Some(i) => accessor(&doc, &bin, i as usize, 1)?
+            Some(i) => numbers(&doc, &bin, i as usize, 1)?
                 .into_iter()
-                .map(|r| r[0] as u32)
+                .map(|x| x as u32)
                 .collect(),
             None => (0..positions.len() as u32).collect(),
         };
@@ -487,10 +560,7 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
         }
         let normals = match nrm_i {
             Some(i) => {
-                let n: Vec<V3> = accessor(&doc, &bin, i as usize, 3)?
-                    .into_iter()
-                    .map(|r| [r[0], r[1], r[2]])
-                    .collect();
+                let n: Vec<V3> = numbers(&doc, &bin, i as usize, 3)?.as_chunks().0.to_vec();
                 if n.len() != positions.len() {
                     return Err(bad("normals that don't match its positions"));
                 }
@@ -508,6 +578,95 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
         primitives: out,
         deforms: skin.is_some() || morphed,
     })
+}
+
+/// A primitive's `TEXCOORD_0`, `TEXCOORD_1`, … accessors, up to the first index it lacks.
+fn texcoords(prim: &Value) -> Vec<u64> {
+    (0..)
+        .map_while(|k| {
+            prim.pointer(&format!("/attributes/TEXCOORD_{k}"))
+                .and_then(Value::as_u64)
+        })
+        .collect()
+}
+
+/// One UV set of a primitive: a row per position, and whether a texture map of the primitive's
+/// material reads it (geometry.shading's `uv_when: map`).
+pub struct UvSet {
+    pub uv: Vec<[f64; 2]>,
+    pub mapped: bool,
+}
+
+/// The UV sets a material's texture maps read: each texture reference's `texCoord` (0 when it
+/// names none, `KHR_texture_transform`'s when that overrides it), in the core material and its
+/// extensions alike.
+fn mapped_sets(v: &Value, out: &mut Vec<u64>) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                if k.ends_with("Texture") && x.get("index").is_some() {
+                    let set = x
+                        .pointer("/extensions/KHR_texture_transform/texCoord")
+                        .or_else(|| x.get("texCoord"))
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    out.push(set);
+                }
+                mapped_sets(x, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| mapped_sets(x, out)),
+        _ => {}
+    }
+}
+
+/// #1935: each UV set of node `node`'s primitives, in file order beside `primitives`: per
+/// primitive its `TEXCOORD_0`, `TEXCOORD_1`, … up to the first it lacks, one row per position;
+/// none for a primitive whose data a pinned tool must decode first.
+pub fn uv_sets(bytes: &[u8], node: &Value) -> Result<Vec<Vec<UvSet>>, Fault> {
+    let (doc, bin) = split(bytes)?;
+    let n = node_of(&doc, node)?;
+    let mesh_i = doc
+        .pointer(&format!("/nodes/{n}/mesh"))
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "params/node".to_string())?;
+    let prims = doc["meshes"][mesh_i as usize]
+        .get("primitives")
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad("a mesh without primitives"))?;
+    let mut out = Vec::with_capacity(prims.len());
+    for prim in prims {
+        if prim
+            .pointer("/extensions/KHR_draco_mesh_compression")
+            .is_some()
+        {
+            out.push(Vec::new());
+            continue;
+        }
+        let positions = prim
+            .pointer("/attributes/POSITION")
+            .and_then(|a| doc.pointer(&format!("/accessors/{a}/count")))
+            .and_then(Value::as_u64);
+        let mut maps = Vec::new();
+        if let Some(m) = prim.get("material").and_then(Value::as_u64) {
+            mapped_sets(&doc["materials"][m as usize], &mut maps);
+        }
+        let mut sets = Vec::new();
+        for (k, a) in texcoords(prim).into_iter().enumerate() {
+            let rows = accessor(&doc, &bin, a as usize, 2)?;
+            if Some(rows.len() as u64) != positions {
+                return Err(bad(&format!(
+                    "TEXCOORD_{k} that doesn't match its positions"
+                )));
+            }
+            sets.push(UvSet {
+                uv: rows.into_iter().map(|r| [r[0], r[1]]).collect(),
+                mapped: maps.contains(&(k as u64)),
+            });
+        }
+        out.push(sets);
+    }
+    Ok(out)
 }
 
 // ---- #423: a file's whole scene, with its materials and textures (Material: texture maps)
@@ -715,6 +874,18 @@ pub fn node_materials(bytes: &[u8], node: &Value) -> bool {
         .is_some_and(|ps| ps.iter().any(|p| p.get("material").is_some()))
 }
 
+fn listed(list: Option<&Value>, reached: &mut BTreeSet<u64>) -> Result<Vec<usize>, Fault> {
+    list.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_u64)
+        .map(|n| match reached.insert(n) {
+            true => Ok(n as usize),
+            false => Err(bad(&format!("node_two_parents: node {n} is reached twice"))),
+        })
+        .collect()
+}
+
 /// What [`rig`] reads: each node by name, with its parent's name and its local matrix.
 type Rig = BTreeMap<String, (Option<String>, [[f64; 4]; 3])>;
 
@@ -729,12 +900,14 @@ pub fn rig(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {
             .and_then(|n| n.get(i)?.get("name")?.as_str())
             .map_or_else(|| i.to_string(), str::to_string)
     };
-    let mut stack: Vec<(usize, Option<String>)> = doc
+    let roots = doc
         .pointer(&format!("/scenes/{scene}/nodes"))
-        .and_then(Value::as_array)
-        .ok_or_else(|| "params/node/scene".to_string())?
-        .iter()
-        .filter_map(|r| Some((r.as_u64()? as usize, None)))
+        .filter(|r| r.is_array())
+        .ok_or_else(|| "params/node/scene".to_string())?;
+    let mut reached = BTreeSet::new();
+    let mut stack: Vec<(usize, Option<String>)> = listed(Some(roots), &mut reached)?
+        .into_iter()
+        .map(|r| (r, None))
         .collect();
     let mut out = BTreeMap::new();
     while let Some((i, parent)) = stack.pop() {
@@ -744,15 +917,8 @@ pub fn rig(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {
         if out.len() > 4096 {
             return Err(bad("a node tree past 4,096 nodes"));
         }
-        for c in n
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            if let Some(c) = c.as_u64() {
-                stack.push((c as usize, Some(name(i))));
-            }
+        for c in listed(n.get("children"), &mut reached)? {
+            stack.push((c, Some(name(i))));
         }
         out.insert(name(i), (parent, local(n)));
     }
@@ -925,14 +1091,12 @@ pub fn import(
     }
     // Every node of the scene, parent × local, each mesh's triangle primitives.
     let nodes_json = list("nodes");
-    let roots: Vec<usize> = doc
+    let roots = doc
         .pointer(&format!("/scenes/{scene}/nodes"))
-        .and_then(Value::as_array)
-        .ok_or_else(|| "params/node/scene".to_string())?
-        .iter()
-        .filter_map(Value::as_u64)
-        .map(|n| n as usize)
-        .collect();
+        .filter(|r| r.is_array())
+        .ok_or_else(|| "params/node/scene".to_string())?;
+    let mut reached = BTreeSet::new();
+    let roots = listed(Some(roots), &mut reached)?;
     let identity = [
         [1.0, 0.0, 0.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
@@ -956,16 +1120,8 @@ pub fn import(
         {
             lights.push((world, l.clone()));
         }
-        for c in n
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .rev()
-        {
-            if let Some(c) = c.as_u64() {
-                stack.push((c as usize, world, depth + 1));
-            }
+        for c in listed(n.get("children"), &mut reached)?.into_iter().rev() {
+            stack.push((c, world, depth + 1));
         }
         let Some(mesh_i) = n.get("mesh").and_then(Value::as_u64) else {
             continue;
@@ -1158,5 +1314,49 @@ mod tests {
         let view = json!({"byteStride": 0});
         let rows = accessor_rows(&json!({}), &view, &[0; 12], 100_000, 3, 5126, 4, false);
         assert!(rows.is_err());
+    }
+
+    #[test]
+    fn an_accessor_refused_for_its_rows_or_its_stride_is_named_with_the_number_and_its_limit() {
+        let doc = |stride: u64| {
+            json!({
+                "buffers": [{"byteLength": 24}],
+                "bufferViews": [{"buffer": 0, "byteLength": 12, "byteStride": stride}],
+                "accessors": [{"bufferView": 0, "componentType": 5126, "count": 2, "type": "VEC3"}],
+            })
+        };
+        for (stride, names) in [
+            (12, ["2 rows", "of 12 bytes", "accessor 0"]),
+            (0, ["byteStride 0", "element 12 bytes", "accessor 0"]),
+        ] {
+            let fault = numbers(&doc(stride), &[0; 24], 0, 3).unwrap_err();
+            for named in names {
+                assert!(fault.contains(named), "{fault}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_buffer_view_past_its_buffer_is_refused() {
+        let view = json!({"byteOffset": u64::MAX, "byteLength": 12});
+        let rows = accessor_rows(&json!({}), &view, &[0; 24], 1, 3, 5126, 4, false);
+        assert!(rows.is_err());
+    }
+
+    fn tree(children: &[&[u64]]) -> Vec<u8> {
+        let nodes: Vec<Value> = children.iter().map(|c| json!({"children": c})).collect();
+        serde_json::to_vec(&json!({"nodes": nodes, "scenes": [{"nodes": [0]}]})).unwrap()
+    }
+
+    #[test]
+    fn a_node_listed_twice_is_refused_by_both_walks_naming_the_node() {
+        for (file, named) in [
+            (tree(&[&[1, 1], &[]]), "node 1 is reached twice"),
+            (tree(&[&[1, 2], &[3], &[3], &[]]), "node 3 is reached twice"),
+        ] {
+            let imported = import(&file, "", 0, &|_| None).err().expect("a refusal");
+            assert!(imported.contains(named), "{imported}");
+            assert!(rig(&file, 0).unwrap_err().contains(named));
+        }
     }
 }

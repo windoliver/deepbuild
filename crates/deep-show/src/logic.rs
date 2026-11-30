@@ -7,32 +7,14 @@
 use std::rc::Rc;
 
 use deep_canvas::document::Issue;
-use deep_logic::piece::{check_in, History, Piece};
+use deep_logic::piece::Piece;
 use deep_logic::world::{track_of, Entry, Record, World};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
 
-/// A refusal of the logic module as the revision's issue, on the item it names.
-fn refused(r: Value) -> Issue {
-    let item = r
-        .get("item")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let what = "the logic module refuses this logic item";
-    if item.is_empty() {
-        Issue::envelope("logic_refused", String::new(), r, what)
-    } else {
-        Issue::error(
-            "logic_refused",
-            &item,
-            format!("items/{item}/params"),
-            r,
-            what,
-        )
-    }
-}
+/// #548's planted deep_query: its region map lays the reads out by name, not in declaration order.
+pub(crate) const MAP_READS_BY_NAME: &str = "region_map_reads_by_name";
 
 /// The logic items' lists in `form`'s `occurrences`, by name.
 fn logic_lists(form: &mut Value) -> Vec<&mut Value> {
@@ -68,134 +50,425 @@ pub(crate) fn from_first_frame(form: &mut Value, first: i64) {
 
 impl Hub<'_> {
     /// Mark set columns that read a column source, resolved and narrowed by the core's column
-    /// view at `t` (#397), and those that read a logic array, baked for every frame (#535); and
-    /// scene3d's readers of logic arrays, checked (#537).
+    /// view at `t`, as [`deep_play::logic::column_view`] resolves them.
     pub(crate) fn column_view(&self, form: &mut Value, t: i64) -> Vec<Issue> {
-        let sealed = &self.startup.sealed;
-        let entries = sealed.registry(deep_canvas::columns::REGISTRY);
-        let entries = entries.map_or(&[][..], |r| r.entries.as_slice());
-        let mut issues = deep_canvas_scene3d::arrays::check(form, entries);
-        issues.extend(deep_canvas_scene3d::tints::check(form));
-        issues.extend(deep_canvas::columns::view(form, entries, t));
+        deep_play::logic::column_view(&self.startup.sealed, form, t)
+    }
+
+    /// The document check's view of `form`'s readers ([`Hub::column_view`]), and #538's fit
+    /// check over its copy tables, its time written to `timing` when the call asked for it.
+    pub(crate) fn checked_view(
+        &mut self,
+        doc: &str,
+        form: &mut Value,
+        t: i64,
+        timing: Option<&mut Map<String, Value>>,
+    ) -> Vec<Issue> {
+        self.keep_first_positions(doc, form);
+        let mut issues = self.column_view(form, t);
+        // #1928: an offset as wide as its face, and the sets a dissolve left for a hole, where
+        // the build holds scene3d.
+        let (sealed, planted) = (
+            &self.startup.sealed,
+            self.scenario.module_planted.as_deref(),
+        );
+        if sealed.modules.iter().any(|m| m.name == "scene3d") {
+            let (outlines, fills) = (&sealed.outlines, &sealed.fills);
+            issues.extend(deep_canvas_scene3d::faces::raised(
+                form, outlines, fills, planted,
+            ));
+        }
+        let (unfit, ms) = copy_fit(form);
+        issues.extend(unfit);
+        // #297: entry texts' widest, with a seat's number, in every locale alike.
+        if let Some(map) = form.as_object() {
+            let skip = planted == Some(deep_canvas_marks::entries::FIT_SKIPS_ENTRIES);
+            let ty = deep_canvas_marks::scene::Type::default();
+            deep_canvas_marks::entries::fit_issues(map, &ty, skip, &mut issues);
+        }
+        if let Some(timing) = timing {
+            timing.insert("copy_fit_ms".into(), json!(ms));
+        }
         issues
     }
 
-    /// Each logic item of `form` stepped on `track` over the transport's span, its program read
-    /// from the evidence store, and its rows written to `occurrences.<logic ID>.occurrences`:
-    /// `{t, step, kind, a, b}` and its declared fields by name, as Spawn and motion read a row.
+    /// #538's planted lookup (`copy_keeps_first_position`): each copy table keeps every key's
+    /// position in the order the document's first revision stored it, and a later revision's key
+    /// reads the entry now at that position. Without the plant, nothing changes.
+    pub(crate) fn keep_first_positions(&mut self, doc: &str, form: &mut Value) {
+        if self.scenario.module_planted.as_deref()
+            != Some(deep_canvas_marks::copy::KEEPS_FIRST_POSITION)
+        {
+            return;
+        }
+        let Some(copy) = form
+            .pointer_mut("/data/copy")
+            .and_then(Value::as_object_mut)
+        else {
+            return;
+        };
+        for (locale, tables) in copy.iter_mut() {
+            for (name, t) in tables.as_object_mut().into_iter().flatten() {
+                let Some(t) = t.as_object_mut() else { continue };
+                let now: Vec<String> = t
+                    .keys()
+                    .filter(|k| k.parse::<i32>().is_ok())
+                    .cloned()
+                    .collect();
+                let first = self
+                    .first_orders
+                    .entry(format!("{doc}/{locale}/{name}"))
+                    .or_insert_with(|| now.clone())
+                    .clone();
+                let entries: Vec<Value> = now.iter().map(|k| t[k].clone()).collect();
+                for (pos, k) in first.iter().enumerate() {
+                    if let (Some(e), true) = (entries.get(pos), t.contains_key(k)) {
+                        t.insert(k.clone(), e.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    /// The arrays and lists `form`'s readers read: its logic items' (below), then its spectra's
+    /// bands from the bakes kept at check (#503).
     pub(crate) fn inline_occurrences(
         &self,
         form: &mut Value,
         track: &[Value],
     ) -> Result<(), Box<Issue>> {
-        self.inline_worlds(form)?;
-        let Some(piece) = self.logic_piece(form)? else {
-            return Ok(());
-        };
-        let entries: Vec<Entry> = track
+        let logic = self.inline_logic(form, track);
+        self.inline_spectra(form);
+        // #466: the lists a text's reveal emits, baked like any occurrence list.
+        self.inline_reveals(form);
+        logic
+    }
+
+    /// Each logic item of `form` stepped on `track` over the transport's span, its program read
+    /// from the evidence store, after `form`'s worlds (shared with the web player, #172).
+    fn inline_logic(&self, form: &mut Value, track: &[Value]) -> Result<(), Box<Issue>> {
+        // #194: what the items fire, baked before the worlds that take it.
+        if deep_play::fires::any(form) {
+            if let Some(p) = self.logic_piece(form, track)? {
+                let planted = self.scenario.logic_planted.unwrap_or_default();
+                deep_play::fires::inline(form, p, track, planted)?;
+            }
+        }
+        self.inline_worlds(form, track)?;
+        let piece = self.logic_piece(form, track)?;
+        let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
+        // #182: the values the items' world reads take, as entries beside the track's.
+        let mut track = track.to_vec();
+        if let Some(p) = &piece {
+            let read = self.world_reads(form, &track, p)?;
+            track.extend(read);
+        }
+        deep_play::logic::inline_logic(form, piece, &track, drops)
+    }
+
+    /// `form`'s logic items as one piece, checked by the logic module, each program read from the
+    /// evidence store, with the services this build binds (#213); none without a logic item.
+    pub(crate) fn logic_piece(
+        &self,
+        form: &Value,
+        track: &[Value],
+    ) -> Result<Option<Piece>, Box<Issue>> {
+        self.logic_piece_with(form, track, &Default::default())
+    }
+
+    /// As `logic_piece`, checked with `planted`'s twins (#551).
+    pub(crate) fn logic_piece_with(
+        &self,
+        form: &Value,
+        track: &[Value],
+        planted: &deep_logic::Planted,
+    ) -> Result<Option<Piece>, Box<Issue>> {
+        let root = &self.scenario.evidence;
+        let late = self.planted(crate::hub::Planted::Physics(
+            crate::physics::Planted::CastAnswersLate,
+        ));
+        deep_play::logic::logic_piece_with(
+            &self.startup.sealed,
+            form,
+            track,
+            &|sha| crate::evidence::read(root, sha),
+            late,
+            planted,
+        )
+    }
+
+    /// #182: the entries each world reading `piece`'s items read takes, the scene's worlds baked
+    /// on the core input track `core` (physics.rs: `logic_readings`); none when no item reads one.
+    pub(crate) fn world_reads(
+        &self,
+        form: &Value,
+        core: &[Value],
+        piece: &Piece,
+    ) -> Result<Vec<Value>, Box<Issue>> {
+        let mut names: Vec<String> = piece
+            .items
             .iter()
+            .flat_map(|i| i.layout.entries.iter())
+            .filter(|e| e.read == deep_logic::piece::Read::World)
+            .map(|e| e.name.clone())
+            .collect();
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
+        names.sort();
+        names.dedup();
+        self.logic_readings(form, core, &names)
+    }
+
+    /// #194: logic.tuning on `form`'s piece, baked on `entries` for `steps` steps: each catalog's
+    /// record read from beside its bytes (`catalogs/<sha256>.json`), and each moved copy kept in the
+    /// evidence store by its hash, so the piece checks again with it in the catalog's place.
+    pub(crate) fn tuning_check(
+        &self,
+        form: &Value,
+        track: &[Value],
+        piece: &Rc<Piece>,
+        entries: &[Entry],
+        steps: i64,
+    ) -> Value {
+        let root = &self.scenario.evidence;
+        let record = |sha: &str| {
+            let text = std::fs::read_to_string(root.join("catalogs").join(format!("{sha}.json")));
+            Some((
+                sha.to_string(),
+                serde_json::from_str::<Value>(&text.ok()?).ok()?,
+            ))
+        };
+        let assets = piece.items.iter().flat_map(|i| i.assets.iter());
+        let records: Map<String, Value> = assets.filter_map(|(sha, _)| record(sha)).collect();
+        let rebake = |sha: &str, moved: &[u8]| -> Result<Rc<Piece>, Value> {
+            let moved_sha = crate::evidence::put(root, moved)
+                .map_err(|_| json!({"code": "evidence_unwritable", "path": "evidence"}))?;
+            let mut f = form.clone();
+            for i in f["items"]
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|m| m.values_mut())
+            {
+                for a in i
+                    .pointer_mut("/params/assets")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                {
+                    if a == sha {
+                        *a = json!(moved_sha);
+                    }
+                }
+            }
+            match self.logic_piece(&f, track) {
+                Ok(Some(p)) => Ok(Rc::new(p)),
+                Ok(None) => Err(json!({"code": "no_logic"})),
+                Err(i) => Err(json!({"code": i.code, "issues": [i.to_json()]})),
+            }
+        };
+        let found =
+            deep_logic::module::tuning::run(piece, entries, steps, Some(&records), None, &rebake);
+        let verdict = match (found.failures.is_empty(), found.blocked.is_empty()) {
+            (false, _) => "FAIL",
+            (true, false) => "BLOCKED",
+            (true, true) => "PASS",
+        };
+        json!({"kind": "logic.tuning", "verdict": verdict, "failures": found.failures, "rows": found.rows, "blocked": found.blocked})
+    }
+
+    /// #548: deep_query's logic read of `form`: each of `items` baked on `track` over the span
+    /// (and to the last step asked): its region map with its layout digest, each asked step's
+    /// arrays as that step left them and the fuel it used, its trap, null when none, and the
+    /// hash of the bytes it runs.
+    pub(crate) fn logic_read(
+        &self,
+        form: &Value,
+        items: &[String],
+        steps: &[i64],
+        track: &[Value],
+    ) -> Value {
+        let piece = match self.logic_piece(form, track) {
+            Ok(Some(p)) => Rc::new(p),
+            Ok(None) => return json!({"code": "no_logic"}),
+            Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
+        };
+        let Some(mut entries) = track
+            .iter()
+            .filter(|e| e.get("present").is_none())
             .map(Entry::parse)
-            .collect::<Option<_>>()
-            .ok_or_else(|| refused(json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"})))?;
+            .collect::<Option<Vec<_>>>()
+        else {
+            return json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"});
+        };
+        match self.world_reads(form, track, &piece) {
+            Ok(read) => entries.extend(read.iter().filter_map(Entry::parse)),
+            Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
+        }
         let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
             .unwrap_or(0)
             .max(0);
-        let steps = piece
+        let count = piece
             .items
             .iter()
             .map(|i| (span + i.step - 1) / i.step.max(1))
+            .chain(steps.iter().map(|k| k + 1))
             .max()
             .unwrap_or(0);
-        let piece = Rc::new(piece);
         let mut rec = Record::default();
-        let mut world = World::new(
+        let mut world = match World::new(
             piece.clone(),
             track_of(&entries),
             false,
             Default::default(),
             &mut rec,
             None,
-        )
-        .map_err(refused)?;
-        world.run(steps, &mut rec, &mut |_, _| {});
-        let Some(doc) = form.as_object_mut() else {
-            return Ok(());
+        ) {
+            Ok(w) => w,
+            Err(e) => return e,
         };
-        let lists = doc.entry("occurrences").or_insert_with(|| json!({}));
-        for (id, rows) in rec.occurrences(&piece) {
-            let flat: Vec<Value> = rows
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_object)
-                .map(|r| {
-                    let mut out: Map<String, Value> = r
-                        .iter()
-                        .filter(|(k, _)| *k != "fields")
-                        .map(|(k, v)| (k.clone(), v.clone()))
+        world.run(count, &mut rec, &mut |_, _| {});
+        // The planted map lays the reads out by name (#548's region_map_reads_by_name).
+        let planted = self.scenario.module_planted.as_deref() == Some(MAP_READS_BY_NAME);
+        let by_name = planted
+            .then(|| {
+                let p = deep_logic::Planted {
+                    map_reads_by_name: true,
+                    ..Default::default()
+                };
+                deep_logic::piece::region_maps(&piece_json(form)?, &p).ok()
+            })
+            .flatten();
+        let mut out = Map::new();
+        for id in items {
+            let Some(i) = piece.items.iter().position(|x| &x.id == id) else {
+                return json!({"code": "ref_unresolved", "item": id});
+            };
+            let region_map = match &by_name {
+                Some(maps) => maps
+                    .iter()
+                    .find(|(m, _, _)| m == id)
+                    .map_or(Value::Null, |(_, l, _)| l.to_json()),
+                None => piece.items[i].layout.to_json(),
+            };
+            let prefix = format!("{id}.");
+            let fuel = rec.fuel.get(&i);
+            let read: Vec<Value> = steps
+                .iter()
+                .map(|k| {
+                    let arrays: Map<String, Value> = rec
+                        .arrays_at(&piece, *k)
+                        .into_iter()
+                        .filter(|(n, _)| n.starts_with(&prefix))
                         .collect();
-                    out.extend(
-                        r.get("fields")
-                            .and_then(Value::as_object)
-                            .cloned()
-                            .unwrap_or_default(),
-                    );
-                    Value::Object(out)
+                    let f = fuel
+                        .and_then(|f| f.iter().find(|(s, _)| s == k))
+                        .map(|(_, f)| *f);
+                    json!({"step": k, "arrays": arrays, "fuel": f})
                 })
                 .collect();
-            lists[format!("{id}.occurrences")] = Value::Array(flat);
+            let trap = rec
+                .traps
+                .iter()
+                .find(|t| t["item"] == json!(id))
+                .cloned()
+                .unwrap_or(Value::Null);
+            // #1164: `hash`, the SHA-256 of the bytes the engine runs (sandbox@1's rewrite); #194:
+            // `bake_key`, which covers its data assets' hashes too.
+            let key = deep_logic::bake_key(&piece, i, &entries);
+            out.insert(id.clone(), json!({"region_map": region_map, "steps": read, "trap": trap, "hash": piece.items[i].hash, "bake_key": key}));
         }
-        // #535: the same bake's arrays, each step's changes with the ranges the logic module hands
-        // the core's column view, as the drawn form's `arrays`.
-        let mut arrays = rec.arrays(&piece);
-        if self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range") {
-            // The planted hand-over: each step's last changed range never reaches the view.
-            for steps in arrays
-                .values_mut()
-                .filter_map(|a| a["steps"].as_array_mut())
-            {
-                for s in steps {
-                    if let Some(c) = s["changed"].as_array_mut() {
-                        c.pop();
-                    }
-                }
-            }
-        }
-        // #1918: beside the readings of the worlds the document lists.
-        if let Some(all) = doc
-            .entry("arrays")
-            .or_insert_with(|| json!({}))
-            .as_object_mut()
-        {
-            all.extend(arrays);
-        }
-        Ok(())
-    }
-
-    /// `form`'s logic items as one piece with its seed and controls, checked by the logic module,
-    /// each program read from the evidence store; none when it has no logic item.
-    pub(crate) fn logic_piece(&self, form: &Value) -> Result<Option<Piece>, Box<Issue>> {
-        let items: Map<String, Value> = form
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("logic@1"))
-            .map(|(id, i)| (id.clone(), json!({"kind": "logic@1", "params": i.get("params").cloned().unwrap_or(json!({}))})))
-            .collect();
-        if items.is_empty() {
-            return Ok(None);
-        }
-        let piece = json!({
-            "seed": form.get("seed").and_then(Value::as_i64).unwrap_or(0),
-            "controls": form.get("controls").cloned().unwrap_or(json!({})),
-            "items": items,
-        });
-        let root = &self.scenario.evidence;
-        let piece = check_in(&piece, &Default::default(), &mut History::new(), &|sha| {
-            crate::evidence::read(root, sha)
-        })
-        .map_err(|r| refused(r.0))?;
-        Ok(Some(piece))
+        json!({"logic": out})
     }
 }
+
+impl Hub<'_> {
+    /// #1040's planted page (`page_keys_logic_by_step_hash`): each logic item of `form` keyed by
+    /// its step hash at `t` alone (its globals, the arrays it wrote and the rows it emitted, never
+    /// its memory), replayed on the form's track as the `logic` call replays it.
+    pub(crate) fn logic_step_rows(
+        &self,
+        form: &Value,
+        t: i64,
+    ) -> Vec<deep_canvas::schedule::CarriedState> {
+        let track = form["track"].as_array().cloned().unwrap_or_default();
+        let Ok(Some(piece)) = self.logic_piece(form, &track) else {
+            return Vec::new();
+        };
+        let piece = Rc::new(piece);
+        let entries: Vec<Entry> = track.iter().filter_map(Entry::parse).collect();
+        let mut rec = Record::default();
+        let world = World::new(
+            piece.clone(),
+            track_of(&entries),
+            false,
+            Default::default(),
+            &mut rec,
+            None,
+        );
+        let Ok(mut world) = world else {
+            return Vec::new();
+        };
+        let k = t / piece.items.first().map_or(1, |i| i.step.max(1));
+        world.run(k, &mut rec, &mut |_, _| {});
+        let rows = rec.rows();
+        let hash = |id: &str| {
+            let row = rows.get(&(k - 1)).and_then(|r| r.0.get(id));
+            row.and_then(|r| r.get("hash"))
+                .map_or(String::new(), Value::to_string)
+        };
+        (piece.items.iter())
+            .map(|i| deep_canvas::schedule::CarriedState {
+                module: "logic".into(),
+                kind: "step".into(),
+                key: i.id.clone(),
+                hash: hash(&i.id),
+            })
+            .collect()
+    }
+}
+
+/// #1164: the logic twins a scenario's `planted` may name, alone or as a list applied together.
+const PLANTED: [&str; 4] = [
+    "restore_zeroes_move_count",
+    "check_compares_step_hashes",
+    // #1250: the planted piece that reads the wall clock, in the live play and its clip's replica.
+    "logic_reads_wall_clock",
+    // #1834: a logic module that writes each fire one of its steps late.
+    "fire_one_step_late",
+];
+
+/// A scenario's `planted` as logic twins: `Some(None)` when it names none, `None` (bad input)
+/// for a list holding any other name.
+pub(crate) fn planted(v: Option<&Value>) -> Option<Option<deep_logic::Planted>> {
+    let mut p = deep_logic::Planted::default();
+    match v {
+        Some(Value::String(n)) if PLANTED.contains(&n.as_str()) => Some(p.and(n)),
+        Some(Value::Array(names)) => {
+            for n in names {
+                p = p.and(n.as_str().filter(|n| PLANTED.contains(n))?)?;
+            }
+            Some(Some(p))
+        }
+        _ => Some(None),
+    }
+}
+
+pub(crate) use deep_play::logic::piece_json;
+
+/// #538: keyed copy's fit check over `form` (Text `text@1`: keyed copy), in the default type,
+/// and the CPU time it took in ms.
+pub(crate) fn copy_fit(form: &Value) -> (Vec<Issue>, f64) {
+    let started = std::time::Instant::now();
+    let mut out = Vec::new();
+    if let Some(doc) = form.as_object() {
+        deep_canvas_marks::copy::fit_issues(
+            doc,
+            &deep_canvas_marks::scene::Type::default(),
+            &mut out,
+        );
+    }
+    (out, started.elapsed().as_secs_f64() * 1000.0)
+}
+
+pub(crate) use deep_play::logic::raised_at;

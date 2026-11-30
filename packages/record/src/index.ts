@@ -4,28 +4,31 @@
 // replaying it. An event's ID is its identity; its `seq` is its order within its session; its `log_pos`
 // is its position in the log, assigned here at append inside the commit that writes it.
 import { ulid } from '@deepbuild/record/ids';
-import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import { canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
+import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
-import { findMessages, foldText, refreshIndex, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type HeldAtLoad, type LearnedChange, type LearnedLoad, type Message, type Placing, type SliceEntry, type Transcripts } from './learned.js';
+import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
+import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
 import type { Statement } from 'better-sqlite3';
-import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type SyncCall, type TestStorage } from './storage.js';
+import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type TestStorage } from './storage.js';
 import { metaOf, RecordError } from './meta.js';
 
-export { compareReplay, foldText, parseClaimLine, planHash, PROJECTIONS, testStorage, ulid };
+export { compareReplay, foldText, holdsWords, indexTerms, parseClaimLine, planHash, PROJECTIONS, queryWords, spaceless, testStorage, ulid };
 export type { FoundMessage };
 export { openTrust, type ProjectTrust } from './trust.js';
-export { RecordError, writerGeneration, type RecordErrorCode } from './meta.js';
-export type { Comparison, Measure, MeasureResult, ReplayPlan, ReplayResult, ReplayRun, TaskPair, Variant } from './replay.js';
-export type { Backend, ClaimLine, HeldAtLoad, LearnedLoad, Message, Resolved, SliceEntry, Storage, SyncCall, TestStorage };
+export { recordSize } from './storage.js';
+export { boundFor, isAgent, letters, TRUSTED } from './rules.js';
+export { switchOffIn } from './switches-off.js';
+export { RecordError, writerGeneration } from './meta.js';
+export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
+export type { Backend, ClaimLine, Message, SliceEntry, TestStorage, TranscriptReader, Turn };
 
 /** What the hub's socket proved about a writer's connection (#16 proves it; the record only reads it). */
 export interface Connection {
@@ -35,6 +38,8 @@ export interface Connection {
   session?: string;
   project?: string;
   agent?: string;
+  /** The host whose forwarded socket the connection came over (#999); none for this machine. */
+  host?: string;
   run?: { env?: Readonly<Record<string, string>>; held?: readonly string[] };
   /** False when the event claims a session the hub couldn't check it against; the event keeps that mark. */
   verified?: boolean;
@@ -67,10 +72,16 @@ export interface Event {
   session?: string;
   project?: string;
   agent?: string;
+  host?: string;
   /** Set when the hub recorded the event as unverified: it claims a session it couldn't be checked against. */
   unverified?: true;
 }
 export interface Appended { log_pos: number; existing: boolean }
+/**
+ * A write's receipt (#1577): the device and request ID that sent it, its method and the digest of its params. It
+ * commits in one transaction with the write's event, and the write's outcome joins it once the write is done.
+ */
+export interface Receipt { device: string; request: string; method: string; params: string }
 /** A forward-only migration of one kind's data from one schema version to the next. */
 export interface Migration { kind: string; from: number; to: number; up(data: JsonValue): JsonValue }
 
@@ -79,6 +90,7 @@ export interface RecordOptions {
   now: () => number;
   storage?: Storage;
   evidence?: EvidenceStore;
+  readers?: readonly TranscriptReader[];
   contentFree?: boolean;
   /** Commit each stream event in its own commit, in its append call, so the durable write points depend only on the events (the hub, #16). */
   commitEach?: boolean;
@@ -86,23 +98,47 @@ export interface RecordOptions {
   migrations?: readonly Migration[];
   /** A planted wrong program; only tests set it. #1014's: the turn walk takes a subagent's stop as a turn end. */
   plant?: 'turn-closes-at-child-stop';
+  /**
+   * Told how far the open's rebuild is, when a projection's columns differ (#3544): before each page of the replay and
+   * once the last is applied, the events replayed so far and the events in the log; once it has committed, nothing.
+   */
+  replaying?: (at?: Replaying) => void;
 }
+/** A replay of the log under way: the events replayed so far, and the events in the log. */
+export interface Replaying { replayed: number; events: number }
 export interface Row { [column: string]: unknown }
 export interface Table { name: string; primaryKey: string[]; rows: Row[] }
-export interface TurnView { turn: number | null; stopped: boolean; events: string[] }
+interface TurnView { turn: number | null; stopped: boolean; events: string[] }
 export interface SessionView { id: string; status: string; readings: string[]; turns: TurnView[] }
 
 export interface RecordStore {
-  append(connection: Connection, event: EventInput): Promise<Appended>;
-  /** Events after a log position, in log order; `kinds`: only those kinds, the rest never decoded. */
-  read(query: { after: number; limit?: number; kinds?: readonly string[] }): Promise<Event[]>;
+  /** `receipt`: the write this event carries out, its receipt committed with the event, once (#1577). */
+  append(connection: Connection, event: EventInput, receipt?: Receipt): Promise<Appended>;
+  /** A write's outcome on its receipt, the receipt kept alone when no event carried it (#1577). */
+  keepReceipt(receipt: Receipt, outcome: JsonValue): Promise<void>;
+  /**
+   * Events after a log position, in log order; `kinds`: only those kinds, the rest never decoded. Each kind is sought
+   * through the kind index, which suits a few rare kinds; `most` says the kinds are most of the log, so it is walked in
+   * order and each event's kind tested, where seeking them would sort every later event of theirs for each page (#2646).
+   */
+  read(query: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean }): Promise<Event[]>;
   table(name: string): Promise<Table>;
   session(id: string): Promise<SessionView | undefined>;
   rebuild(): Promise<void>;
   /** Waits for every queued append, then commits synchronous=FULL: everything appended so far is durable. */
   sync(): Promise<void>;
+  /**
+   * Settles at once while a FULL commit syncs evidence the store holds, or else once one starts: a commit of no session
+   * in line then may wait for that sync (#2539).
+   */
+  untilSync?(): Promise<void>;
   /** One read-only SELECT; each `?` in it takes the next of `params`, bound, never written into the text. */
   raw(sql: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
+  /**
+   * raw's SELECT, a row at a time as the caller takes each, so no row it has passed is held (#2652). Nothing else reads
+   * or writes the record until the last is taken or the caller's loop ends.
+   */
+  rows(sql: string, params?: readonly (string | number | bigint | null)[]): Iterable<unknown>;
   /** What a session reads at its start, and, for the rules you typed, at its next prompt (#62). */
   startSlice(session: string): Promise<SliceEntry[]>;
   /**
@@ -171,8 +207,20 @@ const SCHEMA_VERSION = 1;
 /** Events a replay reads at a time. */
 const REPLAY_PAGE = 5000;
 /** The kinds that record a decision: only the core appends them, and each commits FULL, in its own commit. */
-const CORE_ONLY = new Set(['verdict.made', 'verdict.stale', 'workspace.created', 'workspace.moved', 'state.read', 'work.read', 'work.delivery', 'definition.locked', 'definition.revised', 'definition.stood_in', 'definition.checked', 'decision.created', 'decision.applied', 'decision.revoked', 'decision.overruled', 'ask.answered', 'ask.defaulted', 'default.undone', 'deadline.moved',
-  'spend.approved', 'spend.reserved', 'spend.charged', 'spend.asked', 'card_rule.set']);
+const CORE_ONLY = new Set(['verdict.made', 'verdict.stale', 'workspace.created', 'workspace.moved', 'state.read', 'work.read', 'work.delivery', 'definition.locked', 'definition.revised', 'definition.stood_in', 'definition.checked', 'variant.spent', 'decision.created', 'decision.applied', 'decision.revoked', 'decision.overruled', 'ask.answered', 'ask.defaulted', 'default.undone', 'deadline.moved',
+  'approval.held', 'approval.started', 'approval.withdrawn', 'spend.approved', 'spend.reserved', 'spend.charged', 'spend.asked', 'card_rule.set', 'claim.progress']);
+/**
+ * The evidence an event's data names by hash beside its own list (#1410): a verdict's run output, an answer's image or
+ * the page it approved, a lock's approved bytes, a workspace's readings. Synced before a FULL commit as what its own
+ * list names is, but not cited by it, so retention treats it as before. A hash the store doesn't hold has nothing to sync.
+ */
+function namedIn(value: unknown): string[] {
+  if (typeof value === 'string') return SHA256.test(value) ? [value] : [];
+  if (Array.isArray(value)) return value.flatMap(namedIn);
+  return isObj(value) ? Object.values(value).flatMap(namedIn) : [];
+}
+const SHA256 = /^[0-9a-f]{64}$/;
+
 /** The evidence store's own events: only the core, which runs the store, appends them; they stream. */
 const STORE_ONLY = new Set(['evidence.stored', 'evidence.removed']);
 /** The core's check of a learned change: only the core appends it, in the change's own batch. */
@@ -211,18 +259,25 @@ CREATE TABLE IF NOT EXISTS events (
   data        TEXT NOT NULL,
   evidence    TEXT,
   hash        TEXT NOT NULL,
-  unverified  INTEGER NOT NULL DEFAULT 0
+  unverified  INTEGER NOT NULL DEFAULT 0,
+  host        TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id, log_pos);
+CREATE INDEX IF NOT EXISTS events_session_bounds ON events (session_id, log_pos) WHERE kind IN ('session.start', 'session.end');
 CREATE INDEX IF NOT EXISTS events_kind ON events (kind, log_pos);
+CREATE INDEX IF NOT EXISTS events_session_gone ON events (session_id, log_pos) WHERE kind = 'session.gone';
+CREATE INDEX IF NOT EXISTS events_run_key ON events (json_extract(data, '$.key.id')) WHERE kind = 'run.finished';
+CREATE INDEX IF NOT EXISTS events_run_stem ON events (json_extract(data, '$.key.stem')) WHERE kind = 'run.finished';
+CREATE INDEX IF NOT EXISTS events_delivery ON events (json_extract(data, '$.delivery'), log_pos) WHERE kind = 'delivery.outcome';
+CREATE INDEX IF NOT EXISTS events_reading ON events (json_extract(data, '$.reading')) WHERE kind = 'reading.recorded';
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no UPDATE'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no DELETE'); END;
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS lost_sessions (session TEXT PRIMARY KEY) STRICT;
+CREATE TABLE IF NOT EXISTS receipts (device TEXT NOT NULL, request TEXT NOT NULL, method TEXT NOT NULL, params TEXT NOT NULL, log_pos INTEGER, outcome TEXT, PRIMARY KEY (device, request)) STRICT;
 `;
 
 type Obj = { [key: string]: JsonValue };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Each event kind's schema versions in `entries`, added to `into`: a kind's list is replaced, never changed in place. */
 function versionsOf(entries: readonly SchemaEntry[], into: Map<string, number[]>): Map<string, number[]> {
   for (const { schema } of entries) {
@@ -233,7 +288,7 @@ function versionsOf(entries: readonly SchemaEntry[], into: Map<string, number[]>
   }
   return into;
 }
-/** The published schemas' versions, read once: they never change in a process, so a record opened again reads none. */
+/** Published versions generated from the schemas at build: one small read, with no work deferred to a hook. */
 let published: ReadonlyMap<string, number[]> | undefined;
 /** A string cut to at most `max` UTF-16 units without splitting a surrogate pair. */
 function cut(text: string, max: number): string {
@@ -252,6 +307,7 @@ interface Prepared {
   session: string | null;
   project: string | null;
   agent: string | null;
+  host: string | null;
   seq: bigint | null;
   data: JsonValue;
   evidence: string[];
@@ -259,7 +315,10 @@ interface Prepared {
   hash: string;
   /** The whole scrubbed text when the event keeps only its first part. */
   whole?: string;
+  /** The write this event carries out: its receipt commits with it. */
+  receipt?: Receipt;
 }
+interface Waiting { session: string | null; holds?: ReadonlySet<string | null>; resumes(): boolean; done: Promise<void>; land(): void }
 interface Pending { prepared: Prepared; resolve(appended: Appended): void; reject(error: Error): void }
 type Outcome = { ok: true; appended: Appended; prepared: Prepared; log_pos: number } | { ok: false; error: RecordError; prepared: Prepared };
 
@@ -270,7 +329,7 @@ class SqliteRecord implements RecordStore {
   private readonly db: Db;
   /** Statements on `events` and `meta`, which no rebuild drops, compiled once: appends run them per event. */
   private readonly statements = new Map<string, Statement<unknown[]>>();
-  /** raw()'s read statements, the READS_KEPT most recently used, compiled once: SQLite recompiles one whose tables a rebuild replaced. */
+  /** raw()'s and rows()' read statements, the READS_KEPT most recently used, compiled once: SQLite recompiles one whose tables a rebuild replaced. */
   private readonly reads = new Map<string, Statement<unknown[]>>();
   private readonly backend: Backend;
   private readonly projector: Projector;
@@ -279,7 +338,20 @@ class SqliteRecord implements RecordStore {
   private readonly migrations = new Map<string, Migration>();
   private readonly evidenceWriter: EvidenceWriter | undefined;
   private readonly queue: Pending[] = [];
+  /** The FULL appends made in this turn of the event loop: they share one FULL commit at its end (#22). */
+  private readonly fulls: Pending[] = [];
   private scheduled = false;
+  /**
+   * The commits that may wait, each for an earlier one or for the evidence it names to sync (#1410), in arrival order:
+   * its session (null for an event of none, and for a batch) and whether it resumes an ended session, read from the log
+   * as it now stands. A session's commit waits for its session's earlier ones, and for an earlier batch holding its
+   * events; one of no session, and a batch, waits for every earlier one.
+   * So each session's events keep their arrival order, an event of no session lands after everything before it, and
+   * another session's commit lands meanwhile, never waiting on that sync (#2539).
+   */
+  private readonly waiting: Waiting[] = [];
+  /** The waiting commit now writing, whose own FULL write may move how far the log is durable. */
+  private committing: Waiting | undefined;
   /** The one stop every close waits for, once a close began. */
   private closing: Promise<void> | undefined;
   private inFlight = 0;
@@ -291,17 +363,19 @@ class SqliteRecord implements RecordStore {
   private unclean = false;
   private next = 1;
   private blockEnd = 1;
-  private readonly transcripts: Transcripts = new Map();
-  private readonly placing: Placing = new Map();
+  private readonly transcripts: Transcripts;
+  private readonly placing: Placing;
   /** The rollback running now, which the next one waits for. */
   private rolling: Promise<unknown> = Promise.resolve();
   /** The archive index's refresh running now (#1515), which the next one waits for, and a close too. */
   private indexing: Promise<void> = Promise.resolve();
-  /** Set when a projection an older version made had other columns: the open replays the log before any read. */
-  readonly stale: boolean;
+  /** The first projection an older version made with other columns, when one had: the open replays the log before any read. */
+  readonly stale: string | undefined;
 
   constructor(private readonly options: RecordOptions, backend: Backend) {
     this.backend = backend;
+    this.transcripts = new Transcripts(options.readers ?? []);
+    this.placing = new Placing(options.readers ?? []);
     this.db = backend.open(options.path);
     // The version first, before any DDL: a record a newer version wrote is refused as it was found.
     const hasMeta = this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get();
@@ -313,12 +387,14 @@ class SqliteRecord implements RecordStore {
     // A record made before events kept the unverified mark gains the column, every event in it unmarked.
     const columns = this.db.prepare("SELECT name FROM pragma_table_info('events')").all() as { name: string }[];
     if (columns.length && !columns.some((c) => c.name === 'unverified')) this.db.exec('ALTER TABLE events ADD COLUMN unverified INTEGER NOT NULL DEFAULT 0');
+    // One made before events named their host (#999) gains the column, every event in it from this machine.
+    if (columns.length && !columns.some((c) => c.name === 'host')) this.db.exec('ALTER TABLE events ADD COLUMN host TEXT');
     this.db.exec(DDL);
     this.projector = new Projector(this.db, options.plant);
     this.stale = this.projector.ensure();
     const extra = options.schemas ?? [];
     this.registry = registry([...listSchemas(), ...extra]);
-    published ??= versionsOf(listSchemas(), new Map());
+    published ??= new Map(JSON.parse(readFileSync(new URL('../dist/versions.json', import.meta.url), 'utf8')) as [string, number[]][]);
     this.versions = versionsOf(extra, new Map(published));
     for (const m of options.migrations ?? []) {
       // Forward only, one step per version, so a replay through them always ends.
@@ -364,9 +440,12 @@ class SqliteRecord implements RecordStore {
 
   /** Runs `work` in one synchronous=FULL commit, which also records how far the log is durable. */
   private full(work: () => void): void {
+    // Not while another waiting commit resumes an ended session: how far the log is durable must not pass its end
+    // before the resume lands, or a start after a cut would read that end as clean (#2539).
+    const held = this.waiting.some((w) => w !== this.committing && w.resumes());
     this.backend.commit(this.db, 'full', () => {
       work();
-      this.stmt("INSERT INTO meta (key, value) VALUES ('durable', (SELECT coalesce(max(log_pos), 0) FROM events)) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run();
+      if (!held) this.stmt("INSERT INTO meta (key, value) VALUES ('durable', (SELECT coalesce(max(log_pos), 0) FROM events)) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run();
     });
   }
   private commitMeta(values: Record<string, string>): void {
@@ -447,6 +526,12 @@ class SqliteRecord implements RecordStore {
     }
   }
 
+  /** The host a session is on, as its first hook's connection named it; with no session, the one that made the claim `subject` names. */
+  private hostOf(session: string | undefined, subject: string | undefined): string | null {
+    const id = session ?? (subject?.startsWith('claim:') ? (this.stmt('SELECT session_id FROM claims WHERE id = ?').get(subject.slice('claim:'.length)) as { session_id: string | null } | undefined)?.session_id : undefined);
+    return id ? (this.stmt('SELECT host FROM sessions WHERE id = ?').get(id) as { host: string | null } | undefined)?.host ?? null : null;
+  }
+
   // ---- Append.
 
   /** The synchronous part of an append: what the connection supplies, the forged fields, the writer rule and the schema. */
@@ -455,6 +540,7 @@ class SqliteRecord implements RecordStore {
       if (Object.hasOwn(input, field)) throw new RecordError('forged', `the payload carries ${field}, which only the connection or the hub supplies`, { path: `/${field}` });
     }
     const kind = typeof input.kind === 'string' ? input.kind : '';
+    if (kind === 'ask.created' && isObj(input.data) && 'action' in input.data && connection.writer !== 'core') throw new RecordError('writer', 'only the core records what a done-gate ask does', { kind });
     if ((CORE_ONLY.has(kind) || STORE_ONLY.has(kind) || kind === LEARN_CHECK) && connection.writer !== 'core') throw new RecordError('writer', `${kind} is appended only by the core, not by ${connection.writer}`, { kind });
     const plugin = this.versions.has(kind) ? undefined : PLUGIN_KIND.exec(kind)?.[1];
     if (plugin !== undefined && /^ext:[^/]+\/(.+)$/.exec(connection.writer)?.[1] !== plugin) throw new RecordError('writer', `${kind} is appended only by the plug-in ${plugin}, not by ${connection.writer}`, { kind });
@@ -484,6 +570,8 @@ class SqliteRecord implements RecordStore {
     const prepared: Prepared = {
       input, writer: connection.writer, actor: connection.actor, scope: connection.scope,
       session: connection.session ?? null, project: connection.project ?? null, agent: connection.agent ?? null,
+      // A hook's host is its connection's. The core's own events about a session on a host, or a claim one made, carry that host too (#999).
+      host: connection.host ?? (connection.writer === 'core' ? this.hostOf(connection.session, input.subject) : null),
       seq: input.seq === undefined ? null : BigInt(input.seq), data, evidence: [...(input.evidence ?? [])], unverified: connection.verified === false, hash: '',
     };
     if (whole !== undefined) prepared.whole = whole;
@@ -495,25 +583,28 @@ class SqliteRecord implements RecordStore {
     p.hash = sha256Hex(canonicalize({
       v: p.input.v, kind: p.input.kind, subject: p.input.subject ?? null, ts: p.input.ts, seq: p.input.seq ?? null, data: p.data, evidence: p.evidence,
       writer: p.writer, actor: p.actor, scope: p.scope, session: p.session, project: p.project, agent: p.agent,
-      ...(p.unverified ? { unverified: true } : {}),
+      ...(p.unverified ? { unverified: true } : {}), ...(p.host ? { host: p.host } : {}),
     }));
     return p;
   }
 
-  async append(connection: Connection, input: EventInput): Promise<Appended> {
+  async append(connection: Connection, input: EventInput, receipt?: Receipt): Promise<Appended> {
     if (this.closing) throw new RecordError('closed', 'the record is closed');
     // Counted from here until it is in the log or refused, so a close waits for it.
     this.inFlight++;
     try {
       const key = String(input.id);
       const before = this.byId.get(key);
-      const run = (before ? before.catch(() => undefined) : Promise.resolve()).then(() => this.appendNow(connection, input));
+      const run = (before ? before.catch(() => undefined) : Promise.resolve()).then(() => this.appendNow(connection, input, receipt));
       this.byId.set(key, run);
       try {
         const appended = await run;
         // An archived copy is read as it lands, so an ask placing its plan's targets finds it parsed (#1098).
         if (input.kind === 'transcript.archived' && typeof (input.data as { evidence?: unknown } | undefined)?.evidence === 'string') {
-          await placingTranscript(this.options.evidence, this.placing, (input.data as { evidence: string }).evidence);
+          const sha = (input.data as { evidence: string }).evidence;
+          // A multi-part copy is read on demand. Eagerly parsing every preceding part on each append defeats the
+          // incremental archive and can exceed V8's string limit before the session's event has even returned.
+          if (!(await this.options.evidence?.get(sha))?.parts) await placingTranscript(this.options.evidence, this.placing, sha);
         }
         return appended;
       } finally {
@@ -523,8 +614,16 @@ class SqliteRecord implements RecordStore {
       this.inFlight--;
     }
   }
-  private async appendNow(connection: Connection, input: EventInput): Promise<Appended> {
+  /** FULL commits syncing evidence the store holds, until their sync ends (#2539). */
+  private syncs = 0;
+  /** Wakes what waits for the next of them to start. */
+  private syncStarts: (() => void)[] = [];
+  untilSync(): Promise<void> {
+    return this.syncs > 0 ? Promise.resolve() : new Promise<void>((resolve) => this.syncStarts.push(resolve));
+  }
+  private async appendNow(connection: Connection, input: EventInput, receipt?: Receipt): Promise<Appended> {
     const prepared = this.prepare(connection, input);
+    if (receipt) prepared.receipt = receipt;
     if (prepared.whole !== undefined) {
       const bytes = Buffer.from(prepared.whole, 'utf8');
       // An event the log already holds needs no store: its retry is the same event, or a conflict.
@@ -562,9 +661,30 @@ class SqliteRecord implements RecordStore {
     }
     this.sealed(prepared);
     if (CORE_ONLY.has(input.kind) || this.options.commitEach) {
-      const [outcome] = this.commit([prepared], CORE_ONLY.has(input.kind) || this.resumes([prepared]) ? 'full' : 'normal');
-      if (!outcome!.ok) throw outcome!.error;
-      return outcome!.appended;
+      // FULL appends made in one turn sync once, so an answer and the decision it saves cost one sync, not two (#22).
+      if (CORE_ONLY.has(input.kind) || this.resumes([prepared])) {
+        return new Promise<Appended>((resolve, reject) => {
+          this.fulls.push({ prepared, resolve, reject });
+          if (this.fulls.length === 1) queueMicrotask(() => this.commitFulls(this.takeFulls()));
+        });
+      }
+      // The FULL appends that arrived before it take their place in the line just before it (#22).
+      this.commitFulls(this.takeFulls());
+      const me = this.arrive(prepared.session, () => this.resumes([prepared]));
+      try {
+        // Its mode is read once the commits before it landed, from the log they left: a stop committed ahead of it can
+        // make it resume a session.
+        for (let wait = this.earlier(me); wait; wait = this.earlier(me)) await wait;
+        const mode = me.resumes() ? 'full' : 'normal';
+        const synced = this.evidenceSynced([prepared], mode);
+        if (synced) await synced;
+        this.committing = me;
+        const [outcome] = this.commit([prepared], mode);
+        if (!outcome!.ok) throw outcome!.error;
+        return outcome!.appended;
+      } finally {
+        this.landed(me);
+      }
     }
     // The core reads what a learned change cites in the evidence store before it is in force; a refusal is its
     // event, queued right behind the change so both land in one commit, and the projection never reads bytes.
@@ -599,28 +719,134 @@ class SqliteRecord implements RecordStore {
       if (checked && !byRule) this.queue.push({ prepared: checked, resolve: () => undefined, reject: () => undefined });
       if (!this.scheduled) {
         this.scheduled = true;
-        setImmediate(() => this.flush());
+        setImmediate(() => void this.flush());
       }
     });
   }
 
-  /** Commits the queued stream events in one NORMAL batch, each taking its log_pos inside the commit. */
-  private flush(): void {
-    this.scheduled = false;
+  /**
+   * Commits the queued stream events in one NORMAL batch, each taking its log_pos inside the commit, after the FULL
+   * appends of this turn (#22). A FULL one waits for the evidence it names, still scheduled, so a read that settles the
+   * queue waits for it too.
+   */
+  private async flush(): Promise<void> {
     const batch = this.queue.splice(0);
-    if (!batch.length) return;
+    const fulls = this.takeFulls();
+    // A batch may hold several sessions' events, so it waits as an event of no session does.
+    const me = batch.length ? this.arrive(null, () => this.resumes(batch.map((p) => p.prepared)), new Set(batch.map((p) => p.prepared.session))) : undefined;
+    try {
+      this.commitFulls(fulls);
+      if (me) await this.commitPending(batch, false, me);
+    } finally {
+      this.scheduled = false;
+      if (this.queue.length) {
+        this.scheduled = true;
+        setImmediate(() => void this.flush());
+      }
+    }
+  }
+
+  /**
+   * The FULL appends that arrived so far, a batch for each session in the order its first one arrived, each taking its
+   * place in the line as it is taken: a FULL append that arrives later never commits ahead of what arrived before it,
+   * and one session's batch never waits on another's evidence sync (#2539). One of no session takes its place after
+   * every batch holding an earlier append, so it lands after everything before it; a session's later append then
+   * starts a batch of its own.
+   */
+  private takeFulls(): { batch: Pending[]; me: Waiting }[] {
+    const taken: { batch: Pending[]; me: Waiting }[] = [];
+    let open = new Map<string | null, Pending[]>();
+    const place = (): void => {
+      for (const batch of open.values()) taken.push({ batch, me: this.arrive(batch[0]!.prepared.session, () => this.resumes(batch.map((p) => p.prepared))) });
+      open = new Map();
+    };
+    for (const p of this.fulls.splice(0)) {
+      const session = p.prepared.session;
+      if (session === null && [...open.keys()].some((k) => k !== null)) place();
+      open.set(session, [...(open.get(session) ?? []), p]);
+    }
+    place();
+    return taken;
+  }
+
+  /** Commits each session's FULL appends of one turn in one FULL commit, so an answer and its decision sync once (#22). */
+  private commitFulls(batches: { batch: Pending[]; me: Waiting }[]): void {
+    for (const { batch, me } of batches) void this.commitPending(batch, true, me);
+  }
+
+  /**
+   * Commits a batch of appends in one commit, FULL when asked or when it resumes an ended session, and answers each.
+   * It first waits for the commits before it in the line (`me`), then syncs the evidence a FULL one names (#1410).
+   */
+  private async commitPending(batch: Pending[], full: boolean, me: Waiting): Promise<void> {
     let outcomes: Outcome[];
     try {
       const items = batch.map((p) => p.prepared);
-      outcomes = this.commit(items, this.resumes(items) ? 'full' : 'normal');
+      for (let wait = this.earlier(me); wait; wait = this.earlier(me)) await wait;
+      const mode = full || me.resumes() ? 'full' : 'normal';
+      const synced = this.evidenceSynced(items, mode);
+      if (synced) await synced;
+      this.committing = me;
+      outcomes = this.commit(items, mode);
     } catch (error) {
       for (const p of batch) p.reject(error as Error);
       return;
+    } finally {
+      this.landed(me);
     }
     for (const [i, outcome] of outcomes.entries()) {
       const pending = batch[i]!;
       if (outcome.ok) pending.resolve(outcome.appended);
       else pending.reject(outcome.error);
+    }
+  }
+
+  /** A commit that may wait, at the end of the line; `earlier` is what it waits for, `landed` ends its turn there. */
+  private arrive(session: string | null, resumes: () => boolean, holds?: ReadonlySet<string | null>): Waiting {
+    let land!: () => void;
+    const me: Waiting = { session, ...(holds ? { holds } : {}), resumes, done: new Promise<void>((resolve) => (land = resolve)), land: () => land() };
+    this.waiting.push(me);
+    return me;
+  }
+  /**
+   * What a commit waits for before it reads its mode, or undefined, so a commit with nothing before it stays in this
+   * turn: each earlier one of its session or holding its events, or every earlier one when it has none.
+   */
+  private earlier(me: Waiting): Promise<unknown> | undefined {
+    const before = this.waiting.slice(0, this.waiting.indexOf(me)).filter((w) => me.session === null || w.session === me.session || w.holds?.has(me.session) === true);
+    return before.length ? Promise.all(before.map((w) => w.done)) : undefined;
+  }
+  private landed(me: Waiting): void {
+    if (this.committing === me) this.committing = undefined;
+    this.waiting.splice(this.waiting.indexOf(me), 1);
+    me.land();
+  }
+  /**
+   * Before a commit: the evidence a FULL one names, synced with its folders (#1410), so a commit that survives a power
+   * cut never names a file that didn't. The caller first waits for the commits before it (`earlier`), so its own mode
+   * is read from the log they left. The sync runs off this thread. A record opened without a store holds no files to
+   * sync. Undefined when there is nothing to wait for, so such a commit stays in this turn.
+   */
+  private evidenceSynced(items: readonly Prepared[], mode: Durability): Promise<void> | undefined {
+    const named = mode === 'full' && this.options.evidence ? [...new Set(items.flatMap((p) => [...p.evidence, ...namedIn(p.data)]))] : [];
+    return named.length ? this.syncNamed(items, named) : undefined;
+  }
+  private async syncNamed(items: readonly Prepared[], named: string[]): Promise<void> {
+    // A hash the store doesn't hold, such as a decision's key, has no file to sync, so it is no sync to wait for. Asked
+    // only to count it: one the store can't read counts as held, and the sync decides the commit as before.
+    const held = (await Promise.all(named.map((sha) => this.options.evidence!.get(sha).catch(() => true)))).some(Boolean);
+    if (held) {
+      this.syncs++;
+      for (const wake of this.syncStarts.splice(0)) wake();
+    }
+    try {
+      await this.options.evidence!.sync(named);
+    } catch (error) {
+      // Nothing of the commit is in the log, as when the storage refuses it: its sessions have lost events.
+      for (const p of items) if (p.session) this.markLost(p.session);
+      throw new RecordError('storage', `the evidence a FULL commit names could not be synced: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      if (held) this.syncs--;
     }
   }
 
@@ -640,7 +866,7 @@ class SqliteRecord implements RecordStore {
       // Each event, and a move.refused for each object it could move.
       this.reserve(items.reduce((n, p) => n + 1 + movable(p.input.kind, p.data), 0));
       const existing = this.stmt('SELECT log_pos, hash FROM events WHERE id = ?');
-      const insert = this.stmt('INSERT INTO events (id, log_pos, v, ts, project_id, session_id, seq, agent, writer, actor, scope, kind, subject, data, evidence, hash, unverified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      const insert = this.stmt('INSERT INTO events (id, log_pos, v, ts, project_id, session_id, seq, agent, writer, actor, scope, kind, subject, data, evidence, hash, unverified, host) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
       const write = (work: () => void) => (mode === 'full' ? this.full(work) : this.backend.commit(this.db, 'normal', work));
       write(() => {
         for (const p of items) {
@@ -652,10 +878,12 @@ class SqliteRecord implements RecordStore {
           }
           const put = (q: Prepared): { log_pos: number; refused: Refusal[] } => {
             const log_pos = this.next++;
-            insert.run(q.input.id, log_pos, q.input.v, q.input.ts, q.project, q.session, q.seq, q.agent, q.writer, q.actor, q.scope, q.input.kind, q.input.subject ?? null, JSON.stringify(q.data), q.evidence.length ? JSON.stringify(q.evidence) : null, q.hash, q.unverified ? 1 : 0);
+            insert.run(q.input.id, log_pos, q.input.v, q.input.ts, q.project, q.session, q.seq, q.agent, q.writer, q.actor, q.scope, q.input.kind, q.input.subject ?? null, JSON.stringify(q.data), q.evidence.length ? JSON.stringify(q.evidence) : null, q.hash, q.unverified ? 1 : 0, q.host);
             return { log_pos, refused: this.projector.apply(this.projected(q, log_pos)) };
           };
           const { log_pos, refused } = put(p);
+          // A write's receipt lands with its first event, in this commit, or not at all (#1577).
+          if (p.receipt) this.stmt('INSERT INTO receipts (device, request, method, params, log_pos) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').run(p.receipt.device, p.receipt.request, p.receipt.method, p.receipt.params, log_pos);
           // A move its lifecycle table doesn't allow is refused and recorded in the same commit; the event stays.
           for (const data of refused) {
             const ts = this.options.now();
@@ -682,7 +910,7 @@ class SqliteRecord implements RecordStore {
 
   private projected(p: Prepared, log_pos: number): Projected {
     return {
-      id: p.input.id, v: p.input.v, kind: p.input.kind, ts: p.input.ts, seq: p.seq, log_pos, session: p.session, project: p.project, agent: p.agent,
+      id: p.input.id, v: p.input.v, kind: p.input.kind, ts: p.input.ts, seq: p.seq, log_pos, session: p.session, project: p.project, agent: p.agent, host: p.host,
       writer: p.writer, actor: p.actor, scope: p.scope, subject: p.input.subject ?? null, data: this.migrate(p.input.kind, p.input.v, p.data), evidence: p.evidence,
     };
   }
@@ -698,8 +926,8 @@ class SqliteRecord implements RecordStore {
 
   // ---- Reads.
 
-  async read({ after, limit = 1000, kinds }: { after: number; limit?: number; kinds?: readonly string[] }): Promise<Event[]> {
-    const only = kinds ? ` AND kind IN (SELECT value FROM json_each(?))` : '';
+  async read({ after, limit = 1000, kinds, most }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean }): Promise<Event[]> {
+    const only = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
     const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${only} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
       .all(after, ...(kinds ? [JSON.stringify(kinds)] : []), limit) as StoredRow[];
     return rows.map(toEvent);
@@ -728,6 +956,27 @@ class SqliteRecord implements RecordStore {
 
   /** Drops every projection and replays the log in log_pos order, migrating each event first. */
   async rebuild(): Promise<void> {
+    await this.replay();
+  }
+
+  /**
+   * The open's rebuild, for a projection whose columns differ (#3544). `replaying` hears how far it is, and it leaves
+   * one reading in `meta`, inside its one commit: the table, the events replayed and the time it took.
+   */
+  async rebuildStale(): Promise<void> {
+    const { now, replaying } = this.options;
+    const events = (this.db.prepare('SELECT count(*) AS n FROM events').get() as { n: number }).n;
+    const began = now();
+    await this.replay((replayed) => replaying?.({ replayed, events }), (replayed) => {
+      replaying?.({ replayed, events });
+      const kept = JSON.parse((this.stmt("SELECT value FROM meta WHERE key = 'rebuilds'").get() as { value: string } | undefined)?.value ?? '[]') as unknown[];
+      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale, events: replayed, ms: now() - began }]));
+    });
+    replaying?.();
+  }
+
+  /** `rebuild`'s one commit. `paged` hears the events replayed so far before each page is read, and `done` all of them once the last is applied. */
+  private async replay(paged?: (replayed: number) => void, done?: (replayed: number) => void): Promise<void> {
     await this.settle();
     // A page at a time, read whole before it is applied: SQLite refuses writes while a cursor on the same
     // connection is open, and a million-event log must not be held in memory at once.
@@ -737,18 +986,22 @@ class SqliteRecord implements RecordStore {
         this.projector.drop();
         const from = this.lifecycleFrom();
         let after = 0;
+        let replayed = 0;
         for (;;) {
+          paged?.(replayed);
           const rows = page.all(after, REPLAY_PAGE) as StoredRow[];
           for (const row of rows) {
             const e = toEvent(row);
             this.projector.apply({
-              id: e.id, v: e.v, kind: e.kind, ts: e.ts, seq: e.seq ?? null, log_pos: e.log_pos, session: e.session ?? null, project: e.project ?? null, agent: e.agent ?? null,
+              id: e.id, v: e.v, kind: e.kind, ts: e.ts, seq: e.seq ?? null, log_pos: e.log_pos, session: e.session ?? null, project: e.project ?? null, agent: e.agent ?? null, host: e.host ?? null,
               writer: e.writer, actor: e.actor, scope: e.scope, subject: e.subject ?? null, data: this.migrate(e.kind, e.v, e.data), evidence: e.evidence,
             }, e.log_pos >= from);
             after = e.log_pos;
           }
+          replayed += rows.length;
           if (rows.length < REPLAY_PAGE) break;
         }
+        done?.(replayed);
       });
     } finally {
       this.projector.forget();
@@ -765,8 +1018,25 @@ class SqliteRecord implements RecordStore {
     }
   }
 
+  async keepReceipt(receipt: Receipt, outcome: JsonValue): Promise<void> {
+    if (this.closing) throw new RecordError('closed', 'the record is closed');
+    await this.settle();
+    const keep = this.stmt('INSERT INTO receipts (device, request, method, params, outcome) VALUES (?, ?, ?, ?, ?) ON CONFLICT (device, request) DO UPDATE SET outcome = excluded.outcome');
+    try {
+      this.backend.commit(this.db, 'normal', () => keep.run(receipt.device, receipt.request, receipt.method, receipt.params, JSON.stringify(outcome)));
+    } catch (error) {
+      throw new RecordError('storage', `the storage refused the write: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   /** Reads only: a statement that would write, the log's triggers and tables included, is refused. */
   async raw(sql: string, params: readonly (string | number | bigint | null)[] = []): Promise<unknown[]> {
+    return this.reading(sql).all(...params);
+  }
+  rows(sql: string, params: readonly (string | number | bigint | null)[] = []): Iterable<unknown> {
+    return this.reading(sql).iterate(...params);
+  }
+  private reading(sql: string): Statement<unknown[]> {
     // Refused before it is prepared: SQLite runs a PRAGMA while compiling it, so a check after prepare is too late.
     if (!/^\s*(SELECT|WITH)\b/i.test(sql) || /;\s*\S/.test(sql)) throw new RecordError('storage', 'raw SQL reads the record with one SELECT; it never writes it');
     let statement = this.reads.get(sql);
@@ -778,7 +1048,7 @@ class SqliteRecord implements RecordStore {
     }
     // Most recently used last, so the oldest goes first.
     this.reads.set(sql, statement);
-    return statement.all(...params);
+    return statement;
   }
 
   async startSlice(session: string): Promise<SliceEntry[]> {
@@ -804,7 +1074,7 @@ class SqliteRecord implements RecordStore {
 
   indexTranscripts(): Promise<void> {
     // One refresh at a time; each commits a session's rows on its own, so appends go between them.
-    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
+    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, this.options.readers ?? [], sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
     return this.indexing;
   }
 
@@ -880,7 +1150,7 @@ class SqliteRecord implements RecordStore {
 
   /** Waits for every queued stream event to commit or be refused. */
   private async settle(): Promise<void> {
-    while (this.queue.length || this.scheduled) await new Promise<void>((resolve) => setImmediate(resolve));
+    while (this.queue.length || this.fulls.length || this.scheduled) await new Promise<void>((resolve) => setImmediate(resolve));
   }
 
   /** A clean stop: no new appends, every one accepted committed or refused, the state recorded FULL. */
@@ -890,7 +1160,7 @@ class SqliteRecord implements RecordStore {
   }
   private async stop(): Promise<void> {
     await this.indexing.catch(() => undefined);
-    while (this.inFlight || this.queue.length || this.scheduled) await new Promise<void>((resolve) => setImmediate(resolve));
+    while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled) await new Promise<void>((resolve) => setImmediate(resolve));
     const lost = this.db.prepare('INSERT OR IGNORE INTO lost_sessions (session) VALUES (?)');
     const put = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
     this.full(() => {
@@ -904,7 +1174,7 @@ class SqliteRecord implements RecordStore {
 
 interface StoredRow {
   id: string; log_pos: bigint; v: bigint; ts: bigint; project_id: string | null; session_id: string | null; seq: bigint | null; agent: string | null;
-  writer: string; actor: string; scope: string; kind: string; subject: string | null; data: string; evidence: string | null; hash: string; unverified: bigint;
+  writer: string; actor: string; scope: string; kind: string; subject: string | null; data: string; evidence: string | null; hash: string; unverified: bigint; host: string | null;
 }
 function toEvent(row: StoredRow): Event {
   const event: Event = {
@@ -916,6 +1186,7 @@ function toEvent(row: StoredRow): Event {
   if (row.session_id !== null) event.session = row.session_id;
   if (row.project_id !== null) event.project = row.project_id;
   if (row.agent !== null) event.agent = row.agent;
+  if (row.host !== null) event.host = row.host;
   if (row.unverified) event.unverified = true;
   return event;
 }
@@ -931,16 +1202,18 @@ export interface RecordReader {
   archived(): Promise<string[]>;
   /** The same sessions with their agent, worktree and branch, and the SHA-256 of the newest transcript copy (#112). */
   sessions(): Promise<{ id: string; agent: string | null; worktree: string | null; branch: string | null; transcript: string }[]>;
-  /** Handles `deep find` searches besides transcripts: your decisions in force, and evidence that is neither media nor a transcript. */
+  /** Handles `deep find` searches besides transcripts: your decisions in force, and evidence that is neither media, a transcript nor held out from a session (#3229). */
   findable(): Promise<string[]>;
   /** As RecordStore's: through the index the hub keeps, and each session it doesn't hold from its transcript (#1515). */
   findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]>;
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
+  raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
+  backup(path: string): Promise<void>;
   close(): void;
 }
-export function openRecordReader(options: { path: string; evidence?: EvidenceStore }): RecordReader {
+export function openRecordReader(options: { path: string; evidence?: EvidenceStore; readers?: readonly TranscriptReader[] }): RecordReader {
   const db = openReadOnly(options.path);
-  const transcripts: Transcripts = new Map();
+  const transcripts = new Transcripts(options.readers ?? []);
   return {
     resolve: (handle) => resolveHandle(db, options.evidence, transcripts, handle),
     transcript: (session) => sessionTranscript(db, options.evidence, transcripts, session),
@@ -948,10 +1221,12 @@ export function openRecordReader(options: { path: string; evidence?: EvidenceSto
     sessions: async () => db.prepare('SELECT id, agent, worktree, branch, transcript FROM sessions WHERE transcript IS NOT NULL ORDER BY id').all() as Awaited<ReturnType<RecordReader['sessions']>>,
     findable: async () => [
       ...(db.prepare("SELECT id FROM decisions WHERE state = 'active' ORDER BY created, id").all() as { id: string }[]).map((r) => `decision:${r.id}`),
-      ...(db.prepare("SELECT hash FROM evidence WHERE type NOT IN ('png', 'jpeg', 'mp4') AND kind != 'transcript' ORDER BY hash").all() as { hash: string }[]).map((r) => `ev:${r.hash}`),
+      ...(db.prepare("SELECT hash FROM evidence WHERE type NOT IN ('png', 'jpeg', 'mp4', 'webm') AND kind NOT IN ('transcript', 'transcript-copy', 'held-out') ORDER BY hash").all() as { hash: string }[]).map((r) => `ev:${r.hash}`),
     ],
     findMessages: (terms, sessions) => findMessages(db, terms, sessions, (session) => sessionTranscript(db, options.evidence, transcripts, session)),
     touched: async (file, cwd) => touched(db, file, cwd),
+    raw: async (sql, params = []) => db.prepare(sql).all(...params),
+    backup: async (path) => { await db.backup(path); },
     close: () => db.close(),
   };
 }
@@ -961,7 +1236,7 @@ export async function openRecord(options: RecordOptions): Promise<RecordStore> {
   if (!isBackend(storage)) throw new RecordError('storage', `storage ${storage.name} is not one the record can write through`);
   const record = new SqliteRecord(options, storage);
   // A projection remade with new columns is filled again from the log, before recovery reads the tables.
-  if (record.stale) await record.rebuild();
+  if (record.stale) await record.rebuildStale();
   record.start();
   return record;
 }
@@ -978,6 +1253,81 @@ function syncFolder(dir: string): void {
 
 /** A backup made ready to put in place of the record: `put` swaps it in, `discard` drops it and leaves the record. */
 export interface PreparedRestore { generation: number; put(): void; discard(): void }
+
+/**
+ * What a restore of the backup at `from` takes away from the record at `to` (#3459), read before the OS asks you:
+ * `none` where no record is there; `later` where the record holds the backup's last event at its log position, so the
+ * backup is an earlier copy of it, with how many events it holds past that one and the newest one's time; `earlier`
+ * where the backup holds the record's last event at its position, so the restore takes no event away; `other` where
+ * neither holds the other's last, so the backup wasn't taken from it, with how many events it holds. Both files are
+ * only read.
+ */
+export type RestoreLoss = { kind: 'none' } | { kind: 'later'; events: number; newest?: number } | { kind: 'earlier' } | { kind: 'other'; events: number };
+type Last = { id: string; log_pos: number } | undefined;
+const lastOf = (db: Db): Last => db.prepare('SELECT id, log_pos FROM events ORDER BY log_pos DESC LIMIT 1').get() as Last;
+const holds = (db: Db, e: NonNullable<Last>): boolean => db.prepare('SELECT 1 FROM events WHERE id = ? AND log_pos = ?').get(e.id, e.log_pos) !== undefined;
+export function restoreLoss(from: string, to: string): RestoreLoss {
+  if (!existsSync(to)) return { kind: 'none' };
+  const hasEvents = (db: Db) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'events'").get() !== undefined;
+  // A read-only connection to a file in WAL mode makes its -wal and -shm; those it made in the backup's folder go again.
+  const made = [`${from}-wal`, `${from}-shm`].filter((f) => !existsSync(f));
+  let backup: Db | undefined;
+  try {
+    try {
+      backup = openReadOnly(from);
+      if (!hasEvents(backup)) throw new RecordError('storage', `${from} isn't a DeepBuild record: it holds no events table`);
+    } catch (error) {
+      throw error instanceof RecordError ? error : new RecordError('storage', `the backup at ${from} can't be read (${error instanceof Error ? error.message : String(error)})`);
+    }
+    const last = lastOf(backup);
+    try {
+      const record = openReadOnly(to);
+      try {
+        if (!hasEvents(record)) return { kind: 'none' };
+        if (last && !holds(record, last)) {
+          const theirs = lastOf(record);
+          if (theirs && holds(backup, theirs)) return { kind: 'earlier' };
+          return { kind: 'other', events: Number((record.prepare('SELECT count(*) AS n FROM events').get() as { n: number }).n) };
+        }
+        const after = last?.log_pos ?? 0;
+        const past = Number((record.prepare('SELECT count(*) AS n FROM events WHERE log_pos > ?').get(after) as { n: number }).n);
+        // The newest is the one appended last, by its log position, whatever time its writer gave it.
+        const newest = record.prepare('SELECT ts FROM events WHERE log_pos > ? ORDER BY log_pos DESC LIMIT 1').get(after) as { ts: number } | undefined;
+        return { kind: 'later', events: past, ...(newest ? { newest: Number(newest.ts) } : {}) };
+      } finally {
+        record.close();
+      }
+    } catch (error) {
+      throw new RecordError('storage', `the record at ${to} can't be read (${error instanceof Error ? error.message : String(error)}): move it aside, then restore again`);
+    }
+  } finally {
+    backup?.close();
+    for (const f of made) rmSync(f, { force: true });
+  }
+}
+
+/** The backup's file readied beside the record at `to`, as `prepare` left it there, so a swap cut off midway finishes. */
+const readied = (to: string, tmp: string, generation: number, discard: () => void): PreparedRestore => ({
+  generation,
+  put() {
+    // The replaced record's WAL would otherwise be read as the restored one's.
+    for (const f of [`${to}-wal`, `${to}-shm`]) rmSync(f, { force: true });
+    renameSync(tmp, to);
+    syncFolder(dirname(to));
+  },
+  discard,
+});
+
+/**
+ * The restore a cut left midway at `to` (#3459): the readied backup still beside the record, or, where it was already
+ * put in place, the record as it is, with nothing left to put. Neither file is changed until `put`.
+ */
+export function resumeRestore(to: string): PreparedRestore {
+  const tmp = `${to}.restoring`;
+  const discard = () => { for (const f of [tmp, `${tmp}-wal`, `${tmp}-shm`]) rmSync(f, { force: true }); };
+  if (existsSync(tmp)) return readied(to, tmp, metaOf(tmp).generation, discard);
+  return { generation: metaOf(to).generation, put() {}, discard() {} };
+}
 
 /**
  * Readies the backup at `from` to take the place of the record at `to` (#572), with the hub stopped and its lock held:
@@ -1024,16 +1374,7 @@ export async function prepareRestore(from: string, to: string): Promise<Prepared
     const record = new SqliteRecord({ path: tmp, now: Date.now }, fileStorage());
     await record.rebuild();
     record.sealRestored(generation, Math.max(copy.next, replaced.next));
-    return {
-      generation,
-      put() {
-        // The replaced record's WAL would otherwise be read as the restored one's.
-        for (const f of [`${to}-wal`, `${to}-shm`]) rmSync(f, { force: true });
-        renameSync(tmp, to);
-        syncFolder(dirname(to));
-      },
-      discard,
-    };
+    return readied(to, tmp, generation, discard);
   } catch (error) {
     discard();
     throw error;

@@ -78,6 +78,15 @@
     "decide_by": "R4"
   },
   {
+    "method": "session.page",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#1594",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "a session's page on a phone"
+  },
+  {
     "method": "changes.read",
     "since": "R1",
     "stability": "preview",
@@ -92,6 +101,24 @@
     "tracking": "#395",
     "preview_since": "R1",
     "decide_by": "R4"
+  },
+  {
+    "method": "handle.read",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#395",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep read and deep find in a session whose sandbox closes the evidence store"
+  },
+  {
+    "method": "eval.report",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#2495",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "scripts/config-eval.mjs run"
   },
   {
     "method": "numbers.read",
@@ -220,6 +247,14 @@
     "decide_by": "R4"
   },
   {
+    "method": "signin.open",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1349",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
     "method": "hub.stop",
     "since": "R1",
     "stability": "stable",
@@ -270,6 +305,18 @@
     "since": "R1",
     "stability": "stable",
     "called_by": "deep lease"
+  },
+  {
+    "method": "lease.gpu",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep-show"
+  },
+  {
+    "method": "lease.release",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep-show"
   },
   {
     "method": "extension.install",
@@ -408,19 +455,25 @@
     "method": "work.approve",
     "since": "R1",
     "stability": "preview",
-    "tracking": "#1332"
+    "tracking": "#1332",
+    "preview_since": "R1",
+    "decide_by": "R4"
   },
   {
     "method": "work.pause",
     "since": "R1",
     "stability": "preview",
-    "tracking": "#1332"
+    "tracking": "#1332",
+    "preview_since": "R1",
+    "decide_by": "R4"
   },
   {
     "method": "work.show",
     "since": "R1",
     "stability": "preview",
-    "tracking": "#1332"
+    "tracking": "#1332",
+    "preview_since": "R1",
+    "decide_by": "R4"
   },
   {
     "method": "job.submit",
@@ -569,6 +622,15 @@
     "called_by": "deep workspace drift"
   },
   {
+    "method": "workspace.task",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#1347",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep workspace task"
+  },
+  {
     "method": "project.views",
     "since": "R2",
     "stability": "preview",
@@ -626,6 +688,15 @@
     "since": "R1",
     "stability": "preview",
     "tracking": "#1334",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep hub promote"
+  },
+  {
+    "method": "hub.restart",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1865",
     "preview_since": "R1",
     "decide_by": "R4",
     "called_by": "deep hub promote"

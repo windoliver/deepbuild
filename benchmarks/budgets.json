@@ -138,6 +138,9 @@
         "append-20k"
       ],
       "margin": 0.5,
+      "criteria": [
+        "#3440.e9dfc29b"
+      ],
       "limits": {},
       "initialReason": "Issue #14 first measurement: the merge base has no record package. One process opens a record in a temp folder and appends 20,000 stream events fired 200 at a time, so p50 includes Node's start and the per-call limits (5,000 events a second, 2 ms p95) stay in tests/acceptance/14/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
@@ -149,6 +152,10 @@
         "replay-100k"
       ],
       "margin": 0.5,
+      "criteria": [
+        "#3440.e9dfc29b",
+        "#3544.37bd1895"
+      ],
       "limits": {},
       "initialReason": "Issue #14 first measurement: the merge base has no record package. One process appends a 100,000-event log, then drops every projection and rebuilds it by replay, so p50 includes the appends and Node's start and the replay's own limits (60 s per million events, 100 MB of working memory) stay in tests/acceptance/14/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
@@ -172,7 +179,10 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #319 first measurement: the merge base has the asks core (#318) but no task for it. One process appends 10,000 open asks over 2,000 sessions and loads the inbox projection once, so p50 includes the appends and Node's start and the load's own limit (under 100 ms) stays in tests/acceptance/319/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #319 first measurement: the merge base has the asks core (#318) but no task for it. One process appends 10,000 open asks over 2,000 sessions and loads the inbox projection once, so p50 includes the appends and Node's start and the load's own limit (under 100 ms) stays in tests/acceptance/319/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2646.0e7e5ac3"
+      ]
     },
     {
       "id": "plan-preview",
@@ -229,6 +239,16 @@
       "initialReason": "Issue #62 first measurement: the merge base has no learned layer. One process builds a 10,000-change learned layer over 200 archived transcripts, rolls back the newer 5,000 to a date, then drops every projection and rebuilds it by replay, so p50 includes the appends and Node's start and the rebuild's own limit (5 s) stays in tests/acceptance/62/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "hub-start-to-ready",
+      "command": ["node", "benchmarks/hub.mjs", "start-to-ready"],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #2332: first reading from main 9f93f1e7bbd7974eeda9f2e98c47851e07ad9bff on Mac17,10, Node 24.22.2, 2026-11-15: 5,004,036,860 hub-only instructions from process start to the core-ready stdout line, on a fresh home with the shipped guards. This command prints that live-process counter before shutdown; the perf lane also counts the whole command and its children. Acceptance compares 20 alternated pairs for at least 25% fewer startup instructions, no increase in the first SessionStart, prompt or PreToolUse, and no higher idle RSS. Wall time under this machine's load is a reading, not a passing budget.",
+      "criteria": [
+        "#3438.ac71a3bd"
+      ]
+    },
+    {
       "id": "hub-cold-start",
       "command": [
         "node",
@@ -237,7 +257,11 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #16 first measurement: the merge base has no hub. One process spawns `deep hub run` on a temp home and waits for its socket's hello, then stops it, so p50 includes Node's start twice; the issue's 500 ms cold start stays in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #16 first measurement: the merge base has no hub. One process spawns `deep hub run` on a temp home and waits for its socket's hello, then stops it, so p50 includes Node's start twice; the issue's 500 ms cold start stays in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3439.40137b0c",
+        "#3438.ac71a3bd"
+      ]
     },
     {
       "id": "hub-round-trip",
@@ -248,7 +272,11 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #16 first measurement: the merge base has no hub. One process starts the hub on a temp home and sends 1,000 PreToolUse requests, one connection each as deep-hook makes them, then stops it; the issue's 2 ms p95 round trip stays in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #16 first measurement: the merge base has no hub. One process starts the hub on a temp home and sends 1,000 PreToolUse requests, one connection each as deep-hook makes them, then stops it; the issue's 2 ms p95 round trip stays in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3439.40137b0c",
+        "#3438.ac71a3bd"
+      ]
     },
     {
       "id": "hub-idle",
@@ -258,8 +286,17 @@
         "idle"
       ],
       "margin": 0.5,
-      "limits": {},
-      "initialReason": "Issue #16 first measurement: the merge base has no hub. One process starts the hub on a temp home and leaves it idle for seven seconds, reading its CPU and resident memory; the issue's 0.5% idle CPU and 150 MB with 30 days of history stay in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "limits": {
+        "report.wakeupsPerSecond": 50,
+        "report.instructionsPerSecond": 4500000
+      },
+      "initialReason": "Issue #16 first measurement: the merge base has no hub. One process starts the hub on a temp home and leaves it idle for seven seconds, reading its CPU and resident memory; the issue's 0.5% idle CPU and 150 MB with 30 days of history stay in tests/acceptance/16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2646.0e7e5ac3",
+        "#3439.9382967d",
+        "#3548.4bf12cec",
+        "#3438.ac71a3bd"
+      ]
     },
     {
       "id": "hub-stream",
@@ -270,7 +307,10 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #34 first measurement: the merge base's hub has no App API stream with start IDs. One process starts the hub on a temp home, subscribes as the app and sends 1,000 PreToolUse requests, timing each from its write to the app's frame for its event; the issue's 50 ms p95 stays in tests/acceptance/34/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #34 first measurement: the merge base's hub has no App API stream with start IDs. One process starts the hub on a temp home, subscribes as the app and sends 1,000 PreToolUse requests, timing each from its write to the app's frame for its event; the issue's 50 ms p95 stays in tests/acceptance/34/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.ac71a3bd"
+      ]
     },
     {
       "id": "hub-history",
@@ -281,7 +321,11 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #34 first measurement: the merge base's events.read carries no start ID. One process seeds 30 days of history, about 3,000 events a day, through the record, starts the hub on it and pages the whole log as the app through events.read, so p50 includes the seeding and Node's start; the issue's 300 ms stays in tests/acceptance/34/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #34 first measurement: the merge base's events.read carries no start ID. One process seeds 30 days of history, about 3,000 events a day, through the record, starts the hub on it and pages the whole log as the app through events.read, so p50 includes the seeding and Node's start; the issue's 300 ms stays in tests/acceptance/34/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2646.0e7e5ac3",
+        "#3438.ac71a3bd"
+      ]
     },
     {
       "id": "hub-prompt",
@@ -292,7 +336,10 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #303 first measurement: the merge base's prompt hook opens no ask-task and has no task for it. One process starts the hub on a temp home and sends 1,000 UserPromptSubmit requests, each a new prompt that asks for a change, one connection each as deep-hook makes them, after 20 to warm up, then stops it; the issue's under 5 ms added to the prompt hook against the merge base stays in tests/acceptance/303/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #303 first measurement: the merge base's prompt hook opens no ask-task and has no task for it. One process starts the hub on a temp home and sends 1,000 UserPromptSubmit requests, each a new prompt that asks for a change, one connection each as deep-hook makes them, after 20 to warm up, then stops it; the issue's under 5 ms added to the prompt hook against the merge base stays in tests/acceptance/303/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.ac71a3bd"
+      ]
     },
     {
       "id": "hub-compact",
@@ -303,7 +350,96 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #340 first measurement: after a compaction the SessionStart hook sends the open asks' requirement IDs again. One process starts the hub on a temp home, starts a session, and sends 1,000 SessionStart requests with source compact, one connection each as deep-hook makes them, after 20 to warm up, then stops it; the issue's under 10 ms at p95 on top of process start stays in tests/acceptance/340/flow/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #340 first measurement: after a compaction the SessionStart hook sends the open asks' requirement IDs again. One process starts the hub on a temp home, starts a session, and sends 1,000 SessionStart requests with source compact, one connection each as deep-hook makes them, after 20 to warm up, then stops it; the issue's under 10 ms at p95 on top of process start stays in tests/acceptance/340/flow/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.ac71a3bd"
+      ]
+    },
+    {
+      "id": "hub-launchd-round-trip",
+      "command": [
+        "node",
+        "benchmarks/hub-launchd.mjs",
+        "round-trip"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "round_trip_p50_ratio": 1.5
+      },
+      "initialReason": "Issue #3438 first measurement: the merge base has no task that reads a hub launchd started; every hub task starts `deep hub run` as its own child. One process has `deep hub start` write the build's definition in a temp home, loads it into the user's launchd domain under a label of its own, reads the hub's parent process, and removes the label at its end. It sends hub-round-trip's 1,000 PreToolUse requests as one sample, 20 samples on that hub and 20 on a hub started as a child, in alternated rounds; the reading is the launchd-started hub's p50 over the child-started hub's. benchmarks/hub-launchd.mjs judge holds the report to the target on a reference Mac; a home under a temp folder reads BLOCKED with one ask; `absent` after the mode reads the same on a hub loaded with no ProcessType, for the other column. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.e9cc07fb"
+      ]
+    },
+    {
+      "id": "hub-launchd-record-append",
+      "command": [
+        "node",
+        "benchmarks/hub-launchd.mjs",
+        "record-append"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "record_append_p50_ratio": 1.5
+      },
+      "initialReason": "Issue #3438 first measurement: the merge base has no task that reads a hub launchd started; every hub task starts `deep hub run` as its own child. One process has `deep hub start` write the build's definition in a temp home, loads it into the user's launchd domain under a label of its own, reads the hub's parent process, and removes the label at its end. record-append-20k opens its own record and reaches no hub, so each hub starts it as a run, through run.start, and a sample is that run's time: 20 on that hub and 20 on a hub started as a child, in alternated rounds; the reading is the launchd-started hub's p50 over the child-started hub's. benchmarks/hub-launchd.mjs judge holds the report to the target on a reference Mac; a home under a temp folder reads BLOCKED with one ask; `absent` after the mode reads the same on a hub loaded with no ProcessType, for the other column. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.e9cc07fb"
+      ]
+    },
+    {
+      "id": "hub-launchd-hook-overhead",
+      "command": [
+        "node",
+        "benchmarks/hub-launchd.mjs",
+        "hook-overhead"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "hook_overhead_p95_ms": 10
+      },
+      "initialReason": "Issue #3438 first measurement: the merge base has no task that reads a hub launchd started; every hub task starts `deep hub run` as its own child. One process has `deep hub start` write the build's definition in a temp home, loads it into the user's launchd domain under a label of its own, reads the hub's parent process, and removes the label at its end. The home holds the shipped guard entries. hyperfine times 1,000 forwarded PreToolUse calls of the release deep-hook beside a native no-op binary, as deep-hook-overhead does, five times after a warm-up one; the reading is deep-hook's p95 less the no-op's, in ms. benchmarks/hub-launchd.mjs judge holds the report to the target on a reference Mac; a home under a temp folder reads BLOCKED with one ask; `absent` after the mode reads the same on a hub loaded with no ProcessType, for the other column. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.e9cc07fb"
+      ]
+    },
+    {
+      "id": "hub-launchd-idle",
+      "command": [
+        "node",
+        "benchmarks/hub-launchd.mjs",
+        "idle"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "idle_cpu_percent": 0.5
+      },
+      "initialReason": "Issue #3438 first measurement: the merge base has no task that reads a hub launchd started; every hub task starts `deep hub run` as its own child. One process has `deep hub start` write the build's definition in a temp home, loads it into the user's launchd domain under a label of its own, reads the hub's parent process, and removes the label at its end. After fifteen seconds to settle it reads the hub's CPU over five seconds, as hub-idle does, five times after a warm-up one; the reading is percent of one core. benchmarks/hub-launchd.mjs judge holds the report to the target on a reference Mac; a home under a temp folder reads BLOCKED with one ask; `absent` after the mode reads the same on a hub loaded with no ProcessType, for the other column. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.e9cc07fb"
+      ]
+    },
+    {
+      "id": "hub-launchd-commands",
+      "command": [
+        "node",
+        "benchmarks/hub-launchd.mjs",
+        "commands"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "spin_ratio": 1.2,
+        "write_sync_ratio": 1.2
+      },
+      "initialReason": "Issue #3438 first measurement: the merge base has no task that reads a hub launchd started; every hub task starts `deep hub run` as its own child. One process has `deep hub start` write the build's definition in a temp home, loads it into the user's launchd domain under a label of its own, reads the hub's parent process, and removes the label at its end. The hub starts two commands through run.start, a spin of one core sized to 5 s here and 256 MiB written and synced, each in 10 pairs with the same command run from this process, which of the two first alternating; a hub loaded with the type planted as Background starts the same pairs, its spin beside the pair's other two so a run fits the 300 s a budget run gets. The reading is the median pair's time over the terminal's; pairs that stay within 1.2 times under Background as well read INCONCLUSIVE. benchmarks/hub-launchd.mjs judge holds the report to the target on a reference Mac; a home under a temp folder reads BLOCKED with one ask; `absent` after the mode reads the same on a hub loaded with no ProcessType, for the other column. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3438.65e37fd0"
+      ]
     },
     {
       "id": "otlp-receive-20k-spans",
@@ -431,7 +567,12 @@
         "benchmarks/command-check.mjs"
       ],
       "margin": 0.5,
-      "limits": {},
+      "limits": {
+        "report.overheadPercent": 1
+      },
+      "criteria": [
+        "#1009.542330be"
+      ],
       "initialReason": "Issue #30 first measurement: the merge base has no command check kind. One process opens a record, the asks core and the supervisor in a temp folder and runs a 200-test Vitest project through the platform sandbox 10 times as the command check kind (runCommandCheck, counting from its reporter) and 10 times as a plain run under the same hermetic environment and loaders, interleaved, so p50 includes Node's start and both arms; the issue's 1% for counting tests stays in tests/acceptance/30/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
@@ -499,6 +640,27 @@
       "initialReason": "Issue #24 first measurement: the merge base has no deep inbox. One process seeds a heavy month of asks (20 sessions a day, five asks each; the first 29 days' asks closed at their defaults, the last day's 100 open), starts the hub on it and times five deep inbox runs after a warm-up, failing unless each lists every open ask; p50 includes the seeding and the hub's start. The issue's 300 ms stays in tests/acceptance/24/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "phone-reads",
+      "command": [
+        "node",
+        "benchmarks/phone-reads.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {
+        "report.coldOpenBytes": 25000,
+        "report.coldOpenGrowthPercent": 10,
+        "report.reconnectQueries": 12,
+        "report.turnFrames": 9,
+        "report.turnBytes": 4700
+      },
+      "initialReason": "Issue #1576 first measurement: the merge base pages none of its list reads and counts no queries. One process seeds records of 200 and 1,000 sessions (5 at work with an open ask each, 50 of the rest with an ask you answered), counts the bytes the hub sends a cold open (the app's hello, inbox.read, sessions.read) on each and the queries a reconnect's two reads report on the larger, then plays the first turn of adapters/corpus/claude-code/2.1.308/tools on an empty record and counts the frames and bytes its session's page gets once caught up. Every number is a count, held on any machine, so load can't void it; each ceiling sits just above this branch's reading (24,840 bytes, 0.33%, 12 queries, 8 frames, 4,019 bytes here; tests/acceptance/1576 reads the turn as 4,147 bytes under its longer temp paths). The turn reads one frame more, 9 frames and 4,440 bytes here, when the state pass, 200 ms after the stop, runs before the stop's claim is made, as it does with every core busy: a second session.state. The turn's ceilings hold both, and two runs under the same load read the same. coldOpenBytes and coldOpenGrowthPercent catch a list read that returns every row, as the merge base's sessions.read does (367,499 bytes on 1,000 sessions, growing with each one) and the planted reads-every-row does; reconnectQueries catches a query per row, as the planted query-per-row's inbox.read runs one for each ask on its page; turnFrames and turnBytes catch a frame per event, as the planted page-hook-frame-per-event sends a session's page (16 to 18 frames, 4,753 bytes or more). p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1576.bd04ffbe",
+        "#1576.054c1375",
+        "#1576.61b3806a"
+      ]
+    },
+    {
       "id": "lease-grant",
       "command": [
         "node",
@@ -507,6 +669,16 @@
       "margin": 0.5,
       "limits": {},
       "initialReason": "Issue #237 first measurement: the merge base has no lease table. One process opens a record and the lease table, grants 1,000 port leases one after another, refuses a second holder on each, then ends every holder and releases every lease, so p50 includes Node's start; the issue's 50 ms per grant stays in tests/acceptance/237/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
+      "id": "lease-ask",
+      "command": [
+        "node",
+        "benchmarks/lease-ask.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #3218 first measurement: the merge base has no ask for several resources. One process opens a record and the lease table, holds 1,000 leases from 250 asks of four (a cpu.slot, units of two pools and a port), then makes 1,000 asks of four refused on their fourth, so p50 includes Node's start; the issue's 1 ms per ask and 50 ms per grant with units stay in tests/acceptance/3218/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
       "id": "deep-mcp-30d",
@@ -657,6 +829,23 @@
       "initialReason": "Issue #18 first measurement: the merge base has no Claude Code bench. One process writes 100 sessions' transcripts over 30 days, each 2,000 lines of the corpus's recorded tools transcript, starts the hub on a temp home under the test VFS and backfills each through test.load, then counts the events through events.read, so p50 includes the writing, the hub's start and Node's; the issue's 2 minutes stays in tests/acceptance/18/kit/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "archive-growth",
+      "command": [
+        "node",
+        "benchmarks/archive-growth.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "ms": 1000,
+        "maxGapMs": 50,
+        "rise": 64000000,
+        "added": 2000000
+      },
+      "criteria": ["#2365.76739980", "#2365.51dff57d"],
+      "initialReason": "Issue #2365 first measurement: a 100 MB Claude Code transcript, 94% tool results and one 2 MB line, is archived and gains 1 MB. One warm-up and five fresh-process passes report only that added-megabyte pass's wall time, longest 5 ms timer gap, RSS rise and evidence bytes; the targets judge uses the issue's exact limits and the reference-Mac/load policy. Existing archive-live, archive-month and archive-backlog definitions remain unchanged."
+    },
+    {
       "id": "archive-live",
       "command": [
         "node",
@@ -697,7 +886,10 @@
       ],
       "margin": 0.5,
       "limits": {},
-      "initialReason": "Issue #19 first measurement: the merge base has no deep status. One process seeds a heavy month (20 sessions a day, each with a prompt, a tool call and a finished stop) and 30 live sessions (three with an open ask, three stuck), starts the hub on it and times five deep status runs after a warm-up, failing unless each shows every session that needs you or is stuck within its first 20 lines; p50 includes the seeding and the hub's start. The issue's 200 ms and 100 MB stay in tests/acceptance/19/status/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+      "initialReason": "Issue #19 first measurement: the merge base has no deep status. One process seeds a heavy month (20 sessions a day, each with a prompt, a tool call and a finished stop) and 30 live sessions (three with an open ask, three stuck), starts the hub on it and times five deep status runs after a warm-up, failing unless each shows every session that needs you or is stuck within its first 20 lines; p50 includes the seeding and the hub's start. The issue's 200 ms and 100 MB stay in tests/acceptance/19/status/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2646.0e7e5ac3"
+      ]
     },
     {
       "id": "deep-doctor",
@@ -730,6 +922,17 @@
       "margin": 0.5,
       "limits": {},
       "initialReason": "Issue #1515 first measurement: at the merge base deep find reads every archived transcript on every call, with no index. One process archives three hundred 40-message sessions, indexes them as the hub does after an archive pass, then runs deep find ten times each for part of a word, a Greek and a Chinese word, failing unless each finds its seeded message; p50 includes Node's start, the archive pass and the indexing. The issue's 100 ms per search stays in tests/acceptance/1515/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
+      "id": "commandk-lookup",
+      "command": [
+        "node",
+        "benchmarks/reading.mjs",
+        "lookup"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #2024 first measurement: at the merge base nothing looks up what ⌘K is given, so the task fails there. One process archives a thousand 40-message sessions, indexes them as the hub does after an archive pass, then runs ⌘K's lookup ten times each for a whole word, a Greek and a Chinese word, failing unless each finds its seeded message; p50 includes Node's start, the archive pass and the indexing. The issue's 200 ms to ⌘K's first hit stays in tests/acceptance/2024/budget.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
       "id": "wiki-build",
@@ -847,6 +1050,9 @@
         "terminal-60hz"
       ],
       "margin": 0.5,
+      "criteria": [
+        "#3441.e80d0654"
+      ],
       "limits": {},
       "initialReason": "Issue #402 first measurement: the merge base has no terminals. One process installs a plug-in whose panel shows a terminal's cell grid, feeds the terminal 600 numbered lines, one every 1/60 s, through `deep-show run` on the virtual clock, and reads its updates, failing unless every update is presented in a frame of its own; p50 includes Node's and the binary's start. The issue's 60 updates a second stays in tests/acceptance/402/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
@@ -967,7 +1173,8 @@
       },
       "initialReason": "Issue #854 first measurement: the merge base has no idle reading. Issue #1551: a release deep-show live holds the still fixture document in the app's real, shown window, from the moment it settles, for 60 s of the real clock a run, reading the frames it presented, the request-frame callbacks its display link ran, its wakeups and its CPU from its own process (proc_pid_rusage), and whether AppKit showed the window throughout; five runs after a warm-up one, so the command takes over six minutes. A run whose window was hidden, covered or on a sleeping display reads INCONCLUSIVE, and so does a headless one. A wakeup is a package-idle wakeup (Activity Monitor's Idle Wake Ups); interrupt wakeups are kept as a reading, since a process that has drawn with Metal takes about 22 a minute from the driver whatever it does. canvas.mjs judge holds frames on any machine and wakeups and CPU on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
       "criteria": [
-        "#854.022ea575"
+        "#854.022ea575",
+        "#3441.e80d0654"
       ]
     },
     {
@@ -988,6 +1195,43 @@
       "initialReason": "Issue #465 first measurement: the merge base has no flare, no mirror and no such task. A release deep-gpu draws one 1080p stage (a floor plate, twelve boxes, a sun, a point light, an orbiting camera) for 300 frames a side, five runs after a warm-up one, each a fresh process: the fused finish (print wear, tone curve, screen, grain, vignette) against none, a full flare against none and the floor as a mirror against not, each the difference of the sides' median GPU time, the mirror's as a share of the plain stage's; and film2d's indexed look at 320 x 180, scale 6, for its target bytes. canvas.mjs judge holds the bytes on any machine and the times on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#465.5d373d2b"
+      ]
+    },
+    {
+      "id": "canvas-lens-focus",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "lens-focus"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "dof_gpu_ms": 0.8
+      },
+      "initialReason": "Issue #468 first measurement: the merge base has no depth of field and no such task. A release deep-gpu draws #465's 1080p stage (a floor plate, twelve boxes, a sun, a point light, an orbiting camera) through a 50 mm lens at f/2.8 for 300 frames a side, five runs after a warm-up one, each a fresh process: an effect@1 of kind dof (64 taps, focus 6 m) against none, the difference of the sides' median GPU time. canvas.mjs judge holds it on a reference Mac; tests/acceptance/468/ac5-budgets.test.ts holds the issue's numbers for the dof, the paints and the composed transition. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#468.43d77df2"
+      ]
+    },
+    {
+      "id": "canvas-figure-budgets",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "figure-budgets"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "redraw_wall_ms": 8.33,
+        "parts_wall_ms": 8.33,
+        "inset_lit_gpu_ms": 0.2,
+        "inset_unlit_gpu_ms": 0.3
+      },
+      "initialReason": "Issue #508 first measurement: the merge base has no figure fixtures, no view3d track and no such task. A release deep-gpu draws, at 1080p: the turbofan fixture at 120 fps with its throttle moved to the top at 1 s, the redrawn frame's wall ms; 500 boxes in five assemblies taken apart while the camera orbits, the worst frame's wall ms over 600 frames at 120 fps; and a projected inset over the left half of a floor, lit and unlit, less the floor alone, the difference of the median GPU ms over 120 frames. Five runs after a warm-up one, each a fresh process. canvas.mjs judge holds it on a reference Mac; tests/acceptance/508/ac4-budgets.test.ts holds the issue's numbers. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#508.822d5a2c"
       ]
     },
     {
@@ -1041,6 +1285,109 @@
       "initialReason": "Issue #268 first measurement: the merge base has no shore on water and no such task. A release deep-gpu draws #166's 400 m lake filling the lower half of a 1080p frame with its shore on (twelve piles, a quay and a floating deck in its collection, cell 0.25, shade 0.5) against the same plate and items as a plain mirror, 300 frames a side, five runs after a warm-up one, each a fresh process; the difference of the sides' median GPU time, so the mirror's own pass is in both. The field's bake time is printed as a reading with no limit. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#268.b2dd7e77"
+      ]
+    },
+    {
+      "id": "canvas-water-flow",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "water-flow"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "flow_sheet_gpu_ms": 0.4
+      },
+      "initialReason": "Issue #968 first measurement: the merge base has no flow on water and no such task. A release deep-gpu draws a 30 m x 20 m sheet of water of 256 x 256 cells with flow along a straight curve down its middle (speed 1.5, cycle 2, a 3 m/s breeze's waves and the default ripples), seen straight down so it fills a third of a 1080p frame, against the same sheet with plain water, 300 frames a side, five runs after a warm-up one, each a fresh process; the difference of the sides' median GPU time is what the flow adds. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#968.3dca895d"
+      ]
+    },
+    {
+      "id": "canvas-water-rings",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "water-rings"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "rings_pond_gpu_ms": 0.3
+      },
+      "initialReason": "Issue #2760 first measurement: the merge base has no rings on water where something touches it and no such task. A release deep-gpu draws a 12 m x 8 m pond of 128 x 128 cells, seen straight down from 16 m so it fills half a 1080p frame, whose water's rings read a logic item's occurrence list (64 touches in one step every 122 steps, so 64 rings are alive at the default span and never more), against the same pond and logic item with plain water, 300 frames a side, five runs after a warm-up one, each a fresh process; the difference of the sides' median GPU time is what the rings add. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2760.6dfadd78"
+      ]
+    },
+    {
+      "id": "canvas-water-sea",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "water-sea"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "sea_gpu_ms": 0.6
+      },
+      "initialReason": "Issue #3033 first measurement: the merge base has no sea on water and no such task. A release deep-gpu draws a 1 km x 1 km plate of 256 x 256 cells, seen by a level camera 12 m up and 60 m in from its near edge so the water fills the lower half of a 1080p frame, as a sea of 64 waves from a 10 m/s wind against the same plate with that wind's four waves, 300 frames a side, five runs after a warm-up one, each a fresh process; the difference of the sides' median GPU time is what the sea adds. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3033.49bf9e99"
+      ]
+    },
+    {
+      "id": "canvas-atlas-draw",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "atlas-draw"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "draw_rows_frame_ms": 0.1
+      },
+      "initialReason": "Issue #2386 first measurement: the merge base draws every atlas row as its grid's cell and has no such task. A release deep-show's frames of 10,000 atlas rows on a 100 x 100 square grid of 4 u cells, each a 4 x 8 px tile with draw [4, 8] and anchor [0.5, 0.75], against the same set without the two fields, each sliding 15 u a second along x by a keyed channel so each of the 300 frames a side places every row again, five runs after a warm-up one, each a fresh process, the side that goes first alternating; the difference of the sides' median frame time is what draw adds. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2386.b3f6fe16"
+      ]
+    },
+    {
+      "id": "canvas-atlas-slice",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "atlas-slice"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "slice_rows_frame_ms": 0.2
+      },
+      "initialReason": "Issue #2039 first measurement: the merge base reads no slice, draws every free atlas row as one quad of its cell and has no such task. A release deep-show's frames of 500 free rows of one 24 x 24 px atlas cell, 25 across and 20 down, each with slice 8 on each side and its own box 32 to 48 u wide and 32 or 40 u tall, against the same rows with no slice, w and h, each set sliding 15 u a second along x by a keyed channel so each of the 300 frames a side places every row again, five runs after a warm-up one, each a fresh process, the side that goes first alternating; the difference of the sides' median frame time is what slice adds. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2039.2e193c48"
+      ]
+    },
+    {
+      "id": "canvas-local-tone-map",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "local-tone-map"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "local_1080p_gpu_ms": 0.6,
+        "local_2160p_gpu_ms": 2
+      },
+      "initialReason": "Issue #971 first measurement: the merge base has no local tone map and no such task. A release deep-gpu draws #465's stage under a filmic look at 1920 x 1080 and at 3840 x 2160, with local {strength: 0.5} on the look and without, 300 frames a side, five runs after a warm-up one, each a fresh process; the difference of the sides' median GPU time at each size is what the local tone map adds. canvas.mjs judge holds the times on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#971.ae60e422"
       ]
     },
     {
@@ -1374,6 +1721,16 @@
       "initialReason": "Issue #1425 first measurement: at the merge base a panel imports the toolkit itself and loads with no module check. One process loads each of the 12 panels in crates/deep-app/panels through `deep-panel-host run`, which runs the app's loader (the module check, then @deepbuild/panel written where gpui-shell resolves it), and updates each 20 times; p50 includes Node's and the binary's start. The issue's 4 ms per update and 1 ms the check may add to a load stay in tests/acceptance/1425/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "panel-rules-500",
+      "command": [
+        "node",
+        "benchmarks/panel-rules.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #3233 first measurement: at the merge base panel@1 has no rule on reading or reach, so the rules' time is new. One `deep-app panel-bench` run of a fresh panel host on a 500-node panel (249 rows, each a named press that takes focus, its text #595959 on the root's #ffffff) times the three rules on each of 100 updates' trees, in the app; p50 includes Node's and both binaries' start. The issue's 1 ms the rules may add to the check of a 500-node update stays in tests/acceptance/3233/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
       "id": "media-soak",
       "command": [
         "node",
@@ -1425,6 +1782,16 @@
       "initialReason": "Issue #154 first measurement: the merge base has no score renderer. Six 60 s stems of one score (two sampled, two plucked, two synth) render at once, each in its own score-render@1.0.0 process given its params on stdin as the hub gives them; p50 is the wall time from the first start to the last exit, Node's starts included. The issue's 60 s limit on the reference Mac and the cached stems that start no process stay in tests/acceptance/154/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "synth-voices",
+      "command": [
+        "node",
+        "benchmarks/synth.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #204 first measurement (#204.0458a4e3): the merge base has no synth. One `deep-show run` installs a pack whose one preset has 8 nodes (two saws, pink noise, a mix, a lowpass, an envelope, a gain and an echo) and renders one strip of it with 32 voices for 10 s of a media document through media_mix in one segment, Node's spawn and the binary's start included; the perf lane's other tasks, which hold no synth, are the documents that must gain no work per block. The issue's 10% of one core, the 50 ms restore and no work per block without a synth stay in tests/acceptance/204/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
       "id": "export-fidelity",
       "command": [
         "node",
@@ -1435,7 +1802,804 @@
       "limits": {},
       "initialReason": "Issue #157 first measurement (#157.d2250c69): the merge base reads no delivery back. One `deep-show run` exports a 10 s 1920 × 1080 film at 60 fps (600 frames, a bar moving a pixel a frame) as H.264 with AAC, which now checks the delivery from its own bytes in a fresh decode worker and encodes the colour probe; it prints the receipt's fidelity.decode_seconds (at most 1.25 s, 8x real time) and color_probe.seconds (under 1 s), which tests/acceptance/157/budgets.test.ts judges on a reference Mac. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
-        "#157.d2250c69"
+        "#157.d2250c69",
+        "#518.b0585e2f",
+        "#231.f202d6a5"
+      ]
+    },
+    {
+      "id": "lottie-export",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "lottie-export"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #162 first measurement (#162.30ea626f): the merge base has no Lottie target. One `deep-show run` exports a 200-item title with 2,000 Bézier keys (ten on each rect's x over 4 s, 30 fps) to Lottie, its fidelity check reading 20 sampled frames back through the pinned reference renderer; it prints the receipt's timing.wall (under 1 s), which tests/acceptance/162/budgets.test.ts judges on a reference Mac with the 1 MB import's time and memory. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#162.30ea626f"
+      ]
+    },
+    {
+      "id": "pptx-export",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "pptx-export"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #732 first measurement (#732.bbcc6582): the merge base has no pptx target. One `deep-show run` exports a 20-stage piece to a deck at 1920 x 1080, two of its stages showing a 3D display whose screen carries an inset, its fidelity check reading the file back and drawing each slide with the pinned LibreOffice; it prints the receipt's timing.wall (under 5 s), which tests/acceptance/732/ac10-budgets.test.ts judges on a reference Mac. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#732.bbcc6582"
+      ]
+    },
+    {
+      "id": "narration-transcript",
+      "command": [
+        "node",
+        "benchmarks/narration.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #509 first measurement (#509.39975b5a): the merge base has no transcriber. A 60 s narrated film, twelve kokoro@0.9.4 lines over a quiet bed in a 48 kHz mix, has each line's own audio and its mix window (t − 0.15 s to t + its length + 0.25 s) transcribed by whisper-cpp@1.9.5 on the speech plug-in's model host, already running on 127.0.0.1:8720, as narration.transcript's tool takes them, a call per four cores at once; the lines are spoken once and kept by hash in the temp folder, so p50 is the 24 transcriptions with Node's start. The issue's 60 s limit on the reference Mac's CPU and the power bakes' 800 B/s per channel stay with the issue's budget tests. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#509.39975b5a"
+      ]
+    },
+    {
+      "id": "canvas-game-state",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "game-state"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "compare_ms": 0.2,
+        "remap_row_us": 20,
+        "remap_layer_ms": 1,
+        "upload_slots_ms": 0.5,
+        "overlay_upload_ms": 0.1,
+        "fit_check_ms": 2000,
+        "idle_steps": 0
+      },
+      "initialReason": "Issue #538 first measurement: the merge base reports none of live game state's costs and has no such task. Release deep-show's frames with timings read each logic step's comparison of the 1 MiB a program writes (compares) and each remap of a 9,216-row atlas layer, one row a step and every row on its first frame and five seeks back (remaps[].ms); deep_show with timing reads the fit check over a 5,000-key copy table in en, fr and de (timing.copy_fit_ms); release deep-gpu's view3d with timings reads each frame's upload of 1,000 changed slots of a 100,000-slot instancer and of a 256 x 256 terrain overlay (upload_ms); and a still document with no logic columns counts the operators its frames after the first run past a bare document's (the scheduler's ran). Each reading is the median of its frames, five runs after a warm-up one, each a fresh process per binary. canvas.mjs judge holds the times on a reference Mac and the count anywhere. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#538.ed6f8052"
+      ]
+    },
+    {
+      "id": "canvas-axes3d",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "axes3d"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "axes_over_marks": 1.05,
+        "still_maps": 0
+      },
+      "initialReason": "Issue #226 first measurement (#226.6a40f5c8): the merge base has no 3D axes. A release deep-gpu draws criterion 7's axes (three linear scales on [-4, 4] over 8 m, the xy grid plane, labels facing the camera) and the same lines, ticks, labels and plane written as mark.line@1 and mark.text@1, each orbiting at 1920 x 1080 for 300 frames with GPU timings, in alternating order, five runs after a warm-up one; and the axes with a point carrying mod.axes@1 under a still camera for four frames, counting the items its frames 1 to 3 map. canvas.mjs judge holds the axes' p95 GPU frame to 1.05 x the marks' (axes_over_marks) and the still frames' maps to 0 (still_maps, a count judged on any machine). p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#226.6a40f5c8"
+      ]
+    },
+    {
+      "id": "page-export",
+      "command": [
+        "node",
+        "benchmarks/page.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #169 first measurement (#169.e6c2fc38): the merge base has no playable page. One `deep-show run` exports a 2D walkthrough of four stages, an explode toggle and three finishes (24 states, 144 edges) as a page at 320 × 180 and 30 fps, each state's still and each edge's clip rendered through the export; it prints the receipt's timing.wall and bytes. The criterion's limits (the 1080p30 walkthrough under 4 minutes and 250 MB, the player under 100 KB) are judged by tests/acceptance/169/budgets.test.ts on a reference Mac. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#169.e6c2fc38"
+      ]
+    },
+    {
+      "id": "web-export",
+      "command": [
+        "node",
+        "benchmarks/web.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {
+        "report.figure_brotli_bytes": 2556890,
+        "report.game2d_brotli_bytes": 4977487,
+        "report.full_brotli_bytes": 7973566
+      },
+      "initialReason": "Issue #172 first measurement (#172.1e1f958d): the merge base has no web player. One `deep-show run` exports a 2D figure to the web and reads its bundle's player (the WebAssembly and JavaScript it is made of, fonts and assets aside), each compressed with Brotli at quality 11; it prints those bytes and the bundle's. The criterion's limits (the player under 12 MB compressed without fonts and assets, the lab's first frame under 3 s in Chrome, 60 fps at 1080p) are judged by tests/acceptance/172/budgets.test.ts on a reference Mac. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "changeReason": "Issue #3518, 2026-11-27: the three prebuilt sets grew 8.5%, 22.2% and 19.0% from Nov 19 to Nov 25 and no limit failed, so each set's compressed size, as crates/deep-player/web/dist/sets.json records it and as Brotli at quality 11 measures its two committed files, is held as a count ceiling at its value on main at b134dd38f: figure 2,556,890 B, game2d 4,977,487 B and full 7,973,566 B. This is the task's one move with a reason (#12), so from here a ceiling only moves down, and a raise needs an approved proposal (#2665), which says what the bytes are for.",
+      "criteria": [
+        "#172.1e1f958d",
+        "#2892.d7212061"
+      ]
+    },
+    {
+      "id": "physics-module",
+      "command": [
+        "node",
+        "benchmarks/physics.mjs",
+        "module"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "bridge_step_ms": 2,
+        "stress_step_ms": 2,
+        "bake_10s_ms": 1000,
+        "world_mb": 50,
+        "startup_ms": 5
+      },
+      "initialReason": "Issue #524 first measurement: the merge base has no soft bodies, no rope bridge lab and no such task. Release deep-physics times the rope bridge lab's 600 steps and a 200-body stack's, each step on its own clock, and bakes the bridge 1,200 steps (10 s) in one process, its wall time and peak resident memory read by /usr/bin/time -l; release deep-show's registry reads the seal's interface checks, in whose pass the runtime digest is hashed. One warm-up and five runs each, each a fresh process. physics.mjs judge holds each target on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#524.584c6e80"
+      ]
+    },
+    {
+      "id": "physics-soft-labs",
+      "command": [
+        "node",
+        "benchmarks/physics.mjs",
+        "soft-labs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "bridge_step_ms": 2,
+        "banner_step_ms": 2
+      },
+      "initialReason": "Issue #524 first measurement: the merge base steps no soft body and has no lab documents or such task. Release deep-physics times each of the rope bridge and banner labs' 600 steps, the steps their goldens record, on its own clock, the 95th percentile a run, one warm-up and five runs each in a fresh process. physics.mjs judge holds each target on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#524.d7f0282a"
+      ]
+    },
+    {
+      "id": "physics-behavior-kit",
+      "command": [
+        "node",
+        "benchmarks/physics.mjs",
+        "kit"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "kit_native_s": 60,
+        "kit_wasm32_s": 60
+      },
+      "initialReason": "Issue #191 first measurement: the merge base has no behavior kit. Release deep-physics runs the whole kit on Rapier in one process, and scripts/physics-wasm32.mjs runs it in wasm32; each run's wall time, one warm-up and five runs each. physics.mjs judge holds each target, 60 s per backend and target, on a reference Mac. The trial's 15 minutes and the bakes' no added work stay in tests/acceptance/191/ac8-budgets.test.ts. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#191.8b5fd147"
+      ]
+    },
+    {
+      "id": "canvas-logic-budgets",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "logic-budgets"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "occurrences_64_ms": 0.05,
+        "linear_1000_vec3_ms": 0.1,
+        "preview_4mib_ms": 1,
+        "checkpoint_3_pages_ms": 0.5
+      },
+      "initialReason": "Issue #548 first measurement (#548.154ef157): the merge base has no previews, reports no checkpoint store time and has no such task. One long-lived release deep-logic per run reads 600 steps of an item emitting 64 occurrence rows a step less 600 of its twin with the same stores and no rows, per step; the median frame of a 10 Hz swarm's live view writing 1,000 vec3 elements linear less the same swarm held; the median frame of a hover change on a 4 MiB item's preview less a still frame's, no step in either; and the median store time the ring reports of a 480-step bake's checkpoints of 3 written pages of a 32 MiB memory. Five runs after a warm-up one; canvas.mjs judge holds each reading to its target on a reference Mac. The counters (an idle turn-clock item and a piece using none of these do no work per frame) are tests/acceptance/548's. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#548.154ef157"
+      ]
+    },
+    {
+      "id": "canvas-surface",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "surface"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "rebuild_128_ms": 2
+      },
+      "initialReason": "Issue #224 first measurement (#224.e2f417bd): the merge base has no surface@1 builder. A release deep-show presents criterion 2's helicoid-to-catenoid family (a surface@1 over u in [-pi/2, pi/2], v in [-1, 1], max [128, 128], tolerance 1e-5 m, theta on a document slider) and asks geometry with timings at each of four slider entries, each row the family built afresh at that theta on the host's threads; a run's reading is the median of the four build times, one warm-up and five runs, each a fresh process. canvas.mjs judge holds rebuild_128_ms to 2 ms on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#224.e2f417bd"
+      ]
+    },
+    {
+      "id": "canvas-code-film",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "code-film"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "tokens_2000_lines_ms": 5,
+        "diff_400_lines_ms": 20,
+        "seek_10_min_ms": 5,
+        "still_code_steps": 0
+      },
+      "initialReason": "Issue #1968 first measurement (#1968.161c44a9): the merge base has no text_diff and reports no code timings. A release deep-show presents five documents by the agent's session and reads frames: a 2,000-line code item's tokens mapped to runs in the look as a change maps them (frames timings, tokens ms, the median of five frames); two 400-line versions under a text_diff read and aligned as the check aligns them, edits spread from the first line to the last (aligns ms, the median of five frames); a board whose cell grid plays a ten-minute terminal recording, sought to five times out of order after a frame at 0 s (the slowest frame's scheduler time); and a film with a dot moving every frame with a still code item and without it, the nodes frames 2 to 6 run with it beyond those without it. One warm-up and five runs, each a fresh process; canvas.mjs judge holds the three times to their targets on a reference Mac and the count on any machine. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1968.161c44a9"
+      ]
+    },
+    {
+      "id": "canvas-text-reflow",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "text-reflow"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "width_change_50kb_ms": 5,
+        "typed_char_50kb_ms": 2
+      },
+      "initialReason": "Issue #1430 first measurement (#1430.8a0fdfd2): the merge base keys its one shaped-run cache on the width and shapes a text whole, so a new width or one typed character shapes all of it again. A release deep-text shape lays a 50 KB text of 100 paragraphs out at 640 px, then at five other widths (width_change_50kb_ms) and five times with one more character typed into a paragraph (typed_char_50kb_ms), each the shaper's time for its line and a run's reading the median of its five; one warm-up and five runs, each a fresh process. canvas.mjs judge holds both times to their targets on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1430.8a0fdfd2"
+      ]
+    },
+    {
+      "id": "logic-between-steps",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "between-steps"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "cast_256_ms": 1.3,
+        "mirror_1pct_ms": 0.1,
+        "idle_work": 0
+      },
+      "initialReason": "Issue #213 first measurement: the merge base has no between-step services or mirror reads and no such task. Release deep-show's logic call reads each step's service_ns, the CPU time physics.cast@1 took answering a logic item's 256 rays in a level of 300 static boxes (cast_256_ms, the median of steps 0 to 58); release deep-logic's bake reads each step's mirror_ns, the time updating a mirror of a 1,000,000-element f64 array whose writer changed 1% in 64 runs (mirror_1pct_ms, the median of steps 1 to 63); and an item with neither counts its steps that read either time (idle_work). Five runs after a warm-up one; canvas.mjs judge holds the times on a reference Mac and the count anywhere. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#213.16543e66"
+      ]
+    },
+    {
+      "id": "logic-world-pages",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "world-pages"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "moves_8_ms": 0.3,
+        "checkpoint_50_ms": 0.1,
+        "checkpoint_50_bytes": 2048,
+        "idle_work": 0
+      },
+      "initialReason": "Issue #211 first measurement: the merge base has no world pages and no such task. Release deep-logic's bake of a world of 2,048 pages whose step asks for 8 fresh pages and writes 5 of every 8 as they land reads each step's pages_ns, the CPU time the logic module took running the 8 moves before it, 5 of them writing a page back (moves_8_ms, the median of steps 11 to 199), and each checkpoint's map_ns and map_bytes, the time and the bytes its 50 changed page map entries add (checkpoint_50_ms, the median of checkpoints 30 to 200, and checkpoint_50_bytes, their largest); and an item without pages counts its steps that read a move's time and its checkpoints that carry a page part (idle_work). Five runs after a warm-up one; canvas.mjs judge holds the times on a reference Mac and the bytes and the count anywhere. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#211.c0b6687b"
+      ]
+    },
+    {
+      "id": "playtest-maze",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "playtest-maze"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "maze_40_runs_s": 300,
+        "idle_work": 0
+      },
+      "initialReason": "Issue #184 first measurement: the merge base has no play mode and no playtest. On release builds, the playtest's own runner (packages/checks/playtest/run.ts) plays the plug-in's kit maze in 40 runs of 120 s, 20 by its route bot and 20 by a policy of seeded presses every 0.25 s, each run then replayed without its bot, on two deep-drive replicas: maze_40_runs_s, five runs after a warm-up, which canvas.mjs judge holds to 300 s on a reference Mac. idle_work counts the steps at which the maze played with no bot spends other fuel than deep-logic's own bake of it, judged anywhere: a piece played without the plug-in gains no work.",
+      "criteria": [
+        "#184.0bdc1a84"
+      ]
+    },
+    {
+      "id": "playtest-throughput",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "playtest-throughput"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "fixture_realtime_x": 50
+      },
+      "initialReason": "Issue #184 first measurement: the merge base has no play mode. On release builds, 20 runs of the 2-minute kit maze by a policy of seeded presses, each run then replayed to its full-state hash, on four deep-drive replicas: fixture_realtime_x, 20 × 120 s over the batch's seconds, five runs after a warm-up, a floor canvas.mjs judge holds at 50 times or faster on a reference Mac. With --planted renders-unkept-frames the replicas render a frame every step and fall under it.",
+      "criteria": [
+        "#184.694b8a04"
+      ]
+    },
+    {
+      "id": "playtest-crawler",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "playtest-crawler"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "crawler_80_runs_s": 300,
+        "legal_added_s": 60,
+        "reach_200_floors_s": 1,
+        "idle_work": 0
+      },
+      "initialReason": "Issue #556 first measurement: the merge base has no grid.reach. On release builds, on two deep-drive replicas, #555's playtest of its crawler (the playtest plug-in's grid.reach kit fixture), 4 bots × 20 runs of 4,000 steps, each run then replayed: crawler_80_runs_s, held to 300 s; rules.legal over those 80 runs: legal_added_s, held to 60 s; grid.reach's own searches over 200 recorded floors (200 descender runs of 2 steps): reach_200_floors_s, held to 1 s; five runs after a warm-up, judged on a reference Mac. idle_work counts the steps at which the crawler played with no play interface and no bot spends other fuel than deep-logic's own bake of it, judged anywhere: a piece with no play interface gains no work.",
+      "criteria": [
+        "#556.eb50d272",
+        "#3263.530bc8ce"
+      ]
+    },
+    {
+      "id": "canvas-art-frames",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "art-frames"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "frame_gpu_p95_ms": 10,
+        "frame_cpu_p95_ms": 4
+      },
+      "initialReason": "Issue #463 first measurement: the merge base has no art@1 pack. A release deep-gpu plays the shared test scene (tests/acceptance/463/fixtures/scene.json) in each art@1 look by ID, the pack installed, at 1080p, in 2D through film2d and in 3D through view3d, 300 timed frames after 30 warm ones, and the worst look's p95s are held to the showpiece class's limits; five runs after a warm-up one, each a fresh process. tests/acceptance/463/ac2-budgets.test.ts holds the issue's numbers by the design's rule on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#463.7c8d3f4b"
+      ]
+    },
+    {
+      "id": "canvas-art-regions",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "art-regions"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "edge_frame_ratio": 2
+      },
+      "initialReason": "Issue #463 first measurement: the merge base has no art@1 pack. A release deep-gpu plays each art@1 look, the next look of the list, and the scene with a region in that next look whose edge stays in view (tests/acceptance/463/fixtures/scene-region.json), at 1080p in 2D and 3D, 300 timed frames after 30 warm ones, and the worst pair's p95 GPU with the edge over the costlier look alone is held to twice; five runs after a warm-up one, each a fresh process. tests/acceptance/463/ac2-budgets.test.ts holds the issue's numbers by the design's rule on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#463.7c8d3f4b"
+      ]
+    },
+    {
+      "id": "canvas-art-switch",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "art-switch"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "switch_ms": 100
+      },
+      "initialReason": "Issue #463 first measurement: the merge base has no art@1 pack. A release deep-gpu plays the shared test scene's 2D film and switches between every ordered pair of art@1 looks, each switch timed from its request to the first frame drawn in the new look, read back from the window, and the slowest is held to switch_ms; five runs after a warm-up one, each a fresh process. tests/acceptance/463/ac2-budgets.test.ts holds the issue's numbers by the design's rule on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#463.7c8d3f4b"
+      ]
+    },
+    {
+      "id": "canvas-math",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "math"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "math_over_hand": 1.05,
+        "frame_expansions": 0
+      },
+      "initialReason": "Issue #233 first measurement (#233.f4f81b7b): the merge base has no math@1 pack. A release deep-gpu draws criterion 11's math@1 document (math.axes on x [-3, 3] and y [0, 9] over 8 x 5 units, x squared plotted on them, and a square a channel moves) and the same document's expansion written by hand, each under frame_budget at 1920 x 1080 for 5 s at 60 fps in look clean, in alternating order, one warm-up and five runs; a release deep-show evaluates the math document at 0.55 s and counts the nodes that ran for an instance itself. canvas.mjs judge holds the math document's median GPU p95 to 1.05 x the hand-written one's (math_over_hand) and the instance nodes to 0 (frame_expansions, a count judged on any machine). p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#233.f4f81b7b"
+      ]
+    },
+    {
+      "id": "canvas-tree",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "tree"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "tree_build_ms": 20,
+        "forest_draws_per_variant_material": 1
+      },
+      "initialReason": "Issue #1636 first measurement: the merge base has no tree builder and no such task. Release deep-show's geometry call with timings builds a 4-level tree@1 of 4 children a fork, 12 sides and 10 rings (about 21,000 triangles) and reads its build_ms, the builder's own time with its count; and release deep-gpu draws a forest of 10,000 instances of 8 seeded tree variants, each in a bark and a leaf material, for one frame with counts, the reading the most color-pass draws any (variant, material) takes. Five runs after a warm-up one, each a fresh process per binary. canvas.mjs judge holds the time on a reference Mac and the count anywhere. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1636.2d5eb798"
+      ]
+    },
+    {
+      "id": "canvas-fog-linear",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "fog-linear"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "linear_over_exp": 1.02
+      },
+      "initialReason": "Issue #1992 first measurement: the merge base reads no linear fog curve and has no such task. Release deep-gpu draws the castle's orbit, 300 frames at 30 fps at its own size with timings, with its exp fog as committed and with fog_curve linear {near: 0, far: 693}, the same halfway distance, each in a fresh process, five runs after a warm-up one; the reading is the ratio of their p50 GPU frame times. canvas.mjs judge holds the ratio on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1992.9d39bde2"
+      ]
+    },
+    {
+      "id": "hub-lifecycle-start",
+      "command": [
+        "node",
+        "benchmarks/hub-lifecycle.mjs",
+        "start"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "start": 60
+      },
+      "initialReason": "Issue #2330 first measurement: the base has lifecycle commands but no registered lifecycle task, so an absent task is INITIAL, not retroactive base proof. Reuse the sealed redraft's real socket answering at spawn + 30 ms, its 30-35 ms qualification, silent CLI success and bracketed completion lag. One warm-up then five readings; judge all five upper bounds against 60 ms and failing lower bounds by the unchanged reference-Mac margin. The budget runner takes 20 samples per side when the task exists, retaining environment and instruction-counter evidence; p50 and peak memory get a 50% merge-base margin. Standalone --check is not budget proof; the original polling base still needs its authorized wrong-program run.",
+      "criteria": [
+        "#2330.c6939f4f"
+      ]
+    },
+    {
+      "id": "hub-lifecycle-stop",
+      "command": [
+        "node",
+        "benchmarks/hub-lifecycle.mjs",
+        "stop"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "stop": 30,
+        "early-close": 30
+      },
+      "initialReason": "Issue #2330 first measurement: the base has lifecycle commands but no registered lifecycle task, so an absent task is INITIAL, not retroactive base proof. Reuse the sealed redraft's normal stop, early control EOF with the socket still answering for 200 ms, and stubborn peer past the 15 s limit; preserve every safety assertion. One warm-up then five readings per timed scenario; judge all five upper bounds against 30 ms and failing lower bounds by the unchanged reference-Mac margin. The budget runner takes 20 samples per side when the task exists, retaining environment and instruction-counter evidence; p50 and peak memory get a 50% merge-base margin. Standalone --check is not budget proof; the original polling base still needs its authorized wrong-program run.",
+      "criteria": [
+        "#2330.c4ac049d"
+      ]
+    },
+    {
+      "id": "foley-render",
+      "command": [
+        "node",
+        "benchmarks/foley.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #155 first measurement (#155.3c3c0a49): the merge base has no foley renderer. Every foley@1 preset (90) renders its twelve variants at once, each in its own foley-render@1.0.0 process given the params foley_plan gives on stdin as the hub gives them; p50 is the wall time from the first start to the last exit, Node's starts included. The issue's 30 s limit on the reference Mac and the 32 spawned voices' 10-minute soak stay in tests/acceptance/155/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
+      "id": "port-delivery",
+      "command": [
+        "node",
+        "benchmarks/ports.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "port_out_p99_ms": 2,
+        "each16_step_ms": 0.05,
+        "idle_work": 0
+      },
+      "initialReason": "Issue #210 first measurement (#210.91594eec): the merge base has no ports and no each reading. The drum pad with its port open is played for 10 s of virtual time, a note every 50 ms, and each Out carries its delay_ns, from the end of its step's run to its handoff to the plug-in; the sensor piece is baked over 600 steps with 16 values a step and with none, and each step reports its read_ns. The issue's numbers on the reference Mac (a step's entries delivered within 2 ms at p99, 16 values adding under 0.05 ms a step, and no port work in any frame of a piece with no port) are judged in tests/acceptance/210/ac8-budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#210.91594eec"
+      ]
+    },
+    {
+      "id": "canvas-many-lamps",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "many-lamps"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "frame_gpu_p95_ms": 10,
+        "cluster_pass_gpu_p95_ms": 0.5,
+        "scoring_cpu_p95_ms": 1,
+        "light_lists_bytes": 4000000,
+        "estimate_off": 0.25
+      },
+      "initialReason": "Issue #1634 first measurement (#1634.5a35384c): the merge base has no fill lights and no such task. A release deep-gpu plays the night city of tests/acceptance/1634 (1,024 fill point and 1,024 fill spot lamps, ranges 6 to 12 m) at 1920 x 1080 for 300 frames with timings, five runs after a warm-up one, each a fresh process; canvas.mjs judge holds the frame's GPU p95, the cluster pass's, the CPU scoring's and each estimate's distance from its measurement on a reference Mac, and the light lists' bytes anywhere. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1634.5a35384c"
+      ]
+    },
+    {
+      "id": "canvas-cells-long-record",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/1868/canvas-cells.test.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "ratio": 1.2
+      },
+      "initialReason": "Issue #1868 first measurement (#1868.f34f3f9c): the merge base has no such task. A canvas.user cells call, the call the app's open Terminal tab sends every 250 ms, on a record of 200,000 reading.recorded events and 5,000 asks, against the same call on an empty record; the issue's limit is 1.20 times the empty record's time. node --test runs the blind acceptance test itself, which seeds both records, starts a hub of this checkout on each, times five runs of each side after a warm-up, sides alternating, and judges them by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac on mains power, Low Power Mode off, thermal state nominal, load within the cores); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory get a 50% merge-base margin, and instructions retired are judged as for every task: over a whole acceptance run (seeding, two hubs) that count may read INCONCLUSIVE, or FAIL on an unrelated change to hub start-up. The blind job read the merge base at 3.06 times, all five runs over (tests/acceptance/1868/BASE-FAILURE.txt).",
+      "criteria": [
+        "#1868.f34f3f9c"
+      ]
+    },
+    {
+      "id": "deep-status-run-events",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/1868/status-runs.test.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "ratio": 1.2
+      },
+      "initialReason": "Issue #1868 first measurement (#1868.bf84aa8b): the merge base has no such task (deep-status-30 seeds no runs). One deep_status call for a session with 10 claims on a record of 200,000 run events, against the same call on 1,000; the issue's limit is 1.20 times the shorter record's time. node --test runs the blind acceptance test itself, which seeds both records, starts a hub of this checkout on each, times five runs of each side after a warm-up, sides alternating, and judges them by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac on mains power, Low Power Mode off, thermal state nominal, load within the cores); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory get a 50% merge-base margin, and instructions retired are judged as for every task: over a whole acceptance run (seeding, two hubs) that count may read INCONCLUSIVE, or FAIL on an unrelated change to hub start-up. The blind job read the merge base at 282.67 times, all five runs over (tests/acceptance/1868/BASE-FAILURE.txt).",
+      "criteria": [
+        "#1868.bf84aa8b"
+      ]
+    },
+    {
+      "id": "catalog-budgets",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "catalog"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "pack_10000_rows_ms": 1000,
+        "reach_5000_recipes_ms": 200,
+        "economy_5000_recipes_ms": 200,
+        "idle_work": 0
+      },
+      "initialReason": "Issue #194 first measurement: the merge base has no catalog probe, no catalog checks and no such task. On a release build of deep-catalog and the catalog plug-in's own runners: pack_10000_rows_ms, deep-catalog's own time packing one table of 10,000 rows and 20 columns, held to 1,000 ms; reach_5000_recipes_ms, catalog.reach's own time over a chain of 5,000 recipes, held to 200 ms; economy_5000_recipes_ms, catalog.economy's own time over 2,500 recipe-and-uncraft pairs, held to 200 ms; five runs after a warm-up, judged on a reference Mac. idle_work counts the steps of a 600-step release bake at which a logic item naming the plug-in's clean kit catalog spends other fuel than the same item naming none, judged anywhere: a piece that names a catalog gains no work per frame.",
+      "criteria": [
+        "#194.60b4ab87"
+      ]
+    },
+    {
+      "id": "net-feel-eight",
+      "command": ["node", "benchmarks/net.mjs", "feel"],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #280 first measurement (#280.60cc3f22): the merge base has no net.feel and no window report, and no such task. One release deep-show plays net.feel on the gallery's eight-seat fixture: eight copies for 3,600 match steps over the test relay at 40 ms one-way latency and 10 ms jitter, on its virtual clock. A reading, held to no limit: the script prints its minutes. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": ["#280.60cc3f22"]
+    },
+    {
+      "id": "net-budget-report",
+      "command": ["node", "benchmarks/net.mjs", "budget"],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #280 first measurement (#280.60cc3f22): the merge base has no net.feel and no window report, and no such task. One release deep-show runs net.budget on the gallery's eight-seat fixture, 600 match steps on the app, and reports the largest window that fits. A reading, held to no limit: the script prints its minutes and windows. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": ["#280.60cc3f22"]
+    },
+    {
+      "id": "net-without-module",
+      "command": ["node", "benchmarks/net.mjs", "no-net"],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #280 first measurement (#280.60cc3f22): the merge base has no net.feel and no window report, and no such task. One release deep-show shows the eight-seat fixture without its net item or the net module at 60 s: a piece without the net module, which gains no work from it, held against the merge base by the 50% margin on p50 and peak memory once main has this task.",
+      "criteria": ["#280.60cc3f22"]
+    },
+    {
+      "id": "net-seats",
+      "command": ["node", "benchmarks/net-seats.mjs"],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #277 first measurement (#277.2c9337c4): the merge base has no seats that change. node benchmarks/net-seats.mjs runs the criterion's blind acceptance test (tests/acceptance/277/ac4-budgets.test.ts), which plays the eight-seat piece's four copies over the test relay twice: once with seats that never change, counting the frames, bytes, messages, rollbacks and steps run against the merge base's counts for the same match, and once with copy 4 hidden for 20 s, recording its catch-up in steps a second (a reading, counted only on a reference Mac). The window times the run against its merge base; once main has this task, p50 and peak memory get a 50% merge-base margin.",
+      "criteria": [
+        "#277.2c9337c4"
+      ]
+    },
+    {
+      "id": "canvas-fx-pack",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "fx-pack"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "pack_check_ms": 2000,
+        "operator_compile_ms": 20,
+        "still_dispatches": 0
+      },
+      "initialReason": "Issue #161 first measurement (#161.729a03cd): the merge base's fx@1 holds 17 operators, its install_pack answers no check_ms and a 2D session's passes name no operator. A run starts two fresh processes: a release deep-show installs packs/fx-1.0.0 as deepbuild/fx and answers the pack's own check's wall time (pack_check_ms, under 2 s); a release deep-gpu puts each of the pack's 70 graphs through check_operator, whose timing.compile_ms is its compile off the UI thread (operator_compile_ms, the slowest of the 70, under 20 ms), and shows a figure whose group's passes name fx.levels@1, fx.radial_blur@1 and fx.turbulent_displace@1 as a live session for 60 frames, counting the passes from frame 4 on that name one of them (still_dispatches, 0: a count judged on any machine). One warm-up and five runs. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#161.729a03cd"
+      ]
+    },
+    {
+      "id": "canvas-logic-trails",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/265/ac6-budgets.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "frame_cpu_p95_ms": 4
+      },
+      "initialReason": "Issue #265 first measurement (#265.e3eb2a00): the merge base refuses a trail, a wake and a world-space emitter behind an item a logic array moves, and has no such task. Eight boxes one logic item moves, each on its own lake whose material wakes behind it over 8 s, each with a world-space emitter anchored on it and a 16-segment mark.line trail, a showpiece; the vitest file runs the blind acceptance test itself, which builds a release deep-gpu, plays the movers' 600 frames at 1280 x 720 with timings, five runs after a warm-up one, each a fresh process, and judges each run's p95 of cpu_ms against 4 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#265.e3eb2a00"
+      ]
+    },
+    {
+      "id": "canvas-grid-image",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/269-redraft-ac6/ac6-budgets.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "frame_gpu_p95_ms": 2
+      },
+      "initialReason": "Issue #269 first measurement (#269.6ad7e180): the merge base draws no grid image and has no such task. A 256 x 256 logic grid whose every step changes 2% of its cells, drawn smooth at 2 px a cell (512 x 512 px), a data view; the vitest file runs the blind acceptance test itself (AC6's blind redraft, whose program keeps within the logic item's default fuel), which builds a release deep-gpu, plays the film's 120 frames on the GPU layer with timings, five runs after a warm-up one, each a fresh process, and judges each run's p95 of gpu_ms over frames 10 to 119 against 2 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest), printing the grid image's median draw_ms as the reading; the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#269.6ad7e180"
+      ]
+    },
+    {
+      "id": "net-rooms",
+      "command": ["node", "benchmarks/net-rooms.mjs"],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #278 first measurement (#278.fe1a5277): the merge base has no rooms. node benchmarks/net-rooms.mjs runs the criterion's blind acceptance test (tests/acceptance/278/ac5-budgets.test.ts), which plays the eight-seat piece over the test relay twice: once with one player count and no open or finish array, four copies, counting the frames, bytes, messages, rollbacks and steps run against the merge base's counts for the same match, and once as a room of three that a fourth copy joins at step 600, recording that copy's replay from step 0 in steps a second (a reading, counted only on a reference Mac). The window times the run against its merge base; once main has this task, p50 and peak memory get a 50% merge-base margin.",
+      "criteria": [
+        "#278.fe1a5277"
+      ]
+    },
+    {
+      "id": "memory-admission",
+      "command": ["node", "benchmarks/memory-admission.mjs"],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #3220 first measurement (#3220.c2610cec): the merge base keeps no run's peak and admits no run on one. One process opens a record and the supervisor, runs one sandboxed program that holds 64 MiB for 2 s so every scan of it keeps its peak and CPU, and reads what it used; then keeps 10,000 keys' clean peaks and decides 1,000 admissions of a key with three clean runs, printing the median time of one against the criterion's 1 ms. The process starts a scan makes stay in tests/acceptance/3220/ac9-budgets.test.ts, counted against the merge base's 2. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": ["#3220.c2610cec"]
+    },
+    {
+      "id": "canvas-nested-check",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "nested-check"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #1857 first measurement (#1857.df51c34e): the merge base copies the document's items for each nested instance. One process checks a board of 4,999 rects and one instance whose step repeats a nested recipe 1,024 times through `deep-show run`, so p50 includes Node's and the binary's start; the criterion's own 1 s, read on the check's clock, stays in tests/acceptance/1857/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": ["#1857.df51c34e"]
+    },
+    {
+      "id": "canvas-gpu-draw-finish",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "draw-finish"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "draw_finish_p95_ms": 0.5
+      },
+      "initialReason": "Issue #3617 first measurement (#3617.ff2c540d, #3617.e5d2f1f1): the merge base does not report draw-and-finish time or its parts. Plays the one-pass fixture at 1936 x 1584 on the zero-copy path for 300 frames in release deep-gpu, one warm-up run and five fresh runs, judging each run's p95 draw_ms against 0.5 ms on a reference Mac at a one-minute load below its cores (at or above reads INCONCLUSIVE). Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#3617.ff2c540d",
+        "#3617.e5d2f1f1"
+      ]
+    },
+    {
+      "id": "canvas-pack-checks",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "pack-checks"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "first_reply_ms": 500
+      },
+      "initialReason": "Issue #3611 first measurement (#3611.3b726ffd): the merge base keeps no pack check's result, so every fresh canvas core checks every pack before its first reply (#3531 read 3,592 to 3,671 ms on the Mac17,10 with the 21 packs of the release). A run is one fresh `deep-show canvas` of a release build, given the world a hub gives it: each folder of packs/ that holds a pack.json, an evidence folder, and `pack_checks`, the folder of kept check results and a key made for this command. It is asked deep_kinds' listing and then `packs`; first_reply_ms runs from just before the process starts to the listing's answer, under 500 ms (drafted). One core that isn't timed fills the store, then one warm-up and five runs; a timed core whose `packs` reply counts any kit, field check, rewrite, run or compile, or any check run, is no reading of a filled store and fails the command. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": ["#3611.3b726ffd"]
+    },
+    {
+      "id": "canvas-core-first-reply",
+      "command": [
+        "node",
+        "benchmarks/core-first-reply.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #3529 first measurement (#3529.50c3d51b): the merge base has no task that times a canvas core's first reply. One process starts a fresh release deep-show canvas, gives it the shipped packs as the hub stages them and waits for its answer to packs, the hub's first call of a core, which it gives once every pack is checked; the run fails unless every pack is installed. So p50 is the first reply with Node's start and the release build's freshness check, and peak memory is the core's after that reply; the command's last line reports the reply's own time and the core's resident memory as readings. The criterion's 500 ms less than the merge base is drafted, and a task the merge base lacks has no base side in its own window: this change's comparison is one reading on each build, in its pull request. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3529.50c3d51b"
+      ]
+    },
+    {
+      "id": "skill-audit-200",
+      "command": [
+        "node",
+        "benchmarks/skill-audit.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #3235 first measurement (#3235.8aac6e47): the merge base's skill audit reads two reasons, and this change adds a third read from each page's fenced code and every script, with the agents' facts' prompt-skipping flags. One process makes a git repository holding a 200-file skill (a SKILL.md, 150 notes pages of 40 lines each with fenced code and 49 scripts of 40 lines), starts the hub in a temp home and times six agents.propose calls for it as the app, the first a warm-up; each plan must name all 200 files. p50 includes the repository's making and the hub's start. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3235.8aac6e47"
+      ]
+    },
+    {
+      "id": "logic-writes",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/3530/ac3-writes.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "writes_ns_per_fuel": 0.5
+      },
+      "initialReason": "Issue #3530 first measurement (#3530.9355f915): the merge base follows every store of a logic item's program with a call to the page tracker and has no such task. #3445's twin that mostly writes, 64 stores in the 203 instructions of an iteration and 23,600 iterations a step (4,790,807 fuel), as a logic item's program; the vitest file runs the blind acceptance test itself, which reads a release deep-logic's live view of the twin and of its one-iteration twin, a step a frame, takes a reading as the record's is taken (the least eval_ns of ten steps less the least of ten of the one-iteration twin, over the fuel between them), six times with the first left out, and judges the five against 0.5 ns per fuel unit, twice the record's 0.25, by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. #3445 read the merge base at 0.622, 2.49 times the record. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#3530.9355f915"
+      ]
+    },
+    {
+      "id": "logic-metering",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/3530/ac4-metering.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "app_times_record": 1.5,
+        "web_times_record": 1.5
+      },
+      "initialReason": "Issue #3530 first measurement (#3530.80a29246): the merge base has no such task. The metering benchmark, whose program stores once in the 40 instructions of an iteration, rewritten with the store's page marked without a call; the vitest file runs the blind acceptance test itself, which runs node benchmarks/logic.mjs once (a release deep-logic's five readings in the app and five in headless Chrome) and judges each host's five as multiples of the record, crates/deep-logic/metering.json, against 1.5 by scripts/benchmark.mjs's judgeLimit (PASS only on the record's reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#3530.80a29246"
       ]
     }
   ]

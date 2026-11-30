@@ -7,6 +7,7 @@ The canvas side behind deep_show (#393). `deep-show run` plays a scenario of dee
 ## Where new code goes
 
 - `src/main.rs`: subcommands, scenario parsing and the build set's module list (`modules`); each call family in its own module (`hub.rs`, `shared.rs`, `frames.rs`, `snapshot.rs`, `scene3d.rs`, `input.rs`, `ring.rs`, `terminal.rs`, `packs.rs`, `verdict.rs`, `capture.rs` and the rest).
+- `src/export/`: the export's parts beside `src/export.rs`; #518's are `tools.rs` (the encode job kind's tools: the build's own, the hub's `job_tools`, a test build's), `program.rs` (a plug-in's encode tool run as its own process, its window of `frame_delay` + 2 frames and its 10 s deadline), `planes.rs` (`frame_planes`, the GPU conversion pass on given frames) `qualify.rs` (`encode_qualify`, the kind's qualification of one tool) and, in a `test-encode-tools` build on macOS, `test_tools.rs` (the native test tools that take GPU surfaces, this binary run as `test-encode-tool`). #1042's, for the web player's bundle, are `sources.rs` (the public sources an export declares, each asked once with no key, and the refusal of one that answers only with a key) and `subset.rs` (the characters a piece's text can show, and each bundled face subset to them).
 - `src/kit/`: the conformance kit's parts; its test canvas modules go in `src/kit/modules.rs`, each under its own `test-kit-*` feature.
 - Test canvas modules and planted twins that need statics or threads live here behind a `test-*` feature (`src/planted.rs`, `src/test_threads.rs`, `src/twins.rs`); others go in crates/deep-canvas-test-modules.
 - `src/physics.rs` builds the physics module on the Rapier backend this binary links, and `src/test_sim.rs` lists the modules of the `test-sim-*` builds, so neither grows `src/main.rs`.
@@ -16,7 +17,7 @@ The canvas side behind deep_show (#393). `deep-show run` plays a scenario of dee
 
 ## What it may import
 
-The canvas's host binary at the top of the Rust stack: every canvas crate, deep-gpu and the render crates, deep-marks-vello and deep-text, and on macOS deep-replica, deep-text-gpui and GPUI, each by crate name; libc for terminals' PTYs and processes. It draws canvas text (`canvas_text = true`), so scripts/text-lint.mjs holds it to the canvas's shaper, never GPUI's text system.
+The canvas's host binary at the top of the Rust stack: every canvas crate, deep-gpu and the render crates, deep-marks-vello and deep-text, deep-images (the one image service), deep-codecs (the decode worker and the encode tool), deep-relay (the network seam's backend and relay), deep-logic with deep-sandbox-wasmtime (the logic module and its sandbox), deep-physics-rapier (the physics backend) and deep-lottie-reader (the Lottie export's fidelity reader, run as `deep-show lottie-reader`, #162), and on macOS deep-replica, deep-text-gpui and GPUI, each by crate name; libc for terminals' PTYs and processes. It draws canvas text (`canvas_text = true`), so scripts/text-lint.mjs holds it to the canvas's shaper, never GPUI's text system.
 
 ## Deviations
 

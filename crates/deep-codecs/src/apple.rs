@@ -1,5 +1,5 @@
 //! The codecs seam's macOS backend: the platform's own decoders and encoder through VideoToolbox,
-//! CoreMedia and AudioToolbox. Video decodes to 8-bit 4:2:0 planes (I420), AAC to f32, and the
+//! CoreMedia and AudioToolbox. Video decodes to 8-bit 4:2:0 planes (I420), and the
 //! encode tool's H.264 frames come out of the platform's encoder, which reports whether it ran on
 //! the hardware.
 
@@ -162,6 +162,7 @@ extern "C" {
     static kCVPixelBufferHeightKey: CFTypeRef;
     static kCVImageBufferColorPrimaries_ITU_R_709_2: CFTypeRef;
     static kCVImageBufferTransferFunction_ITU_R_709_2: CFTypeRef;
+    static kCVImageBufferTransferFunction_sRGB: CFTypeRef;
     static kCVImageBufferYCbCrMatrix_ITU_R_709_2: CFTypeRef;
     fn CVPixelBufferGetBaseAddress(p: CFTypeRef) -> *const u8;
     fn CVPixelBufferGetBytesPerRow(p: CFTypeRef) -> usize;
@@ -179,6 +180,8 @@ extern "C" {
 
 #[link(name = "VideoToolbox", kind = "framework")]
 extern "C" {
+    fn VTRegisterSupplementalVideoDecoderIfAvailable(codec: u32);
+    fn VTIsHardwareDecodeSupported(codec: u32) -> u8;
     static kVTCompressionPropertyKey_AllowFrameReordering: CFTypeRef;
     static kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder: CFTypeRef;
     static kVTCompressionPropertyKey_MaxKeyFrameInterval: CFTypeRef;
@@ -275,6 +278,15 @@ extern "C" {
     ) -> OSStatus;
 }
 
+/// #518: whether VideoToolbox decodes AV1 on this machine, its supplemental decoder registered.
+pub fn decodes_av1() -> bool {
+    // SAFETY: both take a codec type by value and keep nothing.
+    unsafe {
+        VTRegisterSupplementalVideoDecoderIfAvailable(fourcc(b"av01"));
+        VTIsHardwareDecodeSupported(fourcc(b"av01")) != 0
+    }
+}
+
 const fn fourcc(s: &[u8; 4]) -> u32 {
     u32::from_be_bytes(*s)
 }
@@ -354,6 +366,8 @@ pub struct Picture {
 struct Decoded {
     pictures: Vec<Picture>,
     error: Option<String>,
+    /// #3467: a live decode's picture nobody will show, released as it came and never copied.
+    unkept: bool,
 }
 
 extern "C" fn on_picture(
@@ -369,6 +383,9 @@ extern "C" fn on_picture(
     if status != 0 || image.is_null() {
         out.error
             .get_or_insert(format!("the decoder answered {status}"));
+        return;
+    }
+    if out.unkept {
         return;
     }
     unsafe {
@@ -416,17 +433,21 @@ extern "C" fn on_picture(
 }
 
 /// Decodes `samples` (index, bytes), in decode order, of a stream whose sample entry is
-/// `fourcc` with configuration box `config`, by the platform's decoder: each picture as I420, or
-/// for ProRes 4444 (#157, which has no configuration box) as 12-bit Y, Cb, Cr and A planes.
+/// `fourcc` with configuration box `config`, by the platform's decoder: each picture as I420 in
+/// the stream's own range (#503: `y420` is video range, which the hardware decoder would squeeze a
+/// full-range stream into), or for ProRes 4444 (#157, which has no configuration box) as 12-bit
+/// Y, Cb, Cr and A planes.
 pub fn decode_video(
     fourcc_: [u8; 4],
     config: Option<&([u8; 4], Vec<u8>)>,
     size: (u16, u16),
     samples: &[(usize, Vec<u8>)],
+    full_range: bool,
 ) -> Result<Vec<Picture>, String> {
     let codec = match &fourcc_ {
         b"avc1" | b"avc3" => fourcc(b"avc1"),
         b"hvc1" | b"hev1" => fourcc(b"hvc1"),
+        b"av01" if decodes_av1() => fourcc(b"av01"),
         b"mp4v" => fourcc(b"mp4v"),
         b"ap4h" => fourcc(b"ap4h"),
         other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
@@ -456,6 +477,8 @@ pub fn decode_video(
         let fd = Cf(fd);
         let format = if codec == fourcc(b"ap4h") {
             b"y416"
+        } else if full_range {
+            b"f420"
         } else {
             b"y420"
         };
@@ -464,6 +487,7 @@ pub fn decode_video(
         let mut out = Box::new(Decoded {
             pictures: Vec::new(),
             error: None,
+            unkept: false,
         });
         let cb = DecodeCallback {
             callback: on_picture,
@@ -527,6 +551,7 @@ impl LiveDecoder {
         let codec = match &fourcc_ {
             b"avc1" | b"avc3" => fourcc(b"avc1"),
             b"hvc1" | b"hev1" => fourcc(b"hvc1"),
+            b"av01" if decodes_av1() => fourcc(b"av01"),
             other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
         };
         unsafe {
@@ -564,6 +589,7 @@ impl LiveDecoder {
             let mut out = Box::new(Decoded {
                 pictures: Vec::new(),
                 error: None,
+                unkept: false,
             });
             let cb = DecodeCallback {
                 callback: on_picture,
@@ -582,8 +608,15 @@ impl LiveDecoder {
         }
     }
 
-    /// Decodes one sample (index, bytes), in decode order; the pictures it gave.
-    pub fn decode(&mut self, index: usize, bytes: &[u8]) -> Result<Vec<Picture>, String> {
+    /// Decodes one sample (index, bytes), in decode order; the pictures it gave, or none when
+    /// `keep` is false (#3467): a picture nobody will show is released without being copied.
+    pub fn decode(
+        &mut self,
+        index: usize,
+        bytes: &[u8],
+        keep: bool,
+    ) -> Result<Vec<Picture>, String> {
+        self.out.unkept = !keep;
         unsafe {
             let b = block(bytes)?;
             let mut sample: CFTypeRef = null();
@@ -623,119 +656,6 @@ impl LiveDecoder {
 impl Drop for LiveDecoder {
     fn drop(&mut self) {
         unsafe { VTDecompressionSessionInvalidate(self.session.0) };
-    }
-}
-
-struct Feed<'a> {
-    packets: &'a [Vec<u8>],
-    next: usize,
-    desc: PacketDescription,
-}
-
-extern "C" fn feed(
-    _c: *mut c_void,
-    n: *mut u32,
-    list: *mut BufferList,
-    descs: *mut *mut PacketDescription,
-    user: *mut c_void,
-) -> OSStatus {
-    let f = unsafe { &mut *(user as *mut Feed) };
-    unsafe {
-        let Some(p) = f.packets.get(f.next) else {
-            *n = 0;
-            return 0;
-        };
-        f.next += 1;
-        (*list).buffers[0].data = p.as_ptr() as *mut c_void;
-        (*list).buffers[0].size = p.len() as u32;
-        f.desc = PacketDescription {
-            start: 0,
-            variable_frames: 0,
-            size: p.len() as u32,
-        };
-        if !descs.is_null() {
-            *descs = &mut f.desc;
-        }
-        *n = 1;
-    }
-    0
-}
-
-/// Decodes AAC `packets` (the stream's `esds` body as its cookie) to interleaved f32, every
-/// output sample kept: trimming priming is the caller's, by the edit list.
-pub fn decode_aac(
-    esds: &[u8],
-    rate: u32,
-    channels: u32,
-    packets: &[Vec<u8>],
-) -> Result<Vec<f32>, String> {
-    let from = ASBD {
-        sample_rate: rate as f64,
-        format: fourcc(b"aac "),
-        frames_per_packet: 1024,
-        channels,
-        ..ASBD::default()
-    };
-    let to = ASBD {
-        sample_rate: rate as f64,
-        format: fourcc(b"lpcm"),
-        flags: 1 | 8,
-        bytes_per_packet: 4 * channels,
-        frames_per_packet: 1,
-        bytes_per_frame: 4 * channels,
-        channels,
-        bits: 32,
-        reserved: 0,
-    };
-    unsafe {
-        let mut conv: *mut c_void = null_mut();
-        let st = AudioConverterNew(&from, &to, &mut conv);
-        if st != 0 {
-            return Err(format!("AudioConverterNew: {st}"));
-        }
-        let cookie = esds.get(4..).unwrap_or_default();
-        AudioConverterSetProperty(
-            conv,
-            fourcc(b"dmgc"),
-            cookie.len() as u32,
-            cookie.as_ptr() as *const c_void,
-        );
-        let mut f = Feed {
-            packets,
-            next: 0,
-            desc: PacketDescription {
-                start: 0,
-                variable_frames: 0,
-                size: 0,
-            },
-        };
-        let mut out = Vec::new();
-        let mut chunk = vec![0f32; 4096 * channels as usize];
-        loop {
-            let mut frames = 4096u32;
-            let mut list = BufferList {
-                count: 1,
-                buffers: [Buffer {
-                    channels,
-                    size: (chunk.len() * 4) as u32,
-                    data: chunk.as_mut_ptr() as *mut c_void,
-                }],
-            };
-            let st = AudioConverterFillComplexBuffer(
-                conv,
-                feed,
-                &mut f as *mut Feed as *mut c_void,
-                &mut frames,
-                &mut list,
-                null_mut(),
-            );
-            out.extend_from_slice(&chunk[..frames as usize * channels as usize]);
-            if st != 0 || frames == 0 {
-                break;
-            }
-        }
-        AudioConverterDispose(conv);
-        Ok(out)
     }
 }
 
@@ -899,6 +819,7 @@ pub struct Coded {
 // its bindings.
 mod decoder;
 mod encoder;
+pub mod still;
 pub use decoder::{Decoder, Image, Output};
 pub use encoder::{encode_h264, Codec, Encoder, Settings};
 

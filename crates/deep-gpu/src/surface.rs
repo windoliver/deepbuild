@@ -8,6 +8,15 @@ use crate::device::Device;
 /// The format every slot holds: BGRA8, premultiplied, its values sRGB-encoded.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 
+/// #231: each four-byte pixel's red and blue bytes swapped in place, RGBA8 to BGRA8 or back. An
+/// export does it to every frame it draws through memory, so it lives where every profile
+/// builds at release speed.
+pub fn swap_red_blue(px: &mut [u8]) {
+    for p in px.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Path {
     ZeroCopy,
@@ -34,6 +43,10 @@ pub trait Handoff: Send {
     fn size(&self) -> [u32; 2];
     /// The view a frame renders into.
     fn target(&self) -> &wgpu::TextureView;
+    /// Whether `after_render` encodes GPU work (the copy path's read-back); zero copy needs none.
+    fn needs_after_render(&self) -> bool {
+        true
+    }
     /// Encoded after the frame's passes: the copy path's read back.
     fn after_render(&self, encoder: &mut wgpu::CommandEncoder);
     /// Once the GPU signalled the frame done, before the slot is ready: the copy path maps its
@@ -53,6 +66,16 @@ pub fn allocate(device: &Device, path: Path, size: [u32; 2]) -> Result<Box<dyn H
         Path::ZeroCopy => Err("no zero-copy handoff on this platform".into()),
         Path::Copy => Copy::new(device, size).map(|s| Box::new(s) as _),
     }
+}
+
+/// What a view presenting HDR paints in its place (#177): one transparent texel, which the GPUI
+/// patch draws with blending off once it's registered as a clear region, so the window stays
+/// clear there over the HDR surface's layer beneath.
+#[cfg(target_os = "macos")]
+pub fn clear_region() -> Result<Shown, String> {
+    let buffer = macos::pixel_buffer([1, 1])?;
+    macos::write(&buffer, |bytes, _| bytes.fill(0));
+    Ok(buffer)
 }
 
 /// Rows of a read-back buffer are padded to wgpu's copy alignment.
@@ -92,7 +115,9 @@ impl Copy {
         let texture = texture(
             device,
             size,
-            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
         );
         let view = texture.create_view(&Default::default());
         let readback = device.device.create_buffer(&wgpu::BufferDescriptor {
@@ -203,6 +228,9 @@ impl Handoff for Copy {
 }
 
 #[cfg(target_os = "macos")]
+pub use macos::Slot;
+
+#[cfg(target_os = "macos")]
 pub(crate) mod macos {
     use super::{Device, Handoff, Shown, FORMAT};
     use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
@@ -294,8 +322,13 @@ pub(crate) mod macos {
     // SAFETY: the pixel buffer is only read or handed to GPUI, both thread-safe CoreVideo calls.
     unsafe impl Send for ZeroCopy {}
 
-    impl ZeroCopy {
-        pub fn new(device: &Device, size: [u32; 2]) -> Result<Self, String> {
+    /// A pixel buffer of `size` and the wgpu texture, of `usage`, that is its IOSurface.
+    fn aliased(
+        device: &Device,
+        size: [u32; 2],
+        usage: wgpu::TextureUsages,
+    ) -> Result<(Shown, wgpu::Texture), String> {
+        {
             let buffer = pixel_buffer(size)?;
             let surface =
                 CVPixelBufferGetIOSurface(Some(&buffer)).ok_or("pixel buffer has no IOSurface")?;
@@ -347,12 +380,105 @@ pub(crate) mod macos {
                             sample_count: 1,
                             dimension: wgpu::TextureDimension::D2,
                             format: FORMAT,
-                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                            usage,
                             view_formats: &[],
                         },
                         wgpu::TextureUses::UNINITIALIZED,
                     )
             };
+            Ok((buffer, texture))
+        }
+    }
+
+    /// #518: one slot of an export's ring, an IOSurface an encode tool's process reads in
+    /// place: the export's GPU writes a frame into it, and it is sent once that work is done.
+    pub struct Slot {
+        size: [u32; 2],
+        buffer: Shown,
+        texture: wgpu::Texture,
+    }
+
+    // SAFETY: as for `ZeroCopy`.
+    unsafe impl Send for Slot {}
+
+    impl Slot {
+        pub fn new(device: &Device, size: [u32; 2]) -> Result<Self, String> {
+            let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST;
+            let (buffer, texture) = aliased(device, size, usage)?;
+            Ok(Self {
+                size,
+                buffer,
+                texture,
+            })
+        }
+
+        /// The slot's `IOSurfaceRef`, which lives as long as the slot.
+        pub fn surface(&self) -> *mut std::ffi::c_void {
+            CVPixelBufferGetIOSurface(Some(&self.buffer)).map_or(std::ptr::null_mut(), |s| {
+                CFRetained::as_ptr(&s).as_ptr().cast()
+            })
+        }
+
+        /// #231: takes a frame from `from`, the buffer its BGRA8 rows were hashed in, by a copy
+        /// on the GPU, and waits for that work and every submission before it.
+        pub fn take(&self, device: &Device, from: &wgpu::Buffer) {
+            let [w, h] = self.size;
+            let mut encoder = device.device.create_command_encoder(&Default::default());
+            encoder.copy_buffer_to_texture(
+                wgpu::TexelCopyBufferInfo {
+                    buffer: from,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(w * 4),
+                        rows_per_image: Some(h),
+                    },
+                },
+                self.texture.as_image_copy(),
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let sent = device.queue.submit([encoder.finish()]);
+            let _ = device.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(sent),
+                timeout: None,
+            });
+        }
+
+        /// Writes a frame's BGRA8 rows into the slot on the GPU and waits for that work, and so
+        /// for every submission before it, the frame's hash among them.
+        pub fn fill(&self, device: &Device, bgra: &[u8]) {
+            let [w, h] = self.size;
+            device.queue.write_texture(
+                self.texture.as_image_copy(),
+                bgra,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 4),
+                    rows_per_image: Some(h),
+                },
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let sent = device.queue.submit(std::iter::empty());
+            let _ = device.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(sent),
+                timeout: None,
+            });
+        }
+    }
+
+    impl ZeroCopy {
+        pub fn new(device: &Device, size: [u32; 2]) -> Result<Self, String> {
+            // The HDR surface's pass reads the finished slot (#177).
+            let usage =
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+            let (buffer, texture) = aliased(device, size, usage)?;
             let view = texture.create_view(&Default::default());
             Ok(Self {
                 size,
@@ -370,6 +496,10 @@ pub(crate) mod macos {
 
         fn target(&self) -> &wgpu::TextureView {
             &self.view
+        }
+
+        fn needs_after_render(&self) -> bool {
+            false
         }
 
         fn after_render(&self, _: &mut wgpu::CommandEncoder) {}

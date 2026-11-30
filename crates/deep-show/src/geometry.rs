@@ -14,6 +14,8 @@ use crate::frames::session_view;
 use crate::hub::EvalTime;
 use crate::hub::Hub;
 
+pub(crate) mod attributes;
+pub(crate) mod relations;
 pub(crate) mod shape;
 
 /// `geometry`: which items, at what time, which stage, and whether to count only.
@@ -32,6 +34,12 @@ pub struct Geometry {
     pub rotate: usize,
     /// Each item built afresh, with its steps' CPU times in milliseconds (#2017).
     pub timings: bool,
+    /// #224: the input track for this call, inlined into the played form as `eval`'s is.
+    pub track: Option<Vec<Value>>,
+    /// #224: every frame from 0 to `t` played in order at this many frames a second through the
+    /// session's frame path, the rows read from the played frame at `t`; none is a clean
+    /// evaluation at `t` (a seek).
+    pub play: Option<i64>,
 }
 
 /// Milliseconds on a monotonic clock since its first reading in this process: what `timings`
@@ -84,7 +92,17 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
         None => false,
         Some(v) => v.as_bool()?,
     };
+    let track = match c.get("track") {
+        None => None,
+        Some(v) => Some(v.as_array()?.clone()),
+    };
+    let play = match c.get("play") {
+        None => None,
+        Some(v) => Some(v.get("fps")?.as_u64().filter(|f| (1..=240).contains(f))? as i64),
+    };
     Some(Geometry {
+        track,
+        play,
         at,
         blocks,
         rotate,
@@ -98,6 +116,9 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
 }
 
 const BUILD_OPS: [&str; 3] = ["scene3d.build", "scene3d.rebuild", "building.build"];
+
+/// How many binds a played call's frames computed (#1929), by item and modifier.
+type Binds = std::collections::BTreeMap<(String, usize), u64>;
 
 fn has_geometry(kind: &str) -> bool {
     builders::KINDS.contains(&kind)
@@ -141,13 +162,18 @@ fn curve_row(
         .collect();
     let mut row = json!({"id": id, "kind": "curve@1", "key": key,
            "outputs": {"length": c.length, "closure": c.closure.to_degrees()}, "at": rows});
+    // #224: a curve from a formula answers the points it built.
+    if params.get("fn").is_some() {
+        row["points"] = json!(c.points);
+    }
     if let Some(ms) = arc_length_ms {
         row["arc_length_ms"] = json!(ms);
     }
     row
 }
 
-/// A `mesh.asset@1`'s mesh, its glTF read from the evidence store by sha256; or the refusal.
+/// A `mesh.asset@1`'s mesh, its glTF read from the evidence store by sha256, its vertices where
+/// a soft volume's skin written on the item puts them (#2457); or the refusal.
 fn asset_mesh(evidence: &std::path::Path, id: &str, item: &Value) -> Result<Mesh, Value> {
     let at = format!("items/{id}/params/sha256");
     let sha = item
@@ -158,6 +184,7 @@ fn asset_mesh(evidence: &std::path::Path, id: &str, item: &Value) -> Result<Mesh
         .ok_or_else(|| json!({"code": "asset_missing", "path": at}))?;
     let node = item.pointer("/params/node").cloned().unwrap_or(json!(0));
     deep_canvas_scene3d::gltf::mesh(&bytes, &node)
+        .and_then(|m| deep_canvas_scene3d::skin::applied(m, item))
         .map_err(|why| json!({"code": "out_of_range", "path": format!("items/{id}/{}", why.split(':').next().unwrap_or(""))}))
 }
 
@@ -195,10 +222,66 @@ fn placement(item: &Value) -> impl Fn([f64; 3]) -> [f64; 3] {
 
 impl Hub<'_> {
     pub(crate) fn geometry(&mut self, g: &Geometry) -> Value {
+        // #1929: the binds the played frames' builds computed, by item and modifier.
+        let mut binds = Binds::new();
+        if g.track.is_none() && g.play.is_none() {
+            return self.geometry_rows(g, &binds);
+        }
         let t = match self.resolve_time(&g.doc, &g.t) {
             Ok(t) => t,
             Err(code) => return json!({"code": code}),
         };
+        if let Some(track) = &g.track {
+            self.load_with(&g.doc, track, t);
+        }
+        // #224: played, each frame from 0 through the session's own frame path, in order.
+        if let Some(fps) = g.play {
+            let step = deep_canvas::camera::FLICKS_PER_SECOND / fps;
+            if step <= 0 || t % step != 0 {
+                return json!({"code": "bad_input", "path": "t"});
+            }
+            for k in 0..=t / step {
+                match &g.track {
+                    Some(track) => self.load_with(&g.doc, track, k * step),
+                    None => self.load_frame(&g.doc, k * step),
+                }
+                let Some(session) = self.sessions.get_mut(&g.doc) else {
+                    return json!({"code": "no_revision"});
+                };
+                let view = session_view(session, &Map::new());
+                session.frame(&mut self.sched, k * step, &view);
+                for array in ["scene3d.built", "scene3d.livebuilt"] {
+                    for (id, built) in session.ran_values(&self.sched, array) {
+                        let built = built.as_typed::<Built>();
+                        let rows = built.iter().flat_map(|b| b.rows.iter().enumerate());
+                        for (m, _) in rows.filter(|r| r.1.bind.as_ref().is_some_and(|b| b.computed))
+                        {
+                            *binds.entry((id.unwrap_or_default().into(), m)).or_default() += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let reply = self.geometry_rows(g, &binds);
+        // #504's rule: a call's own track lasts the call; the session goes back to the hub's.
+        if g.track.is_some() {
+            self.replay(&g.doc, t);
+        }
+        reply
+    }
+
+    fn geometry_rows(&mut self, g: &Geometry, binds: &Binds) -> Value {
+        let t = match self.resolve_time(&g.doc, &g.t) {
+            Ok(t) => t,
+            Err(code) => return json!({"code": code}),
+        };
+        // #524: a soft body's skin draws its item where its particles are at `t`.
+        if self
+            .played_form(&g.doc)
+            .is_some_and(|f| deep_canvas_physics::skin::writes(&f))
+        {
+            self.load_frame(&g.doc, t);
+        }
         let planted = self.scenario.module_planted.clone();
         let outlines = self.startup.sealed.outlines.clone();
         let Some(session) = self.sessions.get(&g.doc) else {
@@ -206,6 +289,11 @@ impl Hub<'_> {
         };
         let Some(doc) = session.document().cloned() else {
             return json!({"code": "no_revision"});
+        };
+        // #224: every formula's vars bound at t, as the build and the frame read them.
+        let doc = match deep_canvas_scene3d::vars::at(&doc, t, planted.as_deref()) {
+            Ok(lowered) => lowered.unwrap_or(doc),
+            Err(r) => return json!({"code": r.code, "path": r.path}),
         };
         let empty = Map::new();
         let items = doc
@@ -230,6 +318,7 @@ impl Hub<'_> {
                     .unwrap_or_default(),
                 outlines: &outlines,
                 planted: planted.as_deref(),
+                pool: None,
             };
             let mut out = Vec::new();
             for id in &ids {
@@ -253,7 +342,10 @@ impl Hub<'_> {
                     blocks: g.blocks,
                     rotate: g.rotate,
                     outlines: outlines.clone(),
+                    fills: self.startup.sealed.fills.clone(),
                     clock: None,
+                    pool: None,
+                    kept: Vec::new(),
                 };
                 let ctx = Ctx {
                     id: id.as_str(),
@@ -284,8 +376,15 @@ impl Hub<'_> {
             return json!({"builds": 0, "items": out});
         }
         let view = session_view(session, &Map::new());
-        let scratch = session.clean(&mut self.sched, t, &view, None);
-        let nodes = scratch.nodes(&self.sched);
+        // #224: a played call reads the frame the session played to `t`; any other a clean one.
+        let scratch;
+        let evaluated = if g.play.is_some() {
+            session
+        } else {
+            scratch = session.clean(&mut self.sched, t, &view, None);
+            &scratch
+        };
+        let nodes = evaluated.nodes(&self.sched);
         let builds = nodes
             .iter()
             .filter(|n| BUILD_OPS.contains(&n.operator.as_str()))
@@ -295,6 +394,42 @@ impl Hub<'_> {
             deep_canvas_scene3d::scene::placed_at(&doc, t)
                 .map(|p| p.into_iter().map(|(id, _, m)| (id, m)).collect())
                 .unwrap_or_default();
+        // #226: a point's row is where the frame draws it, after its modifiers and its parents.
+        let pointed = ids.iter().any(|id| {
+            items
+                .get(id)
+                .and_then(|i| i.get("kind"))
+                .and_then(Value::as_str)
+                == Some("mark.point@1")
+        });
+        let points = if pointed {
+            let sealed = &self.startup.sealed;
+            match crate::scene3d::points_at(&doc, t, &self.look.light, sealed, planted.as_deref()) {
+                Ok(points) => points,
+                Err(u) => return json!({"code": u.code, "path": u.path}),
+            }
+        } else {
+            Default::default()
+        };
+        // #1782: a mesh-edge line with a hidden style answers its edges' spans in the view at t.
+        let hides = |id: &String| {
+            items.get(id).is_some_and(|i| {
+                i.get("kind").and_then(Value::as_str) == Some("mark.line@1")
+                    && i.pointer("/params/hidden").is_some_and(|h| !h.is_null())
+            })
+        };
+        let viewed = if ids.iter().any(hides) {
+            let sealed = &self.startup.sealed;
+            match crate::scene3d::scene_at(&doc, t, &self.look.light, sealed, planted.as_deref()) {
+                Ok(mut scene) => {
+                    scene.plant_edges(false, false, planted.as_deref());
+                    Some(scene)
+                }
+                Err(u) => return json!({"code": u.code, "path": u.path}),
+            }
+        } else {
+            None
+        };
         let mut out = Vec::new();
         let node_of = |id: &str| {
             nodes
@@ -302,6 +437,10 @@ impl Hub<'_> {
                 .find(|n| BUILD_OPS.contains(&n.operator.as_str()) && n.item.as_deref() == Some(id))
         };
         for id in &ids {
+            if let Some(pos) = points.get(id) {
+                out.push(json!({"id": id, "kind": "mark.point@1", "pos": pos}));
+                continue;
+            }
             // A mesh-edge line answers the segments it draws (#440).
             if let Some(line) = items.get(id).filter(|i| {
                 i.get("kind").and_then(Value::as_str) == Some("mark.line@1")
@@ -317,13 +456,30 @@ impl Hub<'_> {
                 let (Some(mesh), Some(kind)) = (mesh, EdgeKind::read(edges).ok()) else {
                     return json!({"code": "ref_unresolved", "path": format!("items/{id}/params/edges/of")});
                 };
-                let place = placement(items.get(target).unwrap_or(&Value::Null));
+                let of = items.get(target).unwrap_or(&Value::Null);
+                let place = placement(of);
+                // #1782: each triangle's material on the item, where the crease kind picks by it.
+                let materials = match kind {
+                    EdgeKind::Crease { material: true, .. } => mesh.material_ids(of),
+                    _ => None,
+                };
                 let segments: Vec<[[f64; 3]; 2]> = mesh
-                    .edge_list(kind, planted.as_deref())
+                    .edge_list(kind, materials.as_deref(), planted.as_deref())
                     .into_iter()
                     .map(|[a, b]| [place(a), place(b)])
                     .collect();
-                out.push(json!({"id": id, "kind": "mark.line@1", "segments": segments}));
+                let mut row = json!({"id": id, "kind": "mark.line@1", "segments": segments});
+                let spans = viewed.as_ref().and_then(|scene| {
+                    let mut lines = scene.layers.iter().flat_map(|l| &l.lines);
+                    let line = lines.find(|l| l.id == *id)?;
+                    deep_canvas_scene3d::spans::report(scene, line, &mut Default::default())
+                });
+                if let Some(r) = spans {
+                    row["spans"] = (r.spans.iter())
+                        .map(|s| json!({"edge": s.edge, "from": s.from, "to": s.to, "hidden": s.hidden}))
+                        .collect();
+                }
+                out.push(row);
                 continue;
             }
             // #2013: an instancer's row is its elements as its scatter (or its written columns)
@@ -398,12 +554,25 @@ impl Hub<'_> {
                         blocks: g.blocks,
                         rotate: g.rotate,
                         outlines: outlines.clone(),
+                        fills: self.startup.sealed.fills.clone(),
                         clock: g.timings.then_some(now_ms as fn() -> f64),
+                        // #224: on the host's threads, as the frame's rebuild runs.
+                        pool: self
+                            .sched
+                            .options
+                            .pool
+                            .clone()
+                            .map(|p| (p, evaluated.threads())),
+                        kept: Vec::new(),
                     };
                     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
-                    deep_canvas_scene3d::build::built(&doc, id, i, &run, seconds)
+                    let started = now_ms();
+                    let b = deep_canvas_scene3d::build::built(&doc, id, i, &run, seconds);
+                    (b, now_ms() - started)
                 });
-            let rebuilt = match rebuilt {
+            // #224: with timings, how long the build took, its stack and count included.
+            let build_ms = rebuilt.as_ref().filter(|_| g.timings).map(|(_, ms)| *ms);
+            let rebuilt = match rebuilt.map(|(b, _)| b) {
                 Some(Ok(b)) => Some(std::sync::Arc::new(b)),
                 Some(Err(path)) => {
                     return json!({"code": "out_of_range", "path": format!("items/{id}/{path}")})
@@ -412,7 +581,7 @@ impl Hub<'_> {
             };
             let Some(b) = rebuilt.or_else(|| node.values.first().and_then(Val::as_typed::<Built>))
             else {
-                let issue = scratch
+                let issue = evaluated
                     .report
                     .issues
                     .iter()
@@ -462,6 +631,7 @@ impl Hub<'_> {
                         .unwrap_or_default(),
                     outlines: &outlines,
                     planted: planted.as_deref(),
+                    pool: None,
                 };
                 builders::estimate(&b.kind, &params, &ctx).unwrap_or(b.declared)
             } else if let Some(m) = &asset {
@@ -471,13 +641,21 @@ impl Hub<'_> {
             };
             let mut row = json!({"id": id, "kind": b.kind, "declared": declared_json(declared, welded), "key": node.key,
                                  "blocks": b.blocks,
-                                 "stack": b.rows.iter().map(|r| {
+                                 "stack": b.rows.iter().enumerate().map(|(k, r)| {
                                      let mut step = r.to_json();
                                      if let Some(ms) = r.ms {
                                          step["ms"] = json!(ms);
                                      }
+                                     // #1929: a played call's work counters on a box or mesh deform.
+                                     if g.play.is_some() && r.bind.is_some() {
+                                         let n = binds.get(&(id.clone(), k)).copied().unwrap_or(0);
+                                         step["work"] = json!({"binds": n});
+                                     }
                                      step
                                  }).collect::<Vec<_>>()});
+            if let Some(ms) = build_ms {
+                row["build_ms"] = json!(ms);
+            }
             if let Some(m) = mesh {
                 if let (Value::Object(r), Value::Object(mut mj)) = (&mut row, m.to_json()) {
                     // A sweep's or a tube's rings stand on the row itself (#441).
@@ -485,9 +663,63 @@ impl Hub<'_> {
                         .get_mut("outputs")
                         .and_then(Value::as_object_mut)
                         .and_then(|o| o.remove("rings"));
+                    // #224: a surface's grid lines stand on the row too.
+                    let grid = mj
+                        .get_mut("outputs")
+                        .and_then(Value::as_object_mut)
+                        .and_then(|o| o.remove("grid_lines"));
+                    // #1636: a tree's branches, forks and leaf cards stand on the row.
+                    let tree: Vec<(&str, Value)> = ["branches", "forks", "cards"]
+                        .into_iter()
+                        .filter_map(|k| {
+                            let v = mj.get_mut("outputs")?.as_object_mut()?.remove(k)?;
+                            Some((k, v))
+                        })
+                        .collect();
                     r.extend(mj);
                     if let Some(rings) = rings {
                         r.insert("rings".into(), rings);
+                    }
+                    if let Some(grid) = grid {
+                        r.insert("grid_lines".into(), grid);
+                    }
+                    for (k, v) in tree {
+                        r.insert(k.into(), v);
+                    }
+                    // #224: its colors in OKLab, through the document's look's roles.
+                    let params = items
+                        .get(id)
+                        .and_then(|i| i.get("params"))
+                        .unwrap_or(&Value::Null);
+                    let look = self.look_of(&doc);
+                    let dark = doc.pointer("/look/theme").and_then(Value::as_str) == Some("dark");
+                    let roles = match &look {
+                        Some(l) if dark => &l.dark_oklab,
+                        Some(l) => &l.light_oklab,
+                        None => &self.look.light_oklab,
+                    };
+                    let role = |name: &str| {
+                        roles.get(name).map(|c| deep_canvas::color::Oklab {
+                            l: c[0],
+                            a: c[1],
+                            b: c[2],
+                        })
+                    };
+                    match deep_canvas_scene3d::surface::colors(m, params, &role) {
+                        Ok(Some(labs)) => {
+                            let values: Vec<[f64; 3]> =
+                                labs.iter().map(|c| [c.l, c.a, c.b]).collect();
+                            if let Some(Value::Object(a)) = r.get_mut("attributes") {
+                                a.insert(
+                                    "color".into(),
+                                    json!({"domain": "point", "type": "oklab", "values": values}),
+                                );
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(at) => {
+                            return json!({"code": "ref_unresolved", "path": format!("items/{id}/params/{at}")})
+                        }
                     }
                     if let Some(w) = worlds.get(id.as_str()) {
                         r.insert("world".into(), json!(w));

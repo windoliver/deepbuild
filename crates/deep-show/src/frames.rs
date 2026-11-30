@@ -18,8 +18,11 @@ use deep_canvas_marks::modules::{Drawing, Run, StatusDrawing};
 use serde_json::{json, Map, Value};
 
 use crate::evidence;
-use crate::hub::{Call, Eval, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
+use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
+
+#[cfg(target_os = "macos")]
+mod drawn2d;
 
 /// An operator's error as a revision's issue.
 pub fn op_issue(i: &OpIssue) -> Issue {
@@ -188,13 +191,15 @@ impl<'a> Hub<'a> {
         })
     }
 
-    /// Every canvas module's fixtures, the core's first.
+    /// Every canvas module's fixtures, the core's first; a planted document, which the check
+    /// refuses, is the kit's alone (#2085).
     pub fn fixtures_reply(&self) -> Value {
         let list: Vec<Value> = self
             .startup
             .sealed
             .fixtures
             .iter()
+            .filter(|(_, f)| !f.planted)
             .map(|(module, f)| {
                 let mut v = json!({"module": module, "name": f.name, "document": f.document});
                 if let Some(r) = &f.record {
@@ -237,12 +242,100 @@ impl<'a> Hub<'a> {
             .ok()
     }
 
-    /// One frame of a document's session (`eval`).
+    /// #223: `path` of an item under a group's warp: its outline as the frame at `t` draws it,
+    /// through its groups' warps at their values then, each sub-path flattened to its points.
+    pub fn warped_path(&mut self, doc: &str, item: &str, t: &EvalTime) -> Value {
+        let t = match self.resolve_time(doc, t) {
+            Ok(t) => t,
+            Err(code) => return json!({"outcome": "refused", "code": code}),
+        };
+        self.load_frame(doc, t);
+        let planted = crate::warps::planted(self.scenario.module_planted.as_deref());
+        let Some(session) = self.sessions.get_mut(doc) else {
+            return json!({"outcome": "refused", "code": "no_revision"});
+        };
+        let view = session_view(session, &Map::new());
+        session.frame(&mut self.sched, t, &view);
+        let (Some(form), Some(items)) = (
+            session.document().and_then(Value::as_object).cloned(),
+            crate::warps::items_at(&self.sched, session),
+        ) else {
+            return json!({"outcome": "refused", "code": "no_revision"});
+        };
+        match crate::warps::drawn(&form, &items, item, planted) {
+            Ok(Some(subpaths)) => {
+                json!({"item": item, "t": t, "subpaths": subpaths, "notices": []})
+            }
+            Ok(None) => json!({"outcome": "refused", "code": "ref_unresolved", "item": item}),
+            Err(r) => json!({"outcome": "refused", "code": r.code, "item": item, "path": r.path}),
+        }
+    }
+
+    /// #225: a vector field at its frame: its streams, its arrows and its flow windows at t, its
+    /// vars as the frame read them, by the integrator the scenario plants, if any.
+    pub fn vector_field(&mut self, doc: &str, item: &str, t: &EvalTime) -> Value {
+        let t = match self.resolve_time(doc, t) {
+            Ok(t) => t,
+            Err(code) => return json!({"outcome": "refused", "code": code}),
+        };
+        self.load_frame(doc, t);
+        let method =
+            deep_canvas_marks::vector_field::method_of(self.scenario.module_planted.as_deref());
+        let Some(session) = self.sessions.get_mut(doc) else {
+            return json!({"outcome": "refused", "code": "no_revision"});
+        };
+        let view = session_view(session, &Map::new());
+        session.frame(&mut self.sched, t, &view);
+        let Some(items) = crate::warps::items_at(&self.sched, session) else {
+            return json!({"outcome": "refused", "code": "no_revision"});
+        };
+        let Some(field) = items.get(item).filter(|i| {
+            i.get("kind").and_then(Value::as_str) == Some(deep_canvas_marks::vector_field::KIND)
+        }) else {
+            return json!({"outcome": "refused", "code": "ref_unresolved", "item": item});
+        };
+        let seconds = t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64;
+        match deep_canvas_marks::vector_field::read_item(item, field, &|_| None, method) {
+            Ok(vf) => deep_canvas_marks::vector_field::answer(item, &vf, seconds),
+            Err(r) => json!({"outcome": "refused", "code": r.code, "item": item, "path": r.path}),
+        }
+    }
+
+    /// One frame of a document's session (`eval`). #542: a golden pins each view setting to its
+    /// declared default (Scope and input classes), so the frame leaves the session's view-class
+    /// values out, and the live session gets them back after.
     pub fn eval(&mut self, e: &Eval) -> Value {
+        let held = self.take_view(&e.doc);
+        if held.is_some() {
+            self.replay(&e.doc, self.now);
+        }
+        let reply = self.eval_frame(e);
+        if let Some(view) = held {
+            if let Some(s) = self.session_state.get_mut(&e.doc) {
+                s["view"] = view;
+            }
+            self.replay(&e.doc, self.now);
+        }
+        reply
+    }
+
+    /// The document's view-class session values, taken out; none when it holds none.
+    fn take_view(&mut self, doc: &str) -> Option<Value> {
+        let view = self.session_state.get_mut(doc)?.get_mut("view")?;
+        view.as_object()
+            .is_some_and(|m| !m.is_empty())
+            .then(|| view.take())
+    }
+
+    fn eval_frame(&mut self, e: &Eval) -> Value {
         if !self.doc_visible(&e.doc) {
             return json!({"outcome": "not_presented", "reason": "hidden", "nodes": []});
         }
-        let rev = self.current(&e.doc).map(|r| r.rev);
+        // #1415: a shared document's frame evaluates its current revision in its own session.
+        let rev = match self.load_shared(&e.doc) {
+            Some(rev) => Some(rev),
+            None => self.current(&e.doc).map(|r| r.rev),
+        };
         let t = match self.resolve_time(&e.doc, &e.t) {
             Ok(t) => t,
             Err(code) => return json!({"outcome": "refused", "code": code, "issues": []}),
@@ -251,6 +344,7 @@ impl<'a> Hub<'a> {
             Some(track) => self.load_with(&e.doc, track, t),
             None => self.load_frame(&e.doc, t),
         }
+
         // Planted (#504): a document with controls runs a program through the sandbox each frame.
         if self.planted(crate::hub::Planted::BoardRunsProgramPerFrame)
             && self
@@ -260,6 +354,18 @@ impl<'a> Hub<'a> {
         {
             self.sandbox.runs += 1;
         }
+        self.catalogs_validated_again(&e.doc);
+        // #169: every row of the core's carried-state list as a play on this track leaves it at
+        // `t`, so steps the live session ran under another track never answer for it.
+        let carried: Option<Value> = self.played_form(&e.doc).filter(|_| e.carried).map(|form| {
+            let form = e
+                .track
+                .as_ref()
+                .map_or(form.clone(), |t| crate::played::with_track(&form, t));
+            (self.carried_at(&form, t).into_iter())
+                .map(|c| json!({"owner": c.module, "kind": c.kind, "key": c.key, "hash": c.hash}))
+                .collect()
+        });
         let Some(session) = self.sessions.get_mut(&e.doc).filter(|_| rev.is_some()) else {
             return json!({"outcome": "refused", "code": "no_revision", "issues": []});
         };
@@ -306,6 +412,14 @@ impl<'a> Hub<'a> {
         if self.scenario.planted == Some(crate::hub::Planted::PluginCodePerFrame) {
             nodes.push(json!({"operator": "plugin.place", "module": "plugin", "phase": "items", "item": null, "run": "ran"}));
         }
+        // Planted (#233): math@1 expands its instances again each frame.
+        if self.scenario.pack_planted.as_deref() == Some(crate::math_twins::EXPANDS_EACH_FRAME) {
+            if let Some(form) = self.forms.get(&e.doc) {
+                let again =
+                    crate::math_twins::expand_again(form, &self.startup.sealed, &self.packs);
+                nodes.extend(again);
+            }
+        }
         let report = &evaluated.report;
         let mut reply = json!({
             "outcome": if evaluated.frozen().is_some() { "frozen" } else { "evaluated" },
@@ -323,10 +437,16 @@ impl<'a> Hub<'a> {
         // #535: a logic column's row whose value goes out of range raises column.out_of_range at
         // the frame of the step its excursion begins.
         if let (Some(doc), Some(list)) = (evaluated.document(), reply["issues"].as_array_mut()) {
-            // #537: and scene3d's readers', an instancer's columns and a line's points.
+            // #537: and scene3d's readers', an instancer's columns and a line's points; #538: and
+            // the cell grid's, keyed copy's and flip's, in the session's locale.
             let raised = [
                 deep_canvas::columns::raised_at(doc, t),
                 deep_canvas_scene3d::arrays::raised_at(doc, t),
+                crate::logic::raised_at(
+                    doc,
+                    Some(t),
+                    view[deep_canvas::schedule::LOCALE].as_str().unwrap_or("en"),
+                ),
             ];
             list.extend(raised.iter().flatten().map(|i| i.to_json()));
         }
@@ -336,22 +456,22 @@ impl<'a> Hub<'a> {
                 .arrays
                 .iter()
                 .map(|name| {
-                    let v = evaluated.array(&self.sched, name);
-                    let n = v
-                        .as_ref()
-                        .and_then(|v| v.as_typed::<i64>())
-                        .map(|n| json!(*n));
-                    let x = v
-                        .as_ref()
-                        .and_then(|v| v.as_typed::<f64>())
-                        .map(|x| json!(*x));
-                    (name.clone(), n.or(x).unwrap_or(Value::Null))
+                    (
+                        name.clone(),
+                        deep_play::read::array(&self.sched, evaluated, name, t),
+                    )
                 })
                 .collect();
             reply["arrays"] = Value::Object(read);
         }
         if !e.paths.is_empty() {
             reply["values"] = crate::query::values(&self.sched, evaluated, &e.paths);
+        }
+        if let Some(rows) = carried {
+            reply["carried"] = rows;
+        }
+        if e.data_hash {
+            reply["data_hash"] = json!(crate::data_hash::of(&self.sched, evaluated));
         }
         if self.startup.test_build {
             reply["access"] = json!(report
@@ -372,8 +492,16 @@ impl<'a> Hub<'a> {
             (Some(p), Some(d)) => crate::film::sides(p, d, t, reduced),
             _ => None,
         };
-        let drawing = if e.pixels || e.film {
-            drawing_of(&self.sched, evaluated)
+        // #507: the timeline position the frame at this clock time shows.
+        reply["position"] = json!(program.as_ref().map_or(t, |p| p.position(t).0));
+        // #1968: each text diff's tokens at t, for the film block.
+        let diffs = e.film.then(|| diff_report(&self.sched, evaluated));
+        let drawing = if e.pixels || e.film || e.texts || e.shown {
+            drawing_of(&self.sched, evaluated).map(|p| match &document {
+                // #466: the look's boil on the frame's lines.
+                Some(d) => self.boiled(d, t, reduced, p),
+                None => p,
+            })
         } else {
             None
         };
@@ -396,10 +524,32 @@ impl<'a> Hub<'a> {
                 })
                 .map(|d| d.glyphs())
                 .unwrap_or_default();
-            reply["film"] = match (&program, &document) {
+            let mut film = match (&program, &document) {
                 (Some(p), Some(d)) => crate::film::block(p, d, t, reduced, glyphs),
                 _ => json!({"cameras": {}, "dissolve": null, "parallax": {}, "glyphs": glyphs}),
             };
+            film["diffs"] = Value::Object(diffs.unwrap_or_default());
+            reply["film"] = film;
+            // #466: every list the document's reveals compile.
+            if let Some(d) = &document {
+                reply["film"]["occurrences"] = Value::Object(self.reveal_lists(d));
+            }
+        }
+        if e.texts {
+            reply["texts"] = Value::Object(
+                drawing
+                    .as_ref()
+                    .and_then(|d| d.drawing.as_deref())
+                    .map(crate::film_audit::drawn_texts)
+                    .unwrap_or_default(),
+            );
+        }
+        // #297: what each entry text draws at t.
+        if e.shown {
+            let d = drawing.as_ref().and_then(|d| d.drawing.as_deref());
+            let doc = document.as_ref().unwrap_or(&Value::Null);
+            let shown = crate::entries::shown_of(doc, d.map(|d| &d.frame), d.map(|d| &*d.runs));
+            reply["shown"] = Value::Object(shown);
         }
         let drawing = drawing.filter(|_| e.pixels);
         reply["hashes"] = json!(self
@@ -424,6 +574,15 @@ impl<'a> Hub<'a> {
                         .push(json!({"code": code, "severity": "error", "path": path, "ids": []}));
                 }
             }
+        }
+        // #903: the tour pointer as this frame draws it, in px of the frame at its own size.
+        if e.tour_pointer {
+            let form = self.played_form(&e.doc).map(|form| match &e.track {
+                Some(track) => crate::played::with_track(&form, track),
+                None => form,
+            });
+            let pointer = form.and_then(|f| self.tour_pointer(&f, t, reduced));
+            reply["tour_pointer"] = crate::tour::reading(pointer);
         }
         // #504: an eval's own track lasts the call: the session goes back to the hub's.
         if e.track.is_some() {
@@ -521,7 +680,17 @@ impl<'a> Hub<'a> {
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
         let ground = self.ground(opaque);
-        let ink = self.look.light.get("ink").copied().unwrap_or([0; 3]);
+        // #466: a dip's color is a look role, ink unless it names another.
+        let role = match &sides.mix {
+            Some(crate::film::Mix::Dip { role, .. }) => role.as_str(),
+            _ => "ink",
+        };
+        let Some(ink) = self.look.light.get(role).copied() else {
+            return Err(Unfit {
+                code: "role_unresolved",
+                path: "transitions".into(),
+            });
+        };
         let frame = drawn.frame.size;
         let mut pictures = Vec::with_capacity(sides.sides.len());
         for side in &sides.sides {
@@ -540,7 +709,10 @@ impl<'a> Hub<'a> {
             pictures.push(rgba);
         }
         let mut rgba = match (&sides.mix, pictures.len()) {
-            (Some(mix), 2) => crate::film::blend(&pictures[0], &pictures[1], mix, size, ink),
+            (Some(mix), 2) => {
+                let pass = self.transition_pass(doc, mix, &pictures, size)?;
+                crate::film::blend(&pictures[0], &pictures[1], mix, size, ink, pass.as_deref())
+            }
             _ => pictures.swap_remove(0),
         };
         self.caption_over(&mut rgba, size);
@@ -549,6 +721,28 @@ impl<'a> Hub<'a> {
         let over = self.renderer.raster(&status, size, None);
         crate::film::over(&mut rgba, &over);
         Ok((rgba, status, size))
+    }
+
+    /// #466: an operator transition's pass over the two finished sides, or `None` for a mix of
+    /// another kind.
+    fn transition_pass(
+        &self,
+        doc: &Value,
+        mix: &crate::film::Mix,
+        pictures: &[Vec<u8>],
+        size: [u16; 2],
+    ) -> Result<Option<Vec<u8>>, Unfit> {
+        let crate::film::Mix::Operator { id, op, p } = mix else {
+            return Ok(None);
+        };
+        let roles = self
+            .look
+            .light
+            .iter()
+            .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
+            .collect();
+        let sides = [pictures[0].as_slice(), pictures[1].as_slice()];
+        crate::film_operator::draw(doc, id, op, *p, sides, size, &roles).map(Some)
     }
 
     /// A shot's look's tone map: the look@1 the document names by asset, read from the evidence
@@ -568,16 +762,18 @@ impl<'a> Hub<'a> {
         drawing: &Painted,
         size: Option<[u16; 2]>,
     ) -> Result<(Vec<u8>, [u16; 2]), Unfit> {
-        let drawn = self
-            .renderer
-            .prepare_drawing(drawing, &self.scenario.evidence)?;
-        let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-        let (mut rgba, size, _) = self.draw3d(doc, t, Some(size)).map_err(|()| Unfit {
-            code: "gpu_unavailable",
-            path: "snapshots".into(),
-        })?;
-        let over = self.renderer.raster(&drawn, size, None);
-        snapshot::over(&mut rgba, &over);
+        let size = size.unwrap_or_else(|| snapshot::px(drawing.size));
+        // #506: with its insets' pictures, its overlay frames at their anchors and its view
+        // overlays (over3d.rs).
+        let mut rgba = self
+            .frame3d(doc, t, size, Some(drawing))
+            .map_err(|u| match u.code {
+                "unsupported_platform" => Unfit {
+                    code: "gpu_unavailable",
+                    path: "snapshots".into(),
+                },
+                _ => u,
+            })?;
         self.caption_over(&mut rgba, size);
         Ok((rgba, size))
     }
@@ -603,6 +799,9 @@ impl<'a> Hub<'a> {
         let mut last: Option<(Option<*const Drawing>, Option<*const StatusDrawing>, String)> = None;
         let mut out = Vec::with_capacity(f.count);
         let mut revised_now = false;
+        let mut seen = BTreeMap::new();
+        // #553: the net module works in a frame only for a piece with a net item.
+        let mut net = self.has_net(&f.doc);
         for k in 0..f.count {
             if f.paced {
                 let due = started + period * k as u32;
@@ -626,18 +825,32 @@ impl<'a> Hub<'a> {
                 let (document, _) = pending.take().expect("checked above");
                 revised = self.revise(&f.doc, document);
                 revised_now = true;
+                net = self.has_net(&f.doc);
             }
             let t = f.from + f.step * k as i64;
             self.load_frame(&f.doc, t);
+            self.catalogs_validated_again(&f.doc);
             let Some(session) = self.sessions.get_mut(&f.doc) else {
                 break;
             };
             let view = session_view(session, &Map::new());
+            let before = f
+                .timings
+                .then(|| crate::timings::mappings(&self.sched, session));
             let _ = self.sched.take_json();
             let frame_started = Instant::now();
             let (ran, allocs) =
                 crate::count_allocations(|| session.frame(&mut self.sched, t, &view));
             let ms = frame_started.elapsed().as_secs_f64() * 1000.0;
+            // #553: the net module's work in the frame: its match's state on the panel.
+            let net_ns = match net {
+                true => {
+                    let before = thread_cpu_ns();
+                    self.net_frame(&f.doc);
+                    thread_cpu_ns() - before
+                }
+                false => 0,
+            };
             // #855: the JSON values the frame's operators wrote, each counted by the heap
             // allocations it takes, which a copy of it takes again, and its shared handle.
             let json_values: u64 = self
@@ -648,10 +861,18 @@ impl<'a> Hub<'a> {
                 .sum();
             let mut frame = json!({"t": t, "ran": ran, "allocs": allocs, "scheduler_ms": ms,
                                    "frame_ms": ms, "settling": pending.is_some(),
-                                   "json_values": json_values});
+                                   "json_values": json_values, "net_ns": net_ns});
             // #1732: the solves of each arrangement this frame ran, from the scheduler's nodes.
             frame["solves"] = solves(&self.sched, &self.sessions[&f.doc], revised_now);
             frame["remaps"] = remaps(&self.sched, &self.sessions[&f.doc]);
+            if let (Some(before), Some(doc)) = (&before, self.sessions[&f.doc].document()) {
+                let after = crate::timings::mappings(&self.sched, &self.sessions[&f.doc]);
+                crate::timings::add(&mut frame, (doc, before, &after, t), &mut seen);
+                let (tokens, aligns) =
+                    crate::timings::code(&self.sched, &self.sessions[&f.doc], doc);
+                frame["tokens"] = tokens;
+                frame["aligns"] = aligns;
+            }
             revised_now = false;
             let mut capture = 0;
             if f.pixels {
@@ -663,12 +884,21 @@ impl<'a> Hub<'a> {
                         d.status.as_ref().map(Arc::as_ptr),
                     )
                 });
-                let hash = match (&last, &drawing) {
-                    (Some((a, b, hash)), Some(d)) if (*a, *b) == ptrs && d.boxes.is_empty() => {
+                // #1561: a drawn look's frame is the GPU's, drawn again whatever the drawing,
+                // since its camera moves the page under marks that hold still.
+                #[cfg(target_os = "macos")]
+                let drawn = drawing.as_ref().and_then(|d| self.drawn_png(&f.doc, t, d));
+                #[cfg(not(target_os = "macos"))]
+                let drawn: Option<Option<String>> = None;
+                let hash = match (drawn, &last, &drawing) {
+                    (Some(sha), ..) => sha,
+                    (None, Some((a, b, hash)), Some(d))
+                        if (*a, *b) == ptrs && d.boxes.is_empty() =>
+                    {
                         Some(hash.clone())
                     }
-                    (_, Some(d)) => self.canonical_png(d, None).ok().map(|(sha, _, _)| sha),
-                    (_, None) => None,
+                    (None, _, Some(d)) => self.canonical_png(d, None).ok().map(|(sha, _, _)| sha),
+                    (None, _, None) => None,
                 };
                 if let Some(hash) = &hash {
                     last = Some((ptrs.0, ptrs.1, hash.clone()));
@@ -712,7 +942,7 @@ impl<'a> Hub<'a> {
     }
 
     /// A whole revision of `doc` from whoever sent its last one, admitted as a deep_show call is.
-    fn revise(&mut self, doc: &str, document: &Value) -> Value {
+    pub(crate) fn revise(&mut self, doc: &str, document: &Value) -> Value {
         let Some(via) = self.vias.get(doc).cloned() else {
             return json!({"outcome": "refused", "code": "no_session"});
         };
@@ -761,7 +991,7 @@ impl<'a> Hub<'a> {
                     .filter(|(_, r)| Arc::ptr_eq(r, &run))
                     .map(|(doc, _)| doc)
                     .collect();
-                json!({"shaped": self.shapings.get(&key).copied().unwrap_or(0), "docs": docs})
+                json!({"shaped": self.shapings.get(key.shape()).copied().unwrap_or(0), "docs": docs})
             })
             .collect();
         json!({ "runs": runs })
@@ -883,535 +1113,23 @@ pub(crate) fn session_view(session: &DocSession, over: &Map<String, Value>) -> [
     view
 }
 
-/// What a session's frame draws: marks2d's draw list, in a build that holds marks2d, else the
-/// core's boxes; and the text module's status marks with the legend, at the document's size.
-pub(crate) struct Painted {
-    pub drawing: Option<Arc<Drawing>>,
-    pub boxes: Vec<CoreBox>,
-    pub status: Option<Arc<StatusDrawing>>,
-    pub size: [f64; 2],
-}
+pub(crate) use deep_play::drawing::Painted;
 
-/// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
-/// lowered box, moved by its world position, filled in the color of the role its paint names.
-pub(crate) struct CoreBox {
-    pub rect: [f64; 4],
-    pub color: [u8; 3],
-}
-
-/// In a build without marks2d, the core's own boxes, in item order: every item whose kind a
-/// canvas module registered with `draws_as: rect@1`. Marks2d draws them where it is held.
-fn core_boxes(
-    sched: &deep_canvas::schedule::Scheduler<'_>,
-    session: &DocSession,
-    doc: &Value,
-) -> Vec<CoreBox> {
-    let mut items: Vec<(&str, &str)> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(_, item)| {
-            item["kind"]
-                .as_str()
-                .is_some_and(|k| sched.sealed.draws_as(k) == Some("rect@1"))
-        })
-        .map(|(id, item)| (item["order"].as_str().unwrap_or(""), id.as_str()))
-        .collect();
-    items.sort();
-    let json = |array: &str, id: &str| match session.value(sched, array, Some(id)) {
-        Some(Val::Json(v)) => Some(v),
-        _ => None,
-    };
-    let num = |v: &Value| v.as_f64().unwrap_or(0.0);
-    items
-        .into_iter()
-        .filter_map(|(_, id)| {
-            let lowered = json("core.lowered", id)?;
-            let b = lowered["params"]["box"].as_array()?;
-            let pos = session
-                .value(sched, "core.world", Some(id))
-                .and_then(|w| w.as_typed::<deep_canvas::schedule::core_ops::Transform>())
-                .map(|w| [w.pos[0], w.pos[1]]);
-            let [x, y] = pos.unwrap_or([0.0, 0.0]);
-            let role = lowered["params"]["paint"]["fill"]["role"]
-                .as_str()
-                .unwrap_or("ink");
-            let c = session.look().get(role)?.as_array()?;
-            let channel = |i: usize| c.get(i)?.as_u64().and_then(|v| u8::try_from(v).ok());
-            Some(CoreBox {
-                rect: [
-                    x + num(b.first()?),
-                    y + num(b.get(1)?),
-                    num(b.get(2)?),
-                    num(b.get(3)?),
-                ],
-                color: [channel(0)?, channel(1)?, channel(2)?],
-            })
-        })
-        .collect()
-}
-
-/// Each cell grid's marks (#402): a cell whose background isn't the grid's own as a box, then
-/// each row as one line of the mono face, its runs in their cells' colors.
-fn cell_grids(
-    sched: &deep_canvas::schedule::Scheduler<'_>,
-    session: &DocSession,
-    doc: &Value,
-) -> Vec<deep_canvas_marks::scene::Drawn> {
-    use deep_canvas_cells::module::Grid;
-    use deep_canvas_marks::scene::{self, Fill, Mark};
-    let mut out = Vec::new();
-    // Each grid by its item, read once from the grid operator's own nodes (#854: a lookup per
-    // item scanned every node, which a 10,000-item board paid on every frame).
-    let grids: BTreeMap<&str, Val> = session
-        .values(sched, "cells.grid")
-        .into_iter()
-        .filter_map(|(id, v)| Some((id?, v)))
-        .collect();
-    if grids.is_empty() {
-        return out;
-    }
-    for (id, _) in doc["items"].as_object().into_iter().flatten() {
-        let Some(g) = grids.get(id.as_str()).and_then(|v| v.as_typed::<Grid>()) else {
-            continue;
-        };
-        let mark = |m: Mark| scene::Drawn {
-            mark: m,
-            clip: None,
-            scopes: Vec::new(),
-        };
-        let [cw, ch] = g.cell;
-        let w = cw * g.rows.first().map_or(0, |r| r.text.chars().count()) as f64;
-        out.push(mark(Mark::Rect {
-            item: id.clone(),
-            bounds: [g.origin[0], g.origin[1], w, ch * g.rows.len() as f64],
-            radius: 0.0,
-            fill: Fill::Solid(g.bg),
-        }));
-        for (r, row) in g.rows.iter().enumerate() {
-            let y = g.origin[1] + ch * r as f64;
-            for (from, to, c) in &row.fills {
-                out.push(mark(Mark::Rect {
-                    item: id.clone(),
-                    bounds: [
-                        g.origin[0] + cw * *from as f64,
-                        y,
-                        cw * (to - from) as f64,
-                        ch,
-                    ],
-                    radius: 0.0,
-                    fill: Fill::Solid(*c),
-                }));
-            }
-            let base = row.runs.first().map_or([0; 3], |r| r.2);
-            let runs = row
-                .runs
-                .iter()
-                .map(|(from, to, c)| scene::TextRun {
-                    from: *from,
-                    to: *to,
-                    role: String::new(),
-                    color: *c,
-                })
-                .collect();
-            out.push(mark(Mark::Text {
-                item: id.clone(),
-                spec: scene::TextSpec {
-                    text: row.text.trim_end().to_string(),
-                    font: "mono".into(),
-                    family: Some(deep_text::Role::Mono.family()),
-                    fallback: Vec::new(),
-                    lang: None,
-                    size: g.font_size,
-                    weight: 400,
-                    width: None,
-                    max_lines: None,
-                    mask: false,
-                    align: scene::Align::Start,
-                    bound: false,
-                    spans: Vec::new(),
-                },
-                origin: [g.origin[0], y],
-                role: None,
-                color: base,
-                runs,
-            }));
-        }
-    }
-    out
-}
-
-/// #220: each match morph between two vector items as a frame draws it: before its window only its
-/// from item, after it only its to item, and inside it each piece in place of both, a shape in the
-/// document's u filled in the role of the item it comes from at the piece's opacity.
-fn morphed_vectors(
-    sched: &deep_canvas::schedule::Scheduler<'_>,
-    session: &DocSession,
-    doc: &Value,
-    frame: &deep_canvas_marks::scene::Frame,
-) -> Option<deep_canvas_marks::scene::Frame> {
-    use deep_canvas::schedule::core_ops::Fields;
-    use deep_canvas_marks::path::Verb;
-    use deep_canvas_marks::scene::{Drawn, Fill, Mark};
-    use deep_canvas_motion::morph;
-    let program = crate::film::program_of(sched, session)?;
-    if program.betweens.is_empty() {
-        return None;
-    }
-    let t = session.t();
-    let fields = |id: &str| -> Option<Value> {
-        let item = doc.pointer(&format!("/items/{id}"))?;
-        (item["kind"].as_str() == Some("vector@1")).then_some(())?;
-        session
-            .read(sched, "core.fields", Some(id))
-            .and_then(|(v, _)| v.as_typed::<Fields>())
-            .map(|f| f.to_json())
-    };
-    let rgb = |role: &str| -> Option<[u8; 3]> {
-        let c = session.look().get(role)?.as_array()?;
-        let channel = |i: usize| c.get(i)?.as_u64().and_then(|v| u8::try_from(v).ok());
-        Some([channel(0)?, channel(1)?, channel(2)?])
-    };
-    // Where marks2d placed each vector's outline: its path mark's offset, as a write-on reads it.
-    let mut offsets: BTreeMap<&str, [f64; 2]> = BTreeMap::new();
-    for m in frame.layers.iter().flat_map(|l| l.marks.iter()) {
-        if let Mark::Path { item, offset, .. } = &m.mark {
-            offsets.entry(item.as_str()).or_insert(*offset);
-        }
-    }
-    let parts = |id: &str, item: &Value| -> Vec<morph::Part> {
-        let [dx, dy] = offsets.get(id).copied().unwrap_or([0.0, 0.0]);
-        morph::vector_parts(id, item)
-            .into_iter()
-            .map(|mut p| {
-                for s in &mut p.shape {
-                    for q in &mut s.points {
-                        *q = [q[0] + dx, q[1] + dy];
-                    }
-                }
-                p
-            })
-            .collect()
-    };
-    // Each item's marks dropped, and for the from item of an open window, the pieces drawn there.
-    let mut dropped: BTreeMap<String, Option<Vec<Arc<Drawn>>>> = BTreeMap::new();
-    let mut mix = [0u8; 8];
-    for b in &program.betweens {
-        let (Some(from), Some(to)) = (fields(&b.from), fields(&b.to)) else {
-            continue;
-        };
-        if t <= b.start {
-            dropped.insert(b.to.clone(), None);
-            continue;
-        }
-        if t >= b.end {
-            dropped.insert(b.from.clone(), None);
-            continue;
-        }
-        let p = b.progress(t);
-        let role = |item: &Value| {
-            item.pointer("/params/outline/role")
-                .and_then(Value::as_str)
-                .unwrap_or("ink")
-                .to_string()
-        };
-        let (role_a, role_z) = (role(&from), role(&to));
-        let pieces = morph::pieces(
-            &parts(&b.from, &from),
-            &parts(&b.to, &to),
-            &b.pairs,
-            b.unpaired,
-            p,
-        );
-        let marks = pieces
-            .iter()
-            .filter_map(|piece| {
-                let color = rgb(if piece.from.is_some() {
-                    &role_a
-                } else {
-                    &role_z
-                })?;
-                let mut verbs = Vec::new();
-                for s in &piece.shape {
-                    for (i, q) in s.points.iter().enumerate() {
-                        verbs.push(if i == 0 {
-                            Verb::Move(*q)
-                        } else {
-                            Verb::Line(*q)
-                        });
-                    }
-                    if s.closed {
-                        verbs.push(Verb::Close);
-                    }
-                }
-                Some(Arc::new(Drawn {
-                    mark: Mark::Shape {
-                        item: b.from.clone(),
-                        verbs,
-                        fill: Some((Fill::Solid(color), piece.opacity.clamp(0.0, 1.0))),
-                        stroke: None,
-                    },
-                    clip: None,
-                    scopes: Vec::new(),
-                }))
-            })
-            .collect();
-        dropped.insert(b.from.clone(), Some(marks));
-        dropped.insert(b.to.clone(), None);
-        for (m, x) in mix.iter_mut().zip(p.to_bits().to_le_bytes()) {
-            *m ^= x;
-        }
-    }
-    if dropped.is_empty() {
-        return None;
-    }
-    let owner = |m: &Drawn| match &m.mark {
-        Mark::Path { item, .. } | Mark::Shape { item, .. } => Some(item.clone()),
-        _ => None,
-    };
-    let mut frame = frame.clone();
-    for layer in &mut frame.layers {
-        if !layer
-            .marks
-            .iter()
-            .any(|m| owner(m).is_some_and(|i| dropped.contains_key(&i)))
-        {
-            continue;
-        }
-        let mut marks = Vec::with_capacity(layer.marks.len());
-        for m in &layer.marks {
-            match owner(m).and_then(|i| dropped.get_mut(&i)) {
-                None => marks.push(m.clone()),
-                // The pieces stand where the from item's first mark stood.
-                Some(pieces) => marks.extend(pieces.take().unwrap_or_default()),
-            }
-        }
-        layer.marks = marks.into_iter().collect();
-        for (k, x) in layer.key.0.iter_mut().zip(mix) {
-            *k ^= x;
-        }
-    }
-    Some(frame)
-}
-
-/// Each vector at t, drawn as its lowering draws it (#1162; Vector and formula `vector@1`): the whole
-/// outline marks2d draws for it gives way to each of its paths, so a glyph's counters stay open
-/// (#220), and while it writes on, to each path as the lowering writes it at the item's evaluated
-/// progress (outline first, then fill); from the SVG the evidence store's holder inlined, in the
-/// look's roles. `None` when the frame draws no vector.
-fn written_vectors(
-    sched: &deep_canvas::schedule::Scheduler<'_>,
-    session: &DocSession,
-    doc: &Value,
-    frame: &deep_canvas_marks::scene::Frame,
-) -> Option<deep_canvas_marks::scene::Frame> {
-    use deep_canvas::schedule::core_ops::Fields;
-    use deep_canvas_marks::path::Verb;
-    use deep_canvas_marks::scene::{Drawn, Fill, Line, Mark, Rgb};
-    use deep_canvas_vector::{lower, svg};
-    type Written = (Vec<Verb>, Option<(Rgb, f64)>, Option<(Rgb, f64, f64)>);
-    let rgb = |role: Option<&str>| -> Option<Rgb> {
-        let c = session.look().get(role?)?.as_array()?;
-        let channel = |i: usize| c.get(i)?.as_u64().and_then(|v| u8::try_from(v).ok());
-        Some([channel(0)?, channel(1)?, channel(2)?])
-    };
-    let mut swap: BTreeMap<&str, Vec<Written>> = BTreeMap::new();
-    let mut mix = [0u8; 8];
-    for (id, item) in doc["items"].as_object()? {
-        if item["kind"].as_str() != Some("vector@1") {
-            continue;
-        }
-        // With motion's edits folded in, as marks2d reads them.
-        let Some(fields) = session
-            .read(sched, "core.fields", Some(id))
-            .and_then(|(v, _)| v.as_typed::<Fields>())
-            .map(|f| f.to_json())
-        else {
-            continue;
-        };
-        let params = &fields["params"];
-        let progress = params
-            .pointer("/write_on/progress")
-            .and_then(Value::as_f64)
-            .unwrap_or(1.0);
-        let (Some(src), Some(map)) = (
-            params.pointer("/outline/svg").and_then(Value::as_str),
-            params.as_object(),
-        ) else {
-            continue;
-        };
-        let classes: Vec<String> = params["parts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect();
-        let (Ok(svg), Ok(colors)) = (
-            svg::import(src.as_bytes(), &classes, svg::Twin::Honest),
-            lower::colors(id, map),
-        ) else {
-            continue;
-        };
-        // In the item's own units: marks2d placed its outline at the mark's offset.
-        let mut local = fields.clone();
-        if let Some(m) = local.as_object_mut() {
-            m.remove("at");
-        }
-        let mut paths = Vec::new();
-        for (_, part) in lower::lower(id, &local, &svg, &colors, lower::Write::Honest) {
-            let p = &part["params"];
-            let Some(verbs) = p["d"].as_str().and_then(deep_canvas_marks::path::parse) else {
-                continue;
-            };
-            let paint = |k: &str| -> Option<(Rgb, f64)> {
-                let f = p.pointer(&format!("/paint/{k}"))?;
-                Some((
-                    rgb(f["role"].as_str())?,
-                    f["opacity"].as_f64().unwrap_or(1.0),
-                ))
-            };
-            let width = p.pointer("/paint/stroke/width").and_then(Value::as_f64);
-            let stroke = paint("stroke").map(|(c, o)| (c, o, width.unwrap_or(1.0)));
-            paths.push((verbs, paint("fill"), stroke));
-        }
-        for (m, b) in mix.iter_mut().zip(progress.to_bits().to_le_bytes()) {
-            *m ^= b;
-        }
-        swap.insert(id.as_str(), paths);
-    }
-    if swap.is_empty() {
-        return None;
-    }
-    let shift = |v: &Verb, [dx, dy]: [f64; 2]| {
-        let s = |p: [f64; 2]| [p[0] + dx, p[1] + dy];
-        match *v {
-            Verb::Move(p) => Verb::Move(s(p)),
-            Verb::Line(p) => Verb::Line(s(p)),
-            Verb::Quad(a, b) => Verb::Quad(s(a), s(b)),
-            Verb::Cubic(a, b, c) => Verb::Cubic(s(a), s(b), s(c)),
-            Verb::Close => Verb::Close,
-        }
-    };
-    let mut frame = frame.clone();
-    for layer in &mut frame.layers {
-        fn swapped<'m, 's>(
-            m: &'m Drawn,
-            swap: &'s BTreeMap<&str, Vec<Written>>,
-        ) -> Option<(&'m String, [f64; 2], &'s Vec<Written>)> {
-            match &m.mark {
-                Mark::Path { item, offset, .. } => {
-                    swap.get(item.as_str()).map(|p| (item, *offset, p))
-                }
-                _ => None,
-            }
-        }
-        if !layer.marks.iter().any(|m| swapped(m, &swap).is_some()) {
-            continue;
-        }
-        layer.marks = layer
-            .marks
-            .iter()
-            .flat_map(|m| match swapped(m, &swap) {
-                None => vec![m.clone()],
-                // The whole outline unpainted first, so the item keeps its box in the view
-                // while its write hasn't reached it all.
-                Some((item, offset, paths)) => std::iter::once(match &m.mark {
-                    Mark::Path { geometry, .. } => (geometry.verbs.clone(), None, None),
-                    _ => (Vec::new(), None, None),
-                })
-                .chain(paths.iter().cloned())
-                .map(|(verbs, fill, stroke)| {
-                    Arc::new(Drawn {
-                        mark: Mark::Shape {
-                            item: item.clone(),
-                            verbs: verbs.iter().map(|v| shift(v, offset)).collect(),
-                            fill: fill.map(|(c, o)| (Fill::Solid(c), o)),
-                            stroke: stroke.map(|(c, o, w)| Line {
-                                width: w,
-                                paint: Fill::Solid(c),
-                                opacity: o,
-                                dashes: None,
-                                profile: None,
-                            }),
-                        },
-                        clip: m.clip,
-                        scopes: m.scopes.clone(),
-                    })
-                })
-                .collect(),
-            })
-            .collect();
-        for (k, b) in layer.key.0.iter_mut().zip(mix) {
-            *k ^= b;
-        }
-    }
-    Some(frame)
-}
-
-/// What the frame's operators left in a session to draw; `None` before it has a document.
+/// What a session's frame draws, as [`deep_play::drawing::drawing_of`] reads it, with this build's
+/// film placement (#466).
 pub(crate) fn drawing_of(
     sched: &deep_canvas::schedule::Scheduler<'_>,
     session: &DocSession,
 ) -> Option<Painted> {
-    let doc = session.document()?;
-    let mut drawing = session
-        .value(sched, "marks2d.frame", None)
-        .and_then(|v| v.as_typed::<Drawing>());
-    // #402: each cell grid's rows, drawn through the one shaper over the frame's marks.
-    let grids = cell_grids(sched, session, doc);
-    if let (Some(d), false) = (&mut drawing, grids.is_empty()) {
-        let mut frame = d.frame.clone();
-        frame.layers.push(deep_canvas_marks::scene::Layer {
-            id: "cells".into(),
-            marks: grids.into_iter().map(Arc::new).collect(),
-            key: deep_canvas_marks::key::ContentKey([0; 16]),
-        });
-        *d = Arc::new(Drawing {
-            frame,
-            runs: d.runs.clone(),
-            animated: d.animated.clone(),
-            built: d.built,
-            damage: Vec::new(),
-            basis: None,
-        });
-    }
-    if let Some(d) = &mut drawing {
-        if let Some(frame) = morphed_vectors(sched, session, doc, &d.frame) {
-            *d = Arc::new(Drawing {
-                frame,
-                runs: d.runs.clone(),
-                animated: d.animated.clone(),
-                built: d.built,
-                damage: Vec::new(),
-                basis: None,
-            });
-        }
-        if let Some(frame) = written_vectors(sched, session, doc, &d.frame) {
-            *d = Arc::new(Drawing {
-                frame,
-                runs: d.runs.clone(),
-                animated: d.animated.clone(),
-                built: d.built,
-                damage: Vec::new(),
-                basis: None,
-            });
-        }
-    }
-    let status = session
-        .value(sched, "text.status", None)
-        .and_then(|v| v.as_typed::<StatusDrawing>());
-    let side = |k: usize| doc["size"][k].as_f64().unwrap_or(1.0);
-    let boxes = match drawing {
-        Some(_) => Vec::new(),
-        None => core_boxes(sched, session, doc),
-    };
-    Some(Painted {
-        drawing,
-        boxes,
-        status,
-        size: [side(0), side(1)],
-    })
+    deep_play::drawing::drawing_of(sched, session, &crate::film::program_of)
+}
+
+/// Each text diff's tokens at the session's time, for the film block (#1968).
+pub(crate) fn diff_report(
+    sched: &deep_canvas::schedule::Scheduler<'_>,
+    session: &DocSession,
+) -> Map<String, Value> {
+    deep_play::drawing::diff_report(sched, session, &crate::film::program_of)
 }
 
 /// A value's Debug text, as a diagnostic shows it; never a digest's input. A test build with
@@ -1514,6 +1232,54 @@ fn solves(
         }
     }
     Value::Object(out)
+}
+
+/// #194's wrong program: a piece that does work per frame because it names a catalog.
+pub const VALIDATED_PER_FRAME: &str = "catalog_validated_per_frame";
+
+impl Hub<'_> {
+    /// Planted (#194): at each frame of `doc`, each catalog asset a logic item names validated
+    /// again under its layout, as if no verdict were kept, so the sandbox runs once more a frame.
+    fn catalogs_validated_again(&mut self, doc: &str) {
+        if self.scenario.module_planted.as_deref() != Some(VALIDATED_PER_FRAME) {
+            return;
+        }
+        let Some(form) = self.forms.get(doc) else {
+            return;
+        };
+        let items = form["items"].as_object().into_iter().flatten();
+        let named: Vec<&str> = items
+            .filter(|(_, i)| i["kind"] == "logic@1")
+            .flat_map(|(_, i)| {
+                i.pointer("/params/assets")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+            })
+            .filter_map(Value::as_str)
+            .collect();
+        let catalogs: Vec<(String, String)> = form["assets"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, a)| a["kind"] == "catalog")
+            .filter_map(|(_, a)| {
+                Some((
+                    a["sha256"].as_str()?.to_string(),
+                    a["layout"].as_str()?.to_string(),
+                ))
+            })
+            .filter(|(sha, _)| named.contains(&sha.as_str()))
+            .collect();
+        for (sha, layout) in catalogs {
+            if let Some(bytes) = crate::evidence::read(&self.scenario.evidence, &sha) {
+                self.sandbox.forget(&sha);
+                let _ = self
+                    .sandbox
+                    .validate_bytes(&self.startup.sealed, &layout, &bytes);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -136,6 +136,10 @@ impl Canonical for Ease {
                 out.push(4);
                 [b.x1, b.y1, b.x2, b.y2].encode(out);
             }
+            Ease::Named(e) => {
+                out.push(5);
+                e.encode(out);
+            }
         }
     }
 }
@@ -462,6 +466,20 @@ impl deep_canvas::schedule::Canonical for Limit {
         );
     }
 }
+/// A fixed fraction keeps the bytes it had as a bare number; a data value's, which no finite
+/// fraction can write, is infinity then its name (#162), and a path's, negative infinity then
+/// the path (#1960).
+impl Canonical for crate::constraint::Fraction {
+    fn encode(&self, out: &mut Vec<u8>) {
+        match self {
+            crate::constraint::Fraction::Fixed(f) => f.encode(out),
+            crate::constraint::Fraction::Data(name) => (f64::INFINITY, name).encode(out),
+            crate::constraint::Fraction::Path(t) => {
+                (f64::NEG_INFINITY, &t.owner, &t.field).encode(out);
+            }
+        }
+    }
+}
 impl Canonical for Constraint {
     fn encode(&self, out: &mut Vec<u8>) {
         (&self.id, &self.owner, self.influence).encode(out);
@@ -472,7 +490,7 @@ impl Canonical for Constraint {
                 fraction,
                 orient,
                 offset,
-            } => (1u8, points, *fraction, *orient, offset).encode(out),
+            } => (1u8, points, fraction, *orient, offset).encode(out),
             Kind::LookAt { target } => (2u8, target).encode(out),
             Kind::Copy { what, target } => (3u8, *what as u8, target).encode(out),
             Kind::Reach2 {

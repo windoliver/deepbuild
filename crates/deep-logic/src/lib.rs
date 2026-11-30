@@ -5,23 +5,50 @@
 //! logic.budget. #532 adds the checkpoint ring's byte budget, bake keys, seeks, goldens,
 //! logic.determinism, logic.budget's fixed cost, data assets and a live view whose seeks run
 //! across frames. #547 keeps a bake's arrays as each step's changed ranges with whole arrays at
-//! checkpoints (`bake`), and a session's keyframes every 10 s of play in a cache (`keyframes`).
-//! `deep-logic` serves it as JSON lines (the #531, #532 and #547 acceptance READMEs: deep-logic),
+//! checkpoints (`bake`), and a session's keyframes every 10 s of play in a cache (`keyframes`);
+//! #534 adds saves, written whole, opened by the viewer, refused or migrated. `deep-logic` serves
+//! it as JSON lines (the #531, #532, #534 and #547 acceptance READMEs: deep-logic),
 //! and `web/logic.mjs` is the web player's runtime for the same rewritten bytes.
 
 pub mod bake;
+pub mod bindings;
 pub mod budget;
+pub mod carry;
 pub mod checks;
+pub mod circuit;
+pub mod draws;
+pub mod first_party;
+mod fixtures;
+pub mod fog;
+mod golden;
+pub mod grid_bot;
+pub mod interfaces;
 pub mod judder;
+mod judge;
 pub mod keyframes;
 pub mod lane;
+pub mod lanes;
 pub mod lines;
+pub mod links;
 pub mod live;
+pub mod mirrors;
 pub mod module;
+pub mod pages;
 pub mod piece;
+mod planted;
+pub mod play;
+pub mod point;
+pub mod probe;
+pub mod process;
+pub mod profile;
+pub mod saves;
+pub mod separation;
+pub mod services;
+pub mod shell;
+pub mod track;
 pub mod world;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -29,6 +56,7 @@ use deep_canvas::registry::{BuildSet, Registry};
 use deep_canvas_sandbox::rewrite;
 use serde_json::{json, Map, Value};
 
+use golden::{checkpoint_hashes, runtime_digest, ulps};
 pub use module::module;
 use piece::{History, Piece};
 use world::{track_of, Entry, Record, World};
@@ -37,80 +65,7 @@ use world::{track_of, Entry, Record, World};
 /// imports, on the browser's own WebAssembly.
 pub const WEB_RUNNER: &str = include_str!("../web/logic.mjs");
 
-/// The planted twins `deep-logic --planted <name>` runs, each one criterion's wrong program.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Planted {
-    pub rewrite: rewrite::Faults,
-    pub runs_unchecked: bool,
-    pub digest_total_sizes: bool,
-    pub mapper_ignores_shift: bool,
-    pub budget_first_line: bool,
-    pub check_step_hashes_only: bool,
-    pub budget_sums_only_fuel: bool,
-    pub checkpoint_drops_globals: bool,
-    pub restore_keeps_regions_only: bool,
-    pub restore_copies_assets: bool,
-    pub simulate_runs_all_steps: bool,
-    pub replay_changes_step_37: bool,
-    pub budget_counts_lane_reading: bool,
-    pub seek_repeats_occurrences: bool,
-    pub occurrences_keep_cap: bool,
-    pub occurrences_sort_ties_by_payload: bool,
-    pub turn_runs_at_frame_boundary: bool,
-    pub turn_ignores_due: bool,
-    pub linear_blends_forward: bool,
-    pub seek_restores_arrays_only: bool,
-    pub open_span_reads_zero: bool,
-    pub judder_checks_shots_only: bool,
-    pub budget_holds_steps_to_fuel_budget: bool,
-    pub budget_web_passes_from_fuel: bool,
-    pub pipeline_draws_before_step_ends: bool,
-    pub ranges_drop_second_at_step_5000: bool,
-    pub ring_drops_oldest: bool,
-    pub keyframes_held_in_ring: bool,
-    pub store_fails_at_step_120: bool,
-}
-
-impl Planted {
-    /// Each named twin applied to `self`; None for an unknown name.
-    pub fn and(mut self, name: &str) -> Option<Planted> {
-        let p = &mut self;
-        match name {
-            "check_compares_step_hashes" => p.check_step_hashes_only = true,
-            "budget_sums_fuel_only" => p.budget_sums_only_fuel = true,
-            "checkpoint_drops_globals" => p.checkpoint_drops_globals = true,
-            "restore_keeps_regions_only" => p.restore_keeps_regions_only = true,
-            "restore_copies_assets" => p.restore_copies_assets = true,
-            "simulate_runs_all_steps" => p.simulate_runs_all_steps = true,
-            "tracker_skips_memory_copy" => p.rewrite.skip_copy_pages = true,
-            "tracker_skips_memory_fill" => p.rewrite.skip_fill_pages = true,
-            "ranges_drop_second_at_step_5000" => p.ranges_drop_second_at_step_5000 = true,
-            "ring_drops_oldest" => p.ring_drops_oldest = true,
-            "keyframes_held_in_ring" => p.keyframes_held_in_ring = true,
-            "store_fails_at_step_120" => p.store_fails_at_step_120 = true,
-            "runs_unchecked" => p.runs_unchecked = true,
-            "digest_compares_total_sizes" => p.digest_total_sizes = true,
-            "mapper_ignores_fuel_shift" => p.mapper_ignores_shift = true,
-            "budget_charges_function_first_line" => p.budget_first_line = true,
-            "replay_changes_step_37" => p.replay_changes_step_37 = true,
-            "budget_counts_lane_reading" => p.budget_counts_lane_reading = true,
-            "seek_repeats_occurrences" => p.seek_repeats_occurrences = true,
-            "occurrences_keep_cap" => p.occurrences_keep_cap = true,
-            "occurrences_sort_ties_by_payload" => p.occurrences_sort_ties_by_payload = true,
-            "turn_runs_at_frame_boundary" => p.turn_runs_at_frame_boundary = true,
-            "turn_ignores_due" => p.turn_ignores_due = true,
-            "linear_blends_forward" => p.linear_blends_forward = true,
-            "seek_restores_arrays_only" => p.seek_restores_arrays_only = true,
-            "open_span_reads_zero" => p.open_span_reads_zero = true,
-            "judder_checks_shots_only" => p.judder_checks_shots_only = true,
-            "budget_holds_steps_to_fuel_budget" => p.budget_holds_steps_to_fuel_budget = true,
-            "budget_web_passes_from_fuel" => p.budget_web_passes_from_fuel = true,
-            "pipeline_draws_before_step_ends" => p.pipeline_draws_before_step_ends = true,
-            _ => return None,
-        }
-        Some(self)
-    }
-}
+pub use planted::Planted;
 
 /// The logic module's version, as a bake key and a golden name it.
 pub const VERSION: &str = concat!("logic@1 ", env!("CARGO_PKG_VERSION"));
@@ -129,8 +84,10 @@ pub fn bake_key(piece: &Piece, i: usize, entries: &[Entry]) -> String {
     };
     part(item.content.as_bytes());
     for e in &item.layout.entries {
-        if let piece::Read::Array { item: from, .. } = e.read {
-            part(piece.items[from].content.as_bytes());
+        match e.read {
+            piece::Read::Array { item: from, .. } => part(piece.items[from].content.as_bytes()),
+            piece::Read::Mirror(j) => part(piece.items[item.mirrors[j].item].content.as_bytes()),
+            _ => {}
         }
     }
     part(
@@ -178,19 +135,6 @@ fn cpu() -> String {
         .unwrap_or_else(|| std::env::consts::ARCH.to_string())
 }
 
-/// How many representable f64 values lie between a and b.
-fn ulps(a: f64, b: f64) -> u64 {
-    let ordered = |x: f64| {
-        let i = x.to_bits() as i64;
-        if i < 0 {
-            i64::MIN - i
-        } else {
-            i
-        }
-    };
-    ordered(a).abs_diff(ordered(b))
-}
-
 const F: i64 = 705_600_000;
 
 /// Whole flicks for the decimal seconds a document writes, as the input module rounds them.
@@ -206,7 +150,7 @@ fn flicks(seconds: f64) -> i64 {
 
 /// The piece's input track: your entries, or, with none of yours, its tour's keys as entries of
 /// writer `tour`, each at idle_after past the start plus its own time, over the bake's span.
-fn track(piece: &Piece, line: &Value, steps: i64) -> Option<Vec<Entry>> {
+fn track(piece: &Piece, line: &Value, steps: i64, planted: &Planted) -> Option<Vec<Entry>> {
     let mut entries: Vec<Entry> = match line.get("track") {
         None => Vec::new(),
         Some(t) => t
@@ -215,6 +159,21 @@ fn track(piece: &Piece, line: &Value, steps: i64) -> Option<Vec<Entry>> {
             .map(Entry::parse)
             .collect::<Option<_>>()?,
     };
+    // #189: a carry record's entry reads its record by hash from where the piece's saves are kept.
+    carry::resolve(piece, saves_dir(line).as_deref(), &mut entries).ok()?;
+    // #276: a profile entry's arrays, by hash from the same folder where the track didn't carry them.
+    profile::resolve(saves_dir(line).as_deref(), planted, &mut entries).ok()?;
+    // #542: a text or scroll control's entry holds only what the control may (Control: text,
+    // Control: scroll); any other refuses the track.
+    let fits = |e: &Entry| {
+        piece
+            .limits
+            .get(&e.control)
+            .is_none_or(|l| l.admits(&e.value))
+    };
+    if !entries.iter().all(fits) {
+        return None;
+    }
     let tour = piece
         .tour
         .as_ref()
@@ -271,6 +230,8 @@ fn track(piece: &Piece, line: &Value, steps: i64) -> Option<Vec<Entry>> {
                             value: (*value).into(),
                             writer: "tour".into(),
                             player: 1,
+                            as_of: None,
+                            arrived: 0,
                         });
                         seq += 1;
                     }
@@ -282,18 +243,6 @@ fn track(piece: &Piece, line: &Value, steps: i64) -> Option<Vec<Entry>> {
     Some(entries)
 }
 
-/// The runtime digest a golden carries: the seal's, of the set this crate's runner holds, the
-/// logic and sandbox modules (Registry and seal: runtime digest; #1920). Both are bit and
-/// canonical, so a new patch of the sandbox's engine leaves it as it was.
-fn runtime_digest() -> String {
-    Registry::new(BuildSet::Full)
-        .with(module())
-        .with(deep_canvas_sandbox::module::module())
-        .seal()
-        .expect("the logic and sandbox modules seal together")
-        .runtime_digest
-}
-
 /// The logic module in this process: its planted twin, the layouts each item ID has had, and
 /// the open sessions.
 #[derive(Default)]
@@ -302,10 +251,34 @@ pub struct Logic {
     history: History,
     sessions: BTreeMap<String, World>,
     views: BTreeMap<String, live::View>,
+    /// Each library's fixture records by its hash and fixtures, once run on this core, and those running.
+    verified: BTreeMap<String, Result<Value, Vec<Value>>>,
+    verifying: BTreeSet<String>,
+    /// The library an interface's fixture runs on, by hash, while it runs (#416): it is under
+    /// test there, so its own fixtures aren't asked of it again.
+    under_test: Option<String>,
 }
 
 fn bad(what: &str) -> Value {
     json!({"ok": false, "code": "bad_input", "what": what})
+}
+
+/// Each trap with the library its function is in, by name and hash, or null in the program's own
+/// code (#190).
+fn libraries_in(p: &Piece, traps: Vec<Value>) -> Vec<Value> {
+    traps
+        .into_iter()
+        .map(|mut t| {
+            let lib = p
+                .items
+                .iter()
+                .find(|i| t["item"] == json!(i.id))
+                .and_then(|i| i.functions.get(&(t["function"].as_u64()? as u32)))
+                .map_or(Value::Null, |(name, hash, function)| json!({"name": name, "hash": hash, "function": function}));
+            t["library"] = lib;
+            t
+        })
+        .collect()
 }
 
 fn items(p: &Piece) -> Value {
@@ -465,13 +438,14 @@ fn seeks_of(v: Option<&Value>) -> Option<Vec<Fork>> {
         .collect()
 }
 
-/// A probe: the same next inputs fed to a state, run on for its steps.
-fn probe(w: &mut World, f: &Fork) -> Result<Value, Value> {
+/// A probe: the same next inputs fed to a state, run on for its steps; its step records hold the
+/// arrays `only` names, or every one.
+fn probe(w: &mut World, f: &Fork, only: Option<&[String]>) -> Result<Value, Value> {
     let at = w.at().unwrap_or(0);
     let mut fork = w.fork(&f.entries)?;
     let mut rec = Record::default();
     fork.run(at + f.steps, &mut rec, &mut |_, _| {});
-    Ok(json!({"at": at, "steps": rec.steps_json(&w.piece), "deep_hash": fork.deep_hashes()}))
+    Ok(json!({"at": at, "steps": rec.steps_json(&w.piece, only), "deep_hash": fork.deep_hashes()}))
 }
 
 impl Logic {
@@ -483,6 +457,8 @@ impl Logic {
     }
 
     pub fn handle(&mut self, line: &Value) -> Value {
+        // #211: the page store this call's items with pages start with.
+        pages::configure(line.get("store"));
         match line.get("call").and_then(Value::as_str) {
             Some("about") => json!({
                 "interface": "logic@1", "sandbox": deep_canvas_sandbox::module::INTERFACE,
@@ -497,7 +473,10 @@ impl Logic {
                 }
                 Err(r) => r,
             },
-            Some("bake") => self.bake(line).unwrap_or_else(|e| e),
+            Some("bake") => self
+                .check(line)
+                .and_then(|p| self.bake(Rc::new(p), line))
+                .unwrap_or_else(|e| e),
             Some("playback") => self.playback(line).unwrap_or_else(|e| e),
             Some("seek") => self.seek(line).unwrap_or_else(|e| e),
             Some("web_plan") => self.web_plan(line).unwrap_or_else(|e| e),
@@ -506,7 +485,10 @@ impl Logic {
             Some("web_runner") => {
                 json!({"source": format!("{}\n{WEB_RUNNER}", deep_sandbox_wasmtime::service::WEB_RUNNER)})
             }
-            Some("determinism") => self.determinism(line).unwrap_or_else(|e| e),
+            Some("determinism") => self
+                .check(line)
+                .and_then(|p| self.determinism(Rc::new(p), line))
+                .unwrap_or_else(|e| e),
             Some("budget") => self.budget(line).unwrap_or_else(|e| e),
             Some("golden") => self
                 .golden(line)
@@ -515,8 +497,20 @@ impl Logic {
             Some("golden_verify") => self.golden_verify(line).unwrap_or_else(|e| e),
             Some("view") => self.view(line).unwrap_or_else(|e| e),
             Some("frame") => self.frame(line).unwrap_or_else(|e| e),
+            Some("baked") => self.view_bake(line).unwrap_or_else(|e| e),
             Some("open") => self.open(line).unwrap_or_else(|e| e),
             Some("step") => self.step(line).unwrap_or_else(|e| e),
+            Some("query") => self.query(line).unwrap_or_else(|e| e),
+            Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
+            Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
+            Some("compiles") => World::compiles_reply(),
+            Some("first_party") => first_party::reply(),
+            Some("claim") => self.claim(line).unwrap_or_else(|e| e),
+            Some("judge") => self.judge(line).unwrap_or_else(|e| e),
+            Some("append") => self.append(line).unwrap_or_else(|e| e),
+            Some("open_save") => self.open_save(line).unwrap_or_else(|e| e),
+            Some("open_carry") => self.open_carry(line).unwrap_or_else(|e| e),
+            Some("layout") => self.layout(line).unwrap_or_else(|e| e),
             _ => json!({"ok": false, "code": "bad_input"}),
         }
     }
@@ -525,20 +519,31 @@ impl Logic {
         let piece = line
             .get("piece")
             .ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
-        piece::check(piece, &self.planted, &mut self.history).map_err(|r| r.0)
+        let mut checked = piece::check(piece, &self.planted, &mut self.history).map_err(|r| r.0)?;
+        self.fixtures(piece, &mut checked)?;
+        Ok(checked)
     }
 
-    fn bake(&mut self, line: &Value) -> Result<Value, Value> {
-        let piece = Rc::new(self.check(line)?);
+    fn bake(&mut self, piece: Rc<Piece>, line: &Value) -> Result<Value, Value> {
         let steps = line
             .get("steps")
             .and_then(Value::as_i64)
             .filter(|n| *n >= 0)
             .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps).ok_or_else(|| bad("track"))?;
+        let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
         let restores = forks(line.get("restores"), "from").ok_or_else(|| bad("restores"))?;
         let probes = forks(line.get("probes"), "at").ok_or_else(|| bad("probes"))?;
         let seeks = seeks_of(line.get("seeks")).ok_or_else(|| bad("seeks"))?;
+        // #213: the arrays the step records hold, or every one.
+        let only: Option<Vec<String>> = match line.get("arrays") {
+            None => None,
+            Some(a) => Some(
+                a.as_array()
+                    .and_then(|a| a.iter().map(|p| p.as_str().map(str::to_string)).collect())
+                    .ok_or_else(|| bad("arrays"))?,
+            ),
+        };
+        let only = only.as_deref();
         let one_rate = piece.items.windows(2).all(|w| w[0].step == w[1].step);
         if !(restores.is_empty() && probes.is_empty() && seeks.is_empty()) && !one_rate {
             return Err(bad("restores and probes need every item at one step rate"));
@@ -552,10 +557,12 @@ impl Logic {
             &mut rec,
             None,
         )?;
+        world.saves_dir = saves_dir(line);
+        world.adapter = adapter(line);
         let mut probed: Vec<(usize, Result<Value, Value>)> = Vec::new();
         world.run(steps, &mut rec, &mut |w, k| {
             for (i, p) in probes.iter().enumerate().filter(|(_, p)| p.at == k) {
-                probed.push((i, probe(w, p)));
+                probed.push((i, probe(w, p, only)));
             }
         });
         probed.sort_by_key(|(i, _)| *i);
@@ -569,10 +576,10 @@ impl Logic {
             let mut rr = Record::default();
             let mut p = None;
             if let Some(f) = &r.probe {
-                p = Some(probe(&mut w, f)?);
+                p = Some(probe(&mut w, f, only)?);
             }
             w.run(r.at + r.steps, &mut rr, &mut |_, _| {});
-            restores_out.push(json!({"from": r.at, "checkpoints": rr.checkpoints, "steps": rr.steps_json(&piece), "probe": p}));
+            restores_out.push(json!({"from": r.at, "checkpoints": rr.checkpoints, "steps": rr.steps_json(&piece, only), "probe": p}));
         }
         let seeks_out = seeks
             .iter()
@@ -597,12 +604,20 @@ impl Logic {
                 .ok_or_else(|| bad("peek"))?;
             peeks.push(json!({"item": item, "at": at, "len": len, "hex": hex}));
         }
+        let carries = carry::written(&mut world);
+        if let Some(f) = carries.iter().find(|c| c["ok"] == json!(false)) {
+            return Err(f.clone());
+        }
+        let profiles = profile::reply(&mut world);
+        let saves = saves::written(&mut world)?;
+        let frames = frames(&piece, line.get("frames"), &rec, None)?;
         let budgets = self.budgets(&piece, &entries, &rec)?;
         let keys = keys(&piece, &entries);
         Ok(json!({
-            "ok": true, "items": items(&piece), "keys": keys, "steps": rec.steps_json(&piece), "occurrences": rec.occurrences(&piece), "checkpoints": rec.checkpoints, "ranges": rec.ranges_json(&piece), "ring": world.ring(),
-            "traps": rec.traps, "budgets": budgets, "restores": restores_out, "probes": probes_out, "seeks": seeks_out, "peeks": peeks,
-            "track": entries.iter().map(Entry::to_json).collect::<Vec<_>>(),
+            "ok": true, "items": items(&piece), "keys": keys, "steps": rec.steps_json(&piece, only), "occurrences": rec.occurrences(&piece), "checkpoints": rec.checkpoints, "ranges": rec.ranges_json(&piece, only), "ring": world.ring(),
+            "traps": libraries_in(&piece, rec.traps), "issues": rec.issues, "budgets": budgets, "saves": saves, "carries": carries, "profiles": profiles, "frames": frames, "restores": restores_out, "probes": probes_out, "seeks": seeks_out, "peeks": peeks,
+            "track": entries.iter().map(Entry::to_json).collect::<Vec<_>>(), "closed": world.branches.closed_json(),
+            "meters": world.meters(),
         }))
     }
 
@@ -615,7 +630,7 @@ impl Logic {
             .and_then(Value::as_i64)
             .filter(|n| *n >= 0)
             .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps).ok_or_else(|| bad("track"))?;
+        let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
         let at: Vec<i64> = line
             .get("at")
             .and_then(Value::as_array)
@@ -643,24 +658,25 @@ impl Logic {
         Ok(json!({"ok": true, "stored": stored, "arrays": arrays}))
     }
 
-    /// The piece, its input track and the bake's step count, as `bake` reads them.
-    fn baked(&mut self, line: &Value) -> Result<(Rc<Piece>, Vec<Entry>, i64), Value> {
-        let piece = Rc::new(self.check(line)?);
+    /// A checked piece's input track and the bake's step count, as `bake` reads them.
+    fn baked(&mut self, piece: &Piece, line: &Value) -> Result<(Vec<Entry>, i64), Value> {
         let steps = line
             .get("steps")
             .and_then(Value::as_i64)
             .filter(|n| *n >= 0)
             .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps).ok_or_else(|| bad("track"))?;
+        let mut entries = track(piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        // #276: a check's replica starts with zeros unless the call names a fixture record.
+        profile::fixture(piece, line, &self.planted, &mut entries)?;
         if !piece.items.windows(2).all(|w| w[0].step == w[1].step) {
             return Err(bad("checks need every item at one step rate"));
         }
-        Ok((piece, entries, steps))
+        Ok((entries, steps))
     }
 
     /// logic.determinism: sampled times in seconds, each at step ⌊t × step_rate⌋.
-    fn determinism(&mut self, line: &Value) -> Result<Value, Value> {
-        let (piece, entries, steps) = self.baked(line)?;
+    fn determinism(&mut self, piece: Rc<Piece>, line: &Value) -> Result<Value, Value> {
+        let (entries, steps) = self.baked(&piece, line)?;
         let compare = line
             .get("compare")
             .and_then(Value::as_str)
@@ -688,7 +704,27 @@ impl Logic {
             .map(|t| t.as_f64().map(|t| flicks(t) / len))
             .collect::<Option<_>>()
             .ok_or_else(|| bad("at_times"))?;
-        checks::determinism(&piece, &entries, steps, &at, self.planted)
+        let mut out = checks::determinism(&piece, &entries, steps, &at, self.planted)?;
+        // #211: with `orders`, two or more tracks that move through a world with pages.
+        if let Some(o) = line.get("orders") {
+            let list = o
+                .as_array()
+                .filter(|l| l.len() >= 2)
+                .ok_or_else(|| bad("orders: two or more input tracks"))?;
+            let tracks = list
+                .iter()
+                .map(|t| track(&piece, &json!({"track": t}), steps, &self.planted))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| bad("orders"))?;
+            let failures = checks::orders(&piece, &tracks, steps, self.planted)?;
+            if let Some(f) = out["failures"].as_array_mut() {
+                f.extend(failures);
+                if !f.is_empty() {
+                    out["verdict"] = json!("FAIL");
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// A golden of the piece's bake recorded on this host (Golden): the bake keys, the runtime
@@ -699,7 +735,8 @@ impl Logic {
 
     /// The golden of the piece's bake on this host, and the bake's record.
     fn recorded(&mut self, line: &Value) -> Result<(Value, Record, Rc<Piece>), Value> {
-        let (piece, entries, steps) = self.baked(line)?;
+        let piece = Rc::new(self.check(line)?);
+        let (entries, steps) = self.baked(&piece, line)?;
         let mut rec = Record::default();
         World::new(
             piece.clone(),
@@ -728,7 +765,7 @@ impl Logic {
         let golden = json!({
             "bake_key": keys, "runtime_digest": runtime_digest(),
             "machine": {"os": std::env::consts::OS, "arch": std::env::consts::ARCH, "cpu": cpu()},
-            "step_hashes": hashes(&piece, &rec), "checkpoint_hashes": rec.checkpoints.clone(), "occurrences_hash": occurrences_hash,
+            "step_hashes": hashes(&piece, &rec), "checkpoint_hashes": checkpoint_hashes(&Value::Object(rec.checkpoints.clone())), "occurrences_hash": occurrences_hash,
             "record_on": host, "verify_on": [other, "web"],
         });
         Ok((golden, rec, piece))
@@ -781,7 +818,7 @@ impl Logic {
             json!({"first_step": k, "item": id, "field": field})
         });
         let same = mine["bake_key"] == golden["bake_key"]
-            && mine["checkpoint_hashes"] == golden["checkpoint_hashes"]
+            && mine["checkpoint_hashes"] == checkpoint_hashes(&golden["checkpoint_hashes"])
             && first_step.is_none();
         let machines = if golden["machine"]["arch"] == mine["machine"]["arch"] {
             "same"
@@ -796,7 +833,8 @@ impl Logic {
 
     /// logic.budget over the piece's bake: `fuel_share` (0.5) and `on` (["app"]).
     fn budget(&mut self, line: &Value) -> Result<Value, Value> {
-        let (piece, entries, steps) = self.baked(line)?;
+        let piece = Rc::new(self.check(line)?);
+        let (entries, steps) = self.baked(&piece, line)?;
         let share = line
             .get("fuel_share")
             .map_or(Some(0.5), Value::as_f64)
@@ -914,11 +952,31 @@ impl Logic {
     /// rate and budgets, and the input track; the browser checks and rewrites nothing.
     fn web_plan(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = self.check(line)?;
-        // The web runner steps every step: a turn clock would bake wrong hashes there.
-        if let Some(i) = piece.items.iter().find(|i| i.turn) {
+        // The web runner steps every step and fills reads alone: a turn clock would bake wrong
+        // hashes there, and it has no mirrors or services.
+        let unbuilt = piece.items.iter().find_map(|i| {
+            let field = if piece.rewind.is_some() {
+                "rewind"
+            } else if i.turn {
+                "clock"
+            } else if !i.mirrors.is_empty() {
+                "mirrors"
+            } else if !i.services.is_empty() {
+                "services"
+            } else {
+                return None;
+            };
+            Some((i, field))
+        });
+        if let Some((i, field)) = unbuilt {
+            let what = match field {
+                "clock" => {
+                    "clock: on_input isn't built in the web player's runtime yet".to_string()
+                }
+                f => format!("{f} isn't built in the web player's runtime yet"),
+            };
             return Err(
-                json!({"ok": false, "code": "logic_refused", "item": i.id, "refusals": [{"rule": "field", "field": "clock",
-                "what": "clock: on_input isn't built in the web player's runtime yet"}]}),
+                json!({"ok": false, "code": "logic_refused", "item": i.id, "refusals": [{"rule": "field", "field": field, "what": what}]}),
             );
         }
         let steps = line
@@ -926,7 +984,12 @@ impl Logic {
             .and_then(Value::as_i64)
             .filter(|n| *n >= 0)
             .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps).ok_or_else(|| bad("track"))?;
+        let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        // The web runner fills no reading's slot yet: a plan it would run short is refused.
+        let draws = piece.items.iter().flat_map(|i| &i.layout.entries);
+        if !piece.sources.is_empty() || draws.clone().any(|e| e.read == piece::Read::Draws) {
+            return Err(bad("the web player doesn't read readings or net.draws yet"));
+        }
         let items: Vec<Value> = piece
             .items
             .iter()
@@ -939,9 +1002,13 @@ impl Logic {
                     .map(|e| {
                         let (kind, from, offset) = match &e.read {
                             piece::Read::Control => ("control", Value::Null, 0),
+                            piece::Read::Reading { .. } | piece::Read::World | piece::Read::Count | piece::Read::Centre | piece::Read::Draws => unreachable!("refused above"),
                             piece::Read::Array { item, offset } => ("array", json!(item), *offset),
                             piece::Read::Seed => ("seed", Value::Null, 0),
-                            piece::Read::None => ("write", Value::Null, 0),
+                            piece::Read::Carry => ("carry", Value::Null, 0),
+                            piece::Read::Profile => ("profile", Value::Null, 0),
+                            piece::Read::Seats => ("seats", Value::Null, 0),
+                            piece::Read::Mirror(_) | piece::Read::None => ("write", Value::Null, 0),
                         };
                         json!({"region": e.region, "name": e.name, "offset": e.offset, "size": e.size, "type": e.ty, "read": kind, "from": from, "from_offset": offset})
                     })
@@ -952,7 +1019,7 @@ impl Logic {
                     "reads_at": i.reads_at, "writes_at": i.writes_at, "reads_size": i.layout.size("reads"), "writes_size": i.layout.size("writes"),
                     "regions": regions, "writes": writes, "globals": n.globals, "pages": n.pages,
                     "assets": (!i.assets.is_empty()).then(|| B64.encode(i.asset_bytes())), "assets_at": i.assets_at,
-                    "emits_at": i.emits_at,
+                    "emits_at": i.emits_at, "world_pages": i.pages.as_ref().map(pages::Pages::web),
                     "emits": i.emits.iter().map(|e| json!({"kind": e.kind, "max": e.max, "row": e.row(), "size": e.size(),
                         "fields": e.fields.iter().map(|(n, t)| json!([n, t.name()])).collect::<Vec<_>>()})).collect::<Vec<_>>(),
                 })
@@ -1047,10 +1114,37 @@ impl Logic {
                     .ok_or_else(|| bad("set"))?,
             )),
         };
+        // #548: point controls' hovers from this frame on, `[cx, cy]` or null: viewer state.
+        let mut hover = Vec::new();
+        for (control, cell) in line
+            .get("hover")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let cell = match cell {
+                Value::Null => None,
+                c => match c.as_array().map(Vec::as_slice) {
+                    Some([x, y]) => Some([
+                        x.as_f64().ok_or_else(|| bad("hover"))?,
+                        y.as_f64().ok_or_else(|| bad("hover"))?,
+                    ]),
+                    _ => return Err(bad("hover")),
+                },
+            };
+            hover.push((control.clone(), cell));
+        }
         let mut ui_ns = budget::cpu_ns() - ui;
-        let mut out = v.frame(live::Latched { t: v.t, set }).ok_or_else(
-            || json!({"ok": false, "code": "run_failed", "what": "the render worker stopped"}),
-        )?;
+        let mut out = v
+            .frame(live::Latched {
+                t: v.t,
+                set,
+                hover,
+                baked: false,
+            })
+            .ok_or_else(
+                || json!({"ok": false, "code": "run_failed", "what": "the render worker stopped"}),
+            )?;
         let ui = budget::cpu_ns();
         if out.get("ok") == Some(&json!(false)) {
             return Err(out);
@@ -1064,9 +1158,30 @@ impl Logic {
         Ok(out)
     }
 
+    /// A view session's bake of the steps it has run (#548): its input track, step records,
+    /// checkpoints and the bake's bytes, as a `bake` of the same piece and track gives them.
+    fn view_bake(&mut self, line: &Value) -> Result<Value, Value> {
+        let session = line
+            .get("session")
+            .and_then(Value::as_str)
+            .ok_or_else(|| bad("session"))?;
+        let v = self.views.get_mut(session).ok_or_else(|| bad("session"))?;
+        let latched = live::Latched {
+            t: v.t,
+            set: None,
+            hover: Vec::new(),
+            baked: true,
+        };
+        v.frame(latched).ok_or_else(
+            || json!({"ok": false, "code": "run_failed", "what": "the render worker stopped"}),
+        )
+    }
+
     fn open(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = Rc::new(self.check(line)?);
-        let entries = track(&piece, line, 0).ok_or_else(|| bad("track"))?;
+        let mut entries = track(&piece, line, 0, &self.planted).ok_or_else(|| bad("track"))?;
+        // #276: the piece starting in the app reopens its newest whole profile record.
+        let reopened = profile::reopen(&piece, line, &self.planted, &mut entries);
         let mut rec = Record::default();
         let mut world = World::new(
             piece.clone(),
@@ -1076,6 +1191,8 @@ impl Logic {
             &mut rec,
             None,
         )?;
+        world.saves_dir = saves_dir(line);
+        world.adapter = adapter(line);
         // A recorded match's replay keeps a keyframe every 10 s of play in the cache (#547).
         if let Some(c) = line
             .get("cache")
@@ -1091,7 +1208,11 @@ impl Logic {
         }
         let session = format!("s{}", self.sessions.len() + 1);
         self.sessions.insert(session.clone(), world);
-        Ok(json!({"ok": true, "session": session, "items": items(&piece)}))
+        let mut out = json!({"ok": true, "session": session, "items": items(&piece)});
+        if let Some(r) = reopened {
+            out["profile"] = r;
+        }
+        Ok(out)
     }
 
     fn step(&mut self, line: &Value) -> Result<Value, Value> {
@@ -1106,7 +1227,55 @@ impl Logic {
         let w = self.sessions.get_mut(s).ok_or_else(|| bad("session"))?;
         let mut rec = Record::default();
         w.run(to + 1, &mut rec, &mut |_, _| {});
-        Ok(json!({"ok": true, "step": to, "failed": w.failed(), "deep_hash": w.deep_hashes()}))
+        let track: Vec<Value> = w.entries().iter().map(Entry::to_json).collect();
+        let profiles = profile::reply(w);
+        let saves = saves::written(w)?;
+        Ok(json!({
+            "profiles": profiles,
+            "ok": true,
+            "step": to,
+            "failed": w.failed(),
+            "steps": rec.steps_json(&w.piece, None),
+            "issues": rec.issues,
+            "track": track,
+            "deep_hash": w.deep_hashes(),
+            "saves": saves,
+        }))
+    }
+
+    /// An entry joining a session's track as it arrives: a test writer's control entry as
+    /// stamped, or a value a reading's source delivers, `{reading, value, as_of}`, which the
+    /// logic module stamps (Logic: readings).
+    fn append(&mut self, line: &Value) -> Result<Value, Value> {
+        let s = line
+            .get("session")
+            .and_then(Value::as_str)
+            .ok_or_else(|| bad("session"))?;
+        let w = self.sessions.get_mut(s).ok_or_else(|| bad("session"))?;
+        let mut e = line.get("entry").cloned().ok_or_else(|| bad("entry"))?;
+        if let Some(reading) = e.get("reading").and_then(Value::as_str).map(str::to_string) {
+            // A value whose as-of time is later than its arrival is refused before it's
+            // recorded, naming it (Logic: readings): a reading's time is never the piece's.
+            let arrived = line
+                .get("arrived")
+                .or_else(|| e.get("arrived"))
+                .and_then(Value::as_i64);
+            if let (Some(at), Some(as_of)) = (arrived, e.get("as_of").and_then(Value::as_i64)) {
+                if as_of > at {
+                    let source = reading.trim_start_matches("reading:");
+                    let source = source.split_once('#').map_or(source, |(s, _)| s);
+                    return Err(
+                        json!({"ok": false, "code": "reading_refused", "why": "as_of", "source": source,
+                        "reading": reading, "as_of": as_of, "arrived": at,
+                        "what": format!("a value of {source} whose as-of time is {} µs after its arrival", as_of - at)}),
+                    );
+                }
+            }
+            e["t"] = json!(0);
+            e["writer"] = json!("plugin");
+        }
+        let e = Entry::parse(&e).ok_or_else(|| bad("entry"))?;
+        Ok(json!({"ok": true, "entry": w.append(e)?.to_json()}))
     }
 
     /// A session's seek to the state after step `to`: the nearest checkpoint its ring holds or
@@ -1143,39 +1312,189 @@ impl Logic {
         w.run(to + 1, &mut Record::default(), &mut |_, _| {});
         Ok(json!({"ok": true, "to": to, "from": from, "deep_hash": w.deep_hashes()}))
     }
+
+    /// logic.layout (#189): the piece's fixture saves opened under its current program and the
+    /// program that wrote each, fed the continuation probes.
+    fn layout(&mut self, line: &Value) -> Result<Value, Value> {
+        let current = Rc::new(self.check(line)?);
+        let (adapter, planted) = (adapter(line), self.planted);
+        let mut old_of = |programs: &Map<String, Value>| {
+            let mut l = line.clone();
+            for (id, sha) in programs {
+                l["piece"]["items"][id]["params"]["program"] = sha.clone();
+            }
+            self.check(&l).map(Rc::new)
+        };
+        // Each fixture save and the programs that wrote it are the piece's assets, by sha256.
+        let carried = |sha: &str| B64.decode(line["piece"]["assets"][sha].as_str()?).ok();
+        Ok(checks::layout::layout(
+            current,
+            &mut old_of,
+            &carried,
+            line,
+            planted,
+            &adapter,
+        ))
+    }
+
+    /// The viewer opens a carry record into the taking piece from the app (Logic: carry records):
+    /// refused when it doesn't fit, else the piece runs from step 0 with the record's entry on
+    /// its track, by hash.
+    fn open_carry(&mut self, line: &Value) -> Result<Value, Value> {
+        let piece = self.check(line)?;
+        let dir = saves_dir(line).ok_or_else(|| bad("saves_dir"))?;
+        let hash = line
+            .get("record")
+            .and_then(Value::as_str)
+            .ok_or_else(|| bad("record"))?;
+        let record = carry::read(&dir, hash)?;
+        let differs = carry::differs(&piece, &record);
+        if !differs.is_empty() {
+            return Err(
+                json!({"ok": false, "code": "carry_refused", "record": hash, "differs": differs}),
+            );
+        }
+        let mut track = line
+            .get("track")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        track.insert(0, carry::entry(hash, &record).to_json());
+        let mut baked = line.clone();
+        baked["track"] = json!(track);
+        let piece = Rc::new(self.check(&baked)?);
+        let mut out = self.bake(piece, &baked)?;
+        out["record"] = json!(hash);
+        Ok(out)
+    }
+
+    /// The viewer opens a slot's save from the app (Logic: saves), never the piece's logic.
+    fn open_save(&mut self, line: &Value) -> Result<Value, Value> {
+        let piece = Rc::new(self.check(line)?);
+        let (entries, steps) = self.baked(&piece, line)?;
+        let dir = saves_dir(line).ok_or_else(|| bad("saves_dir"))?;
+        let slot = line
+            .get("slot")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| bad("slot"))?;
+        saves::open(
+            piece,
+            &dir,
+            slot,
+            &entries,
+            steps,
+            self.planted,
+            &adapter(line),
+            line.get("frames"),
+        )
+    }
+}
+
+/// The adapter fingerprint a call names for its run, or this host's own: what a save of
+/// same-machine state binds.
+fn adapter(line: &Value) -> String {
+    line.get("adapter")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            HOST.get_or_init(|| {
+                let host = format!(
+                    "{}\n{}\n{}\n",
+                    std::env::consts::OS,
+                    std::env::consts::ARCH,
+                    cpu()
+                );
+                rewrite::hash(host.as_bytes())
+            })
+            .clone()
+        })
+}
+
+/// Frames (Logic: interpolated writes): per span, `count` frames at 60 Hz from flick `from`, each
+/// reading the named hold arrays as the last step at or before its time left them. `opened` is a
+/// save's step s and its arrays, as step s − 1 left them.
+pub(crate) fn frames(
+    piece: &Piece,
+    spans: Option<&Value>,
+    rec: &Record,
+    opened: Option<(i64, &Map<String, Value>)>,
+) -> Result<Value, Value> {
+    let Some(spans) = spans else {
+        return Ok(json!([]));
+    };
+    let len = piece.items.first().map_or(0, |i| i.step);
+    if len == 0 || !piece.items.windows(2).all(|w| w[0].step == w[1].step) {
+        return Err(bad("frames need every item at one step rate"));
+    }
+    let what = |w: String| json!({"ok": false, "code": "bad_input", "what": w});
+    let mut out = Vec::new();
+    for span in spans.as_array().ok_or_else(|| bad("frames"))? {
+        let (Some(from), Some(count), Some(names)) = (
+            span.get("from").and_then(Value::as_i64),
+            span.get("count")
+                .and_then(Value::as_i64)
+                .filter(|n| *n >= 0),
+            span.get("arrays").and_then(Value::as_array),
+        ) else {
+            return Err(bad("frames"));
+        };
+        let names: Vec<&str> = names
+            .iter()
+            .map(Value::as_str)
+            .collect::<Option<_>>()
+            .ok_or_else(|| bad("frames"))?;
+        let linear = piece.items.iter().flat_map(|i| {
+            i.writes
+                .iter()
+                .filter(|w| w.linear)
+                .map(move |w| format!("{}.{}", i.id, w.name))
+        });
+        if let Some(n) = linear.into_iter().find(|n| names.contains(&n.as_str())) {
+            return Err(what(format!(
+                "{n} is a linear write, whose frames a bake doesn't give yet (#2099)"
+            )));
+        }
+        let mut list = Vec::new();
+        // The last step's arrays, rebuilt once for the frames that fall in it.
+        let mut at: Option<(i64, Option<Map<String, Value>>)> = None;
+        for j in 0..count {
+            let t = j
+                .checked_mul(F / 60)
+                .and_then(|d| d.checked_add(from))
+                .ok_or_else(|| bad("frames"))?;
+            let k = t.div_euclid(len);
+            // The arrays as step k left them, rebuilt from the bake (#547), at a step this run ran.
+            if at.as_ref().is_none_or(|(s, _)| *s != k) {
+                let row = match opened {
+                    Some((s, arrays)) if k == s - 1 => Some(arrays.clone()),
+                    _ => rec.rows().contains_key(&k).then(|| rec.arrays_at(piece, k)),
+                };
+                at = Some((k, row));
+            }
+            let row = at.as_ref().and_then(|(_, r)| r.as_ref());
+            let arrays: Map<String, Value> = names
+                .iter()
+                .map(|n| Some((n.to_string(), row?.get(*n)?.clone())))
+                .collect::<Option<_>>()
+                .ok_or_else(|| {
+                    what(format!(
+                        "no step this run reports wrote {names:?} at or before flick {t}"
+                    ))
+                })?;
+            list.push(json!({"t": t, "arrays": arrays}));
+        }
+        out.push(Value::Array(list));
+    }
+    Ok(Value::Array(out))
+}
+
+/// The folder a call names for the piece's saves.
+fn saves_dir(line: &Value) -> Option<std::path::PathBuf> {
+    line.get("saves_dir")
+        .and_then(Value::as_str)
+        .map(Into::into)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_tour_whose_keys_all_come_before_its_start_plays_once() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let piece = Piece {
-                seed: 0,
-                class: deep_canvas::budget::Class::Figure,
-                controls: Default::default(),
-                tour: Some(json!({"idle_after": 0, "keys": {"a": [[-1, 1]]}})),
-                items: Vec::new(),
-            };
-            let entries = track(&piece, &json!({}), 0).expect("a track");
-            let played: Vec<(i64, world::Given)> = entries.iter().map(|e| (e.t, e.value)).collect();
-            tx.send(played).ok();
-        });
-        let got = rx.recv_timeout(std::time::Duration::from_secs(1));
-        assert_eq!(got, Ok(vec![(-F, world::Given::Number(1.0))]));
-    }
-
-    /// #1920: a golden carries the seal's runtime digest in place of the logic module's own. The
-    /// set this runner holds, logic and sandbox, has no measured or backend_bytes implementation,
-    /// so it is the d1 digest of no entry: the SHA-256 of `[]`.
-    #[test]
-    fn a_golden_carries_the_seals_runtime_digest() {
-        let line = json!({"call": "golden", "piece": {"seed": 0, "items": {}}, "steps": 1});
-        let golden = Logic::default().handle(&line)["golden"].clone();
-        let none = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
-        assert_eq!(golden["runtime_digest"], json!(none));
-    }
-}
+mod tests;

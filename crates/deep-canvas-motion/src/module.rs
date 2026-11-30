@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use deep_canvas::canon::{canonical_value, NoShape};
+use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
@@ -174,6 +175,12 @@ fn register_compiling(
     for (name, value) in crate::kit::entries(planted, cycle_through) {
         r.entry("constraint@1", name, value, "R6");
     }
+    // #450: a trail on a 3D line or a 2D path reads its source's chain at earlier times: each
+    // frame's evaluations count in the budget estimate, and its fields are checked here.
+    for kind in ["mark.line", "path"] {
+        r.cost(kind, crate::trail::cost)
+            .rule(kind, crate::trail::rule);
+    }
     r.array("motion.program", "program", "document", "geometry", "plan");
     r.contribution(
         "motion.at",
@@ -213,6 +220,10 @@ fn register_compiling(
     .run(channels);
     register_arrange(r);
     register_score(r);
+    // #222: cue lists, expanded at check through the verbs of `cue.kind@1`.
+    crate::cues::register(r);
+    // #538: a flip by array in the frame the hub draws.
+    crate::held::register(r);
     r.code(
         "bad_doc",
         "A motion section, or a field of one, that isn't the shape motion reads.",
@@ -241,6 +252,24 @@ fn register_compiling(
         "bad_marker_kind",
         "A marker of a kind motion doesn't land.",
         "Use the marker kind cue, shot, section or record.",
+        false,
+    );
+    r.code(
+        "marker_order",
+        "A then or goto that names a marker at or before its own, or a loop that replays from one at or after its stage: paths only go forward (#507).",
+        "Name a later marker; to go back, press back in present mode.",
+        false,
+    );
+    r.code(
+        "waits_for_class",
+        "A marker that waits for a control of class view or viewer, whose entries never reach the input track (#507).",
+        "Wait for a control of class document.",
+        false,
+    );
+    r.code(
+        "too_many_paths",
+        "A film whose waits and branches make more than 64 paths, more than the film audit runs on (#507).",
+        "Join branches, or let some options play on, so the film makes 64 paths or fewer.",
         false,
     );
     r.code(
@@ -308,18 +337,29 @@ pub fn rests_at_check(constraint: &Value) -> bool {
         && constraint.get("on").is_some()
 }
 
-/// A document with motion a frame's time can change: any section's entry but a rest solved at
-/// check, which alone gives a frame nothing to evaluate (Constraint: rest_on).
+/// A constraint motion solves each frame: not a rest solved at check, nor a kind the core gives
+/// another module (#225: `follow_stream`, the data module's), which that module solves.
+fn solves(constraint: &Value) -> bool {
+    !rests_at_check(constraint)
+        && constraint
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(deep_canvas::registry::core_lists::constraint_owner)
+            .is_none()
+}
+
+/// A document with motion a frame's time can change: any section's entry but a constraint
+/// motion doesn't solve each frame, which alone gives a frame nothing to evaluate.
 fn has_clock(doc: &Value, _: &str, _: &Value) -> bool {
     SECTIONS.iter().any(|s| {
-        doc.get(*s).and_then(Value::as_object).is_some_and(|m| {
-            m.values()
-                .any(|entry| *s != "constraints" || !rests_at_check(entry))
-        })
+        doc.get(*s)
+            .and_then(Value::as_object)
+            .is_some_and(|m| m.values().any(|entry| *s != "constraints" || solves(entry)))
     })
 }
 
-/// An item a document channel or driver targets, a limit constraint holds or a placement binds.
+/// An item a document channel or driver targets, a constraint moves (but a rest solved at check)
+/// or a placement binds.
 fn is_target(doc: &Value, id: &str, item: &Value) -> bool {
     // #493: a parallax group moves with the camera's pose and its drift.
     if item.get("kind").and_then(Value::as_str) == Some("group@1")
@@ -347,15 +387,14 @@ fn is_target(doc: &Value, id: &str, item: &Value) -> bool {
         || !keyed_data(doc, item).is_empty()
         || counter_data(doc, item).is_some()
         || reads_moving(doc, item);
+    // #162: every constraint's owner, not only a limit's, so an item a follow_path or a child_of
+    // alone moves draws where the program puts it.
     let held = doc
         .get("constraints")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
-        .any(|(_, c)| {
-            c.get("kind").and_then(Value::as_str) == Some("limit")
-                && c.get("owner").and_then(Value::as_str) == Some(id)
-        });
+        .any(|(_, c)| c.get("owner").and_then(Value::as_str) == Some(id) && solves(c));
     let bound = doc
         .get("placements")
         .and_then(Value::as_object)
@@ -477,11 +516,15 @@ fn keyed_data(doc: &Value, item: &Value) -> Vec<(String, String)> {
 pub const UNDECLARED_KIND_ACCEPTED: &str = "undeclared_kind_accepted";
 
 /// #504's wrong programs a scenario names, each compiled into the program.
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 4] = [
     "slider_entries_ignored",
     "stage_sets_nothing",
     "stage_shot_cuts",
+    DIP_CROSS_FADES,
 ];
+
+/// #466's planted dip: its two sides cross-fade under its color at half weight.
+pub const DIP_CROSS_FADES: &str = "dip_cross_fades_under_ink";
 
 /// The revision's motion, compiled once at check.
 fn compile(v: &mut View<'_>) -> Result<(), OpError> {
@@ -498,6 +541,7 @@ fn compile(v: &mut View<'_>) -> Result<(), OpError> {
         Some("slider_entries_ignored") => crate::program::Planted::SliderEntriesIgnored,
         Some("stage_sets_nothing") => crate::program::Planted::StageSetIgnored,
         Some("stage_shot_cuts") => crate::program::Planted::StageShotCuts,
+        Some(DIP_CROSS_FADES) => crate::program::Planted::DipCrossFadesUnderInk,
         _ => Default::default(),
     };
     let options = crate::program::Options {
@@ -685,11 +729,11 @@ fn slide() -> Value {
 /// transform then written into the core's from that one solve; the planted per-frame solve runs
 /// in a frame phase instead.
 fn register_arrange(r: &mut Registrar) {
-    use crate::arrange;
+    use crate::{arrange, relations};
     use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-    let json_param = |name: &'static str| Param {
+    let json_param = |name: &'static str, form: &'static str| Param {
         name,
-        ty: ParamType::Json,
+        ty: ParamType::Json(form),
         unit: "",
         default: json!([]),
         min: None,
@@ -706,16 +750,26 @@ fn register_arrange(r: &mut Registrar) {
                 major: 1,
                 minor: 0,
                 params: vec![
-                    json_param("items"),
-                    json_param("relations"),
-                    json_param("broken_out"),
+                    json_param("items", "[item ID]"),
+                    json_param(
+                        "relations",
+                        "[{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}]",
+                    ),
+                    json_param("broken_out", "[item ID]"),
                 ],
             }],
             migrations: Vec::new(),
         },
         &[],
         "",
-    );
+    )
+    // #1801: the items an arrangement places, and the two each relation ties.
+    .refs(&[
+        Decl::new("params/items", Holds::Item, names::CONSTRAINT),
+        Decl::new("params/relations/*/a", Holds::Item, names::CONSTRAINT),
+        Decl::new("params/relations/*/b", Holds::Item, names::CONSTRAINT),
+        Decl::new("params/broken_out", Holds::Item, names::CONSTRAINT),
+    ]);
     // One solve per revision of every arrangement in the document, at check: the frames read
     // its places and never solve. #504: only a document that holds an arrangement has the node,
     // so a revision of any other one leaves every solid's place, and what reads it, kept (a
@@ -762,6 +816,20 @@ fn register_arrange(r: &mut Registrar) {
         arrange::UNSATISFIED,
         "An arrangement whose relations can't all hold with nothing passing into anything.",
         "Drop or loosen the relations it names, or give the items more room.",
+        false,
+    );
+    let codes = [relations::MISSED, relations::COUNT];
+    r.check(relations::KIND, "any", &codes, relations::issues);
+    r.code(
+        relations::MISSED,
+        "A relation a requirement states that the items don't hold where they stand, past 1 mm or 1°.",
+        relations::MISSED_FIX,
+        false,
+    );
+    r.code(
+        relations::COUNT,
+        "The number of a collection's items that hold a relation is outside the range a requirement states.",
+        relations::COUNT_FIX,
         false,
     );
 }
@@ -849,20 +917,18 @@ fn register_score(r: &mut Registrar) {
         "sound_lock",
         "any",
         &["sound_lock.off_palette", "score.check_unread"],
-        |l, i| {
-            let out = crate::score::sound_lock(l, i);
-            out.raised.into_iter().map(|(id, r, _)| (id, r)).collect()
-        },
+        |l, i| crate::score::issues_of(l, crate::score::sound_lock(l, i)),
     )
     .check_report(crate::score::sound_lock);
-    r.check("mix.balance", "any", &["score.check_unread"], |_, _| {
-        Vec::new()
+    r.check("mix.balance", "any", &["score.check_unread"], |l, i| {
+        crate::score::issues_of(l, crate::score::mix_balance(l, i))
     })
     .check_report(crate::score::mix_balance);
+    // `score.far_from_sample` reads a library's zones, which only `deep show`'s check of the
+    // installed packs can (deep-show's score_plan), so it isn't this catalog's (#2362).
     for (code, meaning, fix) in [
         ("score.pad_too_low", "A note on a sustained pad below MIDI 48, on an instrument not marked bass.", "Raise the note to MIDI 48 or above, or mark the instrument bass."),
         ("score.note_too_long", "A note held over 60 s.", "Shorten the note to 60 s or less, or write it as notes that follow one another."),
-        ("score.far_from_sample", "A sampled note more than 4 semitones from its zone's root.", "Use a preset with a zone nearer the note, or move the note."),
         ("score.unknown_source", "An instrument whose source isn't sampled, pluck or synth.", "Write the source as sampled {library, preset}, pluck {preset} or synth {preset}."),
         ("score.unknown_preset", "An instrument naming a preset its source doesn't have.", "Name a pluck preset (nylon, steel, harp), a synth preset (sine, triangle, saw, square, pad) or a preset of the library's samples."),
         ("score.unknown_instrument", "An event naming an instrument the score doesn't hold.", "Name one of the score's instruments."),
@@ -875,6 +941,101 @@ fn register_score(r: &mut Registrar) {
     ] {
         r.code(code, meaning, fix, false);
     }
+    // #2362: each code a planted film that raises exactly it, which the kit proves and the
+    // `fixtures` call leaves out (#2085).
+    for (code, change, checks) in planted_scores() {
+        r.fixture(
+            &code.replace(['.', '_'], "-"),
+            score_film(code, change),
+            None,
+        )
+        .planted()
+        .sidecar(json!({"codes": [code], "checks": checks}));
+    }
+}
+
+/// Each score code, how its film differs from a clean one, and the check inputs that raise it.
+fn planted_scores() -> Vec<(&'static str, Value, Value)> {
+    vec![
+        (
+            "score.pad_too_low",
+            json!({"instruments": {"lead": {"source": {"synth": {"preset": "pad"}}, "stem": "lead"}}, "events": {"a": {"at": "1:1", "inst": "lead", "pitch": 40, "dur": 1}}}),
+            json!([]),
+        ),
+        (
+            "score.note_too_long",
+            json!({"events": {"a": {"at": "1:1", "inst": "lead", "pitch": 60, "dur": "61s"}}}),
+            json!([]),
+        ),
+        (
+            "score.unknown_source",
+            json!({"instruments": {"lead": {"source": {"organ": {"preset": "full"}}, "stem": "lead"}}, "events": {}}),
+            json!([]),
+        ),
+        (
+            "score.unknown_preset",
+            json!({"instruments": {"lead": {"source": {"pluck": {"preset": "banjo"}}, "stem": "lead"}}}),
+            json!([]),
+        ),
+        (
+            "score.unknown_instrument",
+            json!({"events": {"a": {"at": "1:1", "inst": "drums", "pitch": 60, "dur": 1}}}),
+            json!([]),
+        ),
+        (
+            "score.bad_pitch",
+            json!({"events": {"a": {"at": "1:1", "inst": "lead", "pitch": "middle", "dur": 1}}}),
+            json!([]),
+        ),
+        (
+            "score.time_unresolved",
+            json!({"events": {"a": {"inst": "lead", "pitch": 60, "dur": 1}}}),
+            json!([]),
+        ),
+        (
+            "score.bad_duration",
+            json!({"events": {"a": {"at": "1:1", "inst": "lead", "pitch": 60, "dur": "0s"}}}),
+            json!([]),
+        ),
+        (
+            "score.bad_loop",
+            json!({"loop": {"from": "3:1", "to": "2:1"}}),
+            json!([]),
+        ),
+        (
+            "sound_lock.off_palette",
+            json!({}),
+            json!([{"kind": "sound_lock", "instruments": ["strings"]}]),
+        ),
+        (
+            "score.check_unread",
+            json!({}),
+            json!([{"kind": "mix.balance"}]),
+        ),
+    ]
+}
+
+/// A film with a tempo map and one score of a lead sine note, its params changed by `change`.
+fn score_film(code: &str, change: Value) -> Value {
+    let mut params = json!({
+        "instruments": {"lead": {"source": {"synth": {"preset": "sine"}}, "stem": "lead"}},
+        "events": {"a": {"at": "1:1", "inst": "lead", "pitch": 60, "dur": 1}},
+    });
+    for (k, v) in change.as_object().into_iter().flatten() {
+        params[k] = v.clone();
+    }
+    json!({
+        "format": 1, "profile": "film", "title": format!("Planted {code}"),
+        "description": format!("A score the kit proves raises {code} alone."),
+        "size": [64, 64], "camera": "cam",
+        "transport": {"span": "4s", "frame_rate": [24, 1], "sample_rate": 48000},
+        "tempo_map": {"segments": [{"at": "0s", "bpm": 120, "meter": [4, 4], "span": 16, "ramp": "none"}]},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "orthographic", "target": [32, 32, 0], "view_width": 64}},
+            "s": {"id": "s", "kind": "score.music@1", "name": "Score", "order": "a1", "params": params}
+        }
+    })
 }
 
 /// A library pack's `samples`: `{preset → {sustained, zones: [{lo, hi, root, takes: [asset path]}]}}`,

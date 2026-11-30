@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use super::core_ops::Edits;
 use super::{
-    view_input, Access, Bound, Key, Loaded, Node, OpError, Outside, Session, Tokens, Val,
-    VIEW_INPUTS,
+    view_input, Access, Bound, HashVersion, Key, Loaded, Node, OpError, Outside, Pool, Session,
+    Tokens, Val, VIEW_INPUTS,
 };
 use crate::registry::{Sealed, SealedOp, TableValue};
 
@@ -44,6 +44,8 @@ pub struct View<'a> {
     forgets_changes: bool,
     /// A canvas module's planted wrong program by name.
     planted: Option<&'a str>,
+    /// The host's worker threads, which an operator may lend its own blocks (#224).
+    pool: Option<&'a Arc<dyn Pool>>,
 }
 
 /// What an operator left when its view finished: its writes, its reads, what a step noted and
@@ -67,6 +69,7 @@ impl<'a> View<'a> {
         step: Option<StepCtx<'a>>,
         forgets_changes: bool,
         planted: Option<&'a str>,
+        pool: Option<&'a Arc<dyn Pool>>,
     ) -> View<'a> {
         let sop = &sealed.ops[node.op];
         View {
@@ -84,7 +87,15 @@ impl<'a> View<'a> {
             tails: Vec::new(),
             forgets_changes,
             planted,
+            pool,
         }
+    }
+
+    /// The host's worker threads and the session's thread count, when the host lends a pool
+    /// (#224): an operator runs its own fixed blocks on them, joined in block order, so its
+    /// result never depends on the count.
+    pub fn pool(&self) -> Option<(Arc<dyn Pool>, usize)> {
+        self.pool.map(|p| (p.clone(), self.session.threads()))
     }
 
     /// The canvas module's planted wrong program, when one is: reachable only through a proof
@@ -222,6 +233,14 @@ impl<'a> View<'a> {
             Some(src) => src.doc.as_ref(),
             None => self.l.doc.as_ref(),
         })
+    }
+
+    /// #2660: the key the revision keeps of the document's members but its ID and items, which
+    /// only a load changes, so an operator reading them needn't hash them each run; `None` under
+    /// `hash@1`, which keeps none.
+    pub fn envelope(&mut self) -> Result<Option<Key>, OpError> {
+        self.declared("refs")?;
+        Ok((self.session.hash == HashVersion::V2).then_some(self.l.envelope))
     }
 
     /// What this node reads instead of its item and document, under a source perturbation of
@@ -508,6 +527,12 @@ impl<'a> View<'a> {
         &self.sealed.outlines
     }
 
+    /// The build's module fills (#226): the deforms and kinds scene3d runs and draws for the
+    /// modules that fill them, without naming those modules.
+    pub fn fills(&self) -> &'a [crate::contributed::Sealed] {
+        &self.sealed.fills
+    }
+
     /// `table:<name>`: a table's value.
     pub fn table<T: Any + Send + Sync>(&mut self, name: &str) -> Result<Arc<T>, OpError> {
         self.declared(&format!("table:{name}"))?;
@@ -561,6 +586,13 @@ pub(super) fn slot_at<'v>(base: &'v mut Value, path: &[String]) -> &'v mut Value
             .ok()
             .filter(|i| at.as_array().is_some_and(|list| *i < list.len()));
         if let Some(i) = index {
+            at = &mut at.as_array_mut().expect("an array")[i];
+            continue;
+        }
+        // #222: a channel keying an entry of a list the item doesn't hold yet (a path build's
+        // `ops/0/trim/end` on a shape with no ops) starts that list.
+        if let (Value::Null, Ok(i)) = (&*at, step.parse::<usize>()) {
+            *at = Value::Array(vec![Value::Null; i + 1]);
             at = &mut at.as_array_mut().expect("an array")[i];
             continue;
         }

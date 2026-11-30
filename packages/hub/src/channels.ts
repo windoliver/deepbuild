@@ -1,21 +1,23 @@
-// Channels (#65; design: Blocks for plug-ins that do real work, Channel): the hub's side of every way to reach you.
+// Channels (#65; design: Blocks for extensions that do real work, Channel): the hub's side of every way to reach you.
 // A channel plug-in only transports. The hub reads where things go (`channels.json`: each channel's provider, the
 // routes by kind and urgency, quiet hours), renders each open ask as one item per channel, one thread per ask on every
 // channel, sends it, and keeps it current: a refusal comes back to its thread, an answer anywhere closes it everywhere.
 // Each answer a channel returns is checked here, never taken on the channel's word: a paired device's signature over
-// the card it showed, which is the trusted path, or an account link you made, which counts for "I did it", a taste
-// call or a choice, answering that ask alone. Every channel runs its own passes, so one that stalls holds up no other.
+// the card it showed, which is the trusted path, or an account link you made, which counts only for an ask raised
+// declaring that a channel you verified may answer it (#1581), answering that ask alone. Every channel runs its own
+// passes, so one that stalls holds up no other.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { duration as askDuration } from '@deepbuild/asks';
+import { channelMayAnswer, duration as askDuration } from '@deepbuild/asks';
 import { canonicalize, type JsonValue } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { SecretStore } from '@deepbuild/extension-host';
 import { enter, hold, hubSecrets, namesToken, refusedFile, valueOf, type Named } from './held.js';
 import type { Devices } from './trusted.js';
 import { writeAtomic } from './vfs.js';
+import { visible } from './visible.js';
 
 type Obj = Record<string, unknown>;
 type Kind = 'device' | 'chat' | 'email' | 'text';
@@ -34,12 +36,13 @@ interface ChannelReceived { answers: ChannelAnswer[]; seen: string[]; conflict: 
 interface Route { kinds: string[]; to: string[]; urgent?: boolean; next?: string[]; unseen?: string }
 interface Settings { channels: Record<string, Obj>; routes: Route[]; quiet: { from: string; to: string } | null }
 /**
- * An ask as the channels render it: its kind, words and options, where it is in its life, the plan its yes approves,
- * and its card's revision, which rises when the plan changes and on Take over (#1580).
+ * An ask as the channels render it: its kind, what it declared may answer it (#1581), its words and options, where it
+ * is in its life, the plan its yes approves, and its card's revision, which rises when the plan changes and on Take
+ * over (#1580).
  */
 export interface ChannelAsk {
-  handle: string; kind: string; question: string; options: { id: string; label: string }[]; status: string; outcome: string; answer: string | null;
-  plan: CardPlan | null; revision: number;
+  handle: string; kind: string; may_answer: string | null; question: string; options: { id: string; label: string }[]; status: string; outcome: string; answer: string | null;
+  plan: CardPlan | null; revision: number; routes: string[];
 }
 /** What the hub gives the channels: its clock and root, the loaded channels, the asks, the record and the answer path. */
 interface ChannelDeps {
@@ -65,11 +68,11 @@ interface ChannelDeps {
 
 /** The words a card that can't be answered here carries. */
 const WHERE = 'answer in the app or on your paired phone';
-const TRUSTED = 'an answer with authority, or one saved as a decision, counts only on the trusted path: the DeepBuild app, deep inbox answer once the OS confirms you, or your paired phone, which signs it';
+const TRUSTED_PATH = 'the trusted path: the DeepBuild app, deep inbox answer once the OS confirms you, or your paired phone, which signs it';
+const TRUSTED = `an answer with authority, or one saved as a decision, counts only on ${TRUSTED_PATH}`;
 const TICK_MS = 250;
 const RECEIVE_MS = 1000;
 const FETCH_MS = 5000;
-const NEEDS_TRUSTED = new Set(['authority', 'exception', 'definition']);
 const LIVE = new Set(['shown', 'held']);
 
 /**
@@ -94,11 +97,13 @@ function duration(text: string | undefined): number | undefined {
 const minuteOf = (text: string): number | undefined => { const m = /^(\d\d):(\d\d)$/.exec(text); return m ? Number(m[1]) * 60 + Number(m[2]) : undefined; };
 /**
  * A summary carries no secret, code or evidence: the question's first line, scrubbed as evidence is, with any long
- * hex run (a hash, a handle's digest) left out.
+ * hex run (a hash, a handle's digest) left out. Each control, invisible or direction-changing character is written
+ * as its escape, as `deep inbox` writes it (#1583), after the cut and by whole characters, so no escape and no
+ * character is cut in half: the card hash, and a paired device's signature over it, covers the text as shown.
  */
 function summaryOf(question: string): string {
   const line = question.split('\n')[0]!.trim();
-  return scrubText(line).replace(/(sha256:)?[0-9a-f]{16,}/gi, '[hash]').slice(0, 300);
+  return visible([...scrubText(line).replace(/(sha256:)?[0-9a-f]{16,}/gi, '[hash]')].slice(0, 300).join(''));
 }
 
 /** A channel's token (#1606): channels.json names it `secret:channels/<name>`, kept under `deepbuild/channels/<name>`. */
@@ -204,7 +209,7 @@ export class Channels {
       c.receivedAt = Date.now();
       const got = await (this.deps.call(c.name, 'receive', null, this.ctx(c.name)) as Promise<ChannelReceived>).catch(() => undefined);
       if (got?.conflict) return this.conflicted(c, got.conflict);
-      for (const key of got?.seen ?? []) this.seen.add(String(key));
+      for (const key of got?.seen ?? []) this.seen.add(this.heard(c.name, String(key)));
       for (const answer of got?.answers ?? []) await this.take(c, answer);
     }
     for (const item of this.due(c)) {
@@ -222,7 +227,7 @@ export class Channels {
   /** The hub's call to the channel's provider: its settings' api, its token added here, bounded. */
   private ctx(name: string): ChannelCtx {
     const entry = this.settings.channels[name] ?? {};
-    const { token: _token, secret: _secret, ...settings } = entry;
+    const { token: _token, secret: _secret, person: _person, ...settings } = entry;
     return {
       settings,
       fetch: async (request: ChannelRequest) => {
@@ -263,7 +268,7 @@ export class Channels {
         continue;
       }
       if (!LIVE.has(ask.status)) continue;
-      if (thread?.sent || this.routed(c, ask, now)) out.push(this.render(c, ask));
+      if (thread?.sent || (this.reaches(c.name, ask) && this.routed(c, ask, now))) out.push(this.render(c, ask));
     }
     return out.filter((item) => {
       const t = c.threads.get(item.thread_key);
@@ -272,14 +277,27 @@ export class Channels {
   }
   /** Whether an open ask goes to this channel now: the first route naming its kind, its quiet hours and its wait. */
   private routed(c: Channel, ask: ChannelAsk, now: number): boolean {
-    const route = this.settings.routes.find((r) => r.kinds.includes(ask.kind));
+    const person = this.personOf(c.name);
+    const shared = !Object.keys(this.settings.channels).some((name) => this.personOf(name) !== null);
+    const route = this.settings.routes.find((r) => r.kinds.includes(ask.kind) && (shared || [...r.to, ...(r.next ?? [])].some((name) => this.personOf(name) === person)));
     if (!route) return false;
     if (this.quiet(now) && !route.urgent) return false;
     if (route.to.includes(c.name)) return true;
-    if (!route.urgent || !(route.next ?? []).includes(c.name) || this.seen.has(ask.handle)) return false;
-    const first = this.firstAt.get(ask.handle);
+    if (!route.urgent || !(route.next ?? []).includes(c.name) || this.seen.has(this.heard(c.name, ask.handle))) return false;
+    const first = this.firstAt.get(this.heard(c.name, ask.handle));
     const wait = duration(route.unseen) ?? 0;
     return first !== undefined && now - first >= wait;
+  }
+  private personOf(name: string): string | null {
+    const person = this.settings.channels[name]?.person;
+    return typeof person === 'string' && person !== '' ? person : null;
+  }
+  private reaches(name: string, ask: ChannelAsk): boolean {
+    const person = this.personOf(name);
+    return person === null || ask.routes.includes(person);
+  }
+  private heard(name: string, handle: string): string {
+    return `${this.personOf(name) ?? ''}\u0000${handle}`;
   }
   private quiet(now: number): boolean {
     const q = this.settings.quiet;
@@ -316,7 +334,7 @@ export class Channels {
     const question = summaryOf(ask.question);
     // A card with a plan is answered only where its steps are drawn, and carries them with their hash (#1580).
     const answerable = (this.deps.plant === 'buttons-for-authority' && c.kind === 'chat')
-      || ((c.kind === 'device' || (!NEEDS_TRUSTED.has(ask.kind) && (this.linked[c.name] ?? []).length > 0)) && (!ask.plan || c.steps));
+      || ((c.kind === 'device' || (channelMayAnswer(ask) && (this.linked[c.name] ?? []).length > 0)) && (!ask.plan || c.steps));
     if (!answerable) return { ...base, summary: `${question} (${WHERE})`, answerable: 'view', options: [], refused };
     const plan = ask.plan && c.steps ? { plan: ask.plan } : {};
     return { ...base, summary: question, answerable: 'answer', options: ask.options.map((o) => ({ id: o.id, label: summaryOf(o.label) })), ...plan, refused };
@@ -333,6 +351,7 @@ export class Channels {
     } finally {
       t.inflight = false;
     }
+    if (typeof said !== 'object' || said === null) said = { outcome: 'stalled' };
     const ack = said.outcome === 'delivered' && typeof said.ack === 'string' && said.ack ? said.ack.slice(0, 2000) : null;
     const outcome = said.outcome === 'delivered' ? (ack ? 'delivered' : 'stalled') : ['stalled', 'timed_out', 'conflict'].includes(said.outcome) ? said.outcome : 'stalled';
     await this.deps.append('channel.delivered', { channel: c.name, thread_key: item.thread_key, item, outcome, ack }, item.thread_key);
@@ -341,7 +360,7 @@ export class Channels {
       t.sent = item;
       t.key = keyOf(item);
       t.tries = 0;
-      if (item.answerable !== 'closed' && !this.firstAt.has(item.thread_key)) this.firstAt.set(item.thread_key, this.deps.now());
+      if (item.answerable !== 'closed' && !this.firstAt.has(this.heard(c.name, item.thread_key))) this.firstAt.set(this.heard(c.name, item.thread_key), this.deps.now());
       return;
     }
     // A failed send closes the ask everywhere: the planted wrong program.
@@ -380,7 +399,7 @@ export class Channels {
       return refuse(`the answer carries neither a paired device's signature nor an account link you made, so it counts for nothing; ${TRUSTED}`);
     }
     if (!ask) return refuse(`${thread} is no ask this hub holds`, 'ask');
-    if (proof === 'account_link' && NEEDS_TRUSTED.has(ask.kind)) return refuse(`${thread} is ${ask.kind === 'authority' ? 'an authority ask' : `a ${ask.kind}`}, and ${TRUSTED}`);
+    if (proof === 'account_link' && !channelMayAnswer(ask)) return refuse(`${thread} is ${ask.kind === 'authority' ? 'an authority ask' : `a ${ask.kind}`} raised to be answered only on ${TRUSTED_PATH}`);
     try {
       await this.deps.answer(thread, answer, { channel: c.name, proof, plan_hash: plan });
     } catch (e) {

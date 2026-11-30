@@ -10,111 +10,26 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use deep_canvas_sandbox::rewrite::{self, BLOCK, FUEL, GLOBAL, PAGES, START};
+#[cfg(not(target_arch = "wasm32"))]
+use deep_sandbox_wasmtime::Program;
+use deep_sandbox_wasmtime::Val;
 use deep_sandbox_wasmtime::{Call, Faults, Runner};
 use serde_json::{json, Map, Value};
 use wasmparser::{ExternalKind, Parser, Payload, ValType};
-use wasmtime::Val;
 
 use crate::bake::{self, Range};
+pub use crate::bake::{handed, HANDED};
+use crate::budget::cpu_ns;
+use crate::mirrors::{self, Pending};
 use crate::piece::{h64, step_seed, Item, Piece, Read, Ty, PAGE, PER_STEP};
+use crate::services;
+pub use crate::track::{track_of, Entry, Given, To, Track, REWIND};
 use crate::Planted;
-
-/// An entry's value: a number, or the row a pick wrote (Control: picks on rows and grid focus):
-/// its set's index in `rows` and its key, an integer key column's value and 0, a grid's
-/// `(cx, cy)` or a fed instancer's `(slot, gen)`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Given {
-    Number(f64),
-    Pick { set: u32, key: [i64; 2] },
-}
-
-impl From<f64> for Given {
-    fn from(n: f64) -> Given {
-        Given::Number(n)
-    }
-}
-
-impl Given {
-    fn parse(v: &Value) -> Option<Given> {
-        if let Some(n) = v.as_f64() {
-            return Some(Given::Number(n));
-        }
-        let set = v.get("set")?.as_u64().filter(|s| *s < 8)? as u32;
-        match v.get("key")?.as_array()?.as_slice() {
-            [a, b] => Some(Given::Pick {
-                set,
-                key: [a.as_i64()?, b.as_i64()?],
-            }),
-            _ => None,
-        }
-    }
-    pub fn to_json(self) -> Value {
-        match self {
-            Given::Number(n) => json!(n),
-            Given::Pick { set, key } => json!({"set": set, "key": key}),
-        }
-    }
-    /// The value as its control's read region lays it out: an f64 (8 B), or a pick's `u32 set,
-    /// 4 zero bytes, i64 key[0], i64 key[1]` (24 B).
-    pub fn bytes(self) -> Vec<u8> {
-        match self {
-            Given::Number(n) => n.to_le_bytes().to_vec(),
-            Given::Pick { set, key } => {
-                let mut b = set.to_le_bytes().to_vec();
-                b.extend([0; 4]);
-                b.extend(key[0].to_le_bytes());
-                b.extend(key[1].to_le_bytes());
-                b
-            }
-        }
-    }
-}
-
-/// An entry on the input track (Input track entries).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry {
-    pub t: i64,
-    pub seq: u32,
-    pub control: String,
-    pub value: Given,
-    pub writer: String,
-    pub player: u32,
-}
-
-impl Entry {
-    pub fn parse(v: &Value) -> Option<Entry> {
-        Some(Entry {
-            t: v.get("t")?.as_i64()?,
-            seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
-            control: v.get("control")?.as_str()?.to_string(),
-            value: Given::parse(v.get("value")?)?,
-            writer: v
-                .get("writer")
-                .map_or(Some("you"), Value::as_str)?
-                .to_string(),
-            player: v.get("player").map_or(Some(1), Value::as_u64)? as u32,
-        })
-    }
-    pub fn to_json(&self) -> Value {
-        json!({"t": self.t, "seq": self.seq, "control": self.control, "value": self.value.to_json(), "writer": self.writer, "player": self.player})
-    }
-}
-
-/// The input track by control, each in the track's order: by time, player and seq.
-pub type Track = BTreeMap<String, Vec<Entry>>;
-
-pub fn track_of(entries: &[Entry]) -> Track {
-    let mut out: Track = BTreeMap::new();
-    for e in entries {
-        out.entry(e.control.clone()).or_default().push(e.clone());
-    }
-    for list in out.values_mut() {
-        list.sort_by_key(|e| (e.t, e.player, e.seq));
-    }
-    out
-}
+pub(crate) use rewind::{branch_opened, fits};
+pub use rewind::{carry_of, Branch, Branches};
 
 /// The exports the rewrite gave a logic item's program: its mutable globals (with their types) and
 /// the page bitmap's words.
@@ -174,6 +89,10 @@ pub fn names(bytes: &[u8]) -> Names {
 /// One step's items and arrays: each write's 64-bit hash and each emitting item's rows.
 pub type StepRow = (Map<String, Value>, Map<String, Value>);
 
+/// #860: a stop a run made: how many branches rewinds had closed by then, its step, and each
+/// item's full-state hash after it.
+pub type Stop = (usize, i64, Map<String, Value>);
+
 /// What each step and checkpoint left, as a bake reports it.
 #[derive(Default)]
 pub struct Record {
@@ -186,9 +105,48 @@ pub struct Record {
     pub traps: Vec<Value>,
     /// Each item's fuel at each step it ran.
     pub fuel: BTreeMap<usize, Vec<(i64, i64)>>,
+    /// #538: each item's comparison of its arrays after each step with their values before it,
+    /// as `(step, bytes compared, ms)`: a proof reading of the bake's cost, never part of a run.
+    pub compares: BTreeMap<String, Vec<(i64, usize, f64)>>,
+    /// When asked for: each step's services region of each item that asks services, as the step
+    /// read it, in hex, by step and item (`{services}`).
+    pub regions: Option<BTreeMap<i64, Map<String, Value>>>,
+    /// When asked for (#184's play): each step's time by item, as `(item, ns)`, so a bot's steps
+    /// are timed apart from the piece's. A reading, never part of a run.
+    pub ns: Option<Vec<(usize, u64)>>,
+    /// Issues the steps raised, in step order: `reading.overflow {reading, step, dropped}`.
+    pub issues: Vec<Value>,
+    /// #860, when asked for: each stop the run made (logic.determinism's branches).
+    pub stops: Option<Vec<Stop>>,
+    /// #860: each item's arrays as each rewind put them back, by the step after its stop, which
+    /// the arrays from there on rebuild from (crate::bake).
+    pub(crate) restarts: BTreeMap<String, BTreeMap<i64, Vec<u8>>>,
+    /// #860: the steps that ran on a branch a rewind closed, whose rows hold the arrays they left.
+    pub(crate) frozen: BTreeSet<i64>,
+    /// #551: checkpoints record no deep hash, which costs a pass over the whole memory in the
+    /// step; a reader restores the checkpoint for one (a match's copy, whose frames are timed).
+    pub deferred: bool,
+    /// #2662: nothing reads this record, so a step builds nothing for it.
+    pub(crate) none: bool,
+}
+
+static RECORD_VALUES: AtomicU64 = AtomicU64::new(0);
+
+/// #2662: how many step rows this process's worlds have built for a record.
+pub fn record_values() -> u64 {
+    RECORD_VALUES.load(Ordering::Relaxed)
 }
 
 impl Record {
+    /// #2662: a record for steps nothing reads, a live view's: it keeps no row, range, whole
+    /// arrays or checkpoint, and no deep hash is taken for it. It still takes traps and issues.
+    pub fn none() -> Record {
+        Record {
+            none: true,
+            deferred: true,
+            ..Record::default()
+        }
+    }
     /// Each step's items (hash, fuel, failed, pages) and arrays, by step.
     pub fn rows(&self) -> &BTreeMap<i64, StepRow> {
         &self.steps
@@ -207,6 +165,17 @@ impl Record {
                 ))
             })
             .collect()
+    }
+    /// The CPU time item `id`'s last checkpoint took.
+    fn took(&mut self, id: &str, ns: u64) {
+        if let Some(c) = self
+            .checkpoints
+            .get_mut(id)
+            .and_then(Value::as_array_mut)
+            .and_then(|a| a.last_mut())
+        {
+            c["ns"] = json!(ns);
+        }
     }
     /// Each emitting item's occurrence list (`<logic ID>.occurrences`), by item ID: every row its
     /// steps emitted, in step order, each at its step and the step's time. A step run again
@@ -247,7 +216,10 @@ impl Record {
         }
         .occurrences(piece)
     }
-    fn checkpoint(&mut self, id: &str, step: i64, deep: u64, arrays: &[u8]) {
+    pub(crate) fn checkpoint(&mut self, id: &str, step: i64, deep: u64, arrays: &[u8]) {
+        if self.none {
+            return;
+        }
         self.whole(id, step, arrays);
         let list = self
             .checkpoints
@@ -274,36 +246,71 @@ pub(crate) struct Stored {
     prev: Vec<u8>,
     cursor: BTreeMap<String, usize>,
     pending: BTreeMap<String, VecDeque<Entry>>,
+    mirrors: Vec<Pending>,
     pub(crate) memory: Memory,
+    /// #211: its world pages' map (whole or changes), slots and move queue.
+    pub(crate) paged: Option<crate::pages::Kept>,
+    /// The CPU time taking and storing it took, in ns, as the ring reports it (#548).
+    ns: u64,
 }
 
 /// One item's state as it steps.
 pub(crate) struct Live {
-    runner: Runner,
-    names: Rc<Names>,
-    failed: bool,
+    pub(crate) runner: Runner,
+    pub(crate) names: Rc<Names>,
+    pub(crate) failed: bool,
     /// The first step not yet run or passed: on a turn clock, steps nothing asked for are passed.
-    next: i64,
+    pub(crate) next: i64,
     /// Steps that have run, and the last of them (−1 before step 0): checkpoints come every
     /// `checkpoint.every` steps that ran (Logic: turn clock).
-    ran: i64,
+    pub(crate) ran: i64,
     pub(crate) last: i64,
-    arrays: Vec<u8>,
+    pub(crate) arrays: Vec<u8>,
     /// With a linear write, the write region as it stood before the last step that ran: what a
     /// frame blends from (Logic: interpolated writes). Empty for an item that only holds.
-    prev: Vec<u8>,
-    cursor: BTreeMap<String, usize>,
-    pending: BTreeMap<String, VecDeque<Entry>>,
+    pub(crate) prev: Vec<u8>,
+    pub(crate) cursor: BTreeMap<String, usize>,
+    pub(crate) pending: BTreeMap<String, VecDeque<Entry>>,
+    /// The slot its last step asked to save, and whether as ended (Logic: saves).
+    pub(crate) asked: Option<(i32, bool)>,
+    /// Each mirror's ranges its writer changed since this item's last step (Logic: mirror reads).
+    pub(crate) mirrors: Vec<Pending>,
+    /// The planted late answers: step's requests not yet answered when its checkpoint is taken.
+    late: bool,
+    /// The hashes of the regions the module filled before the last step: its mirrors' lists and
+    /// its services' results, which logic.determinism compares.
+    filled: Option<Value>,
+    /// #213: the CPU time updating its mirrors before the last step took, in ns: a proof reading.
+    mirror_ns: u64,
+    /// #210: the ns the step took to take its reads and lay them out.
+    read_ns: u64,
+    /// #211: the CPU time the moves before the last step took, in ns; 0 with none.
+    pages_ns: u64,
     dirty: BTreeSet<u32>,
     /// The pages written since the last keyframe stored (crate::keyframes).
     pub(crate) kdirty: BTreeSet<u32>,
+    /// #551: the pages written since the rollback ring's last match step.
+    pub(crate) rdirty: BTreeSet<u32>,
     stored: Vec<Stored>,
     /// The last step a checkpoint was taken at.
-    checked: Option<i64>,
+    pub(crate) checked: Option<i64>,
     /// Steps between checkpoints: `checkpoint.every`, doubled each time the ring passes its budget.
     spacing: i64,
     /// Restored from a checkpoint: its steps run again steps a bake already ran.
     rerun: bool,
+    /// A second instance of the program that previews run on, each on a copy of this state
+    /// (Logic: preview), built at the first preview and kept across seeks.
+    spare: Option<Runner>,
+    /// #2662's planted `forks_share_store`: the runner this item's first fork was given. The web
+    /// player's engine has no shared runner, so there it stays empty.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    forked: Option<Runner>,
+    /// What the last preview ran on: the step the state is at and its read region's bytes.
+    previewed: Option<(i64, Vec<u8>)>,
+    /// The preview's write region as the last preview left it: zero before one and after a trap.
+    preview: Vec<u8>,
+    /// #211: its world pages as it steps.
+    pub(crate) paged: Option<crate::pages::State>,
 }
 
 /// The rows a step emitted, in list order: each its kind's index and its bytes.
@@ -315,7 +322,8 @@ impl Stored {
             Memory::Whole(m) => m.len(),
             Memory::Pages(p) => p.len() * PAGE as usize,
         };
-        (memory + self.arrays.len() + self.prev.len() + 8 * self.globals.len()) as u64
+        let paged = self.paged.as_ref().map_or(0, crate::pages::Kept::bytes);
+        (memory + self.arrays.len() + self.prev.len() + 8 * self.globals.len()) as u64 + paged
     }
 }
 
@@ -325,25 +333,31 @@ impl Live {
     /// there, since nothing wrote them again before it), or, past the last one kept, into the
     /// pages the next checkpoint takes. The planted ring drops its oldest instead.
     fn thin(&mut self, budget: u64, drops_oldest: bool) {
+        let mut dropped = false;
         while self.stored.len() > 1 && self.stored.iter().map(Stored::bytes).sum::<u64>() > budget {
+            dropped = true;
             if drops_oldest {
                 let oldest = self.stored.remove(0);
                 let next = &mut self.stored[0];
                 let later = std::mem::replace(&mut next.memory, Memory::Pages(BTreeMap::new()));
                 next.memory = merge(Some(oldest.memory), later);
+                next.paged = merged(oldest.paged, next.paged.take());
                 continue;
             }
             self.spacing *= 2;
             let mut kept: Vec<Stored> = Vec::new();
             let mut carry: Option<Memory> = None;
+            let mut carry_map: Option<crate::pages::Kept> = None;
             for mut s in std::mem::take(&mut self.stored) {
                 if s.ran % self.spacing != 0 {
                     carry = Some(merge(carry, s.memory));
+                    carry_map = merged(carry_map, s.paged);
                     continue;
                 }
                 if let Some(c) = carry.take() {
                     s.memory = merge(Some(c), s.memory);
                 }
+                s.paged = merged(carry_map.take(), s.paged.take());
                 kept.push(s);
             }
             self.stored = kept;
@@ -354,6 +368,43 @@ impl Live {
                 Some(Memory::Pages(p)) => self.dirty.extend(p.into_keys()),
                 None => {}
             }
+            // A dropped checkpoint's map changes go to the next one the ring stores; later
+            // changes win.
+            if let (Some(c), Some(st)) = (carry_map, self.paged.as_mut()) {
+                let (crate::pages::MapPart::Whole(mut all)
+                | crate::pages::MapPart::Changes(mut all)) = c.map;
+                all.extend(std::mem::take(&mut st.changed));
+                st.changed = all;
+            }
+        }
+        if dropped {
+            self.free_pages();
+        }
+    }
+
+    /// #211: frees each page version that neither the map nor a checkpoint the ring keeps names.
+    fn free_pages(&mut self) {
+        let Some(st) = &self.paged else { return };
+        let mut keep: std::collections::HashSet<crate::pages::Hash> =
+            st.map.values().map(|e| e.hash).collect();
+        for s in &self.stored {
+            keep.extend(s.paged.iter().flat_map(crate::pages::Kept::hashes));
+        }
+        st.store.borrow_mut().free(&keep);
+    }
+}
+
+/// An earlier checkpoint's page map under a later one's (#211), with the later one's slots and queue.
+fn merged(
+    earlier: Option<crate::pages::Kept>,
+    later: Option<crate::pages::Kept>,
+) -> Option<crate::pages::Kept> {
+    match (earlier, later) {
+        (e, None) => e,
+        (None, l) => l,
+        (Some(e), Some(mut l)) => {
+            l.map = crate::pages::merge(Some(e.map), l.map);
+            Some(l)
         }
     }
 }
@@ -386,10 +437,13 @@ impl Live {
             prev: self.prev.clone(),
             cursor: self.cursor.clone(),
             pending: self.pending.clone(),
+            mirrors: self.mirrors.clone(),
             memory,
+            paged: None,
+            ns: 0,
         }
     }
-    fn globals(&mut self) -> Vec<Val> {
+    pub(crate) fn globals(&mut self) -> Vec<Val> {
         let names = self.names.clone();
         names
             .globals
@@ -425,6 +479,40 @@ impl Live {
     pub(crate) fn memory(&mut self) -> &[u8] {
         self.runner.memory("memory").unwrap_or(&[])
     }
+    /// #194: whether this state equals `other`'s, the bytes `skip` holds in memory left out
+    /// (logic.tuning: the copies of an item's data assets).
+    pub(crate) fn same_but(&mut self, other: &mut Live, skip: std::ops::Range<usize>) -> bool {
+        if self.last != other.last
+            || self.arrays != other.arrays
+            || self.encoded() != other.encoded()
+        {
+            return false;
+        }
+        let (m, n) = (self.memory(), other.memory());
+        let cut = |x: &[u8]| skip.start.min(x.len())..skip.end.min(x.len());
+        let (a, b) = (cut(m), cut(n));
+        m[..a.start] == n[..b.start] && m[a.end..] == n[b.end..]
+    }
+    /// #550: the globals as the step and full-state hashes take them.
+    pub(crate) fn encoded_globals(&mut self) -> Vec<u8> {
+        self.encoded()
+    }
+    /// #550: the step hash of the state its last step left, without that step's rows.
+    pub(crate) fn last_step_hash(&mut self) -> u64 {
+        self.step_hash(&Vec::new())
+    }
+    /// #550: writes `bytes` into the program's memory at `at`, marking the page written.
+    pub(crate) fn poke(&mut self, at: usize, bytes: &[u8]) -> Option<()> {
+        self.runner.write("memory", at, bytes).ok()?;
+        self.mark([(at / PAGE as usize) as u32]);
+        Some(())
+    }
+    /// Marks `pages` written, for the checkpoint ring, the keyframes and the rollback ring.
+    pub(crate) fn mark(&mut self, pages: impl IntoIterator<Item = u32> + Clone) {
+        self.dirty.extend(pages.clone());
+        self.kdirty.extend(pages.clone());
+        self.rdirty.extend(pages);
+    }
     /// The step hash: the program's globals, the arrays it wrote and the rows it emitted, each
     /// after its kind's index (none for a step that emitted none, so an item's hash is as before).
     fn step_hash(&mut self, rows: &Rows) -> u64 {
@@ -437,808 +525,175 @@ impl Live {
         h64(&b)
     }
     /// The full state's hash: the step after the last that ran, memory, globals and arrays.
-    fn deep_hash(&mut self) -> u64 {
-        let mut b = (self.last + 1).to_le_bytes().to_vec();
+    pub(crate) fn deep_hash(&mut self) -> u64 {
+        use sha2::Digest as _;
         let pending: usize = self.pending.values().map(VecDeque::len).sum();
-        b.extend((pending as u32).to_le_bytes());
-        b.extend(self.encoded());
-        b.extend(&self.arrays.clone());
-        b.extend(self.memory().to_vec());
-        h64(&b)
+        let mut h = sha2::Sha256::new();
+        h.update((self.last + 1).to_le_bytes());
+        h.update((pending as u32).to_le_bytes());
+        h.update(self.encoded());
+        h.update(&self.arrays);
+        h.update(self.memory());
+        // #211: an item with pages adds its map's root, its move queue and its slots.
+        if let Some(p) = &self.paged {
+            h.update(p.hashed());
+        }
+        u64::from_be_bytes(h.finalize()[..8].try_into().expect("8 bytes"))
     }
 }
 
+/// Lower-case hex, two digits a byte, written into one buffer (#3056: a string a byte made a
+/// large memory's state cost a step's time many times over).
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(2 * bytes.len());
+    for b in bytes {
+        out.push(char::from(DIGITS[usize::from(b >> 4)]));
+        out.push(char::from(DIGITS[usize::from(b & 15)]));
+    }
+    out
+}
+
+/// One item's state as [`World::saved`] writes it, its memory and arrays still raw bytes, so a
+/// step can carry it and the hex is written only when something reads it (#3056).
+pub struct Snapshot {
+    next: i64,
+    failed: bool,
+    memory: Vec<u8>,
+    globals: Vec<Value>,
+    arrays: Vec<u8>,
+    pending: Map<String, Value>,
+    /// #211: its world pages, their written versions' bytes with them.
+    pages: Option<Value>,
+}
+
+impl std::fmt::Debug for Snapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Snapshot {{ next: {}, failed: {}, memory: {} bytes, arrays: {} bytes }}",
+            self.next,
+            self.failed,
+            self.memory.len(),
+            self.arrays.len()
+        )
+    }
+}
+
+impl World {
+    /// Every item's whole state as raw data: what [`World::saved`] writes, before its bytes are hex.
+    pub fn snapshot(&mut self) -> Vec<Snapshot> {
+        let piece = self.piece.clone();
+        self.lives
+            .iter_mut()
+            .zip(&piece.items)
+            .map(|(l, item)| Snapshot {
+                next: l.next,
+                failed: l.failed,
+                memory: l.memory().to_vec(),
+                globals: l
+                    .globals()
+                    .iter()
+                    .map(|v| match v {
+                        Val::I32(x) => json!(["i32", x]),
+                        Val::I64(x) => json!(["i64", x]),
+                        Val::F32(x) => json!(["f32", x]),
+                        Val::F64(x) => json!(["f64", x]),
+                        _ => Value::Null,
+                    })
+                    .collect(),
+                arrays: l.arrays.clone(),
+                pending: l
+                    .pending
+                    .iter()
+                    .map(|(k, q)| (k.clone(), q.iter().map(Entry::to_json).collect()))
+                    .collect(),
+                pages: match (&item.pages, &l.paged) {
+                    (Some(p), Some(st)) => Some(st.json(p)),
+                    _ => None,
+                },
+            })
+            .collect()
+    }
+
+    /// `items` as the plain data [`World::saved`] gives.
+    pub fn saved_of(items: &[Snapshot]) -> Value {
+        Value::Array(
+            items
+                .iter()
+                .map(|s| {
+                    let mut v = json!({"next": s.next, "failed": s.failed, "memory": hex(&s.memory), "globals": s.globals,
+                           "arrays": hex(&s.arrays), "pending": s.pending});
+                    if let Some(p) = &s.pages {
+                        v["pages"] = p.clone();
+                    }
+                    v
+                })
+                .collect(),
+        )
+    }
 }
 
 /// The logic items of a piece, stepping on one input track.
 pub struct World {
     pub piece: Rc<Piece>,
-    track: Track,
-    lives: Vec<Live>,
+    pub(crate) track: Track,
+    pub(crate) lives: Vec<Live>,
     /// Each item's arrays as its last step left them.
-    published: Vec<Vec<u8>>,
+    pub(crate) published: Vec<Vec<u8>>,
     store: bool,
-    planted: Planted,
+    pub(crate) planted: Planted,
+    /// The folder the piece's saves are kept in, and what each save written leaves (Logic: saves).
+    pub saves_dir: Option<std::path::PathBuf>,
+    /// With no folder, the saves its steps asked for, held for the host's store (Export: web player).
+    pub held: Option<Vec<crate::saves::Held>>,
+    /// #189: the time the saves machinery took since it was last read (a live frame's `saves_ns`).
+    pub saves_ns: u64,
+    pub saved: Vec<Value>,
+    /// The steps the piece's same-machine counters have seen, and the adapter this run is on.
+    pub(crate) seen: u64,
+    pub adapter: String,
     /// A session's keyframes every 10 s of play, spilled to the cache (crate::keyframes).
     pub cache: Option<crate::keyframes::Cache>,
+    /// #860: what the track's rewinds left: the current branch's stops and the closed branches.
+    pub branches: Branches,
+    /// #552: the match whose draws its `net.draws` reads derive, and a planted derivation.
+    pub draw: crate::draws::Book,
 }
 
 pub type Failed = Value;
 
+mod count;
+mod net;
+mod rewind;
+pub mod rollback;
+pub mod seats;
+mod world_impl;
+
 impl World {
-    fn runner(bytes: &[u8], id: &str) -> Result<Runner, Failed> {
-        Runner::new(bytes, Faults::default(), true)
-            .map_err(|e| json!({"ok": false, "code": "instantiate_failed", "item": id, "what": e}))
+    /// The planted logic module this world runs as.
+    pub fn planted(&self) -> Planted {
+        self.planted
     }
 
-    /// Every item instantiated, its start function and `init` run under a step's budgets; a trap
-    /// there fails the item before step 0. `counted`: one item runs its counted rewrite instead.
-    pub fn new(
-        piece: Rc<Piece>,
-        track: Track,
-        store: bool,
-        planted: Planted,
-        rec: &mut Record,
-        counted: Option<(usize, &[u8])>,
-    ) -> Result<World, Failed> {
-        let mut lives = Vec::new();
-        for (i, item) in piece.items.iter().enumerate() {
-            let bytes = counted
-                .filter(|(c, _)| *c == i)
-                .map_or(item.bytes.as_slice(), |(_, b)| b);
-            let mut runner = World::runner(bytes, &item.id)?;
-            let names = Rc::new(names(bytes));
-            let mut failed = false;
-            // The data assets, copied once before the start function: then they're memory.
-            if !item.assets.is_empty() {
-                let at = item.assets_at as usize;
-                let bytes = item.asset_bytes();
-                runner.memory_mut("memory").expect("a memory")[at..at + bytes.len()]
-                    .copy_from_slice(&bytes);
-            }
-            let mut calls = Vec::new();
-            if runner.exports(START) {
-                calls.push((START, vec![]));
-            }
-            calls.push(("init", vec![Val::I64(step_seed(piece.seed, &item.id, 0))]));
-            for (export, args) in calls {
-                let call = Call {
-                    export: export.into(),
-                    args,
-                    fuel: item.fuel,
-                    stack: item.stack,
-                    deadline: None,
-                };
-                let out = runner.call(&call).map_err(
-                    |e| json!({"ok": false, "code": "run_failed", "item": item.id, "what": e}),
-                )?;
-                if let Some(t) = out.trap {
-                    rec.traps.push(json!({"item": item.id, "step": null, "t": null, "kind": t.kind, "function": t.function, "offset": t.offset, "inputs": [], "source": source(item, &planted, t.function, t.offset)}));
-                    failed = true;
-                    break;
-                }
-            }
-            let size = item.layout.size("writes") as usize;
-            let linear = item.writes.iter().any(|w| w.linear);
-            lives.push(Live {
-                runner,
-                names,
-                failed,
-                next: 0,
-                ran: 0,
-                last: -1,
-                arrays: vec![0; size],
-                prev: if linear { vec![0; size] } else { Vec::new() },
-                cursor: BTreeMap::new(),
-                pending: BTreeMap::new(),
-                dirty: BTreeSet::new(),
-                kdirty: BTreeSet::new(),
-                stored: Vec::new(),
-                checked: None,
-                spacing: item.every,
-                rerun: false,
-            });
-        }
-        let published = lives.iter().map(|l| l.arrays.clone()).collect();
-        Ok(World {
-            piece,
-            track,
-            lives,
-            published,
-            store,
-            planted,
-            cache: None,
-        })
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn compiles_reply() -> Value {
+        json!({"ok": true, "compiles": deep_sandbox_wasmtime::compiles()})
     }
 
-    pub fn failed(&self) -> Vec<String> {
-        self.piece
-            .items
-            .iter()
-            .zip(&self.lives)
-            .filter(|(_, l)| l.failed)
-            .map(|(i, _)| i.id.clone())
-            .collect()
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn compiles_reply() -> Value {
+        json!({"ok": false, "code": "bad_input"})
     }
 
-    pub fn peek(&mut self, item: &str, at: usize, len: usize) -> Option<String> {
-        let i = self.piece.items.iter().position(|x| x.id == item)?;
-        let m = self.lives[i].memory();
-        Some(hex(m.get(at..at.checked_add(len)?)?))
-    }
-
-    /// Each array, by `<item>.<write>`, as its item's last step left it, as its write region lays
-    /// it out.
-    pub fn arrays(&self) -> Vec<(String, Vec<u8>)> {
-        arrays_of(&self.piece, self.lives.iter().map(|l| &l.arrays[..]))
-    }
-
-    /// Item `i`'s write region as its last step left it.
-    pub fn write_region(&self, i: usize) -> &[u8] {
-        &self.lives[i].arrays
-    }
-
-    /// What a frame draws from, per item: its last step that ran, its write region before that
-    /// step (empty without a linear write) and after it.
-    pub fn shown(&self) -> Vec<Shown> {
-        self.lives
-            .iter()
-            .map(|l| (l.last, l.prev.clone(), l.arrays.clone()))
-            .collect()
-    }
-
-    /// Each item's deep hash now.
-    pub fn deep_hashes(&mut self) -> Map<String, Value> {
-        let ids: Vec<String> = self.piece.items.iter().map(|i| i.id.clone()).collect();
-        ids.into_iter()
-            .zip(self.lives.iter_mut())
-            .map(|(id, l)| (id, json!(format!("{:016x}", l.deep_hash()))))
-            .collect()
-    }
-
-    /// Whether every item's ring holds a checkpoint at step `k`.
-    pub fn has_checkpoint(&self, k: i64) -> bool {
-        self.lives
-            .iter()
-            .all(|l| l.stored.iter().any(|s| s.step == k))
-    }
-    /// The steps every item's ring holds a checkpoint at, in order.
-    pub fn checkpoint_steps(&self) -> Vec<i64> {
-        let Some(first) = self.lives.first() else {
-            return Vec::new();
-        };
-        first
-            .stored
-            .iter()
-            .map(|s| s.step)
-            .filter(|k| self.has_checkpoint(*k))
-            .collect()
-    }
-
-    /// The step every item is about to run, when they agree.
-    pub fn at(&self) -> Option<i64> {
-        let k = self.lives.first()?.next;
-        self.lives.iter().all(|l| l.next == k).then_some(k)
-    }
-
-    fn checkpoint(&mut self, i: usize, rec: &mut Record) {
-        let (ring, id) = (self.piece.items[i].ring, self.piece.items[i].id.clone());
-        let (store, planted) = (self.store, self.planted);
-        let l = &mut self.lives[i];
-        if let Some(cache) = self.cache.as_mut().filter(|_| !l.failed) {
-            cache.take(i, l);
-        }
-        // Labelled by the step after the last that ran: on a fixed clock, the step about to run.
-        let at = l.last + 1;
-        if l.failed || l.ran % l.spacing != 0 || l.checked == Some(at) {
-            return;
-        }
-        l.checked = Some(at);
-        let deep = l.deep_hash();
-        rec.checkpoint(&id, at, deep, &l.arrays);
-        // A seek back replays steps the ring has passed: it keeps only checkpoints past its last.
-        if !store || l.stored.last().is_some_and(|s| s.step >= at) {
-            return;
-        }
-        let memory = if l.stored.len().is_multiple_of(8) {
-            Memory::Whole(l.memory().to_vec())
-        } else {
-            let dirty: Vec<u32> = l.dirty.iter().copied().collect();
-            let m = l.memory().to_vec();
-            Memory::Pages(
-                dirty
-                    .into_iter()
-                    .map(|p| (p, m[p as usize * PAGE as usize..][..PAGE as usize].to_vec()))
-                    .collect(),
-            )
-        };
-        let mut stored = l.stored(memory);
-        if planted.checkpoint_drops_globals {
-            stored.globals = Vec::new();
-        }
-        // The record of written pages clears only once the store succeeds, so a failed store
-        // loses nothing from the next checkpoint.
-        if planted.store_fails_at_step_120 && at == 120 {
-            return;
-        }
-        l.stored.push(stored);
-        l.dirty.clear();
-        l.thin(ring, planted.ring_drops_oldest);
-    }
-
-    /// Each item's ring as it stands (the bake's `ring`): its budget, the bytes its checkpoints
-    /// count, its spacing and each checkpoint with the pages and bytes it holds.
-    pub fn ring(&self) -> Map<String, Value> {
-        let mut out = Map::new();
-        for (item, l) in self.piece.items.iter().zip(&self.lives) {
-            let list: Vec<Value> = l
-                .stored
-                .iter()
-                .map(|s| {
-                    let (whole, pages): (bool, Vec<u32>) = match &s.memory {
-                        Memory::Whole(m) => (true, (0..(m.len() as u64 / PAGE) as u32).collect()),
-                        Memory::Pages(p) => (false, p.keys().copied().collect()),
-                    };
-                    json!({"step": s.step, "whole": whole, "memory": pages.len() as u64 * PAGE, "pages": pages,
-                        "globals": 8 * s.globals.len(), "bytes": s.bytes()})
-                })
-                .collect();
-            let bytes: u64 = l.stored.iter().map(Stored::bytes).sum();
-            out.insert(
-                item.id.clone(),
-                json!({"budget": item.ring, "bytes": bytes, "spacing": l.spacing, "checkpoints": list}),
-            );
-        }
-        out
-    }
-
-    /// Runs every item's steps below `until`, in time order; at one time, items in piece order,
-    /// each reading the others' arrays as earlier steps left them. `before(k)` runs whenever every
-    /// item is about to run step k, after its checkpoints.
-    pub fn run(&mut self, until: i64, rec: &mut Record, before: &mut dyn FnMut(&mut World, i64)) {
-        // Where the record starts: each item's arrays before the first step it runs.
-        for (item, l) in self.piece.items.iter().zip(&self.lives) {
-            rec.whole(&item.id, l.next, &l.arrays);
-        }
-        loop {
-            let t = (0..self.lives.len())
-                .filter(|&i| self.lives[i].next < until)
-                .map(|i| self.lives[i].next * self.piece.items[i].step)
-                .min();
-            for i in 0..self.lives.len() {
-                if t.is_none_or(|t| self.lives[i].next * self.piece.items[i].step == t) {
-                    self.checkpoint(i, rec);
-                }
-            }
-            if let Some(k) = self.at() {
-                before(self, k);
-            }
-            let Some(t) = t else { break };
-            let mut group = Vec::new();
-            for i in 0..self.lives.len() {
-                let next = self.lives[i].next;
-                if next < until && next * self.piece.items[i].step == t {
-                    // A turn clock passes a step nothing asks for: it keeps its number and seed
-                    // for when one is asked, and writes, hashes and bakes nothing.
-                    if self.asked(i) == Some(next) {
-                        group.push(i);
-                    } else {
-                        self.lives[i].next += 1;
-                    }
-                }
-            }
-            if group.is_empty() {
-                continue;
-            }
-            let snapshot = self.published.clone();
-            for i in group {
-                self.step(i, &snapshot, rec);
-                self.published[i] = self.lives[i].arrays.clone();
-            }
-        }
-    }
-
-    /// The first step from item `i`'s next on that it runs (Logic: turn clock): the next step on
-    /// a fixed clock; on `on_input`, step 0, then the first step at or after an entry it hasn't
-    /// read of a control it reads, or the step `due` names when that's after the step that wrote
-    /// it; None while nothing asks. It reads only the track and the item's own state, so a seek
-    /// runs the steps play does.
-    fn asked(&self, i: usize) -> Option<i64> {
-        let (item, l) = (&self.piece.items[i], &self.lives[i]);
-        if !item.turn || l.last < 0 {
-            return Some(l.next);
-        }
-        let mut k: Option<i64> = None;
-        for r in item
-            .layout
-            .entries
-            .iter()
-            .filter(|e| e.read == Read::Control)
-        {
-            // Entries past a step's PER_STEP wait for the next step, as on a fixed clock.
-            if l.pending.get(&r.name).is_some_and(|q| !q.is_empty()) {
-                return Some(l.next);
-            }
-            let c = l.cursor.get(&r.name).copied().unwrap_or(0);
-            if let Some(e) = self.track.get(&r.name).and_then(|list| list.get(c)) {
-                let mut t = e.t;
-                if self.planted.turn_runs_at_frame_boundary {
-                    let frame = crate::F / 30;
-                    t = t.div_euclid(frame) * frame
-                        + if t.rem_euclid(frame) != 0 { frame } else { 0 };
-                }
-                let s =
-                    (t.div_euclid(item.step) + i64::from(t.rem_euclid(item.step) != 0)).max(l.next);
-                k = Some(k.map_or(s, |k| k.min(s)));
-            }
-        }
-        if let Some(at) = item.due.filter(|_| !self.planted.turn_ignores_due) {
-            let b = &l.arrays[at as usize..at as usize + 4];
-            let d = i64::from(i32::from_le_bytes(b.try_into().expect("4 bytes")));
-            if d >= l.next {
-                k = Some(k.map_or(d, |k| k.min(d)));
-            }
-        }
-        k
-    }
-
-    /// The first step any item runs, from where each stands; None while nothing asks.
-    pub fn wake(&self) -> Option<i64> {
-        (0..self.lives.len()).filter_map(|i| self.asked(i)).min()
-    }
-
-    /// The first time after `t` a frame of this state changes: t + 1 while a linear write still
-    /// blends, else the time of the first step an item runs; None while nothing asks, so a still
-    /// turn game's frame stays valid until an entry arrives or `due` comes.
-    pub fn valid_until(&self, t: i64) -> Option<i64> {
-        (0..self.lives.len())
-            .filter_map(|i| {
-                let (item, l) = (&self.piece.items[i], &self.lives[i]);
-                if !l.prev.is_empty() && l.last >= 0 && t < (l.last + 1) * item.step {
-                    return Some(t + 1);
-                }
-                self.asked(i).map(|k| k * item.step)
-            })
-            .min()
-    }
-
-    /// Each item's arrays as a frame at `t` (flicks) draws them, by `<item>.<write>` (Logic:
-    /// interpolated writes): `drawn` over this state.
-    pub fn drawn(&self, t: i64) -> Map<String, Value> {
-        let shown = self
-            .lives
-            .iter()
-            .map(|l| (l.last, &l.prev[..], &l.arrays[..]));
-        drawn(&self.piece, shown, t, self.planted.linear_blends_forward)
-    }
-
-    fn step(&mut self, i: usize, snapshot: &[Vec<u8>], rec: &mut Record) {
-        let piece = self.piece.clone();
-        let item = &piece.items[i];
-        let k = self.lives[i].next;
-        let t = k * item.step;
-        // Each read control's entries stamped by now, at most PER_STEP a step.
-        let mut taken: BTreeMap<&str, Vec<Entry>> = BTreeMap::new();
-        {
-            let l = &mut self.lives[i];
-            for r in item
-                .layout
-                .entries
-                .iter()
-                .filter(|e| e.read == Read::Control)
-            {
-                let list = self.track.get(&r.name).map_or(&[][..], Vec::as_slice);
-                let c = l.cursor.entry(r.name.clone()).or_insert(0);
-                let q = l.pending.entry(r.name.clone()).or_default();
-                while *c < list.len() && list[*c].t <= t {
-                    q.push_back(list[*c].clone());
-                    *c += 1;
-                }
-                let n = q.len().min(PER_STEP);
-                taken.insert(&r.name, q.drain(..n).collect());
-            }
-        }
-        let inputs: Vec<Value> = taken.values().flatten().map(Entry::to_json).collect();
-        let l = &mut self.lives[i];
-        l.next = k + 1;
-        l.ran += 1;
-        l.last = k;
-        // What a linear write blends from: the arrays as they stood before this step ran.
-        if !l.prev.is_empty() {
-            l.prev.clone_from(&l.arrays);
-        }
-        if l.failed {
-            report(rec, item, k, l, None, 0, Vec::new(), &Vec::new());
-            return;
-        }
-        // The read region, in declaration order.
-        let size = item.layout.size("reads") as usize;
-        let mut region = vec![0u8; size];
-        for e in &item.layout.entries {
-            let at = e.offset as usize;
-            match &e.read {
-                // A text commit's bytes come with its control kind (#542).
-                Read::Control if e.ty == "text" => {}
-                Read::Control => {
-                    // Each entry a u32 player, 4 zero bytes, then its value as the control's
-                    // form lays it out; a value of another form leaves its bytes zero.
-                    let list = &taken[e.name.as_str()];
-                    let stride = (e.size as usize - 8) / PER_STEP;
-                    region[at..at + 4].copy_from_slice(&(list.len() as u32).to_le_bytes());
-                    for (j, x) in list.iter().enumerate() {
-                        let o = at + 8 + stride * j;
-                        region[o..o + 4].copy_from_slice(&x.player.to_le_bytes());
-                        let v = x.value.bytes();
-                        if v.len() == stride - 8 {
-                            region[o + 8..o + stride].copy_from_slice(&v);
-                        }
-                    }
-                }
-                Read::Array { item: from, offset } => {
-                    let src = &snapshot[*from][*offset as usize..(*offset + e.size) as usize];
-                    region[at..at + e.size as usize].copy_from_slice(src);
-                }
-                Read::Seed => region[at..at + 8]
-                    .copy_from_slice(&step_seed(piece.seed, &item.id, k).to_le_bytes()),
-                Read::None => {}
-            }
-        }
-        let from = item.reads_at as usize;
-        let fits = l
-            .runner
-            .memory("memory")
-            .is_some_and(|m| from + size <= m.len());
-        if !fits {
-            l.failed = true;
-            rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": "bounds", "region": "reads", "function": null, "offset": null, "inputs": inputs}));
-            report(rec, item, k, l, None, 0, Vec::new(), &Vec::new());
-            return;
-        }
-        let memory = l.runner.memory_mut("memory").expect("a memory");
-        memory[from..from + size].copy_from_slice(&region);
-        // The bitmap starts each step with the pages the logic module's own writes touched: the
-        // read region and each emitted kind's count, zeroed before the step.
-        let mut touched = Vec::new();
-        if size > 0 {
-            touched.extend(from as u64 / PAGE..=(from + size - 1) as u64 / PAGE);
-        }
-        let mut at = item.emits_at as usize;
-        for e in &item.emits {
-            memory[at..at + 4].fill(0);
-            touched.push(at as u64 / PAGE);
-            at += e.size() as usize;
-        }
-        let mut words = vec![0u64; l.names.pages.len()];
-        for p in touched {
-            if let Some(w) = words.get_mut((p / 64) as usize) {
-                *w |= 1 << (p % 64);
-            }
-        }
-        let names = l.names.clone();
-        for (w, n) in words.iter().zip(&names.pages) {
-            let _ = l.runner.set(n, Val::I64(*w as i64));
-        }
-        let call = Call {
-            export: "step".into(),
-            args: vec![Val::I64(k)],
-            fuel: item.fuel,
-            stack: item.stack,
-            deadline: None,
-        };
-        let out = l.runner.call(&call);
-        let left = match l.runner.global(FUEL) {
-            Some(Val::I64(f)) => f,
-            _ => 0,
-        };
-        let fuel = (item.fuel - left).clamp(0, item.fuel);
-        let mut pages = Vec::new();
-        for (w, n) in names.pages.iter().enumerate() {
-            if let Some(Val::I64(bits)) = l.runner.global(n) {
-                for b in 0..64 {
-                    if (bits as u64) >> b & 1 == 1 {
-                        pages.push(w as u32 * 64 + b);
-                    }
-                }
-            }
-        }
-        l.dirty.extend(&pages);
-        l.kdirty.extend(&pages);
-        rec.fuel.entry(i).or_default().push((k, fuel));
-        let trap = match out {
-            Ok(o) => o.trap.map(|t| (t.kind, Some(t.function), Some(t.offset))),
-            Err(e) => Some((format!("run_failed: {e}"), None, None)),
-        };
-        if let Some((kind, function, offset)) = trap {
-            l.failed = true;
-            let src = function
-                .zip(offset)
-                .and_then(|(f, o)| source(item, &self.planted, f, o));
-            rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": kind, "function": function, "offset": offset, "inputs": inputs, "source": src}));
-            report(rec, item, k, l, None, fuel, pages, &Vec::new());
-            return;
-        }
-        let memory = l.runner.memory("memory").expect("a memory");
-        let mut rows = match emitted(item, memory, &self.planted) {
-            Ok(rows) => rows,
-            // A count past its kind's max_per_step traps as any trap does: no row is dropped.
-            Err((kind, count)) => {
-                l.failed = true;
-                rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "occurrence": kind, "count": count, "function": null, "offset": null, "inputs": inputs}));
-                report(rec, item, k, l, None, fuel, pages, &Vec::new());
-                return;
-            }
-        };
-        if self.planted.seek_repeats_occurrences && l.rerun {
-            rows.extend(rows.clone());
-        }
-        let w = item.writes_at as usize;
-        let n = l.arrays.len();
-        let mut fresh = memory[w..w + n].to_vec();
-        if self.planted.replay_changes_step_37 && k == 37 && i == 0 {
-            changed(item, &mut fresh);
-        }
-        let mut changed = bake::ranges(item, k, &l.arrays, &fresh);
-        if self.planted.ranges_drop_second_at_step_5000 && k == 5000 && changed.len() > 1 {
-            changed.remove(1);
-        }
-        rec.ranges
-            .entry(item.id.clone())
-            .or_default()
-            .extend(changed);
-        l.arrays = fresh;
-        let h = l.step_hash(&rows);
-        report(rec, item, k, l, Some(h), fuel, pages, &rows);
-    }
-
-    /// The nearest checkpoint every item's ring holds at or before step `k`.
-    pub fn nearest(&self, k: i64) -> Option<i64> {
-        self.checkpoint_steps()
-            .into_iter()
-            .filter(|c| *c <= k)
-            .max()
-    }
-
-    /// Seeks this world to the checkpoint at step `c`, in place: each item's state is restored
-    /// into a fresh instance, as `restore` does, and its ring is kept.
-    pub fn seek(&mut self, c: i64) -> Result<(), Failed> {
-        let back = self.restore(c, None)?;
-        self.adopt(back, c);
-        Ok(())
-    }
-
-    /// Seeks this world to its cache's keyframe at step `c`, in place, keeping its ring.
-    pub fn seek_keyframe(&mut self, c: i64) -> Result<(), Failed> {
-        let cache = self
-            .cache
-            .as_ref()
-            .ok_or_else(|| json!({"ok": false, "code": "bad_input", "what": "no cache"}))?;
-        let mut lives = Vec::new();
-        for i in 0..self.lives.len() {
-            let (memory, s) = cache.load(i, c)?;
-            lives.push(self.revive(i, &self.piece.items[i].bytes, memory, s)?);
-        }
-        let back = self.restored(lives);
-        self.adopt(back, c);
-        Ok(())
-    }
-
-    fn adopt(&mut self, mut back: World, c: i64) {
-        for (l, mut r) in self.lives.iter_mut().zip(back.lives.drain(..)) {
-            r.stored = std::mem::take(&mut l.stored);
-            r.checked = Some(c);
-            r.spacing = l.spacing;
-            *l = r;
-        }
-        self.published = back.published;
-    }
-
-    /// Forks the input track at step `k`: entries stamped after step k's time are dropped,
-    /// `entries` are added, and checkpoints past step k, which didn't see them, leave the ring.
-    pub fn fork_track(&mut self, k: i64, entries: &[Entry]) {
-        let len = self.piece.items.first().map_or(0, |i| i.step);
-        let mut kept: Vec<Entry> = self
-            .track
-            .values()
-            .flatten()
-            .filter(|e| e.t <= (k - 1) * len)
-            .cloned()
-            .collect();
-        kept.extend(entries.iter().cloned());
-        self.track = track_of(&kept);
-        for l in &mut self.lives {
-            l.stored.retain(|s| s.step <= k);
-            if l.checked.is_some_and(|c| c > k) {
-                l.checked = None;
-            }
-        }
-    }
-
-    /// A fresh instance per item, loaded from the checkpoint at step `c`: the last whole memory at
-    /// or before it, then the pages each later one kept, and the globals and arrays; the start
-    /// function and `init` never run again.
-    pub fn restore(&self, c: i64, counted: Option<(usize, &[u8])>) -> Result<World, Failed> {
-        let mut lives = Vec::new();
+    /// #277's planted catch-up: every item's clock moves on to the first step at or after `t`,
+    /// running none of the steps before it.
+    pub fn skip(&mut self, t: i64) {
         for (i, item) in self.piece.items.iter().enumerate() {
-            let stored = &self.lives[i].stored;
-            let Some(j) = stored.iter().position(|s| s.step == c) else {
-                return Err(
-                    json!({"ok": false, "code": "bad_input", "what": format!("{} has no checkpoint at step {c}", item.id)}),
-                );
-            };
-            let whole = (0..=j)
-                .rev()
-                .find(|&w| matches!(stored[w].memory, Memory::Whole(_)))
-                .expect("the first checkpoint is whole");
-            let Memory::Whole(m) = &stored[whole].memory else {
-                unreachable!()
-            };
-            let mut memory = m.clone();
-            for s in &stored[whole + 1..=j] {
-                if let Memory::Pages(pages) = &s.memory {
-                    for (p, bytes) in pages {
-                        memory[*p as usize * PAGE as usize..][..PAGE as usize]
-                            .copy_from_slice(bytes);
-                    }
-                }
-            }
-            let bytes = counted
-                .filter(|(x, _)| *x == i)
-                .map_or(item.bytes.as_slice(), |(_, b)| b);
-            lives.push(self.revive(i, bytes, memory, &stored[j])?);
+            let k = t.div_euclid(item.step) + i64::from(t.rem_euclid(item.step) != 0);
+            let l = &mut self.lives[i];
+            l.next = l.next.max(k);
         }
-        Ok(self.restored(lives))
-    }
-
-    /// A fresh instance of item `i` running `bytes`, holding checkpoint `s` with `memory`.
-    fn revive(
-        &self,
-        i: usize,
-        bytes: &[u8],
-        mut memory: Vec<u8>,
-        s: &Stored,
-    ) -> Result<Live, Failed> {
-        let item = &self.piece.items[i];
-        if self.planted.restore_keeps_regions_only {
-            let mut kept = vec![0u8; memory.len()];
-            for (at, n) in [
-                (item.reads_at, item.layout.size("reads")),
-                (item.writes_at, item.layout.size("writes")),
-            ] {
-                let r = at as usize..(at + n) as usize;
-                kept[r.clone()].copy_from_slice(&memory[r]);
-            }
-            memory = kept;
-        }
-        if self.planted.restore_copies_assets && !item.assets.is_empty() {
-            let b = item.asset_bytes();
-            memory[item.assets_at as usize..][..b.len()].copy_from_slice(&b);
-        }
-        let mut live = World::load(bytes, item, &memory, &s.globals)?;
-        live.rerun = true;
-        live.next = s.step;
-        live.ran = s.ran;
-        live.last = s.step - 1;
-        live.spacing = self.lives[i].spacing;
-        live.arrays = s.arrays.clone();
-        if !self.planted.seek_restores_arrays_only {
-            live.prev = s.prev.clone();
-        }
-        live.cursor = s.cursor.clone();
-        live.pending = s.pending.clone();
-        Ok(live)
-    }
-
-    /// A world of restored items on this one's track, keeping no checkpoints.
-    fn restored(&self, lives: Vec<Live>) -> World {
-        let published = lives.iter().map(|l| l.arrays.clone()).collect();
-        World {
-            piece: self.piece.clone(),
-            track: self.track.clone(),
-            lives,
-            published,
-            store: false,
-            planted: self.planted,
-            cache: None,
-        }
-    }
-
-    fn load(bytes: &[u8], item: &Item, memory: &[u8], globals: &[Val]) -> Result<Live, Failed> {
-        let mut runner = World::runner(bytes, &item.id)?;
-        let names = Rc::new(names(bytes));
-        runner
-            .memory_mut("memory")
-            .expect("a memory")
-            .copy_from_slice(memory);
-        for ((n, _), v) in names.globals.iter().zip(globals) {
-            runner.set(n, *v).map_err(
-                |e| json!({"ok": false, "code": "run_failed", "item": item.id, "what": e}),
-            )?;
-        }
-        let pages = (memory.len() as u64).div_ceil(PAGE) as u32;
-        Ok(Live {
-            runner,
-            names,
-            failed: false,
-            next: 0,
-            ran: 0,
-            last: -1,
-            arrays: Vec::new(),
-            prev: Vec::new(),
-            cursor: BTreeMap::new(),
-            pending: BTreeMap::new(),
-            // The restore wrote every page.
-            dirty: (0..pages).collect(),
-            kdirty: (0..pages).collect(),
-            stored: Vec::new(),
-            checked: None,
-            spacing: item.every,
-            rerun: false,
-        })
-    }
-
-    /// A fresh instance per item holding this world's state now, on another track: the entries at
-    /// or after step `k` (those a step from k on reads) are replaced by `entries`.
-    pub fn fork(&mut self, entries: &[Entry]) -> Result<World, Failed> {
-        let k = self.at().unwrap_or(0);
-        let mut lives = Vec::new();
-        for i in 0..self.lives.len() {
-            let item = &self.piece.items[i];
-            let (memory, globals) = {
-                let l = &mut self.lives[i];
-                (l.memory().to_vec(), l.globals())
-            };
-            let l = &self.lives[i];
-            let mut live = World::load(&item.bytes, item, &memory, &globals)?;
-            live.failed = l.failed;
-            live.next = l.next;
-            live.ran = l.ran;
-            live.last = l.last;
-            live.spacing = l.spacing;
-            live.arrays = l.arrays.clone();
-            live.prev = l.prev.clone();
-            live.cursor = l.cursor.clone();
-            live.pending = l.pending.clone();
-            lives.push(live);
-        }
-        let len = self.piece.items.first().map_or(0, |i| i.step);
-        let mut kept: Vec<Entry> = self
-            .track
-            .values()
-            .flatten()
-            .filter(|e| k > 0 && e.t <= (k - 1) * len)
-            .cloned()
-            .collect();
-        kept.extend(entries.iter().cloned());
-        Ok(World {
-            piece: self.piece.clone(),
-            track: track_of(&kept),
-            lives,
-            published: self.published.clone(),
-            store: false,
-            planted: self.planted,
-            cache: None,
-        })
-    }
-
-    /// The counts of each block of item `i`'s counted rewrite, zeroed first.
-    pub fn zero_blocks(&mut self, i: usize) {
-        for b in 0..self.lives[i].names.blocks {
-            let _ = self.lives[i]
-                .runner
-                .set(&format!("{BLOCK}{b}"), Val::I64(0));
-        }
-    }
-    pub fn blocks(&mut self, i: usize) -> Vec<i64> {
-        (0..self.lives[i].names.blocks)
-            .map(
-                |b| match self.lives[i].runner.global(&format!("{BLOCK}{b}")) {
-                    Some(Val::I64(n)) => n,
-                    _ => 0,
-                },
-            )
-            .collect()
     }
 }
 
@@ -1260,18 +715,27 @@ fn changed(item: &Item, arrays: &mut [u8]) {
     }
 }
 
-/// The most index ranges a step hands the column view per array.
-pub const HANDED: usize = 64;
-
-/// A step's changed runs `[start, end)`, ascending, as the column view takes them: the first
-/// [`HANDED`] − 1 as they are and any more merged into their span, so at most [`HANDED`].
-pub fn handed(runs: &[[u64; 2]]) -> Vec<[u64; 2]> {
-    if runs.len() <= HANDED {
-        return runs.to_vec();
+/// #1250's planted piece that reads the wall clock: the first value of the item's first array
+/// with the wall clock's nanoseconds modulo 2^30 added, an i32 wrapping and a bool flipped by the
+/// count's parity, so a replica of the same track never ends where the play did.
+fn walled(item: &Item, arrays: &mut [u8]) {
+    let Some(w) = item.writes.first() else { return };
+    let at = item.write(&w.name).expect("a write entry").offset as usize;
+    let ns = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos() as u64 + d.as_secs() * 1_000_000_000)
+        % (1 << 30);
+    match w.ty {
+        Ty::Bool => arrays[at] ^= (ns & 1) as u8,
+        Ty::I32 => {
+            let v = i32::from_le_bytes(arrays[at..at + 4].try_into().expect("4 bytes"));
+            arrays[at..at + 4].copy_from_slice(&v.wrapping_add(ns as i32).to_le_bytes());
+        }
+        _ => {
+            let v = f64::from_le_bytes(arrays[at..at + 8].try_into().expect("8 bytes"));
+            arrays[at..at + 8].copy_from_slice(&(v + ns as f64).to_le_bytes());
+        }
     }
-    let mut out = runs[..HANDED - 1].to_vec();
-    out.push([runs[HANDED - 1][0], runs[runs.len() - 1][1]]);
-    out
 }
 
 /// The rows a step wrote to the item's emit region, each kind's in declaration order and sorted by
@@ -1332,8 +796,21 @@ fn report(
     pages: Vec<u32>,
     rows: &Rows,
 ) {
+    if rec.none {
+        return;
+    }
+    RECORD_VALUES.fetch_add(1, Ordering::Relaxed);
+    // #860: a step a closed branch ran, run again on the current one, takes its row anew.
+    if rec.frozen.remove(&k) {
+        rec.steps.remove(&k);
+    }
     let (items, arrays) = rec.steps.entry(k).or_default();
-    items.insert(item.id.clone(), json!({"hash": hash.map(|h| format!("{h:016x}")), "fuel": fuel, "failed": l.failed, "pages": pages}));
+    let mut row = json!({"hash": hash.map(|h| format!("{h:016x}")), "fuel": fuel, "failed": l.failed, "pages": pages,
+                         "mirror_ns": l.mirror_ns, "service_ns": 0, "read_ns": l.read_ns, "pages_ns": l.pages_ns});
+    if let Some(f) = &l.filled {
+        row["filled"] = f.clone();
+    }
+    items.insert(item.id.clone(), row);
     // Each write's hash: runs compare these; the bake's values are its ranges (crate::bake).
     for w in &item.writes {
         let e = item.write(&w.name).expect("a write entry");
@@ -1347,6 +824,21 @@ fn report(
         let list = rows.iter().map(|(j, r)| item.emits[*j].value(r)).collect();
         arrays.insert(format!("{}.occurrences", item.id), Value::Array(list));
     }
+}
+
+/// An item's arrays by `<item ID>.<name>`, each value as its type reads.
+pub(crate) fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
+    item.writes
+        .iter()
+        .map(|w| {
+            let e = item.write(&w.name).expect("a write entry");
+            let values: Vec<Value> = bytes[e.offset as usize..(e.offset + e.size) as usize]
+                .chunks(w.ty.size() as usize)
+                .map(|b| w.ty.value(b))
+                .collect();
+            (format!("{}.{}", item.id, w.name), Value::Array(values))
+        })
+        .collect()
 }
 
 /// A trap's source line, through the item's sidecar: the instruction's offset in the program as
@@ -1380,6 +872,32 @@ fn bodies(bytes: &[u8]) -> Vec<u32> {
 /// (empty without a linear write) and after it.
 pub type Shown = (i64, Vec<u8>, Vec<u8>);
 
+/// How many elements of linear writes a frame at `t` blends from what each item `shown`: its last
+/// step that ran and whether it keeps no write region from before it (#548's `blends`).
+pub fn blends(piece: &Piece, shown: impl Iterator<Item = (i64, bool)>, t: i64) -> usize {
+    piece
+        .items
+        .iter()
+        .zip(shown)
+        .filter(|(item, (last, no_prev))| {
+            !no_prev && *last >= 0 && (t - last * item.step).clamp(0, item.step) < item.step
+        })
+        .map(|(item, _)| {
+            item.writes
+                .iter()
+                .filter(|w| w.linear)
+                .map(|w| w.count as usize)
+                .sum::<usize>()
+        })
+        .sum()
+}
+
+/// An item's preview write region, zero: empty without a preview.
+fn preview_region(item: &Item) -> Vec<u8> {
+    let p = item.preview.as_ref();
+    vec![0; p.map_or(0, |p| (p.size() - (p.writes_at - p.at)) as usize)]
+}
+
 /// Each array, by `<item>.<write>`, as each item's write region lays it out.
 pub fn arrays_of<'a>(
     piece: &Piece,
@@ -1401,17 +919,19 @@ pub fn arrays_of<'a>(
 /// Each item's arrays as a frame at `t` (flicks) draws them from what it `shown`, by
 /// `<item>.<write>` (Logic: interpolated writes): a held write as its last step stored it; a
 /// linear write from the value before that step toward it by α = (t − that step's time) ÷ the
-/// step length, so it reads one step late. Nothing else reads this: steps, hashes and checks read
-/// the stored. The planted blend draws toward the next step, as a physics output blends.
+/// step length, so it reads one step late. #2035: an element whose `cut` that step left true shows
+/// that step's value with no blend. Nothing else reads this: steps, hashes and checks read the
+/// stored. The planted blend draws toward the next step, as a physics output blends; the planted
+/// evaluator `cut_ignored` blends across a cut.
 pub fn drawn<'a>(
     piece: &Piece,
     shown: impl Iterator<Item = (i64, &'a [u8], &'a [u8])>,
     t: i64,
-    forward: bool,
+    planted: &Planted,
 ) -> Map<String, Value> {
     let mut out = Map::new();
     for (item, (last, prev, arrays)) in piece.items.iter().zip(shown) {
-        let since = if forward {
+        let since = if planted.linear_blends_forward {
             t.rem_euclid(item.step)
         } else {
             (t - last * item.step).clamp(0, item.step)
@@ -1420,10 +940,13 @@ pub fn drawn<'a>(
             let e = item.write(&w.name).expect("a write entry");
             let size = w.ty.size() as usize;
             let at = e.offset as usize;
+            let cut = w.cut.as_deref().filter(|_| !planted.cut_ignored);
+            let cut = cut.and_then(|c| item.write(c)).map(|c| c.offset as usize);
+            let jumps = |n: usize| cut.is_some_and(|c| arrays[c + 4 * n..][..4] != [0; 4]);
             let values: Vec<Value> = (0..w.count as usize)
                 .map(|n| {
                     let to = &arrays[at + n * size..][..size];
-                    if !w.linear || prev.is_empty() || last < 0 || since >= item.step {
+                    if !w.linear || prev.is_empty() || last < 0 || since >= item.step || jumps(n) {
                         return w.ty.value(to);
                     }
                     let from = &prev[at + n * size..][..size];
@@ -1434,41 +957,4 @@ pub fn drawn<'a>(
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// #539: a pick entry's value is `u32 set, 4 zero bytes, i64 key[0], i64 key[1]`, read back
-    /// from its track form; a number stays an f64.
-    #[test]
-    fn a_pick_value_lays_out_as_24_bytes() {
-        let e =
-            Entry::parse(&json!({"t": 0, "control": "place", "value": {"set": 1, "key": [-7, 3]}}))
-                .expect("a pick entry");
-        let mut want = 1u32.to_le_bytes().to_vec();
-        want.extend([0; 4]);
-        want.extend((-7i64).to_le_bytes());
-        want.extend(3i64.to_le_bytes());
-        assert_eq!(e.value.bytes(), want);
-        assert_eq!(Entry::parse(&e.to_json()), Some(e));
-        assert_eq!(Given::from(0.5).bytes(), 0.5f64.to_le_bytes().to_vec());
-        assert_eq!(
-            Entry::parse(&json!({"t": 0, "control": "place", "value": {"set": 8, "key": [0, 0]}})),
-            None
-        );
-    }
-
-    /// #535: a step's 100 changed runs reach the column view as 64 ranges, the last the span of
-    /// the 37 past the 63rd; 64 or fewer reach it as they are.
-    #[test]
-    fn a_step_hands_over_at_most_64_ranges() {
-        let runs: Vec<[u64; 2]> = (0..100).map(|i| [3 * i, 3 * i + 1]).collect();
-        let out = handed(&runs);
-        assert_eq!(out.len(), HANDED);
-        assert_eq!(out[..63], runs[..63]);
-        assert_eq!(out[63], [189, 298]);
-        assert_eq!(handed(&runs[..64]), runs[..64].to_vec());
-    }
 }

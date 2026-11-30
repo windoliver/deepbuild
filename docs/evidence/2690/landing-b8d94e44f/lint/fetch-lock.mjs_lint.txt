@@ -1,0 +1,1 @@
+PASS fetch-lock: scripts/fetch-lock.json pins 45 files, each at a commit with its sha256, size and credit

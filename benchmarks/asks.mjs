@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { askSources, draftAskSettings, openAsks } from '../packages/asks/dist/index.js';
 import { openEvidenceStore } from '../packages/evidence/dist/index.js';
 import { openRecord } from '../packages/record/dist/index.js';
+import { transcriptReaders } from '../packages/adapters/dist/index.js';
 
 const T0 = 1_760_013_451_000;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -46,7 +47,7 @@ const workloads = {
       const appends = [];
       for (let i = 0; i < 5; i++) {
         const data = { ...ask(s * 5 + i), deadline: T0 + 30 * 86_400_000, default: taste.fixture.ask.recommended };
-        appends.push(record.append(as('core', `S${s}`), { v: 1, id: ulidAt(T0), kind: 'ask.created', ts: T0, data }));
+        appends.push(record.append(as('core', `S${s}`), { v: 6, id: ulidAt(T0), kind: 'ask.created', ts: T0, data }));
       }
       await Promise.all(appends);
     }
@@ -93,7 +94,7 @@ try {
   const home = join(root, 'home');
   await draftAskSettings(home);
   const evidence = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
-  const record = await openRecord({ path: join(root, 'record.db'), now: () => T0, evidence });
+  const record = await openRecord({ path: join(root, 'record.db'), now: () => T0, evidence, readers: transcriptReaders });
   const asks = await openAsks({ record, now: () => T0, deliver: () => {}, home });
   await workloads[task](record, asks, evidence);
   await record.close();

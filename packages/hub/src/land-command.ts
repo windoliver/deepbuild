@@ -3,14 +3,13 @@
 // head and lands nothing; `deep land` runs one round of landings; `deep work --issues <n,...> --once` makes one pass of
 // a run over a fixed set. `deep work "<scope>"` raises a run's one approval, `deep work show` prints each issue's state
 // word and what it waits for, and `deep work pause` stops new starts while running turns finish.
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { call } from './client.js';
-import { hubAddress, installedRoot, rootOf } from './paths.js';
+import { call, notAnswered, UNDECIDED_CODES } from './client.js';
+import { hubControl } from './paths.js';
 import { startOf } from './wire.js';
 
 const LAND = 'Usage: deep land [judge] --repo <checkout> [--json]   judge each open PR on its merge with main, or land the PASSes in turn';
-const WORK = `Usage: deep work "<scope>" [--repo <checkout>] [--json]   one approval for a run over the issues your words name
+const WORK = `Usage: deep work "<scope>" [--repo <checkout>] [--json]   one approval for a run over the issues your words name, or a standing run over a rule
        deep work show | pause [--repo <checkout>] [--json]
        deep work --repo <checkout> --issues <n,...> --once [--json]   one pass of a run over a fixed set of issues`;
 
@@ -21,16 +20,16 @@ const flag = (args: readonly string[], name: string): string | undefined => {
 async function send(method: string, params: Record<string, unknown>, print: (r: Record<string, unknown>) => string = (r) => JSON.stringify(r)): Promise<number> {
   try {
     // The CLI names its own process, so a call from inside an agent's process tree is refused as that session's.
-    const reply = await call(hubAddress().path, readFileSync(rootOf(installedRoot()).token, 'utf8').trim(), method, params, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
+    const { path: socket, token } = hubControl();
+    const reply = await call(socket, token, method, params, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
     if ('error' in reply) {
       process.stderr.write(`${reply.error.remediation}\n`);
-      return 1;
+      return UNDECIDED_CODES.has(reply.error.code) ? 3 : 1;
     }
     process.stdout.write(`${print(reply.result)}\n`);
     return 0;
   } catch (error) {
-    process.stderr.write(`BLOCKED: ${error instanceof Error ? error.message : String(error)}\n`);
-    return 3;
+    return notAnswered(error);
   }
 }
 
@@ -69,9 +68,19 @@ export async function workCommand(args: readonly string[]): Promise<number> {
   return send('work.once', { repo: resolve(repo), issues });
 }
 
-/** `deep work show` as lines: each run, then each issue's state word and what it waits for. */
+/**
+ * `deep work show` as lines: each run, then each issue's state word and what it waits for. A standing run (#1335) adds
+ * its rule, the issues that stay out with why, and its last weekly notice.
+ */
 function shown(r: Record<string, unknown>): string {
-  const runs = r.runs as { ask: string; paused: boolean; issues: { issue: number; word: string; waits_on: string | null }[] }[];
+  type Notice = { landed: number[]; left: { issue: number; word: string }[]; spent: { attempts: number; usd: number | null } };
+  const runs = r.runs as { ask: string; paused: boolean; breaker?: string; rule?: string; issues: { issue: number; word: string; waits_on: string | null }[]; left_out?: { issue: number; why: string }[]; notices?: Notice[] }[];
   if (!runs.length) return 'No work run yet: start one with deep work "<scope>".';
-  return runs.map((run) => [`${run.ask}${run.paused ? ' (paused)' : ''}`, ...run.issues.map((i) => `  #${i.issue}  ${i.word}${i.waits_on ? `  waits on ${i.waits_on}` : ''}`)].join('\n')).join('\n');
+  const week = (n: Notice): string => `  this week: landed ${n.landed.map((i) => `#${i}`).join(', ') || 'nothing'}; left ${n.left.map((i) => `#${i.issue} (${i.word})`).join(', ') || 'nothing'}; spent ${n.spent.attempts} attempt${n.spent.attempts === 1 ? '' : 's'}${n.spent.usd !== null ? `, $${n.spent.usd}` : ''}`;
+  return runs.map((run) => [
+    `${run.ask}${run.rule ? ` standing on "${run.rule}"` : ''}${run.paused ? ` (paused${run.breaker ? `: ${run.breaker}` : ''})` : ''}`,
+    ...run.issues.map((i) => `  #${i.issue}  ${i.word}${i.waits_on ? `  waits on ${i.waits_on}` : ''}`),
+    ...(run.left_out ?? []).map((i) => `  #${i.issue}  stays out: ${i.why}`),
+    ...(run.notices?.length ? [week(run.notices.at(-1)!)] : []),
+  ].join('\n')).join('\n');
 }

@@ -249,8 +249,8 @@ mod tests {
         let text = format!("{HEAD}1 -1 1 4 1 1 2 0 0 0\n1 1 40\n0 15 30 180\n0\n1000 870 0 0\n");
         let d = parse("a", &text).unwrap();
         assert!((integral(&d) - 4.0 * PI).abs() < 1e-6);
-        assert!(d.share(30f64.to_radians().cos()) > 0.99);
-        assert!(d.share(10f64.to_radians().cos()) < 0.7);
+        assert!(d.share(deep_canvas::ops::cos(30f64.to_radians())) > 0.99);
+        assert!(d.share(deep_canvas::ops::cos(10f64.to_radians())) < 0.7);
         assert!(
             d.lumens > 100.0,
             "absolute photometry integrates: {}",

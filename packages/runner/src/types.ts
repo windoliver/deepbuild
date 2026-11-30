@@ -3,13 +3,24 @@ import type { StopCause } from '@deepbuild/adapters';
 import type { Asks } from '@deepbuild/asks';
 import type { Ledger } from '@deepbuild/budget';
 import type { RecordStore } from '@deepbuild/record';
-import type { Supervisor } from '@deepbuild/supervisor';
+import type { Grant, Launch, Supervisor } from '@deepbuild/supervisor';
 
 export type Agent = 'claude-code' | 'codex' | 'pi';
 /** draft: the drafting job; review: the review check's second model; read: wiki reads and reading by reference;
  *  smoke: an agent release's live smoke test, the one kind that may run a version its facts don't cover yet;
- *  acceptance: the blind acceptance job (#1328), the one kind that writes, and only its issue's test folder. */
-export type JobKind = 'draft' | 'review' | 'read' | 'smoke' | 'acceptance';
+ *  acceptance: the blind acceptance job (#1328), which writes only its issue's test folder;
+ *  work: a model turn of a job that repeats (#1527), run in that job's workspace, the one folder it writes. */
+export type JobKind = 'draft' | 'review' | 'read' | 'smoke' | 'acceptance' | 'eval' | 'work';
+/** A trusted eval orchestrates sandboxed replays, not an agent asked to judge itself. Never accepted over RPC. */
+export type EvaluationWork = (context: {
+  job: string; folder: string; env: Record<string, string>; signal: AbortSignal;
+  /** Each model turn waits on that agent's account, including the judge's. */
+  checkpoint(agent: Agent): Promise<void>;
+  /** The replay's confined process, owned and reaped by the supervisor. */
+  execute(launch: Launch, grant: Grant, prompt: string, deadline: number): Promise<unknown[]>;
+  /** Probe/judge on the agent's ordinary isolated read-only launch, within this eval (no extra job). */
+  read(agent: Agent, model: string, prompt: string, deadline: number): Promise<unknown[]>;
+}) => Promise<string>;
 /** One thing a blind job reads, by handle: an issue's body, a design document or a criterion by its SHA-256, or the base commit. */
 export interface JobInput { kind: 'issue' | 'design' | 'base' | 'criterion'; ref: string; sha256?: string }
 /** A stdio MCP server, as Claude Code's mcpServers entries take it. */
@@ -36,6 +47,8 @@ export interface JobSpec {
   inputs?: JobInput[];
   /** An acceptance job's one folder it writes, in its checkout: `tests/acceptance/<issue>`. */
   writes?: string;
+  /** A work job's folder (#1527): a folder the hub made for it, an absolute path: a copy of the job's workspace, or its dry run's empty folder, and the one folder it writes. */
+  workspace?: string;
   /** The only MCP servers it gets; their tools are allowed without asking. */
   mcp?: Record<string, McpServer>;
   /** Sub-agents it may hand work to, by name, each on its own model: Claude Code's `--agents`, with its Task tool. */
@@ -105,7 +118,9 @@ export interface JobRecord {
  *  (`five_hour`/`seven_day`: `used_percentage`, `resets_at` in Unix seconds); a Codex token event's `rate_limits`. */
 export interface WindowReport { agent: Agent; account: string; rate_limits: unknown }
 /** The planted wrong programs the acceptance tests select; tests only. */
-export type Plant = 'records-launched-model' | 'checkout-of-session-head' | 'worktree-of-mirror' | 'widens-range-on-smoke' | 'first-model-listed';
+export type Plant = 'records-launched-model' | 'checkout-of-session-head' | 'worktree-of-mirror' | 'widens-range-on-smoke' | 'first-model-listed'
+  // #2650's: a runner that keeps every ended job with its output, and one that answers '' for an ended job still inside the bound.
+  | 'churn-keeps-every-output' | 'empty-output-inside-bound';
 export interface RunnerOptions {
   record: RecordStore;
   asks: Asks;
@@ -127,23 +142,32 @@ export interface RunnerOptions {
 }
 export interface Runner {
   /** Records it, then starts it if it may; resolves once it is recorded and started, waiting or refused. */
-  submit(spec: JobSpec): Promise<JobRecord>;
+  submit(spec: JobSpec, evaluate?: EvaluationWork): Promise<JobRecord>;
   /** Its end: finished, stopped, refused or lost. */
   wait(job: string): Promise<JobRecord>;
   /** deep.runner.run(job): submit, then wait. */
   run(spec: JobSpec): Promise<JobRecord>;
   status(job: string): Promise<JobRecord>;
-  /** Every job the record holds, newest last. */
+  /** Every job the record holds, newest last: an ended job past the newest 64 as the record holds it (#2650). */
   list(): Promise<JobRecord[]>;
+  /** The jobs held in memory, newest last: every live one and the newest 64 ended. What the hook path reads (#2650). */
+  recent(): Promise<JobRecord[]>;
+  /**
+   * Of the jobs held in memory, newest last, only those whose session ID is `session` or whose folder is `cwd` or holds
+   * it: what a hook's whose reads, with no copy of the other jobs (#2651).
+   */
+  near(session: string | undefined, cwd: string | undefined): Promise<JobRecord[]>;
   /** Stops its group; resolves with the job as it reads then. */
   cancel(job: string): Promise<JobRecord>;
-  /** Its stdout, as the runner read it. */
+  /** Its stdout, as the runner read it: '' for an ended job whose output is no longer kept (#2650). */
   output(job: string): Promise<string>;
   report(reading: WindowReport): Promise<void>;
   /** The newest reading of each account's 5-hour window, by account: used percent, reset and when it was read, by the clock. */
   /** Why the plan window of the account `agent` runs on in `home` keeps a drafting job waiting at your reserve (#322), or undefined. */
   atReserve(agent: Agent, home: string): string | undefined;
   planWindows(): Map<string, { used: number; resets: number | null; at: number }>;
+  /** The account `agent` is signed in to now, as its own sign-in records it under your home, or null (#1349). */
+  account(agent: Agent): string | null;
   /** The most used of the live plan windows of the account `agent` runs on in `home`, in percent, or undefined with no reading (#1330's plan share). */
   windowUsed(agent: Agent, home: string): number | undefined;
   /** Re-reads the clock, windows, answers and budgets, and starts what may start. */

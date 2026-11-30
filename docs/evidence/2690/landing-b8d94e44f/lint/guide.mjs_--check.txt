@@ -1,0 +1,1 @@
+PASS guide: docs/extension-guide.md has one entry per published method (46) and slot (17), each as the contract has it

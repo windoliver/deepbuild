@@ -6,7 +6,7 @@ import type { Ask, BatchCard, InboxStatus, Obj } from './model.js';
 import { duration } from './duration.js';
 
 /** Batches every `every` ms since the epoch, showing at most `cap` asks a UTC day. */
-export interface Batches { every: number; cap: number }
+interface Batches { every: number; cap: number }
 interface ShowingOptions {
   ask: (handle: string) => Ask | undefined;
   open: () => Ask[];
@@ -16,6 +16,7 @@ interface ShowingOptions {
   append: (batch: string, groups: Ask[][], now: number) => Promise<void>;
 }
 const DAY = 86_400_000;
+const dayOf = (person: string | null, at: number): string => `${person ?? ''}\u0000${Math.floor(at / DAY)}`;
 /** The fold's option that leaves the asks it holds to their defaults. */
 const FOLD_DEFAULTS = 'defaults';
 /** The kinds whose same question from another thread, pinned to the same thing, shows through one card. */
@@ -24,22 +25,44 @@ const JOINED_KINDS = new Set(['taste', 'choice', 'definition']);
 export class Showing {
   /** The asks each batch showed, by its name. */
   private readonly shownIn = new Map<string, string[]>();
-  /** How many asks batches showed each UTC day, by day number. */
-  private readonly batched = new Map<number, number>();
+  /** How many asks batches showed each UTC day, by the person they reached first and the day number. */
+  private readonly batched = new Map<string, number>();
   /** Each ask shown in a batch of several, and the batch's asks in order: what an approval's `steps` index (#327). */
   private readonly batchOf = new Map<string, string[]>();
 
+  /** When the asks were last shown. */
+  private readonly shownAt = new Map<string, number>();
+
   constructor(private readonly options: ShowingOptions) {}
+
+  private people(): Obj {
+    const people = this.options.settings().people;
+    return isObj(people) ? people : {};
+  }
+
+  private personOf(ask: Ask): string | null {
+    const first = ask.routes[0];
+    return first !== undefined && isObj(this.people()[first]) ? first : null;
+  }
 
   /**
    * Your batch schedule; none declared, every ask shows when it's raised, a held one included, since with no batch
    * to wait for the only other time to show it is its deadline. Batches are your visits, one schedule across every
    * repo, so a repo's done.yaml doesn't change them.
    */
-  private batches(): Batches | undefined {
-    const batch = this.options.settings().batch;
+  private batches(person: string | null): Batches | undefined {
+    const own = person === null ? this.options.settings() : this.people()[person];
+    const batch = isObj(own) ? own.batch : undefined;
     const every = isObj(batch) ? duration(batch.every) : undefined;
     return every && isObj(batch) && typeof batch.cap === 'number' ? { every, cap: batch.cap } : undefined;
+  }
+
+  /** Whether one of your batch times has come since the asks were last shown, by your batches as they are now. */
+  batchDue(now: number): boolean {
+    return [null, ...this.options.open().map((a) => this.personOf(a))].some((person) => {
+      const batches = this.batches(person);
+      return !!batches && Math.floor(now / batches.every) > Math.floor((this.shownAt.get(person ?? '') ?? 0) / batches.every);
+    });
   }
 
   members(handle: string): string[] { return this.batchOf.get(handle) ?? []; }
@@ -79,7 +102,7 @@ export class Showing {
     // Only a batch counts toward the day's cap; an ask shown at once doesn't.
     const at = typeof d.batch === 'string' && d.batch.startsWith('batch:') ? Date.parse(d.batch.slice(6)) : NaN;
     if (Number.isNaN(at)) return;
-    this.batched.set(Math.floor(at / DAY), (this.batched.get(Math.floor(at / DAY)) ?? 0) + shown.length);
+    for (const ask of shown) this.batched.set(dayOf(this.personOf(ask), at), (this.batched.get(dayOf(this.personOf(ask), at)) ?? 0) + 1);
   }
 
   status(ask: Ask): InboxStatus {
@@ -133,37 +156,55 @@ export class Showing {
    * deadline unseen. Run when an ask is filed, on every tick, and when the core starts.
    */
   async show(): Promise<boolean> {
-    // An ask you put off with Later waits for its Later, not for a batch.
-    // A block someone else owns never shows: its drafted request does.
-    // The same question from another thread shows through the older one's card, and is answered with it.
-    // A session's task that joins the shared one is superseded before it could show: the shared task is the card.
-    const waiting = () => this.options.open().filter((a) => !a.shown && !this.inFold(a) && a.later === undefined && !a.theirs && !this.rides(a) && a.pending.superseded === undefined);
     // A Later that ends shows its ask again, recorded like any showing; so does one that an ask joining the
     // exception since would outlast.
     const now = this.options.now();
     let acted = await this.showNow(this.options.open().filter((a) => a.later !== undefined && !a.theirs && (a.later <= now || this.dueBy(a) <= a.later)));
-    const batches = this.batches();
-    // With no batches declared, nothing waits for one.
-    const last = batches ? Math.floor(now / batches.every) * batches.every : now;
-    const next = batches ? last + batches.every : Infinity;
     // An ask held by an exception that has shown shows there, recorded like any other showing; one from a turn that
     // hasn't read your message waits, as on its own card, for the agent's next step or a deadline before the next batch.
     const joined = this.options.open().filter((a) => !a.shown && this.inFold(a) && this.visible(this.options.ask(bare(a.folded!))!));
-    if (await this.showNow(joined.filter((a) => !a.unread || this.showBy(a) <= next))) acted = true;
+    if (await this.showNow(joined.filter((a) => !a.unread || this.showBy(a) <= this.nextBatch(this.personOf(a), now)))) acted = true;
+    for (const person of new Set([null, ...this.waiting().map((a) => this.personOf(a))])) if (await this.showFor(person, now)) acted = true;
+    return acted;
+  }
+
+  private waiting(): Ask[] {
+    // An ask you put off with Later waits for its Later, not for a batch.
+    // A block someone else owns never shows: its drafted request does.
+    // The same question from another thread shows through the older one's card, and is answered with it.
+    // A session's task that joins the shared one is superseded before it could show: the shared task is the card.
+    return this.options.open().filter((a) => !a.shown && !a.consulting && !this.inFold(a) && a.later === undefined && !a.theirs && !this.rides(a) && a.pending.superseded === undefined);
+  }
+
+  private nextBatch(person: string | null, now: number): number {
+    const batches = this.batches(person);
+    return batches ? Math.floor(now / batches.every) * batches.every + batches.every : Infinity;
+  }
+
+  private async showFor(person: string | null, now: number): Promise<boolean> {
+    const waiting = () => this.waiting().filter((a) => this.personOf(a) === person);
+    const batches = this.batches(person);
+    // With no batches declared, nothing waits for one.
     // A question held for your message stays held until the agent's stop says whether it still stands (#84).
-    if (!batches) return (await this.showNow(waiting().filter((x) => !(x.unread || x.recheck) || this.showBy(x) <= now))) || acted;
+    if (!batches) return this.showNow(waiting().filter((x) => !(x.unread || x.recheck) || this.showBy(x) <= now));
+    const last = Math.floor(now / batches.every) * batches.every;
+    const next = last + batches.every;
+    let acted = false;
     // The latest batch shows every ask waiting for it since before its time, as the log stands: one held for your
     // message and read after it waits for the next, and a showing that failed to append is appended on the next
     // call, without showing again what the log already shows.
-    const room = batches.cap - (this.batched.get(Math.floor(last / DAY)) ?? 0);
+    const room = batches.cap - (this.batched.get(dayOf(person, last)) ?? 0);
     const due = waiting().filter((a) => a.since < last && !a.unread).slice(0, Math.max(0, room));
     if (due.length) {
       await this.appendBatch(`batch:${new Date(last).toISOString()}`, due, now);
       acted = true;
     }
     // A deadline at the next batch's own time counts as passing first: an ask first shown at its deadline would
-    // default only on a later call, after its deadline, so it shows now instead.
-    if (await this.showNow(waiting().filter((a) => this.showBy(a) <= next))) acted = true;
+    // default only on a later call, after its deadline, so it shows now instead. An agent's sign-in task (#1349) shows
+    // at once too: the work that needs the agent waits on you, from a Send or a lapsed sign-in, not on a batch.
+    if (await this.showNow(waiting().filter((a) => this.showBy(a) <= next || a.signIn === true))) acted = true;
+    // Only a showing the record took counts as the batch shown: a refused one is still due at the next beat.
+    this.shownAt.set(person ?? '', now);
     return acted;
   }
 

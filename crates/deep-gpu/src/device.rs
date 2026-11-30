@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use web_time::Instant;
 
 use crate::counted::{Counts, Queue, Wgpu};
 use crate::seam::{self, Choice, Refusal, Startup};
@@ -142,6 +142,8 @@ pub struct Gpu {
     /// The GPU seam's adapter and device features (issue #140); `None` on the noop backend.
     choice: Option<Choice>,
     current: Mutex<Arc<Device>>,
+    /// The current device's epoch, read without locking `current` on each frame (#3617).
+    epoch: AtomicU64,
     /// Reopens still to fail, from a test's planted reopen (`u64::MAX`: every one).
     failing_reopens: AtomicU64,
 }
@@ -176,10 +178,12 @@ impl Gpu {
             }
         }
         LIVE.fetch_add(1, Ordering::SeqCst);
+        let epoch = AtomicU64::new(device.epoch);
         Ok(Arc::new(Gpu {
             backend,
             choice,
             current: Mutex::new(device),
+            epoch,
             failing_reopens: AtomicU64::new(0),
         }))
     }
@@ -187,6 +191,10 @@ impl Gpu {
     /// The adapter the GPU seam picked and what its devices are created with.
     pub fn seam(&self) -> Option<&Choice> {
         self.choice.as_ref()
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::Acquire)
     }
 
     pub fn device(&self) -> Arc<Device> {
@@ -201,7 +209,9 @@ impl Gpu {
     pub fn recover(&self) -> Result<Arc<Device>, String> {
         let mut current = lock(&self.current);
         if current.is_lost() {
-            *current = self.open_again()?;
+            let next = self.open_again()?;
+            self.epoch.store(next.epoch, Ordering::Release);
+            *current = next;
         }
         Ok(current.clone())
     }
@@ -257,13 +267,7 @@ pub struct Device {
 /// that validation is a compute pass, nothing on a device that runs none, and on the noop
 /// adapter's limits its setup asserts as soon as a pass draws indirect (#1903's 4,000 items).
 fn noop(desc: &wgpu::DeviceDescriptor<'_>) -> (wgpu::Device, wgpu::Queue) {
-    let mut instance = wgpu::InstanceDescriptor::new_without_display_handle();
-    instance.backends = wgpu::Backends::NOOP;
-    instance.backend_options.noop = wgpu::NoopBackendOptions::enabled();
-    instance
-        .flags
-        .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
-    let instance = wgpu::Instance::new(instance);
+    let (instance, _) = seam::instance(wgpu::Backends::NOOP);
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .expect("the noop backend has an adapter");
@@ -308,6 +312,30 @@ impl Device {
                 .map_err(|e| format!("no GPU device: {e}"))?
             }
         };
+        Ok(Device::wrap(device, queue, backend, features, info, name))
+    }
+
+    /// A device and queue opened elsewhere, wrapped as this crate's: the web player's, which it
+    /// requested from the browser's adapter with exactly its bundle's `gpu_needs` (#172).
+    pub fn from_parts(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        features: wgpu::Features,
+        info: wgpu::AdapterInfo,
+    ) -> Arc<Device> {
+        let name = info.name.clone();
+        Device::wrap(device, queue, Backend::Gpu, features, Some(info), name)
+    }
+
+    /// `device` and `queue` with this crate's loss and error callbacks, counts and timestamps.
+    fn wrap(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        backend: Backend,
+        features: wgpu::Features,
+        info: Option<wgpu::AdapterInfo>,
+        name: String,
+    ) -> Arc<Device> {
         let lost = Arc::new(AtomicBool::new(false));
         let failures: Failures = Arc::new(Mutex::new(Vec::new()));
         let (flag, failed) = (lost.clone(), failures.clone());
@@ -354,7 +382,7 @@ impl Device {
             period_ns: query.then(|| queue.get_timestamp_period()),
         };
         let counts = Arc::new(Counts::default());
-        Ok(Arc::new(Device {
+        Arc::new(Device {
             device: Wgpu::new(device, counts.clone()),
             queue: Queue::new(queue, counts),
             backend,
@@ -365,7 +393,7 @@ impl Device {
             lost,
             raised,
             failures,
-        }))
+        })
     }
 
     /// Loses the device on purpose, as the forced device-loss tests do.

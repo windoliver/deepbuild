@@ -6,6 +6,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::scene::{Affine3, Camera, Depth, Motion, Scene, Shape};
+use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 
 use crate::mesh::{Mesh, FLOATS};
@@ -15,8 +16,8 @@ const SHADER: &str = include_str!("motion.wgsl");
 pub const MOTION_PASS: &str = "scene3d.motion";
 const VELOCITY: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const TILES: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-const RESOLVED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
+deep_gpu::paired! { uniform: "motion.wgsl", U;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Uniform {
@@ -29,11 +30,15 @@ struct Uniform {
     size: [f32; 4],
     tile: [u32; 4],
 }
+}
 
+deep_gpu::paired! { instance:
+    INSTANCE => "motion.wgsl", vs { rows: [t0, t1, t2, o0, o1, o2, c0, c1, c2] };
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Instance {
     rows: [[f32; 4]; 9],
+}
 }
 
 const INSTANCE: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
@@ -54,9 +59,26 @@ struct Pipes {
 #[derive(Clone)]
 struct Draw {
     at: wgpu::Buffer,
-    sides: Option<(Mesh, Mesh)>,
+    sides: Option<(wgpu::Buffer, wgpu::Buffer)>,
     indices: wgpu::Buffer,
     count: u32,
+}
+
+/// A pre-skin's vertices as the velocity passes read them (#2657): its positions alone, each at a
+/// whole vertex's stride so its draw shares the mesh at t's pipelines and indices. Those passes
+/// read nothing else, so it derives no tangent and makes no index buffer.
+fn side(device: &Device, m: &deep_canvas_scene3d::geom::Mesh) -> wgpu::Buffer {
+    let mut v = vec![0f32; m.positions.len() * FLOATS];
+    for (out, p) in v.as_chunks_mut::<FLOATS>().0.iter_mut().zip(&m.positions) {
+        out[..3].copy_from_slice(&p.map(|x| x as f32));
+    }
+    device
+        .device
+        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d.motion side"),
+            contents: bytemuck::cast_slice(&v),
+            usage: wgpu::BufferUsages::VERTEX,
+        })
 }
 
 /// A frame's velocity pass and resolve, ready to record.
@@ -82,8 +104,6 @@ struct Targets {
     depth: wgpu::TextureView,
     tile_max: wgpu::TextureView,
     near: wgpu::TextureView,
-    resolved: wgpu::Texture,
-    resolved_view: wgpu::TextureView,
 }
 
 /// The core's velocity target's format (#431): each pixel's travel in px, two half floats.
@@ -99,11 +119,82 @@ pub struct TargetFrame {
     draws: Vec<Draw>,
 }
 
+/// A velocity draw's uniform and instances, kept from frame to frame and written where a
+/// frame's differ from the last one's.
+struct Held {
+    uniform: wgpu::Buffer,
+    written: Written,
+    /// The instances' buffer and how many it has room for.
+    instances: Option<(wgpu::Buffer, usize)>,
+    instances_written: Written,
+}
+
+impl Held {
+    fn new(d: &deep_gpu::counted::Wgpu, label: &str) -> Held {
+        Held {
+            uniform: d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: std::mem::size_of::<Uniform>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            written: Written::default(),
+            instances: None,
+            instances_written: Written::default(),
+        }
+    }
+
+    /// Writes this frame's uniform and instances, and gives the instances' buffer: a new one
+    /// only when the frame has more than the last one has room for.
+    fn write(
+        &mut self,
+        device: &Device,
+        label: &str,
+        uniform: &Uniform,
+        instances: &[Instance],
+    ) -> wgpu::Buffer {
+        let buffer = match &self.instances {
+            Some((buffer, room)) if *room >= instances.len() => buffer.clone(),
+            _ => {
+                let room = instances.len().next_power_of_two();
+                let buffer = device.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size: (room * std::mem::size_of::<Instance>()) as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.instances = Some((buffer.clone(), room));
+                buffer
+            }
+        };
+        deep_gpu::alloc::outside(|| {
+            let q = &device.queue;
+            q.write_changed(&self.uniform, &self.written, bytemuck::bytes_of(uniform));
+            q.write_changed(
+                &buffer,
+                &self.instances_written,
+                bytemuck::cast_slice(instances),
+            );
+        });
+        buffer
+    }
+}
+
 #[derive(Default)]
 pub struct MotionPass {
     pipes: Option<Pipes>,
     target: Option<wgpu::RenderPipeline>,
     targets: Option<Targets>,
+    /// The blur's uniform and instances, and its draw's and its three computes' bind groups
+    /// with the velocity and linear targets they bind.
+    blur: Option<Held>,
+    binds: Option<(
+        [wgpu::TextureView; 3],
+        wgpu::BindGroup,
+        [wgpu::BindGroup; 3],
+    )>,
+    /// The velocity target's uniform and instances, and its draw's bind group.
+    travel: Option<(Held, wgpu::BindGroup)>,
     /// Pipelines this pass compiled, by name, for the frame's report.
     pub compiled: Vec<&'static str>,
 }
@@ -200,21 +291,23 @@ fn draw_list(
     device: &Device,
     scene: &Scene,
     motion: &Motion,
-    meshes: &std::collections::BTreeMap<Shape, Mesh>,
+    meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
+    skip_elements: bool,
 ) -> (Vec<Draw>, Vec<Instance>) {
     let mut draws = Vec::new();
     let mut instances: Vec<Instance> = Vec::new();
     for s in scene.layers.iter().flat_map(|l| &l.solids) {
-        if s.cast_only || s.alpha <= 0.0 {
+        // #458's planted path: an instancer's elements, `<instancer>#<id>`, are left out.
+        if s.cast_only || s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
             continue;
         }
-        let (Some(m), Some(at)) = (meshes.get(&s.shape), motion.solids.get(&s.id)) else {
+        let (Some(m), Some(at)) = (meshes.peek(&s.shape), motion.solids.get(&s.id)) else {
             continue;
         };
         let sides = at
             .meshes
             .as_ref()
-            .map(|(o, c)| (Mesh::of(device, o), Mesh::of(device, c)));
+            .map(|(o, c)| (side(device, o), side(device, c)));
         let (t, o, c) = (rows(&s.model), rows(&at.open), rows(&at.close));
         instances.push(Instance {
             rows: [t[0], t[1], t[2], o[0], o[1], o[2], c[0], c[1], c[2]],
@@ -353,15 +446,30 @@ impl MotionPass {
         self.pipes.as_ref().expect("built above")
     }
 
-    /// The core velocity target's draw for `scene` at `size` (#431), from `motion`'s evaluations.
+    /// The core velocity target's draw for `scene` at `size` (#431), from the scene's evaluations
+    /// at t ± s/2, or no travel where it has none; `None`, letting go of the draw's buffers, in a
+    /// frame where nothing reads the target (`wanted`).
     pub fn target_frame(
         &mut self,
         device: &Device,
         scene: &Scene,
-        motion: &Motion,
-        meshes: &std::collections::BTreeMap<Shape, Mesh>,
+        wanted: bool,
+        meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
         size: [u32; 2],
-    ) -> TargetFrame {
+        skip_elements: bool,
+    ) -> Option<TargetFrame> {
+        if !wanted {
+            self.travel = None;
+            return None;
+        }
+        let still;
+        let motion = match &scene.velocity {
+            Some(m) => m.as_ref(),
+            None => {
+                still = crate::still_motion(scene);
+                &still
+            }
+        };
         let d = &device.device;
         if self.target.is_none() {
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -427,32 +535,27 @@ impl MotionPass {
             self.compiled.push("scene3d.velocity");
         }
         let pipe = self.target.clone().expect("built above");
-        let (draws, instances) = draw_list(device, scene, motion, meshes);
+        let (draws, instances) = draw_list(device, scene, motion, meshes, skip_elements);
         let uniform = uniform_of(scene, motion, size, 1, size);
-        let buffer = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("scene3d.velocity uniform"),
-            contents: bytemuck::bytes_of(&uniform),
-            usage: wgpu::BufferUsages::UNIFORM,
+        let (held, bind) = self.travel.get_or_insert_with(|| {
+            let held = Held::new(d, "scene3d.velocity uniform");
+            let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("scene3d.velocity"),
+                layout: &pipe.get_bind_group_layout(0),
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: held.uniform.as_entire_binding(),
+                }],
+            });
+            (held, bind)
         });
-        let instances = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("scene3d.velocity instances"),
-            contents: bytemuck::cast_slice(&instances),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-        let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("scene3d.velocity"),
-            layout: &pipe.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: buffer.as_entire_binding(),
-            }],
-        });
-        TargetFrame {
+        let instances = held.write(device, "scene3d.velocity instances", &uniform, &instances);
+        Some(TargetFrame {
             pipe,
-            bind,
+            bind: bind.clone(),
             instances,
             draws,
-        }
+        })
     }
 
     /// The frame's velocity pass and resolve for `scene` drawn at `size`, its solids' meshes at t
@@ -461,31 +564,33 @@ impl MotionPass {
         &mut self,
         device: &Device,
         scene: &Scene,
-        motion: &Motion,
-        meshes: &std::collections::BTreeMap<Shape, Mesh>,
+        meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
         linear: &wgpu::TextureView,
+        resolved: &(wgpu::Texture, wgpu::TextureView),
         size: [u32; 2],
     ) -> Option<Frame> {
+        // A frame that doesn't blur lets go of the blur's buffers and of the targets its bind
+        // groups hold, and compiles nothing.
+        let Some(motion) = scene.motion.as_deref() else {
+            self.blur = None;
+            self.binds = None;
+            return None;
+        };
         let d = &device.device;
         let pipes = self.pipes(d);
         let (draw_pipe, computes) = (
             pipes.draw.clone(),
             [pipes.tile.clone(), pipes.near.clone(), pipes.gather.clone()],
         );
-        let (draws, instances) = draw_list(device, scene, motion, meshes);
+        let (draws, instances) = draw_list(device, scene, motion, meshes, false);
         let tile = motion.tile_px.max(1);
         let tiles = [size[0].div_ceil(tile), size[1].div_ceil(tile)];
         let uniform = uniform_of(scene, motion, size, tile, tiles);
-        let buffer = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("scene3d.motion uniform"),
-            contents: bytemuck::bytes_of(&uniform),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let instances = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("scene3d.motion instances"),
-            contents: bytemuck::cast_slice(&instances),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
+        let held = self
+            .blur
+            .get_or_insert_with(|| Held::new(d, "scene3d.motion uniform"));
+        let instances = held.write(device, "scene3d.motion instances", &uniform, &instances);
+        let buffer = held.uniform.clone();
         if !self
             .targets
             .as_ref()
@@ -493,13 +598,6 @@ impl MotionPass {
         {
             use wgpu::TextureUsages as T;
             let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-            let resolved = texture(
-                d,
-                "scene3d.motion resolved",
-                size,
-                RESOLVED,
-                T::STORAGE_BINDING | T::COPY_SRC,
-            );
             self.targets = Some(Targets {
                 size,
                 tiles,
@@ -531,56 +629,65 @@ impl MotionPass {
                     TILES,
                     T::STORAGE_BINDING | T::TEXTURE_BINDING,
                 )),
-                resolved_view: view(&resolved),
-                resolved,
             });
         }
         let tg = self.targets.as_ref().expect("made above");
         let (velocity_view, tile_view, near_view, resolved_view) =
-            (&tg.velocity, &tg.tile_max, &tg.near, &tg.resolved_view);
-        let group = |pipe: &wgpu::ComputePipeline, entries: &[(u32, wgpu::BindingResource)]| {
-            d.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("scene3d.motion"),
-                layout: &pipe.get_bind_group_layout(0),
-                entries: &entries
-                    .iter()
-                    .map(|(b, r)| wgpu::BindGroupEntry {
-                        binding: *b,
-                        resource: r.clone(),
+            (&tg.velocity, &tg.tile_max, &tg.near, &resolved.1);
+        // The targets are made together, so a frame whose velocity, linear and resolved targets
+        // hold binds as the last one did.
+        let bound = [velocity_view, linear, resolved_view];
+        let (draw_bind, binds) = match &self.binds {
+            Some((held, draw, binds)) if held.iter().eq(bound) => (draw.clone(), binds.clone()),
+            _ => {
+                let group = |pipe: &wgpu::ComputePipeline,
+                             entries: &[(u32, wgpu::BindingResource)]| {
+                    d.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("scene3d.motion"),
+                        layout: &pipe.get_bind_group_layout(0),
+                        entries: &entries
+                            .iter()
+                            .map(|(b, r)| wgpu::BindGroupEntry {
+                                binding: *b,
+                                resource: r.clone(),
+                            })
+                            .collect::<Vec<_>>(),
                     })
-                    .collect::<Vec<_>>(),
-            })
+                };
+                use wgpu::BindingResource::TextureView as Tv;
+                let u = buffer.as_entire_binding();
+                let binds = [
+                    group(
+                        &computes[0],
+                        &[(0, u.clone()), (1, Tv(velocity_view)), (2, Tv(tile_view))],
+                    ),
+                    group(
+                        &computes[1],
+                        &[(0, u.clone()), (3, Tv(tile_view)), (4, Tv(near_view))],
+                    ),
+                    group(
+                        &computes[2],
+                        &[
+                            (0, u.clone()),
+                            (1, Tv(velocity_view)),
+                            (5, Tv(near_view)),
+                            (6, Tv(linear)),
+                            (7, Tv(resolved_view)),
+                        ],
+                    ),
+                ];
+                let draw_bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("scene3d.motion velocity"),
+                    layout: &draw_pipe.get_bind_group_layout(0),
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: u,
+                    }],
+                });
+                self.binds = Some((bound.map(Clone::clone), draw_bind.clone(), binds.clone()));
+                (draw_bind, binds)
+            }
         };
-        use wgpu::BindingResource::TextureView as Tv;
-        let u = buffer.as_entire_binding();
-        let binds = [
-            group(
-                &computes[0],
-                &[(0, u.clone()), (1, Tv(velocity_view)), (2, Tv(tile_view))],
-            ),
-            group(
-                &computes[1],
-                &[(0, u.clone()), (3, Tv(tile_view)), (4, Tv(near_view))],
-            ),
-            group(
-                &computes[2],
-                &[
-                    (0, u.clone()),
-                    (1, Tv(velocity_view)),
-                    (5, Tv(near_view)),
-                    (6, Tv(linear)),
-                    (7, Tv(resolved_view)),
-                ],
-            ),
-        ];
-        let draw_bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("scene3d.motion velocity"),
-            layout: &draw_pipe.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: u,
-            }],
-        });
         Some(Frame {
             pipes: [draw_pipe],
             computes,
@@ -590,7 +697,7 @@ impl MotionPass {
             binds,
             velocity: velocity_view.clone(),
             depth: tg.depth.clone(),
-            resolved: tg.resolved.clone(),
+            resolved: resolved.0.clone(),
             tiles,
             size,
         })
@@ -631,7 +738,7 @@ impl TargetFrame {
         pass.set_vertex_buffer(3, self.instances.slice(..));
         for (k, dr) in self.draws.iter().enumerate() {
             let (o, c) = match &dr.sides {
-                Some((o, c)) => (&o.vertices, &c.vertices),
+                Some((o, c)) => (o, c),
                 None => (&dr.at, &dr.at),
             };
             pass.set_vertex_buffer(0, dr.at.slice(..));
@@ -692,7 +799,7 @@ impl Frame {
             pass.set_vertex_buffer(3, self.instances.slice(..));
             for (k, dr) in self.draws.iter().enumerate() {
                 let (o, c) = match &dr.sides {
-                    Some((o, c)) => (&o.vertices, &c.vertices),
+                    Some((o, c)) => (o, c),
                     None => (&dr.at, &dr.at),
                 };
                 pass.set_vertex_buffer(0, dr.at.slice(..));
@@ -705,6 +812,7 @@ impl Frame {
         end(encoder, q);
         let q = query(encoder);
         {
+            deep_gpu::counted::compute_pass();
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("scene3d.motion resolve"),
                 timestamp_writes: q.as_ref().and_then(|q| q.compute_pass_timestamp_writes()),
@@ -729,5 +837,48 @@ impl Frame {
                 depth_or_array_layers: 1,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tests::{orbiting_camera, played, stamped};
+
+    /// Motion blur by velocity (#419) and the core's velocity target (#431) bind what the first
+    /// frame made: their uniforms and instances are written where they change.
+    #[test]
+    fn a_frame_after_the_first_makes_no_buffer_and_no_bind_group() {
+        let (cam, channels) = orbiting_camera();
+        let doc = stamped(
+            &[
+                ("cam", cam),
+                (
+                    "box",
+                    json!({"kind": "mark.box@1", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0.5, 0]}}),
+                ),
+            ],
+            channels,
+        );
+        for (what, blur, target) in [
+            ("motion blur", true, false),
+            ("the velocity target", false, true),
+        ] {
+            let frames = played(&doc, None, |renderer, scene| {
+                if blur {
+                    scene.motion = Some(std::sync::Arc::new(crate::still_motion(scene)));
+                }
+                renderer.core.want.velocity = target;
+            });
+            for (n, made) in frames.iter().enumerate() {
+                assert_eq!(
+                    (made.buffers, made.bind_groups),
+                    (0, 0),
+                    "{what}, frame {}: buffers and bind groups made",
+                    n + 1
+                );
+            }
+        }
     }
 }

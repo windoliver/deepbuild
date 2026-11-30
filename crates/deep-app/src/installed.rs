@@ -12,16 +12,18 @@ use serde_json::{json, Value};
 
 use crate::address::Address;
 use crate::commands::{entries, Entry, Open, Palette, View};
+use crate::copy;
 use crate::views;
 
-/// The pages ⌘K always lists, which View lists too (#1462): Home, Needs you, Agents and Rules, then each view you
-/// installed in the `sidebar` area as a page by its name (#1461); and the preferences it opens the box for (#1998).
+/// The pages ⌘K always lists, which View lists too (#1462): Home, Needs you, Agents, Rules and Decided, then each
+/// view you installed in the `sidebar` area as a page by its name (#1461); and the preferences it opens the box for.
 pub fn shipped_pages() -> Vec<Entry> {
     let shipped = [
-        ("Home", "home"),
-        ("Needs you", "needs-you"),
-        ("Agents", "agents"),
-        ("Rules", "rules"),
+        (copy::text("installed.home"), "home"),
+        (copy::text("installed.needs_you"), "needs-you"),
+        (copy::text("installed.agents"), "agents"),
+        (copy::text("installed.rules"), "rules"),
+        (copy::text("installed.decided"), "decided"),
     ]
     .map(|(name, page)| (name.to_owned(), Address::page(page)));
     let installed = views::page_names().into_iter().filter_map(|name| {
@@ -47,8 +49,8 @@ pub fn run_command(name: &str, action: &str, cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let said = match ran.await {
-            Ok(_) => format!("{name} ran."),
-            Err(error) => format!("{name} didn't run: {}", crate::hub::why(&error)),
+            Ok(_) => copy::fill("installed.ran", &[&name]),
+            Err(error) => copy::fill("installed.didnt_run", &[&name, &crate::hub::why(&error)]),
         };
         if cfg!(feature = "plant-opener-only-logs") {
             eprintln!("deep-app: {said}");
@@ -64,7 +66,7 @@ pub fn run_command(name: &str, action: &str, cx: &mut App) {
 pub fn failed(name: &str, why: &str, cx: &mut App) {
     eprintln!("deep-app: {name} didn't load: {why}");
     if !cfg!(feature = "plant-failed-view-silent") {
-        crate::notice::show(format!("{name} didn't load: {why}"), cx);
+        crate::notice::show(copy::fill("installed.didnt_load", &[&name, &why]), cx);
     }
 }
 
@@ -76,7 +78,7 @@ pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
             None
         }
         // ⌘K runs an action of the table and opens an address itself.
-        Entry::Open { .. } | Entry::Action { .. } => None,
+        Entry::Open { .. } | Entry::Action { .. } | Entry::Hit(_) => None,
         Entry::Preference { name, .. } => {
             crate::words::open_preference(name, window, cx);
             None
@@ -145,15 +147,29 @@ pub fn load(
     for view in &listed {
         let name = view["name"].as_str().unwrap_or_default();
         if !may_mount(view) {
-            failed(name, &format!("panel@1 reads {}", view["kit"]), cx);
+            failed(
+                name,
+                &copy::fill("installed.kit_reads", &[&view["kit"]]),
+                cx,
+            );
             continue;
         }
         let dir = copy_of(name);
         let copied = view["folder"]
             .as_str()
-            .ok_or_else(|| "it names no folder".to_owned())
+            .ok_or_else(|| copy::text("installed.no_folder").to_owned())
             .and_then(|from| copy_folder(Path::new(from), &dir).map_err(|e| e.to_string()));
         let mounted = copied.and_then(|()| {
+            // The record of the kit revision a view was installed against is the hub's word, never its package's: a
+            // view the hub lists with none passed panel@1 before revision 2 (#3233), and still loads.
+            let record =
+                json!({ "slot": "panel@1", "revision": view["revision"].as_u64().unwrap_or(1) });
+            // What the kit's current revision would refuse in a view held to an earlier one, as its listing has it.
+            if let Some(reading) = view["reading"].as_str() {
+                eprintln!("deep-app: {name}: {reading}");
+            }
+            std::fs::write(dir.join(crate::panel_rules::RECORD), record.to_string())
+                .map_err(|e| e.to_string())?;
             crate::mount_panel(runtime, &dir, window, cx).map_err(|e| format!("{e:#}"))
         });
         match mounted {

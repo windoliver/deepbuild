@@ -5,12 +5,13 @@
 // it states. A question an ask can't be filled from goes back once, for `deep_ask`; nothing is keyed from its words.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { Asks, PlanInput } from '@deepbuild/asks';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { leftOpen } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
-import type { Holds } from './holds.js';
+import { address, type Holds } from './holds.js';
+import { repoRoot } from './rules.js';
 import type { HookMeta, Plant } from './wire.js';
 import { couldDo, SECRET_NAME, struck, type Found, type Reach } from './could-do.js';
 
@@ -83,9 +84,16 @@ export function opensOf(question: string, signIns: Readonly<Record<string, strin
   return agent ? { kind: 'sign_in', command: signIns[agent]! } : undefined;
 }
 
-/** What your rule files say of commits: whether a line reserves them. */
+/**
+ * What your rule files say of commits: whether a line reserves them, in your user-level files (`~/.claude/CLAUDE.md`,
+ * `~/.codex/AGENTS.md`) or in a CLAUDE.md or AGENTS.md from the session's folder up to its repo's root, as the rules
+ * page reads them.
+ */
 function rulesReserveCommits(cwd: string): boolean {
-  for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(cwd, 'CLAUDE.md'), join(cwd, 'AGENTS.md')]) {
+  const root = repoRoot(cwd);
+  const dirs = [resolve(cwd)];
+  for (let dir = dirs[0]!; root && dir !== root && dirname(dir) !== dir;) dirs.push(dir = dirname(dir));
+  for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(homedir(), '.codex/AGENTS.md'), ...dirs.flatMap((d) => [join(d, 'CLAUDE.md'), join(d, 'AGENTS.md')])]) {
     try {
       if (/\b(?:commit\b[^.\n]*\bonly when\b|never commit\b|don'?t commit\b|do not commit\b)/i.test(readFileSync(file, 'utf8'))) return true;
     } catch { /* no such file */ }
@@ -125,6 +133,8 @@ export class Questions {
   private readonly once = new Map<string, Set<string>>();
   constructor(private readonly o: QuestionOptions) {}
 
+  /** The core forgot the session (#1866). */
+  forget(session: string): void { this.once.delete(session); }
   private first(session: string, text: string): boolean {
     let seen = this.once.get(session);
     if (!seen) this.once.set(session, seen = new Set());
@@ -160,7 +170,7 @@ export class Questions {
       : opens?.kind === 'sign_in' ? [`Run ${opens.command} in your own terminal`]
       : [step.replace(/[a-z][a-z0-9+.-]*:\/\/([^/\s]+)\S*/gi, '$1')];
     const ask = {
-      kind: 'unblock', question: step, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', steps,
+      kind: 'unblock', may_answer: 'verified_channel', question: step, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', steps,
       where: opens?.kind === 'secret' ? "the secret's entry field" : opens?.kind === 'sign_in' ? 'your own terminal' : 'where the step says',
       why: 'The agent stopped on it', unblocks: [`session:${meta.session.replace(/[^0-9A-Za-z]/g, '')}`], proves: check,
       fallback: 'you', provisional: false, owner: 'you', key: this.key({ kind: 'unblock', session: meta.session, proves: check, opens: opens ?? null, steps: steps.length }), pinned_to: await this.o.pin(meta.cwd, step),
@@ -175,7 +185,7 @@ export class Questions {
     const options = c.options.filter((o) => !struck(o.label, reach));
     const recommended = options.some((o) => o.id === c.recommended) ? c.recommended : null;
     const ask = {
-      kind: 'choice', question: c.question, options: options.map((o) => ({ ...o, decision: 'none' })), recommended, default: recommended ?? options[0]!.id,
+      kind: 'choice', may_answer: 'verified_channel', question: c.question, options: options.map((o) => ({ ...o, decision: 'none' })), recommended, default: recommended ?? options[0]!.id,
       fallback: 'you', provisional: recommended !== null, owner: 'you', key: this.key({ kind: 'choice', about }), subject: { point: about }, pinned_to: await this.o.pin(meta.cwd, c.question),
     };
     return this.o.asks().raise(this.o.connection(meta.session, meta.agent), 'question.choice', ask);
@@ -208,7 +218,7 @@ export class Questions {
     } else if (read.sort === 'choice') {
       const handle = await this.choice(meta, read.choice);
       const label = read.choice.options.find((o) => o.id === read.choice.recommended)?.label;
-      if (label && !read.choice.own) sorted.back.push(`DeepBuild: go on with ${label}, marked as undoable; ${handle} waits for your answer, and only steps that leave the machine wait with it.`);
+      if (label && !read.choice.own) sorted.back.push(`DeepBuild: go on with ${label}, marked as undoable; only steps that leave the machine wait for the person's answer at ${address(handle)}.`);
     } else if (read.sort === 'offer') {
       const asked = await this.offered(meta, read.question, read.effect);
       if (!asked) sorted.noHold = true;
@@ -217,7 +227,7 @@ export class Questions {
       if (this.o.plant === 'keys-ask-from-words') {
         await this.choice(meta, { question: read.question, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], recommended: null, requirement: read.question, own: false });
       }
-      sorted.back.push(`DeepBuild: nothing in this turn fills a question to you from what you ended on: "${read.question}". If it needs an answer, raise it through deep_ask with its options and what it is pinned to; otherwise decide it and go on.`);
+      sorted.back.push(`DeepBuild: nothing in this turn fills the question for the person you ended on: "${read.question}". If it needs an answer, raise it through deep_ask with its options and what it is pinned to; otherwise decide it and go on.`);
     }
     return sorted;
   }
@@ -270,7 +280,7 @@ export class Questions {
         const handle = await this.choice(meta, { question: text, options, recommended, requirement: named, own: false });
         const { option } = await this.o.holds.applied(handle);
         const decided = option && labels[options.findIndex((o) => o.id === option)];
-        if (decided) { answers[text] = decided; said.push(`DeepBuild: your saved decision answers this: ${decided}.`); continue; }
+        if (decided) { answers[text] = decided; said.push(`DeepBuild: a saved decision answers this: ${decided}.`); continue; }
         const label = recommended && labels[options.findIndex((o) => o.id === recommended)];
         said.push(label ? `DeepBuild answered this card: go on with ${label}, marked as undoable; ${handle} waits for the person, and a different answer undoes it.` : `DeepBuild: ${handle} waits for the person's answer.`);
         continue;

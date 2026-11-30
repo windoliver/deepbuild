@@ -27,34 +27,16 @@ use serde_json::{json, Map, Value};
 
 use crate::data;
 use crate::ends;
+use crate::grid_rules::frame_box;
 use crate::key::{ContentKey, KeyBuilder};
 use crate::outline::{self, Star};
 use crate::paint::{self, Adjust, By, Over, Ramp, Span, Steps};
 use crate::path::{self, Mesh, Verb};
 use crate::pathops;
-use crate::relations;
+use crate::place::Place;
 use crate::story;
 use deep_canvas::schedule::{Key, KeyTree};
 use deep_canvas::template;
-
-/// The kinds [`frame`] reads: every other kind is one the marks module doesn't know.
-pub const KINDS: &[&str] = &[
-    "rect@1", "circle@1", "path@1", "text@1", "image@1", "marks@1", "axis@1", "scale@1", "mask@1",
-    "group@1", "star@1", "frame@1", "series@1", "matte@1",
-];
-
-/// The kinds of [`KINDS`] the data module owns: R1's mark sets, scales and axes, which marks2d
-/// draws for it (the data module's manifest). A build without the data module lacks them.
-pub const DATA_KINDS: &[&str] = &["marks@1", "axis@1", "scale@1"];
-
-/// The canvas module that owns one of [`KINDS`]: the data module's, or marks2d's.
-pub fn module_of(kind: &str) -> &'static str {
-    if DATA_KINDS.contains(&kind) {
-        "data"
-    } else {
-        "marks2d"
-    }
-}
 
 /// An sRGB-encoded color, 0–255 per channel, as the look's roles resolve for a 2D writer layer.
 pub type Rgb = [u8; 3];
@@ -72,6 +54,9 @@ pub struct Type {
     /// #1965: the look's code roles, the role each token class draws in (Look `look@1`: `code`);
     /// empty for a look that gives none, where every token draws in plain.
     pub code: BTreeMap<String, String>,
+    /// #1966: the look's diff roles, the role each gutter mark (added, removed, changed) draws
+    /// in (Look `look@1`: `diff`); empty for a look that gives none.
+    pub diff: BTreeMap<String, String>,
     /// #149: the look's drawn fields, when marks are dressed by them.
     pub drawn: Option<Arc<deep_canvas_drawn::spec::Look>>,
     /// #149's wrong programs: only a look's first rim, and every ink fill flat.
@@ -265,6 +250,8 @@ pub struct Effect {
     pub medium: Option<Arc<deep_canvas_drawn::medium::Medium>>,
     /// #467: the marks inside are an item's coverage, and this is the layer built from it.
     pub paint: Option<Arc<crate::fx::Part>>,
+    /// #2031: the marks inside are a lit group's lit children, lit by its lights at each pixel.
+    pub light: Option<Arc<crate::light::Light>>,
 }
 
 /// A group's blend (Frame and group: blend modes): the 16 W3C modes and add, which Vello draws,
@@ -427,6 +414,7 @@ impl Effect {
             dancing,
             medium: None,
             paint: None,
+            light: None,
         }))
     }
 }
@@ -483,7 +471,7 @@ impl Scope {
                     k.text(if e.dancing { "dancing" } else { "still" });
                     for p in &e.passes {
                         k.text(&p.op).number(p.grow.unwrap_or(-1.0));
-                        k.text(&Value::Object(p.params.clone()).to_string());
+                        k.text(&serde_json::to_string(&p.params).unwrap_or_default());
                         k.text(&p.item.as_ref().map_or(String::new(), Value::to_string));
                     }
                     if let Some(m) = &e.medium {
@@ -491,6 +479,9 @@ impl Scope {
                     }
                     if let Some(p) = &e.paint {
                         k.text(&format!("{p:?}"));
+                    }
+                    if let Some(l) = &e.light {
+                        k.text(&format!("{l:?}"));
                     }
                 }
             }
@@ -608,8 +599,7 @@ impl ImageFit {
     }
 }
 
-/// How an image's pixels are sampled when it is drawn at another size (Image `image@1`:
-/// `sampling`).
+/// How an image's pixels are sampled when drawn at another size (Image `image@1`: `sampling`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ImageSampling {
     #[default]
@@ -630,6 +620,15 @@ pub struct TextRun {
     pub to: usize,
     pub role: String,
     pub color: Rgb,
+    /// #1966: the opacity its glyphs draw at, 1 but on a code line a highlight dims.
+    pub opacity: f64,
+}
+
+/// #1966: the opacity a text's grapheme draws at: its run's, else 1.
+pub fn run_opacity(runs: &[TextRun], grapheme: usize) -> f64 {
+    runs.get(runs.partition_point(|r| r.to <= grapheme))
+        .filter(|r| r.from <= grapheme)
+        .map_or(1.0, |r| r.opacity)
 }
 
 /// The role and color a text's grapheme is painted in: its run's, else the item's.
@@ -671,6 +670,7 @@ fn text_runs(
             to,
             color: role(palette, run.get("role"), &at)?,
             role: name.clone(),
+            opacity: 1.0,
         });
     }
     crate::code::runs((palette, ty), params, code, path, out)
@@ -678,15 +678,13 @@ fn text_runs(
 
 /// #1964: a text's `runs` as styled spans of its one shaped run (`[{from, to, role, font, weight,
 /// style, size, tracking, shift, underline, strike}] ≤ 1,024`), each field held at the run's
-/// path: a run's font names a font of the look, and a run's weight sets its font (the item's
-/// `family` when it names none) as the item's weight does, on its variable twin where no static
-/// face has it. A run's role is resolved where it paints ([`text_runs`]); one naming a status role
+/// path: a run's font names a font of the look, and a run's weight draws exactly, as the item's
+/// does (#1484). A run's role is resolved where it paints ([`text_runs`]); one naming a status role
 /// is the document check's `status_color_unbound`, as any paint's is.
 pub fn text_spans(
     params: &Map<String, Value>,
     path: &str,
     ty: &Type,
-    (item_family, weight): (Option<&'static str>, u16),
 ) -> Result<Vec<deep_text::Span>, Refused> {
     const FIELDS: [&str; 11] = [
         "from",
@@ -745,14 +743,13 @@ pub fn text_spans(
             Some(_) => return refuse("out_of_range", format!("{at}/weight")),
         };
         let family = match fields.get("font") {
-            None => item_family.filter(|_| run_weight.is_some()),
+            None => None,
             Some(Value::String(font)) => match ty.family(font) {
                 Some(f) => Some(f),
                 None => return refuse("ref_unresolved", format!("{at}/font: {font}")),
             },
             Some(_) => return bad("font"),
-        }
-        .map(|f| deep_text::fonts::family_at(f, run_weight.unwrap_or(weight)));
+        };
         let italic = match fields.get("style").map(Value::as_str) {
             None => None,
             Some(Some("normal")) => Some(false),
@@ -823,6 +820,15 @@ pub struct TextSpec {
     pub bound: bool,
     /// #1964: `runs`' styled spans of the one shaped run.
     pub spans: Vec<deep_text::Span>,
+    /// #1966: a list's `gap`, the space after each of its items, and its `indent`, where its
+    /// lines start.
+    pub gap: f64,
+    pub indent: f64,
+    /// #1215: `flow`: lines across, or columns top to bottom with its `upright`,
+    /// `combine_upright` and the box's height as the column's length.
+    pub flow: deep_text::Flow,
+    /// #1215: `line_height`, the space between a vertical text's columns.
+    pub line_height: Option<f64>,
 }
 
 impl TextSpec {
@@ -856,6 +862,16 @@ impl TextSpec {
         k.int(self.align as i64);
         if !self.spans.is_empty() {
             k.text(&format!("{:?}", self.spans));
+        }
+        if self.gap > 0.0 || self.indent > 0.0 {
+            k.text("list").number(self.gap).number(self.indent);
+        }
+        if let deep_text::Flow::Vertical(c) = self.flow {
+            k.text(if c.rl { "vertical_rl" } else { "vertical_lr" })
+                .int(i64::from(c.upright))
+                .int(i64::from(c.combine))
+                .number(c.height.map_or(-1.0, f64::from))
+                .number(self.line_height.unwrap_or(-1.0));
         }
         k.finish()
     }
@@ -915,24 +931,37 @@ fn text_spec_of(
         Some(Value::String(lang)) => Some(lang.clone()),
         Some(_) => return refuse("bad_doc", format!("{path}/params/lang")),
     };
-    // #496: a weight a channel or driver writes arrives as a number, rounded to a whole unit;
-    // a weight no static face of the family has is set on its variable twin.
+    // #496: a weight a channel or driver writes arrives as a number, rounded to a whole unit,
+    // which the shaper draws exactly (#1484).
     let weight = params
         .get("weight")
         .and_then(Value::as_f64)
         .map(f64::round)
         .filter(|w| (1.0..=1000.0).contains(w))
         .map_or(400, |w| w as u16);
+    let size = num(params.get("size")).unwrap_or(13.0);
+    // #1966: a list's items start `indent` in from its box's edge, `gap` apart.
+    let list = crate::lines::list(params, size, &path)?;
+    let flow = flow_of(params, &path)?;
+    let line_height = match params.get("line_height") {
+        None => None,
+        Some(v) => match v.as_f64().filter(|h| h.is_finite() && *h > 0.0) {
+            Some(h) => Some(h),
+            None => return refuse("bad_doc", format!("{path}/params/line_height")),
+        },
+    };
     Ok(TextSpec {
-        spans: text_spans(params, &path, ty, (ty.family(&font), weight))?,
+        flow,
+        line_height,
+        gap: list.map_or(0.0, |l| l.gap),
+        indent: list.map_or(0.0, |l| l.indent),
+        spans: text_spans(params, &path, ty)?,
         text,
-        family: ty
-            .family(&font)
-            .map(|f| deep_text::fonts::family_at(f, weight)),
+        family: ty.family(&font),
         fallback: ty.fallback.clone(),
         lang,
         font,
-        size: num(params.get("size")).unwrap_or(13.0),
+        size,
         weight,
         width: params.get("box").and_then(|b| num(b.get("w"))),
         max_lines: match params.get("max_lines") {
@@ -970,7 +999,7 @@ impl TextSpec {
             lang: self.lang.as_deref(),
             size: self.size as f32,
             weight: self.weight,
-            line_height: None,
+            line_height: self.columns_line_height(),
             width: self.width.map(|w| w as f32),
             max_lines: self.max_lines,
             align: match self.align {
@@ -982,8 +1011,53 @@ impl TextSpec {
             tabular: self.bound,
             mask: self.mask,
             spans: &self.spans,
+            gap: self.gap as f32,
+            indent: self.indent as f32,
+            flow: self.flow,
         })
     }
+
+    /// #1215: the line height a vertical text's columns are spaced by; a horizontal text keeps
+    /// the shaper's default, as it draws today.
+    pub fn columns_line_height(&self) -> Option<f32> {
+        match self.flow {
+            deep_text::Flow::Vertical(_) => self.line_height.map(|h| h as f32),
+            deep_text::Flow::Horizontal => None,
+        }
+    }
+}
+
+/// #1215: a text's `flow`, `upright` and `combine_upright` (canvas primitives: Text `text@1`):
+/// columns are the box's height long; `upright` and `combine_upright` are read in vertical flow
+/// only, and a `combine_upright` above 4, which would set a run wider than its column, is refused.
+fn flow_of(params: &Map<String, Value>, path: &str) -> Result<deep_text::Flow, Refused> {
+    let rl = match params.get("flow") {
+        None => return Ok(deep_text::Flow::Horizontal),
+        Some(Value::String(f)) if f == "horizontal" => return Ok(deep_text::Flow::Horizontal),
+        Some(Value::String(f)) if f == "vertical_rl" => true,
+        Some(Value::String(f)) if f == "vertical_lr" => false,
+        Some(_) => return refuse("bad_doc", format!("{path}/params/flow")),
+    };
+    let upright = match params.get("upright") {
+        None => false,
+        Some(Value::String(u)) if u == "auto" => false,
+        Some(Value::String(u)) if u == "all" => true,
+        Some(_) => return refuse("bad_doc", format!("{path}/params/upright")),
+    };
+    let combine = match params.get("combine_upright") {
+        None => 2,
+        Some(n) => match n.as_u64().filter(|n| *n <= 4) {
+            Some(n) => n as u8,
+            None => return refuse("bad_doc", format!("{path}/params/combine_upright")),
+        },
+    };
+    let height = params.get("box").and_then(|b| num(b.get("h")));
+    Ok(deep_text::Flow::Vertical(deep_text::Columns {
+        rl,
+        upright,
+        combine,
+        height: height.map(|h| h as f32),
+    }))
 }
 
 /// One mark to draw, in logical u at zoom 1.
@@ -1045,12 +1119,13 @@ pub enum Mark {
         tile: Option<AtlasCell>,
         /// #535: degrees it turns about the centre of `bounds`, x toward y.
         turn: f64,
+        /// #269: a grid image's grid at the frame's step, drawn in place of an asset's pixels.
+        grid: Option<Arc<crate::grid_image::Drawn>>,
     },
 }
 
 /// A stroke as drawn (Paint: stroke): its width in u, its paint, its opacity (the paint's times the
-/// stroke's), and the dashes each sub-path holds (`dash: {count}`), equal dashes and gaps from
-/// the sub-path's start.
+/// stroke's), and each sub-path's dashes (`dash: {count}`), equal dashes and gaps from its start.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub width: f64,
@@ -1318,6 +1393,7 @@ impl Mark {
                 for r in runs {
                     k.int(r.from as i64).int(r.to as i64);
                     color(k, &r.color);
+                    k.number(r.opacity);
                 }
             }
             Mark::Image {
@@ -1347,13 +1423,7 @@ impl Mark {
                     });
                 }
                 if let Some(t) = tile {
-                    k.text("tile").int(t.index as i64).int(i64::from(t.flip));
-                    [t.cell, t.margin, t.separation]
-                        .iter()
-                        .flatten()
-                        .for_each(|v| {
-                            k.number(*v);
-                        });
+                    t.feed(k);
                 }
                 // Unturned is the default, so an image without a turn keeps its key.
                 if *turn != 0.0 {
@@ -1477,11 +1547,16 @@ pub(crate) fn num(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64).filter(|n| n.is_finite())
 }
 
-fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
+pub(crate) fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
     match v {
         Some(Value::Array(a)) if a.len() >= 2 => Some([num(a.first())?, num(a.get(1))?]),
         _ => None,
     }
+}
+
+/// A circle's `center`, at its listed default `[0, 0]` when left out (#1974).
+pub(crate) fn circle_center(v: Option<&Value>) -> Option<[f64; 2]> {
+    v.map_or(Some([0.0, 0.0]), |c| pair(Some(c)))
 }
 
 fn role(palette: &Palette, name: Option<&Value>, path: &str) -> Result<Rgb, Refused> {
@@ -1549,87 +1624,6 @@ pub(crate) fn bounds_of(verbs: &[Verb]) -> [f64; 4] {
 fn four(v: Option<&Value>) -> Option<[f64; 4]> {
     let b: Option<Vec<f64>> = v?.as_array()?.iter().map(|v| num(Some(v))).collect();
     <[f64; 4]>::try_from(b?.as_slice()).ok()
-}
-
-/// Where an item draws: `x ↦ scale·x + pos` from its evaluated `at`, which already rides its
-/// parents as the evaluator composes them; with a box-point pivot it scales about that point of
-/// its own box (#221). Rotation, shear and a numeric pivot wait for the GPU layer, as R1's
-/// marks' do.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Place {
-    scale: [f64; 2],
-    offset: [f64; 2],
-}
-
-impl Place {
-    const NONE: Place = Place {
-        scale: [1.0, 1.0],
-        offset: [0.0, 0.0],
-    };
-
-    fn of(item: &Value) -> Place {
-        let pivots = item
-            .get("at")
-            .and_then(|a| a.get("pivot"))
-            .is_some_and(Value::is_string);
-        let local = pivots
-            .then(|| {
-                let kind = item.get("kind").and_then(Value::as_str)?;
-                relations::own_box(kind, object_or_empty(item.get("params")))
-            })
-            .flatten();
-        let (scale, offset) = relations::place_of(item, local);
-        Place { scale, offset }
-    }
-
-    fn at(&self, p: [f64; 2]) -> [f64; 2] {
-        [
-            self.scale[0] * p[0] + self.offset[0],
-            self.scale[1] * p[1] + self.offset[1],
-        ]
-    }
-
-    /// True when the place only moves what it holds, as R1's marks can draw.
-    fn moves(&self) -> bool {
-        self.scale == [1.0, 1.0]
-    }
-
-    /// As a gradient's transform.
-    fn affine(&self) -> [f64; 6] {
-        [
-            self.scale[0],
-            0.0,
-            0.0,
-            self.scale[1],
-            self.offset[0],
-            self.offset[1],
-        ]
-    }
-
-    /// A box `[x, y, w, h]` where it draws.
-    fn rect(&self, [x, y, w, h]: [f64; 4]) -> [f64; 4] {
-        let (a, b) = (self.at([x, y]), self.at([x + w, y + h]));
-        [
-            a[0].min(b[0]),
-            a[1].min(b[1]),
-            (b[0] - a[0]).abs(),
-            (b[1] - a[1]).abs(),
-        ]
-    }
-
-    fn verbs(&self, verbs: Vec<Verb>) -> Vec<Verb> {
-        let m = |p: [f64; 2]| self.at(p);
-        verbs
-            .into_iter()
-            .map(|v| match v {
-                Verb::Move(p) => Verb::Move(m(p)),
-                Verb::Line(p) => Verb::Line(m(p)),
-                Verb::Quad(a, b) => Verb::Quad(m(a), m(b)),
-                Verb::Cubic(a, b, c) => Verb::Cubic(m(a), m(b), m(c)),
-                Verb::Close => Verb::Close,
-            })
-            .collect()
-    }
 }
 
 /// The most dashes one path draws (Paint: "at most 10,000 dashes per path").
@@ -2008,6 +2002,8 @@ pub struct PathBuilt {
     pub below: bool,
     /// Flicks each repeater copy lags the one before, 0 for none.
     pub lag: i64,
+    /// #223: the ways a group's warp cut each of its cubics, 1 with no warp.
+    pub cuts: usize,
 }
 
 /// Builds `verbs` (after any attachment, in the item's own space) through the item's ops, with
@@ -2072,15 +2068,6 @@ fn build_path(
         .get("stroke")
         .and_then(|s| num(s.get("width")))
         .unwrap_or(1.0);
-    let mut heads = Vec::new();
-    if let Some(e) = &ends {
-        for (k, copy) in copies.iter().enumerate() {
-            for h in ends::build(&copy.verbs, e, stroke_width) {
-                heads.push((k, h));
-            }
-        }
-    }
-    let segments = copies.iter().map(|c| pathops::segments(&c.verbs)).sum();
     let mut k = KeyBuilder::new("tessellate@marks2d.160");
     for c in &copies {
         k.int(c.verbs.len() as i64).number(c.opacity);
@@ -2090,6 +2077,104 @@ fn build_path(
             }
         }
     }
+    // #223: under a group's warp, each copy carried through it in the group's own space (its
+    // inputs key what it carries, so a still warp carries nothing again), then heads drawn along
+    // the mapped ends, or built first and carried with the path.
+    let warp = warp_over(ctx, id)?.filter(|(_, w)| w.1.size() > 0.0 && place.size() > 0.0);
+    let mut cuts = 1;
+    let mut warped_heads = None;
+    // A head redrawn under a warp keeps its own size: its cap reads the path's length unwarped.
+    let lengths: Option<Vec<f64>> = (warp.is_some() && ends.is_some())
+        .then(|| copies.iter().map(|c| pathops::length(&c.verbs)).collect());
+    if let Some((group, w)) = &warp {
+        let (warp, gplace) = (&w.0, w.1);
+        let mut wk = KeyBuilder::new("warp@marks2d.223");
+        wk.key(&k.finish());
+        warp.feed(&mut wk);
+        for p in [
+            place.at([0.0, 0.0]),
+            place.at([1.0, 0.0]),
+            place.at([0.0, 1.0]),
+        ] {
+            wk.number(p[0]).number(p[1]);
+        }
+        for p in [
+            gplace.at([0.0, 0.0]),
+            gplace.at([1.0, 0.0]),
+            gplace.at([0.0, 1.0]),
+        ] {
+            wk.number(p[0]).number(p[1]);
+        }
+        let key = wk.finish();
+        k.key(&key);
+        let tolerance = warp.tolerance / gplace.size();
+        let to = |p: [f64; 2]| gplace.back(place.at(p)).unwrap_or(p);
+        let from = |p: [f64; 2]| place.back(gplace.at(p)).unwrap_or(p);
+        let carry = |verbs: &[Verb]| warp.carry(verbs, tolerance, to, from);
+        if warp.ends == crate::warp::Ends::Warp {
+            if let Some(e) = &ends {
+                let mut hs = Vec::new();
+                for (c, copy) in copies.iter().enumerate() {
+                    for mut h in ends::build(&copy.verbs, e, stroke_width) {
+                        let a = deep_canvas::ops::rad(h.angle);
+                        let base = [
+                            h.tip[0] - h.length * deep_canvas::ops::cos(a),
+                            h.tip[1] - h.length * deep_canvas::ops::sin(a),
+                        ];
+                        let (tip, base) = (from(warp.point(to(h.tip))), from(warp.point(to(base))));
+                        h.verbs = carry(&h.verbs).0;
+                        h.tip = tip;
+                        h.length = deep_canvas::ops::hypot(tip[0] - base[0], tip[1] - base[1]);
+                        h.angle = deep_canvas::ops::deg(deep_canvas::ops::atan2(
+                            tip[1] - base[1],
+                            tip[0] - base[0],
+                        ));
+                        hs.push((c, h));
+                    }
+                }
+                warped_heads = Some(hs);
+            }
+        }
+        let carried = crate::warp::kept(key, || {
+            let mut n = 1;
+            let mut points = 0;
+            let out = copies
+                .iter()
+                .map(|c| {
+                    let (v, cut, p) = carry(&c.verbs);
+                    n = n.max(cut);
+                    points += p;
+                    v
+                })
+                .collect();
+            (out, n, points)
+        });
+        for (c, v) in copies.iter_mut().zip(&carried.0) {
+            c.verbs = v.clone();
+        }
+        cuts = carried.1;
+        ctx.warps
+            .points
+            .borrow_mut()
+            .entry(group.clone())
+            .or_default()
+            .insert(id.to_string(), carried.2);
+    }
+    let mut heads = Vec::new();
+    if let Some(hs) = warped_heads {
+        heads = hs;
+    } else if let Some(e) = &ends {
+        for (k, copy) in copies.iter().enumerate() {
+            let built = match &lengths {
+                Some(l) => ends::build_sized(&copy.verbs, e, stroke_width, l[k]),
+                None => ends::build(&copy.verbs, e, stroke_width),
+            };
+            for h in built {
+                heads.push((k, h));
+            }
+        }
+    }
+    let segments = copies.iter().map(|c| pathops::segments(&c.verbs)).sum();
     for (_, h) in &heads {
         k.text(h.kind)
             .number(h.tip[0])
@@ -2121,6 +2206,7 @@ fn build_path(
         digest: k.finish(),
         below,
         lag,
+        cuts,
     })
 }
 
@@ -2613,7 +2699,7 @@ pub fn path_report(
     } else {
         None
     };
-    let scopes = scopes_of(doc, items, palette, &BTreeMap::new())?;
+    let scopes = scopes_of(doc, items, palette, &BTreeMap::new(), planted)?;
     let paints = Paints {
         doc,
         items,
@@ -2631,6 +2717,7 @@ pub fn path_report(
         bound: &bound,
         row_readings: &row_readings,
         planted,
+        warps: &crate::warp::Warps::default(),
     };
     let Some(item) = items.get(id) else {
         return Ok(None);
@@ -2660,17 +2747,35 @@ pub fn path_report(
             digest: k.finish(),
         }));
     }
-    let Some(verbs) = base_verbs(kind, params) else {
-        return Ok(None);
-    };
     let path = format!("items/{id}");
+    // A path function the evaluator didn't lower draws from its samples, as a frame draws it.
+    let verbs = match params.get("fn").filter(|_| kind == "path@1") {
+        Some(f) => fn_verbs(f, &path)?,
+        None => match base_verbs(kind, params) {
+            Some(v) => v,
+            None => return Ok(None),
+        },
+    };
     let verbs = if kind == "path@1" {
         attached(&ctx, verbs, params, &path)?
     } else {
         verbs
     };
     let place = Place::of(item);
-    let paint = object_or_empty(params.get("paint"));
+    // #466: a build draws its strokes on in turn, and its fill when its fill says.
+    let build = crate::build::read(params).map_err(|f| Refused {
+        code: "out_of_range",
+        path: format!("{path}/params/{f}"),
+    })?;
+    let verbs: Vec<Verb> = match &build {
+        Some(b) => b.drawn(&verbs, id),
+        None => verbs,
+    };
+    let unfilled: Option<Map<String, Value>> = build
+        .as_ref()
+        .filter(|b| !b.fills())
+        .map(|_| without_fill(params));
+    let paint = object_or_empty(unfilled.as_ref().unwrap_or(params).get("paint"));
     let built = build_path(&ctx, id, verbs, params, paint, place)?;
     let has_repeater = pathops::read(params.get("ops"), "")
         .map(|ops| ops.iter().any(|o| matches!(o, pathops::Op::Repeater(_))))
@@ -2714,6 +2819,15 @@ pub fn path_report(
         digest: built.digest,
         built: Some(built),
     }))
+}
+
+/// A path's params with its paint's fill taken off (#466: a build's fill before it draws).
+fn without_fill(params: &Map<String, Value>) -> Map<String, Value> {
+    let mut p = params.clone();
+    if let Some(Value::Object(paint)) = p.get_mut("paint") {
+        paint.remove("fill");
+    }
+    p
 }
 
 /// The segments the ops of `id` declare, for a refusal that names the count.
@@ -2781,7 +2895,62 @@ fn boxes_of(frame: &Frame, items: &Map<String, Value>) -> BTreeMap<String, [f64;
                 .and_then(Value::as_str);
         }
     }
+    text_boxes(frame, items, &mut out);
     out
+}
+
+/// #1966: each text's box where its shaped run draws, and each of its read-only anchors a path
+/// attaches to (`<id>#line:n`, `<id>#tok:k`), the line's or token's box. A text's box joins no
+/// parent's, as before.
+fn text_boxes(frame: &Frame, items: &Map<String, Value>, out: &mut BTreeMap<String, [f64; 4]>) {
+    let mut parts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for item in items.values() {
+        let attach = item.get("params").and_then(|p| p.get("attach"));
+        for end in ["start", "end"] {
+            let target = attach.and_then(|a| a.get(end)).and_then(Value::as_str);
+            if let Some((id, part)) = target.and_then(|t| t.split_once('#')) {
+                parts.entry(id).or_default().push(part);
+            }
+        }
+    }
+    for drawn in frame.layers.iter().flat_map(|l| &l.marks) {
+        let Mark::Text {
+            item, spec, origin, ..
+        } = &drawn.mark
+        else {
+            continue;
+        };
+        if item.contains('#') {
+            continue;
+        }
+        let Some(shaped) = shaped_text(spec) else {
+            continue;
+        };
+        let w = f64::from(shaped.width);
+        let at = match (spec.align, spec.width) {
+            (Align::Center, Some(box_w)) => (box_w - w) / 2.0,
+            (Align::End, Some(box_w)) => box_w - w,
+            _ => 0.0,
+        };
+        let placed = match shaped.columns_box() {
+            // #1215: a vertical run's columns, where its glyphs draw.
+            Some([x, y, w, h]) => [
+                origin[0] + f64::from(x),
+                origin[1] + f64::from(y),
+                f64::from(w),
+                f64::from(h),
+            ],
+            None => [origin[0] + at, origin[1], w, f64::from(shaped.height)],
+        };
+        out.insert(item.clone(), placed);
+        let params = object_or_empty(items.get(item).and_then(|i| i.get("params")));
+        for part in parts.get(item.as_str()).into_iter().flatten() {
+            if let Some(b) = crate::lines::anchor_box(params, &shaped, part) {
+                let placed = [origin[0] + b[0], origin[1] + b[1], b[2], b[3]];
+                out.insert(format!("{item}#{part}"), placed);
+            }
+        }
+    }
 }
 
 /// A format's notation (Bound value: `fixed | compact | percent | duration`).
@@ -3451,7 +3620,7 @@ pub fn text_at(
 
 /// The readings bound to mark sets' cells (`items/<set>#<key>/<column>`): set ID → its cells'
 /// readings.
-fn bound_rows(doc: &Map<String, Value>, record: &Record) -> BTreeMap<String, data::BoundRows> {
+pub fn bound_rows(doc: &Map<String, Value>, record: &Record) -> BTreeMap<String, data::BoundRows> {
     let mut out: BTreeMap<String, data::BoundRows> = BTreeMap::new();
     let Some(Value::Object(bound)) = doc.get("bound_values") else {
         return out;
@@ -3533,7 +3702,7 @@ fn status_box(kind: &str, item: &Value, params: Option<&Value>) -> Option<([f64;
             ))
         }
         "circle@1" => {
-            let c = pair(p("center"))?;
+            let c = circle_center(p("center"))?;
             let r = num(p("r"))?;
             Some(([c[0] + pos[0] - r, c[1] + pos[1] - r, 2.0 * r, 2.0 * r], r))
         }
@@ -3650,337 +3819,8 @@ pub fn status_marks(
 }
 
 /// A mark in its layer's draw order: its item's rank (#160: z, then the tree by band, order key
-/// and ID), its row, its item's ID.
-type Ordered<'a> = (Rank, usize, &'a str, &'a Arc<Drawn>, ContentKey);
-
-/// The most masks that may clip one item (Mask: "nest deeper than 4" it can never).
-const MASK_DEPTH: usize = 4;
-
-/// A mask's scope over the items it applies to: a scissor for a shape mask, coverage from its own
-/// paint for an alpha or luminance one, and for a feathered one its rect's coverage ramped over the
-/// feather (#385); a path ID's shape clips by that path's outline where it draws (#1175: an SVG's
-/// `<clipPath>`). A rounded rect, a soft path, a shape naming no path, inverted and combined
-/// masks wait.
-fn mask_scope(
-    id: &str,
-    item: &Value,
-    items: &Map<String, Value>,
-    palette: &Palette,
-) -> Result<Scope, Refused> {
-    let path = format!("items/{id}/params");
-    let p = object_or_empty(item.get("params"));
-    match p.get("shape").and_then(Value::as_str).unwrap_or("rect") {
-        "rect" => {}
-        "rounded rect" => return refuse("mask_r2", format!("{path}/shape")),
-        shape => {
-            let plain = p.get("mode").is_none_or(|m| m == "shape")
-                && ["feather", "expand"]
-                    .iter()
-                    .all(|k| num(p.get(*k)).unwrap_or(0.0) == 0.0)
-                && p.get("invert").is_none_or(|v| v == &Value::Bool(false))
-                && p.get("combine").is_none_or(|c| c == "add");
-            if !plain {
-                return refuse("mask_r2", path);
-            }
-            let is_path = items.get(shape).and_then(|i| i.get("kind")) == Some(&json!("path@1"));
-            let Some(verbs) = item_outline(items, shape).filter(|_| is_path) else {
-                return refuse("mask_r2", format!("{path}/shape"));
-            };
-            return Ok(Scope::Shape {
-                item: id.to_string(),
-                verbs: Arc::new(verbs),
-            });
-        }
-    }
-    let feather = num(p.get("feather")).unwrap_or(0.0);
-    if feather < 0.0 {
-        return refuse("bad_doc", format!("{path}/feather"));
-    }
-    let soft = p.get("invert") == Some(&Value::Bool(true))
-        || p.get("combine")
-            .and_then(Value::as_str)
-            .is_some_and(|c| c != "add");
-    if soft {
-        return refuse("mask_r2", path);
-    }
-    let b: Option<Vec<f64>> = p
-        .get("box")
-        .and_then(Value::as_array)
-        .map(|b| b.iter().map(|v| num(Some(v))).collect())
-        .unwrap_or(None);
-    let Some([x, y, w, h]) = b.as_deref().and_then(|b| <[f64; 4]>::try_from(b).ok()) else {
-        return refuse("bad_doc", format!("{path}/box"));
-    };
-    let e = num(p.get("expand")).unwrap_or(0.0);
-    let rect = Place::of(item).rect([x - e, y - e, w + 2.0 * e, h + 2.0 * e]);
-    let luminance = match p.get("mode").and_then(Value::as_str) {
-        None | Some("shape") if feather > 0.0 => {
-            return Ok(Scope::Mask {
-                item: id.to_string(),
-                rect,
-                luminance: false,
-                fill: Fill::Solid([255, 255, 255]),
-                feather,
-            })
-        }
-        None | Some("shape") => {
-            return Ok(Scope::Clip {
-                item: id.to_string(),
-                rect,
-                radius: 0.0,
-            })
-        }
-        Some("alpha") => false,
-        Some("luminance") => true,
-        Some(_) => return refuse("bad_doc", format!("{path}/mode")),
-    };
-    // Alpha and luminance take coverage from the mask's own paint.
-    let Some(fill) = p
-        .get("paint")
-        .and_then(|pt| pt.get("fill"))
-        .and_then(Value::as_object)
-    else {
-        return refuse("bad_paint", format!("{path}/paint/fill"));
-    };
-    Ok(Scope::Mask {
-        item: id.to_string(),
-        fill: fill_of(palette, fill, &format!("{path}/paint/fill"), rect)?,
-        rect,
-        luminance,
-        feather,
-    })
-}
-
-/// The scope an ancestor puts its children in: a mask's, a frame's overflow scissor, or a group's
-/// opacity (one offscreen pass, which GPUI's per-primitive opacity can't do).
-fn ancestor_scope(
-    id: &str,
-    item: &Value,
-    items: &Map<String, Value>,
-    palette: &Palette,
-) -> Result<Option<Scope>, Refused> {
-    let p = item.get("params");
-    let get = |k: &str| p.and_then(|p| p.get(k));
-    Ok(match item.get("kind").and_then(Value::as_str) {
-        Some("mask@1") => match get("applies_to").and_then(Value::as_str) {
-            None | Some("children") => Some(mask_scope(id, item, items, palette)?),
-            Some(_) => None,
-        },
-        Some("frame@1") if get("overflow").and_then(Value::as_str) != Some("show") => {
-            Some(Scope::Clip {
-                item: id.to_string(),
-                rect: Place::of(item).rect(frame_box(id, item)?),
-                radius: num(get("radius")).unwrap_or(0.0).max(0.0),
-            })
-        }
-        Some("group@1") => {
-            let alpha = num(get("opacity")).unwrap_or(1.0).clamp(0.0, 1.0);
-            let blend = Blend::read(id, get("blend"))?;
-            let effect = Effect::read(id, p, blend, items)?;
-            let isolated =
-                get("isolate") == Some(&Value::Bool(true)) || blend.is_some() || effect.is_some();
-            (alpha < 1.0 || isolated).then(|| Scope::Opacity {
-                item: id.to_string(),
-                alpha,
-                blend,
-                effect: effect.map(Arc::new),
-            })
-        }
-        _ => None,
-    })
-}
-
-fn frame_box(id: &str, item: &Value) -> Result<[f64; 4], Refused> {
-    let b: Option<Vec<f64>> = item
-        .get("params")
-        .and_then(|p| p.get("box"))
-        .and_then(Value::as_array)
-        .map(|b| b.iter().map(|v| num(Some(v))).collect())
-        .unwrap_or(None);
-    b.as_deref()
-        .and_then(|b| <[f64; 4]>::try_from(b).ok())
-        .ok_or(Refused {
-            code: "bad_doc",
-            path: format!("items/{id}/params/box"),
-        })
-}
-
-/// Whether `id` is `root` or has it among its ancestors.
-fn is_under(items: &Map<String, Value>, id: &str, root: &str) -> bool {
-    let mut at = Some(id);
-    for _ in 0..=items.len() {
-        match at {
-            Some(a) if a == root => return true,
-            Some(a) => {
-                at = items
-                    .get(a)
-                    .and_then(|i| i.get("parent"))
-                    .and_then(Value::as_str)
-            }
-            None => return false,
-        }
-    }
-    false
-}
-
-/// Each item's scopes, outermost first: its ancestors' (a mask's children are the items whose
-/// `parent` it is, at any depth), then the masks whose collection holds it. A mask never reaches
-/// another writer's items, and a fifth mask over one item is refused, naming that mask.
-fn scopes_of(
-    doc: &Map<String, Value>,
-    items: &Map<String, Value>,
-    palette: &Palette,
-    mattes: &BTreeMap<String, Arc<Vec<Drawn>>>,
-) -> Result<BTreeMap<String, Vec<Scope>>, Refused> {
-    // #504: a parent that names an assembly ends the chain of item scopes; the motion module
-    // composes the assembly's transform.
-    let assembly = |id: &str| doc.get("assemblies").and_then(|a| a.get(id)).is_some();
-    let parent = |id: &str| {
-        items
-            .get(id)
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str)
-            .filter(|p| !assembly(p))
-            .map(str::to_string)
-    };
-    let shown =
-        |id: &str| items.get(id).and_then(|i| i.get("visible")) != Some(&Value::Bool(false));
-    let mut collection_masks: Vec<(String, BTreeSet<String>)> = Vec::new();
-    for (id, item) in items {
-        if item.get("kind").and_then(Value::as_str) != Some("mask@1") || !shown(id) {
-            continue;
-        }
-        // Every mask is held to what this build draws, whether or not anything is under it.
-        mask_scope(id, item, items, palette)?;
-        let applies = item.get("params").and_then(|p| p.get("applies_to"));
-        let collection = match applies {
-            None => continue,
-            Some(Value::String(c)) if c == "children" => continue,
-            Some(Value::String(c)) => c,
-            Some(_) => return refuse("bad_doc", format!("items/{id}/params/applies_to")),
-        };
-        let Some(Value::Array(m)) = doc
-            .get("collections")
-            .and_then(|c| c.get(collection))
-            .and_then(|c| c.get("members"))
-        else {
-            return refuse("ref_unresolved", format!("items/{id}/params/applies_to"));
-        };
-        let members = m
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_string))
-            .collect();
-        collection_masks.push((id.clone(), members));
-    }
-    // Each matte with what it applies to: an item and everything under it, or a collection.
-    let mut matte_of: Vec<(&str, Scope, Option<BTreeSet<String>>, &str)> = Vec::new();
-    for (id, item) in items {
-        if item.get("kind").and_then(Value::as_str) != Some("matte@1") || !shown(id) {
-            continue;
-        }
-        let p = object_or_empty(item.get("params"));
-        let mode = MatteMode::read(id, p.get("mode"))?;
-        let encoded = match p.get("luma").and_then(Value::as_str) {
-            None | Some("linear") => false,
-            Some("encoded") => true,
-            Some(_) => return refuse("bad_doc", format!("items/{id}/params/luma")),
-        };
-        if p.get("resolution")
-            .and_then(Value::as_str)
-            .is_some_and(|r| r != "full")
-        {
-            return refuse("module_missing", format!("items/{id}/params/resolution"));
-        }
-        let Some(Value::String(target)) = p.get("applies_to") else {
-            return refuse("bad_doc", format!("items/{id}/params/applies_to"));
-        };
-        let members = match items.get(target) {
-            Some(_) => None,
-            None => {
-                let Some(Value::Array(m)) = doc
-                    .get("collections")
-                    .and_then(|c| c.get(target))
-                    .and_then(|c| c.get("members"))
-                else {
-                    return refuse("ref_unresolved", format!("items/{id}/params/applies_to"));
-                };
-                Some(
-                    m.iter()
-                        .filter_map(|v| v.as_str().map(str::to_string))
-                        .collect(),
-                )
-            }
-        };
-        let source = mattes.get(id).cloned().unwrap_or_default();
-        matte_of.push((
-            id,
-            Scope::Matte {
-                item: id.clone(),
-                source,
-                mode,
-                encoded,
-            },
-            members,
-            target,
-        ));
-    }
-    let mut out = BTreeMap::new();
-    for (id, item) in items {
-        // The ancestors, innermost first, bounded so a cycle the check refuses can't spin.
-        let mut chain = Vec::new();
-        let mut at = parent(id);
-        while let Some(p) = at {
-            if chain.len() > items.len() || &p == id {
-                break;
-            }
-            at = parent(&p);
-            chain.push(p);
-        }
-        let mut scopes = Vec::new();
-        let mut masks: Vec<&str> = Vec::new();
-        // (ancestor, true) for a parent's scope; (mask, false) for a collection's mask.
-        let ancestors = chain.iter().rev().map(|a| (a.as_str(), true));
-        let collected = collection_masks
-            .iter()
-            .filter(|(_, members)| members.contains(id))
-            .map(|(m, _)| (m.as_str(), false));
-        for (a, by_parent) in ancestors.chain(collected) {
-            let Some(ancestor) = items.get(a) else {
-                return refuse("ref_unresolved", format!("items/{id}/parent"));
-            };
-            if !shown(a) && ancestor.get("kind").and_then(Value::as_str) == Some("mask@1") {
-                continue;
-            }
-            let scope = if by_parent {
-                ancestor_scope(a, ancestor, items, palette)?
-            } else {
-                Some(mask_scope(a, ancestor, items, palette)?)
-            };
-            let Some(scope) = scope else { continue };
-            if ancestor.get("kind").and_then(Value::as_str) == Some("mask@1") {
-                if ancestor.get("layer") != item.get("layer") {
-                    return refuse("mask_writer", format!("items/{a}: {id}"));
-                }
-                masks.push(a);
-                if masks.len() > MASK_DEPTH {
-                    return refuse("mask_depth", format!("items/{a}"));
-                }
-            }
-            scopes.push(scope);
-        }
-        for (_, scope, members, target) in &matte_of {
-            let under = match members {
-                Some(m) => m.contains(id),
-                None => id == target || chain.iter().any(|a| a == target),
-            };
-            if under {
-                scopes.push(scope.clone());
-            }
-        }
-        out.insert(id.clone(), scopes);
-    }
-    Ok(out)
-}
+/// and ID), borrowed from the item (#2660), its row, its item's ID.
+type Ordered<'a> = (Cow<'a, Rank>, usize, &'a str, &'a Arc<Drawn>, ContentKey);
 
 /// A fill drawn as one outline: its verbs where it draws, with nothing else (no stroke, no soft
 /// paint below opacity 1) that a coverage target would change.
@@ -4151,9 +3991,9 @@ pub(crate) fn laid_out<'a>(
     if !items.keys().any(|id| lays_out(id)) {
         return Ok(Cow::Borrowed(items));
     }
-    let input = json!({"items": items, "bound_values": doc.get("bound_values")});
+    let bound = doc.get("bound_values");
     let boxes = LAYOUT_SHAPER
-        .with(|s| crate::layout::solve(&input, &mut s.borrow_mut()))
+        .with(|s| crate::layout::solve_items(items, bound, &mut s.borrow_mut()))
         .map_err(|r| Refused {
             code: r.code,
             path: format!("items/{}", r.item),
@@ -4324,6 +4164,25 @@ pub enum Planted {
     /// #536's twins: a hex grid shifting the other parity; terrain reading a square grid's sides.
     HexOtherParity,
     TerrainSquareSides,
+    /// #223's twins: a warp that maps only each verb's own points, uncut; a flow that finds its
+    /// stream table by the `vector_field@1` kind rather than by its data layout.
+    WarpAnchorsOnly,
+    WarpFlowByKind,
+    /// #2031's twins: a light that falls off linearly; lights summed in encoded space; a lit
+    /// group's default ambient 0; a pass that lights every child of a lit group, unlit and status
+    /// ones too; and (the `path` surface's) a lit group's light list kept from the frame before.
+    LightLinearFalloff,
+    LightEncodedSum,
+    LightDefaultAmbientZero,
+    LightEveryChild,
+    LightStaleList,
+    /// #2053's twins: a normal page's green read the other way up; a paged pixel's term
+    /// multiplied by max(0, N·L) alone; a page's normals left unturned when its image turns.
+    NormalFlippedGreen,
+    NormalDotAlone,
+    NormalUnturned,
+    /// #2053's `path` twin: each light's height kept from the frame before.
+    LightStaleHeight,
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
@@ -4359,7 +4218,14 @@ pub fn frame_planted(
     let items = moved.as_ref().unwrap_or(items);
     // #1653: terrain drawn as its atlas set, and each animated atlas row at its frame.
     let tiled = crate::atlas::apply(doc, items, record.pinned)?;
-    let items = tiled.as_ref().unwrap_or(items);
+    // #538: keyed copy at the record's time, in the document's locale.
+    let copied = crate::copy::apply(
+        doc,
+        tiled.as_ref().unwrap_or(items),
+        record.pinned,
+        doc.get("locale").and_then(Value::as_str).unwrap_or("en"),
+    );
+    let items = copied.as_ref().or(tiled.as_ref()).unwrap_or(items);
     let bound = bound_texts(doc, items, record)?;
     frame_shown(
         doc,
@@ -4372,24 +4238,25 @@ pub fn frame_planted(
     )
 }
 
-/// The draw list for evaluated `items`, with what each bound value and counter shows already
-/// formatted (the text module's counters, in the view's locale); `record` gives the readings
-/// bound to mark sets' rows.
+/// The draw list for evaluated `items` in a look's palette and type (#239: text set in the look's
+/// font roles), with what each bound value and counter shows already formatted (the text module's
+/// counters, in the view's locale); `record` gives the readings bound to mark sets' rows.
 pub fn frame_with(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
-    palette: &Palette,
+    (palette, ty): (&Palette, &Type),
     zoom: f64,
     bound: &BTreeMap<String, Shown>,
     record: &Record,
+    planted: Planted,
 ) -> Result<Frame, Refused> {
     let row_readings = bound_rows(doc, record);
     frame_shown(
         doc,
         items,
-        (palette, &Type::default()),
+        (palette, ty),
         zoom,
-        Planted::None,
+        planted,
         bound,
         &row_readings,
     )
@@ -4435,9 +4302,13 @@ pub(crate) fn item_pos(item: &Value) -> [f64; 2] {
     pair(item.pointer("/at/pos")).unwrap_or([0.0, 0.0])
 }
 
-/// `items` with each one anchored to a mark set's `#head` moved there (Item and kind: `at.anchor`:
-/// "with an anchor, pos offsets from that point"). A head with no row yet leaves it where it is.
-fn anchored(items: Cow<'_, Map<String, Value>>) -> Result<Cow<'_, Map<String, Value>>, Refused> {
+/// `items` with each one anchored to a mark set's or a revealed text's `#head` moved there (Item
+/// and kind: `at.anchor`: "with an anchor, pos offsets from that point"). A head with no row yet
+/// leaves it where it is.
+fn anchored<'a>(
+    items: Cow<'a, Map<String, Value>>,
+    ty: &Type,
+) -> Result<Cow<'a, Map<String, Value>>, Refused> {
     let mut moves = Vec::new();
     for (id, item) in items.iter() {
         let anchor = item.pointer("/at/anchor").and_then(Value::as_str);
@@ -4461,7 +4332,11 @@ fn anchored(items: Cow<'_, Map<String, Value>>) -> Result<Cow<'_, Map<String, Va
         let Some(source) = items.get(set) else {
             return refuse("ref_unresolved", format!("items/{id}/at/anchor"));
         };
-        if let Some(point) = data::head_place(set, source, &items)? {
+        let head = match source.get("kind").and_then(Value::as_str) {
+            Some("text@1") => text_head(set, source, ty)?,
+            _ => data::head_place(set, source, &items)?,
+        };
+        if let Some(point) = head {
             moves.push((id.clone(), point));
         }
     }
@@ -4477,6 +4352,23 @@ fn anchored(items: Cow<'_, Map<String, Value>>) -> Result<Cow<'_, Map<String, Va
         item["at"]["pos"] = json!([pos[0] + point[0], pos[1] + point[1], 0.0]);
     }
     Ok(Cow::Owned(items))
+}
+
+/// #1969: a revealed text's `#head` in document u (Text `text@1`): the caret its reveal publishes,
+/// from where the text draws; `None` for a text with no reveal.
+fn text_head(id: &str, item: &Value, ty: &Type) -> Result<Option<[f64; 2]>, Refused> {
+    let params = object_or_empty(item.get("params"));
+    if !params.contains_key("reveal") {
+        return Ok(None);
+    }
+    let code = crate::code::read(params, &format!("items/{id}"))?.map(|d| d.text);
+    let spec = text_spec_of(id, params, None, ty, code)?;
+    let Some(shaper) = spec.shaper_spec() else {
+        return Ok(None);
+    };
+    let run = LAYOUT_SHAPER.with(|s| s.borrow_mut().shape(&shaper));
+    let at = Place::of(item).offset;
+    Ok(crate::animator::head(params, &run, id)?.map(|c| [at[0] + c[0], at[1] + c[1]]))
 }
 
 /// An item's place in its layer's draw order (#160): by z, then by the tree, each level as its
@@ -4683,7 +4575,7 @@ pub fn base_verbs(kind: &str, params: &Map<String, Value>) -> Option<Vec<Verb>> 
             num(params.get("radius")).unwrap_or(0.0),
         ),
         "circle@1" => outline::circle(
-            pair(params.get("center"))?,
+            circle_center(params.get("center"))?,
             num(params.get("r")).unwrap_or(0.0),
             num(params.get("inner_r")).unwrap_or(0.0),
         ),
@@ -4708,7 +4600,7 @@ pub fn base_verbs(kind: &str, params: &Map<String, Value>) -> Option<Vec<Verb>> 
 
 /// A 2D item's outline where it draws, for a union outline or an attachment at `outline`: a
 /// rect, a circle, a star or a path through its ops.
-fn item_outline(items: &Map<String, Value>, id: &str) -> Option<Vec<Verb>> {
+pub fn item_outline(items: &Map<String, Value>, id: &str) -> Option<Vec<Verb>> {
     let item = items.get(id)?;
     let kind = item.get("kind").and_then(Value::as_str)?;
     let params = object_or_empty(item.get("params"));
@@ -4812,627 +4704,167 @@ struct ItemCtx<'a> {
     bound: &'a BTreeMap<String, Shown>,
     row_readings: &'a BTreeMap<String, data::BoundRows>,
     planted: Planted,
+    /// #223: the groups' warps, read once per frame, and the points carried under each.
+    warps: &'a crate::warp::Warps,
+}
+
+/// #223: the warp of the nearest group over `id` that has one, with where that group draws.
+#[allow(clippy::type_complexity)]
+fn warp_over(
+    ctx: &ItemCtx<'_>,
+    id: &str,
+) -> Result<Option<(String, Arc<(crate::warp::Warp, Place)>)>, Refused> {
+    for g in ancestors(ctx.items, id) {
+        let Some(group) = ctx.items.get(&g) else {
+            continue;
+        };
+        let params = object_or_empty(group.get("params"));
+        if group.get("kind").and_then(Value::as_str) != Some("group@1")
+            || params.get("warp").is_none_or(Value::is_null)
+        {
+            continue;
+        }
+        if let Some(read) = ctx.warps.read.borrow().get(&g) {
+            return Ok(read.clone().map(|w| (g, w)));
+        }
+        let planted = crate::warp::Planted {
+            anchors_only: ctx.planted == Planted::WarpAnchorsOnly,
+            flow_by_kind: ctx.planted == Planted::WarpFlowByKind,
+        };
+        let read = crate::warp::Warp::read(&g, params, ctx.items, planted)?
+            .map(|w| Arc::new((w, Place::of(group))));
+        ctx.warps.read.borrow_mut().insert(g.clone(), read.clone());
+        return Ok(read.map(|w| (g, w)));
+    }
+    Ok(None)
+}
+
+/// The verbs a path function `f` of the item at `path` draws, from its samples (#490).
+fn fn_verbs(f: &Value, path: &str) -> Result<Vec<Verb>, Refused> {
+    let drawn = crate::function::draw(f).map_err(|r| Refused {
+        code: "bad_doc",
+        path: format!("{path}/params/fn/{}", r.field),
+    })?;
+    Ok(drawn
+        .subpaths
+        .iter()
+        .flat_map(|s| {
+            s.iter().enumerate().map(|(i, p)| {
+                if i == 0 {
+                    Verb::Move(*p)
+                } else {
+                    Verb::Line(*p)
+                }
+            })
+        })
+        .collect())
 }
 
 /// What `item` draws; `None` for an item that draws nothing.
-fn placed(ctx: &ItemCtx<'_>, id: &String, item: &Value) -> Result<Option<Placed>, Refused> {
-    let path = format!("items/{id}");
-    if item.get("visible") == Some(&Value::Bool(false)) {
-        return Ok(None);
-    }
-    let Some(layer) = item.get("layer").and_then(Value::as_str) else {
-        return refuse("bad_doc", format!("{path}/layer"));
+/// A text@1 item's marks at `pos`, and (#1966) what its lines add: the parts a highlight dims,
+/// each with its opacity, and how far a code item's gutter reaches left of its text.
+struct TextMarks {
+    marks: Vec<Mark>,
+    fades: Vec<(String, f64)>,
+    reach: f64,
+}
+
+/// [`TextMarks`] of the text@1 item `id`: its text, set in its fill's role (a stale bound value's
+/// greyed), a code item's tokens as runs; and a code item's gutter and highlights, the bands
+/// under its text and the rest over it, its runs on the lines a highlight dims at 40%.
+fn text_marks(
+    ctx: &ItemCtx<'_>,
+    id: &str,
+    params: &Map<String, Value>,
+    path: &str,
+    pos: [f64; 2],
+    fill: Option<&Map<String, Value>>,
+) -> Result<TextMarks, Refused> {
+    let shown = ctx.bound.get(id);
+    // A stale value greys out (Bound value).
+    let color_role = if shown.is_some_and(|s| s.stale) {
+        Value::String("muted".into())
+    } else {
+        fill.and_then(|f| f.get("role"))
+            .cloned()
+            .unwrap_or(Value::String("ink".into()))
     };
-    let params = object_or_empty(item.get("params"));
-    let place = Place::of(item);
-    let pos = place.offset;
-    let paint = object_or_empty(params.get("paint"));
-    let fill = paint.get("fill").and_then(Value::as_object);
-    let stroke = paint.get("stroke").and_then(Value::as_object);
-    let paint_path = format!("{path}/params/paint");
-    let center = || {
-        pair(params.get("center")).ok_or(Refused {
-            code: "bad_doc",
-            path: format!("{path}/params/center"),
-        })
-    };
-    let path_data = || -> Result<(String, Vec<Verb>), Refused> {
-        // #490: a path function in place of `d`, drawn from its samples; its text keys it.
-        if let Some(f) = params.get("fn") {
-            let drawn = crate::function::draw(f).map_err(|r| Refused {
-                code: "bad_doc",
-                path: format!("{path}/params/fn/{}", r.field),
-            })?;
-            let verbs = drawn
-                .subpaths
-                .iter()
-                .flat_map(|s| {
-                    s.iter().enumerate().map(|(i, p)| {
-                        if i == 0 {
-                            Verb::Move(*p)
-                        } else {
-                            Verb::Line(*p)
-                        }
-                    })
-                })
-                .collect();
-            return Ok((format!("fn:{f}"), verbs));
-        }
-        let Some(Value::String(d)) = params.get("d") else {
-            return refuse("bad_doc", format!("{path}/params/d"));
-        };
-        let verbs = path::parse(d).ok_or(Refused {
-            code: "bad_path_data",
-            path: format!("{path}/params/d"),
-        })?;
-        Ok((d.clone(), verbs))
-    };
-    // R1's rect, circle and path draw an item that only moves, in the paint R1 knows.
-    // Issue #160: a path with ops, ends, an attachment or a bend, or a stroke that tapers or
-    // waves, is an outline the R1 marks can't draw.
-    let kinetic = ["ops", "ends", "attach", "bend", "width", "opacity"]
-        .iter()
-        .any(|k| params.get(*k).is_some_and(|v| !v.is_null()))
-        || stroke.is_some_and(|s| s.contains_key("taper") || s.contains_key("wave"))
-        || paint.get("shade").is_some_and(|v| !v.is_null())
-        || joined_under(ctx, id, "opacity").is_some();
-    // #149: a lamp of a backlit screen is light, and draws nothing of its own.
-    if let Some(look) = &ctx.ty.drawn {
-        let lamps = look.light.as_ref().and_then(|l| l.back.as_ref());
-        if lamps.is_some_and(|b| b.lamps.iter().any(|l| l == id)) {
-            return Ok(None);
-        }
-    }
-    // A look dresses an item it lights or lays strokes on, or that names its fills and lines.
-    let dressing = ctx.ty.drawn.as_ref().filter(|look| {
-        let names = |side: &str, keys: [&str; 2]| {
-            let p = paint.get(side).and_then(Value::as_object);
-            p.is_some_and(|p| keys.iter().any(|k| p.contains_key(*k)))
-        };
-        look.light.is_some()
-            || look.strokes.is_some()
-            || names("fill", ["fill", "noise"])
-            || names("fill", ["dither", "dither"])
-            || names("stroke", ["line", "line"])
-    });
-    let kinetic = kinetic || dressing.is_some();
-    let r1 = place.moves() && r1_paint(paint) && !kinetic;
-    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-    let adjust = Adjust::read(item, ctx.palette, id)?;
-    let mut after: Vec<Mark> = Vec::new();
-    // The rows a transform left below full opacity, each through its own pass.
-    let mut fades: BTreeMap<String, f64> = BTreeMap::new();
-    let mut marks: Vec<Mark> = match kind {
-        // A scale draws only its legend. A mask and a group draw nothing themselves, and a
-        // camera is the view a document is seen through, not a mark (#378: a 3D figure's
-        // camera). A graph, a salience level and a sheet are the graph, record and sheet
-        // modules' (#388), which lay them out and draw nothing yet.
-        "scale@1" => match data::legend(id, item, ctx.items, ctx.palette, pos)? {
-            legend if legend.is_empty() => return Ok(None),
-            legend => legend,
-        },
-        "group@1" if params.get("outline").is_some_and(|o| !o.is_null()) => {
-            let (under, slits) = union_outline(ctx, id, params, &path)?;
-            after = slits;
-            under
-        }
-        // A backdrop group with no children covers the frame it sits in.
-        "group@1" if childless_backdrop(id, item, ctx.items) => {
-            let inside = (0..ctx.items.len()).try_fold(item, |at, _| {
-                let frame = at
-                    .get("parent")
-                    .and_then(Value::as_str)
-                    .and_then(|p| ctx.items.get(p));
-                match frame {
-                    Some(f) if f.get("kind").and_then(Value::as_str) == Some("frame@1") => Err(f),
-                    Some(f) => Ok(f),
-                    None => Ok(at),
-                }
-            });
-            let bounds = match inside {
-                Err(f) => Place::of(f).rect(frame_box(id, f)?),
-                Ok(_) => [0.0, 0.0, ctx.size[0], ctx.size[1]],
-            };
-            vec![Mark::Rect {
-                item: id.clone(),
-                bounds,
-                radius: 0.0,
-                fill: Fill::Solid([255, 255, 255]),
-            }]
-        }
-        // A logic item (#544) steps and emits occurrences, and a score (#154) sounds: neither draws.
-        // A readout (#419, #1183) draws over the frame, in scene3d's view.
-        "mask@1" | "matte@1" | "group@1" | "camera@1" | "graph@1" | "salience@1" | "sheet@1"
-        | "logic@1" | "score.music@1" | "overlay.text@1" => return Ok(None),
-        "star@1" => {
-            let p = |k: &str| num(params.get(k));
-            let star = Star {
-                center: center()?,
-                points: p("points").unwrap_or(5.0),
-                outer_r: p("outer_r").unwrap_or(0.0),
-                inner_r: p("inner_r").unwrap_or(0.0),
-                outer_round: p("outer_round").unwrap_or(0.0),
-                inner_round: p("inner_round").unwrap_or(0.0),
-                polygon: params.get("polygon") == Some(&Value::Bool(true)),
-            };
-            let verbs = star.verbs(&format!("{path}/params"))?;
-            {
-                let built = build_path(ctx, id, verbs, params, paint, place)?;
-                ctx.paints.shapes(id, &built, place, paint, &paint_path)?
-            }
-        }
-        "frame@1" if stroke.is_some() => {
-            // A stroked frame draws as a stroked rect does.
-            let radius = num(params.get("radius")).unwrap_or(0.0);
-            let verbs = outline::rect(frame_box(id, item)?, radius);
-            vec![ctx.paints.shape_with(
-                id,
-                verbs,
-                place,
-                paint,
-                &paint_path,
-                (Vec::new(), Vec::new()),
-            )?]
-        }
-        "frame@1" => {
-            // A frame draws its background; its overflow mask scopes its children.
-            let Some(fill) = fill else { return Ok(None) };
-            let bounds = place.rect(frame_box(id, item)?);
-            vec![Mark::Rect {
-                item: id.clone(),
-                bounds,
-                radius: num(params.get("radius")).unwrap_or(0.0),
-                fill: ctx.paints.paint(
-                    id,
-                    fill,
-                    &format!("{paint_path}/fill"),
-                    bounds,
-                    Place::NONE,
-                    false,
-                )?,
-            }]
-        }
-        "circle@1" if params.get("arc").is_some() => {
-            let center = center()?;
-            let arc = params.get("arc");
-            let (Some(from), Some(to)) = (
-                num(arc.and_then(|a| a.get("from"))),
-                num(arc.and_then(|a| a.get("to"))),
-            ) else {
-                return refuse("bad_doc", format!("{path}/params/arc"));
-            };
-            let close = match (fill.is_some(), ctx.planted) {
-                (false, _) => outline::Close::Open,
-                (true, Planted::ArcClosedAlongChord) => outline::Close::Chord,
-                (true, _) => outline::Close::Filled,
-            };
-            let verbs = outline::arc(
-                center,
-                num(params.get("r")).unwrap_or(0.0),
-                num(params.get("inner_r")).unwrap_or(0.0),
-                from,
-                to,
-                close,
-            );
-            {
-                let built = build_path(ctx, id, verbs, params, paint, place)?;
-                ctx.paints.shapes(id, &built, place, paint, &paint_path)?
-            }
-        }
-        "path@1"
-            if !r1
-                || [fill, stroke]
-                    .iter()
-                    .flatten()
-                    .any(|p| p.contains_key("gradient") || p.contains_key("steps")) =>
-        {
-            let (_, verbs) = path_data()?;
-            let verbs = attached(ctx, verbs, params, &path)?;
-            let built = build_path(ctx, id, verbs, params, paint, place)?;
-            ctx.paints.shapes(id, &built, place, paint, &paint_path)?
-        }
-        "rect@1" | "circle@1"
-            if !r1
-                || kinetic
-                || stroke.is_some()
-                || (kind == "circle@1" && fill.is_some_and(|f| !f.contains_key("role"))) =>
-        {
-            let verbs = if kind == "rect@1" {
-                let Some(b) = four(params.get("box")) else {
-                    return refuse("bad_doc", format!("{path}/params/box"));
-                };
-                outline::rect(b, num(params.get("radius")).unwrap_or(0.0))
-            } else {
-                let center = center()?;
-                outline::circle(
-                    center,
-                    num(params.get("r")).unwrap_or(0.0),
-                    num(params.get("inner_r")).unwrap_or(0.0),
-                )
-            };
-            if fill.is_none() && stroke.is_none() {
-                return Ok(None);
-            }
-            {
-                let built = build_path(ctx, id, verbs, params, paint, place)?;
-                ctx.paints.shapes(id, &built, place, paint, &paint_path)?
-            }
-        }
-        "marks@1" if crate::atlas::is_atlas(params) => {
-            let rows = data::rows(
-                id,
-                item,
-                ctx.items,
-                ctx.row_readings
-                    .get(id.as_str())
-                    .unwrap_or(&data::BoundRows::new()),
-            )?;
-            crate::atlas::marks(id, params, &rows, pos, ctx.planted)?
-        }
-        "marks@1" => {
-            let drawing = data::mark_set(
-                id,
-                item,
-                ctx.items,
-                ctx.palette,
-                pos,
-                ctx.row_readings
-                    .get(id.as_str())
-                    .unwrap_or(&data::BoundRows::new()),
-            )?;
-            fades = drawing.fades;
-            drawing.marks
-        }
-        "axis@1" => {
-            let drawing = data::axis(id, item, ctx.items, ctx.palette, pos, ctx.size)?;
-            fades = drawing.fades;
-            drawing.marks
-        }
-        "series@1" => {
-            let how = match ctx.planted {
-                Planted::DecimateFirstLast => data::Decimate::FirstLast,
-                Planted::DecimateMinMax => data::Decimate::MinMax,
-                _ => data::Decimate::M4,
-            };
-            data::series(id, item, ctx.palette, pos, how)?
-        }
-        "image@1" => {
-            let Some(Value::String(asset)) = params.get("asset") else {
-                return refuse("bad_doc", format!("{path}/params/asset"));
-            };
-            if asset.len() != 64 || !asset.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return refuse("bad_asset", format!("{path}/params/asset"));
-            }
-            if params
-                .get("alt")
-                .and_then(Value::as_str)
-                .is_none_or(str::is_empty)
-            {
-                return refuse("alt_missing", format!("{path}/params/alt"));
-            }
-            let Some(bounds) = four(params.get("box")) else {
-                return refuse("bad_doc", format!("{path}/params/box"));
-            };
-            let fit = match params.get("fit").and_then(Value::as_str) {
-                None | Some("contain") => ImageFit::Contain,
-                Some("cover") => ImageFit::Cover,
-                Some("fill") => ImageFit::Fill,
-                Some("none") => ImageFit::None,
-                Some(_) => return refuse("bad_doc", format!("{path}/params/fit")),
-            };
-            let sampling = match params.get("sampling") {
-                None => ImageSampling::Linear,
-                Some(Value::String(s)) if s == "linear" => ImageSampling::Linear,
-                Some(Value::String(s)) if s == "nearest" => ImageSampling::Nearest,
-                Some(Value::String(s)) if s == "cubic" => ImageSampling::Cubic,
-                Some(_) => return refuse("bad_doc", format!("{path}/params/sampling")),
-            };
-            // #535: `at.rot`'s z (degrees) turns the image about its origin.
-            let turn = num(item.pointer("/at/rot/2")).unwrap_or(0.0);
-            let origin = place.at([0.0, 0.0]);
-            vec![Mark::Image {
-                item: id.clone(),
-                asset: asset.to_ascii_lowercase(),
-                bounds: crate::turn::about(place.rect(bounds), origin, turn),
-                fit,
-                sampling,
-                crop: four(params.get("crop")),
-                opacity: num(params.get("opacity")).unwrap_or(1.0).clamp(0.0, 1.0),
-                adjust: Adjust::default(),
-                tile: None,
-                turn,
-            }]
-        }
-        _ => vec![match kind {
-            "rect@1" => {
-                let Some(Value::Array(b)) = params.get("box") else {
-                    return refuse("bad_doc", format!("{path}/params/box"));
-                };
-                let b: Option<Vec<f64>> = b.iter().map(|v| num(Some(v))).collect();
-                let Some([x, y, w, h]) = b.as_deref().and_then(|b| <[f64; 4]>::try_from(b).ok())
-                else {
-                    return refuse("bad_doc", format!("{path}/params/box"));
-                };
-                let Some(fill) = fill else { return Ok(None) };
-                let bounds = [x + pos[0], y + pos[1], w, h];
-                Mark::Rect {
-                    item: id.clone(),
-                    bounds,
-                    radius: num(params.get("radius")).unwrap_or(0.0),
-                    fill: ctx.paints.paint(
-                        id,
-                        fill,
-                        &format!("{paint_path}/fill"),
-                        bounds,
-                        Place::NONE,
-                        false,
-                    )?,
-                }
-            }
-            "circle@1" => {
-                let center = center()?;
-                let Some(fill) = fill else { return Ok(None) };
-                Mark::Circle {
-                    item: id.clone(),
-                    center: [center[0] + pos[0], center[1] + pos[1]],
-                    r: num(params.get("r")).unwrap_or(0.0),
-                    inner_r: num(params.get("inner_r")).unwrap_or(0.0),
-                    color: role(
-                        ctx.palette,
-                        fill.get("role"),
-                        &format!("{path}/params/paint/fill/role"),
-                    )?,
-                }
-            }
-            "path@1" => {
-                let (d, verbs) = path_data()?;
-                // One color per path in R1: the stroke's role, else the fill's.
-                let color_role = stroke
-                    .and_then(|s| s.get("role"))
-                    .or(fill.and_then(|f| f.get("role")));
-                let color = role(ctx.palette, color_role, &format!("{path}/params/paint"))?;
-                Mark::Path {
-                    item: id.clone(),
-                    d,
-                    geometry: Geometry {
-                        verbs,
-                        stroke: stroke.map(|s| num(s.get("width")).unwrap_or(1.0)),
-                        fill: fill.is_some(),
-                    },
-                    offset: pos,
-                    color,
-                }
-            }
-            "text@1" => {
-                let shown = ctx.bound.get(id);
-                // A stale value greys out (Bound value).
-                let color_role = if shown.is_some_and(|s| s.stale) {
-                    Value::String("muted".into())
-                } else {
-                    fill.and_then(|f| f.get("role"))
-                        .cloned()
-                        .unwrap_or(Value::String("ink".into()))
-                };
-                let code = crate::code::read(params, &path)?;
-                let text = code.as_ref().map(|d| d.text.clone());
-                // Tokens land on the display text, which a code item shows where nothing else does.
-                let tokened = code
-                    .as_ref()
-                    .filter(|_| shown.is_none() && !params.contains_key("text"));
-                Mark::Text {
-                    item: id.clone(),
-                    spec: text_spec_of(id, params, shown, ctx.ty, text)?,
-                    origin: pos,
-                    color: role(
-                        ctx.palette,
-                        Some(&color_role),
-                        &format!("{path}/params/paint/fill/role"),
-                    )?,
-                    role: color_role.as_str().map(str::to_string),
-                    runs: text_runs((ctx.palette, ctx.ty), params, &path, tokened)?,
-                }
-            }
-            // A 2D layer's pass runs on the target of a group that names it, and draws nothing.
-            "gpu.pass@1" => return Ok(None),
-            _ => return refuse("module_missing", format!("{path}/kind: {kind}")),
-        }],
-    };
-    let order = item.get("order").and_then(Value::as_str).unwrap_or("");
-    let mut scopes = ctx.scopes.get(id).cloned().unwrap_or_default();
-    if childless_backdrop(id, item, ctx.items) {
-        scopes.extend(ancestor_scope(id, item, ctx.items, ctx.palette)?);
-    }
-    // Masked text draws whole, clipped to its box: its width, and its height or its line limit's.
-    if let [Mark::Text { spec, origin, .. }] = marks.as_slice() {
-        let side = |k: &str| params.get("box").and_then(|b| num(b.get(k)));
-        let lines = spec
-            .max_lines
-            .zip(spec.shaper_spec())
-            .map(|(n, s)| f64::from(n) * f64::from(s.line_height()));
-        if let (true, Some(w), Some(h)) = (spec.mask, side("w"), side("h").or(lines)) {
-            scopes.push(Scope::Clip {
-                item: format!("{id}#box"),
-                rect: [origin[0], origin[1], w, h],
-                radius: 0.0,
-            });
-        }
-    }
-    if adjust.opacity < 1.0 {
-        scopes.push(Scope::Opacity {
-            item: format!("{id}#adjust"),
-            alpha: adjust.opacity,
-            blend: None,
-            effect: None,
-        });
-    }
-    let clip = clip_of(&scopes);
-    if !adjust.is_identity() {
-        marks.iter_mut().for_each(|m| m.adjust(&adjust));
-    }
-    let drawn = |marks: Vec<Mark>| -> Vec<Arc<Drawn>> {
-        marks
-            .into_iter()
-            .map(|mark| {
-                let mut scopes = scopes.clone();
-                if let Some(alpha) = fades.get(mark.item()) {
-                    scopes.push(Scope::Opacity {
-                        item: format!("{}#fade", mark.item()),
-                        alpha: *alpha,
-                        blend: None,
-                        effect: None,
-                    });
-                }
-                Arc::new(Drawn { mark, clip, scopes })
-            })
-            .collect()
-    };
-    // A shade (Paint: shade, #160) draws between the shape's fill and its stroke, clipped to it.
-    let shade = paint::Shade::read(
+    let code = crate::code::read(params, path)?;
+    let text = code.as_ref().map(|d| d.text.clone());
+    // Tokens land on the display text, which a code item shows where nothing else does.
+    let tokened = code
+        .as_ref()
+        .filter(|_| shown.is_none() && !params.contains_key("text"));
+    let spec = text_spec_of(id, params, shown, ctx.ty, text)?;
+    let color = role(
         ctx.palette,
-        paint.get("shade"),
-        &format!("{paint_path}/shade"),
+        Some(&color_role),
+        &format!("{path}/params/paint/fill/role"),
     )?;
-    let drawn_marks = match (&shade, dressing) {
-        (None, Some(look)) => {
-            let dress = crate::drawn::Dress {
-                look,
-                doc: ctx.paints.doc,
-                items: ctx.items,
-                palette: ctx.palette,
-                first_rim: ctx.ty.first_rim,
-                flat_ink: ctx.ty.flat_ink,
-            };
-            crate::drawn::dress(&dress, id, paint, marks)?
-                .into_iter()
-                .map(|(mark, inner)| {
-                    let mut all = scopes.clone();
-                    all.extend(inner);
-                    Arc::new(Drawn {
-                        mark,
-                        clip,
-                        scopes: all,
-                    })
-                })
-                .collect()
-        }
-        (None, None) => drawn(marks),
-        (Some(shade), _) => marks
-            .into_iter()
-            .flat_map(|mark| shaded(id, mark, shade, &scopes, clip))
-            .collect(),
+    let name = color_role.as_str().map(str::to_string);
+    let mut runs = text_runs((ctx.palette, ctx.ty), params, path, tokened)?;
+    let mut out = TextMarks {
+        marks: Vec::new(),
+        fades: Vec::new(),
+        reach: 0.0,
     };
-    // #467: paint built from the item's coverage: a drop, a glow, an inner shade, bevel, satin.
-    let light = ctx.ty.drawn.as_ref().and_then(|l| l.light.as_ref()).map_or(
-        crate::fx::Light::default(),
-        |l| crate::fx::Light {
-            dir: l.dir,
-            elevation: l.elevation,
-        },
-    );
-    let mut fx = crate::fx::Fx::read(ctx.palette, paint, &paint_path, light)?;
-    // #1653: halos on a text, or on each row of a set of texts.
-    let set_of_texts =
-        kind == "marks@1" && params.get("mark").and_then(Value::as_str) == Some("text");
-    let halos = if kind == "text@1" || set_of_texts {
-        crate::fx::halos(
-            ctx.palette,
-            params.get("halo"),
-            &format!("{path}/params/halo"),
-        )?
-    } else {
-        Vec::new()
+    let lines = match &code {
+        Some(d) => Some(crate::lines::read(
+            params,
+            d.text.split('\n').count(),
+            path,
+        )?),
+        None => None,
     };
-    let drawn_marks = if set_of_texts && !halos.is_empty() {
-        let only = crate::fx::Fx {
-            halos,
-            ..crate::fx::Fx::default()
-        };
-        let rows = with_fx(id, &fx, drawn_marks);
-        rows.into_iter()
-            .flat_map(|d| {
-                let row = d.mark.item().to_string();
-                with_fx(&row, &only, vec![d])
-            })
-            .collect()
-    } else {
-        fx.halos = halos;
-        with_fx(id, &fx, drawn_marks)
-    };
-    Ok(Some(Placed {
-        keys: Vec::new(),
-        layer: layer.to_string(),
-        order: order.to_string(),
-        rank: rank_of(ctx.items, id, item),
-        after: drawn(after),
-        drawn: drawn_marks,
-    }))
+    // #1966: each item of a list marked before its text, which its run sets `indent` in.
+    let list = crate::lines::list(params, spec.size, path)?;
+    let marked = list.filter(|l| l.marker != crate::lines::Marker::None);
+    let shaped = (lines.is_some() || marked.is_some())
+        .then(|| shaped_text(&spec))
+        .flatten();
+    let mut over = Vec::new();
+    if let (Some(l), Some(shaped)) = (marked, &shaped) {
+        over = crate::lines::markers(id, (&spec, &**shaped, pos), l, (name.as_deref(), color));
+    }
+    if let (Some(lines), Some(shaped)) = (&lines, shaped) {
+        let g = crate::lines::gutter(
+            id,
+            (&spec, &*shaped, pos),
+            lines,
+            (ctx.palette, ctx.ty),
+            (name.as_deref(), color),
+        )?;
+        runs = crate::lines::dimmed(runs, &g.dim, (name.as_deref().unwrap_or_default(), color));
+        out.marks = g.under;
+        over.extend(g.over);
+        out.fades = g.fades;
+        out.reach = g.reach;
+    }
+    out.marks.push(Mark::Text {
+        item: id.to_string(),
+        spec,
+        origin: pos,
+        color,
+        role: name,
+        runs,
+    });
+    out.marks.extend(over);
+    Ok(out)
 }
 
-/// `mark` in one color, every span of a text included.
-fn recolored(mark: &Mark, c: Rgb) -> Mark {
-    let mut m = mark.clone();
-    match &mut m {
-        Mark::Rect { fill, .. } => *fill = Fill::Solid(c),
-        Mark::Circle { color, .. } | Mark::Path { color, .. } => *color = c,
-        Mark::Shape { fill, stroke, .. } => {
-            fill.iter_mut().for_each(|(f, a)| {
-                *f = Fill::Solid(c);
-                *a = 1.0;
-            });
-            stroke.iter_mut().for_each(|l| {
-                l.paint = Fill::Solid(c);
-                l.opacity = 1.0;
-            });
-        }
-        Mark::Text {
-            color, runs, role, ..
-        } => {
-            *color = c;
-            *role = None;
-            runs.iter_mut().for_each(|r| r.color = c);
-        }
-        Mark::Image { .. } => {}
-    }
-    m
+/// `spec`'s shaped run, through the shaped-run cache the renderers share; `None` for a font
+/// nothing bundles.
+pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
+    let s = spec.shaper_spec()?;
+    Some(LAYOUT_SHAPER.with(|shaper| shaper.borrow_mut().shape(&s)))
 }
 
-/// `mark` moved by `d` u, renamed `item`.
-fn moved(mark: &Mark, d: [f64; 2], name: &str) -> Mark {
-    let shift = |p: [f64; 2]| [p[0] + d[0], p[1] + d[1]];
-    let mut m = mark.clone();
-    match &mut m {
-        Mark::Rect { item, bounds, .. } | Mark::Image { item, bounds, .. } => {
-            *item = name.to_string();
-            bounds[0] += d[0];
-            bounds[1] += d[1];
-        }
-        Mark::Circle { item, center, .. } => {
-            *item = name.to_string();
-            *center = shift(*center);
-        }
-        Mark::Path { item, offset, .. } => {
-            *item = name.to_string();
-            *offset = shift(*offset);
-        }
-        Mark::Text { item, origin, .. } => {
-            *item = name.to_string();
-            *origin = shift(*origin);
-        }
-        Mark::Shape { item, verbs, .. } => {
-            *item = name.to_string();
-            for v in verbs.iter_mut() {
-                *v = match *v {
-                    Verb::Move(p) => Verb::Move(shift(p)),
-                    Verb::Line(p) => Verb::Line(shift(p)),
-                    Verb::Quad(a, b) => Verb::Quad(shift(a), shift(b)),
-                    Verb::Cubic(a, b, c) => Verb::Cubic(shift(a), shift(b), shift(c)),
-                    Verb::Close => Verb::Close,
-                };
-            }
-        }
-    }
-    m
-}
+mod kinds;
+mod placed;
+mod scopes;
+pub use kinds::{module_of, DATA_KINDS, KINDS};
+use placed::*;
+use scopes::{ancestor_scope, is_under, scopes_of};
 
 /// #467: an item's marks with what its paint builds from their coverage (Paint: drop; Paint:
 /// shade, `kind: inner`; Paint: glow, bevel and satin). A drop without blur is the item's own
@@ -5642,7 +5074,7 @@ fn shaded(
 pub fn item_placed(
     id: &str,
     item: &Value,
-    palette: &Palette,
+    (palette, ty): (&Palette, &Type),
     shown: Option<&Shown>,
 ) -> Option<Placed> {
     let kind = item.get("kind").and_then(Value::as_str)?;
@@ -5650,6 +5082,8 @@ pub fn item_placed(
         || item.get("parent").is_some()
         || item.pointer("/at/anchor").is_some()
         || reads_anchor(item)
+        // #1969: a revealed text publishes `#head`, which the frame's anchor pass reads from it.
+        || item.pointer("/params/reveal").is_some_and(|r| !r.is_null())
     {
         return None;
     }
@@ -5679,12 +5113,13 @@ pub fn item_placed(
         items: &empty,
         size: [0.0; 2],
         palette,
-        ty: &Type::default(),
+        ty,
         paints: &paints,
         scopes: &scopes,
         bound: &bound,
         row_readings: &BTreeMap::new(),
         planted: Planted::None,
+        warps: &crate::warp::Warps::default(),
     };
     let mut placed = placed(&ctx, &id.to_string(), item).ok()??;
     let bucket = path::bucket(1.0);
@@ -5695,23 +5130,25 @@ pub fn item_placed(
 /// [`frame_with`] with `prebuilt` items placed as given and left out of `items`, and where each
 /// item's marks sit; `None` when a paint asks for boxes, which only a frame built from every item
 /// can give.
+#[allow(clippy::too_many_arguments)]
 pub fn frame_prebuilt(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
-    palette: &Palette,
+    (palette, ty): (&Palette, &Type),
     zoom: f64,
     bound: &BTreeMap<String, Shown>,
     record: &Record,
     prebuilt: &[(&str, &Placed)],
+    planted: Planted,
 ) -> Result<Option<(Frame, Places)>, Refused> {
     let row_readings = bound_rows(doc, record);
     let (frame, wants_boxes, places) = build(
         doc,
         (items, prebuilt),
-        (palette, &Type::default()),
+        (palette, ty),
         (bound, &row_readings),
         zoom,
-        Planted::None,
+        planted,
         None,
     )?;
     Ok((!wants_boxes).then_some((frame, places)))
@@ -5751,7 +5188,7 @@ fn build(
     boxes: Option<&BTreeMap<String, [f64; 4]>>,
 ) -> Result<(Frame, bool, Places), Refused> {
     let items = laid_out(doc, items)?;
-    let items = &*anchored(items)?;
+    let items = &*anchored(items, ty)?;
     let size = pair(doc.get("size")).ok_or(Refused {
         code: "bad_doc",
         path: "size".into(),
@@ -5810,6 +5247,7 @@ fn build(
     // #495: each matte's source, drawn alone though hidden: the item and what is under it.
     let mut sources: BTreeMap<String, Arc<Vec<Drawn>>> = BTreeMap::new();
     let bare = BTreeMap::new();
+    let warps = crate::warp::Warps::default();
     let alone = ItemCtx {
         items,
         size,
@@ -5820,6 +5258,7 @@ fn build(
         bound,
         row_readings,
         planted,
+        warps: &warps,
     };
     for (id, item) in items {
         if item.get("kind").and_then(Value::as_str) != Some("matte@1") {
@@ -5861,7 +5300,7 @@ fn build(
             Arc::new(marks.into_iter().map(|m| (*m.3).clone()).collect()),
         );
     }
-    let scopes = scopes_of(doc, items, palette, &sources)?;
+    let scopes = scopes_of(doc, items, palette, &sources, planted)?;
     // Each layer as (order, ID, its marks as (order, ID, mark)), sorted below.
     let mut layers: Vec<(String, String, Vec<Ordered>)> = Vec::new();
     if let Some(Value::Object(ls)) = doc.get("layers") {
@@ -5884,6 +5323,7 @@ fn build(
         bound,
         row_readings,
         planted,
+        warps: &warps,
     };
     // Each item's marks, then each one prebuilt from the item alone (#857), each in its layer.
     let mut built: Vec<(&str, Placed)> = Vec::new();
@@ -5896,6 +5336,8 @@ fn build(
         }
         built.push((id, placed));
     }
+    // #223: a group's warp carries at most its `max_points` across the items under it.
+    warps.over()?;
     if planted != Planted::SectorsSourceOver {
         cover(&mut built, items);
     }
@@ -5912,17 +5354,20 @@ fn build(
                 drawn.key(bucket)
             };
             // A generated row keeps its set's place, in row order.
-            slot.2.push((placed.rank.clone(), k, id, drawn, key));
+            slot.2
+                .push((Cow::Borrowed(&placed.rank), k, id, drawn, key));
         }
-        let later = placed.rank.after_children();
-        for (k, drawn) in placed.after.iter().enumerate() {
-            slot.2.push((
-                later.clone(),
-                placed.drawn.len() + k,
-                id,
-                drawn,
-                drawn.key(bucket),
-            ));
+        if !placed.after.is_empty() {
+            let later = placed.rank.after_children();
+            for (k, drawn) in placed.after.iter().enumerate() {
+                slot.2.push((
+                    Cow::Owned(later.clone()),
+                    placed.drawn.len() + k,
+                    id,
+                    drawn,
+                    drawn.key(bucket),
+                ));
+            }
         }
     }
     layers.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
@@ -5933,11 +5378,14 @@ fn build(
         .enumerate()
         .map(|(li, (_, id, mut marks))| {
             marks.sort_by(|a, b| (&a.0, a.1, a.2).cmp(&(&b.0, b.1, b.2)));
+            crate::light::gather(&mut marks, |m| &**m.3);
             for (k, m) in marks.iter().enumerate() {
                 let Some(places) = at.as_mut() else { break };
-                let e = places
-                    .entry(m.2.to_string())
-                    .or_insert((li as u32, k as u32, 0));
+                // An item's ID is copied once, at its first mark, not at each.
+                if !places.contains_key(m.2) {
+                    places.insert(m.2.to_string(), (li as u32, k as u32, 0));
+                }
+                let e = places.get_mut(m.2).expect("inserted above");
                 // An item whose marks sit apart (two items under one order key) can't be
                 // replaced in place: the next frame builds them all.
                 if e.1 + e.2 != k as u32 {
@@ -5966,437 +5414,4 @@ fn build(
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn a_reading_groups_its_thousands() {
-        let show = |n| Format::default().show(Some(n));
-        assert_eq!(show(1234.0), "1,234");
-        assert_eq!(show(98765.0), "98,765");
-        assert_eq!(show(12.0), "12");
-        assert_eq!(show(0.5), "0.5");
-    }
-
-    #[test]
-    fn a_format_sets_precision_notation_sign_unit_and_grouping() {
-        let f = |v: Value| Format::read(Some(&v), None, "f").unwrap();
-        assert_eq!(f(json!({"precision": 2})).show(Some(1234.5)), "1,234.50");
-        assert_eq!(
-            f(json!({"notation": "percent", "precision": 1})).show(Some(0.256)),
-            "25.6%"
-        );
-        assert_eq!(
-            f(json!({"sign": "always", "unit": "ms"})).show(Some(12.0)),
-            "+12 ms"
-        );
-        assert_eq!(f(json!({"group": "none"})).show(Some(-98765.0)), "−98765");
-        assert_eq!(f(json!({})).show(None), "—");
-        let compact = f(json!({"notation": "compact"}));
-        assert_eq!(compact.show(Some(950.0)), "950");
-        assert_eq!(compact.show(Some(1234.0)), "1.2K");
-        assert_eq!(compact.show(Some(-3_456_789.0)), "−3.5M");
-        assert_eq!(compact.show(Some(999_950.0)), "1.0M");
-        let duration = f(json!({"notation": "duration"}));
-        assert_eq!(duration.show(Some(0.45)), "450 ms");
-        assert_eq!(duration.show(Some(3.5)), "3.5 s");
-        assert_eq!(duration.show(Some(2.0)), "2 s");
-        assert_eq!(duration.show(Some(125.0)), "2 min 05 s");
-        assert_eq!(duration.show(Some(3720.0)), "1 h 02 min");
-        assert_eq!(
-            f(json!({"notation": "duration", "unit": "ms"})).show(Some(1500.0)),
-            "1.5 s"
-        );
-        assert_eq!(
-            Format::read(None, Some(&json!("hide")), "f")
-                .unwrap()
-                .show(None),
-            ""
-        );
-        assert_eq!(
-            Format::read(Some(&json!({"notation": "engineering"})), None, "f")
-                .unwrap_err()
-                .code,
-            "format_notation"
-        );
-    }
-
-    #[test]
-    fn a_counter_formats_its_bound_value_s_reading_with_tabular_figures() {
-        let doc = json!({
-            "size": [100, 40],
-            "layers": {"main": {"order": "a0"}},
-            "items": {"n": {"id": "n", "kind": "text@1", "layer": "main",
-                "params": {"text": {"counter": {"source": "passed", "format": {"notation": "percent"}}}}}},
-            "bound_values": {"passed": {"target": "items/other/params/text", "source": "reading:01JB0000000000000000000001"}},
-        });
-        let doc = doc.as_object().unwrap();
-        let items = doc["items"].as_object().unwrap();
-        let record = Record {
-            readings: [("reading:01JB0000000000000000000001".to_string(), 0.75)].into(),
-            ..Record::default()
-        };
-        let f = frame(doc, items, &palette(), &record, 1.0).unwrap();
-        let Mark::Text { spec, .. } = &f.layers[0].marks[0].mark else {
-            panic!("a text mark")
-        };
-        assert_eq!(spec.text, "75%");
-        assert!(spec.bound, "a counter shapes with tabular figures");
-    }
-
-    fn board(items: Value) -> Value {
-        json!({
-            "size": [200, 100],
-            "layers": {"main": {"order": "a0"}, "other": {"order": "a1"}},
-            "items": items,
-            "collections": {"clipped": {"members": ["b"]}},
-        })
-    }
-
-    fn palette() -> Palette {
-        [
-            ("ground".to_string(), [255, 255, 255]),
-            ("ink".to_string(), [0, 0, 0]),
-        ]
-        .into()
-    }
-
-    fn draw(doc: &Value) -> Result<Frame, Refused> {
-        let doc = doc.as_object().unwrap();
-        frame(
-            doc,
-            doc["items"].as_object().unwrap(),
-            &palette(),
-            &Record::default(),
-            1.0,
-        )
-    }
-
-    fn clip_of(f: &Frame, item: &str) -> Option<[f64; 4]> {
-        f.layers
-            .iter()
-            .flat_map(|l| &l.marks)
-            .find(|d| d.mark.item() == item)
-            .and_then(|d| d.clip)
-    }
-
-    #[test]
-    fn a_rect_mask_clips_its_children_and_a_collection_to_its_box() {
-        let doc = board(json!({
-            "m": {"kind": "mask@1", "layer": "main", "params": {"box": [10, 10, 50, 50], "applies_to": "children"}},
-            "inner": {"kind": "mask@1", "layer": "main", "parent": "m", "params": {"box": [30, 0, 100, 100], "applies_to": "children"}},
-            "a": {"kind": "rect@1", "layer": "main", "parent": "inner", "params": {"box": [0, 0, 200, 100], "paint": {"fill": {"role": "ink"}}}},
-            "b": {"kind": "rect@1", "layer": "main", "params": {"box": [0, 0, 200, 100], "paint": {"fill": {"role": "ink"}}}},
-            "c": {"kind": "rect@1", "layer": "main", "params": {"box": [0, 0, 200, 100], "paint": {"fill": {"role": "ink"}}}},
-            "n": {"kind": "mask@1", "layer": "main", "params": {"box": [0, 0, 20, 20], "applies_to": "clipped"}},
-        }));
-        let f = draw(&doc).unwrap();
-        // a is under both masks: their intersection.
-        assert_eq!(clip_of(&f, "a"), Some([30.0, 10.0, 30.0, 50.0]));
-        assert_eq!(clip_of(&f, "b"), Some([0.0, 0.0, 20.0, 20.0]));
-        assert_eq!(clip_of(&f, "c"), None);
-        // A mask draws nothing itself.
-        assert!(f
-            .layers
-            .iter()
-            .flat_map(|l| &l.marks)
-            .all(|d| !d.mark.item().starts_with('m')));
-    }
-
-    #[test]
-    fn a_mask_never_clips_another_writer_s_items_and_nests_at_most_four_deep() {
-        let doc = board(json!({
-            "m": {"kind": "mask@1", "layer": "main", "params": {"box": [0, 0, 10, 10]}},
-            "x": {"kind": "rect@1", "layer": "other", "parent": "m", "params": {"box": [0, 0, 5, 5], "paint": {"fill": {"role": "ink"}}}},
-        }));
-        assert_eq!(draw(&doc).unwrap_err().code, "mask_writer");
-        let mut items = Map::new();
-        for k in 0..5 {
-            let mut m =
-                json!({"kind": "mask@1", "layer": "main", "params": {"box": [0, 0, 100, 100]}});
-            if k > 0 {
-                m["parent"] = json!(format!("m{}", k - 1));
-            }
-            items.insert(format!("m{k}"), m);
-        }
-        items.insert("deep".into(), json!({"kind": "rect@1", "layer": "main", "parent": "m4", "params": {"box": [0, 0, 1, 1], "paint": {"fill": {"role": "ink"}}}}));
-        assert_eq!(
-            draw(&board(Value::Object(items))).unwrap_err().code,
-            "mask_depth"
-        );
-        // #385 draws a feathered mask; an inverted one still waits.
-        let inverted = board(
-            json!({"m": {"kind": "mask@1", "layer": "main", "params": {"box": [0, 0, 1, 1], "invert": true}}}),
-        );
-        assert_eq!(draw(&inverted).unwrap_err().code, "mask_r2");
-    }
-
-    fn mark_of<'a>(f: &'a Frame, item: &str) -> &'a Mark {
-        &f.layers
-            .iter()
-            .flat_map(|l| &l.marks)
-            .find(|d| d.mark.item() == item)
-            .expect("the item draws")
-            .mark
-    }
-
-    fn solid(f: &Frame, item: &str) -> Rgb {
-        match mark_of(f, item) {
-            Mark::Rect {
-                fill: Fill::Solid(c),
-                ..
-            } => *c,
-            other => panic!("{item} is not a solid rect: {other:?}"),
-        }
-    }
-
-    /// Three 10 u squares under `g` at x 0, 50 and 100, ordered c, b, a, each stepped by `steps`.
-    fn stepped(steps: Value) -> Frame {
-        let sq = |x: i32, order: &str| {
-            json!({"kind": "rect@1", "layer": "main", "parent": "g", "order": order,
-                "params": {"box": [x, 0, 10, 10], "paint": {"fill": {"steps": steps.clone()}}}})
-        };
-        let mut doc = board(json!({
-            "g": {"kind": "group@1", "layer": "main", "params": {}},
-            "a": sq(0, "a2"), "b": sq(50, "a1"), "c": sq(100, "a0"),
-        }));
-        doc["collections"]["ends"] = json!({"members": ["a", "c"]});
-        draw(&doc).unwrap()
-    }
-
-    #[test]
-    fn steps_place_a_member_by_its_box_or_its_rank_among_a_collection_s_members() {
-        let stops = json!([{"at": 0, "role": "ink"}, {"at": 1, "role": "ground"}]);
-        let (ink, ground) = ([0, 0, 0], [255, 255, 255]);
-        // By order, a ranks last of the three; by x it stands first.
-        let f = stepped(json!({"over": "children", "stops": stops, "by": "order"}));
-        assert_eq!((solid(&f, "a"), solid(&f, "c")), (ground, ink));
-        let f = stepped(json!({"over": "children", "stops": stops, "by": "x"}));
-        assert_eq!((solid(&f, "a"), solid(&f, "c")), (ink, ground));
-        let mid = solid(&f, "b");
-        assert!(mid != ink && mid != ground && mid[0] == mid[1] && mid[1] == mid[2]);
-        // By distance from a's center, 100 u out reaches the last stop.
-        let by = json!({"distance": {"from": [5, 5], "radius": 100}});
-        let f = stepped(json!({"over": "children", "stops": stops, "by": by}));
-        assert_eq!(
-            (solid(&f, "a"), solid(&f, "b"), solid(&f, "c")),
-            (ink, mid, ground)
-        );
-        // Over a collection of two, c ranks first and a last; b isn't a member.
-        let ends = json!({"over": "ends", "stops": stops, "by": "order"});
-        let mut doc = board(json!({
-            "a": {"kind": "rect@1", "layer": "main", "order": "a1", "params": {"box": [0, 0, 10, 10], "paint": {"fill": {"steps": ends}}}},
-            "c": {"kind": "rect@1", "layer": "main", "order": "a0", "params": {"box": [100, 0, 10, 10], "paint": {"fill": {"steps": ends}}}},
-            "b": {"kind": "rect@1", "layer": "main", "params": {"box": [50, 0, 10, 10], "paint": {"fill": {"steps": ends}}}},
-        }));
-        doc["collections"]["ends"] = json!({"members": ["a", "c"]});
-        let r = draw(&doc).unwrap_err();
-        assert_eq!(
-            (r.code, r.path.as_str()),
-            ("bad_paint", "items/b/params/paint/fill/steps/over")
-        );
-        doc["items"].as_object_mut().unwrap().remove("b");
-        let f = draw(&doc).unwrap();
-        assert_eq!((solid(&f, "a"), solid(&f, "c")), (ground, ink));
-    }
-
-    #[test]
-    fn a_gradient_spans_another_item_s_box_and_runs_along_strokes_alone() {
-        let gradient = |span: &str| json!({"gradient": {"span": span, "stops": [{"at": 0, "role": "ink"}, {"at": 1, "role": "ground"}]}});
-        let doc = board(json!({
-            "g": {"kind": "group@1", "layer": "main", "params": {}},
-            "p": {"kind": "rect@1", "layer": "main", "parent": "g", "params": {"box": [20, 10, 30, 30]}},
-            "q": {"kind": "rect@1", "layer": "main", "parent": "g", "params": {"box": [120, 30, 40, 30]}},
-            "r": {"kind": "rect@1", "layer": "main", "params": {"box": [0, 0, 10, 10], "paint": {"fill": gradient("g")}}},
-        }));
-        // p and q draw nothing, yet the group's box is theirs: x 20 to 160, y 10 to 60.
-        let doc = {
-            let mut d = doc;
-            for k in ["p", "q"] {
-                d["items"][k]["params"]["paint"] = json!({"fill": {"role": "ink"}});
-            }
-            d
-        };
-        let f = draw(&doc).unwrap();
-        let Mark::Rect {
-            fill: Fill::Ramp(r),
-            ..
-        } = mark_of(&f, "r")
-        else {
-            panic!("r's fill is a ramp")
-        };
-        assert_eq!(
-            r.geometry,
-            paint::Geometry::Linear {
-                from: [20.0, 35.0],
-                to: [160.0, 35.0]
-            }
-        );
-        let mut missing = doc.clone();
-        missing["items"]["r"]["params"]["paint"] = json!({"fill": gradient("nowhere")});
-        assert_eq!(draw(&missing).unwrap_err().code, "ref_unresolved");
-        let mut fill_along = doc.clone();
-        fill_along["items"]["r"]["params"]["paint"]["fill"]["gradient"]["kind"] = json!("along");
-        assert_eq!(draw(&fill_along).unwrap_err().code, "gradient_kind");
-    }
-
-    #[test]
-    fn a_path_draws_at_most_10_000_dashes() {
-        let dashed = |count: u64| {
-            board(json!({"o": {"kind": "circle@1", "layer": "main",
-                "params": {"center": [50, 50], "r": 40, "paint": {"stroke": {"role": "ink", "dash": {"count": count}}}}}}))
-        };
-        let most = draw(&dashed(10_000)).unwrap();
-        let Mark::Shape {
-            stroke: Some(line), ..
-        } = mark_of(&most, "o")
-        else {
-            panic!("a stroked circle is an outline")
-        };
-        assert_eq!(line.dashes, Some(10_000));
-        let r = draw(&dashed(10_001)).unwrap_err();
-        assert_eq!(
-            (r.code, r.path.as_str()),
-            ("out_of_range", "items/o/params/paint/stroke/dash/count")
-        );
-    }
-
-    #[test]
-    fn a_document_s_mark_sets_hold_at_most_16m_rows_together() {
-        let set = |k: usize| {
-            (
-                format!("s{k:02}"),
-                json!({"kind": "marks@1", "layer": "main", "params": {"mark": "point", "n": 1_000_000}}),
-            )
-        };
-        let items: Map<_, _> = (0..17).map(set).collect();
-        let r = draw(&board(Value::Object(items))).unwrap_err();
-        assert_eq!(
-            (r.code, r.path.as_str()),
-            ("out_of_range", "items/s16/params/n")
-        );
-    }
-
-    #[test]
-    fn an_image_is_named_by_its_hash_and_needs_its_alt_text() {
-        let hash = "ab".repeat(32);
-        let ok = board(json!({"shot": {"kind": "image@1", "layer": "main",
-            "params": {"asset": hash, "box": [0, 0, 100, 50], "fit": "cover", "alt": "The failing step"}}}));
-        let f = draw(&ok).unwrap();
-        let Mark::Image { asset, fit, .. } = &f.layers[0].marks[0].mark else {
-            panic!("an image")
-        };
-        assert_eq!((asset.as_str(), *fit), (hash.as_str(), ImageFit::Cover));
-        let mut no_alt = ok.clone();
-        no_alt["items"]["shot"]["params"]["alt"] = json!("");
-        assert_eq!(draw(&no_alt).unwrap_err().code, "alt_missing");
-        let mut by_path = ok.clone();
-        by_path["items"]["shot"]["params"]["asset"] = json!("/tmp/shot.png");
-        assert_eq!(draw(&by_path).unwrap_err().code, "bad_asset");
-    }
-    /// The non-zero winding of `verbs` about `p`, from its sub-paths flattened at 64 points a
-    /// segment.
-    fn winding(verbs: &[Verb], p: [f64; 2]) -> i32 {
-        let mut w = 0;
-        for sub in pathops::subs_of(verbs) {
-            let mut pts: Vec<[f64; 2]> = Vec::new();
-            for seg in &sub.segs {
-                for i in 0..64 {
-                    pts.push(seg.at(i as f64 / 64.0));
-                }
-            }
-            let n = pts.len();
-            for i in 0..n {
-                let (a, b) = (pts[i], pts[(i + 1) % n]);
-                if a[1] <= p[1] {
-                    if b[1] > p[1] && (b[0] - a[0]) * (p[1] - a[1]) > (p[0] - a[0]) * (b[1] - a[1])
-                    {
-                        w += 1;
-                    }
-                } else if b[1] <= p[1]
-                    && (b[0] - a[0]) * (p[1] - a[1]) < (p[0] - a[0]) * (b[1] - a[1])
-                {
-                    w -= 1;
-                }
-            }
-        }
-        w
-    }
-
-    #[test]
-    fn a_crescent_shade_sits_on_the_far_side_and_its_highlight_on_the_near_side() {
-        // #160, Paint: shade: a 40 u circle lit from the left (light 180°) shaded by 8 u with a
-        // 10 u highlight. The shade covers a point near the right edge and none near the left
-        // edge; the highlight the other way round; the middle keeps the fill.
-        let doc = board(json!({
-            "ball": {"kind": "circle@1", "layer": "main", "order": "a0", "params": {
-                "center": [100, 50], "r": 40,
-                "paint": {"fill": {"role": "ink"}, "shade": {"kind": "crescent", "role": "ink", "offset": 8, "light": 180,
-                    "highlight": {"role": "ground", "offset": 10}}}}},
-        }));
-        let f = draw(&doc).unwrap();
-        let verbs_of = |item: &str| -> Vec<Verb> {
-            f.layers[0]
-                .marks
-                .iter()
-                .find_map(|m| match &m.mark {
-                    Mark::Shape { item: i, verbs, .. } if i == item => Some(verbs.clone()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("{item} is drawn"))
-        };
-        let (shade, highlight) = (verbs_of("ball#shade"), verbs_of("ball#highlight"));
-        let (far, near, middle) = ([136.0, 50.0], [64.0, 50.0], [100.0, 50.0]);
-        assert_ne!(winding(&shade, far), 0, "the shade covers the far side");
-        assert_eq!(winding(&shade, near), 0, "the shade leaves the near side");
-        assert_eq!(winding(&shade, middle), 0, "the shade leaves the middle");
-        assert_ne!(
-            winding(&highlight, near),
-            0,
-            "the highlight covers the near side"
-        );
-        assert_eq!(
-            winding(&highlight, far),
-            0,
-            "the highlight leaves the far side"
-        );
-        assert_eq!(
-            winding(&highlight, middle),
-            0,
-            "the highlight leaves the middle"
-        );
-    }
-
-    #[test]
-    fn marks_draw_by_z_then_by_the_tree_not_by_flat_order_keys() {
-        // #160: a group's child draws with its group, after an earlier top-level item, whatever
-        // its own order key says; a z above lifts it over everything in the layer.
-        let doc = |z: f64| {
-            board(json!({
-                "r": {"kind": "rect@1", "layer": "main", "order": "a3", "params": {"box": [0, 0, 10, 10], "paint": {"fill": {"role": "ink"}}}},
-                "g": {"kind": "group@1", "layer": "main", "order": "a5", "params": {}},
-                "c": {"kind": "rect@1", "layer": "main", "order": "a0", "parent": "g", "params": {"box": [5, 5, 10, 10], "z": z, "paint": {"fill": {"role": "ink"}}}},
-                "d": {"kind": "rect@1", "layer": "main", "order": "a1", "params": {"box": [50, 50, 10, 10], "z": -1, "paint": {"fill": {"role": "ink"}}}},
-            }))
-        };
-        let order = |z: f64| -> Vec<String> {
-            draw(&doc(z)).unwrap().layers[0]
-                .marks
-                .iter()
-                .map(|m| m.mark.item().to_string())
-                .collect()
-        };
-        assert_eq!(order(0.0), ["d", "r", "c"]);
-        assert_eq!(order(1.0), ["d", "r", "c"]);
-        let mut below = doc(0.0);
-        below["items"]["r"]["params"]["z"] = json!(2);
-        let marks: Vec<String> = draw(&below).unwrap().layers[0]
-            .marks
-            .iter()
-            .map(|m| m.mark.item().to_string())
-            .collect();
-        assert_eq!(marks, ["d", "c", "r"]);
-    }
-}
+mod tests;

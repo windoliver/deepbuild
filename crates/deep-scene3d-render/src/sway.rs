@@ -14,6 +14,7 @@ const SOURCE: &str = include_str!("sway.wgsl");
 /// Vertices a workgroup moves.
 const WORKGROUP: u32 = 64;
 
+deep_gpu::paired! { params: "sway.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Params {
@@ -24,10 +25,13 @@ struct Params {
     time: [f32; 4],
     counts: [u32; 4],
 }
+}
 
 /// One swaying solid's buffers: its params, and the gust the pass last used.
 struct Mover {
     params: wgpu::Buffer,
+    /// The params its buffer holds.
+    moved: Option<Params>,
     reading: wgpu::Buffer,
     bind: wgpu::BindGroup,
     vertices: u32,
@@ -37,9 +41,16 @@ struct Mover {
 pub struct Sways {
     pipeline: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout)>,
     movers: BTreeMap<Shape, Mover>,
+    /// Whether the pass has run, for #2657's planted `sway_first_frame_only`.
+    ran: bool,
 }
 
 impl Sways {
+    /// #1431: lets go of `shape`'s sway once its mesh is freed.
+    pub fn remove(&mut self, shape: Shape) {
+        self.movers.remove(&shape);
+    }
+
     /// The swaying mesh `m` of `shape`, whose rest vertices `v` the pass reads and whose drawn
     /// vertices it writes into `drawn`.
     pub fn add(
@@ -120,6 +131,7 @@ impl Sways {
             shape,
             Mover {
                 params,
+                moved: None,
                 reading,
                 bind,
                 vertices,
@@ -136,17 +148,22 @@ impl Sways {
         Some(f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
-    /// Writes every swaying solid's vertices at this frame's t, in one submission.
-    pub fn move_all(&self, device: &Device, scene: &Scene) {
+    /// Writes every swaying solid's vertices at this frame's t, in one submission. A solid whose
+    /// params hold uploads none again and keeps the vertices its pass last wrote, so a frame in
+    /// which every one holds records no pass and submits nothing (#2657).
+    pub fn move_all(&mut self, device: &Device, scene: &Scene, first_frame_only: bool) {
         let Some((pipeline, _)) = &self.pipeline else {
             return;
         };
+        if first_frame_only && self.ran {
+            return;
+        }
         let mut moving = Vec::new();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let (Some(at), Some(sway), Some(mover)) = (
                 s.sway,
                 s.mesh.as_ref().and_then(|m| m.sway.as_ref()),
-                self.movers.get(&s.shape),
+                self.movers.get_mut(&s.shape),
             ) else {
                 continue;
             };
@@ -168,16 +185,22 @@ impl Sways {
                 time: [at.t as f32, 0.0, 0.0, 0.0],
                 counts: [mover.vertices, at.seed as u32, (at.seed >> 32) as u32, 0],
             };
+            let held = mover.moved.as_ref();
+            if held.is_some_and(|m| bytemuck::bytes_of(m) == bytemuck::bytes_of(&p)) {
+                continue;
+            }
+            mover.moved = Some(p);
             deep_gpu::alloc::outside(|| {
                 device
                     .queue
                     .write_buffer(&mover.params, 0, bytemuck::bytes_of(&p))
             });
-            moving.push(mover);
+            moving.push((mover.bind.clone(), mover.vertices));
         }
         if moving.is_empty() {
             return;
         }
+        self.ran = true;
         deep_gpu::alloc::outside(|| {
             let mut encoder =
                 device
@@ -186,14 +209,15 @@ impl Sways {
                         label: Some("scene3d sway"),
                     });
             {
+                deep_gpu::counted::compute_pass();
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some("scene3d sway"),
                     timestamp_writes: None,
                 });
                 pass.set_pipeline(pipeline);
-                for mover in moving {
-                    pass.set_bind_group(0, &mover.bind, &[]);
-                    pass.dispatch_workgroups(mover.vertices.div_ceil(WORKGROUP).max(1), 1, 1);
+                for (bind, vertices) in moving {
+                    pass.set_bind_group(0, &bind, &[]);
+                    pass.dispatch_workgroups(vertices.div_ceil(WORKGROUP).max(1), 1, 1);
                 }
             }
             device.queue.submit([encoder.finish()]);
@@ -220,4 +244,72 @@ fn inverse(m: &[[f64; 4]; 3]) -> [[f32; 4]; 3] {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::tests::{orbiting_camera, stamped};
+    use crate::{Planted, Renderer};
+    use deep_canvas_scene3d::frames::Frames;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::Labels;
+    use deep_gpu::device::{Backend, Gpu};
+    use serde_json::json;
+
+    /// A swaying tree and a subsurface slab under a still camera.
+    fn doc() -> serde_json::Value {
+        stamped(
+            &[
+                ("cam", orbiting_camera().0),
+                (
+                    "needles",
+                    json!({"kind": "material@1", "params": {"base_color": [0.1, 0.4, 0.2, 1], "roughness": 0.8}}),
+                ),
+                (
+                    "wax",
+                    json!({"kind": "material@1", "params": {"base_color": [0.8, 0.7, 0.6, 1], "subsurface": {"weight": 1}}}),
+                ),
+                (
+                    "tree",
+                    json!({"kind": "lathe@1", "params": {"outline": [[0.15, 0, false], [0.15, 1, false], [1, 1, false], [0, 3, false]], "segments": 8}, "material": "needles", "modifiers": [{"kind": "mod.sway@1", "params": {"amount": 0.3, "wind": {"direction": 0, "speed": 5, "gust": {"scale": 20}}, "seed": 7}}], "at": {"pos": [0, 0, 0]}}),
+                ),
+                (
+                    "slab",
+                    json!({"kind": "mark.box@1", "params": {"size": [1, 1, 1]}, "at": {"pos": [3, 0.5, 0]}, "material": "wax"}),
+                ),
+            ],
+            json!({}),
+        )
+    }
+
+    fn look() -> Look3 {
+        Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap()
+    }
+
+    /// Canvas primitives, Frame budget: a still view draws nothing. A frame whose scene holds,
+    /// a swaying tree and a subsurface slab in it, writes nothing to the queue; a later t
+    /// writes the tree's params again.
+    #[test]
+    fn a_frame_whose_scene_holds_writes_nothing_for_a_swaying_and_a_subsurface_part() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let (doc, look) = (doc(), look());
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+        let mut renderer = Renderer::new(&device, Planted::default());
+        let mut writes = |t: i64| {
+            frames
+                .at(t, [128, 96], &Default::default(), &mut labels)
+                .unwrap();
+            let before = device.device.counts().read();
+            renderer.prepare(&device, frames.scene(), &look);
+            device.device.counts().read().since(before).writes
+        };
+        let first = writes(0);
+        assert!(first > 0, "the first frame writes its uniforms");
+        assert_eq!(writes(0), 0, "the same frame again");
+        assert!(writes(211_680_000) > 0, "the tree 0.3 s on");
+        let raised = device.take_raised();
+        assert!(raised.is_empty(), "the device raised: {raised:?}");
+    }
 }

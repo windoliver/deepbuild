@@ -10,6 +10,7 @@
 //! Documents several writers share (issue #96) are in [`crate::shared`]: patches, undo, reads,
 //! history, the by-writer lens, the record and the clock's latch.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
@@ -17,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use deep_canvas::document::{
-    canonical_in, check_costed, check_packed, Expansion, Issue, Notice, PackPlanted, Packs,
+    canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
 };
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
@@ -25,8 +26,8 @@ use deep_canvas::schedule::{
     Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
 };
 use deep_canvas::show::{
-    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Band, Diff,
-    Scope, Writer, WriterKind,
+    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Diff, Scope,
+    Writer, WriterKind,
 };
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -46,6 +47,18 @@ const SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
 /// The criteria's wrong programs, each reachable only through the scenario's `planted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Planted {
+    /// #1415: a patch whose ops change nothing is committed as a new revision.
+    NoOpCommits,
+    /// #1415: a create of an ID the document holds replaces the item that holds it.
+    CreateOverwrites,
+    /// #1801: a refusal of a removal lists only the first row that names the removed item.
+    RefusalNamesFirstRef,
+    /// #1801: `refs_to` walks only items' parents.
+    RefsParentsOnly,
+    /// #1801: `refs_to` reads the caller's layer alone and answers as if it read the document.
+    RefsReadOneLayer,
+    /// #1801: `cost` leaves out the assets, which items share by their hash.
+    CostWithoutSharedAssets,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
@@ -68,6 +81,35 @@ pub enum Planted {
     ReadsWasmBytes,
     /// #670: render-back adds noise to each snapshot, seeded from the clock.
     SeedsNoiseFromClock,
+    /// #1938: the loop's pixel checks hold on any machine: a verdict read against another
+    /// machine's keeps their PASS or FAIL.
+    PixelChecksHoldAnywhere,
+    /// #1939: a snapshot's light readings measure the whole frame, not the kept subject.
+    LightFromWholeFrame,
+    /// #2513: render.exposure's reduction leaves out the frame's last rows, as a dispatch that
+    /// rounds them down to whole 32-row groups would.
+    ReductionLeavesOutLastRows,
+    /// #1941: the ask for an issue the loop already fixed is raised again, as a new ask, by
+    /// every verdict that finds it back.
+    RegressionAsksEveryVerdict,
+    /// #1941: a requirement's first row on a claim is given again for any later revision.
+    LoopChecksCachedByDoc,
+    /// #1941: a stale patch is a conflict even when no ID it touches changed since its base.
+    StaleFixNeverRebases,
+    /// #456: a render.review requirement passes when its model agrees and finds nothing.
+    ReviewPassesOnYes,
+    /// #456: the review's context also holds its session's name, messages and patch reasons.
+    ReviewSeesSession,
+    /// #456: an observation with no number, or one the ID view doesn't list, is kept.
+    KeepsBadObservation,
+    /// #456: the ID view's colors are salted by a value each process draws afresh.
+    IdViewVariesByRun,
+    /// #456: the taste ask is keyed by the reading's words, not the revision's hash.
+    AskKeyedByWords,
+    /// #456: a revision whose taste ask you answered is asked again.
+    AsksAgainAfterAnswer,
+    /// #456: the reading keeps every finding the model returns.
+    KeepsAllFindings,
     /// #387: content keys leave out the view's locale.
     KeyWithoutLocale,
     /// #387: content keys leave out the view's reduced motion.
@@ -98,6 +140,10 @@ pub enum Planted {
     PartRunsHalf,
     /// #138: `schedule` exits 0 with a failed case in its results.
     ExitZeroWithFailedCase,
+    /// #1972: a path such as `at/pos` is refused with a fix naming `items/at/pos`, without the ID.
+    PatchFixPathWithoutId,
+    /// #1972: a bare op list is refused with a fix naming the envelope without `reason`.
+    PatchFixEnvelopeWithoutReason,
     /// #138: the kit counts a case's declared coverage as reached.
     CountsDeclaredAsReached,
     /// #138: the kit passes a snapshot case without comparing its pixels.
@@ -150,6 +196,10 @@ pub enum Planted {
     ProbeFromDepth,
     /// #1401: a probe that meets nothing answers the item drawn nearest its pixel.
     ProbeNearestItem,
+    /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
+    RenderBack2dOnly,
+    /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
+    SkipsMissingMeshAsset,
     /// #403: a verdict's key names each deliverable by doc ID alone, with no revision.
     VerdictKeyedByDoc,
     /// #403: checks in a claim skip an `unknown_kind` item and judge the rest.
@@ -174,6 +224,12 @@ pub enum Planted {
     Audit(crate::geometry_audit::Planted),
     /// #1921's: a world's outputs' wrong programs, which the physics host names.
     Physics(crate::physics::Planted),
+    /// #1500's: a run carried on across a revision.
+    Join(crate::joins::Planted),
+    /// #525's live worlds' wrong programs.
+    Ahead(crate::stepped::Planted),
+    /// #1250's planted clips.
+    Clip(crate::clip::write::Plant),
     /// #202: a kind_rules requirement counts the working agent's own pack rule as its cover.
     OwnRuleCountsAsCover,
     /// #202: the kind_rules check evaluates a pack kind's recipe rules a second time.
@@ -182,8 +238,24 @@ pub enum Planted {
     KitDefaultsOnly,
     /// #202: the expander walks an instance's inputs in a hash map's order.
     ExpandsInHashOrder,
+    /// #458: a recipe's expansion drops one derived item's stroke.
+    ExpansionDropsStroke,
     /// #1956: the pack check of a kind's migration stops at its first fault.
     MigrationFirstFault,
+    /// #1959: the loader takes one saved major for the whole document.
+    MigrationOneMajor,
+    /// #1959: the migrator at load reads a param set to 0 as left out.
+    MigrationZeroAsLeftOut,
+    /// #1960: the migrator at load renames params only, and carries no path that names one.
+    MigrationRenamesParamsOnly,
+    /// #1960: the migrator at load carries channel targets, and no other path that names a param.
+    MigrationRewritesChannelTargetsOnly,
+    /// #1960: a writer's patch stores its items' migrated params under the major they were saved at.
+    StoreMigratedParamsUnderSavedMajor,
+    /// #1962: the load drops every instance of a kind its pack's version moved.
+    LoaderDropsMovedInstances,
+    /// #1962: the load's move rewrites the kind and runs the target's steps, and carries no path.
+    MoveRewritesKindOnly,
     /// #306: a derived item's seed comes from a counter over expansion order.
     SeedsByExpansionOrder,
     /// #2015: a repeat over elements seeds each derived item with the part's element count too.
@@ -349,12 +421,24 @@ pub enum Planted {
     TargetWritesBakedChannel,
     /// #501: media fills export.target@1's `png` with a reader that is its own writer.
     TargetReaderIsWriter,
+    /// #2085: effects sealed with an operator check that trusts a compute write's index.
+    TrustsWriteIndex,
     /// #501: the mixer's Linux build adds one 16-bit step to every sample.
     MixerLinuxOneStep,
     /// #501: the drop-frame labeller drops frame numbers in the tenth minutes too.
     DropFrameEveryTenthMinute,
     /// #499: a canonical seek decodes its frame from the asset's short-GOP proxy.
     SeekReadsProxy,
+    /// #210: a port sends the steps a seek plays again.
+    PortSendsOnSeek,
+    /// #210: a mute silences the plug-in's output and leaves a sound port's out side sending.
+    MuteLeavesPortSending,
+    /// #210: the gate trusts the document's sound flag over the plug-in's port.
+    GateTrustsDocumentSound,
+    /// #210: the web export writes a port into its bundle.
+    WebExportKeepsPort,
+    /// #211: the web export compares only an init asset's size with `web_max`, never `written_max`.
+    WebExportChecksInitOnly,
     /// #498: the gate trusts a shipped panel: its own request to play sounds.
     ShippedPanelsUngated,
     /// #498: the reserved-sound comparer refuses only an asset whose hash is a reserved sound's.
@@ -379,6 +463,9 @@ pub enum Planted {
     BackendKeepsRemovedDevice,
     /// #499: after a device change the clock counts t from the new stream's sample 0.
     ClockRestartsFromSample0,
+    /// #525: a golden is compared under another runtime digest; an export's receipt leaves it out.
+    GoldenComparesAcrossDigests,
+    ReceiptOmitsRuntimeDigest,
     /// #421: a view keeps an item only when its bounds' centre is inside.
     CullByCenter,
     /// #421: a node's hierarchy bounds union only its direct children's own bounds.
@@ -397,6 +484,9 @@ pub enum Planted {
     DeviationOneWay,
     /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
+    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test
+    /// out.
+    ShadedCountSkipsDepthTest,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
     /// #1551: the window's display link keeps running while it is still.
@@ -563,6 +653,8 @@ pub struct Card {
     pub question: String,
     pub options: Vec<String>,
     pub slot: Slot,
+    /// #507: how long the ask's default waits once its deadline starts, in flicks.
+    pub deadline: Option<i64>,
 }
 
 /// Where the card draws: the slot its view reserved (#393), or, with `displays`, where the
@@ -602,6 +694,8 @@ pub struct Frames {
     pub paced: bool,
     pub revise: Option<(usize, Value)>,
     pub pixels: bool,
+    /// #538: each frame's compares and remap times.
+    pub timings: bool,
 }
 
 pub struct Show {
@@ -622,448 +716,16 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
-pub struct PatchCall {
-    pub via: Via,
-    pub doc: String,
-    pub body: Body,
-}
-
-pub enum Call {
-    /// #411: deep_query, and deep.canvas.read for a check plug-in.
-    SceneQuery(Box<crate::query::Query>),
-    /// #411: a deep_show or deep show call in a diagnostic mode; #412: from its readings' cursor.
-    Mode(Box<Show>, Box<crate::modes::ModeArgs>),
-    /// #379: the cost model's micro-benchmark.
-    Costs,
-    /// #140: the network seam's conformance suite.
-    NetworkSuite(Box<crate::seams::Suite>),
-    /// #309: a test client on the network seam's macOS backend.
-    RelayClient(Box<crate::seams::RelayClient>),
-    /// #855: rekeys the process's content keys under a hash, once.
-    Migrate(deep_canvas::schedule::HashVersion),
-    /// #855: computes every content key of a session's revision afresh, `runs` times, timed.
-    Keys {
-        doc: String,
-        runs: usize,
-    },
-    /// #1901: the machine fingerprint kept output is keyed by.
-    Fingerprint,
-    /// #1901: a document's frame, capture or final at a time, through the kept-output cache.
-    Draw {
-        doc: String,
-        t: EvalTime,
-        output: &'static str,
-    },
-    /// #1901: the padded key input built twice, its padding from two seeds, and its keys.
-    PaddedKey {
-        fields: u64,
-        seeds: [u64; 2],
-    },
-    Show(Box<Show>),
-    Patch(Box<PatchCall>),
-    Read {
-        doc: String,
-        via: Option<Via>,
-    },
-    History {
-        doc: String,
-        item: String,
-    },
-    ByWriter(String),
-    Revisions(String),
-    /// The sealed set as the build holds it (#305).
-    Registry,
-    /// #420: an item's built mesh, or its count from its params.
-    Geometry(Box<crate::geometry::Geometry>),
-    /// #420: every kind's schema, dirty map, reads, fixture and sweep.
-    KindSchemas,
-    /// #421: the spatial index's bounds and the answers to its queries.
-    Spatial(Box<crate::spatial::Spatial>),
-    /// #539: a document's logic items stepped on its input track, with logic.determinism.
-    Logic(Box<crate::picks::LogicCall>),
-    /// #2014: rays met by a terrain plate's drawn triangles, its physics shape and a pick.
-    TerrainRays(Box<crate::terrain::TerrainRays>),
-    /// #306: the pack store's rows.
-    Packs,
-    /// #306: one pack version installed mid-run; #200: through a session, which wrote it.
-    InstallPack {
-        id: String,
-        dir: PathBuf,
-        session: Option<String>,
-    },
-    /// #1958: one pack version uninstalled: retired, then the store's sweep.
-    UninstallPack {
-        id: String,
-        version: String,
-    },
-    /// #200: `deep://registries/<core version>`.
-    Registries,
-    /// #490: `fn`, one expression of the closed function list.
-    Fn(Box<Map<String, Value>>),
-    /// #490: `path`, an item's drawn path.
-    Path {
-        doc: String,
-        item: String,
-    },
-    /// #412: deep_kinds, its fields as the call gave them.
-    Kinds(Value),
-    /// #238: the sandbox module's counts of checks, links, rewrites and check-time runs.
-    Sandbox,
-    /// #238: the providers a document's current revision ran at check, with their output.
-    Provided(String),
-    /// #415: the check-time validation of one data asset in a layout of `data.layout@1`.
-    Validate {
-        layout: String,
-        path: PathBuf,
-    },
-    /// #200: an entry of a registry by name, through a document's pinned packs, `runs` times.
-    Lookup {
-        doc: String,
-        registry: String,
-        name: String,
-        runs: usize,
-    },
-    Screen,
-    /// The sealed plan as published at `deep://schedule/<core version>` (#387).
-    Schedule,
-    /// Every canvas module's fixtures (#387).
-    Fixtures,
-    /// One frame of a document's session (#387).
-    Eval(Box<Eval>),
-    /// The valid-rates rule for one rate, with no document (#488).
-    Rate(crate::time::RateCall),
-    /// A time literal resolved against a document's current revision (#488).
-    Time {
-        doc: String,
-        text: String,
-    },
-    /// An export of a document's current revision planned at its rates (#488).
-    Export(crate::time::Export),
-    /// #501: an export through a sealed `export.target@1` entry.
-    ExportRun(Box<crate::export::Job>),
-    /// #501: a document's session state, read or set.
-    Session {
-        doc: String,
-        set: Option<Value>,
-    },
-    /// #501: the export's GPU hash pass on given BGRA8 frames.
-    FrameHash {
-        frames: Vec<([u32; 2], String)>,
-        software: bool,
-    },
-    /// #501: the cross-machine audio check on two float WAVs.
-    CrossMachine([String; 2]),
-    /// #1897: the GPU pixel hash on frames from the evidence store, beside its CPU twin.
-    PixelHash(Vec<([u32; 2], deep_gpu::pixel_hash::Format, String)>),
-    /// A document's session played on a virtual display to `to` (#488).
-    Play {
-        doc: String,
-        display_hz: u32,
-        to: i64,
-        /// #501: list each presented frame's display time, time evaluated and hash.
-        presented: bool,
-    },
-    /// Seeking against playing, on canonical renders (#488).
-    Determinism(crate::time::Determinism),
-    /// `count` frames of a session from `from`, `step` apart, with the scheduler's own costs.
-    Frames(Box<Frames>),
-    /// #856: the shaped-run cache's runs of a text, the times each was shaped and who draws it.
-    ShapedRuns(String),
-    /// #854: patches to a shared document, each timed from its arrival to the settled frame.
-    Settle(Box<crate::efficiency::Settle>),
-    /// #854: deep_query's summary or one page of a document's rows.
-    Query(crate::efficiency::Query),
-    /// The replica's `see`: a panel's accessibility tree as data and every announcement it made (#376).
-    See(String),
-    /// Shows or hides a panel from this call on.
-    Panel {
-        panel: String,
-        visible: bool,
-    },
-    /// An item's interned handle in the session's current revision.
-    Intern {
-        doc: String,
-        id: String,
-    },
-    /// The item a handle names, or `stale_handle`.
-    Resolve {
-        doc: String,
-        handle: Value,
-    },
-    /// A new batch of outside data for a document's source: `<source>.<column>` → f64 bytes.
-    Batch {
-        doc: String,
-        source: String,
-        columns: BTreeMap<String, Vec<u8>>,
-    },
-    /// The canvas conformance kit (#138).
-    Kit(Box<crate::kit::KitCall>),
-    /// Your input to a panel's canvas (#383).
-    Input {
-        panel: String,
-        event: deep_canvas::scope::Event,
-    },
-    /// A panel's interaction scope, with no input (#383).
-    Scope(String),
-    /// The frames a panel presented up to now (#383).
-    Presented(String),
-    /// Your pop-out of a panel's view onto a display, with your input's serial (#400).
-    PopOut {
-        panel: String,
-        display: String,
-        serial: Option<u64>,
-        full_screen: bool,
-        /// The call carries a session: an agent asking.
-        agent: bool,
-    },
-    /// The window server's report of your drag of a window (#400).
-    MoveWindow {
-        window: String,
-        rect: [f64; 4],
-        agent: bool,
-    },
-    /// The window server's report of the key window, `None` for another app's (#400).
-    Activate {
-        window: Option<String>,
-        agent: bool,
-    },
-    /// The platform's report that a window is, or is no longer, frontmost (#140).
-    Frontmost {
-        window: String,
-        front: bool,
-        agent: bool,
-    },
-    /// A window of another app the test window backend stacks above the app's (#140); with no
-    /// occlusion report the backend never tells the card about it.
-    TestWindow,
-    /// The window and input backends' capability table (#140).
-    WindowCaps,
-    /// The OS's report of the thermal state: whether the Mac is hot (#400).
-    Thermal {
-        hot: bool,
-        agent: bool,
-    },
-    /// The window server's report that you hid a window or showed it again (#400).
-    HideWindow {
-        window: String,
-        hidden: bool,
-        agent: bool,
-    },
-    /// Every open window (#400).
-    Windows,
-    /// The layout as the app would save it now (#400).
-    Layout,
-    /// The question card as it stands now (#400).
-    CardState,
-    /// A press on the card's option, stamped by its platform at `t` and delivered now (#327).
-    Press {
-        t: i64,
-        phase: PressPhase,
-        option: String,
-    },
-    /// One of the card's `rearm_on` changes, now (#327).
-    Rearm(String),
-    /// A panel's view drawn: its revision with the view's filters, isolation and lens (#383).
-    View(String),
-    /// #501: what a panel's film viewer shows.
-    Viewer(String),
-    /// Your words from a panel's ask box to a session, about what you point at (#384).
-    Ask {
-        panel: String,
-        session: String,
-        words: String,
-        pointer: Option<[f64; 2]>,
-    },
-    /// A session's messages as its agent reads them (#384).
-    Messages(String),
-    /// A session's render-back of a document at a time as of a revision (#384), through a
-    /// camera, with pixel probes (#1401).
-    RenderBack {
-        session: String,
-        doc: String,
-        t: i64,
-        rev: u64,
-        size: Option<[u16; 2]>,
-        probes: crate::probe::Probes,
-    },
-    /// The parity suite's manifest (#138).
-    Manifest,
-    /// The check catalog (#138).
-    Catalog,
-    /// Judges a claim on its deliverables' current revisions and records the verdict (#403).
-    Verdict(String),
-    /// Every verdict made on a claim, `stale` as of now (#403).
-    Verdicts(String),
-    /// #405: an answer to the approval asks a geometry audit opened on a claim's requirement.
-    Answer {
-        via: Option<Via>,
-        claim: String,
-        requirement: String,
-        yes: bool,
-    },
-    /// A fixture's snapshot on a backend, judged against the golden store (#138).
-    Golden {
-        fixture: String,
-        backend: String,
-    },
-    /// Records a fixture's snapshot in the golden store, untriaged, by whoever calls (#138).
-    Record {
-        via: Option<Via>,
-        fixture: String,
-        backend: String,
-    },
-    /// A fixture's golden digests (#138).
-    Goldens {
-        fixture: String,
-    },
-    /// One decision, taken only from you (#138).
-    Decide {
-        via: Option<Via>,
-        decision: Value,
-    },
-    /// Records a corpus document as this build saves and draws it (#138).
-    CorpusRecord {
-        corpus: PathBuf,
-        name: String,
-        document: Value,
-        times: Vec<i64>,
-    },
-    /// Two images judged under a tolerance (#138).
-    CompareImages {
-        expected: PathBuf,
-        actual: PathBuf,
-        tolerance: Value,
-    },
-    /// The trusted ring's calls (#401).
-    Ring(Box<crate::ring::RingCall>),
-    /// Terminals, streams and the session page's terminal tab (#402).
-    Term(Box<crate::terminal::TermCall>),
-    /// A capture for a bug report, its ask and its send (#105).
-    Capture(Box<crate::capture::CaptureCall>),
-    /// The decode worker's probes, decodes and proxies, an export, and the helpers (#498).
-    Media(Box<crate::media::MediaCall>),
-    /// The device gate: documents of strips, Play, the gate's fields, the device's output (#498).
-    Gate(Box<crate::gate::GateCall>),
-    /// #499: the media module's mix.
-    Mix(Box<crate::mixdown::MixCall>),
-    /// #499: the test audio backend's devices, the transport log and a logic item's state.
-    Audio(Box<crate::audio::AudioCall>),
-}
-
-/// `eval`'s `t` (#488): a flick count, or a time literal resolved against the document's frame
-/// rate and markers, never a fixed 60/1.
-#[derive(Clone, Debug)]
-pub enum EvalTime {
-    Flicks(i64),
-    Literal(String),
-}
-
-/// One `eval` call (#387).
-pub struct Eval {
-    pub doc: String,
-    pub t: EvalTime,
-    /// `locale` and `reduced_motion`, over the document's defaults.
-    pub view: Map<String, Value>,
-    pub clean: bool,
-    pub perturb: Option<String>,
-    pub pixels: bool,
-    /// #493: the film block, camera poses, a reduced-motion cut's dissolve, parallax and glyphs.
-    pub film: bool,
-    pub size: Option<[u16; 2]>,
-    /// #855: each node's Debug text digest beside its result, a diagnostic only.
-    pub debug_text: bool,
-    /// #497: arrays to answer as the frame read them; #1918: item paths whose values it answers.
-    pub arrays: Vec<String>,
-    pub paths: Vec<String>,
-    /// #504: the document's input track for this evaluation, over the hub's.
-    pub track: Option<Vec<Value>>,
-}
-
-pub struct Scenario {
-    pub evidence: PathBuf,
-    pub sessions: BTreeMap<String, Session>,
-    pub processes: Vec<Process>,
-    pub panels: BTreeMap<String, Panel>,
-    pub docs: BTreeMap<String, String>,
-    /// #504: the claim or ask each document was minted for (`docs.<id>.for`), where named.
-    pub docs_for: BTreeMap<String, String>,
-    pub record: BTreeMap<String, RecordObject>,
-    /// #629: a replay's run record entries, each as a `run` call's reply gave it (`record` as a
-    /// list).
-    pub runs: Vec<Value>,
-    pub claims: BTreeMap<String, Claim>,
-    pub window: Option<[f64; 2]>,
-    /// The display the window is on, px: full screen fills it (#383).
-    pub display: Option<[f64; 2]>,
-    /// The record's verdicts by ID, each as `verdict.made` writes it, its `key` naming the
-    /// record states it read (#383: what a change to a selected value would make stale).
-    pub verdicts: Map<String, Value>,
-    pub card: Option<Card>,
-    /// The displays connected, the first the main display (#400); empty without them.
-    pub displays: Vec<placement::Display>,
-    /// A layout an earlier run saved, which the app reopens from (#400).
-    pub layout: Option<placement::Layout>,
-    /// #400's wrong programs.
-    pub placement_planted: placement::Planted,
-    pub fault: Option<Fault>,
-    pub planted: Option<Planted>,
-    /// A canvas module's wrong program by name, which the scheduler hands its operators (#420).
-    pub module_planted: Option<String>,
-    /// A first-party pack's planted twin by name, applied as the store reads the pack (#433).
-    pub pack_planted: Option<String>,
-    pub calls: Vec<Call>,
-    /// Each call's arrival on the clock, in flicks (0 without one).
-    pub at: Vec<i64>,
-    /// The shared documents as a release stored them, by doc ID (#96).
-    pub seeds: BTreeMap<String, Value>,
-    /// The hub's state folder: layer files by hash and the record.
-    pub state: Option<PathBuf>,
-    /// Each session's quota (Writer connection).
-    pub quotas: BTreeMap<String, Quota>,
-    pub clock: Option<Clock>,
-    pub commit_fault: Option<CommitFault>,
-    /// The hub ends at this time as SIGKILL would (#105).
-    pub kill_at: Option<i64>,
-    /// Each document session's epoch counter starts here (#387: a long run without running it).
-    pub epoch_start: u32,
-    /// Ties break by a shuffle from this seed instead of by name and order (#387).
-    pub shuffle: Option<u32>,
-    /// The hash the process keys with until a `migrate` call (#855).
-    pub hash: deep_canvas::schedule::HashVersion,
-    /// The golden store; without it, the repo's committed store (#138).
-    pub goldens: Option<PathBuf>,
-    /// What every backend reports as its OS and driver for this run (#138).
-    pub environment: Map<String, Value>,
-    /// The commit this run renders at (#138); the checkout's HEAD without it.
-    pub commit: Option<String>,
-    /// The machine the hub runs on, its environment fingerprint (#379); this machine without it.
-    pub machine: Option<Map<String, Value>>,
-    /// The camera and microphone DeepBuild can open, and the OS's answer for each (#498).
-    pub devices: crate::capture::Devices,
-    /// The decode worker's caps for this run (#498).
-    pub decode_caps: deep_codecs::Caps,
-    /// #499: the test audio backend, which replaces the platform's output at its boundary.
-    pub audio: Option<crate::audio::Backend>,
-    /// The packs installed in the store before the first call (#306), each `(owner/name, dir)`.
-    pub packs: Vec<(String, PathBuf)>,
-    /// #1961: your notes the hub holds when the run starts, each `{note, doc, item, …}`.
-    pub notes: Vec<Value>,
-    /// #200: the hub's installed slot fills, each `{slot, fill, kit}` with the kit result the hub
-    /// recorded at install.
-    pub installed: Vec<Value>,
-    /// #412: the entries plug-ins fill, each `{plugin, registry, entry, kit}` with the kit result
-    /// the hub recorded for it on this core.
-    pub plugin_entries: Vec<Value>,
-    /// #412: a folder of guides and examples (`gallery.json` and its files) used in place of the
-    /// installed ones.
-    pub gallery: Option<PathBuf>,
-    /// #412: the corpus runner's recorded runs, `{example, module_set, played, exit}`, last last.
-    pub corpus_runs: Vec<Value>,
-    /// Every session's pool in place of its budget class's (#857).
-    pub threads: Option<usize>,
-    /// Work that isn't a frame, running from before the first call to after the last (#857).
-    pub background: Vec<Job>,
-}
+mod bands;
+mod call;
+mod pack_order;
+mod planted;
+pub(crate) mod presented;
+mod revise;
+pub use call::*;
+use pack_order::required_first;
+use planted::read_programs;
+pub(crate) use planted::{clock_noise, export_noise};
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
@@ -1078,10 +740,17 @@ pub struct Row {
     pub rev: u64,
     pub base_rev: u64,
     pub writer: Writer,
+    /// The patch that made it; `None` for a whole revision (#1721).
+    pub patch: Option<String>,
     pub hash: String,
     pub state: &'static str,
     /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
+}
+
+/// A document's current revision among `revisions`.
+pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> Option<&'r Row> {
+    revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
 
 /// The hub's state while a scenario runs.
@@ -1090,6 +759,11 @@ pub struct Hub<'a> {
     pub startup: &'a Startup,
     pub revisions: BTreeMap<String, Vec<Row>>,
     pub shared: BTreeMap<String, Shared>,
+    /// What #96 holds of each document the hub minted, beside its `revisions` (#1721); those opened
+    /// from the record that no call has drawn yet, and those whose newest bytes are gone, by hash.
+    pub minted: BTreeMap<String, Shared>,
+    pub asleep: BTreeSet<String>,
+    pub unread: BTreeMap<String, String>,
     /// The clock's time, in flicks: a read shows what is current then.
     pub now: i64,
     /// When each writer's applied patches were checked, for its quota.
@@ -1104,6 +778,10 @@ pub struct Hub<'a> {
     /// #427's planted `mode_ids_by_count`: each document's mode visible table, by item count.
     pub mode_ids: BTreeMap<String, ModeIds>,
     pub renderer: Renderer,
+    /// #506: each inset's picture its 3D frames drew last, by key.
+    pub(crate) inset_pictures: BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
+    /// #903: the tour pointer's anchors of the played form last asked for, by control and time.
+    pub(crate) tour_anchors: crate::tour::Anchors,
     /// The scheduler every document session shares, with its content-key cache (#387).
     pub sched: Scheduler<'a>,
     /// The scenario's background jobs' progress (#857).
@@ -1116,15 +794,21 @@ pub struct Hub<'a> {
     pub forms: BTreeMap<String, Value>,
     /// Each document's session.
     pub sessions: BTreeMap<String, DocSession>,
+    /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
+    pub(crate) clips: crate::clip::Clips,
     /// Panels a `panel` call showed or hid.
     pub panels_shown: BTreeMap<String, bool>,
     /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there
     /// is none.
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
+    /// #1719: the looks its 3D frames draw in, kept by their hash.
+    pub looks3: BTreeMap<String, crate::scene3d::look::Dressed>,
     /// The GPU pixel hash's pipeline, built on the first canonical render it hashes (#405).
     pub hash_pass: Option<deep_gpu::pixel_hash::PixelHash>,
     /// A 3D revision's snapshot drawn for the call being presented, with its size.
-    pub pending3d: Option<Result<Raster, ()>>,
+    pub pending3d: Option<Result<Raster, Unfit>>,
+    /// #1939: that snapshot's light readings, for the document's kept subject.
+    pub pending_light: Option<Value>,
     /// Each panel's interaction scope (#383).
     pub scopes: BTreeMap<String, crate::input::PanelScope>,
     /// The input router's last serial.
@@ -1133,12 +817,20 @@ pub struct Hub<'a> {
     pub ring: crate::ring::Ring,
     /// When each revision of a document that isn't shared became current, by doc ID.
     pub shown_at: BTreeMap<String, Vec<(i64, u64)>>,
+    /// #1415: the documents whose session `close` closed.
+    pub closed: BTreeSet<String>,
+    /// #1415: the documents whose newest revision sent was refused, the last good one current.
+    pub refused: BTreeSet<String>,
     /// The messages each session was sent from an ask box, by session ID (#384).
     pub asks: BTreeMap<String, Vec<crate::ask::Asked>>,
     /// The verdicts made on each claim, in the order made, each as recorded (#403).
     pub verdicts_made: BTreeMap<String, Vec<Value>>,
     /// #405: the approval asks a geometry audit made, by ID, each with your answer once given.
     pub audit_asks: BTreeMap<String, Option<bool>>,
+    /// #456: render.review's model calls and the findings its readings kept.
+    pub review: crate::review::State,
+    /// #457: what the GPU light reductions cost since last read: ms, bytes read back, runs.
+    pub light_cost: std::sync::Arc<std::sync::Mutex<[f64; 3]>>,
     /// The pack store (#306): the versions admitted, and one row per offer.
     pub packs: Packs,
     pub pack_rows: Vec<crate::packs::Row>,
@@ -1150,6 +842,10 @@ pub struct Hub<'a> {
     pub expansion_cache: BTreeMap<String, Expansion>,
     /// #544's planted start_on: each session's first evaluated time since its revision loaded.
     pub first_frames: BTreeMap<String, i64>,
+    /// #1500's planted capture: each step a carried-on run ran, by document, as the logic call's row.
+    pub carried_rows: BTreeMap<String, BTreeMap<i64, Value>>,
+    /// #538's planted lookup: each copy table's key order in its document's first revision.
+    pub first_orders: BTreeMap<String, Vec<String>>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -1160,6 +856,8 @@ pub struct Hub<'a> {
     pub media: crate::media::Media,
     /// The device gate's owners and their voices (#498).
     pub gate: crate::gate::Gate,
+    /// #210: the plug-ins' ports, their state and the pieces playing under them.
+    pub ports: crate::ports::Ports,
     /// The card's `rearm_on` changes the scenario reported, each when (#327).
     pub card_rearms: Vec<i64>,
     /// A press down the card holds until its release: its platform stamp and its option (#327).
@@ -1167,10 +865,12 @@ pub struct Hub<'a> {
     /// Who sent each document's last whole revision: a revision that arrives at a frame's latch
     /// comes from them (#856).
     pub vias: BTreeMap<String, Via>,
-    /// The times the shaper shaped each run's key in this process (#856).
-    pub shapings: HashMap<Arc<deep_text::cache::Key>, u32>,
+    /// The times the shaper shaped each paragraph's key in this process (#856, #1430).
+    pub shapings: HashMap<Arc<deep_text::cache::ShapeKey>, u32>,
     /// What answered the card: the option and the release's platform stamp (#327).
     pub card_answer: Option<(String, i64)>,
+    /// #507: present mode, while it runs and after Esc ended it.
+    pub(crate) present: Option<crate::present::Presenting>,
     /// The sandbox module's check-time work (#238).
     pub sandbox: crate::sandbox::Host,
 }
@@ -1178,8 +878,8 @@ pub struct Hub<'a> {
 /// A document's item count, and its mode visible table as first seen at that count.
 pub type ModeIds = (usize, Vec<(String, [f64; 4])>);
 
-/// A snapshot's straight RGBA, its size and each item's box in its pixels.
-pub type Raster = (Vec<u8>, [u16; 2], Vec<(String, [f64; 4])>);
+/// A 3D snapshot's straight RGBA, its size and its visible table (#3017).
+pub type Raster = (Vec<u8>, [u16; 2], crate::scene3d::Shown);
 
 /// Which half of a press, or a key repeat (#327).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1190,7 +890,7 @@ pub enum PressPhase {
 }
 
 /// The planted check's coefficients for `machine` (the hub's, or this one's): the reference
-/// Mac's on a reference Mac, and scaled by its own speed anywhere else.
+/// Mac's on a Mac of `reference-macs.json`, `scripts/benchmark.mjs`'s list, and scaled anywhere else.
 fn machine_factor(machine: Option<&Map<String, Value>>) -> f64 {
     let model = match machine.and_then(|m| m.get("model")).and_then(Value::as_str) {
         Some(m) => m.to_string(),
@@ -1200,11 +900,9 @@ fn machine_factor(machine: Option<&Map<String, Value>>) -> f64 {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_default(),
     };
-    if ["Mac15,7", "Mac15,12"].contains(&model.as_str()) {
-        1.0
-    } else {
-        1.6
-    }
+    let macs = include_str!("../reference-macs.json");
+    let macs: Vec<String> = serde_json::from_str(macs).expect("the reference Macs' list parses");
+    [1.6, 1.0][usize::from(macs.contains(&model))]
 }
 
 /// The look render-back draws in: the shipped clean look, light.
@@ -1233,6 +931,8 @@ fn schedule_options(scenario: &Scenario, startup: &Startup) -> Options {
         steps_by_name: startup.steps_by_name,
         key_without_params: scenario.planted == Some(Planted::KeyWithoutParams),
         checkpoint_nearest: scenario.planted == Some(Planted::CheckpointNearestInDistance),
+        ring_drops_start: false,
+        ring_newest_only: false,
         merge_by_finish: scenario.planted == Some(Planted::MergesInFinishOrder),
         admits_frame_json: startup.admits_frame_json,
         runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
@@ -1258,29 +958,15 @@ impl<'a> Hub<'a> {
         {
             sched.look_hook = Some(crate::planted::look_hook);
         }
-        let pack_planted = PackPlanted {
-            seed_by_order: scenario.planted == Some(Planted::SeedsByExpansionOrder),
-            overwrite_broken_out: scenario.planted == Some(Planted::ReexpansionOverwritesBrokenOut),
-            skip_requires_modules: scenario.planted == Some(Planted::PackCheckSkipsRequiresModules),
-            key_by_name: matches!(
-                scenario.planted,
-                Some(Planted::PacksKeyedByName | Planted::LoaderDrawsMissingWithInstalled)
-            ),
-            each_by_count: scenario.planted == Some(Planted::EachSeedsByElementCount),
-            each_per_triangle: scenario.planted == Some(Planted::EachFacePerTriangle),
-            orphan_drops: scenario.planted == Some(Planted::OrphanLoadDropsBrokenOut),
-            orphan_hands_id: scenario.planted == Some(Planted::OrphanLoadHandsIdToExpansion),
-            rules_twice: scenario.planted == Some(Planted::RulesEvaluatedTwice),
-            kit_defaults_only: scenario.planted == Some(Planted::KitDefaultsOnly),
-            migration_first_fault: scenario.planted == Some(Planted::MigrationFirstFault),
-            walk_inputs: (scenario.planted == Some(Planted::ExpandsInHashOrder))
-                .then_some(walk_in_hash_order as deep_canvas::document::packs::WalkInputs),
-        };
+        let pack_planted = crate::packs::planted(scenario);
         let mut hub = Hub {
             scenario,
             startup,
             revisions: BTreeMap::new(),
             shared: BTreeMap::new(),
+            minted: BTreeMap::new(),
+            asleep: BTreeSet::new(),
+            unread: BTreeMap::new(),
             now: 0,
             applied_at: BTreeMap::new(),
             written: BTreeMap::new(),
@@ -1291,16 +977,21 @@ impl<'a> Hub<'a> {
             session_state: BTreeMap::new(),
             tracks: BTreeMap::new(),
             forms: BTreeMap::new(),
+            inset_pictures: BTreeMap::new(),
+            tour_anchors: Default::default(),
             renderer: Renderer::new().turning_about_corner(
                 scenario.module_planted.as_deref() == Some("turns_about_corner"),
             ),
             sched,
             sessions: BTreeMap::new(),
+            clips: Default::default(),
             background: Vec::new(),
             panels_shown: BTreeMap::new(),
             gpu3: None,
+            looks3: BTreeMap::new(),
             hash_pass: None,
             pending3d: None,
+            pending_light: None,
             scopes: BTreeMap::new(),
             serial: 0,
             ring: {
@@ -1311,15 +1002,21 @@ impl<'a> Hub<'a> {
                 ring
             },
             shown_at: BTreeMap::new(),
+            closed: BTreeSet::new(),
+            refused: BTreeSet::new(),
             asks: BTreeMap::new(),
             verdicts_made: BTreeMap::new(),
             audit_asks: BTreeMap::new(),
+            review: Default::default(),
+            light_cost: Default::default(),
             packs: Packs::new(pack_planted),
             pack_rows: Vec::new(),
             pack_authors: BTreeMap::new(),
             expansions: BTreeMap::new(),
             expansion_cache: BTreeMap::new(),
             first_frames: BTreeMap::new(),
+            carried_rows: BTreeMap::new(),
+            first_orders: BTreeMap::new(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1337,16 +1034,19 @@ impl<'a> Hub<'a> {
             ),
             media: crate::media::Media::default(),
             gate: crate::gate::Gate::default(),
+            ports: crate::ports::Ports::default(),
             card_rearms: Vec::new(),
             card_down: None,
             card_answer: None,
-            sandbox: crate::sandbox::Host::planted(startup.layouts),
+            present: None,
+            sandbox: crate::sandbox::Host::new(startup, scenario),
             vias: BTreeMap::new(),
             shapings: HashMap::new(),
         };
         deep_text::cache::record();
-        // The store's packs, each checked once here and never on a document's open.
-        for (id, dir) in &scenario.packs {
+        // The store's packs, each checked once here and never on a document's open: a pack the
+        // others require first, so its kit finds what it builds on (#142).
+        for (id, dir) in required_first(&scenario.packs) {
             hub.install_pack(id, dir, None);
         }
         hub
@@ -1376,7 +1076,7 @@ impl<'a> Hub<'a> {
     }
 
     /// The card as it stood at `t`, with the `rearm_on` changes reported and the answer (#327).
-    fn card_at(&self, t: i64) -> Option<placement::CardState> {
+    pub(crate) fn card_at(&self, t: i64) -> Option<placement::CardState> {
         match &self.scenario.card.as_ref()?.slot {
             Slot::Reserved(_) => None,
             Slot::Placed { ask, size, at } => self.placement.card_with(
@@ -1386,6 +1086,7 @@ impl<'a> Hub<'a> {
                 &self.card_rearms,
                 self.card_answer.as_ref().map(|(o, at)| (o.as_str(), *at)),
                 t,
+                self.present_span().map(|(d, _, until)| (d, until)),
             ),
         }
     }
@@ -1451,20 +1152,17 @@ impl<'a> Hub<'a> {
         dir: &std::path::Path,
         session: Option<&str>,
     ) -> Value {
-        let sealed = &self.startup.sealed;
-        let sandbox = &mut self.sandbox;
-        let evidence = &self.scenario.evidence;
         let reply = crate::packs::install(
             &mut self.packs,
             &mut self.pack_rows,
-            sealed,
-            id,
-            dir,
-            self.scenario.pack_planted.as_deref(),
-            &mut |manifest, pack| {
-                let (rows, mut issues) = sandbox.vet(manifest, pack, sealed);
-                issues.extend(crate::packs::kind_meshes(pack, sealed, evidence));
-                (rows, issues)
+            &self.startup.sealed,
+            &mut self.sandbox,
+            crate::packs::Offer {
+                id,
+                dir,
+                twin: self.scenario.pack_planted.as_deref(),
+                evidence: &self.scenario.evidence,
+                kept: self.scenario.pack_checks.as_ref(),
             },
         );
         // #200: a pack installed through a session is that agent's own: its entries are listed
@@ -1485,7 +1183,13 @@ impl<'a> Hub<'a> {
     /// The GPU 3D revisions draw on, opened on first use.
     pub fn gpu3(&mut self) -> Option<&mut crate::scene3d::Gpu3> {
         self.gpu3
-            .get_or_insert_with(crate::scene3d::Gpu3::open)
+            .get_or_insert_with(|| {
+                crate::scene3d::Gpu3::open(
+                    &self.startup.sealed,
+                    self.scenario.module_planted.clone(),
+                    self.scenario.planted == Some(Planted::ShadedCountSkipsDepthTest),
+                )
+            })
             .as_mut()
     }
 
@@ -1495,18 +1199,15 @@ impl<'a> Hub<'a> {
         doc: &Value,
         t: i64,
         size: Option<[u16; 2]>,
-    ) -> Result<Raster, ()> {
+    ) -> Result<Raster, Unfit> {
         let size = size.unwrap_or_else(|| {
             snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
         });
-        let palette = self.look.light.clone();
-        // #493: a shot writes the camera's pose the 3D frame is drawn through.
-        let posed = crate::film::posed(doc, t);
-        let doc = posed.as_ref().unwrap_or(doc);
-        let gpu = self.gpu3().ok_or(())?;
-        gpu.draw(doc, t, &palette, size)
-            .map(|(rgba, scene)| (rgba, size, scene.boxes()))
-            .map_err(|_| ())
+        // #493: a shot writes the camera's pose the 3D frame is drawn through; #1729: its assets
+        // and maps from the evidence store; #506: its insets' pictures drawn in (over3d.rs);
+        // #3017: its visible table from the object-ID pass it drew.
+        self.shown3d(doc, t, size)
+            .map(|(rgba, shown, _)| (rgba, size, shown))
     }
 
     /// Whether a panel is on screen: as the scenario set it, or as a `panel` call left it.
@@ -1526,7 +1227,7 @@ impl<'a> Hub<'a> {
     }
 
     /// The record's readings as the scheduler reads them, from outside the document.
-    fn readings(&self) -> BTreeMap<String, Value> {
+    pub(crate) fn readings(&self) -> BTreeMap<String, Value> {
         self.scenario
             .record
             .iter()
@@ -1554,37 +1255,6 @@ impl<'a> Hub<'a> {
             .collect()
     }
 
-    /// A new session for a document: its epochs from the scenario's start, the look's tokens
-    /// and the record's readings.
-    /// The look a document names by asset, resolved over the bundled faces (#1162).
-    pub(crate) fn look_of(&self, doc: &Value) -> Option<Look> {
-        let def = self.look_def_of(doc)?;
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        // The status distance holds wherever status can show: a document with a status binding
-        // (the status-color rule's first case); any other may use any palette (#464).
-        let binds = doc
-            .get("status_bindings")
-            .and_then(Value::as_object)
-            .is_some_and(|b| !b.is_empty());
-        let at = if binds {
-            look::Distance::Everywhere
-        } else {
-            look::Distance::WhereStatusShows
-        };
-        look::resolve_in(&def, &bundled, at).ok()
-    }
-
-    /// The look@1 a document names by asset, as the evidence store holds it.
-    pub(crate) fn look_def_of(&self, doc: &Value) -> Option<Value> {
-        let name = doc.pointer("/look/asset")?.as_str()?;
-        let id = name.split('@').next()?;
-        let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
-        let bytes = (sha.len() == 64)
-            .then(|| std::fs::read(self.scenario.evidence.join(&sha[..2]).join(&sha[2..])).ok())
-            .flatten()?;
-        serde_json::from_slice(&bytes).ok()
-    }
-
     /// Mark set columns that read the agent's table, inlined from the evidence store as
     /// `deep-canvas-render` reads them (#397, #1162): what every frame of a revision draws.
     pub(crate) fn inline_tables(
@@ -1592,11 +1262,17 @@ impl<'a> Hub<'a> {
         form: &mut Value,
     ) -> Result<(), deep_marks_vello::tables::Refused> {
         match form {
-            Value::Object(map) => {
-                deep_marks_vello::tables::tables(map, Some(&self.scenario.evidence))
-            }
+            Value::Object(map) => deep_marks_vello::tables::tables(map, self.tables_store()),
             _ => Ok(()),
         }
+    }
+
+    /// Each provider's output by its hash (#192), then each `logic@1` item's program inlined from
+    /// the evidence store as `params.wasm` (base64) for the logic module's steps (#533, #172).
+    pub(crate) fn inline_programs(&self, form: &mut Value) {
+        self.sandbox.fill(&self.startup.sealed, form);
+        let root = &self.scenario.evidence;
+        deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
     }
 
     /// Each `vector@1` item's imported outline, inlined from the evidence store as
@@ -1606,14 +1282,9 @@ impl<'a> Hub<'a> {
         let Value::Object(map) = form else {
             return Vec::new();
         };
-        let root = &self.scenario.evidence;
         let (issues, imported) = deep_canvas_vector::check(
             map,
-            |sha| {
-                (sha.len() == 64)
-                    .then(|| std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok())
-                    .flatten()
-            },
+            |sha| self.stored(sha),
             deep_canvas_vector::svg::Twin::Honest,
         );
         let Some(Value::Object(items)) = map.get_mut("items") else {
@@ -1628,10 +1299,7 @@ impl<'a> Hub<'a> {
                     .pointer("/params/src")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                if let Some(bytes) = (src.len() == 64)
-                    .then(|| std::fs::read(root.join(&src[..2]).join(&src[2..])).ok())
-                    .flatten()
-                {
+                if let Ok(bytes) = self.stored(src) {
                     outline["svg"] = Value::String(String::from_utf8_lossy(&bytes).into_owned());
                 }
                 if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
@@ -1649,10 +1317,12 @@ impl<'a> Hub<'a> {
         issues
     }
 
+    /// A new session for a document: its epochs from the scenario's start, the look's tokens
+    /// and the record's readings.
     pub(crate) fn new_session(&self) -> DocSession {
         let mut s = DocSession::new(
             self.scenario.epoch_start,
-            deep_canvas_marks::modules::tokens(&self.look.light),
+            deep_canvas_marks::modules::look_tokens(&self.look),
         );
         s.set_readings(self.readings());
         s
@@ -1661,7 +1331,7 @@ impl<'a> Hub<'a> {
     /// The record as one frame reads it: every object's state and reading.
     pub fn record(&self) -> Record {
         let mut record = Record::default();
-        for (handle, o) in &self.scenario.record {
+        for (handle, o) in self.scenario.record.iter() {
             if let Some(state) = &o.state {
                 record.states.insert(handle.clone(), state.clone());
             }
@@ -1750,10 +1420,7 @@ impl<'a> Hub<'a> {
     }
 
     pub fn current(&self, doc: &str) -> Option<&Row> {
-        self.revisions
-            .get(doc)?
-            .iter()
-            .find(|r| r.state == "current")
+        current_in(&self.revisions, doc)
     }
 
     /// A deep_show or deep show call's reply, on a shared document or a sole writer's.
@@ -1790,25 +1457,47 @@ impl<'a> Hub<'a> {
                 deep_text::cache::scope(std::hash::Hasher::finish(&h) | 1);
             }
         }
+        // #1415: a session call its state's cell refuses is answered with the cell's code.
+        let called = crate::states::session_call(call).map(|(d, c)| (d.to_string(), c));
+        if let Some(mut refused) = called
+            .as_ref()
+            .and_then(|(d, c)| self.refused_by_state(d, *c))
+        {
+            self.stamp(&mut refused);
+            return refused;
+        }
+        // #1721: a document whose newest recorded bytes are gone answers with that alone.
+        if let Some(issue) = called.as_ref().and_then(|(d, _)| self.unread_issue(d)) {
+            let mut refused = json!({"outcome": "refused", "code": issue.code,
+                                     "issues": [issue.to_json()], "snapshots": []});
+            self.stamp(&mut refused);
+            return refused;
+        }
+        self.wake(call);
+        let frozen = called.as_ref().map(|(d, _)| self.session_state(d));
+        let frozen = frozen == Some(crate::states::State::Frozen);
         if let Call::Show(show) = call {
             self.vias.insert(show.doc.clone(), show.via.clone());
         }
         let mut reply = match call {
             Call::Show(show) => self.show_call(show),
+            Call::Close(doc) => self.close(doc),
+            Call::SessionTable => crate::states::table(),
             Call::Mode(show, args) => {
                 self.vias.insert(show.doc.clone(), show.via.clone());
                 self.mode_show(show, args)
             }
             Call::Patch(p) => self.patch(p, None, self.now),
-            Call::Read { doc, via } => self.read(doc, via.as_ref()),
-            Call::History { doc, item } => self.history(doc, item),
-            Call::ByWriter(doc) => self.by_writer(doc),
+            Call::Read { doc, via } => self.as_shared(doc, |hub| hub.read(doc, via.as_ref())),
+            Call::History { doc, item } => self.as_shared(doc, |hub| hub.history(doc, item)),
+            Call::ByWriter(doc) => self.as_shared(doc, |hub| hub.by_writer(doc)),
             Call::Registry => self.registry_reply(),
             Call::Geometry(g) => self.geometry(g),
             Call::KindSchemas => self.kind_schemas_reply(),
             Call::Spatial(s) => self.spatial(s),
             Call::Logic(l) => self.logic_call(l),
             Call::TerrainRays(r) => self.terrain_rays(r),
+            Call::PhysicsBake(b) => self.physics_bake(b),
             Call::SceneQuery(q) => self.scene_query(q),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
@@ -1817,7 +1506,31 @@ impl<'a> Hub<'a> {
             Call::UninstallPack { id, version } => self.uninstall_pack(id, version),
             Call::Registries => self.registries_reply(),
             Call::Fn(c) => crate::function::reply(c),
-            Call::Path { doc, item } => match self.current(doc) {
+            Call::Streams { doc, item } => {
+                let reply = self.vector_field(doc, item, &EvalTime::Flicks(0));
+                match reply["outcome"].as_str() {
+                    Some("answered") => json!({
+                        "item": item,
+                        "streams": reply["streams"].as_array().into_iter().flatten()
+                            .map(|s| json!({"id": s["id"], "points": s["points"]}))
+                            .collect::<Vec<_>>(),
+                    }),
+                    _ => reply,
+                }
+            }
+            Call::VectorField { doc, item, t } => {
+                let t = t.clone().unwrap_or(EvalTime::Flicks(0));
+                self.vector_field(doc, item, &t)
+            }
+            Call::Path { doc, item, t } => match self.current(doc) {
+                // #142: a derived item answers as the frame draws it, as a warped one does.
+                Some(row)
+                    if crate::warps::under_warp(&row.doc, item)
+                        || row.doc.pointer(&format!("/items/{item}")).is_none() =>
+                {
+                    let t = t.clone().unwrap_or(EvalTime::Flicks(0));
+                    self.warped_path(doc, item, &t)
+                }
                 Some(row) => crate::function::path_reply(&row.doc, item),
                 None => json!({"outcome": "refused", "code": "no_revision"}),
             },
@@ -1828,6 +1541,7 @@ impl<'a> Hub<'a> {
                 "checks": self.sandbox.checks, "links": self.sandbox.links,
                 "rewrites": self.sandbox.rewrites, "runs": self.sandbox.runs,
             }),
+            Call::Count(name) => json!({name.as_str(): count(name)}),
             Call::Validate { layout, path } => {
                 self.sandbox.validate(&self.startup.sealed, layout, path)
             }
@@ -1847,6 +1561,14 @@ impl<'a> Hub<'a> {
             Call::Migrate(to) => self.migrate(*to),
             Call::Keys { doc, runs } => self.keys(doc, *runs),
             Call::Fingerprint => self.fingerprint_reply(),
+            Call::Ship { bundle, chrome } => crate::export::ship::measure(
+                std::path::Path::new(bundle),
+                std::path::Path::new(chrome),
+                self.planted(Planted::Export(crate::export::Guard::ShipBytesSumsInflated)),
+            ),
+            Call::Footprint => {
+                json!({"reading": deep_gpu::footprint::read(deep_gpu::footprint::SYSTEM).json()})
+            }
             Call::Draw { doc, t, output } => self.draw_reply(doc, t, output),
             Call::PaddedKey { fields, seeds } => self.padded_key_reply(*fields, *seeds),
             Call::Fixtures => self.fixtures_reply(),
@@ -1858,6 +1580,8 @@ impl<'a> Hub<'a> {
             Call::ExportRun(job) => self.export_run(job),
             Call::Session { doc, set } => self.session_reply(doc, set.as_ref()),
             Call::FrameHash { frames, software } => self.frame_hash(frames, *software),
+            Call::FramePlanes { frames, software } => self.frame_planes(frames, *software),
+            Call::EncodeQualify(tool) => self.encode_qualify(tool),
             Call::CrossMachine(wavs) => self.cross_machine(wavs),
             Call::PixelHash(frames) => self.pixel_hash(frames),
             Call::Play {
@@ -1868,6 +1592,7 @@ impl<'a> Hub<'a> {
             } => self.play(doc, *display_hz, *to, *presented),
             Call::Determinism(d) => self.determinism(d),
             Call::Frames(f) => self.frames(f),
+            Call::PlayFrames(p) => self.play_frames(p),
             Call::ShapedRuns(text) => self.shaped_runs(text),
             Call::Settle(s) => self.settle_patches(s),
             Call::Query(q) => self.query(q),
@@ -1882,6 +1607,7 @@ impl<'a> Hub<'a> {
                 source,
                 columns,
             } => self.batch(doc, source, columns),
+            Call::Track { doc, load } => self.track_call(doc, load.as_deref()),
             Call::Revisions(doc) if self.shared.contains_key(doc) => self.shared_revisions(doc),
             Call::Revisions(doc) => {
                 let rows: Vec<Value> = self
@@ -1890,13 +1616,17 @@ impl<'a> Hub<'a> {
                     .map(|rows| {
                         rows.iter()
                             .map(|r| {
-                                json!({
+                                let mut row = json!({
                                     "rev": r.rev,
                                     "base_rev": r.base_rev,
                                     "writer": r.writer.to_json(),
                                     "hash": r.hash,
                                     "state": r.state,
-                                })
+                                });
+                                if let Some(patch) = &r.patch {
+                                    row["patches"] = json!([patch]);
+                                }
+                                row
                             })
                             .collect()
                     })
@@ -1907,12 +1637,28 @@ impl<'a> Hub<'a> {
                 json!({"bands": self.bands().iter().map(|b| b.to_json()).collect::<Vec<_>>()})
             }
             Call::Kit(k) => self.kit(k),
-            Call::Input { panel, event } => match self.ring_input(panel, event) {
+            Call::Input {
+                panel,
+                event,
+                t,
+                gesture,
+            } => match self.join_or_press(panel, event, gesture) {
                 Some(reply) => reply,
-                None => self.input(panel, event),
+                None => match self.ring_input(panel, event) {
+                    Some(reply) => reply,
+                    None => self
+                        .live_press(panel, event, *t)
+                        .err()
+                        .unwrap_or_else(|| self.input(panel, event, gesture)),
+                },
             },
+            Call::World { doc, world } => self.world_call(doc, world),
+            Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
             Call::Presented(panel) => self.presented(panel),
+            Call::PresentedIndices(panel, from) => self.presented_indices(panel, *from),
+            Call::Clip { panel, action } => self.player_action(panel, action),
+            Call::Clips(panel) => self.clips_reply(panel),
             Call::PopOut {
                 panel,
                 display,
@@ -1925,27 +1671,12 @@ impl<'a> Hub<'a> {
                 rect,
                 agent,
             } => self.move_window(window, *rect, *agent),
-            Call::Activate { window, agent } => {
-                self.placement.activate(self.now, window.as_deref(), *agent)
-            }
-            Call::Thermal { hot, agent } => self.placement.thermal(self.now, *hot, *agent),
-            Call::Frontmost {
-                window,
-                front,
-                agent,
-            } => self.placement.frontmost(self.now, window, *front, *agent),
+            Call::Report(report, agent) => self.placement.take(self.now, report, *agent),
             Call::TestWindow => json!({}),
             Call::WindowCaps => crate::placement::caps_json(),
-            Call::HideWindow {
-                window,
-                hidden,
-                agent,
-            } => self
-                .placement
-                .hide_window(self.now, window, *hidden, *agent),
             Call::Windows => self.placement.windows_json(),
             Call::Layout => self.placement.layout_json(),
-            Call::CardState => json!({"card": self.card_json().map(|c| c.to_json())}),
+            Call::CardState => json!({"card": self.card_reply()}),
             Call::Press { t, phase, option } => self.press(*t, *phase, option),
             Call::Rearm(on) => self.rearm(on),
             Call::See(panel) => self.see(panel),
@@ -1968,7 +1699,7 @@ impl<'a> Hub<'a> {
             } => self.render_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
-            Call::Verdict(claim) => self.verdict_call(claim),
+            Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {
                 via,
@@ -1995,86 +1726,27 @@ impl<'a> Hub<'a> {
                 actual,
                 tolerance,
             } => self.compare_images(expected, actual, tolerance),
+            Call::Trial(t) => self.trial_call(t),
             Call::Ring(r) => self.ring_call(r),
             Call::Capture(c) => self.capture_call(c),
             Call::Media(m) => self.media_call(m),
             Call::Gate(g) => self.gate_call(g),
+            Call::Present(p) => self.present_call(p),
             Call::Mix(m) => self.mix_call(m),
-            Call::Audio(a) => self.audio_call(a),
+            Call::Audio(a) => match self.piece_audio(a) {
+                Some(reply) => reply,
+                None => self.audio_call(a),
+            },
+            Call::Ports(p) => self.ports_call(p),
+            Call::RuntimeGolden(g) => self.golden_call(g),
             Call::Term(t) => self.term_call(t),
         };
+        self.after_session_call(called, frozen, &reply);
         for shaping in deep_text::cache::take_log() {
             *self.shapings.entry(shaping.key).or_default() += 1;
         }
         self.stamp(&mut reply);
         reply
-    }
-
-    /// #806: a document's current revision as the hub records it once presented: its writer, the
-    /// layer the connection stamped and its canonical document, kept in the evidence store by the
-    /// hash it names; and every layer on screen on its panel, back to front, as the app draws them.
-    pub fn presented_revision(&self, doc: &str) -> Option<Value> {
-        let row = self.current(doc)?;
-        let canonical = canonical_in(&row.doc, &self.startup.sealed.kinds()).ok()?;
-        let hash = evidence::put(&self.scenario.evidence, canonical.bytes.as_bytes()).ok()?;
-        let items: Vec<&String> = row.doc["items"].as_object()?.keys().collect();
-        let panel = self.scenario.docs.get(doc)?;
-        let rect = self.slot(panel)?;
-        let size = snapshot::px([rect[2], rect[3]]);
-        let record = self.record();
-        let layers: Vec<Value> = self
-            .bands()
-            .iter()
-            .filter(|b| {
-                b.doc
-                    .as_deref()
-                    .is_some_and(|d| self.scenario.docs.get(d) == Some(panel))
-            })
-            .map(|b| {
-                let mut out = b.to_json();
-                let current = b.doc.as_deref().and_then(|d| self.current(d));
-                // The presented document's items this layer draws; another document's layer on the
-                // panel draws none of them.
-                let drawn: Vec<String> = current
-                    .filter(|_| b.doc.as_deref() == Some(doc))
-                    .and_then(|r| r.doc["items"].as_object())
-                    .map(|m| m.keys().cloned().collect())
-                    .unwrap_or_default();
-                // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
-                // kept in the evidence store for the app to draw, by its hash.
-                let picture = current.and_then(|r| {
-                    let doc = r.doc.as_object()?;
-                    let mut renderer = Renderer::new();
-                    let d = renderer
-                        .prepare(
-                            doc,
-                            0,
-                            &self.look.light,
-                            self.look.status.as_ref(),
-                            &record,
-                            &self.scenario.evidence,
-                        )
-                        .ok()?;
-                    let png = snapshot::png(renderer.raster(&d, size, None), size);
-                    evidence::put(&self.scenario.evidence, &png).ok()
-                });
-                out["doc"] = json!(b.doc);
-                out["items"] = json!(drawn);
-                out["picture"] = json!(picture);
-                out
-            })
-            .collect();
-        Some(json!({
-            "doc": doc,
-            "rev": row.rev,
-            "hash": hash,
-            "writer": row.writer.to_json(),
-            "layer": row.writer.layer_id(),
-            "items": items,
-            "panel": panel,
-            "rect": rect,
-            "layers": layers,
-        }))
     }
 
     /// Every canvas reply carries the core's version and the module-set digest (#305;
@@ -2086,61 +1758,6 @@ impl<'a> Hub<'a> {
                 map.insert("set_digest".into(), json!(self.startup.sealed.set_digest));
             }
         }
-    }
-
-    /// Every layer on screen, back to front, and the card last.
-    pub fn bands(&self) -> Vec<BandRow> {
-        let mut rows = Vec::new();
-        for (doc, panel) in &self.scenario.docs {
-            let visible = self.panel_visible(panel);
-            if let Some(k) = self.shown(doc).filter(|_| visible) {
-                // A shared document: each writer's layer in its band.
-                let (shown, _) = self.shared[doc].at(k);
-                for (layer, entry) in shown["layers"].as_object().into_iter().flatten() {
-                    let Some(owner) = entry["writer"].as_str().and_then(shared::writer_of_text)
-                    else {
-                        continue;
-                    };
-                    rows.push(BandRow {
-                        doc: Some(doc.clone()),
-                        band: owner.band(),
-                        layer: layer.clone(),
-                        outline: owner.outlined(),
-                        name: self.agent_name(&owner),
-                        owner,
-                    });
-                }
-                continue;
-            }
-            let Some(row) = self.current(doc).filter(|_| visible) else {
-                continue;
-            };
-            let name = self.agent_name(&row.writer);
-            rows.push(BandRow {
-                doc: Some(doc.clone()),
-                band: row.writer.band(),
-                layer: row.writer.layer_id(),
-                owner: row.writer.clone(),
-                outline: row.writer.outlined(),
-                name,
-            });
-        }
-        rows.sort_by(|a, b| a.band.cmp(&b.band).then_with(|| a.doc.cmp(&b.doc)));
-        // A card the shell places counts as shown only once presented (#400).
-        if self.card_slot().is_some() {
-            rows.push(BandRow {
-                doc: None,
-                band: Band::Card,
-                layer: "card".into(),
-                owner: Writer {
-                    kind: WriterKind::Shell,
-                    id: "shell".into(),
-                },
-                outline: false,
-                name: None,
-            });
-        }
-        rows
     }
 
     /// The name an agent's outline shows.
@@ -2171,15 +1788,11 @@ impl<'a> Hub<'a> {
         else {
             return refused("ref_unresolved");
         };
-        // R1: a deep_show document is one writer's layer; another writer's whole revision would
-        // drop what it never held.
         let current = self.current(&show.doc);
-        if current.is_some_and(|c| c.writer != writer) {
-            return refused("not_your_layer");
-        }
         let current_doc = current.map(|c| c.doc.clone());
         let base_rev = current.map_or(0, |c| c.rev);
-        let rev = self.revisions.get(&show.doc).map_or(0, Vec::len) as u64 + 1;
+        let newest = self.revisions.get(&show.doc).and_then(|rows| rows.last());
+        let rev = newest.map_or(0, |r| r.rev) + 1;
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
 
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
@@ -2190,22 +1803,32 @@ impl<'a> Hub<'a> {
             &writer,
             &title,
         );
+        // #1721: the layers other writers hold there stay as they are.
+        let mut probe_issues = Vec::new();
+        let mut beside = None;
+        let stamped =
+            stamped.map(
+                |doc| match self.beside(&show.doc, &doc, &writer, &mut probe_issues) {
+                    Some((merged, b)) => {
+                        beside = Some(b);
+                        merged
+                    }
+                    None => doc,
+                },
+            );
         // #499: each asset a probing kind names is probed in the decode worker, its probe kept
         // on the document's asset, as the check and the frame read it.
-        let mut probe_issues = Vec::new();
         let stamped = stamped.map(|mut doc| {
-            probe_issues = self.probe_assets(&mut doc);
+            probe_issues.extend(self.probe_assets(&mut doc));
             // #935: a strip or spawn naming a generated sound's asset before its audio.gen passes.
             probe_issues.extend(self.unpassed_sounds(&doc));
+            probe_issues.extend(self.stages_in_narration(&doc));
             doc
         });
         // The document's look (Document envelope: `look: {asset: look@major}`), read from the
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
         if let Ok(doc) = &stamped {
-            if let Some(look) = self.look_of(doc) {
-                self.look = look;
-                self.look_def = self.look_def_of(doc);
-            }
+            self.take_look(doc);
         }
         let mut notices = Vec::new();
         // #403: in a claim that names the document, an item of a kind this build doesn't know
@@ -2223,6 +1846,8 @@ impl<'a> Hub<'a> {
                 if self.scenario.planted == Some(Planted::ReadsWasmBytes) {
                     read_programs(&doc, &self.scenario.evidence);
                 }
+                // #1801: the meter holds each asset's bytes on the device and a mesh's vertices.
+                let sizes = self.asset_sizes(&doc);
                 let started = Instant::now();
                 let result = match self.scenario.planted {
                     Some(Planted::EstimatesOnThisMachine) => {
@@ -2233,7 +1858,7 @@ impl<'a> Hub<'a> {
                             .scaled(machine_factor(self.scenario.machine.as_ref()));
                         check_costed(&doc, &self.startup.sealed, &coefficients)
                     }
-                    _ => check_packed(&doc, &self.startup.sealed, &self.packs),
+                    _ => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
                 let check_ms = started.elapsed().as_secs_f64() * 1000.0;
                 let timing = show.include.iter().any(|i| matches!(i, Include::Timing));
@@ -2246,6 +1871,8 @@ impl<'a> Hub<'a> {
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
                 issues.append(&mut probe_issues);
+                self.plant_indexed_targets(&doc, &mut issues);
+                self.plant_axis_titles(&doc, &mut issues);
                 blocked.extend(self.missing_in_claim(show, &mut issues, &mut skipped));
                 // #488's planted check takes every sample rate from 8 to 192 kHz and refuses
                 // the rest.
@@ -2270,32 +1897,61 @@ impl<'a> Hub<'a> {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,
                 };
+                let current = current_doc.as_ref();
+                let diffed = |doc: &Value, removes: &[String]| match &beside {
+                    Some(b) => b.diff(current, doc, removes),
+                    None => whole_diff(current, doc, &writer.layer_id(), removes, scope),
+                };
                 let removes: Vec<String> = match self.scenario.planted {
                     // The planted deep_show takes every ID it dropped as named.
                     Some(Planted::PresentsUnnamedRemoval) => {
                         let mut all = show.removes.clone();
-                        if let Err(missing) =
-                            whole_diff(current_doc.as_ref(), &doc, &writer.layer_id(), &[], scope)
-                        {
+                        if let Err(missing) = diffed(&doc, &[]) {
                             all.extend(missing.into_iter().flat_map(|i| i.ids));
                         }
                         all
                     }
                     _ => show.removes.clone(),
                 };
-                let diff = match whole_diff(
-                    current_doc.as_ref(),
-                    &doc,
-                    &writer.layer_id(),
-                    &removes,
-                    scope,
-                ) {
+                let diff = match diffed(&doc, &removes) {
                     Ok(diff) => Some(diff),
                     Err(missing) => {
                         issues.extend(missing);
                         None
                     }
                 };
+                // #1801: an item the revision leaves out that rows still name: its refusal lists
+                // every one of them. #3379: so does a control the revision leaves out.
+                let gone = |map: &str| -> Vec<String> {
+                    current_doc
+                        .as_ref()
+                        .and_then(|c| c.get(map)?.as_object())
+                        .into_iter()
+                        .flat_map(|entries| entries.keys())
+                        .filter(|id| doc[map].get(id.as_str()).is_none())
+                        .cloned()
+                        .collect()
+                };
+                let removed: Vec<deep_canvas::refs::Name> = (gone("items").into_iter())
+                    .map(deep_canvas::refs::Name::Item)
+                    .chain(
+                        gone("controls")
+                            .into_iter()
+                            .map(deep_canvas::refs::Name::Control),
+                    )
+                    .collect();
+                let planted = self.scenario.planted;
+                crate::shared::name_referrers(
+                    &mut issues,
+                    &doc,
+                    &removed,
+                    &self.startup.sealed,
+                    planted,
+                );
+                if let (Some(b), Some(current)) = (&beside, current) {
+                    b.carry(&mut issues, current, &doc, planted);
+                    skipped.extend(shared::hidden(&doc, &issues));
+                }
                 (Some(doc), issues, diff)
             }
         };
@@ -2324,61 +1980,22 @@ impl<'a> Hub<'a> {
                 }));
             }
         }
-        // The revision's check phases and, for a session on screen, its frame at `t`, run clean
-        // before it becomes current: what an operator can't evaluate is an issue of the revision
-        // too, naming the operator's module (#387). A read an operator didn't declare is the
-        // module's fault, not the document's, so it fails the frame and refuses nothing.
         let visible = self.doc_visible(&show.doc);
-        // The form that draws: the document with each recipe instance's derived items in its
-        // place (#306), less the items skipped as `unknown_kind` (#403).
-        let mut drawn_form = stamped.as_ref().map(|doc| {
-            let expansions = fresh.as_ref().map(|(e, _)| e.as_slice());
-            crate::verdict::without(
-                &crate::packs::drawn(doc, expansions.unwrap_or(&[])),
+        let drawn_form = stamped.as_ref().map(|doc| {
+            let (expansions, timing) = match fresh.as_mut() {
+                Some((e, (_, t))) => (e.as_slice(), t.as_mut()),
+                None => (&[][..], None),
+            };
+            self.checked_form(
+                &show.doc,
+                doc,
+                expansions,
                 &skipped,
+                show.t,
+                timing,
+                &mut issues,
             )
         });
-        if let Some(form) = drawn_form.as_mut() {
-            if let Err(r) = self.inline_tables(form) {
-                issues.push(unfit_issue(r.code, r.path));
-            }
-            issues.extend(self.inline_vectors(form));
-            issues.extend(crate::picks::check(form));
-            // #544: a spawn's reads of a logic item's occurrences, checked against its emits
-            // before any step runs; then the logic items baked into the lists their readers read.
-            if !deep_canvas_media::planted("undeclared_field_reads_zero") {
-                issues.extend(crate::spawn::undeclared_issues(form));
-            }
-            if let Err(i) = self.inline_occurrences(form, &[]) {
-                issues.push(*i);
-            }
-        }
-        // Mark set columns that read a column source, resolved and narrowed by the core's
-        // column view at the frame's step (#397).
-        if let Some(form) = drawn_form.as_mut() {
-            issues.extend(self.column_view(form, show.t));
-        }
-        if let Some(doc) = stamped
-            .as_ref()
-            .filter(|_| !issues.iter().any(|i| i.severity == "error"))
-        {
-            let (op_issues, drawing) =
-                self.probe(drawn_form.as_ref().unwrap_or(doc), show.t, visible, None);
-            for i in op_issues.iter().filter(|i| i.code != "undeclared_read") {
-                issues.push(op_issue(i));
-            }
-            if let Some(drawing) = drawing.filter(|_| op_issues.is_empty()) {
-                // #499: a video image item draws its frame at the revision's time.
-                let (_, pictures) = self.videos_at(doc, show.t, false);
-                self.renderer.videos = pictures;
-                if let Err(Unfit { code, path }) = self
-                    .renderer
-                    .prepare_drawing(&drawing, &self.scenario.evidence)
-                {
-                    issues.push(unfit_issue(code, path));
-                }
-            }
-        }
         let hash = stamped
             .as_ref()
             .and_then(|d| canonical_in(d, &self.startup.sealed.kinds()).ok())
@@ -2409,22 +2026,17 @@ impl<'a> Hub<'a> {
                 self.expansions.insert(show.doc.clone(), expansions);
             }
         }
-        let rows = self.revisions.entry(show.doc.clone()).or_default();
-        let state = if error { "refused" } else { "current" };
-        if !error {
-            for r in rows.iter_mut().filter(|r| r.state == "current") {
-                r.state = "superseded";
-            }
-        }
-        if stamped.is_some() {
-            rows.push(Row {
+        if let Some(doc) = &stamped {
+            let row = Row {
                 rev,
                 base_rev,
                 writer: writer.clone(),
+                patch: None,
                 hash,
-                state,
-                doc: stamped.clone().unwrap_or(Value::Null),
-            });
+                state: if error { "refused" } else { "current" },
+                doc: doc.clone(),
+            };
+            self.push_row(&show.doc, row);
         }
         if error {
             return refused_reply(reply, &issues, show.check);
@@ -2435,33 +2047,8 @@ impl<'a> Hub<'a> {
         // The checked revision becomes the session's current one; a snapshot is the session's
         // own frame at `t`.
         let doc = stamped.unwrap_or(Value::Null);
-        if !self.sessions.contains_key(&show.doc) {
-            let fresh = self.new_session();
-            self.sessions.insert(show.doc.clone(), fresh);
-        }
-        // #1967: a recording this revision's cell grids play, converted at its probe.
-        let readings = self.readings();
-        if let Some(s) = self.sessions.get_mut(&show.doc) {
-            s.set_readings(readings);
-        }
-        // #504: the session loads the played form: the drawn form with the document's input track
-        // and the session's picks, shown at `t`.
-        let again = self
-            .forms
-            .insert(
-                show.doc.clone(),
-                drawn_form.clone().unwrap_or_else(|| doc.clone()),
-            )
-            .is_some();
-        if again && self.planted(Planted::ReloadRebuildsEveryPart) {
-            // Planted (#504): a revision presented again rebuilds every part, kept or cached.
-            let startup = self.startup;
-            self.sched = Scheduler::new(&startup.sealed, self.options());
-            let fresh = self.new_session();
-            self.sessions.insert(show.doc.clone(), fresh);
-        }
-        self.replay(&show.doc, show.t);
-        self.first_frames.remove(&show.doc);
+        let form = drawn_form.unwrap_or_else(|| doc.clone());
+        self.make_current(&show.doc, form, show.t);
         // #1732: render-back's geometry audit of the revision, on its frame at `t`.
         if show.include.iter().any(|i| matches!(i, Include::Audit)) {
             let audit = self.audit_of(&show.doc, show.t);
@@ -2481,6 +2068,7 @@ impl<'a> Hub<'a> {
             let shown = self.shown_at(&show.doc, &self.with_outputs(&show.doc, &doc), show.t);
             let placed = self.arranged(&show.doc, &shown);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
+            self.pending_light = self.light3d(&placed, show.t);
         }
         self.present(show, visible, drawn.as_ref(), reply)
     }
@@ -2527,7 +2115,9 @@ impl<'a> Hub<'a> {
                 })
                 .unwrap_or_else(|| deep_canvas_motion::arrange::At::of(item.get("at")))
         };
-        json!({"failures": deep_canvas_motion::arrange::audit(document, &at_of)})
+        let failures = deep_canvas_motion::arrange::audit(document, &at_of);
+        let placed = self.arranged(doc, &self.with_outputs(doc, document));
+        json!({"failures": failures, "support": crate::geometry_audit::resting(&placed, t)})
     }
 
     /// The check's notices as a reply carries them. The planted check that loads a deprecated
@@ -2608,6 +2198,8 @@ impl<'a> Hub<'a> {
         let wants_pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
         let mut snapshot_taken = !wants_pixels;
         let drawn3d = self.pending3d.take();
+        let light = self.pending_light.take();
+        let finite = self.take_settled();
         let three = drawn3d.is_some();
         if !visible {
             reply.insert("outcome".into(), json!("not_presented"));
@@ -2625,23 +2217,40 @@ impl<'a> Hub<'a> {
                             .get(&show.doc)
                             .map_or(&[][..], Vec::as_slice),
                     );
+                    // #1729: a frame that can't be drawn as its document says (an asset that
+                    // isn't in the store) is answered at what it names, never presented.
+                    if let Some(Err(u)) = &drawn3d {
+                        if u.code != "unsupported_platform" {
+                            let issue = snapshot::issue(u);
+                            match reply.get_mut("issues").and_then(Value::as_array_mut) {
+                                Some(list) => list.push(issue),
+                                None => {
+                                    reply.insert("issues".into(), json!([issue]));
+                                }
+                            }
+                            reply.insert("outcome".into(), json!("not_presented"));
+                            reply.insert("reason".into(), json!(u.code));
+                            reply.insert("snapshots".into(), json!([]));
+                            if show.check {
+                                reply.insert("result".into(), json!(self.verdict(show, false)));
+                            }
+                            return Value::Object(reply);
+                        }
+                    }
+                    if let (true, Some(Err(issue))) = (three, &finite) {
+                        return self.refused_frame(issue, show, reply);
+                    }
                     let pixels = match drawn3d {
-                        Some(drawn3d) => drawn3d.ok().map(|(mut rgba, size, boxes)| {
+                        Some(drawn3d) => drawn3d.ok().map(|(mut rgba, size, mut shown)| {
                             // The 2D items over the 3D frame, with no ground of their own.
-                            let mut boxes = boxes;
                             if let Some(d) = drawn {
                                 let (over, drew) =
                                     self.renderer.raster_batched(d, size, None, &instanced);
                                 batches = drew;
                                 snapshot::over(&mut rgba, &over);
-                                let scale = d.scale(size);
-                                boxes.extend(
-                                    d.boxes()
-                                        .into_iter()
-                                        .map(|(id, b)| (id, b.map(|v| v * scale))),
-                                );
+                                shown.over(d.boxes(), d.scale(size), size);
                             }
-                            (rgba, size, boxes)
+                            (rgba, size, shown)
                         }),
                         None => {
                             let drawn = drawn.expect("a revision with no error was drawn");
@@ -2651,10 +2260,10 @@ impl<'a> Hub<'a> {
                                 self.renderer
                                     .raster_batched(drawn, size, Some(ground), &instanced);
                             batches = drew;
-                            Some((rgba, size, Vec::new()))
+                            Some((rgba, size, Default::default()))
                         }
                     };
-                    let Some((mut rgba, size, boxes3d)) = pixels else {
+                    let Some((mut rgba, size, shown)) = pixels else {
                         reply.insert("outcome".into(), json!("not_presented"));
                         reply.insert("reason".into(), json!("timeout"));
                         if show.check {
@@ -2665,6 +2274,7 @@ impl<'a> Hub<'a> {
                     if self.scenario.planted == Some(Planted::SeedsNoiseFromClock) {
                         clock_noise(&mut rgba);
                     }
+                    let blank = three.then(|| snapshot::blank(&rgba)).flatten();
                     let png = snapshot::png(rgba, size);
                     match evidence::put(&self.scenario.evidence, &png) {
                         Ok(sha) => {
@@ -2672,12 +2282,30 @@ impl<'a> Hub<'a> {
                             // their text snapshot (The status-color rule).
                             let entry = match drawn.filter(|_| !three) {
                                 Some(d) => snapshot::entry(&sha, d, size),
-                                None => json!({"sha256": sha, "w": size[0], "h": size[1]}),
+                                None => {
+                                    let mut e = json!({"sha256": sha, "w": size[0], "h": size[1]});
+                                    if let Some(l) = light {
+                                        e["light"] = l;
+                                    }
+                                    if let Some(Ok(f)) = finite {
+                                        e["finite"] = f;
+                                    }
+                                    e
+                                }
                             };
-                            let rows = match drawn.filter(|_| !three) {
-                                Some(d) => snapshot::visible(d.boxes(), d.scale(size), size),
-                                None => snapshot::visible(boxes3d, 1.0, size),
-                            };
+                            match drawn.filter(|_| !three) {
+                                Some(d) => {
+                                    let rows = snapshot::visible(d.boxes(), d.scale(size), size);
+                                    reply.insert("visible".into(), rows);
+                                }
+                                None => shown.put(&mut reply),
+                            }
+                            if let Some(b) = blank {
+                                let notices = reply.entry("notices").or_insert(json!([]));
+                                if let Some(list) = notices.as_array_mut() {
+                                    list.push(b.notice(&sha, None));
+                                }
+                            }
                             // #464: a 2D print look adds this machine's GPU snapshot, display
                             // only, beside the Vello CPU one.
                             let gpu = match drawn.filter(|_| !three) {
@@ -2688,7 +2316,6 @@ impl<'a> Hub<'a> {
                                 "snapshots".into(),
                                 json!([entry].into_iter().chain(gpu).collect::<Vec<_>>()),
                             );
-                            reply.insert("visible".into(), rows);
                             // The instanced batches the 2D draw made: none for a 3D frame, which
                             // scene3d draws and reports on its own (#378).
                             reply.insert("batches".into(), crate::packs::batches(&batches));
@@ -2766,7 +2393,7 @@ impl<'a> Hub<'a> {
     /// passes a claim only when the claim's definition names the document among its deliverables,
     /// since a picture explains and never proves; a snapshot it asked for and couldn't take is
     /// BLOCKED.
-    fn verdict(&self, show: &Show, snapshot_taken: bool) -> &'static str {
+    pub(crate) fn verdict(&self, show: &Show, snapshot_taken: bool) -> &'static str {
         if !snapshot_taken {
             return "BLOCKED";
         }
@@ -2781,103 +2408,5 @@ impl<'a> Hub<'a> {
     }
 }
 
-/// The planted renderer's grain: a few pixels' red nudged by a xorshift seeded from the clock's
-/// nanoseconds, what an honest render-back never reads (Channel and key: it can never read the
-/// clock), so two runs draw two pictures (#670).
-pub(crate) fn clock_noise(rgba: &mut [u8]) {
-    seeded_noise(rgba, now_nanos());
-}
-
-/// #1163's [`clock_noise`] in an export, seeded from the clock once per process and by the
-/// frame's time: another process draws another picture, and a frame drawn again in the same
-/// export draws the same one, as #157's redraw holds every frame to.
-pub(crate) fn export_noise(rgba: &mut [u8], t: i64) {
-    static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    seeded_noise(rgba, *SEED.get_or_init(now_nanos) ^ t as u64);
-}
-
-fn now_nanos() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos() as u64)
-}
-
-fn seeded_noise(rgba: &mut [u8], seed: u64) {
-    let mut x = seed | 1;
-    let pixels = (rgba.len() / 4) as u64;
-    for _ in 0..64 {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        let i = (x % pixels) as usize * 4;
-        rgba[i] = rgba[i].wrapping_add((x >> 56) as u8 | 1);
-    }
-}
-
-/// The planted check that opens a logic program's bytes from the evidence store by its hash
-/// before the document is refused: what the honest check never does (#305).
-fn read_programs(doc: &Value, evidence: &std::path::Path) {
-    let Some(items) = doc.get("items").and_then(Value::as_object) else {
-        return;
-    };
-    for item in items.values() {
-        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-        let program = item
-            .get("params")
-            .and_then(|p| p.get("program"))
-            .and_then(Value::as_str);
-        if let (true, Some(sha)) = (kind.starts_with("logic@"), program) {
-            if sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-                let _ = std::fs::read(evidence.join(&sha[..2]).join(&sha[2..]));
-            }
-        }
-    }
-}
-
-/// One layer on screen (Band), or the card.
-pub struct BandRow {
-    pub doc: Option<String>,
-    pub band: Band,
-    pub layer: String,
-    pub owner: Writer,
-    pub outline: bool,
-    pub name: Option<String>,
-}
-
-impl BandRow {
-    pub fn to_json(&self) -> Value {
-        let owner = match self.band {
-            Band::Card => json!({"kind": "shell"}),
-            _ => self.owner.to_json(),
-        };
-        json!({
-            "layer": self.layer,
-            "owner": owner,
-            "band": self.band.name(),
-            "outline": self.outline,
-            "name": self.name,
-        })
-    }
-}
-
 /// A revision's check time and its `kind_rules` check's own time, when asked for (#202), in ms.
 type CheckTimes = (f64, Option<Map<String, Value>>);
-
-/// #202's planted expander: an instance's inputs walked through a std hash map, whose order a
-/// fresh random state picks, so two expansions of one example differ in their bytes. It redraws
-/// until the order differs from the previous walk's, which three inputs would match by chance.
-fn walk_in_hash_order(inputs: serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
-    thread_local! {
-        static LAST: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-    let last = LAST.with(|l| l.borrow().clone());
-    for _ in 0..64 {
-        let walked: std::collections::HashMap<String, Value> = inputs.clone().into_iter().collect();
-        let order: Vec<String> = walked.keys().cloned().collect();
-        if order != last || inputs.len() < 2 {
-            LAST.with(|l| *l.borrow_mut() = order);
-            return walked.into_iter().collect();
-        }
-    }
-    inputs
-}

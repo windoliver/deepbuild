@@ -6,6 +6,7 @@ use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::registry::{Dependency, Manifest, Module, Raised, Range, Registrar, Semver};
 use serde_json::{json, Map, Value};
 
+use crate::audit;
 use crate::check;
 use crate::fx::Named;
 use crate::graph::{self, Class, Kind, Origin};
@@ -13,17 +14,31 @@ use crate::graph::{self, Class, Kind, Origin};
 pub const GRID: &str = "effects.grid";
 pub const SHADOW: &str = "effects.shadow";
 pub const SPARKS: &str = "effects.particles";
+/// #462: a look's strokes on surfaces, drawn before the particles.
+pub const STROKES: &str = "effects.strokes";
 pub const OUTLINE: &str = "effects.outline";
 pub const GLOW: &str = "effects.glow";
+/// #508: the film effects' emission passes, after the particles, and a plume's haze, the last
+/// pass before the flare: display only, so nothing that feeds a check runs after it.
+pub const WAVE_FIELD: &str = "effects.wave_field";
+pub const ARC: &str = "effects.arc";
+pub const HAZE: &str = "effects.haze";
+/// #508: the copy of the chain's color a check reads back, where the document's operators read it.
+pub const CHECKS: &str = "effects.checks";
 
 /// The passes the shipped operators run as, each timed in the frame under its name, and the place
 /// each goes into, in frame order: glow's whole chain is one pass in the bloom place.
 pub const PASSES: &[(&str, &str)] = &[
     (GRID, "effects"),
     (SHADOW, "effects"),
+    (STROKES, "effects"),
     (SPARKS, "effects"),
+    (WAVE_FIELD, "effects"),
+    (ARC, "effects"),
     (OUTLINE, "effects"),
+    (CHECKS, "effects"),
     (GLOW, "bloom"),
+    (HAZE, "bloom"),
 ];
 
 fn manifest() -> Manifest {
@@ -64,6 +79,16 @@ pub fn module() -> Module {
     }
 }
 
+/// #2085's planted twin: the module with an operator check that trusts a compute write's index,
+/// #429's wrong program for its write rule, so the kit's planted `scattered-write` stops raising
+/// `operator_kind_rule`.
+pub fn trusts_write_index() -> Module {
+    Module {
+        manifest: manifest(),
+        register: |r| register_with(r, trusting_rule),
+    }
+}
+
 /// The three operator kinds as items of their writer's layer (GPU operator): `gpu.material@1`,
 /// `gpu.pass@1` and `gpu.compute@1`, the operator's fields in `params`.
 pub const OPERATOR_KINDS: [(&str, &str); 3] = [
@@ -73,27 +98,34 @@ pub const OPERATOR_KINDS: [(&str, &str); 3] = [
 ];
 
 /// An operator item's fields (GPU operator: Fields), every one structured, which the operator
-/// check reads.
-const OPERATOR_FIELDS: &[&str] = &[
-    "about",
-    "inputs",
-    "steps",
-    "source",
-    "outputs",
-    "determinism",
-    "cost",
-    "resolution",
-    "fallback",
-    "uses",
-    "origin",
-    "chain",
-    "order",
-    "applies_to",
-    "elements",
-    "workgroup",
-    "after",
+/// check reads, each with the forms `graph::read` takes for it (#1973), the same for all three
+/// kinds.
+const OPERATOR_FIELDS: &[(&str, &str)] = &[
+    ("about", "string ≤ 400 (chars)"),
+    (
+        "inputs",
+        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | time | seed})",
+    ),
+    ("steps", "{step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256"),
+    ("source", "{wgsl: asset ID}"),
+    (
+        "outputs",
+        "{name → step ID | number | bool | [number | bool] | {from | texture | texture3d | storage | readback | instances}} (blend: replace | over | add | multiply | screen)",
+    ),
+    ("determinism", "exact | same_machine | live_only"),
+    ("cost", "{ns_per_px | ns_per_element: f32}"),
+    ("resolution", "full | half | quarter | {of: <input>, scale: ratio}"),
+    ("fallback", "none | look"),
+    ("uses", "[<operator>@<major>]"),
+    ("origin", "shipped | pack | composed"),
+    ("chain", "effects | finish"),
+    ("order", "key (fractional)"),
+    ("applies_to", "view | collection"),
+    ("elements", "u32 ≤ 1048576 | {from: <op>.<output>, max: u32 ≤ 1048576}"),
+    ("workgroup", "64 | 128 | 256 | [8, 8] | [16, 16]"),
+    ("after", "[operator ID]"),
     // Whether a pixel-wise pass may fuse with its neighbours (#432: pass fusion).
-    "fuse",
+    ("fuse", "pixel_wise | none"),
 ];
 
 fn operator_entry(name: &'static str) -> Entry {
@@ -105,9 +137,9 @@ fn operator_entry(name: &'static str) -> Entry {
             minor: 0,
             params: OPERATOR_FIELDS
                 .iter()
-                .map(|f| Param {
-                    name: f,
-                    ty: ParamType::Json,
+                .map(|&(field, form)| Param {
+                    name: field,
+                    ty: ParamType::Json(form),
                     unit: "",
                     default: Value::Null,
                     min: None,
@@ -154,16 +186,37 @@ fn particles_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         .collect()
 }
 
+/// #508's rule over an effect@1 item of a film kind (Effect: params per kind, each with a range).
+fn effect_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    crate::effect::refusals(doc, id, item)
+        .into_iter()
+        .map(|r| raised(r.code, r.path, r.what))
+        .collect()
+}
+
 /// The document's check over an operator item: the whole operator check (nothing runs before it
 /// passes), its budget class's operator kinds (Operator budgets by class: a core view runs
 /// shipped operators only, a data view passes and compute), and every check input whose probe
 /// reads it: a check whose result holds on any machine reads only an exact operator.
 fn operator_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    rule_with(doc, id, item, check::CheckOptions::default())
+}
+
+/// [`operator_rule`] with #2085's planted check, which trusts a compute write's index.
+fn trusting_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    let options = check::CheckOptions {
+        trusts_index: true,
+        ..Default::default()
+    };
+    rule_with(doc, id, item, options)
+}
+
+fn rule_with(doc: &Value, id: &str, item: &Value, options: check::CheckOptions) -> Vec<Raised> {
     let Some(op) = operator_of(id, item) else {
         return Vec::new();
     };
     let at = |p: &str| format!("items/{id}/params/{p}");
-    let checked = match graph::read(&op).and_then(|o| check::check(&o)) {
+    let checked = match graph::read(&op).and_then(|o| check::check_with(&o, options)) {
         Ok(c) => c,
         Err(issues) => {
             return issues
@@ -465,9 +518,9 @@ pub fn pass_graph(
             _ => return Err("operator_kind_rule"),
         }
     } else if let Some(n) = packs.iter().find(|n| n.name == op) {
-        (n.graph.clone(), n.grow as f64)
+        (crate::fx::baked(&n.graph, params), n.grow as f64)
     } else if let Some(n) = crate::fx::library().into_iter().find(|n| n.name == op) {
-        (n.graph, n.grow as f64)
+        (crate::fx::baked(&n.graph, params), n.grow as f64)
     } else if crate::shipped::all().iter().any(|g| g["id"] == op) {
         return Err("operator_kind_rule");
     } else {
@@ -481,6 +534,95 @@ pub fn pass_graph(
     } else {
         Err("operator_kind_rule")
     }
+}
+
+/// A document's groups' passes against its class's operator GPU time (Operator budgets by class;
+/// Frame and group: passes, "each pass's declared cost × the group's pixels"): past it, the
+/// `over_budget` issue, its `ids` the three costliest operators, the costliest first.
+pub fn passes_over_budget(doc: &Value) -> Option<Value> {
+    let class = doc["budget"]["class"].as_str().unwrap_or("figure");
+    let cap_ms = match class {
+        "core_view" => 0.2,
+        "data_view" => 0.5,
+        "figure" | "work_product" => 1.0,
+        "showpiece" => 4.0,
+        _ => return None,
+    };
+    let items = doc["items"].as_object()?;
+    let frame = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    let fx = crate::fx::library();
+    let declared = |op: &str| -> f64 {
+        let cost = match (op, items.get(op), fx.iter().find(|n| n.name == op)) {
+            ("blur@1", ..) => {
+                return crate::shipped::BLUR_MEASURED_NS_PER_PX
+                    .iter()
+                    .map(|b| b.1)
+                    .sum()
+            }
+            (_, Some(item), _) => &item["params"]["cost"],
+            (_, None, Some(n)) => &n.graph["cost"],
+            _ => return 0.0,
+        };
+        cost["ns_per_px"].as_f64().unwrap_or(0.0)
+    };
+    let under = |item: &Value, group: &str| {
+        let mut at = item["parent"].as_str();
+        for _ in 0..items.len() {
+            match at {
+                Some(p) if p == group => return true,
+                Some(p) => at = items.get(p).and_then(|i| i["parent"].as_str()),
+                None => break,
+            }
+        }
+        false
+    };
+    let mut by_op = std::collections::BTreeMap::<String, f64>::new();
+    for (id, group) in items.iter().filter(|(_, i)| i["kind"] == "group@1") {
+        let passes = group["params"]["passes"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        if passes.is_empty() {
+            continue;
+        }
+        // Its pixels: its children's boxes together, or the frame when one draws by no box.
+        let boxes: Option<Vec<[f64; 4]>> = items
+            .values()
+            .filter(|i| i["kind"] != "group@1" && under(i, id))
+            .map(|i| {
+                let b = i["params"]["box"].as_array()?;
+                let b: Vec<f64> = b.iter().filter_map(Value::as_f64).collect();
+                (b.len() == 4).then(|| [b[0], b[1], b[0] + b[2], b[1] + b[3]])
+            })
+            .collect();
+        let all = boxes.into_iter().flatten().reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        });
+        let whole = frame[0] * frame[1];
+        let px = all.map_or(whole, |b| ((b[2] - b[0]) * (b[3] - b[1])).min(whole));
+        for op in passes.iter().filter_map(|p| p["op"].as_str()) {
+            *by_op.entry(op.to_string()).or_default() += declared(op) * px / 1e6;
+        }
+    }
+    let total: f64 = by_op.values().sum();
+    if total <= cap_ms {
+        return None;
+    }
+    let mut costliest: Vec<(&String, &f64)> = by_op.iter().collect();
+    costliest.sort_by(|a, b| b.1.total_cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    let ids: Vec<&String> = costliest.iter().take(3).map(|(op, _)| *op).collect();
+    Some(json!({
+        "code": "over_budget", "severity": "error", "ids": ids, "path": "budget",
+        "actual": {"operator_ms": total, "cap_ms": cap_ms, "operators": by_op},
+        "what": format!(
+            "the groups' passes cost {total:.2} ms a frame by their declarations, past the {class} class's {cap_ms} ms of operator GPU time; the costliest are {}",
+            ids.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+        ),
+    }))
 }
 
 /// Whether `item` is a kind only a 3D writer layer's scene draws.
@@ -628,10 +770,21 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
             .collect::<Vec<_>>()
             .join("; ")
     };
+    let shipped = crate::shipped::library(true);
     operators
         .iter()
         .filter_map(|(name, entry)| {
-            let refused = if entry.get("graph").is_some() {
+            // A pack's operator never takes a shipped operator's name (Pack: fx@1 named operators).
+            let taken = name == "blur@1"
+                || shipped.iter().any(|s| s.name == name)
+                || shipped
+                    .iter()
+                    .any(|s| s.stages.iter().any(|g| g["id"] == name.as_str()));
+            let refused = if taken {
+                Some(format!(
+                    "{name} is a shipped operator's name, which no pack's operator takes"
+                ))
+            } else if entry.get("graph").is_some() {
                 crate::chrome_fx::read_entry(name, entry, &functions)
                     .err()
                     .map(|r| r["detail"].as_str().unwrap_or_default().to_string())
@@ -673,6 +826,11 @@ fn pack_functions(manifest: &Value) -> Vec<(String, String)> {
 }
 
 fn register(r: &mut Registrar) {
+    register_with(r, operator_rule);
+}
+
+/// The module's registration, with `rule` as its operator check.
+fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     for (name, place) in PASSES {
         r.pass(name, place);
     }
@@ -686,11 +844,15 @@ fn register(r: &mut Registrar) {
     for (name, kind) in OPERATOR_KINDS {
         r.kind(operator_entry(name), &[], "")
             .described("A GPU operator as data: typed inputs, steps from the closed list, typed outputs, checked, costed and classed before it runs.");
-        r.rule(&kind[..kind.len() - 2], operator_rule);
+        r.rule(&kind[..kind.len() - 2], rule);
     }
+    // #2776: a GPU operator draws into the 3D frame, and says what each path does with it.
+    r.in_3d(include_str!("paths.json"));
     r.rule("group", group_rule);
     // #449: a particles@1 item's count against its budget class's cap, wherever the check runs.
     r.rule("particles", particles_rule);
+    // #508: effect@1's film kinds, each number ranged, refused naming its field.
+    r.rule("effect", effect_rule);
     for (code, meaning) in [
         ("not_exact", "An operator declared exact computes as less, or a check that holds on any machine reads an operator that isn't exact."),
         ("operator_budget_class", "The document's budget class doesn't run this operator's kind."),
@@ -704,6 +866,7 @@ fn register(r: &mut Registrar) {
         ("operator_type", "A step's or field's type doesn't fit."),
         ("operator_unbounded", "A loop whose count isn't fixed at check."),
         ("operator_unknown_op", "A step names an op the op table lacks."),
+        ("operator.value", "A step can make a NaN or an infinity from the ranges its inputs declare: a divide by zero, a negative root, a log or acos out of its domain, a zero normalized, or an overflow."),
     ] {
         r.code(code, meaning, "Change the operator or the check as the message says.", false);
     }
@@ -711,21 +874,39 @@ fn register(r: &mut Registrar) {
     // its pixels need the GPU, and the acceptance suite draws them there.
     // #429's planted documents, each raising the one code it names: a check that holds on any
     // machine reading a same-machine operator's readback, and a composed pass in a core view.
+    // Each is planted: the kit runs it, and the `fixtures` call leaves it out (#2085).
     r.fixture("same-machine-check", same_machine_check(), None)
+        .planted()
         .sidecar(json!({"codes": ["not_exact"], "covers": {"kinds": ["gpu.compute@1"], "fields": ["gpu.compute@1/params/outputs"]}}));
     r.fixture("composed-in-core-view", composed_in_core_view(), None)
+        .planted()
         .sidecar(json!({"codes": ["operator_budget_class"], "covers": {"kinds": ["gpu.pass@1"], "fields": ["gpu.pass@1/params/steps"]}}));
     r.fixture("live-only-material", live_only_material(), None)
+        .planted()
         .sidecar(json!({"codes": ["live_only_canonical"], "covers": {"kinds": ["gpu.material@1"], "fields": ["gpu.material@1/params/fallback"]}}));
     r.fixture("scattered-write", scattered_write(), None)
+        .planted()
         .sidecar(json!({"codes": ["operator_kind_rule"], "covers": {"kinds": ["gpu.compute@1"], "fields": ["gpu.compute@1/params/steps"]}}));
     // A tint with one step changed for each of the check's other codes.
     for (code, steps, cost) in planted_tints() {
-        r.fixture(&format!("tint-{}", code.replace('_', "-")), tint_figure(steps, cost), None)
+        r.fixture(&format!("tint-{}", code.replace(['_', '.'], "-")), tint_figure(steps, cost), None)
+            .planted()
             .sidecar(json!({"codes": [code], "covers": {"kinds": ["gpu.pass@1"], "fields": ["gpu.pass@1/params/steps"]}}));
     }
     r.fixture("shadowed-box", shadowed_box(), None)
         .sidecar(json!({"codes": [], "covers": {"kinds": ["light.sun@1"], "fields": ["light.sun@1/params/shadow"]}}));
+    // #1940: effects.audit is the effects module's, so the loop module depends only on scene3d
+    // and look; it reads nothing yet (#2485), so its fixture raises its unread error.
+    r.check(audit::KIND, "same", &[audit::UNREAD], audit::issues)
+        .check_report(audit::report);
+    r.code(
+        audit::UNREAD,
+        "effects.audit couldn't read an effect's peak count, bounds, overdraw or GPU time.",
+        "Nothing in the document fixes it: the check's readings land with #2485.",
+        false,
+    );
+    r.fixture("audit-unread", box_figure("An effects audit with nothing read", "figure", json!({})), None)
+        .sidecar(json!({"checks": [{"kind": audit::KIND}], "oracles": ["analytic"], "codes": [audit::UNREAD]}));
 }
 
 /// A figure of one box, its camera and `extra` items, in budget class `class`.
@@ -899,6 +1080,13 @@ fn planted_tints() -> Vec<(&'static str, Value, f64)> {
             "operator_unknown_op",
             base(json!({
                 "out": {"op": "magic@1", "args": {"a": "c"}}
+            })),
+            50.0,
+        ),
+        (
+            "operator.value",
+            base(json!({
+                "out": {"op": "div@1", "args": {"a": "red", "b": "c"}}
             })),
             50.0,
         ),

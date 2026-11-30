@@ -1,7 +1,9 @@
 // The verdict in the chat and status from the record (#83; design: The verdict in the chat). A claim's line is read
 // from the record's claims, verdicts and runs tables, never from the agent's words; a status question typed into a
 // session is answered from the same tables and the session's row, with no model call.
-import { verdictLine, type LineRequirement, type LineState, type Outcome, type Result } from '@deepbuild/verdicts';
+import { SLOT_WAIT } from '@deepbuild/readings';
+import { LINE_WIDTH, verdictLine, type LineRequirement, type LineState, type Outcome, type Result } from '@deepbuild/verdicts';
+import { activePlant } from './plant.js';
 import { elapsed } from './promises.js';
 import { watched, watchWords } from './watch.js';
 
@@ -28,9 +30,10 @@ const framesOf = (points: string | null): string | null => {
 /**
  * A claim's state from the record: its newest verdict in force, with its requirements; with no verdict, what its
  * runs show (each check that passed counts once, each with any run counts once); the runs still going, each with
- * the time `expected` gives it.
+ * the time `expected` gives it. `starting` are its checks the gate has taken off the queue whose run isn't in the
+ * record yet: a stop's reply no longer waits for that start (#3562), so each reads as running.
  */
-export async function claimState(query: Query, id: string, expected: ReadonlyMap<string, number>): Promise<ClaimState | undefined> {
+export async function claimState(query: Query, id: string, expected: ReadonlyMap<string, number>, starting: readonly string[] = []): Promise<ClaimState | undefined> {
   const [claim] = (await query(`SELECT id, session_id, subject_ref, commit_sha, created, round FROM claims WHERE id = '${sql(id)}'`)) as { id: string; session_id: string | null; subject_ref: string; commit_sha: string | null; created: number; round: number | null }[];
   if (!claim) return undefined;
   const [definition] = (await query(`SELECT requirements, base_commit FROM definitions WHERE task_ref = '${sql(claim.subject_ref)}'`)) as { requirements: string | null; base_commit: string | null }[];
@@ -40,14 +43,21 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
   const stoodIn = new Set(requirements.filter((r) => typeof r.check === 'string' && r.stand_in).map((r) => String(r.check)));
   const runs = (await query(`SELECT id, check_id, commit_sha, ended, outcome, tests_run FROM runs WHERE claim_id = '${sql(id)}' ORDER BY started`)) as { id: string; check_id: string; commit_sha: string | null; ended: number | null; outcome: string | null; tests_run: number | null }[];
   const [verdict] = (await query(`SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '${sql(id)}' AND stale = 0 ORDER BY created DESC LIMIT 1`)) as { outcome: string; requirements: string; smallest: string | null; points_to: string | null; created: number }[];
-  const running = runs.filter((r) => r.ended === null).map((r) => ({ check: r.check_id, about_s: expected.get(`run:${r.id}`) ?? null }));
-  // Its checks held for a loop (#965): the newest record of each place, while it neither started nor gave way.
+  const going = runs.filter((r) => r.ended === null).map((r) => ({ check: r.check_id, about_s: expected.get(`run:${r.id}`) ?? null }));
+  const running = [...going, ...starting.filter((check) => !going.some((r) => r.check === check)).map((check) => ({ check, about_s: null }))];
+  // Its checks held in their places (#965): the newest record of each place, while it neither started nor gave way.
   const places = new Map<string, Obj>();
   for (const row of (await query(`SELECT data FROM events WHERE kind = 'check.held' AND subject = 'claim:${sql(id)}' ORDER BY log_pos`)) as { data: string | Obj }[]) {
     const d = (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) as Obj;
     places.set(`${String(d.check)}\0${String(d.snapshot)}`, d);
   }
-  const held = [...places.values()].filter((d) => d.started_at === null && d.replaced_by === null).map((d) => ({ check: String(d.check), reason: String(d.reason) }));
+  const waiting = [...places.values()].filter((d) => d.started_at === null && d.replaced_by === null);
+  const held = waiting.filter((d) => d.reason !== SLOT_WAIT).map((d) => ({ check: String(d.check), reason: String(d.reason) }));
+  // Those that wait for a slot are queued (#3562), each with the time its requirement says it took when drafted.
+  const queued = waiting.filter((d) => d.reason === SLOT_WAIT).map((d) => {
+    const ms = requirements.find((r) => r.check === d.check)?.expected_ms;
+    return { check: String(d.check), about_s: typeof ms === 'number' ? ms / 1000 : null };
+  });
   // A fix check's run on the merge base (#31), its definition's base commit, beside its run on the claim's snapshot, is
   // its proof, not its result: a fix check with none that finished stays unproved. The snapshot of a worktree with
   // changes is another commit than the claim's, and its runs are the claim's own (#325).
@@ -68,12 +78,16 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
     const reqs = (JSON.parse(verdict.requirements) as Obj[]).map((r): LineRequirement => ({ req: String(r.req), outcome: r.outcome as Result, smallest: typeof r.smallest === 'string' ? r.smallest : null, points_to: typeof r.points_to === 'string' ? r.points_to : null }));
     // A check that covers no requirement, as a review's, fails the claim with the verdict's own cause (#1537).
     const cause = verdict.smallest || verdict.points_to ? { cause: { smallest: verdict.smallest, points_to: framesOf(verdict.points_to) } } : {};
-    state = { outcome: verdict.outcome as Outcome, requirements: reqs, round: claim.round ?? 1, running, ...(held.length ? { held } : {}), ...(tests ? { tests } : {}), ...cause };
+    state = { outcome: verdict.outcome as Outcome, requirements: reqs, round: claim.round ?? 1, running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(tests ? { tests } : {}), ...cause };
   } else {
     const seen = new Set(own.map((r) => r.check_id));
     const passed = new Set(checks.filter((c) => c.outcome === 'passed' && !unproved.has(c.check)).map((c) => c.check));
-    state = { outcome: null, requirements: [...seen].map((check, i) => ({ req: `req:${claim.id}#R${i + 1}`, outcome: passed.has(check) ? 'PASS' : 'pending', smallest: null, points_to: null })), running, ...(held.length ? { held } : {}), ...(tests ? { tests } : {}) };
+    state = { outcome: null, requirements: [...seen].map((check, i) => ({ req: `req:${claim.id}#R${i + 1}`, outcome: passed.has(check) ? 'PASS' : 'pending', smallest: null, points_to: null })), running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(tests ? { tests } : {}) };
   }
+  // A person's call answered where none of the pictures it judges was drawn reads so beside it (#3234).
+  if (verdict) state.unseen = await unseenCalls(query, JSON.parse(verdict.requirements) as Obj[]);
+  // A call that spent one of its definition's held-out variants (#3229) is named on the line, whatever the verdict.
+  if (verdict) state.spent = await spentBy(query, claim.subject_ref, requirements);
   // The receipt is the address of the claim's page, its session's page at the claim, the session's ID cut to its first
   // 8 as the app shortens it, so it fits the line (#1460); deep open takes it.
   if (claim.session_id) state.receipt = `session/${claim.session_id.slice(0, 8)}/${claim.id.replace(/^claim:/, '')}`;
@@ -88,6 +102,31 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
     }
   }
   return { task: claim.subject_ref, session: claim.session_id, created: claim.created, state, checks, verdictAt: verdict?.created ?? null };
+}
+
+/**
+ * The requirements whose call was answered unseen (#3234): its answer's record lists the pictures the call judges, and
+ * none of them was shown. The planted line reads as an answer from the card does.
+ */
+async function unseenCalls(query: Query, requirements: Obj[]): Promise<string[]> {
+  if (activePlant() === 'unseen-reads-as-card') return [];
+  const unseen: string[] = [];
+  for (const r of requirements) {
+    if (typeof r.ask !== 'string') continue;
+    const [answered] = (await query(`SELECT json_extract(data, '$.pictures') AS pictures FROM events WHERE kind = 'ask.answered' AND subject = '${sql(r.ask)}' ORDER BY log_pos DESC LIMIT 1`)) as { pictures: string | null }[];
+    const pictures = JSON.parse(answered?.pictures ?? '[]') as { shown?: unknown }[];
+    if (pictures.length && pictures.every((p) => p.shown !== true)) unseen.push(String(r.req));
+  }
+  return unseen;
+}
+
+/** The calls that spent the held-out variants a task's definition names (#3229), each once, oldest first. */
+async function spentBy(query: Query, task: string, requirements: Obj[]): Promise<string[]> {
+  const kept = new Set(requirements.flatMap((r) => ((r.held_out ?? []) as { files: Record<string, string> }[]).flatMap((v) => Object.values(v.files))));
+  if (!kept.size) return [];
+  const rows = (await query(`SELECT data FROM events WHERE kind = 'variant.spent' AND json_extract(data, '$.task_ref') = '${sql(task)}' ORDER BY log_pos`)) as { data: string | Obj }[];
+  const marks = rows.map((r) => (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as { call: string; digests: string[] });
+  return [...new Set(marks.filter((m) => m.digests.some((d) => kept.has(d))).map((m) => m.call))];
 }
 
 /** The ID of a session's newest claim, or undefined. */
@@ -109,10 +148,20 @@ interface StatusFacts { session: string; agent: string; worktree: string; needsY
 export function statusAnswer(claim: ClaimState | undefined, f: StatusFacts): string {
   const at = claim ? (claim.verdictAt ?? Math.max(claim.created, f.lastStop ?? 0)) : (f.lastStop ?? f.now);
   const state = f.state ?? 'working';
-  const first = claim ? verdictLine(claim.state) : `${state} · next: ${state === 'working' || state === 'unknown' || state === 'failed' ? 'agent' : 'you'}`;
+  // The time in the state and the count are part of the line #83's width fits (#1810), so the line gives way, never them.
+  const tail = ` (for ${elapsed(f.now - at)}) · needs you: ${f.needsYou}`;
+  const room = LINE_WIDTH - [...tail].length;
+  let first = claim ? verdictLine(claim.state, room) : `${state} · next: ${state === 'working' || state === 'unknown' || state === 'failed' ? 'agent' : 'you'}`;
+  // Still too wide once the verdict line gave what it gives: the held checks' and the watch's reasons give way to
+  // their counts, if that fits. What wasn't verified and the outcome never do (#83).
+  if (claim && [...first].length > room) {
+    const s = claim.state;
+    const short = verdictLine({ ...s, ...(s.held ? { held: s.held.map((h) => ({ ...h, reason: '' })) } : {}), ...(s.watch ? { watch: { ...s.watch, why: '' } } : {}) }, room);
+    if ([...short].length <= room) first = short;
+  }
   const resume = f.agent === 'codex' ? `codex resume ${f.session}` : `claude --resume ${f.session}`;
   return [
-    `${first} (for ${elapsed(f.now - at)}) · needs you: ${f.needsYou}`,
+    `${first}${tail}`,
     `work: ${f.worktree} · session ${f.session.slice(0, 8)} (${f.agent}) · resume: ${resume} · deep://sessions/${f.session}`,
   ].join('\n');
 }

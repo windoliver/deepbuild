@@ -5,18 +5,21 @@ import { EvidenceAccess } from './evidence-access.js';
 import { HubReadings } from './hub-readings.js';
 import { WorkspaceActions } from './workspace-actions.js';
 import type { HumanControlPort } from './human-control-port.js';
-import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, TranscriptsPort, SessionStatePort, McpOperationsPort } from './hub-ports.js';
+import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, TranscriptsPort, SessionStatePort } from './hub-ports.js';
 
 import { realpathSync } from 'node:fs';
 
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
 
-import { type Asks } from '@deepbuild/asks';
+import { signInAgentOf, type Asks } from '@deepbuild/asks';
 
 import { type Evidence, type EvidenceStore, type PutResult } from '@deepbuild/evidence';
 import { type ExtensionHost, type ViewShown } from '@deepbuild/extension-host';
-import { type RecordStore } from '@deepbuild/record';
+import { lookup } from '@deepbuild/reading/lookup';
+import { type RecordStore, ulid } from '@deepbuild/record';
+import type { JsonValue } from '@deepbuild/contracts';
+import { orderOf } from './rows.js';
 
 import { type Checkouts } from '@deepbuild/gate';
 
@@ -25,7 +28,7 @@ import type { Landing } from './landing.js';
 import type { Work } from './work.js';
 import { type JobSpec, type Runner, type WindowReport } from '@deepbuild/runner';
 
-import { ClaudeSettings } from './claude-settings.js';
+import { EntriesWatch } from './entries-watch.js';
 
 import { Confirmer } from './confirm.js';
 
@@ -37,7 +40,7 @@ import { Staging } from './staging.js';
 import { creditOf, reachOf as ruleReach, reachSince } from './rules.js';
 
 import { type Root } from './paths.js';
-import { People } from './people.js';
+import { People, personOf } from './people.js';
 
 import type { WikiBuild, KnowledgeProvider } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
@@ -45,7 +48,7 @@ import { Agents } from './agents.js';
 import { Box } from './box.js';
 
 import { Channels, type ChannelAsk } from './channels.js';
-import type { WorkspaceService } from './workspaces-port.js';
+import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { Devices } from './trusted.js';
 
 import { OpenItems } from './open-items.js';
@@ -55,6 +58,8 @@ import type { CheckKinds } from './checks-port.js';
 
 import { Stacks } from './stacks.js';
 import { Starts } from './starts.js';
+import { Drain, drainFor, drainHealth, drainWords } from './drain.js';
+import { ancestorsOf, argsOf } from './children.js';
 
 import { HeavyQueue } from './heavy.js';
 
@@ -66,12 +71,16 @@ import { Libraries } from './libraries.js';
 import { type Durable } from './vfs.js';
 import { refuse, Refused, refusal, type CoreOptions } from './wire.js';
 import { reported } from './setup-steps.js';
+import { openSignIn, probeOnPath } from './sign-in.js';
 import type { CallContext } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
+import { Writes } from './receipts.js';
 
-import { type Obj } from "./hub-shared.js";
+import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
+import type { Delivery } from '@deepbuild/asks';
+import type { IntakeService } from './intake-port.js';
 
-export interface HubControlOptions {
+interface HubControlOptions {
   settings: CoreOptions & { forge: string };
   services: {
     readonly wikiWritten: KnowledgeProvider['writtenOf'];
@@ -95,12 +104,12 @@ export interface HubControlOptions {
     readonly landing: Landing;
     readonly work: Work;
     readonly runner: Runner;
-    readonly checkKinds: CheckKinds;
+    readonly checkKinds: () => Promise<CheckKinds>;
     readonly canvasSide: HubCanvas;
     readonly spaces: WorkspaceService;
     readonly asks: Asks;
     readonly tasks: AskTasks;
-    readonly claudeSettings: ClaudeSettings;
+    readonly entries: EntriesWatch;
     readonly store: EvidenceStore;
     readonly devices: Devices;
     readonly confirmer: Confirmer;
@@ -112,12 +121,13 @@ export interface HubControlOptions {
     readonly jobKinds: Jobs | undefined;
     readonly durable: Durable;
     readonly stacks: Stacks;
+    /** Builds the one input (#1342); the composition root holds the concrete intake. */
+    readonly intakeOf: WorkspacesProvider['intake'];
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
-  judging: () => Pick<StopJudgingPort, "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
+  judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
   state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "syncStanding">;
-  mcp: () => Pick<McpOperationsPort, "checksOf">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   events: Pick<HubEvents, "append" | "appendCore" | "appendReading" | "connection">;
 kernel: Pick<HubRuntime, "blocked" | "jobs" | "ready">;
@@ -135,31 +145,41 @@ export class HubControl {
 
   constructor(private readonly options: HubControlOptions) {
     const control: HumanControlPort = { trusted: (method, params, context, what, handle, revision) => this.authority.trusted(method, params, context, what, handle, revision), revisionOf: (handle, ask) => this.human.revisionOf(handle, ask) };
-    this.human = new HumanAnswers({ settings: options.settings, services: options.services, events: options.events,   delivery: options.delivery, control: () => control, judging: options.judging, mcp: options.mcp, state: options.state, memory: options.memory });
+    this.human = new HumanAnswers({ settings: options.settings, services: options.services, events: options.events,   delivery: options.delivery, control: () => control, judging: options.judging, state: options.state, memory: options.memory });
     this.authority = new TrustedActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state, control: () => control });
     this.evidence = new EvidenceAccess({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
     this.readings = new HubReadings({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel,  judging: options.judging, transcripts: options.transcripts });
     this.work = new WorkspaceActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
   }
 
-  /** A promotion's drain (#1334): no session starts until the hub restarts on the new build. */
-  private draining = false;
+  /** A promotion's drain (#1334), held only while renewed (#2974): no session starts while it holds. */
+  private readonly drain = new Drain(() => this.options.services.now(), argsOf);
 
-  async dispatch(method: string, params: Obj, context: CallContext): Promise<unknown> {
+  /** Every app or CLI write with an effect runs once per request ID, and its reply names its log position (#1577). */
+  private readonly writes = new Writes({ record: () => this.options.services.record, plant: () => this.options.settings.plant });
+
+  dispatch(method: string, params: Obj, context: CallContext): Promise<unknown> {
+    return this.writes.run(method, params, context, () => this.route(method, params, context));
+  }
+
+  private async route(method: string, params: Obj, context: CallContext): Promise<unknown> {
     switch (method) {
       case 'hub.health':
-      case 'health': return this.health();
+      case 'health': return this.health(context.role);
       case 'session.wait': return this.options.delivery().waitAnswer(params, context);
       case 'session.delivered': return this.options.delivery().placed(params, context);
       case 'session.stop_waiting': return this.options.delivery().stopWaiting(context);
-      case 'session.note': return this.options.delivery().note(params);
+      case 'session.note': return this.options.delivery().note(params, personOf(context.role));
       case 'test.send_back': return this.options.delivery().sendBack(params);
       case 'test.verdict': return this.options.judging().testVerdict(params);
       case 'test.clock': return this.options.schedule.testClock(params);
       case 'events.read': return this.options.services.log.read(params, this.options.state().seenBy(context.role));
+      // A session's page reads a window of it, older ones by page (#1576).
+      case 'session.page': return this.options.services.log.reflecting(() => this.options.services.log.window(params, this.options.state().seenBy(context.role)));
       // Behind the state pass under way, so the rows it holds are the asks as they stand (#1463).
-      case 'inbox.read': return this.options.state().statesSettled().then(() => this.options.services.log.reflecting(() => this.human.inbox()));
-      case 'sessions.read': return this.options.services.log.reflecting(async () => ({ sessions: await this.options.state().sessionRows(this.options.state().seenBy(context.role)) }));
+      // Each list read pages what settled and counts the queries it ran (#1576).
+      case 'inbox.read': return counting(() => this.options.state().statesSettled().then(() => this.options.services.log.reflecting(() => this.human.inbox(params, personOf(context.role)))));
+      case 'sessions.read': return counting(() => this.options.services.log.reflecting(() => this.options.state().sessionRows(this.options.state().seenBy(context.role), params)));
       case 'person.add': return this.authority.addPerson(params, context);
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
       case 'pack.rule': return this.authority.packRule(params, context);
@@ -183,16 +203,39 @@ export class HubControl {
       case 'numbers.sample': await this.options.state().notAnAgent(context, method); return this.options.services.numbers.sample(Number(params.before), typeof params.manifest === 'string' ? params.manifest : undefined);
       case 'changes.read': return this.readings.change(params);
       case 'evidence.read': return this.evidence.evidence(params);
+      case 'handle.read': return this.evidence.handle(params);
+      case 'eval.report': {
+        // Keep the report's exact serialization, not an outcome asserted by its caller. replayCheck reads its runs.
+        let report: unknown;
+        try { report = typeof params.report === 'string' ? JSON.parse(params.report) : undefined; } catch { /* refused below */ }
+        if (!isObj(report) || !isObj(report.plan) || !Array.isArray(report.runs)) throw refuse('type', '/params/report', 'Send the finished eval report as JSON text holding its frozen plan and runs.');
+        const put = await this.options.services.store.connect({ role: 'deepbuild', via: 'job' }).put({
+          bytes: Buffer.from(params.report as string), kind: 'replay', source: 'config-eval',
+          redaction: 'unknown', license: { name: 'session', allows: [] },
+        });
+        if (put.status !== 'stored') throw refuse('unavailable', '', `The evidence store refused the eval report: ${put.reason}`, '', true);
+        const ev = put.evidence;
+        await this.options.events.appendCore('evidence.stored', { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] });
+        return { handle: `ev:${ev.sha256}` };
+      }
       case 'ask.answer': return this.answer(params, context);
       case 'ask.card': return this.human.askCard(params);
       case 'decision.overrule': return this.human.overrule(params, context);
       case 'ask.undo': return this.human.undo(params, context);
       case 'ask.take_over': return this.human.takeOver(params, context);
       case 'offer.save': return this.options.delivery().saveOffered(params, context);
-      case 'staged.undo': return this.options.services.staging.undo(params);
+      case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
-      case 'box.say': await this.options.kernel.ready; return this.options.services.box.say(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
+      case 'box.say': {
+        await this.options.kernel.ready;
+        const said = await this.options.services.box.say(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
+        // In the box with no project shown, words that ask for no change of the box's are the one input (#1342): a new
+        // project's brief, from you, never an agent.
+        if (said.other !== true || params.repo !== undefined) return said;
+        await this.options.state().notAnAgent(context, method);
+        return this.briefs().say(String(params.words ?? ''), Array.isArray(params.files) ? params.files.filter((s): s is string => typeof s === 'string') : []);
+      }
       case 'agents.restart': await this.options.kernel.ready; return this.options.services.agents.restart(params);
       case 'agents.undo': return this.options.services.agents.undo(params);
       case 'mcp.exec': return this.options.services.agents.exec(params);
@@ -207,6 +250,7 @@ export class HubControl {
       case 'channel.link': return this.authority.link(params, context);
       case 'confirm.enroll': return this.authority.enrollAgain(params, context);
       case 'extension.install': return this.authority.install(params, context);
+      case 'extension.restart': return this.authority.restartExtension(params, context);
       case 'you.confirm': return this.authority.confirmCommand(params, context);
       case 'ask.confirm': return this.authority.confirmCard(params);
       case 'views.installed': return { views: this.options.services.extensions?.installedViews() ?? [] };
@@ -227,12 +271,19 @@ export class HubControl {
       // The list's rows (#1463), as status.read waits for them: behind every hook received and the state pass under way.
       case 'rows.read':
         this.options.schedule.replayLate();
-        return (this.options.schedule.replaying ?? Promise.resolve()).then(() => this.options.schedule.queue(async () => undefined)).then(() => this.options.state().statesSettled()).then(() => this.options.services.log.reflecting(() => this.options.state().rowsSeen(context.role, params.detail === true)));
+        return (this.options.schedule.replaying ?? Promise.resolve()).then(() => this.options.schedule.queue(async () => undefined)).then(() => this.options.state().statesSettled()).then(() => this.options.services.log.reflecting(async () => {
+          const read = await this.options.state().rowsSeen(context.role, params.detail === true);
+          const held = this.drain.read();
+          return held ? { ...read, paused: drainWords(drainFor(held, context.role)) } : read;
+        }));
       // A row's page was open a second while you were present (#1461): the row reads as read in every reader.
       case 'row.read':
         if (context.role !== 'app') throw refuse('role', '/method', 'Only the app says a row was seen.', method);
         if (typeof params.id !== 'string') throw refuse('type', '/params/id', 'Name the row by its id.', method);
         return this.options.state().statesSettled().then(() => this.options.schedule.queue(() => this.options.state().seeRow(String(params.id))));
+      case 'find.read':
+        if (typeof params.query !== 'string') throw refuse('type', '/params/query', 'Give the words or the reference to look up.', method);
+        return lookup(this.options.services.record, params.query);
       case 'guard.add': return this.authority.addGuard(params, context);
       case 'evidence.paste': return this.evidence.paste(params);
       case 'run.start': return this.options.services.runs.start(params);
@@ -243,14 +294,16 @@ export class HubControl {
       case 'host.plan': return this.options.services.hosts.plan(params.ask);
       case 'host.ran': return this.options.services.hosts.ran(params.ask, params.run);
       case 'host.changes': return this.options.services.hosts.changes(params.host);
+      case 'host.remove': return this.options.services.hosts.remove(params.host);
+      case 'host.add': return this.options.services.hosts.sessions.add(params.host);
       case 'start.approve': return this.options.services.sessionStarts.approve(params, context);
       case 'start.session':
-        if (this.draining) throw refuse('unavailable', '/method', 'A promotion is draining the hub: no session starts until it restarts on the new build. Start it again then.', method, true);
+        { const held = this.drain.read(); if (held) throw refuse('unavailable', '/method', `${drainWords(drainFor(held, context.role))} Start it again then.`, method, true); }
         return this.options.services.sessionStarts.startSession(params, context);
       // A promotion (#1334): the run pauses and its running turns are counted until none is left; the fixture claim
       // judged by this build's own verdict engine; and, on the build that came back, the rollback's one notice.
       case 'hub.drain':
-        this.draining = params.on !== false;
+        if (params.on === false) this.drain.lift(); else await this.drain.take(context.peer);
         // A turn runs while its session reads working, or waits on a permission prompt, as session.state records it.
         await this.options.state().statesSettled();
         return { turns: [...this.options.state().states.values()].filter((s) => s.startsWith('working/') || s === 'needs you/waiting').length };
@@ -261,6 +314,9 @@ export class HubControl {
       case 'lease.wait': return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.exited': return this.options.services.heavy.exited(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
+      // deep-show's GPU lease (#3219): its place in the one queue, read against any `deep lease` above it, and its release.
+      case 'lease.gpu': return this.options.services.heavy.gpu(params, context.peer, () => this.options.state().agentAbove(context.peer), () => ancestorsOf(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
+      case 'lease.release': return this.options.services.heavy.release(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'env.up': return this.work.envUp(params, context);
       case 'env.down': return this.work.envDown(params, context);
       // The steps setup took (#1100), each a `setup.step` event, only as its one list names them.
@@ -290,23 +346,28 @@ export class HubControl {
       // The work run (#1332): `deep work "<scope>"` raises its one approval, `deep work show` and `deep work pause`.
       case 'work.approve': return this.options.services.work.approve(params, context);
       case 'work.show': return this.options.services.work.show(params);
-      case 'work.pause': return this.options.services.work.pause(params);
+      case 'work.pause': return this.options.services.work.pause(params, personOf(context.role));
       case 'work.once': return this.work.workspaceCall(() => this.options.services.landing.workOnce(String(params.repo ?? ''), Array.isArray(params.issues) ? params.issues.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : []));
-      case 'job.submit': return this.options.services.runner.submit(params.spec as JobSpec);
+      case 'job.submit': {
+        // A work job writes a job's workspace, so it runs only under that job's approval (#1527), never over RPC.
+        if ((params.spec as { kind?: unknown } | undefined)?.kind === 'work') throw Error('a work job runs only under an approved job that repeats, never on request');
+        return this.options.services.runner.submit(params.spec as JobSpec);
+      }
       case 'job.status': return this.options.services.runner.status(String(params.job));
       case 'job.list': return { jobs: await this.options.services.runner.list() };
-      case 'checks.kinds': return { kinds: this.options.services.checkKinds.list() };
+      case 'checks.kinds': return { kinds: (await this.options.services.checkKinds()).list() };
       case 'job.output': return { stdout: await this.options.services.runner.output(String(params.job)) };
       case 'canvas.show': return this.options.services.canvasSide.showCli(params, context);
       case 'canvas.export': return this.options.services.canvasSide.exportStill(params);
       case 'canvas.revisions': return this.options.services.canvasSide.canvasCall({ call: 'revisions', doc: String(params.doc) });
       case 'canvas.messages': return this.options.services.canvasSide.canvasCall({ call: 'messages', session: String(params.session) });
       case 'canvas.user': return this.options.services.canvasSide.canvasUser(params, context);
-      case 'canvas.drawn': return this.options.services.canvasSide.drawnBy(context);
+      case 'canvas.drawn': return this.options.services.canvasSide.drawnBy(params, context);
       case 'work.fix': return await this.work.workspaceCall(() => this.work.fixItem(String(params.id ?? ''), typeof params.cwd === 'string' ? params.cwd : homedir()));
       case 'workspace.new': return await this.work.workspaceCall(() => this.options.services.spaces.make(String(params.topic ?? ''), typeof params.folder === 'string' ? params.folder : undefined));
       case 'workspace.move': return await this.work.workspaceCall(() => this.options.services.spaces.move(String(params.id), String(params.folder)));
-      case 'workspace.revert': return await this.work.workspaceCall(() => this.options.services.spaces.revert(String(params.id), String(params.commit)));
+      case 'workspace.revert': return await this.work.workspaceCall(() => (params.commit === undefined ? this.options.services.spaces.back(String(params.id)) : this.options.services.spaces.revert(String(params.id), String(params.commit))));
+      case 'workspace.task': return await this.work.workspaceCall(() => this.options.services.spaces.task(String(params.id), params));
       case 'workspace.diff': return await this.work.workspaceCall(() => this.options.services.spaces.diff(String(params.id)));
       case 'workspace.drift': return await this.work.workspaceCall(() => this.options.services.spaces.drift(String(params.id)));
       case 'project.views': return { views: this.options.services.extensions!.projectViews() };
@@ -327,6 +388,19 @@ export class HubControl {
         this.readings.notifications = setting;
         await this.options.services.asks.notifications(setting !== 'allowed');
         return { reported: true };
+      }
+      // The sign-in task's one button (#1349): the agent's own sign-in command, started on the trusted path; it closes nothing.
+      case 'signin.open': {
+        if (context.role !== 'app') throw refuse('role', '/method', 'Only the app starts an agent\'s sign-in.', method);
+        const handle = params.ask;
+        if (typeof handle !== 'string' || !/^ask:[0-9A-Za-z]+$/.test(handle)) throw refuse('handle_syntax', '/params/ask', 'Name the sign-in task by its handle, ask:<id>.', handle);
+        const [task] = (await this.options.services.raw(`SELECT data FROM events WHERE id = ? AND kind = 'ask.created'`, [handle.slice(4)])) as { data: string }[];
+        const agent = task ? signInAgentOf(JSON.parse(task.data)) : undefined;
+        if (!agent) throw refuse('not_found', '/params/ask', `${handle} is no agent's sign-in task.`, handle);
+        if (!openSignIn(agent, this.options.services.agents.loginPath(), this.options.settings.plant)) {
+          throw refuse('not_found', '/params/ask', `No sign-in command for ${agent} is on your login shell's PATH.`, handle);
+        }
+        return { started: true };
       }
       case 'windows.report': return this.options.services.runner.report(params as unknown as WindowReport).then(() => { this.options.services.tasks.windowChanged(); this.options.state().sessionWindow(params); return { reported: true }; });
       default: throw new Refused(refusal('unknown_method', '/method', `The hub serves no method ${method}.`, method));
@@ -356,7 +430,7 @@ export class HubControl {
 
   async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
 
-  async keep(bytes: Uint8Array, source: string): Promise<string> { return this.evidence.keep(bytes, source); }
+  async keep(bytes: Uint8Array, source: string, sealed?: true): Promise<string> { return this.evidence.keep(bytes, source, sealed); }
 
   async stored(put: PutResult, what: string): Promise<Evidence> { return this.evidence.stored(put, what); }
 
@@ -366,9 +440,32 @@ export class HubControl {
 
   async notifierGone(): Promise<void> { return this.readings.notifierGone(); }
 
-  async health(): Promise<Obj> { return this.readings.health(); }
+  async health(role: string): Promise<Obj> {
+    const health = await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined);
+    const held = this.drain.read();
+    return held ? { ...health, drain: drainHealth(drainFor(held, role)) } : health;
+  }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }
+
+  /** The one input (#1342), built on first use. */
+  private intake: IntakeService | undefined;
+  private briefs(): IntakeService {
+    const s = this.options.services;
+    return this.intake ??= s.intakeOf({
+      root: s.root.dir, now: s.now, plant: this.options.settings.plant, forge: this.options.settings.forge,
+      token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
+      raw: s.raw, appendCore: (kind, data, extra) => this.options.events.appendCore(kind, data, extra), keep: (bytes, source) => this.keep(bytes, source),
+      runner: () => s.runner, asks: () => s.asks, spaces: () => s.spaces, signedIn: (agent) => probeOnPath(agent, s.agents.loginPath()),
+      start: (ask, folder, scope) => s.work.under(ask, folder, scope),
+      row: async (id, row) => {
+        const ts = s.now();
+        await this.options.events.append(this.options.events.connection('core'), { v: 2, id: ulid(ts), kind: 'row.set', ts, data: row ? { listed: true, order: orderOf(row), ...row } as unknown as JsonValue : { id, listed: false } });
+      },
+    });
+  }
+  briefAnswered(delivery: Delivery): boolean { return this.briefs().answered(delivery); }
+  briefsDue(): Promise<void> { return this.briefs().due(); }
 
   async enteredProject(session: string, cwd: string): Promise<void> { return this.work.enteredProject(session, cwd); }
 

@@ -22,8 +22,9 @@ function run(file: string, args: string[]): Promise<string> {
 
 /** The PIDs that listen on the TCP port, as lsof shows them; a failed lsof rejects, since it proves nothing. */
 export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
-  // Where the system keeps it: Debian and Ubuntu have no /usr/sbin/lsof.
-  execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {
+  // Where the system keeps it: Debian and Ubuntu have no /usr/sbin/lsof. -w drops the warning lsof prints on every
+  // call about a mount it can't stat (#2584), which would otherwise read as a failure; its errors still print.
+  execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', '-w', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {
     // lsof exits 1 with no output when nothing listens.
     if (error && !((error as { code?: unknown }).code === 1 && stdout.trim() === '' && stderr.trim() === '')) return fail(Error(`lsof can't list port ${port}'s listeners: ${stderr.trim() || error.message}`));
     done({ pids: [...new Set(String(stdout ?? '').split('\n').filter((l) => l.startsWith('p')).map((l) => Number(l.slice(1))))], empty: stdout.trim() === '' });
@@ -103,16 +104,17 @@ export async function tokenOf(pid: number): Promise<string | null | undefined> {
 
 /**
  * The processes each marker's sandbox holds, by marker; `bytes` gets each one's memory (#1409): its physical footprint
- * on macOS, its resident set on Linux.
+ * on macOS, its resident set on Linux; and `cpu` the nanoseconds of CPU each has used, user and system (#3220).
  */
-export async function scan(markers: readonly string[], bytes?: Map<number, number>): Promise<Map<string, number[]>> {
+export async function scan(markers: readonly string[], bytes?: Map<number, number>, cpu?: Map<number, number>): Promise<Map<string, number[]>> {
   const found = new Map<string, number[]>();
   if (!markers.length) return found;
   for (const line of (await run(HELPER, ['scan', ...markers])).split('\n')) {
-    const [marker, pid, , , memory] = line.split(' ');
+    const [marker, pid, , , memory, ns] = line.split(' ');
     if (!marker || !pid) continue;
     (found.get(marker) ?? found.set(marker, []).get(marker)!).push(Number(pid));
     bytes?.set(Number(pid), Number(memory ?? 0));
+    if (ns !== undefined) cpu?.set(Number(pid), Number(ns));
   }
   return found;
 }

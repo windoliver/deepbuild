@@ -1,10 +1,12 @@
 // The supervisor's native helper on macOS (#236), built beside the package's JavaScript by its build script.
 //
 //   helper scan <marker>...     every process whose Seatbelt profile allows the mach-lookup of a run's marker and
-//                               denies the window server's, one line each: "<marker> <pid> <ppid> <pgid> <bytes>",
-//                               <bytes> its physical footprint, the memory macOS charges it (#1409). A profile
+//                               denies the window server's, one line each: "<marker> <pid> <ppid> <pgid> <bytes> <cpu>",
+//                               <bytes> its physical footprint, the memory macOS charges it (#1409), and <cpu> the
+//                               nanoseconds of CPU it has used, user and system (#3220). A profile
 //                               is inherited through fork, exec and setsid and can't be dropped, so this finds every
-//                               process a run's sandbox holds, whatever its group, parent or environment.
+//                               process a run's sandbox holds, whatever its group, parent or environment. A marker
+//                               "pgid:<n>" names a process group instead, sandboxed or not: a leased command's (#3220).
 //   helper limit <bytes> <program> [<arg>...]
 //                               execs <program> with RLIMIT_FSIZE at <bytes> (#1409): `ulimit -f` in bytes, where a
 //                               shell's counts blocks of 1024 bytes in macOS's bash 3.2 and of 512 in dash and zsh.
@@ -12,6 +14,10 @@
 //                               it follows that one and every process it forks, through kqueue, writing
 //                               "exit <root> <pid> <status>" as each ends, <status> as wait(2) gives it, <root> the
 //                               pid it was named by. "sync <n>" is echoed once every end that came before it is written.
+//   helper leash <program> [<arg>...]
+//                               execs <program> with a watcher forked beside it, which ends the program once the
+//                               process that started this helper is gone, however it went: for a child that writes
+//                               nothing for hours, so no closed pipe ever tells it its reader has gone.
 //   helper probe <file> <op> <arg> ...
 //                               the seam suite's sandboxed process: tries each operation and appends one JSON line per
 //                               try to <file>: read <path>, write <path>, tcp <port> (on 127.0.0.1), unix <path>, and
@@ -27,6 +33,7 @@
 #include <fcntl.h>
 #include <libproc.h>
 #include <limits.h>
+#include <mach/mach_time.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <spawn.h>
@@ -64,14 +71,24 @@ static int scan(int count, char **markers) {
     pid_t pid = pids[i];
     if (pid <= 1) continue;
     // An unsandboxed process allows every lookup; every run's profile denies the window server's.
-    if (sandbox_check(pid, "mach-lookup", FILTER_GLOBAL_NAME | NO_REPORT, WINDOW_SERVER) == 0) continue;
+    int boxed = -1;
     for (int m = 0; m < count; m++) {
-      if (sandbox_check(pid, "mach-lookup", FILTER_GLOBAL_NAME | NO_REPORT, markers[m]) != 0) continue;
       struct proc_bsdinfo info;
-      if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != (int)sizeof info) continue;
+      if (strncmp(markers[m], "pgid:", 5) == 0) {
+        if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != (int)sizeof info || info.pbi_pgid != (uint32_t)atoi(markers[m] + 5)) continue;
+      } else {
+        if (boxed < 0) boxed = sandbox_check(pid, "mach-lookup", FILTER_GLOBAL_NAME | NO_REPORT, WINDOW_SERVER) != 0;
+        if (!boxed || sandbox_check(pid, "mach-lookup", FILTER_GLOBAL_NAME | NO_REPORT, markers[m]) != 0) continue;
+        if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != (int)sizeof info) continue;
+      }
       struct rusage_info_v0 usage;
-      unsigned long long bytes = proc_pid_rusage(pid, RUSAGE_INFO_V0, (rusage_info_t *)&usage) == 0 ? usage.ri_phys_footprint : 0;
-      printf("%s %d %u %u %llu\n", markers[m], pid, info.pbi_ppid, info.pbi_pgid, bytes);
+      int read = proc_pid_rusage(pid, RUSAGE_INFO_V0, (rusage_info_t *)&usage) == 0;
+      unsigned long long bytes = read ? usage.ri_phys_footprint : 0;
+      // Its CPU times are in Mach ticks, which the timebase turns into nanoseconds.
+      static mach_timebase_info_data_t base;
+      if (!base.denom) mach_timebase_info(&base);
+      unsigned long long cpu = read ? (usage.ri_user_time + usage.ri_system_time) * base.numer / base.denom : 0;
+      printf("%s %d %u %u %llu %llu\n", markers[m], pid, info.pbi_ppid, info.pbi_pgid, bytes, cpu);
     }
   }
   free(pids);
@@ -240,14 +257,41 @@ static int watch(void) {
   }
 }
 
+// ---- leash.
+
+static int leash(char **argv) {
+  pid_t owner = getppid(), program = getpid();
+  pid_t watcher = fork();
+  if (watcher < 0) { perror("helper leash"); return 2; }
+  if (watcher == 0) {
+    // Nothing of the program's is held: its output pipe stays the program's alone.
+    for (int fd = 0; fd < 256; fd++) close(fd);
+    int q = kqueue();
+    struct kevent on, got;
+    EV_SET(&on, owner, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL);
+    // An owner already gone can't be followed, so the program ends now.
+    if (q < 0 || owner <= 1 || kevent(q, &on, 1, NULL, 0, NULL) != 0) { kill(program, SIGTERM); _exit(0); }
+    EV_SET(&on, program, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL);
+    if (kevent(q, &on, 1, NULL, 0, NULL) != 0) _exit(0);
+    int n;
+    while ((n = kevent(q, NULL, 0, &got, 1, NULL)) < 0 && errno == EINTR) {}
+    if (n == 1 && (pid_t)got.ident == owner) kill(program, SIGTERM);
+    _exit(0);
+  }
+  execvp(argv[0], argv);
+  perror(argv[0]);
+  return 127;
+}
+
 #include "pty.c"
 
 int main(int argc, char **argv) {
   if (argc >= 2 && strcmp(argv[1], "scan") == 0) return scan(argc - 2, argv + 2);
   if (argc >= 4 && strcmp(argv[1], "limit") == 0) return limit(argv[2], argv + 3);
   if (argc == 2 && strcmp(argv[1], "watch") == 0) return watch();
+  if (argc >= 3 && strcmp(argv[1], "leash") == 0) return leash(argv + 2);
   if (argc >= 9 && strcmp(argv[1], "pty") == 0) return host(argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), argv[6], argv[7], argv + 8);
-  if (argc < 3) { fprintf(stderr, "usage: helper scan <marker>... | limit <bytes> <program> [<arg>...] | watch | probe <file> <op> <arg>... | devices <file> | pty <dir> <cols> <rows> <protocol> <lock> <plants> <program> [<arg>...]\n"); return 2; }
+  if (argc < 3) { fprintf(stderr, "usage: helper scan <marker>... | limit <bytes> <program> [<arg>...] | watch | leash <program> [<arg>...] | probe <file> <op> <arg>... | devices <file> | pty <dir> <cols> <rows> <protocol> <lock> <plants> <program> [<arg>...]\n"); return 2; }
   out = fopen(argv[2], "a");
   if (!out) { perror(argv[2]); return 2; }
   if (strcmp(argv[1], "devices") == 0) return devices();

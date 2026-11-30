@@ -1,112 +1,62 @@
-import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
 import { StopReply } from './stop-reply.js';
-import type { AnswerDeliveryPort, TranscriptsPort, SessionFlagsPort, SessionStatePort, McpOperationsPort, HubControlPort } from './hub-ports.js';
+import { recordRefusal } from './claim-refusal.js';
 import { backgrounded } from './hub-shared.js';
-import type { Questions } from './questions.js';
 import { STOP_HOLD_MS } from './claude-settings.js';
-import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { liveFetch, readIssue, recordedFetch } from './github-source.js';
-import type { Outcome } from './landing.js';
+import { readFileSync, realpathSync } from 'node:fs';
+import { LandingJudge } from './landing-judge.js';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
-import { duration, type Asks, type Delivery } from '@deepbuild/asks';
-import { type BudgetInput, type Ledger } from '@deepbuild/budget';
+import { basename, join } from 'node:path';
+import { duration, type Delivery } from '@deepbuild/asks';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
-import { type EvidenceStore } from '@deepbuild/evidence';
-import { type ExtensionHost, type ProjectTrust } from '@deepbuild/extension-host';
-import { type RecordStore } from '@deepbuild/record';
-import { endsEmpty, freshCount, gitEnv, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, type PaidKind, type SessionLog, type StallCount, type StallRule } from '@deepbuild/gate';
-import { type LeaseTable } from '@deepbuild/leases';
-import { type Runner, type WindowReport } from '@deepbuild/runner';
-import { type Grant, type Host } from '@deepbuild/supervisor';
-import { recordVerdict, verdictHash, verdictLine, type Result } from '@deepbuild/verdicts';
+import { scrubText } from '@deepbuild/evidence';
+import { endsEmpty, freshCount, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, validityReads, type PaidKind, type SessionLog, type StallRule } from '@deepbuild/gate';
+import { type WindowReport } from '@deepbuild/runner';
+import { type Grant } from '@deepbuild/supervisor';
+import { recordVerdict, verdictHash, verdictLine, type Result, type Verdict } from '@deepbuild/verdicts';
 import { shellQuote } from './shell.js';
 import { words } from './claude-settings.js';
 import { holdsFor, stopTimeoutS } from './codex-settings.js';
 import { codexReadings, heartbeatsGone, loopsCovered, standingReadings, stands, uncoveredLoops } from './codex-loops.js';
-import { AskTasks } from './ask-tasks.js';
-import { SizeScope } from './scope.js';
 import { codexTrusted } from './codex-settings.js';
-import { Holds } from './holds.js';
-import { countMcp } from './mcp-servers.js';
+import { countMcp, OWN_SERVERS } from './mcp-servers.js';
 import { reachOf, type Reach, type ReachTool } from './could-do.js';
-import { coveredBy } from './hookmap.js';
+import { coveredBy } from './adapter-facts.js';
 import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
+import { approvedChecks } from './spec-checks.js';
+import { plantedKeeps } from './plant.js';
+import { checksIn, docChecksIn, outsideOf } from './spec-entries.js';
+import { approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
+import { repoOf } from './shared-runs.js';
+import { GateRecord, type GateAsk } from './gate-record.js';
 import { headOf } from './session-facts.js';
-import { GateRunner, type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
-import { type Root } from './paths.js';
-import { Agents } from './agents.js';
-import { Box } from './box.js';
-import { closesIssue, partOfIssue, prUrlIn } from './forge.js';
-import { OpenItems } from './open-items.js';
+import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
+import { partOfIssue, prUrlIn } from './forge.js';
+import { gatePrBodies } from './pr-commands.js';
 import { claimState, newestClaim, type ClaimState } from './verdict-chat.js';
-import { RUN_AS_YOU, Runs } from './runs.js';
-import type { CheckKinds, ReviewOf } from './checks-port.js';
-import type { ReviewRounds } from './review-rounds.js';
+import { RUN_AS_YOU, type HeldOutRun } from './runs.js';
+import type { Variant } from './variants.js';
+import type { ReviewOf } from './checks-port.js';
+import { passesAt } from './review-passes.js';
 import type { CheckSpec } from '@deepbuild/conformance';
-import { Stacks, type StackWant } from './stacks.js';
-import { HeavyQueue } from './heavy.js';
-import { HubCanvas } from './hub-canvas.js';
+import { type StackWant } from './stacks.js';
+import type { Admission } from './admission.js';
 import { docCheckIn, docCommand, docSpec } from './doc-checks.js';
-import { refuse, Refused, refusal, ulid, type CoreOptions, type HookMeta } from './wire.js';
+import { refuse, Refused, refusal, ulid, type HookMeta } from './wire.js';
 import type { Live, Counter, Routes } from './session-types.js';
-import { DAY, sql, letters, ghToken, COMPLETION_PROMPTS, unseenTools, type Obj, isObj, misjudged, watching, waitingOn, READS, OWN_TURN } from "./hub-shared.js";
-
-/** How long a landing's judgement waits for its verdict (#1331). */
-const VERDICT_WAIT_MS = 30 * 60_000;
-
-export interface StopJudgingOptions {
-  settings: CoreOptions & { forge: string };
-  doneSpec(cwd: string): unknown;
-  services: {
-    readonly tasks: AskTasks;
-    readonly openItems: OpenItems;
-    readonly now: () => number;
-    readonly asks: Asks;
-    readonly agents: Agents;
-    readonly box: Box;
-    readonly ledger: Ledger;
-    readonly record: RecordStore;
-    readonly gate: GateRunner;
-    readonly raw: RecordStore['raw'];
-    readonly leases: LeaseTable;
-    readonly extensions: ExtensionHost | undefined;
-    readonly sizing: SizeScope;
-    readonly root: Root;
-    readonly holds: Holds;
-    readonly questions: Questions;
-    readonly runner: Runner;
-    readonly checkKinds: CheckKinds;
-    readonly reviewRounds: Pick<ReviewRounds, "settled">;
-    readonly store: EvidenceStore;
-    readonly trust: ProjectTrust;
-    readonly heavy: HeavyQueue;
-    readonly host: Host;
-    readonly runs: Runs;
-    readonly stacks: Stacks;
-    readonly canvasSide: HubCanvas;
-  };
-  state: () => Pick<SessionStatePort, "attention" | "live" | "sessions" | "startOf">;
-  mcp: () => Pick<McpOperationsPort, "checksOf" | "pinOf">;
-  delivery: () => Pick<AnswerDeliveryPort, "cap" | "deliver" | "handed" | "offer" | "promiseCarried" | "releases" | "unwoken" | "waiting" | "answers">;
-  transcripts: () => Pick<TranscriptsPort, "cursors">;
-  control: () => Pick<HubControlPort, "onSwitchedTree">;
-  flags: () => Pick<SessionFlagsPort, "watchOnly">;
-  events: Pick<HubEvents, "append" | "appendReading" | "connection">;
-kernel: Pick<HubRuntime, "blocked" | "overrides" | "stopping">;
-schedule: Pick<HookSchedule, "abandoned" | "askingNow" | "askingSoon" | "queue" | "wakeable">;
-
-}
+import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, isObj, misjudged, watching, waitingOn, READS, OWN_TURN, writeApproved } from "./hub-shared.js";
+import type { StopJudgingOptions } from './stop-judging-options.js';
+export type { StopJudgingOptions } from './stop-judging-options.js';
 
 /** StopJudging: owns its domain state; services are resolved only when used. */
 export class StopJudging {
   private readonly reply: StopReply;
+  private readonly gateRecord: GateRecord;
   constructor(private readonly options: StopJudgingOptions) {
+    this.gateRecord = new GateRecord({ record: () => options.services.record, now: () => options.services.now(), events: options.events });
     const readclaimRequirements = () => this.claimRequirements;
     const readverdictWrites = () => this.verdictWrites;
     const readlanes = () => this.lanes;
-    this.reply = new StopReply({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel, schedule: options.schedule, delivery: options.delivery, state: options.state, judging: () => ({ judging: (meta) => this.judging(meta), laneOf: (claim, until) => this.laneOf(claim, until), requirementsOf: (session) => this.requirementsOf(session), completion: (meta, claim, sendBack) => this.completion(meta, claim, sendBack), prDelivery: (judged) => this.prDelivery(judged), noWorkOnce: (session, claim) => this.noWorkOnce(session, claim), stallGate: (meta, claim, sendBack) => this.stallGate(meta, claim, sendBack), sizedAt: (claim, meta, deadline) => this.sizedAt(claim, meta, deadline), idleOrResumed: (meta, judged, sentBack) => this.idleOrResumed(meta, judged, sentBack), questionHolds: (session) => this.questionHolds(session), slowStop: (meta, r, claim, held) => this.slowStop(meta, r, claim, held), provisionalCarried: (session) => this.provisionalCarried(session), smallestOf: (claim) => this.smallestOf(claim), stopHold: (meta, r, until) => this.stopHold(meta, r, until), stillNeeded: (meta, claim) => this.stillNeeded(meta, claim), judgedLine: (live) => this.judgedLine(live), heldLine: (session, line) => this.heldLine(session, line), get claimRequirements() { return readclaimRequirements(); }, get verdictWrites() { return readverdictWrites(); }, get lanes() { return readlanes(); } }) });
+    this.reply = new StopReply({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel, schedule: options.schedule, delivery: options.delivery, state: options.state, judging: () => ({ judging: (meta) => this.judging(meta), laneOf: (claim, until) => this.laneOf(claim, until), requirementsOf: (session) => this.requirementsOf(session), completion: (meta, claim, sendBack) => this.completion(meta, claim, sendBack), prDelivery: (judged) => this.prDelivery(judged), noWorkOnce: (session, claim) => this.noWorkOnce(session, claim), stallGate: (meta, claim, sendBack) => this.stallGate(meta, claim, sendBack), sizedAt: (claim, meta, deadline) => this.sizedAt(claim, meta, deadline), idleOrResumed: (meta, judged, sentBack) => this.idleOrResumed(meta, judged, sentBack), questionHolds: (session) => this.questionHolds(session), slowStop: (meta, r, claim, held, turnEnds) => this.slowStop(meta, r, claim, held, turnEnds), provisionalCarried: (session) => this.provisionalCarried(session), smallestOf: (claim) => this.smallestOf(claim), stopHold: (meta, r, until) => this.stopHold(meta, r, until), stillNeeded: (meta, claim) => this.stillNeeded(meta, claim), judgedLine: (live) => this.judgedLine(live), heldLine: (session, line) => this.heldLine(session, line), get claimRequirements() { return readclaimRequirements(); }, get verdictWrites() { return readverdictWrites(); }, get lanes() { return readlanes(); } }) });
   }
 
   /** The commands each claim's final message told you to run, which its gate ran as the agent's own checks (#323). */
@@ -132,8 +82,6 @@ export class StopJudging {
   /** The folder a claim was made in, which a stated speed's baseline is checked out from (#1863). */
   claimFolder(claim: string): string | undefined { return this.claimScopes.get(claim)?.cwd; }
 
-  private readonly budgetAsks = new Map<string, BudgetInput>();
-
   private readonly paidChecks = new Map<string, Map<string, { paid: PaidKind; task: string }>>();
 
   /** The sessions whose next stop with no work may be sent on (#82): their stops are held for the reply. */
@@ -145,17 +93,10 @@ export class StopJudging {
   /** Each session's completion prompts in a row (#82): a stop that says something starts the count again. */
   readonly completions = new Map<string, number>();
 
-  /** Each task's count toward a stalled claim, and each stalled claim's one decision by its ask (#325). */
-  private readonly stalls = new Map<string, StallCount>();
-
-  private readonly stallAsks = new Map<string, { task: string; session: string; agent: string }>();
-
-  /** The tasks you accepted as proven, and the switches you decided stay off, by folder and name, with each switch's ask (#325). */
-  private readonly accepted = new Set<string>();
-
-  private readonly offDecided = new Set<string>();
-
-  private readonly switchAsks = new Map<string, { key: string; name: string; deployed: string; task: string; issue: number; session: string; agent: string }>();
+  /** Only in-flight work lives here; asks, decisions and stall counts come from the record (#2065). */
+  private gateAnswers: Promise<void> = Promise.resolve();
+  private switching: Promise<unknown> = Promise.resolve();
+  private readonly stallWrites = new Map<string, Promise<string | undefined>>();
 
   /** Claims in an untrusted repo whose spec names checks (#322): watch-only, so none of them passes. */
   private readonly watchOnlyClaims = new Set<string>();
@@ -178,24 +119,69 @@ export class StopJudging {
   /** Each claim's last recorded verdict, by its hash: a verdict that didn't change isn't recorded again. */
   private readonly verdictsMade = new Map<string, string>();
 
+  /**
+   * Each claim whose state above is kept (#1866), with its session and the turn it was made in, and whether its lane has
+   * ended: it goes once the gate lets go of the claim, and a later read of it is the record's.
+   */
+  private readonly kept = new Map<string, { session: string; turn: number | undefined; laned: boolean }>();
+
   /** Each checkout's outside build, run once, as you, outside the sandbox; one that fails keeps its checks from starting, naming it. */
   private readonly outsideBuilds = new Map<string, Promise<void>>();
+
+  /**
+   * Lets go of what is kept of a session's claims (#1866), each once its lane has ended, its verdict is written and the
+   * gate holds it no more, so no run of it is running or queued. Those of the turn under way stay: its stops may read
+   * them again.
+   */
+  letGo(session: string): void {
+    const live = this.options.state().live.get(session);
+    const told = this.options.delivery().routes.get(session)?.slowClaims ?? [];
+    for (const [claim, k] of this.kept) {
+      if (k.session !== session || !k.laned || this.verdictWrites.has(claim) || told.includes(claim) || (live && live.turn === k.turn) || this.options.services.gate.holds(claim)) continue;
+      const task = this.claimScopes.get(claim)?.task;
+      this.kept.delete(claim);
+      plantedKeeps(this.options.settings.plant, 'churn-keeps-claim-lane', claim, this.lanes.get(claim));
+      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.kindChecks, this.verdictsMade]) of.delete(claim);
+      this.watchOnlyClaims.delete(claim);
+      this.options.services.canvasSide.letGo(claim);
+      if (task !== undefined) this.options.services.openItems.letGo(task);
+    }
+  }
+  /** The gate let go of a claim (#1866), or its lane or its verdict's write ended. */
+  settled(claim: string): void {
+    const k = this.kept.get(claim);
+    if (k) this.letGo(k.session);
+  }
+  /** The core forgot the session (#1866): what is kept of it and its claims goes, each claim once it can't change. */
+  forget(session: string): void {
+    this.options.services.gate.forget(session);
+    this.letGo(session);
+    for (const of of [this.lastMessage, this.counters, this.idleSent, this.completions]) of.delete(session);
+    this.nudgeable.delete(session);
+    this.toldUntrusted.delete(session);
+  }
+  /** Whether a claim's state is still kept. */
+  keeps(claim: string): boolean { return this.kept.has(claim); }
+  /** A claim's checkout was removed (#1866): a build made in it stands for no other. */
+  checkoutRemoved(dir: string): void { this.outsideBuilds.delete(dir); }
 
   /**
    * Why a `gh pr create` or `gh pr edit` whose body says `Closes #n` is refused (#322): a requirement of the issue's
    * open task that no verdict has passed keeps the PR at "Part of", and so does a review note on its PR that is
    * neither fixed nor accepted by you (#87); the refusal lists what's left; undefined when it may run.
    */
-  async closesGate(session: string, command: string): Promise<string | undefined> {
-    const issue = closesIssue(command);
-    if (issue === undefined) return this.partOfGate(session, command);
+  async closesGate(session: string, command: string, cwd: string): Promise<string | undefined> {
+    return gatePrBodies(command, cwd, (issue) => this.closingGate(session, issue), (body) => this.partOfGate(session, body));
+  }
+
+  private async closingGate(session: string, issue: number): Promise<string | undefined> {
     // The planted wrong program judges the bootstrap's commands alone: the issue's criteria never hold a PR back.
     if (this.options.settings.plant === 'bootstrap-commands-only') return undefined;
     const open = await this.options.services.tasks.unproven(session, issue);
     if (!open) return undefined;
     if (!open.locked) return `DeepBuild blocked this: the pull request can't say Closes #${issue} while the definition of ${open.task_ref} hasn't locked, so nothing of it is proven yet. Say Part of #${issue} instead, and list what's left.`;
     // What a split moved to a new issue, or all of it once you accepted what's proven, no longer keeps it open (#325).
-    const moved = this.accepted.has(open.task_ref) ? undefined : await this.movedOut(open.task_ref);
+    const moved = await this.gateRecord.accepted(open.task_ref) ? undefined : await this.gateRecord.movedOut(open.task_ref);
     const unproven = moved ? open.left.filter((q) => !moved.has(q.id)) : [];
     if (unproven.length) {
       const left = unproven.map((q) => `${q.id} (${q.text})`).join('; ');
@@ -253,54 +239,49 @@ export class StopJudging {
     const total = usd(pricing.total_usd);
     const ends = this.options.services.now() + 7 * DAY;
     const until = new Date(ends).toISOString().slice(0, 10);
-    const budget: BudgetInput = { scope: { kind: 'issue', ref: d.task_ref }, runs: n, cap_usd: pricing.total_usd, ends };
+    const budget = { scope: { kind: 'issue' as const, ref: d.task_ref }, runs: n, cap_usd: pricing.total_usd, ends };
     const listed = pricing.checks.map((c) => `${basename(c.check)} (${c.paid}) ${usd(c.usd!)}`).join(', ');
     const question = `${d.task_ref}'s definition locked with ${n} paid check${n === 1 ? '' : 's'}: ${listed}, ${total} in all. Approve a budget of ${total} for ${n === 1 ? 'its run' : `their ${n} runs`} until ${until}?`;
     const key = sha256Hex(canonicalize({ kind: 'budget.issue', task_ref: d.task_ref, budget } as unknown as JsonValue));
-    const ask = await this.options.services.asks.raise(this.options.events.connection('core', { session: d.session, agent: d.agent }), 'budget.issue', {
-      kind: 'authority', question, options: [{ id: 'approve', label: `Approve ${total}`, decision: 'allow' }, { id: 'decline', label: "Don't fund them", decision: 'deny' }],
+    await this.options.services.asks.raise(this.options.events.connection('core', { session: d.session, agent: d.agent }), 'budget.issue', {
+      action: { kind: 'budget.issue', ...budget }, kind: 'authority', may_answer: 'trusted_path', question, options: [{ id: 'approve', label: `Approve ${total}`, decision: 'allow' }, { id: 'decline', label: "Don't fund them", decision: 'deny' }],
       recommended: null, deadline: this.options.services.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
     }, { steps: [{ does: `Approve a budget of ${total} for ${d.task_ref}: ${listed}, until ${until}`, changes: [d.task_ref], undo: null, public: false, cost: pricing.total_usd }], diff: key });
-    this.budgetAsks.set(ask, budget);
   }
 
-  /** Your answer to an ask the done gate raised (#325): an issue's budget approved, a stalled claim split, funded or accepted, a switch left off. */
+  /** Your answer is interpreted from the recorded ask, never a process-local association (#2065). */
   delivery(d: Delivery): void {
     if (this.options.services.agents.delivered(d.ask, d.option, d.decision)) return;
     if (this.options.services.box.delivered(d.ask, d.option)) return;
-    const fail = (what: string) => (error: unknown) => process.stderr.write(`deep hub: ${what} for ${d.ask} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`);
-    const budget = this.budgetAsks.get(d.ask);
-    if (budget) {
-      this.budgetAsks.delete(d.ask);
-      if (d.decision === 'allow') void this.options.services.ledger.approveOn(this.options.events.connection('core'), d.ask, budget).catch(fail('the budget'));
-      return;
-    }
-    const stall = this.stallAsks.get(d.ask);
-    if (stall) {
-      this.stallAsks.delete(d.ask);
-      if (d.option === 'split') void this.split(d.ask, stall).catch(fail('the split'));
-      // What's proven is accepted: the rest is dropped, and the issue may close.
-      else if (d.option === 'accept') this.accepted.add(stall.task);
-      // Funded: the send-backs start again from round 1.
-      else if (d.option === 'fund') this.stalls.delete(stall.task);
-      return;
-    }
-    const off = this.switchAsks.get(d.ask);
-    if (off && d.option === 'stay-off') {
-      this.switchAsks.delete(d.ask);
-      this.offDecided.add(off.key);
-      void this.followUp(d.ask, off).catch(fail('the follow-up'));
-    }
+    this.gateAnswers = this.gateAnswers.then(async () => {
+      for (const a of await this.gateRecord.asks(d.ask)) await this.applyGateAnswer(a);
+    }).catch((error: unknown) => { process.stderr.write(`deep hub: the action for ${d.ask} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); });
   }
 
-  /** The decision the asks core saved from your answer to `ask`, which lands just after the answer is handed on; null when none does. */
-  private async decisionOf(ask: string): Promise<string | null> {
-    for (let i = 0; i < 30; i++) {
-      const [row] = (await this.options.services.record.raw(`SELECT id FROM events WHERE kind = 'decision.created' AND json_extract(data, '$.ask') = ? ORDER BY log_pos DESC LIMIT 1`, [ask])) as { id: string }[];
-      if (row) return `decision:${row.id}`;
-      await new Promise((done) => setTimeout(done, 100));
+  /** Also finish an answer a crash cut after its append but before its action, without duplicating a draft or budget. */
+  async recoverGateAnswers(): Promise<void> {
+    const pending = this.gateAnswers.then(async () => {
+      for (const a of await this.gateRecord.asks()) await this.applyGateAnswer(a);
+      await this.gateRecord.recoverReceipts();
+    });
+    this.gateAnswers = pending;
+    await pending;
+  }
+
+  private async applyGateAnswer(a: GateAsk): Promise<void> {
+    const action = a.action;
+    if (action.kind === 'budget.issue') {
+      if (a.answer === 'approve' && action.ends > this.options.services.now()) {
+        await this.options.services.ledger.approveOn(this.options.events.connection('core'), a.ask, {
+          scope: action.scope, runs: action.runs, cap_usd: action.cap_usd, ends: action.ends,
+        });
+      }
+    } else if ((action.kind === 'claim.stalled' && a.answer === 'split') || (action.kind === 'switch.off' && a.answer === 'stay-off')) {
+      if (await this.gateRecord.drafted(a.ask)) return;
+      const of = { ...action, session: a.session, agent: a.agent };
+      if (of.kind === 'claim.stalled') await this.split(a.ask, of);
+      else await this.followUp(a.ask, of);
     }
-    return null;
   }
 
   /**
@@ -309,7 +290,7 @@ export class StopJudging {
    */
   private async split(ask: string, s: { task: string; session: string; agent: string }): Promise<void> {
     const left = await this.options.services.tasks.leftOf(s.task) ?? [];
-    const decision = await this.decisionOf(ask);
+    const decision = await this.gateRecord.decisionOf(ask);
     const items = left.map((r) => ({ id: r.id, text: r.text, needs: r.check ? `its check ${r.check} to pass${r.paid ? `, a ${r.paid} the issue's budget pays for` : ''}` : 'a check that proves it' }));
     const ts = this.options.services.now();
     await this.options.events.append(this.options.events.connection('core', { session: s.session, agent: s.agent }), {
@@ -323,7 +304,7 @@ export class StopJudging {
 
   /** A switch you decided stays off (#325): the decision is saved with its follow-up, a drafted issue to turn it on. */
   private async followUp(ask: string, off: { name: string; deployed: string; task: string; issue: number; session: string; agent: string }): Promise<void> {
-    const decision = await this.decisionOf(ask);
+    const decision = await this.gateRecord.decisionOf(ask);
     const ts = this.options.services.now();
     await this.options.events.append(this.options.events.connection('core', { session: off.session, agent: off.agent }), {
       v: 1, id: ulid(ts), kind: 'issue.drafted', ts, subject: ask,
@@ -343,15 +324,25 @@ export class StopJudging {
   private async deliveryHeld(session: string, issue: number, task: string): Promise<string | undefined> {
     const cwd = this.options.state().live.get(session)?.cwd;
     if (!cwd) return undefined;
-    const spec = releaseSpec(cwd);
+    const [row] = (await this.options.services.record.raw(`SELECT base_commit FROM definitions WHERE task_ref = ? LIMIT 1`, [task])) as { base_commit: string | null }[];
+    const base = row?.base_commit ?? (await headOf(cwd).catch(() => undefined))?.sha;
+    // The release checks and switches of the revision you approved (#1864, #3466): the one kept for the repo, or until it has one the task's base commit's spec, never the worktree's.
+    const approved = (await approvedSpec(cwd, base ?? '', this.options.services.record)).spec;
+    const spec = releaseSpec(approved);
     const instead = `Say Part of #${issue} instead`;
     if (spec.checks.length) {
       const head = (await headOf(cwd).catch(() => undefined))?.sha;
-      const merged = head ? await mergedWithMain(cwd, head) : undefined;
-      if (merged && 'conflict' in merged) return `DeepBuild blocked this: the pull request can't say Closes #${issue}: ${merged.conflict}, so its release checks (${spec.checks.join(', ')}) can't pass on its merge with main. ${instead}.`;
-      if (merged) {
-        const rows = (await this.options.services.record.raw(`SELECT check_id, outcome FROM runs WHERE commit_sha = ? AND ended IS NOT NULL ORDER BY started`, [merged.commit])) as { check_id: string; outcome: string | null }[];
-        const last = new Map(rows.map((r) => [r.check_id, r.outcome]));
+      const merged = await mergedWithMain(cwd, head ?? '');
+      const checks = checksIn(approved);
+      const missing = [...spec.checks.filter((name) => !checks.has(name)).map((name) => `release check ${name} isn't defined in checks`), ...('missing' in merged ? [merged.missing] : [])];
+      if (missing.length) return `DeepBuild blocked this: the pull request can't say Closes #${issue}: its release checks (${spec.checks.join(', ')}) are BLOCKED, owner you: ${missing.join('; ')}. ${instead}.`;
+      if ('conflict' in merged) return `DeepBuild blocked this: the pull request can't say Closes #${issue}: ${merged.conflict}, so its release checks (${spec.checks.join(', ')}) can't pass on its merge with main. ${instead}.`;
+      if ('commit' in merged) {
+        // Only a run of the command the approved revision gives the check counts (#1864): a deep_run of the worktree's
+        // line under the same name on that commit is the agent's own run, never the release check's.
+        const rows = (await this.options.services.record.raw(`SELECT r.check_id, r.outcome, json_extract(e.data, '$.command') AS command FROM runs r JOIN events e ON e.kind = 'run.started' AND e.writer = 'core' AND e.subject = 'run:' || r.id
+          WHERE r.commit_sha = ? AND r.ended IS NOT NULL ORDER BY r.started`, [merged.commit])) as { check_id: string; outcome: string | null; command: string | null }[];
+        const last = new Map(rows.filter((r) => r.command === checks.get(r.check_id)?.run).map((r) => [r.check_id, r.outcome]));
         const open = spec.checks.filter((c) => last.get(c) !== 'passed');
         if (open.length) {
           const said = open.map((c) => `${c} ${last.has(c) ? `${last.get(c) ?? 'ended'} there` : 'is still to run there'}`).join('; ');
@@ -360,68 +351,87 @@ export class StopJudging {
       }
     }
     if (spec.switches) {
-      const [row] = (await this.options.services.record.raw(`SELECT base_commit FROM definitions WHERE task_ref = ? LIMIT 1`, [task])) as { base_commit: string | null }[];
-      const base = row?.base_commit;
       if (base) {
-        const off = (await switchesOff(cwd, base, spec.switches)).filter((w) => !this.offDecided.has(`${cwd}\0${w.name}`));
-        if (off.length) {
-          for (const w of off) await this.askSwitch(session, cwd, task, issue, w, spec.switches.deployed).catch(() => undefined);
-          const named = off.map((w) => `${w.name} (${w.state === 'off' ? 'off' : 'unset'} in ${spec.switches!.deployed})`).join(' and ');
-          return `DeepBuild blocked this: the pull request can't say Closes #${issue} while the change ships behind ${named}, until you decide ${off.length === 1 ? 'it stays' : 'they stay'} off; you're asked in your inbox. ${instead}.`;
+        const repo = await repoOf(cwd);
+        const off = await switchesOff(cwd, base, spec.switches);
+        const refused: string[] = [];
+        for (const w of off) {
+          let asked = (await this.gateRecord.asks()).findLast((a) => a.action.kind === 'switch.off' && a.action.repo === repo && a.action.name === w.name);
+          if (!asked) {
+            try {
+              const handle = await this.askSwitch(session, cwd, repo, task, issue, w, spec.switches.deployed);
+              [asked] = await this.gateRecord.asks(handle);
+            } catch {
+              refused.push(`${w.name}: its question could not be recorded, so the pull request stays at Part of until the switch is on`);
+              continue;
+            }
+          }
+          if (asked?.answer === 'stay-off') continue;
+          const open = asked?.status === 'open' || asked?.status === 'later';
+          refused.push(`${w.name} (${w.state === 'off' ? 'off' : 'unset'} in ${spec.switches.deployed}): ${open ? "decide whether it stays off; you're asked in your inbox" : 'the pull request stays at Part of until the switch is on'}`);
         }
+        if (refused.length) return `DeepBuild blocked this: the pull request can't say Closes #${issue} while the change ships behind ${refused.join('; ')}. ${instead}.`;
       }
     }
     return undefined;
   }
 
   /** Asks you once whether a switch the change adds stays off where it's deployed (#325). */
-  private async askSwitch(session: string, cwd: string, task: string, issue: number, w: { name: string; state: 'off' | 'unset' }, deployed: string): Promise<void> {
-    const key = `${cwd}\0${w.name}`;
-    if ([...this.switchAsks.values()].some((a) => a.key === key)) return;
-    const agent = this.options.state().live.get(session)?.agent ?? 'claude-code';
-    const question = `The change for #${issue} ships behind ${w.name}, which is ${w.state === 'off' ? 'off' : 'unset'} where it's deployed (${deployed}). Does it stay off for now? Then the pull request may say Closes, with a follow-up to turn ${w.name} on.`;
-    const ask = await this.options.services.asks.raise(this.options.events.connection('core', { session, agent }), 'switch.off', {
-      kind: 'exception', question,
-      options: [{ id: 'stay-off', label: `${w.name} stays off: close it with a follow-up to turn it on`, decision: 'none' }, { id: 'not-yet', label: "Keep the pull request at Part of until it's on", decision: 'none' }],
-      recommended: 'stay-off', deadline: this.options.services.now() + 2 * DAY, fallback: 'you', default: 'not-yet', provisional: false, owner: 'you',
-      key: sha256Hex(canonicalize({ kind: 'switch.off', cwd, name: w.name })), pinned_to: await this.options.mcp().pinOf(cwd, question),
+  private askSwitch(session: string, cwd: string, repo: string, task: string, issue: number, w: { name: string; state: 'off' | 'unset' }, deployed: string): Promise<string> {
+    const raised = this.switching.then(async () => {
+      const known = (await this.gateRecord.asks()).findLast((a) => a.action.kind === 'switch.off' && a.action.repo === repo && a.action.name === w.name);
+      if (known) return known.ask;
+      return this.raiseSwitch(session, cwd, repo, task, issue, w, deployed);
     });
-    this.switchAsks.set(ask, { key, name: w.name, deployed, task, issue, session, agent });
+    this.switching = raised.catch(() => undefined);
+    return raised;
   }
 
-  /**
-   * A stop that would be sent back, against its task's count toward a stalled claim (#325; design: Stalled claims): sent
-   * back as round n of 3, or not, once the open items came back unchanged on two stops in a row or three send-backs
-   * passed without new evidence, when the claim becomes one decision for you. While a question holds the send-back
-   * the stop isn't sent back and counts toward neither. What the stop is sent back with, or nothing.
-   */
+  private async raiseSwitch(session: string, cwd: string, repo: string, task: string, issue: number, w: { name: string; state: 'off' | 'unset' }, deployed: string): Promise<string> {
+    const agent = this.options.state().live.get(session)?.agent ?? 'claude-code';
+    const question = `The change for #${issue} ships behind ${w.name}, which is ${w.state === 'off' ? 'off' : 'unset'} where it's deployed (${deployed}). Does it stay off for now? Then the pull request may say Closes, with a follow-up to turn ${w.name} on.`;
+    return this.options.services.asks.raise(this.options.events.connection('core', { session, agent }), 'switch.off', {
+      action: { kind: 'switch.off', repo, name: w.name, deployed, task, issue }, kind: 'exception', may_answer: 'trusted_path', question,
+      options: [{ id: 'stay-off', label: `${w.name} stays off: close it with a follow-up to turn it on`, decision: 'none' }, { id: 'not-yet', label: "Keep the pull request at Part of until it's on", decision: 'none' }],
+      recommended: 'stay-off', deadline: this.options.services.now() + 2 * DAY, fallback: 'you', default: 'not-yet', provisional: false, owner: 'you',
+      key: sha256Hex(canonicalize({ kind: 'switch.off', repo, name: w.name })), pinned_to: await this.options.mcp().pinOf(cwd, question),
+    });
+  }
+
+  /** Serializes a task's send-backs and resets; the recorded count chooses another round or one stalled ask. */
   async stallGate(meta: HookMeta, claim: string, sendBack: string | undefined): Promise<string | undefined> {
-    const [row] = (await this.options.services.record.raw(`SELECT subject_ref FROM claims WHERE id = ?`, [claim.slice(6)])) as { subject_ref: string | null }[];
-    const task = row?.subject_ref;
+    const task = await this.gateRecord.taskOf(claim);
     if (!task) return sendBack;
+    const run = () => this.countStop(meta, claim, task, sendBack);
+    const pending = (this.stallWrites.get(task) ?? Promise.resolve()).then(run, run);
+    this.stallWrites.set(task, pending);
+    try { return await pending; }
+    finally { if (this.stallWrites.get(task) === pending) this.stallWrites.delete(task); }
+  }
+
+  private async countStop(meta: HookMeta, claim: string, task: string, sendBack: string | undefined): Promise<string | undefined> {
     const standing = this.options.services.gate.standing(claim);
     if (!sendBack) {
       // A green claim starts the count again.
-      if (standing.length && standing.every((c) => c.result === 'PASS')) this.stalls.delete(task);
+      if (standing.length && standing.every((c) => c.result === 'PASS')) await this.gateRecord.save(meta, claim, task, freshCount());
       return undefined;
     }
     const held = await this.questionHolds(meta.session);
     // The planted wrong program counts the stops a question holds, though it still doesn't send them back.
     if (held && this.options.settings.plant !== 'counts-waiting-stops') return undefined;
     const items = [...standing.filter((c) => c.result !== 'PASS').map((c) => `${c.check}: ${c.result}`), ...leftOpen(this.lastMessage.get(meta.session) ?? '').map((o) => o.text)];
-    const runs = ((await this.options.services.record.raw(`SELECT id FROM runs WHERE claim_id = ?`, [claim.slice(6)])) as { id: string }[]).map((r) => r.id);
-    let count = this.stalls.get(task);
-    if (!count) this.stalls.set(task, count = freshCount());
+    const runs = await this.gateRecord.runsOf(claim);
+    const count = await this.gateRecord.count(task);
     // The planted wrong program counts any new run as new evidence, whatever its result.
     const fate = judgeStop(count, { items, passing: standing.filter((c) => c.result === 'PASS').map((c) => c.check), runs }, this.options.settings.plant === 'new-run-is-evidence');
+    if (!held || !fate.sendBack) await this.gateRecord.save(meta, claim, task, count);
     if (fate.sendBack) {
       if (held) return undefined;
-      const [verdict] = (await this.options.services.record.raw(`SELECT handle FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [claim.slice(6)])) as { handle: string | null }[];
-      const ts = this.options.services.now();
-      if (verdict?.handle) await this.options.events.append(this.options.events.connection('core', { session: meta.session, agent: meta.agent }), { v: 1, id: ulid(ts), kind: 'claim.sent_back', ts, subject: claim, data: { claim, verdict: verdict.handle, round: fate.round, to: `session:${letters(meta.session)}` } });
+      await this.gateRecord.sentBack(meta, claim, fate.round);
       return sendBack;
     }
     if (fate.stalled) await this.stalled(meta, claim, task, fate.stalled);
+    else if (count.stalled && !await this.gateRecord.askedSinceReset(task)) await this.stalled(meta, claim, task, count.stalled as StallRule);
     return undefined;
   }
 
@@ -465,6 +475,8 @@ export class StopJudging {
     const cwd = this.options.state().sessions.get(session)?.cwd ?? '';
     const tools = lists.flatMap((l) => {
       const { server, tools: listed } = JSON.parse(l.data) as { server: string; tools: { name: string }[] };
+      // DeepBuild's own server is on the record only for the reply limit it names (#2896), not as reach.
+      if (OWN_SERVERS.includes(server)) return [];
       return listed.map((t): ReachTool => ({ name: `mcp__${server}__${t.name}`, kind: /computer/.test(server) ? 'computer' : 'mcp', connector: server, read_only: countMcp(server, t.name, cwd).counts === 'read' }));
     });
     const leases = (await this.options.services.leases.leases()).filter((v) => v.lease.holder === `mcp:${session}`);
@@ -500,7 +512,7 @@ export class StopJudging {
     const text = ask?.text ?? '';
     if (!/\b(?:pull request|PR)\b/i.test(text)) return undefined;
     const open = this.openRequirements(judged.claim);
-    if (!open.length || /\b(?:ends? the work|stop there|then stop|and stop)\b/i.test(text)) return null;
+    if (!open.length || !this.options.services.gate.standing(judged.claim).some((c) => c.result !== 'PASS' && c.result !== 'pending') || /\b(?:ends? the work|stop there|then stop|and stop)\b/i.test(text)) return null;
     return `DeepBuild: ${pr} is open as Part of its issue, with ${open.join(', ')} still unmet. Keep working on ${open.length === 1 ? 'it' : 'them'} in the same pull request: push to its branch, open no new one.`;
   }
 
@@ -517,7 +529,7 @@ export class StopJudging {
       const n = named.get(q.req);
       if (!n) return [];
       const on = standing.filter((c) => c.covers.includes(q.req) && c.result !== 'PASS');
-      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'your answer'}`];
+      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'the person\'s answer'}`];
     });
   }
 
@@ -620,38 +632,26 @@ export class StopJudging {
     const named = left.length ? left.map((r) => `${r.id} ("${r.text}")`).join(', ') : 'its open items';
     const question = `The claim on ${task} stalled: ${rule} and no new passing evidence, with ${named} still open, so DeepBuild stopped sending the agent back. Split the issue (what's proven closes now, and the rest moves to a new issue with what each item needs), fund the live runs it needs, or accept what's proven?`;
     const ask = await this.options.services.asks.raise(core, 'claim.stalled', {
-      kind: 'exception', question,
+      action: { kind: 'claim.stalled', task }, kind: 'exception', may_answer: 'trusted_path', question,
       options: [{ id: 'split', label: "Split the issue: what's proven closes now", decision: 'none' }, { id: 'fund', label: 'Fund the live runs it needs', decision: 'none' }, { id: 'accept', label: "Accept what's proven", decision: 'none' }],
       recommended: 'split', deadline: this.options.services.now() + 2 * DAY, fallback: 'you', default: 'split', provisional: false, owner: 'you',
       key: sha256Hex(canonicalize({ kind: 'claim.stalled', task, claim })), pinned_to: await this.options.mcp().pinOf(meta.cwd, question),
     });
-    this.stallAsks.set(ask, { task, session: meta.session, agent: meta.agent });
     await this.options.events.appendReading(meta.session, meta.agent, `${claim} stalled (${rule}), so it isn't sent back again: it reaches you as one decision, ${ask}.`).catch(() => undefined);
   }
 
-  /** The requirements a split moved to a new issue, by ID, from the record. */
-  private async movedOut(task: string): Promise<Set<string>> {
-    const rows = (await this.options.services.record.raw(`SELECT data FROM events WHERE kind = 'issue.drafted' AND json_extract(data, '$.task_ref') = ? AND json_extract(data, '$.because') = 'split'`, [task])) as { data: string }[];
-    return new Set(rows.flatMap((r) => (JSON.parse(r.data) as { items: { id: string }[] }).items.map((i) => i.id)));
-  }
-
-  /**
-   * A pull request's claim runs the repo's release checks on the PR's commit merged with main (#325): each as a spec
-   * check pinned to that commit, in the slow lane, once per head; one that can't merge fails, naming the conflict.
-   */
-  private async releaseChecks(cwd: string, head: string): Promise<ClaimCheck[]> {
-    const names = releaseSpec(cwd).checks;
-    if (!names.length || !/^[0-9a-f]{40}$/.test(head) || /^0+$/.test(head)) return [];
+  /** Release checks run once per merged head in the slow lane (#325); conflicts fail, missing prerequisites block. */
+  private async releaseChecks(cwd: string, head: string, approved: unknown): Promise<ClaimCheck[]> {
+    const names = releaseSpec(approved).checks;
+    if (!names.length) return [];
     const merged = await mergedWithMain(cwd, head);
-    if (!merged) return [];
-    const checks = this.options.mcp().checksOf(cwd);
-    return names.flatMap((name) => {
+    const checks = checksIn(approved);
+    return names.map((name) => {
       const check = checks.get(name);
-      if (!check) return [];
-      const deadline = check.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
-      const conflict = 'conflict' in merged ? merged.conflict : undefined;
-      const command = conflict ? `printf '%s\\n' ${shellQuote(conflict)} >&2; exit 1` : check.run;
-      return [{ check: name, approved: null, command, covers: [], depth: 'unit' as const, on_base: 'passes' as const, asserts: [], source: 'spec' as const, commit: 'commit' in merged ? merged.commit : head, ...(deadline ? { deadline_ms: deadline } : {}) }];
+      const missing = !check ? `release check ${name} isn't defined in checks` : 'missing' in merged ? merged.missing : undefined;
+      const deadline = check?.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
+      const prerequisite: ClaimCheck['prerequisite'] = missing ? { outcome: 'missing', cause: missing } : 'conflict' in merged ? { outcome: 'failed', cause: merged.conflict } : undefined;
+      return { check: name, approved: null, command: check?.run ?? '', covers: [], depth: 'unit' as const, on_base: 'passes' as const, asserts: [], source: 'spec' as const, commit: 'commit' in merged ? merged.commit : head, ...(prerequisite ? { prerequisite, holds: !missing } : {}), ...(deadline ? { deadline_ms: deadline } : {}) };
     });
   }
 
@@ -709,37 +709,39 @@ export class StopJudging {
    * entry's timeout, so a FAIL reaches the agent in the same turn; otherwise replied at once, with the row saying why,
    * and the verdict comes with the next message. What it is sent back with, or nothing.
    */
-  async slowStop(meta: HookMeta, r: Routes, claim: string, held: number): Promise<string | undefined> {
+  async slowStop(meta: HookMeta, r: Routes, claim: string, held: number, turnEnds: () => Promise<void>): Promise<string | undefined> {
     const timeoutS = stopTimeoutS(this.options.services.root.dir) ?? 600;
     const slowClaims = (r.slowClaims ??= []);
     const verdictLater = async (why: string) => {
       // A claim the agent stopped on again is told once, and said once.
       if (slowClaims.includes(claim)) return;
       slowClaims.push(claim);
-      await this.options.events.appendReading(meta.session, meta.agent, `This stop isn't held: ${why}. Its verdict comes with your next message.`).catch(() => undefined);
+      await this.options.events.appendReading(meta.session, meta.agent, `This stop isn't held: ${why}. Its verdict comes with your next message.`, undefined, 'stop_not_held').catch(() => undefined);
     };
     // Something already sends the agent on: the turn isn't ending, so no slow check starts.
     const waiting = () => this.options.schedule.queue(() => this.options.delivery().answers.waitingFor(meta.session));
     if (r.sendBacks.length || (await waiting()).length) return undefined;
-    const deadlines = this.options.services.gate.slowDeadlines(claim);
+    await turnEnds();
+    // A check held in its place for the session's loop or its background work (#965, #907) starts later: no stop is held for it.
+    const waits = this.options.services.gate.slowHeld(claim);
+    const deadlines = this.options.services.gate.slowDeadlines(claim).filter((c) => !waits.includes(c.check));
     const late = deadlines.find((c) => c.deadline_ms === null || !holdsFor(c.deadline_ms, timeoutS));
-    await this.options.services.gate.turnEnded(claim);
     if (late) {
       const deadline = late.deadline_ms === null ? 'has no deadline' : `has a deadline of ${words(late.deadline_ms)}`;
       await verdictLater(`${late.check} ${deadline}, which must end at least 5 s before Codex's Stop hook timeout, ${timeoutS} s`);
       return undefined;
     }
     // Measured from now, with the check started: `held` already ends 5 s before the timeout, counted from the stop.
-    const unstarted = this.options.services.gate.slowUnstarted(claim);
+    const unstarted = this.options.services.gate.slowUnstarted(claim).filter((check) => !waits.includes(check));
     if (unstarted.length) { await verdictLater(`${unstarted[0]} is waiting for a CPU slot, so its deadline can't be kept before Codex's Stop hook timeout, ${timeoutS} s`); return undefined; }
     const tight = deadlines.find((c) => Date.now() + c.deadline_ms! > held);
     if (tight) { await verdictLater(`${tight.check} has a deadline of ${words(tight.deadline_ms!)}, which no longer ends at least 5 s before Codex's Stop hook timeout, ${timeoutS} s`); return undefined; }
-    while (Date.now() < held && this.options.services.gate.slowStanding(claim).pending) {
+    while (Date.now() < held && this.options.services.gate.slowStanding(claim, waits).pending) {
       await this.options.services.gate.slowEnded(claim, Math.min(held, Date.now() + 500));
       // An answer goes back at once; the check's verdict then comes with your next message.
       if (r.sendBacks.length || (await waiting()).length) { if (!slowClaims.includes(claim)) slowClaims.push(claim); return undefined; }
     }
-    const standing = this.options.services.gate.slowStanding(claim);
+    const standing = this.options.services.gate.slowStanding(claim, waits);
     if (standing.pending) { await verdictLater(`its checks were still going when the hold ended, 5 s before Codex's Stop hook timeout, ${timeoutS} s`); return undefined; }
     return standing.failed.length ? `DeepBuild sent this claim back: ${standing.failed.join(', ')}.` : undefined;
   }
@@ -816,9 +818,9 @@ export class StopJudging {
     live.workedSinceClaim = false;
   }
 
-  /** A claim's state from the record (verdict-chat), with the runs' expected times. */
+  /** A claim's state from the record (verdict-chat), with the runs' expected times and the slow checks whose run is about to start. */
   stateOf(claim: string): Promise<ClaimState | undefined> {
-    return claimState(this.options.services.raw, claim.replace(/^claim:/, ''), this.expected);
+    return claimState(this.options.services.raw, claim.replace(/^claim:/, ''), this.expected, this.options.services.gate.slowStarting(claim));
   }
 
   /**
@@ -847,7 +849,7 @@ export class StopJudging {
     }
     // The head as the turn's last commits left it, read by the chain follow() started.
     await live.reading?.catch(() => undefined);
-    const commit = live.head ?? (await headOf(meta.cwd).catch(() => undefined))?.sha ?? '0'.repeat(40);
+    const commit = live.head ?? (await this.options.state().head(meta.session, meta.cwd).catch(() => undefined))?.sha ?? '0'.repeat(40);
     const ts = this.options.services.now();
     const id = ulid(ts);
     const task_ref = await this.turnTaskOf(meta.session, live);
@@ -866,7 +868,9 @@ export class StopJudging {
     if (!row) return;
     const d = JSON.parse(row.data) as Obj;
     const commit = typeof d.commit === 'string' ? d.commit : '0'.repeat(40);
-    await this.runClaim({ claim, session: meta.session, task: String(d.task_ref), commit, base: commit, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition: 'pending' });
+    // The spec is read at the folder's HEAD (#1864), never at a commit the agent's deep_claim named.
+    const base = (await headOf(meta.cwd).catch(() => undefined))?.sha ?? '0'.repeat(40);
+    await this.runClaim({ claim, session: meta.session, task: String(d.task_ref), commit, base, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition: 'pending' });
   }
 
   /** The turn's task: the one the prompt that opened the turn named, kept at the prompt; after a restart, the newest a person named; else the session's own. */
@@ -886,9 +890,21 @@ export class StopJudging {
     if (!live || !b?.watch) return;
     live.background.delete(id);
     if (live.state === 'working') return;
-    await this.options.schedule.queue(() => this.options.events.appendReading(session, live.agent, `Its monitor ${backgrounded([b.what])} ended: ${why}.`)).catch(() => undefined);
+    await this.options.schedule.queue(() => this.options.events.appendReading(session, live.agent, `Its monitor ${backgrounded([b.what])} ended: ${why}.`, undefined, 'monitor_ended')).catch(() => undefined);
     // Another watch still running keeps the row waiting on it; a wake that began a turn meanwhile is judged at its stop.
-    if (watching(live).length) return void await this.options.schedule.queue(() => this.options.events.appendReading(session, live.agent, waitingOn(watching(live)))).catch(() => undefined);
+    if (watching(live).length) return void await this.options.schedule.queue(() => this.options.events.appendReading(session, live.agent, waitingOn(watching(live)), undefined, 'monitor_waiting')).catch(() => undefined);
+    await this.judgeEnded(session);
+  }
+
+  async stopReplayed(session: string): Promise<void> {
+    const live = this.options.state().live.get(session);
+    if (live && !live.judged) {
+      const [made] = (await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'claim.made' AND log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop') AND log_pos > COALESCE((SELECT MAX(e.log_pos) FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND e.log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop')), 0) ORDER BY log_pos DESC LIMIT 1`, [session, session, session, session]).catch(() => [])) as { id: string }[];
+      if (made) {
+        this.claimed(session, `claim:${made.id}`);
+        live.judged = true;
+      }
+    }
     await this.judgeEnded(session);
   }
 
@@ -898,7 +914,7 @@ export class StopJudging {
     if (!live?.judged || live.state === 'working') return;
     live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd)))().catch((): string[] => []);
     live.deferred = undefined;
-    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd } as HookMeta)).catch(() => undefined);
+    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
     live.judged = false;
     if (!judged?.claim) return;
@@ -1029,19 +1045,31 @@ export class StopJudging {
 
   async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void> {
     const at = this.options.services.now();
+    this.letGo(r.session);
+    const kept = { session: r.session, turn: this.options.state().live.get(r.session)?.turn, laned: false };
+    this.kept.set(r.claim, kept);
     this.claimRequirements.set(r.claim, new Map(r.requirements.map((q) => [q.req, { id: q.id, text: q.text }])));
     this.claimScopes.set(r.claim, { task: r.task, base: r.base, cwd: r.cwd });
     this.paidChecks.set(r.claim, new Map(r.checks.flatMap((c) => (c.paid ? [[c.check, { paid: c.paid, task: r.task }] as const] : []))));
-    // Nothing but reads since the session's last claim: its snapshot and the lines it added stand, and its results carry (#82).
+    // Only reads seen by hooks: what open items may skip reading again (#82), never proof the tree is unchanged (#2078).
     const same = this.options.state().live.get(r.session)?.workedSinceClaim === false && this.options.state().live.get(r.session)?.claim !== undefined;
     const lane = (async () => {
       const message = this.lastMessage.get(r.session) ?? '';
       // What the claim leaves open becomes open items before any verdict is made on it (#323). Read beside the session's
       // log for the validity gate and the project's trust for its spec checks, none of which waits on another (#82).
-      const spec = r.joins ? [] : this.specChecks(r.cwd);
-      const reads = Promise.all([r.definition === 'pending' ? undefined : this.sessionLog(r.session), spec.length ? this.projectTrusted(r.cwd) : false]);
+      // The spec as you approved it (#1864, #3466): the revision kept for the repo, or until it has one the claim's base commit's, never the worktree's; a difference is a proposal.
+      // A session on a host (#999): its spec is read from the commit there, its trust is its agent's there, what the validity gate reads of its folder is brought here, and its checks run there.
+      const host = this.options.state().sessionHosts.get(r.session), remote = host && this.options.services.hosts.sessions, approved = r.joins ? undefined : remote ? await remote.spec(host!, r.cwd, r.base) : await approvedSpec(r.cwd, r.base, this.options.services.record);
+      if (approved && !host) void this.proposeSpecDrift(r, approved).catch((error: unknown) => process.stderr.write(`deep hub: ${r.claim}'s spec drift was not proposed: ${error instanceof Error ? error.message : String(error)}\n`));
+      const spec = approved ? approvedChecks(approved) : [];
+      const pr = r.joins ? undefined : await this.prOf(r.session);
+      const releaseNames = approved && pr ? releaseSpec(approved.spec).checks : [], hasSpec = spec.length > 0 || releaseNames.length > 0;
+      // The wiki's review passes for a claim on a PR (#2748), those whose scope covers what it changed, read beside what follows.
+      const passes = pr && !host && this.options.settings.plant !== 'review-without-caller' ? passesAt(this.options.services.root.dir, this.options.settings.plant, r.cwd, r.base) : undefined;
+      passes?.catch(() => undefined);
+      const reads = Promise.all([r.definition === 'pending' ? undefined : this.sessionLog(r.session), hasSpec ? (remote ? Promise.all([this.options.services.trust.trusted(r.cwd).catch(() => false), remote.trusted(host!, r.cwd)]).then((t) => t.some(Boolean)) : this.projectTrusted(r.cwd)) : false]);
       reads.catch(() => undefined);
-      if (!r.joins) {
+      if (!r.joins && !host) {
         await this.options.services.openItems.atClaim({ session: r.session, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', task: r.task, cwd: r.cwd, base: r.base, message, transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session), same })
           .catch((error: unknown) => process.stderr.write(`deep hub: ${r.claim}'s open items were not read: ${error instanceof Error ? error.message : String(error)}\n`));
       }
@@ -1050,8 +1078,9 @@ export class StopJudging {
       const cited = told.reduce((m, command) => m.replaceAll(`\`${command}\``, command), message);
       // The validity gate reads the claim against its definition: a claim with none yet, and none on its way, has nothing to be read against.
       // A number's cited query is the numbers check's to re-run (#1537), never a run or a file the session had to make or read.
-      const [log, trusted] = await reads;
-      const findings = log === undefined ? [] : validityGate({ claim: { claim: r.claim, message: this.options.services.checkKinds.uncited(cited) }, checkout: r.cwd, deliverables: r.deliverables, session: log }).map((f) => f.why);
+      const [[log, trusted], checkKinds] = await Promise.all([reads, this.options.services.checkKinds()]);
+      const gated = { claim: { claim: r.claim, message: checkKinds.uncited(cited) }, deliverables: r.deliverables };
+      const findings = (log === undefined ? [] : remote ? await remote.viewed(host!, r.cwd, validityReads(gated), (checkout) => validityGate({ ...gated, checkout, session: log })) : validityGate({ ...gated, checkout: r.cwd, session: log })).map((f) => f.why);
       // A claim that fails the validity gate goes back naming what's missing, before any check runs.
       if (findings.length) return { fast: [], slow: [], snapshot: r.commit, readyAt: this.options.services.now(), findings };
       // The planted wrong program runs no check before the definition locks, the repo's spec included.
@@ -1073,19 +1102,16 @@ export class StopJudging {
       // The repo's spec checks run beside the definition's (#322): in a project the core's trust decision marks
       // trusted, or one the agents' own trust records already do; an untrusted repo's spec commands never run, and
       // its claims are watch-only, so none passes. On a claim that joins its early run they ran already.
-      if (!r.joins) {
-        if (spec.length && trusted && this.options.settings.plant !== 'drafted-spec-only') {
-          checks.push(...spec);
-          // A claim on a pull request also runs the repo's release checks, on the PR's commit merged with main (#325).
-          if (await this.prOf(r.session)) checks.push(...await this.releaseChecks(r.cwd, r.commit));
-        }
-        else if (spec.length) {
-          this.watchOnlyClaims.add(r.claim);
-          if (!this.toldUntrusted.has(r.session)) {
-            this.toldUntrusted.add(r.session);
-            await this.options.events.appendReading(r.session, this.options.state().live.get(r.session)?.agent ?? 'claude-code', `This repo isn't trusted (neither by your answer in the app nor by Claude Code's or Codex's own trust), so its spec checks (${spec.map((c) => c.check).join(', ')}) never run here and its claims are watch-only: none passes until you trust it.`).catch(() => undefined);
-            await this.options.flags().watchOnly(r.session, this.options.state().live.get(r.session)?.agent ?? 'claude-code', 'checks', true);
-          }
+      if (hasSpec && trusted && this.options.settings.plant !== 'drafted-spec-only') {
+        const release = releaseNames.length ? await this.releaseChecks(r.cwd, r.commit, approved?.spec) : [];
+        // A named release check runs on the merge only, even when the ordinary done claim names it too.
+        checks.push(...spec.filter((c) => !releaseNames.includes(c.check)), ...release);
+      } else if (hasSpec) {
+        this.watchOnlyClaims.add(r.claim);
+        if (!this.toldUntrusted.has(r.session)) {
+          this.toldUntrusted.add(r.session);
+          await this.options.events.appendReading(r.session, this.options.state().live.get(r.session)?.agent ?? 'claude-code', `This repo isn't trusted (neither by your answer in the app nor by Claude Code's or Codex's own trust), so its spec checks (${[...new Set([...spec.map((c) => c.check), ...releaseNames])].join(', ')}) never run here and its claims are watch-only: none passes until you trust it.`, undefined, 'watch_only').catch(() => undefined);
+          await this.options.flags().watchOnly(r.session, this.options.state().live.get(r.session)?.agent ?? 'claude-code', 'checks', true);
         }
       }
       // The checks of the other kinds the hub holds (#1537), each run through its kind: a drafted check whose bytes name
@@ -1093,7 +1119,7 @@ export class StopJudging {
       // your reserve (#87); the numbers check on every claim whose words state a number or a speed with the check behind it (#1863).
       const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session) };
       const kinded = new Map<string, { spec: CheckSpec; of: ReviewOf }>();
-      const docs = this.options.services.canvasSide.docChecksOf(r.cwd);
+      const docs = docChecksIn(approved?.spec);
       for (const c of checks) {
         const bytes = c.source === 'definition' && c.approved ? await this.options.services.store.read(c.approved).catch(() => new Uint8Array()) : undefined;
         const doc = bytes ? docCheckIn(bytes) : c.source === 'spec' ? docs.get(c.check) : undefined;
@@ -1103,57 +1129,91 @@ export class StopJudging {
           kinded.set(c.check, { spec: docSpec(doc, at), of });
           continue;
         }
-        const spec = bytes ? this.options.services.checkKinds.definitionSpec(bytes) : undefined;
+        const spec = bytes ? checkKinds.definitionSpec(bytes) : undefined;
         if (spec) kinded.set(c.check, { spec, of });
       }
       if (!r.joins) {
         const add = (check: string, spec: CheckSpec | undefined, command: string): void => {
           if (!spec) return;
-          checks.push({ check, approved: null, command, covers: [], depth: 'unit', on_base: 'passes', asserts: [], source: 'spec' });
+          while (checks.some((c) => c.check === check)) check = `PR ${check}`;
+          checks.push({ check, approved: null, command, covers: [], depth: 'unit', on_base: 'passes', asserts: [], source: 'spec', review: true });
           kinded.set(check, { spec, of });
         };
-        if (await this.prOf(r.session)) add('review', this.options.services.checkKinds.reviewSpec(r.base, r.commit, this.options.services.root.dir), `review ${r.base}..${r.commit}`);
-        for (const n of await this.options.services.checkKinds.claimChecks(cited, r.cwd, r.base, r.definition === 'locked' ? (await this.options.services.tasks.scopeOf(r.task)).sample : null)) { checks.push(n.check); kinded.set(n.check.check, { spec: n.spec, of }); }
+        if (passes) {
+          const review = checkKinds.reviewSpec(r.base, r.commit, this.options.services.root.dir);
+          add('review', review, `review ${r.base}..${r.commit}`);
+          // Before the PR says Closes, each review pass in scope runs as a check of its own (#2748): its finding sends
+          // the claim back and never passes it, and its run names the passes left out of scope.
+          const { run, out } = await passes;
+          for (const pass of run) add(`review pass ${pass.id}`, review && { ...review, pass, out } as CheckSpec, `review pass ${pass.id} ${r.base}..${r.commit}`);
+        }
+        for (const n of host ? [] : await checkKinds.claimChecks(cited, r.cwd, r.base, r.definition === 'locked' ? (await this.options.services.tasks.scopeOf(r.task)).sample : null)) { checks.push(n.check); kinded.set(n.check.check, { spec: n.spec, of }); }
       }
       if (kinded.size) this.kindChecks.set(r.claim, kinded);
       // Each told command runs once on the claim's snapshot as the agent's own check: failing, it sends the claim back
       // with its output; passing, it proves nothing, as the agent's own checks never pass a claim.
       for (const command of told) checks.push({ check: command, approved: null, command, covers: [], depth: 'unit', on_base: 'passes', asserts: [], source: 'own' });
       if (told.length) this.told.set(r.claim, new Set(told));
-      const ran = await this.options.services.gate.stop({ session: r.session, claim: r.claim, task: r.task, cwd: r.cwd, base: r.base, requirements, checks, stopAt: at, definition: r.definition, same, ...(r.joins ? { joins: true } : {}), ...(r.state ? { state: r.state } : {}) });
+      const ran = await this.options.services.gate.stop({ session: r.session, claim: r.claim, task: r.task, cwd: r.cwd, base: r.base, requirements, checks, stopAt: at, definition: r.definition, ...(r.joins ? { joins: true } : {}), ...(r.state ? { state: r.state } : {}), ...(host ? { host } : {}) });
       // The verdict is written beside the stop's reply, which waits for it only where it reads the record (#82).
       const written = this.judged(r.claim);
       this.verdictWrites.set(r.claim, written);
-      written.catch(() => undefined).finally(() => { if (this.verdictWrites.get(r.claim) === written) this.verdictWrites.delete(r.claim); });
+      written.catch(() => undefined).finally(() => { if (this.verdictWrites.get(r.claim) === written) { this.verdictWrites.delete(r.claim); this.settled(r.claim); } });
       return { ...ran, findings };
-    })();
-    this.lanes.set(r.claim, lane);
-    // A claim whose checks could not start is INCONCLUSIVE, naming why, as one past its budget is: never left with no verdict.
-    lane.catch((error: unknown) => {
-      const why = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`deep hub: ${r.claim}'s checks did not start: ${why}\n`);
-      void this.invalid(r.claim, r.commit, `its checks did not start: ${why}`, 'INCONCLUSIVE', 'checks_not_started').catch((failed: unknown) => process.stderr.write(`deep hub: ${r.claim}'s verdict wasn't recorded: ${failed instanceof Error ? failed.message : String(failed)}\n`));
+    })().catch(async (error: unknown) => {
+      // The lane awaits setup's BLOCKED, at a held stop or watch end (#2074). Scrub before bounding the cause,
+      // leaving room for owner, remedy and the reading's claim prefix.
+      const why = scrubText(error instanceof Error ? error.message : String(error), { held: this.options.settings.held }).slice(0, 7000);
+      const reason = `its checks did not start: ${why}; owner: you`;
+      const session = { session: r.session, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', task: r.task, cwd: r.cwd };
+      await this.options.services.openItems.stillNeeded(session, [`BLOCKED: ${reason}. Resolve the cause and run the checks again.`]);
+      await recordRefusal(this.options.events, this.options.services.now(), r.claim, r.commit, reason, 'BLOCKED', 'checks_not_started');
+      await this.options.events.appendReading(session.session, session.agent, `${r.claim} BLOCKED: ${reason}. Resolve the cause and run the checks again.`);
+      return { fast: [], slow: [], snapshot: r.commit, readyAt: this.options.services.now(), budgetCost: [], changed: false, findings: [] };
     });
+    this.lanes.set(r.claim, lane);
+    void lane.catch(() => undefined).finally(() => { kept.laned = true; this.settled(r.claim); });
+    lane.catch((error: unknown) => process.stderr.write(`deep hub: ${r.claim}'s setup failure wasn't recorded: ${error instanceof Error ? error.message : String(error)}\n`));
   }
 
   /**
-   * The repo's spec checks (#322): each check the spec's `done` claim names (or, with no claims block, every check),
-   * as a command run in the claim's checkout, the repo's own, covering the claim as a whole.
+   * Where a claim's spec is read (#1864): its folder and base commit, as its judging set them, or from the record for a
+   * claim judged before a restart: its task's definition's base commit, which the hub read at the folder's HEAD. Never a claim's own commit, which can be
+   * a snapshot of the worktree or one an agent named; with no base the run stays in the sandbox.
    */
-  private specChecks(cwd: string): ClaimCheck[] {
-    const spec = this.options.doneSpec(cwd);
-    if (spec === undefined) return [];
-    const checks = this.options.mcp().checksOf(cwd);
-    const docs = this.options.services.canvasSide.docChecksOf(cwd);
-    const done = isObj(spec) && isObj(spec.claims) && isObj(spec.claims.done) && Array.isArray(spec.claims.done.checks) ? spec.claims.done.checks.map(String) : [...checks.keys(), ...docs.keys()];
-    return done.flatMap((name): ClaimCheck[] => {
-      const check = checks.get(name);
-      const doc = docs.get(name);
-      if (!check && doc) return [{ check: name, approved: null, command: docCommand(doc, undefined), covers: [], depth: 'unit', on_base: 'passes', asserts: [], source: 'spec', document: doc.doc }];
-      if (!check) return [];
-      const deadline = check.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
-      // A journey runs on the repo's stack, as its environment block starts it (#33, #580).
-      return [{ check: name, approved: null, command: check.run, covers: [], depth: check.type === 'journey' ? 'journey' as const : 'unit' as const, on_base: 'passes' as const, asserts: [], source: 'spec' as const, ...(deadline ? { deadline_ms: deadline } : {}) }];
+  private async claimScope(claim: string): Promise<{ cwd: string; base: string } | undefined> {
+    const known = this.claimScopes.get(claim);
+    if (known) return known;
+    const [row] = (await this.options.services.raw(`SELECT session_id, json_extract(data, '$.task_ref') AS task FROM events WHERE kind = 'claim.made' AND id = ? LIMIT 1`, [claim.replace(/^claim:/, '')])) as { session_id: string | null; task: string | null }[];
+    const cwd = row?.session_id ? this.options.state().sessions.get(row.session_id)?.cwd : undefined;
+    if (!row || !cwd) return undefined;
+    const [definition] = (await this.options.services.raw(`SELECT base_commit FROM definitions WHERE task_ref = ? LIMIT 1`, [row.task ?? ''])) as { base_commit: string | null }[];
+    const base = definition?.base_commit;
+    return base ? { cwd, base } : undefined;
+  }
+
+  /** A change you approved to a repo's spec, made to the revision you approved and kept by digest (#3466). */
+  approveSpec(folder: string, change: (text: string) => string | undefined, ask: string): Promise<void> {
+    return approveChange(this.options.services.record, this.options.events.connection('core'), () => this.options.services.now(), folder, change, ask);
+  }
+
+  /**
+   * A spec in the claim's folder that differs from the approved revision, a deleted one included, changes no check:
+   * the difference is a proposal naming the file (#1864), as a drafted check's is, once per difference.
+   */
+  private async proposeSpecDrift(r: { claim: string; session: string; cwd: string }, approved: Parameters<typeof specDrift>[1]): Promise<void> {
+    const drift = await specDrift(r.cwd, approved);
+    if (!drift) return;
+    const diff = `${SPEC} in ${r.cwd}: approved blob ${drift.was ?? 'none'}, now ${drift.is ?? 'deleted'}`;
+    if ((await this.options.services.raw(`SELECT 1 FROM events WHERE kind = 'learn.proposed' AND json_extract(data, '$.diff') = ? LIMIT 1`, [diff])).length) return;
+    const at = this.options.services.now();
+    const agent = this.options.state().live.get(r.session)?.agent ?? 'claude-code';
+    await this.options.events.append(this.options.events.connection('core', { session: r.session, agent }), {
+      v: 1, id: ulid(at), kind: 'learn.proposed', ts: at,
+      data: {
+        layer: 'learned', target: SPEC, diff, scope: `session:${letters(r.session)}`, replay: null, applied_by: null, supersedes: null,
+        evidence: [{ at: r.claim, quote: `${SPEC} in ${r.cwd} differs from the revision you approved; ${r.claim}'s checks run the approved revision` }],
+      },
     });
   }
 
@@ -1170,7 +1230,7 @@ export class StopJudging {
       const projects = isObj(user.projects) ? user.projects : {};
       for (const key of [cwd, real]) { const p = projects[key]; if (isObj(p) && p.hasTrustDialogAccepted === true) return true; }
     } catch { /* no Claude Code settings */ }
-    return codexTrusted([cwd, real]);
+    return codexTrusted(this.options.services.root.dir, [cwd, real]);
   }
 
   /**
@@ -1230,8 +1290,11 @@ export class StopJudging {
    * pending results land. The line in the chat and the receipt read it from the record.
    */
   async judged(claim: string): Promise<void> {
-    let v = this.options.services.gate.verdictOf(claim);
-    if (!v || v.outcome === 'pending') return;
+    // A claim let go keeps the verdict the record holds (#1866), which only what comes of its session and its task moves.
+    const held = this.kept.has(claim);
+    this.options.services.gate.writing(claim);
+    let v = held ? this.options.services.gate.verdictOf(claim) : await this.passedBefore(claim);
+    if (!v || v.outcome === 'pending') { this.options.services.gate.written(claim); return; }
     // The planted engine reads a run cut short, or one missing what lies outside the code, as a failure.
     if (this.options.settings.plant === 'failures-as-fail' && (v.outcome === 'BLOCKED' || v.outcome === 'INCONCLUSIVE')) v = { ...v, outcome: 'FAIL' };
     // An untrusted repo's spec commands never ran, so its claim is watch-only: it never passes (#322). Each reason the
@@ -1256,11 +1319,13 @@ export class StopJudging {
     }
     // What a pending claim waited for closes once its run ended or your answer came (#82), before open items are read.
     const [owner] = (await this.options.services.record.raw(`SELECT subject_ref, session_id FROM claims WHERE id = ?`, [claim.slice(6)])) as { subject_ref: string | null; session_id: string | null }[];
-    if (owner?.subject_ref) await this.options.services.openItems.settled({ session: owner.session_id ?? '', agent: this.options.state().live.get(owner.session_id ?? '')?.agent ?? 'claude-code', task: owner.subject_ref }, this.needsOf(claim)).catch(() => undefined);
+    // An older run ending is not recovery evidence for a newer claim's setup failure (#2074).
+    const [latest] = owner?.subject_ref ? (await this.options.services.record.raw('SELECT id FROM claims WHERE subject_ref = ? ORDER BY created DESC, id DESC LIMIT 1', [owner.subject_ref])) as { id: string }[] : [];
+    if (owner?.subject_ref && latest?.id === claim.slice(6)) await this.options.services.openItems.settled({ session: owner.session_id ?? '', agent: this.options.state().live.get(owner.session_id ?? '')?.agent ?? 'claude-code', task: owner.subject_ref }, this.needsOf(claim)).catch(() => undefined);
     // Nor while what its task left open stays open (#323): an item closes on evidence, your answer or a rule, never the agent's word.
     if (v.outcome === 'PASS') {
       const open = (await this.options.services.record.raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = (SELECT subject_ref FROM claims WHERE id = ?)`, [claim.slice(6)])) as { text: string }[];
-      const left = `open items: ${open.length} still open, each closed only by evidence, your answer or a rule: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
+      const left = `open items: ${open.length} still open, each closed only by evidence, a rule or the person: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
       if (open.length) v = { ...v, outcome: 'BLOCKED', reasons: [...v.reasons, left], why: [...(v.why ?? []), ...coded('open_items', [left])] };
     }
     // You chose another option after the agent went on with one (#84): the claim can't pass until a check of yours runs.
@@ -1279,16 +1344,26 @@ export class StopJudging {
     if (docs?.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
     v = misjudged(v, this.options.settings.plant);
     const hash = verdictHash(v);
-    if (this.verdictsMade.get(claim) === hash) return;
+    if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim); return; }
     try {
       await recordVerdict(this.options.services.record, v, this.options.services.now());
-      this.verdictsMade.set(claim, hash);
+      if (this.kept.has(claim)) this.verdictsMade.set(claim, hash);
       // A claim on a pull request settles when it passes: how each item its review rounds sent back ended is recorded (#1862).
       const pr = v.outcome === 'PASS' ? await this.prOf(owner?.session_id ?? null) : undefined;
       if (pr) await this.options.services.reviewRounds.settled(pr, claim).catch((error: unknown) => process.stderr.write(`deep hub: how ${claim}'s sent-back review items ended was not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
     } catch (error) {
       process.stderr.write(`deep hub: ${claim}'s verdict was not recorded: ${error instanceof Error ? error.message : String(error)}\n`);
+      return;
     }
+    this.options.services.gate.written(claim);
+  }
+
+  /** A claim's newest recorded verdict, when it passed (#1866): what the record holds of a claim let go. */
+  private async passedBefore(claim: string): Promise<Verdict | undefined> {
+    const [row] = (await this.options.services.record.raw(`SELECT e.data AS data, v.outcome AS outcome FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id = ? ORDER BY v.created DESC LIMIT 1`, [claim.slice(6)])) as { data: string; outcome: string }[];
+    if (row?.outcome !== 'PASS') return undefined;
+    const d = JSON.parse(row.data) as Pick<Verdict, 'outcome' | 'reasons' | 'requirements' | 'smallest' | 'commit' | 'key' | 'why'> & { points_to: string | null };
+    return { ...d, claim, points_to: d.points_to === null ? null : JSON.parse(d.points_to) as Verdict['points_to'], stale: false, checks: [], open_items: [], send_backs: [], fix_tasks: [], asks: [], contradictions: [] };
   }
 
   /**
@@ -1298,29 +1373,19 @@ export class StopJudging {
    * through host@1, whatever the head's trust; an untrusted head gets no hosts and no credentials, which no drafted
    * check has anyway.
    */
-  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; key?: RunKey; stack?: StackWant }): Promise<string> {
+  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; host?: string; memory?: Admission }): Promise<string> {
     // A spec check is a command alone: nothing of it is written. A drafted check and each expected output it
-    // references are written from their approved bytes (#322).
-    if (r.approved !== null && this.options.settings.plant !== 'runs-disk-bytes') {
+    // references are written from their approved bytes (#322), never through a link that leaves the checkout.
+    // On a host (#999) there is no checkout to lay them in: its run first proves the files there are the bytes approved.
+    if (r.approved !== null && !r.host && this.options.settings.plant !== 'runs-disk-bytes') {
       for (const { path, sha256 } of [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) {
-        const file = join(r.cwd, path);
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(`${file}.tmp`, await this.options.services.store.read(sha256), { mode: path === r.check ? 0o500 : 0o400 });
-        renameSync(`${file}.tmp`, file);
+        writeApproved(r.cwd, path, await this.options.services.store.read(sha256), path === r.check ? 0o500 : 0o400);
       }
     }
-    // A held-out variant's files (#1018), from the store by their digests, over the snapshot's in its own checkout.
-    // Its folder is resolved through any link the snapshot holds and must still lie in the checkout, and a link in the
-    // file's place is removed, never written through: the agent never reaches the variant's bytes.
-    for (const [path, sha] of Object.entries(r.overlay ?? {})) {
-      const file = join(r.cwd, path);
-      let folder = dirname(file);
-      while (!existsSync(folder)) folder = dirname(folder);
-      if (!`${realpathSync(folder)}/`.startsWith(`${realpathSync(r.cwd)}/`) || !`${file}/`.startsWith(`${r.cwd}/`)) throw Error(`a held-out variant's file ${path} lies outside its checkout`);
-      mkdirSync(dirname(file), { recursive: true });
-      rmSync(file, { force: true });
-      writeFileSync(file, await this.options.services.store.read(sha), { flag: 'wx' });
-    }
+    // A held-out variant's files (#1018), unsealed into memory from the store by their digests (#3229): its run lays them
+    // in its own checkout as it starts, and they are gone as it ends.
+    const heldOut: HeldOutRun | undefined = r.variant && { variant: r.variant, files: {} };
+    for (const [path, sha] of Object.entries(heldOut ? r.overlay ?? {} : {})) heldOut!.files[path] = await this.options.services.store.unseal(sha);
     // A stand-in's port (#874) is the one host it may reach, and its origin the one variable it gets; a command's stand-in is found by name.
     const grant: Grant = r.hosts?.length ? { ...RUN_AS_YOU, hosts: r.hosts } : RUN_AS_YOU;
     // A paid check reserves its price against the issue's budget before it starts, and is charged its cost reading
@@ -1333,28 +1398,22 @@ export class StopJudging {
       if (out.status !== 'started') throw Error(out.status === 'BLOCKED' ? (out.cause === 'price' ? `${out.missing} is unknown` : `the budget for ${paid.task} has no room for it (${out.ask})`) : `it waits for your answer, ${out.ask}`);
     }
     // A check your repo's spec lists under `outside` runs as you, outside the sandbox, once its checkout is built (#33).
-    const outside = this.outsideOf(r.cwd, r.check);
-    if (outside) await this.builtOutside(r.cwd, outside.build);
+    // Only the approved run goes outside: a drafted check's approved bytes, or the command the approved spec gives the
+    // check, never a deep_run of the worktree's line or a told command under a name the block lists (#1864).
+    const scope = await this.claimScope(r.claim);
+    const approved = scope && !r.host && (await approvedSpec(scope.cwd, scope.base, this.options.services.record)).spec;
+    const outside = approved && (r.approved !== null || checksIn(approved).get(r.check)?.run === r.command) ? outsideOf(approved, r.check) : undefined;
+    const build = outside && (() => this.builtOutside(r.cwd, outside.build));
+    if (heldOut && build) heldOut.build = build;
+    else await build?.();
     // A check of another kind runs its spec through the kinds the hub holds, within its kind's budget unless it names a deadline (#1537).
     const kinded = this.kindChecks.get(r.claim)?.get(r.check);
-    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', r.command], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? this.options.services.checkKinds.deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, r.overlay !== undefined, r.stack && this.options.services.stacks.wanted(r.cwd) ? r.stack : undefined);
+    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', `${r.host && r.approved !== null ? this.options.services.hosts.sessions.proven(r.host, [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) : ''}${r.command}`], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, ...(r.host ? { host: r.host } : {}), grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? (await this.options.services.checkKinds()).deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, heldOut, r.stack && this.options.services.stacks.wanted(r.cwd) ? r.stack : undefined, r.memory);
     if (paid) {
       const charge = () => this.options.services.ledger.charge(this.options.events.connection('core'), String(run), this.priceOf(r.check, 'costs') ?? this.priceOf(r.check) ?? 0);
       void this.options.services.runs.ended(String(run)).then(charge).catch((error: unknown) => process.stderr.write(`deep hub: ${String(run)} was not charged: ${error instanceof Error ? error.message : String(error)}\n`));
     }
     return String(run);
-  }
-
-  /**
-   * Whether the checkout's spec runs this check outside the sandbox (#33): `outside: { checks: [paths], build }` in
-   * .deepbuild/done.yaml, for suites that start sandboxes of their own, which macOS can't nest. Its build makes what
-   * those suites start (the workspaces, deep-hook) once per checkout.
-   */
-  private outsideOf(cwd: string, check: string): { build: string } | undefined {
-    const spec = this.options.doneSpec(cwd);
-    const o = isObj(spec) && isObj(spec.outside) ? spec.outside : undefined;
-    const paths = Array.isArray(o?.checks) ? o.checks.map(String) : [];
-    return o && typeof o.build === 'string' && paths.some((p) => check === p || (p.endsWith('/') && check.startsWith(p))) ? { build: o.build } : undefined;
   }
 
   private builtOutside(cwd: string, build: string): Promise<void> {
@@ -1374,62 +1433,20 @@ export class StopJudging {
     return built;
   }
 
+  /** A change judged on its merge with the default branch's head (#1331), and a landed claim's newest recorded verdict (#1345). */
+  readonly landing = new LandingJudge({ options: () => this.options, lane: (claim) => this.lanes.get(claim), written: (claim) => this.verdictWrites.get(claim), forget: (session) => this.forget(session) });
+
   /**
-   * A change judged on its merge with the default branch's head (#1331): the issue's task, opened once from its
-   * reading, claims the merge commit in a worktree of its own, as `session` did a stop; its slow checks start, and its
-   * verdict is read once made. Each check whose key the merge didn't change carries from the run that made it (#1018).
+   * A call on a requirement whose oracle is you (#1345), and once it closed your answer (`unanswered` for a default):
+   * the claim's verdict reads them from now on, and the one they make is recorded.
    */
-  async judgeLanding(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string }[] } | undefined> {
-    const [owner, name] = r.repo.split('/') as [string, string];
-    const fetch = this.options.settings.github ? recordedFetch(this.options.settings.github) : liveFetch(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken());
-    // A reading with no revision time is revised by its text: the definition still names the issue it locked from.
-    const readings = (await readIssue(fetch, owner, name, r.issue, this.options.settings.plant).catch(() => undefined))?.map((x) => (x.updated ? x : { ...x, updated: sha256Hex(new TextEncoder().encode(x.body)) }));
-    if (!readings?.[0]) throw Error(`issue #${r.issue} of ${r.repo} couldn't be read, so its change can't be judged`);
-    const item = { ...readings[0], readings };
-    // A worktree of the checkout's repo at the merge commit: the claim's folder, removed once its verdict is read.
-    const tree = join(this.options.services.root.dir, 'landing', 'trees', letters(r.session));
-    mkdirSync(dirname(tree), { recursive: true });
-    await new Promise<void>((done, fail) => execFile('git', ['-C', r.checkout, 'worktree', 'add', '--quiet', '--detach', '--force', tree, r.commit], { env: gitEnv() }, (error) => (error ? fail(error) : done())));
-    // The checkout's installs serve the claim's checks: a link, which the gate's checkouts clone from where it points.
-    for (const dep of ['node_modules', '.venv']) if (existsSync(join(r.checkout, dep)) && !existsSync(join(tree, dep))) symlinkSync(join(r.checkout, dep), join(tree, dep));
-    try {
-      this.options.state().live.set(r.session, { agent: 'claude-code', cwd: tree, last: this.options.services.now(), calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false, turn: 0, judged: false });
-      const made = await this.options.services.tasks.landing({ session: r.session, cwd: tree, item, at: this.options.services.now() });
-      if (!made) return undefined;
-      await this.lanes.get(made.claim)?.catch(() => undefined);
-      // Nothing sends this claim on: its slow checks start now, as a turn's end starts them.
-      await this.options.services.gate.turnEnded(made.claim, [], this.options.services.now(), { session: r.session, origin: 'person', due: null, starter: 'claim' }).catch(() => undefined);
-      // The verdict the core recorded, once the gate's is no longer pending: what the poster posts and the record keeps.
-      const until = Date.now() + VERDICT_WAIT_MS;
-      for (;;) {
-        await this.verdictWrites.get(made.claim)?.catch(() => undefined);
-        const v = this.options.services.gate.verdictOf(made.claim);
-        const [row] = v && v.outcome !== 'pending' ? (await this.options.services.record.raw(`SELECT outcome, requirements FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [made.claim.slice(6)])) as { outcome: Outcome; requirements: string | null }[] : [];
-        if (row) {
-          const settled = new Map((await this.options.services.tasks.lockedRequirements(made.task)).map((q) => [q.req, q]));
-          const reqs = (JSON.parse(row.requirements ?? '[]') as { req: string; outcome: string }[]).map((q) => ({ req: q.req, text: settled.get(q.req)?.text ?? q.req, settled_by: settled.get(q.req)?.settled_by ?? null, outcome: q.outcome }));
-          return { claim: made.claim, outcome: row.outcome, requirements: reqs };
-        }
-        if (Date.now() > until) return undefined;
-        await new Promise((done) => setTimeout(done, 200));
-      }
-    } finally {
-      this.options.state().live.delete(r.session);
-      await new Promise<void>((done) => execFile('git', ['-C', r.checkout, 'worktree', 'remove', '--force', tree], { env: gitEnv() }, () => done()));
-    }
+  async answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void> {
+    if (this.options.services.gate.answered(claim, req, ask, answer) && answer) await this.judged(claim);
   }
 
-  /** The core's INVALID verdict on a claim the floor refused (#29): before any check counts, naming why, by its code when it has one (#2029). */
+  /** The validity floor's INVALID and snapshot budget's INCONCLUSIVE, recorded before checks count. */
   async invalid(claim: string, commit: string, reason: string, outcome: 'INVALID' | 'INCONCLUSIVE' = 'INVALID', code?: string): Promise<void> {
-    const ts = this.options.services.now();
-    const id = ulid(ts);
-    await this.options.events.append(this.options.events.connection('core'), {
-      v: code ? 2 : 1, id, kind: 'verdict.made', ts, subject: claim,
-      data: {
-        outcome, verdict: `verdict:${id}`, claim, reasons: [reason.slice(0, 8192)], ...(code ? { why: [{ reason: code, text: reason.slice(0, 8192) }] } : {}), requirements: [], smallest: null, points_to: null, commit,
-        key: { commit, doc_revisions: [], check_digests: [], state_digests: [], environment: `${process.platform}-${process.arch}`, tools: [] },
-      },
-    });
+    await recordRefusal(this.options.events, this.options.services.now(), claim, commit, reason, outcome, code);
   }
 
   /** The denied calls that ran anyway in a claim's session (#1033): as they arrived, and as the record holds them. */

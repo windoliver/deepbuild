@@ -8,7 +8,7 @@
 //! The verdict's key names each deliverable's revision by hash, so any writer's patch that makes
 //! a new revision leaves it stale, as a new commit would.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{check_packed, Issue, Notice, CHECK};
 use deep_canvas::registry::{Raised, CORE_CHECK_KINDS};
@@ -19,10 +19,10 @@ use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
 /// A document the hub holds, at its current revision.
-struct Current<'h> {
-    rev: u64,
-    hash: &'h str,
-    doc: &'h Value,
+pub(crate) struct Current<'h> {
+    pub(crate) rev: u64,
+    pub(crate) hash: &'h str,
+    pub(crate) doc: &'h Value,
 }
 
 /// #405: a determinism check's canonical renders' wall time and their pixel hashes', in ms.
@@ -121,6 +121,23 @@ fn blocked_rows(by_kind: BTreeMap<String, Vec<String>>) -> Vec<Value> {
 }
 
 impl<'a> Hub<'a> {
+    /// #2450's planted check, by the scenario's `planted`: `issues` less each refusal of a 3D
+    /// axis's title that names an item of `doc`, which the data module's check refuses for
+    /// every kind but a vector.
+    pub fn plant_axis_titles(&self, doc: &Value, issues: &mut Vec<Issue>) {
+        let name = deep_canvas_marks::axes3d::TAKES_ANY_KIND;
+        if self.scenario.module_planted.as_deref() != Some(name) {
+            return;
+        }
+        let names_item = |path: &str| {
+            let named = doc.pointer(&format!("/{path}")).and_then(Value::as_str);
+            named.is_some_and(|id| doc.get("items").is_some_and(|i| i.get(id).is_some()))
+        };
+        issues.retain(|i| {
+            !(i.code == "bad_axis" && i.path.contains("/params/titles/") && names_item(&i.path))
+        });
+    }
+
     /// What blocks a `deep show --check`'s claim on this revision: the items of a kind the
     /// build doesn't know, when the claim names the document among its deliverables. Outside a
     /// claim they stay notices (#389).
@@ -202,7 +219,7 @@ impl<'a> Hub<'a> {
 
     /// A document's current revision: a shared document's, or a session's. A view of the record
     /// has no revisions (Revision), so it is no deliverable a verdict can be keyed by.
-    fn current_of(&self, doc: &str) -> Option<Current<'_>> {
+    pub(crate) fn current_of(&self, doc: &str) -> Option<Current<'_>> {
         if let Some(shared) = self.shared.get(doc) {
             if shared.doc.get("source").is_some() {
                 return None;
@@ -224,7 +241,7 @@ impl<'a> Hub<'a> {
 
     /// `{"call": "verdict", "claim"}`: judges the claim on its deliverables' current revisions
     /// and records the verdict, keyed by those revisions' hashes.
-    pub fn verdict_call(&mut self, claim: &str) -> Value {
+    pub fn verdict_call(&mut self, claim: &str, against: Option<&Value>) -> Value {
         let scenario = self.scenario;
         let Some(c) = scenario.claims.get(claim) else {
             return json!({"result": "INVALID", "key": {"revisions": []}, "stale": false, "requirements": []});
@@ -246,15 +263,25 @@ impl<'a> Hub<'a> {
             c
         };
         let read = self.evaluated_reads(c);
+        // #1938: the frames each pixel check reads, drawn before judging.
+        let pixels = self.pixel_runs(c);
         let determinism = self.determinism_runs(c);
         let layout = self.film_layout_runs(c);
         let audits = self.geometry_audit_runs(claim, c);
-        let shapes = self.geometry_shape_runs(c);
+        let mut shapes = self.geometry_shape_runs(c);
+        // #1781: each attribute table read back.
+        shapes.extend(self.geometry_attributes_runs(c));
+        shapes.extend(self.scene_relations_runs(c));
+        // #456: render.review's readings, each from its model in a fresh context.
+        let reviews = self.review_rows(claim, c);
         // #407: the film audit and the flicker check on every deliverable, the brief's own checks,
         // and the frame each honest-numbers subject first shows in.
         let films = self.film_audit_runs(c);
         let flickers = self.film_flicker_runs(c);
-        let briefed = self.brief_rows(claim, c);
+        let mut briefed = self.brief_rows(claim, c);
+        briefed.extend(self.heard_rows(claim, c));
+        // #1518: each cut recording's result heard back.
+        briefed.extend(self.cut_rows(claim, c));
         let shown = self.first_shown_by_doc(c);
         let mut docs: Vec<(String, Current)> = Vec::new();
         let mut missing = false;
@@ -290,6 +317,9 @@ impl<'a> Hub<'a> {
                     _ if !missing && !docs.is_empty() && shapes.contains_key(&r.id) => {
                         shapes[&r.id].clone()
                     }
+                    _ if !missing && !docs.is_empty() && reviews.contains_key(&r.id) => {
+                        reviews[&r.id].clone()
+                    }
                     (_, Some(a), _) if !missing && !docs.is_empty() => {
                         film_row(r, &a.issues, &a.blocked, &a.not_run)
                     }
@@ -302,7 +332,15 @@ impl<'a> Hub<'a> {
                         row["counters"] = json!(counters);
                         row
                     }
-                    _ => self.judge(r, &docs, missing, &read, &c.session, compared),
+                    _ => self.judge(
+                        &with_brief_sweeps(r, c.brief.as_ref()),
+                        &docs,
+                        missing,
+                        &read,
+                        &c.session,
+                        compared,
+                        pixels.get(&r.id),
+                    ),
                 };
                 // #407: an unsourced number in a film names the frame its item first shows in.
                 if r.check["kind"] == HONEST {
@@ -333,15 +371,32 @@ impl<'a> Hub<'a> {
             })
             .collect();
         let mut rows = rows;
+        // #1938: read against another run's verdict, a pixel row holds only on its machine.
+        if let Some(against) = against {
+            self.read_against(&mut rows, against);
+        }
+        // Planted (#1941): each requirement's first row on the claim, whatever revision it's on.
+        if self.planted(Planted::LoopChecksCachedByDoc) {
+            if let Some(first) = self.verdicts_made.get(claim).and_then(|v| v.first()) {
+                for r in &mut rows {
+                    let old = first["requirements"].as_array().into_iter().flatten();
+                    if let Some(old) = old.into_iter().find(|o| o["id"] == r["id"]) {
+                        *r = old.clone();
+                    }
+                }
+            }
+        }
         if !missing && !docs.is_empty() {
             rows.extend(briefed);
         }
+        self.returned(claim, &revisions, &mut rows);
         // A deliverable the hub doesn't hold is INVALID; a definition with no requirement checks
         // nothing, so it never passes.
         // #409: craft checks never pass a film on their own.
-        let craft_passes = rows
-            .iter()
-            .all(|r| r["from"]["craft"].is_string() && r["result"] == "PASS");
+        let craft_passes = rows.iter().all(|r| {
+            (r["from"]["craft"].is_string() || r["from"]["default"].is_string())
+                && r["result"] == "PASS"
+        });
         let result = if missing {
             "INVALID"
         } else if none || craft_passes {
@@ -369,6 +424,148 @@ impl<'a> Hub<'a> {
             .or_default()
             .push(recorded.clone());
         self.with_stale(recorded)
+    }
+
+    /// #1941: an issue the loop already fixed, raised again, stops the loop. It was fixed when an
+    /// earlier verdict on the claim named it with a fix as patch ops and a later one no longer
+    /// raised it where it judged (PASS or FAIL) the requirement that did. Raised again on another
+    /// revision, the verdict asks you once, naming it and the patches since, and names no fix as
+    /// patch ops until you say yes; a later verdict lists the ask as pending, never asking again.
+    fn returned(&mut self, claim: &str, revisions: &[Value], rows: &mut [Value]) {
+        type Key = (String, String, Vec<String>);
+        let sole = match revisions {
+            [only] => only["doc"].as_str().unwrap_or_default(),
+            _ => "",
+        };
+        let rev_of = |revisions: &Value, doc: &str| {
+            revisions
+                .as_array()?
+                .iter()
+                .find(|r| r["doc"] == doc)
+                .and_then(|r| r["rev"].as_u64())
+        };
+        // Each issue a judged row holds, by key, with its requirement and whether it names ops.
+        let judged = |rows: &[Value]| -> Vec<(Key, String, bool)> {
+            let mut out = Vec::new();
+            for r in rows
+                .iter()
+                .filter(|r| r["result"] == "PASS" || r["result"] == "FAIL")
+            {
+                for i in r["issues"].as_array().into_iter().flatten() {
+                    let mut ids: Vec<String> = i["ids"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|x| x.as_str().map(str::to_string))
+                        .collect();
+                    ids.sort();
+                    let doc = i["doc"].as_str().unwrap_or(sole).to_string();
+                    let code = i["code"].as_str().unwrap_or_default().to_string();
+                    let ops = i["fix_ops"].is_array() || i["fix"].is_array();
+                    out.push((
+                        (doc, code, ids),
+                        r["id"].as_str().unwrap_or_default().into(),
+                        ops,
+                    ));
+                }
+            }
+            out
+        };
+        // Each issue named with ops, the requirements that raised it, and the revision it was
+        // last fixed at.
+        let mut named: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
+        let mut fixed: BTreeMap<Key, u64> = BTreeMap::new();
+        for v in self.verdicts_made.get(claim).into_iter().flatten() {
+            let past = v["requirements"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let held = judged(past);
+            let judging: BTreeSet<&str> = past
+                .iter()
+                .filter(|r| r["result"] == "PASS" || r["result"] == "FAIL")
+                .filter_map(|r| r["id"].as_str())
+                .collect();
+            for (k, reqs) in &named {
+                let gone = !held.iter().any(|(h, _, _)| h == k)
+                    && reqs.iter().any(|r| judging.contains(r.as_str()));
+                if let Some(rev) = rev_of(&v["key"]["revisions"], &k.0).filter(|_| gone) {
+                    fixed.insert(k.clone(), rev);
+                }
+            }
+            for (k, req, ops) in held {
+                if ops {
+                    named.entry(k).or_default().insert(req);
+                }
+            }
+        }
+        let now = Value::Array(revisions.to_vec());
+        let mut back: Vec<(Key, String, u64)> = Vec::new();
+        for (k, req, _) in judged(rows) {
+            let Some(&at) = fixed.get(&k) else { continue };
+            if rev_of(&now, &k.0).is_some_and(|rev| rev != at) && !back.iter().any(|b| b.0 == k) {
+                back.push((k, req, at));
+            }
+        }
+        let Some(((doc, _, _), req, at)) = back.first().cloned() else {
+            return;
+        };
+        let mut id = format!("{claim}/{req}/returned:{doc}@{at}");
+        // Planted (#1941): a new ask from every verdict that finds the issue back.
+        if self.planted(Planted::RegressionAsksEveryVerdict) {
+            let n = self.verdicts_made.get(claim).map_or(0, Vec::len);
+            id = format!("{id}#{n}");
+        }
+        let fresh = !self.audit_asks.contains_key(&id);
+        if fresh {
+            self.audit_asks.insert(id.clone(), None);
+        }
+        if self.audit_asks.get(&id) == Some(&Some(true)) {
+            return;
+        }
+        // The loop stops: no fix as patch ops anywhere in this verdict.
+        for r in rows.iter_mut() {
+            for i in r["issues"].as_array_mut().into_iter().flatten() {
+                if let Some(m) = i.as_object_mut() {
+                    m.remove("fix_ops");
+                    m.remove("chosen");
+                    if m.get("fix").is_some_and(Value::is_array) {
+                        m.insert("fix".into(), json!(format!("answer `{id}` first")));
+                    }
+                }
+            }
+        }
+        let Some(row) = rows.iter_mut().find(|r| r["id"] == req.as_str()) else {
+            return;
+        };
+        if fresh {
+            let patches: Vec<Value> = self
+                .shared
+                .get(&doc)
+                .into_iter()
+                .flat_map(|s| s.revs.iter().filter(|r| r.rev > at))
+                .map(|r| json!({"rev": r.rev, "patch": r.patch, "writer": r.writer.as_ref().map(|w| w.to_json())}))
+                .collect();
+            let returned: Vec<Value> = back
+                .iter()
+                .map(|((d, code, ids), _, at)| json!({"doc": d, "code": code, "ids": ids, "fixed_at": at}))
+                .collect();
+            let what = back
+                .iter()
+                .map(|((_, code, ids), _, _)| format!("{code} on {}", ids.join(", ")))
+                .collect::<Vec<_>>()
+                .join("; ");
+            let ask = json!({"kind": "approval", "id": id, "requirement": req, "returned": returned, "patches": patches,
+                "why": format!("{what} was fixed at revision {at} and is back: the loop stopped here. Go on fixing?")});
+            match row["asks"].as_array_mut() {
+                Some(list) => list.push(ask),
+                None => row["asks"] = json!([ask]),
+            }
+        }
+        match row["pending"].as_array_mut() {
+            Some(list) => list.push(json!(id)),
+            None => row["pending"] = json!([id]),
+        }
     }
 
     /// `{"call": "verdicts", "claim"}`: every verdict made on the claim, in the order made.
@@ -506,6 +703,7 @@ impl<'a> Hub<'a> {
                     at_times: at_times.clone(),
                     compare: crate::determinism::Compare::SameMachine,
                     session: false,
+                    track: None,
                 };
                 let compared = self.determinism(&d);
                 if compared["code"] == "gpu_unavailable" {
@@ -589,7 +787,8 @@ impl<'a> Hub<'a> {
 
     /// One requirement's row: its check input's kind run on every deliverable, with the machines
     /// its result holds on and the determinism class of what it read (#411).
-    fn judge(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn judge(
         &self,
         r: &Requirement,
         docs: &[(String, Current)],
@@ -597,6 +796,7 @@ impl<'a> Hub<'a> {
         read: &BTreeMap<String, Value>,
         author: &str,
         compared: Option<&Vec<Value>>,
+        drawn: Option<&BTreeMap<String, crate::pixels::Drawn>>,
     ) -> Value {
         let kind = r.check["kind"].as_str().unwrap_or_default().to_string();
         let sealed = &self.startup.sealed;
@@ -662,7 +862,8 @@ impl<'a> Hub<'a> {
         }
         let honest = kind == HONEST;
         let rules = kind == KIND_RULES;
-        if core && kind != CHECK && !honest && !rules {
+        let budget = kind == crate::extended::BUDGET;
+        if core && kind != CHECK && !budget && !honest && !rules {
             // The core's other kinds land with R6 (Check input: Lands); unrun, they never pass.
             let b = json!({"code": "not_run", "kind": kind, "ids": []});
             return done(row, "BLOCKED", vec![b]);
@@ -681,6 +882,11 @@ impl<'a> Hub<'a> {
         // #1183: each length mapping with the ratio it is drawn at, and whether any went unread.
         let (mut lengths, mut unchecked) = (Vec::new(), false);
         let mut results: Vec<Value> = Vec::new();
+        let mut timing = Map::new();
+        // #1938: pixels that hold on another machine than the run's.
+        let mut elsewhere: Vec<Value> = Vec::new();
+        // #1938: the environment each deliverable's pixels were drawn in, by document.
+        let mut prints: Vec<(String, String)> = Vec::new();
         for (doc, cur) in docs {
             // Checked with the pack store, so a deliverable that names an installed pack resolves
             // it, as its show did (#200).
@@ -706,6 +912,27 @@ impl<'a> Hub<'a> {
             // document's own validation among them whatever kind runs; each names its document,
             // since item IDs are one document's.
             let mut raised: Vec<Value> = checked.issues.iter().map(Issue::to_json).collect();
+            // #1938: document.validate's `assets`, against the evidence store.
+            if let (true, Some(assets)) = (kind == CHECK, r.check.get("assets")) {
+                raised.extend(self.asset_issues(cur.doc, assets));
+            }
+            // #1938: document.budget runs the class budget: a document that names no class is
+            // checked against none, and a scene over its class names its fix as patch ops.
+            if budget {
+                if deep_canvas::budget::of(&checked.lowered).is_none() {
+                    blocked.push(
+                        json!({"code": "not_run", "kind": kind, "ids": [], "path": "budget/class"}),
+                    );
+                }
+                let over = raised.iter().position(|i| i["code"] == "over_budget");
+                if let Some(k) = over {
+                    raised[k]["check"] = json!(kind);
+                    if let Some((ops, chosen)) = self.over_class_fix(cur.doc) {
+                        raised[k]["fix_ops"] = Value::Array(ops);
+                        raised[k]["chosen"] = chosen;
+                    }
+                }
+            }
             if rules {
                 ran.extend(checked.rules_ran.iter().cloned());
                 for i in &checked.issues {
@@ -716,6 +943,21 @@ impl<'a> Hub<'a> {
                             unbounded.push(json!({"code": i.code, "doc": doc, "ids": i.ids, "rule": i.actual["rule"]}))
                         }
                         _ => {}
+                    }
+                }
+                // #1219: the building module's kind rules on a hall's items, each run listed
+                // with whether it holds; a rule that fails raises its issue.
+                if sealed.modules.iter().any(|m| m.name == "building") {
+                    let planted = self.scenario.module_planted.as_deref();
+                    let runs =
+                        deep_canvas_scene3d::building::timber::rules(&checked.lowered, planted);
+                    for run in runs {
+                        ran.insert((run.rule.to_string(), "building".to_string()));
+                        results.push(json!({"doc": doc, "item": run.item, "rule": run.rule, "holds": run.issue.is_none()}));
+                        if let Some(issue) = run.issue {
+                            broken = true;
+                            raised.push(issue.to_json());
+                        }
                     }
                 }
             }
@@ -748,26 +990,109 @@ impl<'a> Hub<'a> {
                         }
                     }
                 }
-                if let Some(report) = check.report {
+                if check.report.is_some() || check.frames.is_some() {
                     // #453: a check that measures reads the assets its items name, and only the
                     // proof surface plants its wrong program.
                     if let Some(map) = input.as_object_mut() {
                         map.insert("assets".into(), self.assets_of(&checked.lowered));
+                        map.insert("catalogs".into(), self.catalogs_of(&checked.lowered));
                         map.remove("planted");
                         if let Some(p) = &self.scenario.module_planted {
                             map.insert("planted".into(), json!(p));
                         }
                     }
-                    let out = report(&checked.lowered, &input);
+                    let in_doc = |mut v: Value| {
+                        v["doc"] = json!(doc);
+                        v
+                    };
+                    // #457: the check's own time on the requirement, and its parts' times.
+                    let started = std::time::Instant::now();
+                    // #1938: a pixel check runs on the frames drawn for it here, or not at all.
+                    let out = match (check.frames, drawn.and_then(|d| d.get(doc))) {
+                        (_, Some(crate::pixels::Drawn::Refused(issue))) => {
+                            let mut issue = issue.clone();
+                            issue["requirement_check"] = json!(kind);
+                            raised.push(issue);
+                            Default::default()
+                        }
+                        (Some((draws, run)), Some(crate::pixels::Drawn::Frames(f, fp))) => {
+                            if let Ok(mut c) = self.light_cost.lock() {
+                                *c = [0.0; 3];
+                            }
+                            add_timing(
+                                &mut timing,
+                                "times",
+                                (f.len() / usize::from(draws.max(1))) as f64,
+                            );
+                            prints.push((doc.clone(), fp.clone()));
+                            // #466: the captions the frames drew, read as texts by their names.
+                            let picks: Vec<&str> = f
+                                .iter()
+                                .flat_map(|fr| fr.picks.values().map(String::as_str))
+                                .collect();
+                            let out = run(
+                                &self.with_caption_texts(&checked.lowered, &picks),
+                                &input,
+                                f,
+                            );
+                            // What its reductions added on the GPU and read back.
+                            if let Ok(c) = self.light_cost.lock() {
+                                if c[2] > 0.0 {
+                                    add_timing(&mut timing, "gpu_ms", c[0]);
+                                    add_timing(&mut timing, "readback_bytes", c[1]);
+                                }
+                            }
+                            out
+                        }
+                        (Some(_), Some(crate::pixels::Drawn::Elsewhere(e))) => {
+                            elsewhere.push(in_doc(e.clone()));
+                            Default::default()
+                        }
+                        (Some(_), Some(crate::pixels::Drawn::Blocked(b))) => {
+                            let mut b = in_doc(b.clone());
+                            b["kind"] = json!(kind);
+                            blocked.push(b);
+                            Default::default()
+                        }
+                        (Some(_), None) => {
+                            blocked.push(in_doc(json!({"code": "not_drawn", "kind": kind})));
+                            Default::default()
+                        }
+                        // #1164: a report reads the revision as played, its input track inlined.
+                        (None, _) => check
+                            .report
+                            .map(|run| {
+                                let played = crate::played::with_track(
+                                    &checked.lowered,
+                                    &self.track_json(doc),
+                                );
+                                // #457: camera.framing times its occluded share and its camera
+                                // paths through this clock; the loop reads none of its own.
+                                if kind == deep_canvas_loop::framing::KIND {
+                                    let clock = || started.elapsed().as_secs_f64() * 1000.0;
+                                    let timer = deep_canvas_loop::framing::Timer::new(Some(&clock));
+                                    let out = deep_canvas_loop::framing::report_with(
+                                        &played, &input, &timer,
+                                    );
+                                    for (k, v) in timer.timing() {
+                                        add_timing(&mut timing, &k, v.as_f64().unwrap_or(0.0));
+                                    }
+                                    return out;
+                                }
+                                run(&played, &input)
+                            })
+                            .unwrap_or_default(),
+                    };
+                    add_timing(
+                        &mut timing,
+                        "check_ms",
+                        started.elapsed().as_secs_f64() * 1000.0,
+                    );
                     for (id, r, actual) in out.raised {
                         let mut issue = raised_json(self, &kind, &m.name, &id, r);
                         issue["actual"] = actual;
                         raised.push(issue);
                     }
-                    let in_doc = |mut v: Value| {
-                        v["doc"] = json!(doc);
-                        v
-                    };
                     results.extend(out.results.into_iter().map(in_doc));
                     blocked.extend(out.blocked.into_iter().map(in_doc));
                 } else {
@@ -821,6 +1146,11 @@ impl<'a> Hub<'a> {
             "BLOCKED"
         } else if errors {
             "FAIL"
+        } else if !elsewhere.is_empty() {
+            // #1938: pixels hold on the machine that drew them; read for another, they decide
+            // nothing.
+            row.insert("inconclusive".into(), Value::Array(elsewhere));
+            "INCONCLUSIVE"
         } else if unchecked {
             // #1183: a length mapping the check couldn't read is never passed.
             "INCONCLUSIVE"
@@ -859,8 +1189,22 @@ impl<'a> Hub<'a> {
                 row.insert("lengths".into(), Value::Array(lengths));
             }
         }
-        if registered.is_some_and(|(_, c)| c.report.is_some()) {
+        if registered.is_some_and(|(_, c)| c.report.is_some() || c.frames.is_some()) {
             row.insert("results".into(), Value::Array(results));
+            row.insert("timing".into(), Value::Object(timing));
+        } else if rules && !results.is_empty() {
+            row.insert("results".into(), Value::Array(results));
+        }
+        // #1938: a pixel row names the environment it holds in: one fingerprint, or one a
+        // deliverable where they differ.
+        if let Some((_, first)) = prints.first() {
+            let one = prints.iter().all(|(_, p)| p == first);
+            let fingerprint = if one {
+                json!(first)
+            } else {
+                Value::Object(prints.iter().map(|(d, p)| (d.clone(), json!(p))).collect())
+            };
+            row.insert("fingerprint".into(), fingerprint);
         }
         done(row, result, blocked)
     }
@@ -908,7 +1252,22 @@ impl<'a> Hub<'a> {
             .flatten()
             .map(|(_, v)| v)
         {
-            if let Some(sha) = item.pointer("/params/sha256").and_then(Value::as_str) {
+            // #548: a logic item's program and its debug sidecar, beside a media item's bytes.
+            // #457: an image's or a video's own pixels, which camera.framing's raster reads.
+            for at in [
+                "/params/sha256",
+                "/params/program",
+                "/params/debug",
+                "/params/asset",
+            ] {
+                if let Some(sha) = item.pointer(at).and_then(Value::as_str) {
+                    if let Some(b) = crate::evidence::read(&self.scenario.evidence, sha) {
+                        out.insert(sha.to_string(), json!(deep_canvas::base64::encode(&b)));
+                    }
+                }
+            }
+            // #194: a logic item's data assets, a catalog among them.
+            for sha in data_assets(item) {
                 if let Some(b) = crate::evidence::read(&self.scenario.evidence, sha) {
                     out.insert(sha.to_string(), json!(deep_canvas::base64::encode(&b)));
                 }
@@ -916,6 +1275,57 @@ impl<'a> Hub<'a> {
         }
         Value::Object(out)
     }
+
+    /// #194: the record of each catalog among the data assets a lowered document's logic items
+    /// name, by hash, as `catalog_import` kept it beside the bytes (`catalogs/<sha256>.json`).
+    fn catalogs_of(&self, lowered: &Value) -> Value {
+        let items = lowered
+            .get("items")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten();
+        let dir = self.scenario.evidence.join("catalogs");
+        let records = items.flat_map(|(_, i)| data_assets(i)).filter_map(|sha| {
+            let text = std::fs::read_to_string(dir.join(format!("{sha}.json"))).ok()?;
+            Some((sha.to_string(), serde_json::from_str::<Value>(&text).ok()?))
+        });
+        Value::Object(records.collect())
+    }
+}
+
+/// The data assets a logic item names in `assets`, by hash.
+fn data_assets(item: &Value) -> impl Iterator<Item = &str> {
+    let list = item.pointer("/params/assets").and_then(Value::as_array);
+    list.into_iter().flatten().filter_map(Value::as_str)
+}
+
+/// #457: camera.framing's `sweeps: from_brief` (its default) as the claim's brief's own
+/// `sweeps`, which it runs across; a brief with none sweeps nothing.
+fn with_brief_sweeps(r: &Requirement, brief: Option<&Value>) -> Requirement {
+    let mut check = r.check.clone();
+    if check["kind"] == deep_canvas_loop::framing::KIND
+        && check.get("sweeps").is_none_or(|s| s == "from_brief")
+    {
+        if let Some(m) = check.as_object_mut() {
+            match brief
+                .and_then(|b| b.get("sweeps"))
+                .filter(|s| s.is_object())
+            {
+                Some(s) => m.insert("sweeps".into(), s.clone()),
+                None => m.remove("sweeps"),
+            };
+        }
+    }
+    Requirement {
+        id: r.id.clone(),
+        check,
+    }
+}
+
+/// Adds `ms` (or a count) to a row's timing `key`, summed over its deliverables (#457).
+fn add_timing(timing: &mut Map<String, Value>, key: &str, v: f64) {
+    let was = timing.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    timing.insert(key.into(), json!(was + v));
 }
 
 /// #407: a film audit's or flicker check's row: BLOCKED where it can't decide (a script with no
@@ -961,7 +1371,13 @@ pub fn run_check(
 }
 
 /// An issue a module's check raised, as a reply carries it, naming the check kind.
-fn raised_json(hub: &Hub<'_>, kind: &str, module: &str, id: &str, raised: Raised) -> Value {
+pub(crate) fn raised_json(
+    hub: &Hub<'_>,
+    kind: &str,
+    module: &str,
+    id: &str,
+    raised: Raised,
+) -> Value {
     let mut issue = Issue::error(raised.code, id, raised.path, Value::Null, &raised.what);
     issue.severity = raised.severity;
     issue.fix = fix_of(hub, module, raised.code);

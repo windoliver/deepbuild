@@ -84,6 +84,9 @@ export function repoOf(cwd: string): string | undefined {
   return id;
 }
 
+/** A program on PATH, without loading setup's agent facts into a lifecycle command. */
+export const onPath = (name: string): string | undefined => (process.env.PATH ?? '').split(':').map((dir) => join(dir, name)).find((file) => file.startsWith('/') && existsSync(file));
+
 /** The installed hub's root: ~/.deepbuild. A dev hub's is the folder given to --root. */
 export const installedRoot = (): string => join(homedir(), '.deepbuild');
 /**
@@ -104,9 +107,10 @@ export function lastingNode(node: string = process.execPath): string {
   const opt = join(at[1]!, 'opt', at[2]!, 'bin', 'node');
   try { return realpathSync(opt) === realpathSync(node) ? opt : node; } catch { return node; }
 }
+/** A path by its real path, so a link to the installed root is the installed root; the path itself where none exists. */
+export const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 /** Whether a path is under a temp folder, as written or by its real path: a place a reboot or a cleanup empties. */
 export function underTemp(path: string): boolean {
-  const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
   const temps = [tmpdir(), process.env.TMPDIR ?? '', '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].filter(Boolean).flatMap((t) => [t, real(t)]).map((t) => (t.endsWith(sep) ? t : t + sep));
   return temps.some((t) => path.startsWith(t) || real(path).startsWith(t));
 }
@@ -134,6 +138,10 @@ export interface Root {
   confirmKey: string;
   /** Present while `deep restore` swaps a backup in, naming its folder: no hub starts until a restore finishes (#572). */
   restoring: string;
+  /** The record, evidence and wiki the last `deep restore` replaced, moved aside whole in a backup's layout (#3459). */
+  kept: string;
+  /** The kept folder while a restore moves the replaced record into it; made before the marker, renamed to `kept` once whole. */
+  keeping: string;
 }
 export function rootOf(dir: string): Root {
   const at = resolve(dir);
@@ -153,6 +161,8 @@ export function rootOf(dir: string): Root {
     devices: join(at, 'devices.json'),
     confirmKey: join(at, 'confirm.key'),
     restoring: join(at, 'restore.pending'),
+    kept: join(at, 'replaced-record'),
+    keeping: join(at, 'replaced-record.moving'),
   };
 }
 
@@ -187,6 +197,25 @@ export function hubAddress(cwd: string | null = process.cwd()): { address: strin
   return { address: configured, path: configured.slice(5) };
 }
 
+/**
+ * The control token that belongs to the hub at `socket` (#1885), the one place a deep command reads a token: the one
+ * that hub wrote beside its socket, as a dev hub run with `--root` does; else, for a socket forwarded here, the
+ * installed hub's. With neither, it throws ENOENT naming control.token, which `failure` tells as a hub not answering.
+ */
+export function controlToken(socket: string): string {
+  const beside = rootOf(dirname(socket));
+  return rootToken(existsSync(beside.token) ? beside : rootOf(installedRoot()));
+}
+
+/** The control token the hub at `root` wrote at its launch, for a command that names that hub by its root (`--root`). */
+export const rootToken = (root: Root): string => readFileSync(root.token, 'utf8').trim();
+
+/** The hub a command calls, as `hubAddress` finds it, with the control token that belongs to it (#1885). */
+export function hubControl(cwd: string | null = process.cwd()): { address: string; path: string; token: string } {
+  const at = hubAddress(cwd);
+  return { ...at, token: controlToken(at.path) };
+}
+
 /** The dev hub a worktree holding `cwd` was sent to, the longest such worktree winning. */
 function worktreeHub(uses: Record<string, unknown>, cwd: string): string | undefined {
   let real = cwd;
@@ -207,15 +236,22 @@ export function installedPrograms(root: string): { deep: string; hook: string } 
   const bin = join(root, 'versions', 'current', 'bin');
   return existsSync(bin) ? { deep: join(bin, 'deep'), hook: join(bin, 'deep-hook') } : undefined;
 }
-/** deep-hook as npm installs it (#41): this platform's optional package beside `deepbuild`; else this checkout's build. */
-export function deepHook(): string {
+/** The target a Linux host's deep-hook is built for (scripts/release-stage.mjs), by Node's name for its architecture. */
+const LINUX_TARGETS: Record<string, string> = { arm64: 'aarch64-unknown-linux-musl', x64: 'x86_64-unknown-linux-musl' };
+/**
+ * deep-hook as npm installs it (#41): this platform's optional package beside `deepbuild`; else this checkout's build.
+ * With `linux`, the one a Linux host of that architecture runs (#999): its package, else this checkout's build for it.
+ */
+export function deepHook(linux?: string): string {
   const repo = fileURLToPath(new URL('../../../', import.meta.url));
   try {
-    const pkg = createRequire(join(repo, 'package.json')).resolve(`@deepbuild/deep-hook-${process.platform}-${process.arch}/package.json`);
+    const pkg = createRequire(join(repo, 'package.json')).resolve(`@deepbuild/deep-hook-${linux ? `linux-${linux}` : `${process.platform}-${process.arch}`}/package.json`);
     const hook = join(dirname(pkg), 'bin', 'deep-hook');
     if (existsSync(hook)) return hook;
   } catch { /* not installed from npm: a checkout */ }
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, 'deep-hook')).filter((p) => existsSync(p));
+  const target = linux ? join(repo, 'target', LINUX_TARGETS[linux] ?? linux) : join(repo, 'target');
+  const built = ['release', 'debug'].map((p) => join(target, p, 'deep-hook')).filter((p) => existsSync(p));
+  if (!built.length && linux) throw Error(`no deep-hook for a linux-${linux} host is built under ${target}; build it for that target first, as scripts/release-stage.mjs does`);
   if (!built.length) throw Error(`no deep-hook is built under ${join(repo, 'target')}; run cargo build -p deep-hook first`);
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }

@@ -52,14 +52,11 @@ pub struct Field {
     /// the outline's distance over `reach`, the high 16 the footprint's signed distance over
     /// [`COVER_REACH`] cells, offset by half (below half is inside).
     pub cells: Vec<u32>,
-    /// How long the bake took, ms, by the host's [`Clock`]: a reading, not part of the field;
-    /// `None` when its caller gave no clock.
+    /// How long the bake took, ms: a reading, not part of the field.
     pub bake_ms: Option<f64>,
 }
 
-/// The host's clock, in ms from any fixed point, that times a bake: the core never reads the
-/// clock itself, and nothing a check reads comes from it.
-pub type Clock<'a> = &'a dyn Fn() -> f64;
+pub type ClockMs<'a> = &'a dyn Fn() -> f64;
 
 impl Field {
     /// How far past its zero the footprint's signed distance is kept, in m.
@@ -316,7 +313,7 @@ pub fn moving_member<'a>(
 }
 
 /// Whether `v` holds an `{array: "<item>.<name>"}` whose item `is_logic` says is a logic item.
-fn reads_logic(v: &Value, is_logic: &dyn Fn(&str) -> bool) -> bool {
+pub fn reads_logic(v: &Value, is_logic: &dyn Fn(&str) -> bool) -> bool {
     match v {
         Value::Object(m) => {
             m.get("array")
@@ -619,8 +616,7 @@ const KEPT: usize = 8;
 
 /// The field for `shore` over the plates `plates` ([min x, min z, max x, max z] at rest) at
 /// `level`, from the solids of `layers` the shore's collection holds: baked, or the one already
-/// baked under its key, timed by `clock` when the bake runs. A field past [`MAX_SIDE`] cells a side
-/// is refused, naming the count.
+/// baked under its key. A field past [`MAX_SIDE`] cells a side is refused, naming the count.
 #[allow(clippy::too_many_arguments)]
 pub fn field(
     doc: &Map<String, Value>,
@@ -630,7 +626,7 @@ pub fn field(
     plates: &[[f64; 4]],
     level: f64,
     planted: Planted,
-    clock: Option<Clock<'_>>,
+    clock_ms: Option<ClockMs<'_>>,
 ) -> Result<Arc<Field>, Refused> {
     let set = members(doc, material, &shore.collection)?;
     let mut lo = [f64::INFINITY; 2];
@@ -670,7 +666,7 @@ pub fn field(
             return Ok(f.clone());
         }
     }
-    let f = Arc::new(bake(&grid, level, reach, &solids, key, planted, clock));
+    let f = Arc::new(bake(&grid, level, reach, &solids, key, planted, clock_ms));
     let mut baked = BAKED.lock().unwrap_or_else(|e| e.into_inner());
     if baked.len() >= KEPT {
         baked.remove(0);
@@ -687,9 +683,9 @@ fn bake(
     solids: &[&Solid],
     key: String,
     planted: Planted,
-    clock: Option<Clock<'_>>,
+    clock_ms: Option<ClockMs<'_>>,
 ) -> Field {
-    let start = clock.map(|now| now());
+    let start = clock_ms.map(|now| now());
     let mut outline: Vec<Seg> = Vec::new();
     let mut polys: Vec<Vec<[f64; 2]>> = Vec::new();
     for s in solids {
@@ -770,6 +766,6 @@ fn bake(
         level,
         reach,
         cells,
-        bake_ms: clock.zip(start).map(|(now, start)| now() - start),
+        bake_ms: clock_ms.zip(start).map(|(now, start)| now() - start),
     }
 }

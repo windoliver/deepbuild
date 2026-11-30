@@ -14,7 +14,7 @@ it('names each literal Host name, through Include lines, and no pattern', () => 
   mkdirSync(join(dir, 'more'));
   writeFileSync(join(dir, 'more', 'lab'), 'Host gpu-box pi4\n  HostName 10.0.0.4\nHost !nope *.lan\n');
   writeFileSync(join(dir, 'config'), `Include ${join(dir, 'more', 'lab')}\nHost build-01 "lab 2"\n  Port 2222\nHost=eq\nHost *\n  User you\nMatch host x\n`);
-  const hosts = new Hosts({ root: dir, now: Date.now, plant: undefined, raise: () => Promise.reject(Error('no asks')), append: async () => undefined, put: async () => '', raw: async () => [] });
+  const hosts = new Hosts({ root: dir, now: Date.now, plant: undefined, raise: () => Promise.reject(Error('no asks')), append: async () => undefined, put: async () => '', raw: async () => [], replay: async () => undefined, unknown: async () => undefined, on: () => undefined });
   expect(hosts.names(join(dir, 'config')).sort()).toEqual(['build-01', 'eq', 'gpu-box', 'lab 2', 'pi4'].sort());
 });
 
@@ -45,4 +45,16 @@ it('deep host list names the hosts your SSH config names, and deep host facts re
       expect(ran.stderr).toContain('deep host facts <host> [--refresh]');
     }
   }, { PATH: `${dir}:${process.env.PATH}` });
+}, 120_000);
+
+// The refusal's last sentence was "Name one of: none.", which an agent reads as a host to name.
+it('a host refused when your SSH config names none says so, and offers no name to give', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'deep-hosts-'));
+  await withHub(async (_root, home) => {
+    const unnamed = await deep(home, home, ['host', 'facts', 'nas']);
+    expect(unnamed.code, unnamed.stdout).toBe(1);
+    expect(unnamed.stderr).toContain("nas isn't a host your SSH config");
+    expect(unnamed.stderr).toContain('It names no host.');
+    expect(unnamed.stderr).not.toContain('Name one of');
+  });
 }, 120_000);
