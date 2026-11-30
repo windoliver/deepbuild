@@ -77,7 +77,7 @@ export interface AnswerDeliveryPort {
   forget(session: string): void;
   appNotes(drafts: Draft[], session: string): void;
   noteText(notes: Note[]): string;
-  note(params: Obj): Promise<Obj>;
+  note(params: Obj, person?: string): Promise<Obj>;
   routesOf(session: string, cwd?: string): Routes;
   track(meta: HookMeta): void;
   cap(): number;

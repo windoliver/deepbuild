@@ -5,7 +5,7 @@ import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { scrubText } from '@deepbuild/evidence';
 import { adapterOf, coveredBy, registry } from './adapter-facts.js';
-export { adapterOf, hubAdapters, registry } from './adapter-facts.js';
+export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './forge.js';
 import { countMcp } from './mcp-servers.js';
@@ -164,7 +164,7 @@ function modeRead(provider: string, entry: JsonObject, mode: string, shown: stri
   return { code: 'mode_unknown', reading: `This session runs ${provider} through paseo in ${mode ? `the mode ${shown}` : 'a mode its snapshot does not name'}: mode not known. Its facts don't list it, so it isn't read as one that asks, and a call may run with no check before it. Its turn's end is still checked.` };
 }
 /** A model call as the agent's own transcript records it (#2019): a retry, with its attempt, most and cause, or the reply that ends the retries. */
-export interface ModelCall { outcome: 'retry' | 'reply'; attempt?: number; max?: number; cause?: string; at: number; record: string }
+interface ModelCall { outcome: 'retry' | 'reply'; attempt?: number; max?: number; cause?: string; at: number; record: string }
 /**
  * A transcript entry the agent's facts (`retries`) mark as its retry of a model call, or as the model's reply that
  * ends retries; read by the facts alone, never the agent's name or text. Undefined for any other entry.
@@ -242,7 +242,6 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   if (request.notes) meta.notes = request.notes;
   if (request.stage) meta.stage = request.stage;
   if (request.heavy) meta.heavy = request.heavy;
-  // The session's own inbox address, as its SessionStart reported it (#3405).
   if (request.event === 'SessionStart' && typeof request.inbox === 'string' && request.inbox) meta.inbox = request.inbox;
   const fields: NonNullable<HookMeta['fields']> = {};
   for (const key of ['prompt_id', 'prompt', 'error', 'agent_id', 'source', 'last_assistant_message', 'turn_id', 'file_path', 'model'] as const) if (str(payload[key])) fields[key] = str(payload[key]);
@@ -317,7 +316,6 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       data = { agent, worktree: meta.cwd || '-', branch: null, thread: meta.session || '-', loads: [] };
       // Which billing keys the agent had set, never their values.
       if (request.billing) data.billing = request.billing;
-      // Its own inbox address (#3405): another session's message names its sender by it.
       if (meta.inbox) data.inbox = meta.inbox;
       fill = 'loads';
       v = 3;
@@ -344,7 +342,6 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         data.disposition = 'handled';
         v = 2;
       }
-      // A channel's event, and the sender or server a prompt names, are user.ask@2's (#3405).
       if (data.from === 'channel') v = 2;
       break;
     }
@@ -574,4 +571,13 @@ function payloadCaller(payload: Record<string, unknown>): string | undefined {
   if (/[\\/]\.grok[\\/]/.test(transcript)) return 'grok';
   if (/[\\/]\.claude[\\/]projects[\\/]/.test(transcript)) return 'claude-code';
   return undefined;
+}
+
+export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
+  if (meta.agent === 'pi' || meta.agent === 'paseo') return undefined;
+  const name = ADAPTERS[meta.agent] ?? 'claude';
+  const adapter = registry().get(name);
+  const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;
+  const line = { v: 1 as const, agent: name, event: meta.event, seq: draft.seq ?? '0', id: draft.id, pid: meta.pid, ppid: meta.ppid, matched: [], payload: { session_id: meta.session, hook_event_name: meta.event, ...payload } as JsonValue };
+  return adapter.mapHook(line, version, transcript as JsonValue[]).events.find((e) => e.kind === draft.kind)?.data as Record<string, unknown> | undefined;
 }
