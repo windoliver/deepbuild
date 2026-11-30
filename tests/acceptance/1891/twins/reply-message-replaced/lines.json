@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  if (reply.message) out.systemMessage = [out.systemMessage, reply.message].filter(Boolean).join('\\n');"
+      ],
+      "wrong": [
+        "  if (reply.message) out.systemMessage = reply.message;"
+      ]
+    }
+  ]
+}
