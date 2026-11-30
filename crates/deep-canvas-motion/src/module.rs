@@ -182,6 +182,7 @@ fn register_compiling(
             .rule(kind, crate::trail::rule);
     }
     r.array("motion.program", "program", "document", "geometry", "plan");
+    r.param_at(crate::param_at::read);
     r.contribution(
         "motion.at",
         "transform",

@@ -234,6 +234,7 @@ pub enum Planted {
     OwnRuleCountsAsCover,
     /// #202: the kind_rules check evaluates a pack kind's recipe rules a second time.
     RulesEvaluatedTwice,
+    KindRulesReadsAuthored,
     /// #202: the kind kit tests each kind at its defaults only.
     KitDefaultsOnly,
     /// #202: the expander walks an instance's inputs in a hash map's order.
@@ -484,8 +485,7 @@ pub enum Planted {
     DeviationOneWay,
     /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
-    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test
-    /// out.
+    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
@@ -1244,14 +1244,6 @@ impl<'a> Hub<'a> {
                 }
                 (h.clone(), Value::Object(v))
             })
-            // #1967: each terminal recording as the decode worker converted it, which a cell
-            // grid that plays it reads by its hash.
-            .chain(
-                self.media
-                    .recordings
-                    .iter()
-                    .map(|(sha, c)| (format!("terminal:{sha}"), c.clone())),
-            )
             .collect()
     }
 
@@ -1325,6 +1317,7 @@ impl<'a> Hub<'a> {
             deep_canvas_marks::modules::look_tokens(&self.look),
         );
         s.set_readings(self.readings());
+        s.set_decoded(self.media.recordings.clone());
         s
     }
 

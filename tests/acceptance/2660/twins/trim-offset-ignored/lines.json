@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-marks/src/pathops.rs": [
+    {
+      "find": [
+        "            offset: field(p, \"offset\", 0.0, (-big, big), &path)?,"
+      ],
+      "wrong": [
+        "            offset: field(p, \"offset\", 0.0, (-big, big), &path)? * 0.0,"
+      ]
+    }
+  ]
+}

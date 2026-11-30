@@ -23,6 +23,7 @@ pub mod mov;
 pub mod mp4;
 mod ogg;
 mod pipe;
+pub mod sound;
 mod still;
 mod stream;
 #[cfg(target_os = "macos")]
@@ -147,12 +148,9 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
             });
     }
     if data.starts_with(b"fLaC") {
-        return flac::parse(data).map(Format::Flac).ok_or_else(|| {
-            refused(
-                "unreadable",
-                json!({"why": "a FLAC stream that doesn't decode"}),
-            )
-        });
+        return flac::parse(data)
+            .map(Format::Flac)
+            .map_err(|why| refused("unreadable", json!({"why": why})));
     }
     if data.starts_with(b"\x89PNG\r\n\x1a\n") && data.len() >= 24 {
         let srgb = data.windows(4).take(4096).any(|w| w == b"sRGB");
@@ -686,7 +684,10 @@ fn decode(
         }
         Format::Playlist(_) => {}
         Format::Audio(t) => {
-            let (samples, rate, channels) = audio::decode_trimmed(t)?;
+            let (mut samples, rate, channels) = audio::decode_trimmed(t)?;
+            if planted.is("opus_other_arithmetic") && matches!(t.codec, Ok(audio::Codec::Opus)) {
+                (samples.iter_mut()).for_each(|s| *s = (*s * 32768.0).round() / 32768.0);
+            }
             write("0.f32", &f32_bytes(&samples))?;
             streams.push(
                 json!({"index": 0, "type": "audio", "sample_rate": rate, "channels": channels,
@@ -1051,6 +1052,9 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
     if op == "transcode" {
         return (map_job(&opened.data, &job, planted), sha);
     }
+    if op == "decode" && job.v.get("held") == Some(&Value::Bool(true)) {
+        return (sound::job(&opened.data, caps), sha);
+    }
     if op == "table" {
         let key = job.s("key").unwrap_or_default();
         let probed = table::probe(&opened.data, key);
@@ -1295,14 +1299,14 @@ impl Helper {
             .as_mut()
             .is_some_and(|s| writeln!(s, "{job}").is_ok() && s.flush().is_ok())
             && (self.stdout.as_mut()).is_some_and(|o| o.read_line(&mut line).is_ok_and(|n| n > 0));
-        let v: Value = match answered {
+        let mut v: Value = match answered {
             true => serde_json::from_str(&line).unwrap_or_default(),
             false => {
                 json!({"reply": {"error": format!("the {} process {} ended", self.role, self.pid)}})
             }
         };
         self.jobs.push((op, v["file"].as_str().map(str::to_string)));
-        v["reply"].clone()
+        v.get_mut("reply").map(Value::take).unwrap_or_default()
     }
 
     pub fn json(&self) -> Value {

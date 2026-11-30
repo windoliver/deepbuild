@@ -1,0 +1,12 @@
+{
+  "benchmarks/canvas.mjs": [
+    {
+      "find": [
+        "        opened_frames: 1, frames: frames.length,"
+      ],
+      "wrong": [
+        "        opened_frames: 0, frames: frames.length,"
+      ]
+    }
+  ]
+}

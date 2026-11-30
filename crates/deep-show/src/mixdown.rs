@@ -309,7 +309,7 @@ impl Hub<'_> {
         let s = Arc::new(Source {
             rate,
             channels: channels.clamp(1, 2),
-            samples,
+            samples: samples.into(),
             loop_region: looped.map(|(a, b)| (at(a), at(b))),
         });
         self.gate.sources.insert(sha.to_string(), s.clone());
@@ -536,7 +536,7 @@ impl Hub<'_> {
                 (Some(_), _) => Arc::new(Source {
                     rate,
                     channels: 1,
-                    samples: Vec::new(),
+                    samples: Vec::new().into(),
                     loop_region: None,
                 }),
                 (None, Some(sha)) => self.source(sha)?,

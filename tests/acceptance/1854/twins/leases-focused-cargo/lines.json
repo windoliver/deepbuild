@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  if ((!meta.heavy && !retried) || command === undefined || plant === 'runs-matched-as-written') return ruled;"
+      ],
+      "wrong": [
+        "  // The planted wrong program for #1854's AC2: every cargo call is taken for a heavy command, a focused one too.",
+        "  if (!meta.heavy && command !== undefined && /^\\s*cargo\\b/.test(command)) meta.heavy = { name: 'cargo', kinds: [], form: `deep lease -- ${command.trim()}` };",
+        "  if ((!meta.heavy && !retried) || command === undefined || plant === 'runs-matched-as-written') return ruled;"
+      ]
+    }
+  ]
+}

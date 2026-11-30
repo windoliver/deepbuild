@@ -96,15 +96,22 @@ pub fn color_of(v: &Value) -> Color {
     }
 }
 
-/// One cell as a recording keeps it: its grapheme, and its colors, attribute bits and link
-/// where they aren't the defaults.
+/// One cell as a recording keeps it: null for a blank one, its grapheme alone where its colors,
+/// attribute bits and link are the defaults, and else an object naming those that aren't.
 fn cell_value(c: &Cell) -> Value {
+    let (fg, bg) = (color_value(c.fg), color_value(c.bg));
+    if fg.is_none() && bg.is_none() && c.attrs == 0 && c.link == 0 {
+        return match &c.g {
+            G::Empty => Value::Null,
+            g => json!(g.text()),
+        };
+    }
     let mut m = Map::new();
     m.insert("g".into(), json!(c.g.text()));
-    if let Some(fg) = color_value(c.fg) {
+    if let Some(fg) = fg {
         m.insert("fg".into(), fg);
     }
-    if let Some(bg) = color_value(c.bg) {
+    if let Some(bg) = bg {
         m.insert("bg".into(), bg);
     }
     if c.attrs != 0 {
@@ -116,9 +123,13 @@ fn cell_value(c: &Cell) -> Value {
     Value::Object(m)
 }
 
+fn grapheme(v: &Value) -> Option<&str> {
+    v.as_str().or_else(|| v["g"].as_str())
+}
+
 /// A kept cell read back.
 pub fn cell_of(v: &Value) -> Cell {
-    let g = match v["g"].as_str().unwrap_or("") {
+    let g = match grapheme(v).unwrap_or("") {
         "" => G::Empty,
         s => {
             let mut chars = s.chars();
@@ -287,10 +298,7 @@ pub fn digits(converted: &Value) -> Vec<Value> {
         let row = cells.get(y * cols..(y + 1) * cols).unwrap_or_default();
         let mut out: Vec<(usize, String)> = Vec::new();
         for (x, c) in row.iter().enumerate() {
-            match c["g"]
-                .as_str()
-                .filter(|g| g.len() == 1 && g.as_bytes()[0].is_ascii_digit())
-            {
+            match grapheme(c).filter(|g| g.len() == 1 && g.as_bytes()[0].is_ascii_digit()) {
                 Some(d) if out.last().is_some_and(|(at, run)| at + run.len() == x) => {
                     out.last_mut().expect("a run").1.push_str(d);
                 }
@@ -400,7 +408,7 @@ mod tests {
             .map(|row| {
                 let s: String = row
                     .iter()
-                    .map(|c| c["g"].as_str().filter(|g| !g.is_empty()).unwrap_or(" "))
+                    .map(|c| grapheme(c).filter(|g| !g.is_empty()).unwrap_or(" "))
                     .collect();
                 s.trim_end().to_string()
             })
@@ -557,8 +565,7 @@ mod tests {
         );
         assert_eq!(
             c["patches"][1]["rows"],
-            json!([{"y": 1, "x": 0, "cells": [
-            {"g": "s"}, {"g": "t"}, {"g": "e"}, {"g": "p"}, {"g": " "}, {"g": "2"}]}])
+            json!([{"y": 1, "x": 0, "cells": ["s", "t", "e", "p", " ", "2"]}])
         );
     }
 
