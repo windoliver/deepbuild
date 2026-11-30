@@ -1027,6 +1027,10 @@ for (const file of ['2570/exiting', '2570/start', '2570-redraft-ac1/exiting', '2
   byHand.push(`tests/acceptance/${file}.test.mjs`);
 }
 
+for (const name of ['ac1-journeys', 'ac2-reader', 'ac3-reduced', 'ac5-repeat', 'ac6-pacing', 'scope-recording']) {
+  redrafted[`tests/acceptance/1427/${name}.test.ts`] = 'tests/acceptance/1427-redraft-panel/';
+  byHand.push(`tests/acceptance/1427/${name}.test.ts`);
+}
 Object.assign(redrafted, { 'tests/acceptance/2764/proceed-codex-subagent.test.ts': 'tests/acceptance/2764-redraft/' });
 byHand.push('tests/acceptance/2764/proceed-codex-subagent.test.ts');
 
