@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { licenseFindings } from './licenses.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const config = 'scripts/repo-rules.json';
@@ -16,7 +17,9 @@ const fixes = {
   secret: `Remove or redact it (use ~/ or <name>); for a deliberate fixture, add an allowedFindings entry to ${config}.`,
   stale: `Remove the allowedFindings entry, or correct its path, kind or sha256.`,
   dep: `Remove it, or add it to ${config} with why the task needs it.`,
-  config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why.`,
+  config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why, and licenses its allow and dev_allow lists of names and its exceptions rows of package, version, license and why.`,
+  license: `Drop the dependency that pulls it in, or give it a licenses.exceptions row in ${config} naming the package, this version, its license and why; a license on dev_allow passes alone only where nothing but a dev-dependency, or npm's dev mark, reaches the package. Remove a stale row.`,
+  locks: 'Run cargo fetch --locked and npm ci once with the network, so every locked crate and installed package can be read offline.',
   flags: 'Remove the call: Node takes a V8 flag only when the process launches, so whoever launches Node passes it, as `deep hub start` passes --expose-gc.',
   read: 'Make the file readable, or remove it.',
   git: 'Install git and run this from a git checkout.',
@@ -466,6 +469,16 @@ function checkBodyFixtures() {
   if (!lines.length) report('BLOCKED', 'body-fixtures', `it didn't run: ${run.error?.message ?? /^\w*Error.*$/m.exec(run.stderr)?.[0] ?? `exit ${run.status}`}`, 'Run this from a git checkout that holds scripts/body-fixtures.mjs.');
 }
 
+function checkLicenses(licenses) {
+  const problems = ['allow', 'dev_allow'].filter((list) => !Array.isArray(licenses?.[list]) || licenses[list].some((name) => typeof name !== 'string' || !name.trim())).map((list) => `licenses.${list} is not a list of license names`);
+  if (!Array.isArray(licenses?.exceptions)) problems.push('licenses.exceptions is not a list');
+  else licenses.exceptions.forEach((row, index) => {
+    for (const field of ['package', 'version', 'license', 'why']) if (typeof row?.[field] !== 'string' || !row[field].trim()) problems.push(`licenses.exceptions[${index}] has no ${field}`);
+  });
+  if (problems.length) return report('INVALID', 'licenses', `${config}: ${problems[0]}`, fixes.config);
+  for (const [state, message] of licenseFindings(root, licenses)) report(state, 'licenses', message, { FAIL: fixes.license, BLOCKED: fixes.locks }[state]);
+}
+
 function readConfig() {
   let rules;
   try {
@@ -483,7 +496,7 @@ function readConfig() {
     for (const [section, names] of Object.entries(sections ?? {}))
       for (const [name, entry] of Object.entries(names ?? {}))
         for (const field of ['spec', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) problems.push(`${manifest} ${section} ${name} has no ${field}`);
-  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {} };
+  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {}, licenses: rules.licenses };
 }
 
 checkWorkflows();
@@ -497,8 +510,8 @@ try {
   report('BLOCKED', 'deps', error.message, fixes.git);
   report('BLOCKED', 'security', error.message, fixes.git);
 }
+const rules = readConfig();
 if (files) {
-  const rules = readConfig();
   if (rules.error && !rules.error.endsWith('is missing')) report('INVALID', 'secrets', rules.error, fixes.config);
   else checkSecrets(files, rules.allowed ?? []);
   if (rules.error) report('INVALID', 'deps', rules.error, fixes.config);
@@ -509,6 +522,8 @@ if (files) {
   checkLeftovers();
   noteSize();
 }
+if (rules.error) report('INVALID', 'licenses', rules.error, fixes.config);
+else checkLicenses(rules.licenses);
 checkPhysicsBuild();
 checkDisplayText();
 checkBodyFixtures();
