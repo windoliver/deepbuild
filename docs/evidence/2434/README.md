@@ -75,4 +75,4 @@ The numbers under them, over 1,200 steps of each free world, the Mac against was
 | compound | 1,200 of 1,201; 0.058 mm | 0 of 1,201; 0 mm |
 | offset | 1,200 of 1,201; 0.023 mm | 0 of 1,201; 0 mm |
 
-On one machine alone the change shows nothing: the Mac steps these worlds to a picture no eye tells from before.
+The change moved the Mac, not wasm32. wasm32 steps each world to the bits it stepped to before (0 of 1,201 steps differ), and the Mac now steps to those. So on the Mac alone the convex world's hull rests 45.4 mm from where it rested before the change, and the compound and offset bodies 0.058 mm and 0.023 mm.
