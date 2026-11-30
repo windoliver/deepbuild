@@ -1,4 +1,9 @@
-use super::*;
+use std::sync::Arc;
+
+use deep_canvas::camera::{Offsets, Vec3};
+use serde_json::{Map, Value};
+
+use super::{apply, lensed, near_far, num, posed, Camera, Refused};
 
 pub(crate) type Placed = ([[f64; 4]; 3], Arc<crate::geom::Mesh>);
 pub(crate) type Reach<'a> = (&'a [Vec3], &'a [Placed]);

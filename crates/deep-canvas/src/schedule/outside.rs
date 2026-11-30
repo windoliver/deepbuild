@@ -1,4 +1,9 @@
-use super::*;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use super::Session;
 
 impl Session {
     pub fn set_readings(&mut self, readings: BTreeMap<String, Value>) {
