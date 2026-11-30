@@ -5,6 +5,7 @@
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Statement } from 'better-sqlite3';
 import { CHECKED, judge, parseClaimLine, ROLLERS, YOURS, type LearnedChange } from './learned.js';
+import { isAgent, letters } from './rules.js';
 import { gate, type Refusal } from './lifecycle.js';
 import type { Db } from './storage.js';
 
@@ -121,15 +122,15 @@ export class Projector {
 
   /**
    * Creates each table that is missing. A table an older version made with other columns is left as it is, and
-   * it returns true: the record then rebuilds, which drops and remakes every table and replays the log in one
-   * commit, so a stop before that commit finds the old table again.
+   * the first such is returned by name: the record then rebuilds, which drops and remakes every table and replays
+   * the log in one commit, so a stop before that commit finds the old table again.
    */
-  ensure(): boolean {
-    let stale = false;
+  ensure(): string | undefined {
+    let stale: string | undefined;
     for (const t of TABLES) {
       const have = (this.db.prepare('SELECT name FROM pragma_table_info(?)').all(t.name) as { name: string }[]).map((c) => c.name).join(',');
       if (have && have !== t.columns.split(',').map((c) => c.trim().split(' ')[0]).join(',')) {
-        stale = true;
+        stale ??= t.name;
         continue;
       }
       if (t.fts) this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ${t.name} USING fts5(${t.columns}, tokenize = 'unicode61')`);
@@ -275,7 +276,7 @@ export class Projector {
         // A hook speaks only for its own session; the app and the core may name another.
         // A subject naming the event's own session by its handle (letters and digits) is that session's row.
         const named = sessionOf(e.subject);
-        const id = e.writer === 'hook' || (e.session && named === e.session.replace(/[^0-9A-Za-z]/g, '')) ? e.session : named ?? e.session;
+        const id = e.writer === 'hook' || (e.session && named === letters(e.session)) ? e.session : named ?? e.session;
         const state = str(d.state);
         // A hook's idle prompt after a stop that failed or got stuck leaves the stop's state (#992).
         const stopped = e.writer === 'hook' && state === 'finished' && id ? (this.stmt('SELECT status FROM sessions WHERE id = ?').get(id) as { status: string | null } | undefined)?.status : undefined;
@@ -391,7 +392,7 @@ export class Projector {
       case 'ask.superseded': {
         // An ask closed without an answer is never asked again; one already decided keeps its answer. No
         // agent closes an ask: a hook's or an MCP server's close leaves it as it was.
-        if (e.writer === 'hook' || e.writer.startsWith('mcp:')) break;
+        if (isAgent(e.writer)) break;
         const status = e.kind.slice(4);
         this.stmt("UPDATE asks SET status = ?, outcome = ? WHERE id = ? AND status NOT IN ('answered', 'defaulted', 'decided')").run(status, status, bare(e.subject));
         break;

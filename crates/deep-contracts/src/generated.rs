@@ -5845,6 +5845,2113 @@ impl Contract for AdapterFactsV10 {
     }
 }
 
+pub type AdapterFactsV11Text = String;
+
+pub type AdapterFactsV11Match = std::collections::BTreeMap<String, deep_contracts::Value>;
+
+pub type AdapterFactsV11Texts = Vec<AdapterFactsV11Text>;
+
+pub type AdapterFactsV11Version = String;
+
+pub type AdapterFactsV11TextMap = std::collections::BTreeMap<String, AdapterFactsV11Text>;
+
+pub type AdapterFactsV11DataTemplate = std::collections::BTreeMap<String, AdapterFactsV11Text>;
+
+pub type AdapterFactsV11FieldTypes = std::collections::BTreeMap<String, String>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Payload {
+    pub required: AdapterFactsV11FieldTypes,
+    pub optional: AdapterFactsV11FieldTypes,
+    pub tools: Option<std::collections::BTreeMap<String, AdapterFactsV11FieldTypes>>,
+}
+
+impl Contract for AdapterFactsV11Payload {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["required", "optional", "tools"])?;
+        deep_contracts::check_member(members, at, "required", &RULE_26)?;
+        deep_contracts::check_member(members, at, "optional", &RULE_26)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_28)?;
+        Ok(Self {
+            required: deep_contracts::required(members, at, "required")?,
+            optional: deep_contracts::required(members, at, "optional")?,
+            tools: deep_contracts::optional(members, at, "tools")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("required".to_string(), self.required.to_json()));
+        members.push(("optional".to_string(), self.optional.to_json()));
+        if let Some(value) = &self.tools {
+            members.push(("tools".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11ToolKind {
+    Shell,
+    Read,
+    Edit,
+    Write,
+    Search,
+    Fetch,
+    Mcp,
+    Unknown,
+}
+
+impl AdapterFactsV11ToolKind {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Shell, Self::Read, Self::Edit, Self::Write, Self::Search, Self::Fetch, Self::Mcp, Self::Unknown];
+}
+
+impl Contract for AdapterFactsV11ToolKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "shell" => Ok(Self::Shell),
+            "read" => Ok(Self::Read),
+            "edit" => Ok(Self::Edit),
+            "write" => Ok(Self::Write),
+            "search" => Ok(Self::Search),
+            "fetch" => Ok(Self::Fetch),
+            "mcp" => Ok(Self::Mcp),
+            "unknown" => Ok(Self::Unknown),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Shell => "shell",
+            Self::Read => "read",
+            Self::Edit => "edit",
+            Self::Write => "write",
+            Self::Search => "search",
+            Self::Fetch => "fetch",
+            Self::Mcp => "mcp",
+            Self::Unknown => "unknown",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11StopCause {
+    SignInRequired,
+    TokenRefreshFailed,
+    PlanWindowSpent,
+    RateLimited,
+    Refusal,
+    MaxTurns,
+    ContextOverflow,
+    ToolSchemaRejected,
+    AgentCrashed,
+    TimedOut,
+    Unknown,
+}
+
+impl AdapterFactsV11StopCause {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::SignInRequired, Self::TokenRefreshFailed, Self::PlanWindowSpent, Self::RateLimited, Self::Refusal, Self::MaxTurns, Self::ContextOverflow, Self::ToolSchemaRejected, Self::AgentCrashed, Self::TimedOut, Self::Unknown];
+}
+
+impl Contract for AdapterFactsV11StopCause {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "sign_in_required" => Ok(Self::SignInRequired),
+            "token_refresh_failed" => Ok(Self::TokenRefreshFailed),
+            "plan_window_spent" => Ok(Self::PlanWindowSpent),
+            "rate_limited" => Ok(Self::RateLimited),
+            "refusal" => Ok(Self::Refusal),
+            "max_turns" => Ok(Self::MaxTurns),
+            "context_overflow" => Ok(Self::ContextOverflow),
+            "tool_schema_rejected" => Ok(Self::ToolSchemaRejected),
+            "agent_crashed" => Ok(Self::AgentCrashed),
+            "timed_out" => Ok(Self::TimedOut),
+            "unknown" => Ok(Self::Unknown),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::SignInRequired => "sign_in_required",
+            Self::TokenRefreshFailed => "token_refresh_failed",
+            Self::PlanWindowSpent => "plan_window_spent",
+            Self::RateLimited => "rate_limited",
+            Self::Refusal => "refusal",
+            Self::MaxTurns => "max_turns",
+            Self::ContextOverflow => "context_overflow",
+            Self::ToolSchemaRejected => "tool_schema_rejected",
+            Self::AgentCrashed => "agent_crashed",
+            Self::TimedOut => "timed_out",
+            Self::Unknown => "unknown",
+        }.to_string())
+    }
+}
+
+pub type AdapterFactsV11CauseMap = std::collections::BTreeMap<String, AdapterFactsV11StopCause>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11OriginRule {
+    pub prompt: Option<AdapterFactsV11Text>,
+    pub r#match: Option<std::collections::BTreeMap<String, deep_contracts::Value>>,
+    pub from: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11OriginRule {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["prompt", "match", "from"])?;
+        deep_contracts::check_member(members, at, "prompt", &RULE_3)?;
+        deep_contracts::check_member(members, at, "match", &RULE_29)?;
+        deep_contracts::check_member(members, at, "from", &RULE_3)?;
+        Ok(Self {
+            prompt: deep_contracts::optional(members, at, "prompt")?,
+            r#match: deep_contracts::optional(members, at, "match")?,
+            from: deep_contracts::required(members, at, "from")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.prompt {
+            members.push(("prompt".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.r#match {
+            members.push(("match".to_string(), value.to_json()));
+        }
+        members.push(("from".to_string(), self.from.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11HookRuleOriginJoin {
+    pub payload: AdapterFactsV11Text,
+    pub transcript: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11HookRuleOriginJoin {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["payload", "transcript"])?;
+        deep_contracts::check_member(members, at, "payload", &RULE_3)?;
+        deep_contracts::check_member(members, at, "transcript", &RULE_3)?;
+        Ok(Self {
+            payload: deep_contracts::required(members, at, "payload")?,
+            transcript: deep_contracts::required(members, at, "transcript")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("payload".to_string(), self.payload.to_json()));
+        members.push(("transcript".to_string(), self.transcript.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11HookRuleOrigin {
+    pub join: Option<AdapterFactsV11HookRuleOriginJoin>,
+    pub rules: Vec<AdapterFactsV11OriginRule>,
+    pub otherwise: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11HookRuleOrigin {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["join", "rules", "otherwise"])?;
+        deep_contracts::check_member(members, at, "otherwise", &RULE_3)?;
+        Ok(Self {
+            join: deep_contracts::optional(members, at, "join")?,
+            rules: deep_contracts::required(members, at, "rules")?,
+            otherwise: deep_contracts::required(members, at, "otherwise")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.join {
+            members.push(("join".to_string(), value.to_json()));
+        }
+        members.push(("rules".to_string(), self.rules.to_json()));
+        members.push(("otherwise".to_string(), self.otherwise.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11HookRuleCall {
+    Kind,
+    Detail,
+}
+
+impl AdapterFactsV11HookRuleCall {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Kind, Self::Detail];
+}
+
+impl Contract for AdapterFactsV11HookRuleCall {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "kind" => Ok(Self::Kind),
+            "detail" => Ok(Self::Detail),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Kind => "kind",
+            Self::Detail => "detail",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11HookRuleCause {
+    pub field: AdapterFactsV11Text,
+    pub values: AdapterFactsV11CauseMap,
+    pub otherwise: AdapterFactsV11StopCause,
+}
+
+impl Contract for AdapterFactsV11HookRuleCause {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["field", "values", "otherwise"])?;
+        deep_contracts::check_member(members, at, "field", &RULE_3)?;
+        deep_contracts::check_member(members, at, "values", &RULE_33)?;
+        Ok(Self {
+            field: deep_contracts::required(members, at, "field")?,
+            values: deep_contracts::required(members, at, "values")?,
+            otherwise: deep_contracts::required(members, at, "otherwise")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("field".to_string(), self.field.to_json()));
+        members.push(("values".to_string(), self.values.to_json()));
+        members.push(("otherwise".to_string(), self.otherwise.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11HookRuleBy {
+    pub field: AdapterFactsV11Text,
+    pub values: std::collections::BTreeMap<String, AdapterFactsV11ValueRule>,
+}
+
+impl Contract for AdapterFactsV11HookRuleBy {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["field", "values"])?;
+        deep_contracts::check_member(members, at, "field", &RULE_3)?;
+        deep_contracts::check_member(members, at, "values", &RULE_33)?;
+        Ok(Self {
+            field: deep_contracts::required(members, at, "field")?,
+            values: deep_contracts::required(members, at, "values")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("field".to_string(), self.field.to_json()));
+        members.push(("values".to_string(), self.values.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11HookRule {
+    pub kind: String,
+    pub data: Option<AdapterFactsV11DataTemplate>,
+    pub origin: Option<AdapterFactsV11HookRuleOrigin>,
+    pub call: Option<AdapterFactsV11HookRuleCall>,
+    pub stop: Option<bool>,
+    pub cause: Option<AdapterFactsV11HookRuleCause>,
+    pub by: Option<AdapterFactsV11HookRuleBy>,
+}
+
+impl Contract for AdapterFactsV11HookRule {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "data", "origin", "call", "stop", "cause", "by"])?;
+        deep_contracts::check_member(members, at, "kind", &RULE_20)?;
+        deep_contracts::check_member(members, at, "data", &RULE_31)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            data: deep_contracts::optional(members, at, "data")?,
+            origin: deep_contracts::optional(members, at, "origin")?,
+            call: deep_contracts::optional(members, at, "call")?,
+            stop: deep_contracts::optional(members, at, "stop")?,
+            cause: deep_contracts::optional(members, at, "cause")?,
+            by: deep_contracts::optional(members, at, "by")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.data {
+            members.push(("data".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.origin {
+            members.push(("origin".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.stop {
+            members.push(("stop".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.cause {
+            members.push(("cause".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.by {
+            members.push(("by".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ValueRuleOriginJoin {
+    pub payload: AdapterFactsV11Text,
+    pub transcript: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11ValueRuleOriginJoin {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["payload", "transcript"])?;
+        deep_contracts::check_member(members, at, "payload", &RULE_3)?;
+        deep_contracts::check_member(members, at, "transcript", &RULE_3)?;
+        Ok(Self {
+            payload: deep_contracts::required(members, at, "payload")?,
+            transcript: deep_contracts::required(members, at, "transcript")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("payload".to_string(), self.payload.to_json()));
+        members.push(("transcript".to_string(), self.transcript.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ValueRuleOrigin {
+    pub join: Option<AdapterFactsV11ValueRuleOriginJoin>,
+    pub rules: Vec<AdapterFactsV11OriginRule>,
+    pub otherwise: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11ValueRuleOrigin {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["join", "rules", "otherwise"])?;
+        deep_contracts::check_member(members, at, "otherwise", &RULE_3)?;
+        Ok(Self {
+            join: deep_contracts::optional(members, at, "join")?,
+            rules: deep_contracts::required(members, at, "rules")?,
+            otherwise: deep_contracts::required(members, at, "otherwise")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.join {
+            members.push(("join".to_string(), value.to_json()));
+        }
+        members.push(("rules".to_string(), self.rules.to_json()));
+        members.push(("otherwise".to_string(), self.otherwise.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11ValueRuleCall {
+    Kind,
+    Detail,
+}
+
+impl AdapterFactsV11ValueRuleCall {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Kind, Self::Detail];
+}
+
+impl Contract for AdapterFactsV11ValueRuleCall {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "kind" => Ok(Self::Kind),
+            "detail" => Ok(Self::Detail),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Kind => "kind",
+            Self::Detail => "detail",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ValueRuleCause {
+    pub field: AdapterFactsV11Text,
+    pub values: AdapterFactsV11CauseMap,
+    pub otherwise: AdapterFactsV11StopCause,
+}
+
+impl Contract for AdapterFactsV11ValueRuleCause {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["field", "values", "otherwise"])?;
+        deep_contracts::check_member(members, at, "field", &RULE_3)?;
+        deep_contracts::check_member(members, at, "values", &RULE_33)?;
+        Ok(Self {
+            field: deep_contracts::required(members, at, "field")?,
+            values: deep_contracts::required(members, at, "values")?,
+            otherwise: deep_contracts::required(members, at, "otherwise")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("field".to_string(), self.field.to_json()));
+        members.push(("values".to_string(), self.values.to_json()));
+        members.push(("otherwise".to_string(), self.otherwise.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ValueRule {
+    pub kind: String,
+    pub data: Option<AdapterFactsV11DataTemplate>,
+    pub origin: Option<AdapterFactsV11ValueRuleOrigin>,
+    pub call: Option<AdapterFactsV11ValueRuleCall>,
+    pub stop: Option<bool>,
+    pub cause: Option<AdapterFactsV11ValueRuleCause>,
+}
+
+impl Contract for AdapterFactsV11ValueRule {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "data", "origin", "call", "stop", "cause"])?;
+        deep_contracts::check_member(members, at, "kind", &RULE_20)?;
+        deep_contracts::check_member(members, at, "data", &RULE_31)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            data: deep_contracts::optional(members, at, "data")?,
+            origin: deep_contracts::optional(members, at, "origin")?,
+            call: deep_contracts::optional(members, at, "call")?,
+            stop: deep_contracts::optional(members, at, "stop")?,
+            cause: deep_contracts::optional(members, at, "cause")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.data {
+            members.push(("data".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.origin {
+            members.push(("origin".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.stop {
+            members.push(("stop".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.cause {
+            members.push(("cause".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Operation {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11Operation {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        Value::Object(members)
+    }
+}
+
+pub type AdapterFactsV11MarkerMap = std::collections::BTreeMap<String, AdapterFactsV11Text>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Schema;
+
+impl Contract for AdapterFactsV11Schema {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"adapter.facts@11\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"adapter.facts@11\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11HookTimeouts {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub defaultMs: Option<Option<i64>>,
+    pub perHook: Option<std::collections::BTreeMap<String, i64>>,
+}
+
+impl Contract for AdapterFactsV11HookTimeouts {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "defaultMs", "perHook"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "defaultMs", &RULE_37)?;
+        deep_contracts::check_member(members, at, "perHook", &RULE_39)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            defaultMs: deep_contracts::optional(members, at, "defaultMs")?,
+            perHook: deep_contracts::optional(members, at, "perHook")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        if let Some(value) = &self.defaultMs {
+            members.push(("defaultMs".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.perHook {
+            members.push(("perHook".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Continuation {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub cap: Option<i64>,
+    pub field: Option<AdapterFactsV11Text>,
+    pub hook: Option<AdapterFactsV11Text>,
+}
+
+impl Contract for AdapterFactsV11Continuation {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "cap", "field", "hook"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "cap", &RULE_5)?;
+        deep_contracts::check_member(members, at, "field", &RULE_3)?;
+        deep_contracts::check_member(members, at, "hook", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            cap: deep_contracts::optional(members, at, "cap")?,
+            field: deep_contracts::optional(members, at, "field")?,
+            hook: deep_contracts::optional(members, at, "hook")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        if let Some(value) = &self.cap {
+            members.push(("cap".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.field {
+            members.push(("field".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.hook {
+            members.push(("hook".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11LaunchSession {
+    pub readBy: Option<AdapterFactsV11Text>,
+    pub args: AdapterFactsV11Texts,
+}
+
+impl Contract for AdapterFactsV11LaunchSession {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "args"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "args", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::optional(members, at, "readBy")?,
+            args: deep_contracts::required(members, at, "args")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.readBy {
+            members.push(("readBy".to_string(), value.to_json()));
+        }
+        members.push(("args".to_string(), self.args.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11LaunchReadOnlyJob {
+    pub readBy: Option<AdapterFactsV11Text>,
+    pub args: AdapterFactsV11Texts,
+    pub prompt: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11LaunchReadOnlyJob {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "args", "prompt"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "args", &RULE_40)?;
+        deep_contracts::check_member(members, at, "prompt", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::optional(members, at, "readBy")?,
+            args: deep_contracts::required(members, at, "args")?,
+            prompt: deep_contracts::required(members, at, "prompt")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.readBy {
+            members.push(("readBy".to_string(), value.to_json()));
+        }
+        members.push(("args".to_string(), self.args.to_json()));
+        members.push(("prompt".to_string(), self.prompt.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Launch {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub session: Option<AdapterFactsV11LaunchSession>,
+    pub readOnlyJob: Option<AdapterFactsV11LaunchReadOnlyJob>,
+}
+
+impl Contract for AdapterFactsV11Launch {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "session", "readOnlyJob"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            session: deep_contracts::optional(members, at, "session")?,
+            readOnlyJob: deep_contracts::optional(members, at, "readOnlyJob")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        if let Some(value) = &self.session {
+            members.push(("session".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.readOnlyJob {
+            members.push(("readOnlyJob".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ModelFamily {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub families: AdapterFactsV11TextMap,
+}
+
+impl Contract for AdapterFactsV11ModelFamily {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "families"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "families", &RULE_42)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            families: deep_contracts::required(members, at, "families")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("families".to_string(), self.families.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Billing {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub apiKeyVariables: AdapterFactsV11Texts,
+}
+
+impl Contract for AdapterFactsV11Billing {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "apiKeyVariables"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "apiKeyVariables", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            apiKeyVariables: deep_contracts::required(members, at, "apiKeyVariables")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("apiKeyVariables".to_string(), self.apiKeyVariables.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11UsageCost {
+    Reported,
+    Estimated,
+    Unpriced,
+}
+
+impl AdapterFactsV11UsageCost {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Reported, Self::Estimated, Self::Unpriced];
+}
+
+impl Contract for AdapterFactsV11UsageCost {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "reported" => Ok(Self::Reported),
+            "estimated" => Ok(Self::Estimated),
+            "unpriced" => Ok(Self::Unpriced),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Reported => "reported",
+            Self::Estimated => "estimated",
+            Self::Unpriced => "unpriced",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Usage {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub cost: AdapterFactsV11UsageCost,
+    pub costFrom: AdapterFactsV11Text,
+    pub tokens: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11Usage {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "cost", "costFrom", "tokens"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "costFrom", &RULE_3)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            cost: deep_contracts::required(members, at, "cost")?,
+            costFrom: deep_contracts::required(members, at, "costFrom")?,
+            tokens: deep_contracts::required(members, at, "tokens")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("cost".to_string(), self.cost.to_json()));
+        members.push(("costFrom".to_string(), self.costFrom.to_json()));
+        members.push(("tokens".to_string(), self.tokens.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11QuestionTools {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub tools: AdapterFactsV11Texts,
+}
+
+impl Contract for AdapterFactsV11QuestionTools {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "tools"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Transcripts {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub home: Vec<AdapterFactsV11Text>,
+    pub path: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11Transcripts {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "home", "path"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "home", &RULE_43)?;
+        deep_contracts::check_member(members, at, "path", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            home: deep_contracts::required(members, at, "home")?,
+            path: deep_contracts::required(members, at, "path")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("home".to_string(), self.home.to_json()));
+        members.push(("path".to_string(), self.path.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11AppLinks {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub open: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11AppLinks {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "open"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "open", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            open: deep_contracts::required(members, at, "open")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("open".to_string(), self.open.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ErrorTexts {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub causes: AdapterFactsV11CauseMap,
+}
+
+impl Contract for AdapterFactsV11ErrorTexts {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "causes"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "causes", &RULE_33)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            causes: deep_contracts::required(members, at, "causes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("causes".to_string(), self.causes.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Events {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub versions: std::collections::BTreeMap<String, std::collections::BTreeMap<String, AdapterFactsV11Payload>>,
+}
+
+impl Contract for AdapterFactsV11Events {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "versions"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "versions", &RULE_60)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            versions: deep_contracts::required(members, at, "versions")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("versions".to_string(), self.versions.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Mapping {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub common: AdapterFactsV11DataTemplate,
+    pub SessionStart: Option<AdapterFactsV11HookRule>,
+    pub UserPromptSubmit: Option<AdapterFactsV11HookRule>,
+    pub PreToolUse: Option<AdapterFactsV11HookRule>,
+    pub PermissionRequest: Option<AdapterFactsV11HookRule>,
+    pub PostToolUse: Option<AdapterFactsV11HookRule>,
+    pub PostToolUseFailure: Option<AdapterFactsV11HookRule>,
+    pub Stop: Option<AdapterFactsV11HookRule>,
+    pub StopFailure: Option<AdapterFactsV11HookRule>,
+    pub SessionEnd: Option<AdapterFactsV11HookRule>,
+    pub SubagentStart: Option<AdapterFactsV11HookRule>,
+    pub SubagentStop: Option<AdapterFactsV11HookRule>,
+    pub TaskCreated: Option<AdapterFactsV11HookRule>,
+    pub TaskCompleted: Option<AdapterFactsV11HookRule>,
+    pub TeammateIdle: Option<AdapterFactsV11HookRule>,
+    pub WorktreeCreate: Option<AdapterFactsV11HookRule>,
+    pub WorktreeRemove: Option<AdapterFactsV11HookRule>,
+    pub PreCompact: Option<AdapterFactsV11HookRule>,
+    pub PostCompact: Option<AdapterFactsV11HookRule>,
+    pub Interrupt: Option<AdapterFactsV11HookRule>,
+    pub sessionStart: Option<AdapterFactsV11HookRule>,
+    pub sessionEnd: Option<AdapterFactsV11HookRule>,
+    pub preToolUse: Option<AdapterFactsV11HookRule>,
+    pub postToolUse: Option<AdapterFactsV11HookRule>,
+    pub stop: Option<AdapterFactsV11HookRule>,
+    pub session_start: Option<AdapterFactsV11HookRule>,
+    pub session_shutdown: Option<AdapterFactsV11HookRule>,
+    pub input: Option<AdapterFactsV11HookRule>,
+    pub tool_call: Option<AdapterFactsV11HookRule>,
+    pub tool_result: Option<AdapterFactsV11HookRule>,
+    pub agent_start: Option<AdapterFactsV11HookRule>,
+    pub agent_end: Option<AdapterFactsV11HookRule>,
+    pub agent_before_settle: Option<AdapterFactsV11HookRule>,
+    pub agent_settled: Option<AdapterFactsV11HookRule>,
+    pub agent_turn_before: Option<AdapterFactsV11HookRule>,
+    pub agent_turn_after: Option<AdapterFactsV11HookRule>,
+    pub agent_permission_before: Option<AdapterFactsV11HookRule>,
+    pub agent_permission_after: Option<AdapterFactsV11HookRule>,
+}
+
+impl Contract for AdapterFactsV11Mapping {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "common", "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure", "SessionEnd", "SubagentStart", "SubagentStop", "TaskCreated", "TaskCompleted", "TeammateIdle", "WorktreeCreate", "WorktreeRemove", "PreCompact", "PostCompact", "Interrupt", "sessionStart", "sessionEnd", "preToolUse", "postToolUse", "stop", "session_start", "session_shutdown", "input", "tool_call", "tool_result", "agent_start", "agent_end", "agent_before_settle", "agent_settled", "agent.turn.before", "agent.turn.after", "agent.permission.before", "agent.permission.after"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "common", &RULE_31)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            common: deep_contracts::required(members, at, "common")?,
+            SessionStart: deep_contracts::optional(members, at, "SessionStart")?,
+            UserPromptSubmit: deep_contracts::optional(members, at, "UserPromptSubmit")?,
+            PreToolUse: deep_contracts::optional(members, at, "PreToolUse")?,
+            PermissionRequest: deep_contracts::optional(members, at, "PermissionRequest")?,
+            PostToolUse: deep_contracts::optional(members, at, "PostToolUse")?,
+            PostToolUseFailure: deep_contracts::optional(members, at, "PostToolUseFailure")?,
+            Stop: deep_contracts::optional(members, at, "Stop")?,
+            StopFailure: deep_contracts::optional(members, at, "StopFailure")?,
+            SessionEnd: deep_contracts::optional(members, at, "SessionEnd")?,
+            SubagentStart: deep_contracts::optional(members, at, "SubagentStart")?,
+            SubagentStop: deep_contracts::optional(members, at, "SubagentStop")?,
+            TaskCreated: deep_contracts::optional(members, at, "TaskCreated")?,
+            TaskCompleted: deep_contracts::optional(members, at, "TaskCompleted")?,
+            TeammateIdle: deep_contracts::optional(members, at, "TeammateIdle")?,
+            WorktreeCreate: deep_contracts::optional(members, at, "WorktreeCreate")?,
+            WorktreeRemove: deep_contracts::optional(members, at, "WorktreeRemove")?,
+            PreCompact: deep_contracts::optional(members, at, "PreCompact")?,
+            PostCompact: deep_contracts::optional(members, at, "PostCompact")?,
+            Interrupt: deep_contracts::optional(members, at, "Interrupt")?,
+            sessionStart: deep_contracts::optional(members, at, "sessionStart")?,
+            sessionEnd: deep_contracts::optional(members, at, "sessionEnd")?,
+            preToolUse: deep_contracts::optional(members, at, "preToolUse")?,
+            postToolUse: deep_contracts::optional(members, at, "postToolUse")?,
+            stop: deep_contracts::optional(members, at, "stop")?,
+            session_start: deep_contracts::optional(members, at, "session_start")?,
+            session_shutdown: deep_contracts::optional(members, at, "session_shutdown")?,
+            input: deep_contracts::optional(members, at, "input")?,
+            tool_call: deep_contracts::optional(members, at, "tool_call")?,
+            tool_result: deep_contracts::optional(members, at, "tool_result")?,
+            agent_start: deep_contracts::optional(members, at, "agent_start")?,
+            agent_end: deep_contracts::optional(members, at, "agent_end")?,
+            agent_before_settle: deep_contracts::optional(members, at, "agent_before_settle")?,
+            agent_settled: deep_contracts::optional(members, at, "agent_settled")?,
+            agent_turn_before: deep_contracts::optional(members, at, "agent.turn.before")?,
+            agent_turn_after: deep_contracts::optional(members, at, "agent.turn.after")?,
+            agent_permission_before: deep_contracts::optional(members, at, "agent.permission.before")?,
+            agent_permission_after: deep_contracts::optional(members, at, "agent.permission.after")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("common".to_string(), self.common.to_json()));
+        if let Some(value) = &self.SessionStart {
+            members.push(("SessionStart".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.UserPromptSubmit {
+            members.push(("UserPromptSubmit".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.PreToolUse {
+            members.push(("PreToolUse".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.PermissionRequest {
+            members.push(("PermissionRequest".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.PostToolUse {
+            members.push(("PostToolUse".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.PostToolUseFailure {
+            members.push(("PostToolUseFailure".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.Stop {
+            members.push(("Stop".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.StopFailure {
+            members.push(("StopFailure".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.SessionEnd {
+            members.push(("SessionEnd".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.SubagentStart {
+            members.push(("SubagentStart".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.SubagentStop {
+            members.push(("SubagentStop".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.TaskCreated {
+            members.push(("TaskCreated".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.TaskCompleted {
+            members.push(("TaskCompleted".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.TeammateIdle {
+            members.push(("TeammateIdle".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.WorktreeCreate {
+            members.push(("WorktreeCreate".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.WorktreeRemove {
+            members.push(("WorktreeRemove".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.PreCompact {
+            members.push(("PreCompact".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.PostCompact {
+            members.push(("PostCompact".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.Interrupt {
+            members.push(("Interrupt".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.sessionStart {
+            members.push(("sessionStart".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.sessionEnd {
+            members.push(("sessionEnd".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.preToolUse {
+            members.push(("preToolUse".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.postToolUse {
+            members.push(("postToolUse".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.stop {
+            members.push(("stop".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.session_start {
+            members.push(("session_start".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.session_shutdown {
+            members.push(("session_shutdown".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.input {
+            members.push(("input".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tool_call {
+            members.push(("tool_call".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tool_result {
+            members.push(("tool_result".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_start {
+            members.push(("agent_start".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_end {
+            members.push(("agent_end".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_before_settle {
+            members.push(("agent_before_settle".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_settled {
+            members.push(("agent_settled".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_turn_before {
+            members.push(("agent.turn.before".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_turn_after {
+            members.push(("agent.turn.after".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_permission_before {
+            members.push(("agent.permission.before".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.agent_permission_after {
+            members.push(("agent.permission.after".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ToolKinds {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub tools: std::collections::BTreeMap<String, AdapterFactsV11ToolKind>,
+    pub prefixes: Option<std::collections::BTreeMap<String, AdapterFactsV11ToolKind>>,
+    pub otherwise: AdapterFactsV11ToolKind,
+}
+
+impl Contract for AdapterFactsV11ToolKinds {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "tools", "prefixes", "otherwise"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_47)?;
+        deep_contracts::check_member(members, at, "prefixes", &RULE_47)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+            prefixes: deep_contracts::optional(members, at, "prefixes")?,
+            otherwise: deep_contracts::required(members, at, "otherwise")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        if let Some(value) = &self.prefixes {
+            members.push(("prefixes".to_string(), value.to_json()));
+        }
+        members.push(("otherwise".to_string(), self.otherwise.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ToolDetailMcp {
+    pub tool: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11ToolDetailMcp {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["tool"])?;
+        deep_contracts::check_member(members, at, "tool", &RULE_3)?;
+        Ok(Self {
+            tool: deep_contracts::required(members, at, "tool")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("tool".to_string(), self.tool.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ToolDetail {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub command: Option<AdapterFactsV11TextMap>,
+    pub paths: Option<AdapterFactsV11TextMap>,
+    pub mcp: Option<AdapterFactsV11ToolDetailMcp>,
+}
+
+impl Contract for AdapterFactsV11ToolDetail {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "command", "paths", "mcp"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "command", &RULE_42)?;
+        deep_contracts::check_member(members, at, "paths", &RULE_42)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            command: deep_contracts::optional(members, at, "command")?,
+            paths: deep_contracts::optional(members, at, "paths")?,
+            mcp: deep_contracts::optional(members, at, "mcp")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        if let Some(value) = &self.command {
+            members.push(("command".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.paths {
+            members.push(("paths".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.mcp {
+            members.push(("mcp".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Patch {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub tools: AdapterFactsV11Texts,
+    pub command: AdapterFactsV11Text,
+    pub shell: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11Patch {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "tools", "command", "shell"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_40)?;
+        deep_contracts::check_member(members, at, "command", &RULE_3)?;
+        deep_contracts::check_member(members, at, "shell", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+            command: deep_contracts::required(members, at, "command")?,
+            shell: deep_contracts::required(members, at, "shell")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        members.push(("shell".to_string(), self.shell.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11TurnWithoutPromptMessageRole {
+    pub path: AdapterFactsV11Text,
+    pub value: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11TurnWithoutPromptMessageRole {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["path", "value"])?;
+        deep_contracts::check_member(members, at, "path", &RULE_3)?;
+        deep_contracts::check_member(members, at, "value", &RULE_3)?;
+        Ok(Self {
+            path: deep_contracts::required(members, at, "path")?,
+            value: deep_contracts::required(members, at, "value")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("path".to_string(), self.path.to_json()));
+        members.push(("value".to_string(), self.value.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11TurnWithoutPrompt {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub payloadField: AdapterFactsV11Text,
+    pub startedBy: AdapterFactsV11Texts,
+    pub turnEntry: AdapterFactsV11Text,
+    pub turnField: AdapterFactsV11Text,
+    pub messageRole: AdapterFactsV11TurnWithoutPromptMessageRole,
+    pub messageText: AdapterFactsV11Text,
+    pub values: AdapterFactsV11MarkerMap,
+    pub otherwise: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11TurnWithoutPrompt {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "payloadField", "startedBy", "turnEntry", "turnField", "messageRole", "messageText", "values", "otherwise"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "payloadField", &RULE_3)?;
+        deep_contracts::check_member(members, at, "startedBy", &RULE_40)?;
+        deep_contracts::check_member(members, at, "turnEntry", &RULE_3)?;
+        deep_contracts::check_member(members, at, "turnField", &RULE_3)?;
+        deep_contracts::check_member(members, at, "messageText", &RULE_3)?;
+        deep_contracts::check_member(members, at, "values", &RULE_48)?;
+        deep_contracts::check_member(members, at, "otherwise", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            payloadField: deep_contracts::required(members, at, "payloadField")?,
+            startedBy: deep_contracts::required(members, at, "startedBy")?,
+            turnEntry: deep_contracts::required(members, at, "turnEntry")?,
+            turnField: deep_contracts::required(members, at, "turnField")?,
+            messageRole: deep_contracts::required(members, at, "messageRole")?,
+            messageText: deep_contracts::required(members, at, "messageText")?,
+            values: deep_contracts::required(members, at, "values")?,
+            otherwise: deep_contracts::required(members, at, "otherwise")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("payloadField".to_string(), self.payloadField.to_json()));
+        members.push(("startedBy".to_string(), self.startedBy.to_json()));
+        members.push(("turnEntry".to_string(), self.turnEntry.to_json()));
+        members.push(("turnField".to_string(), self.turnField.to_json()));
+        members.push(("messageRole".to_string(), self.messageRole.to_json()));
+        members.push(("messageText".to_string(), self.messageText.to_json()));
+        members.push(("values".to_string(), self.values.to_json()));
+        members.push(("otherwise".to_string(), self.otherwise.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11SignIn {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub args: AdapterFactsV11Texts,
+    pub signedIn: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11SignIn {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "args", "signedIn"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "args", &RULE_40)?;
+        deep_contracts::check_member(members, at, "signedIn", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            args: deep_contracts::required(members, at, "args")?,
+            signedIn: deep_contracts::required(members, at, "signedIn")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("args".to_string(), self.args.to_json()));
+        members.push(("signedIn".to_string(), self.signedIn.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopTurn {
+    pub payload: AdapterFactsV11Text,
+    pub transcript: AdapterFactsV11Text,
+    pub elsewhere: Option<AdapterFactsV11Text>,
+}
+
+impl Contract for AdapterFactsV11StopTurn {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["payload", "transcript", "elsewhere"])?;
+        deep_contracts::check_member(members, at, "payload", &RULE_3)?;
+        deep_contracts::check_member(members, at, "transcript", &RULE_3)?;
+        deep_contracts::check_member(members, at, "elsewhere", &RULE_3)?;
+        Ok(Self {
+            payload: deep_contracts::required(members, at, "payload")?,
+            transcript: deep_contracts::required(members, at, "transcript")?,
+            elsewhere: deep_contracts::optional(members, at, "elsewhere")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("payload".to_string(), self.payload.to_json()));
+        members.push(("transcript".to_string(), self.transcript.to_json()));
+        if let Some(value) = &self.elsewhere {
+            members.push(("elsewhere".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopCause2Payload {
+    pub field: AdapterFactsV11Text,
+    pub values: AdapterFactsV11CauseMap,
+}
+
+impl Contract for AdapterFactsV11StopCause2Payload {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["field", "values"])?;
+        deep_contracts::check_member(members, at, "field", &RULE_3)?;
+        deep_contracts::check_member(members, at, "values", &RULE_33)?;
+        Ok(Self {
+            field: deep_contracts::required(members, at, "field")?,
+            values: deep_contracts::required(members, at, "values")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("field".to_string(), self.field.to_json()));
+        members.push(("values".to_string(), self.values.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopCause2Errors {
+    pub r#match: AdapterFactsV11Match,
+    pub field: AdapterFactsV11Text,
+    pub values: AdapterFactsV11CauseMap,
+}
+
+impl Contract for AdapterFactsV11StopCause2Errors {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["match", "field", "values"])?;
+        deep_contracts::check_member(members, at, "match", &RULE_29)?;
+        deep_contracts::check_member(members, at, "field", &RULE_3)?;
+        deep_contracts::check_member(members, at, "values", &RULE_33)?;
+        Ok(Self {
+            r#match: deep_contracts::required(members, at, "match")?,
+            field: deep_contracts::required(members, at, "field")?,
+            values: deep_contracts::required(members, at, "values")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("match".to_string(), self.r#match.to_json()));
+        members.push(("field".to_string(), self.field.to_json()));
+        members.push(("values".to_string(), self.values.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopCause2RateLimits {
+    pub r#match: AdapterFactsV11Match,
+    pub reached: AdapterFactsV11Text,
+    pub windows: AdapterFactsV11Texts,
+    pub used: AdapterFactsV11Text,
+    pub resetsAt: AdapterFactsV11Text,
+    pub toMs: i64,
+    pub spent: AdapterFactsV11StopCause,
+    pub withoutReset: AdapterFactsV11StopCause,
+}
+
+impl Contract for AdapterFactsV11StopCause2RateLimits {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["match", "reached", "windows", "used", "resetsAt", "toMs", "spent", "withoutReset"])?;
+        deep_contracts::check_member(members, at, "match", &RULE_29)?;
+        deep_contracts::check_member(members, at, "reached", &RULE_3)?;
+        deep_contracts::check_member(members, at, "windows", &RULE_40)?;
+        deep_contracts::check_member(members, at, "used", &RULE_3)?;
+        deep_contracts::check_member(members, at, "resetsAt", &RULE_3)?;
+        deep_contracts::check_member(members, at, "toMs", &RULE_5)?;
+        Ok(Self {
+            r#match: deep_contracts::required(members, at, "match")?,
+            reached: deep_contracts::required(members, at, "reached")?,
+            windows: deep_contracts::required(members, at, "windows")?,
+            used: deep_contracts::required(members, at, "used")?,
+            resetsAt: deep_contracts::required(members, at, "resetsAt")?,
+            toMs: deep_contracts::required(members, at, "toMs")?,
+            spent: deep_contracts::required(members, at, "spent")?,
+            withoutReset: deep_contracts::required(members, at, "withoutReset")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("match".to_string(), self.r#match.to_json()));
+        members.push(("reached".to_string(), self.reached.to_json()));
+        members.push(("windows".to_string(), self.windows.to_json()));
+        members.push(("used".to_string(), self.used.to_json()));
+        members.push(("resetsAt".to_string(), self.resetsAt.to_json()));
+        members.push(("toMs".to_string(), self.toMs.to_json()));
+        members.push(("spent".to_string(), self.spent.to_json()));
+        members.push(("withoutReset".to_string(), self.withoutReset.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopCause2 {
+    pub readBy: Option<AdapterFactsV11Text>,
+    pub payload: Option<AdapterFactsV11StopCause2Payload>,
+    pub errors: Option<AdapterFactsV11StopCause2Errors>,
+    pub rateLimits: Option<AdapterFactsV11StopCause2RateLimits>,
+    pub otherwise: AdapterFactsV11StopCause,
+}
+
+impl Contract for AdapterFactsV11StopCause2 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "payload", "errors", "rateLimits", "otherwise"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::optional(members, at, "readBy")?,
+            payload: deep_contracts::optional(members, at, "payload")?,
+            errors: deep_contracts::optional(members, at, "errors")?,
+            rateLimits: deep_contracts::optional(members, at, "rateLimits")?,
+            otherwise: deep_contracts::required(members, at, "otherwise")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.readBy {
+            members.push(("readBy".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.payload {
+            members.push(("payload".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.errors {
+            members.push(("errors".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.rateLimits {
+            members.push(("rateLimits".to_string(), value.to_json()));
+        }
+        members.push(("otherwise".to_string(), self.otherwise.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11StopUsageCovers {
+    Turn,
+    Session,
+}
+
+impl AdapterFactsV11StopUsageCovers {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Turn, Self::Session];
+}
+
+impl Contract for AdapterFactsV11StopUsageCovers {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "turn" => Ok(Self::Turn),
+            "session" => Ok(Self::Session),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Turn => "turn",
+            Self::Session => "session",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopUsageRecords {
+    pub r#match: AdapterFactsV11Match,
+    pub has: AdapterFactsV11Text,
+    pub skip: Option<AdapterFactsV11Match>,
+    pub once: Option<AdapterFactsV11Text>,
+}
+
+impl Contract for AdapterFactsV11StopUsageRecords {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["match", "has", "skip", "once"])?;
+        deep_contracts::check_member(members, at, "match", &RULE_29)?;
+        deep_contracts::check_member(members, at, "has", &RULE_3)?;
+        deep_contracts::check_member(members, at, "skip", &RULE_29)?;
+        deep_contracts::check_member(members, at, "once", &RULE_3)?;
+        Ok(Self {
+            r#match: deep_contracts::required(members, at, "match")?,
+            has: deep_contracts::required(members, at, "has")?,
+            skip: deep_contracts::optional(members, at, "skip")?,
+            once: deep_contracts::optional(members, at, "once")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("match".to_string(), self.r#match.to_json()));
+        members.push(("has".to_string(), self.has.to_json()));
+        if let Some(value) = &self.skip {
+            members.push(("skip".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.once {
+            members.push(("once".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11StopUsageTake {
+    Sum,
+    Last,
+}
+
+impl AdapterFactsV11StopUsageTake {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Sum, Self::Last];
+}
+
+impl Contract for AdapterFactsV11StopUsageTake {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "sum" => Ok(Self::Sum),
+            "last" => Ok(Self::Last),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Sum => "sum",
+            Self::Last => "last",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopUsageCounts {
+    pub input: AdapterFactsV11Texts,
+    pub cached: AdapterFactsV11Texts,
+    pub output: AdapterFactsV11Texts,
+}
+
+impl Contract for AdapterFactsV11StopUsageCounts {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["input", "cached", "output"])?;
+        deep_contracts::check_member(members, at, "input", &RULE_40)?;
+        deep_contracts::check_member(members, at, "cached", &RULE_40)?;
+        deep_contracts::check_member(members, at, "output", &RULE_40)?;
+        Ok(Self {
+            input: deep_contracts::required(members, at, "input")?,
+            cached: deep_contracts::required(members, at, "cached")?,
+            output: deep_contracts::required(members, at, "output")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("input".to_string(), self.input.to_json()));
+        members.push(("cached".to_string(), self.cached.to_json()));
+        members.push(("output".to_string(), self.output.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopUsageModel {
+    pub record: Option<AdapterFactsV11Text>,
+    pub payload: Option<AdapterFactsV11Text>,
+}
+
+impl Contract for AdapterFactsV11StopUsageModel {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["record", "payload"])?;
+        deep_contracts::check_member(members, at, "record", &RULE_3)?;
+        deep_contracts::check_member(members, at, "payload", &RULE_3)?;
+        Ok(Self {
+            record: deep_contracts::optional(members, at, "record")?,
+            payload: deep_contracts::optional(members, at, "payload")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.record {
+            members.push(("record".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.payload {
+            members.push(("payload".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopUsageContextFill {
+    pub used: AdapterFactsV11Texts,
+    pub window: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11StopUsageContextFill {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["used", "window"])?;
+        deep_contracts::check_member(members, at, "used", &RULE_40)?;
+        deep_contracts::check_member(members, at, "window", &RULE_3)?;
+        Ok(Self {
+            used: deep_contracts::required(members, at, "used")?,
+            window: deep_contracts::required(members, at, "window")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("used".to_string(), self.used.to_json()));
+        members.push(("window".to_string(), self.window.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11StopUsage {
+    pub readBy: Option<AdapterFactsV11Text>,
+    pub covers: AdapterFactsV11StopUsageCovers,
+    pub records: AdapterFactsV11StopUsageRecords,
+    pub take: AdapterFactsV11StopUsageTake,
+    pub counts: AdapterFactsV11StopUsageCounts,
+    pub exact: bool,
+    pub model: AdapterFactsV11StopUsageModel,
+    pub contextFill: Option<AdapterFactsV11StopUsageContextFill>,
+}
+
+impl Contract for AdapterFactsV11StopUsage {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "covers", "records", "take", "counts", "exact", "model", "contextFill"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::optional(members, at, "readBy")?,
+            covers: deep_contracts::required(members, at, "covers")?,
+            records: deep_contracts::required(members, at, "records")?,
+            take: deep_contracts::required(members, at, "take")?,
+            counts: deep_contracts::required(members, at, "counts")?,
+            exact: deep_contracts::required(members, at, "exact")?,
+            model: deep_contracts::required(members, at, "model")?,
+            contextFill: deep_contracts::optional(members, at, "contextFill")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.readBy {
+            members.push(("readBy".to_string(), value.to_json()));
+        }
+        members.push(("covers".to_string(), self.covers.to_json()));
+        members.push(("records".to_string(), self.records.to_json()));
+        members.push(("take".to_string(), self.take.to_json()));
+        members.push(("counts".to_string(), self.counts.to_json()));
+        members.push(("exact".to_string(), self.exact.to_json()));
+        members.push(("model".to_string(), self.model.to_json()));
+        if let Some(value) = &self.contextFill {
+            members.push(("contextFill".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Stop {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub turn: AdapterFactsV11StopTurn,
+    pub cause: AdapterFactsV11StopCause2,
+    pub usage: AdapterFactsV11StopUsage,
+}
+
+impl Contract for AdapterFactsV11Stop {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "turn", "cause", "usage"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            turn: deep_contracts::required(members, at, "turn")?,
+            cause: deep_contracts::required(members, at, "cause")?,
+            usage: deep_contracts::required(members, at, "usage")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("turn".to_string(), self.turn.to_json()));
+        members.push(("cause".to_string(), self.cause.to_json()));
+        members.push(("usage".to_string(), self.usage.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Install {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub source: AdapterFactsV11Text,
+}
+
+impl Contract for AdapterFactsV11Install {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "source"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "source", &RULE_3)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            source: deep_contracts::required(members, at, "source")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("source".to_string(), self.source.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV11ProvidersValueHooks {
+    Own,
+    Plugin,
+}
+
+impl AdapterFactsV11ProvidersValueHooks {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Own, Self::Plugin];
+}
+
+impl Contract for AdapterFactsV11ProvidersValueHooks {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "own" => Ok(Self::Own),
+            "plugin" => Ok(Self::Plugin),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Own => "own",
+            Self::Plugin => "plugin",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ProvidersValueModes {
+    pub asks: AdapterFactsV11Texts,
+    pub approvesOwnCalls: AdapterFactsV11Texts,
+}
+
+impl Contract for AdapterFactsV11ProvidersValueModes {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["asks", "approvesOwnCalls"])?;
+        deep_contracts::check_member(members, at, "asks", &RULE_40)?;
+        deep_contracts::check_member(members, at, "approvesOwnCalls", &RULE_40)?;
+        Ok(Self {
+            asks: deep_contracts::required(members, at, "asks")?,
+            approvesOwnCalls: deep_contracts::required(members, at, "approvesOwnCalls")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("asks".to_string(), self.asks.to_json()));
+        members.push(("approvesOwnCalls".to_string(), self.approvesOwnCalls.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11ProvidersValue {
+    pub readBy: AdapterFactsV11Text,
+    pub conformance: AdapterFactsV11Text,
+    pub hooks: AdapterFactsV11ProvidersValueHooks,
+    pub bridge: Option<String>,
+    pub permissions: Option<AdapterFactsV11Text>,
+    pub modes: Option<AdapterFactsV11ProvidersValueModes>,
+    pub modelCheck: Option<AdapterFactsV11Text>,
+    pub timeouts: Option<std::collections::BTreeMap<String, i64>>,
+}
+
+impl Contract for AdapterFactsV11ProvidersValue {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "hooks", "bridge", "permissions", "modes", "modelCheck", "timeouts"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
+        deep_contracts::check_member(members, at, "bridge", &RULE_62)?;
+        deep_contracts::check_member(members, at, "permissions", &RULE_3)?;
+        deep_contracts::check_member(members, at, "modelCheck", &RULE_3)?;
+        deep_contracts::check_member(members, at, "timeouts", &RULE_65)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            conformance: deep_contracts::required(members, at, "conformance")?,
+            hooks: deep_contracts::required(members, at, "hooks")?,
+            bridge: deep_contracts::optional(members, at, "bridge")?,
+            permissions: deep_contracts::optional(members, at, "permissions")?,
+            modes: deep_contracts::optional(members, at, "modes")?,
+            modelCheck: deep_contracts::optional(members, at, "modelCheck")?,
+            timeouts: deep_contracts::optional(members, at, "timeouts")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("conformance".to_string(), self.conformance.to_json()));
+        members.push(("hooks".to_string(), self.hooks.to_json()));
+        if let Some(value) = &self.bridge {
+            members.push(("bridge".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.permissions {
+            members.push(("permissions".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.modes {
+            members.push(("modes".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.modelCheck {
+            members.push(("modelCheck".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.timeouts {
+            members.push(("timeouts".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11 {
+    pub schema: AdapterFactsV11Schema,
+    pub versions: Vec<AdapterFactsV11Version>,
+    pub agent: String,
+    pub hookTimeouts: AdapterFactsV11HookTimeouts,
+    pub continuation: AdapterFactsV11Continuation,
+    pub launch: AdapterFactsV11Launch,
+    pub modelFamily: AdapterFactsV11ModelFamily,
+    pub billing: AdapterFactsV11Billing,
+    pub usage: AdapterFactsV11Usage,
+    pub questionTools: AdapterFactsV11QuestionTools,
+    pub transcripts: AdapterFactsV11Transcripts,
+    pub appLinks: AdapterFactsV11AppLinks,
+    pub errorTexts: AdapterFactsV11ErrorTexts,
+    pub events: AdapterFactsV11Events,
+    pub mapping: AdapterFactsV11Mapping,
+    pub toolKinds: AdapterFactsV11ToolKinds,
+    pub toolDetail: Option<AdapterFactsV11ToolDetail>,
+    pub patch: Option<AdapterFactsV11Patch>,
+    pub turnWithoutPrompt: Option<AdapterFactsV11TurnWithoutPrompt>,
+    pub signIn: Option<AdapterFactsV11SignIn>,
+    pub stop: Option<AdapterFactsV11Stop>,
+    pub readUsage: Option<AdapterFactsV11Operation>,
+    pub classifyStop: Option<AdapterFactsV11Operation>,
+    pub skills: Option<AdapterFactsV11Operation>,
+    pub install: Option<AdapterFactsV11Install>,
+    pub providers: Option<std::collections::BTreeMap<String, AdapterFactsV11ProvidersValue>>,
+}
+
+impl Contract for AdapterFactsV11 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "continuation", "launch", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "signIn", "stop", "readUsage", "classifyStop", "skills", "install", "providers"])?;
+        deep_contracts::check_member(members, at, "versions", &RULE_36)?;
+        deep_contracts::check_member(members, at, "agent", &RULE_18)?;
+        deep_contracts::check_member(members, at, "providers", &RULE_67)?;
+        Ok(Self {
+            schema: deep_contracts::required(members, at, "schema")?,
+            versions: deep_contracts::required(members, at, "versions")?,
+            agent: deep_contracts::required(members, at, "agent")?,
+            hookTimeouts: deep_contracts::required(members, at, "hookTimeouts")?,
+            continuation: deep_contracts::required(members, at, "continuation")?,
+            launch: deep_contracts::required(members, at, "launch")?,
+            modelFamily: deep_contracts::required(members, at, "modelFamily")?,
+            billing: deep_contracts::required(members, at, "billing")?,
+            usage: deep_contracts::required(members, at, "usage")?,
+            questionTools: deep_contracts::required(members, at, "questionTools")?,
+            transcripts: deep_contracts::required(members, at, "transcripts")?,
+            appLinks: deep_contracts::required(members, at, "appLinks")?,
+            errorTexts: deep_contracts::required(members, at, "errorTexts")?,
+            events: deep_contracts::required(members, at, "events")?,
+            mapping: deep_contracts::required(members, at, "mapping")?,
+            toolKinds: deep_contracts::required(members, at, "toolKinds")?,
+            toolDetail: deep_contracts::optional(members, at, "toolDetail")?,
+            patch: deep_contracts::optional(members, at, "patch")?,
+            turnWithoutPrompt: deep_contracts::optional(members, at, "turnWithoutPrompt")?,
+            signIn: deep_contracts::optional(members, at, "signIn")?,
+            stop: deep_contracts::optional(members, at, "stop")?,
+            readUsage: deep_contracts::optional(members, at, "readUsage")?,
+            classifyStop: deep_contracts::optional(members, at, "classifyStop")?,
+            skills: deep_contracts::optional(members, at, "skills")?,
+            install: deep_contracts::optional(members, at, "install")?,
+            providers: deep_contracts::optional(members, at, "providers")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("schema".to_string(), self.schema.to_json()));
+        members.push(("versions".to_string(), self.versions.to_json()));
+        members.push(("agent".to_string(), self.agent.to_json()));
+        members.push(("hookTimeouts".to_string(), self.hookTimeouts.to_json()));
+        members.push(("continuation".to_string(), self.continuation.to_json()));
+        members.push(("launch".to_string(), self.launch.to_json()));
+        members.push(("modelFamily".to_string(), self.modelFamily.to_json()));
+        members.push(("billing".to_string(), self.billing.to_json()));
+        members.push(("usage".to_string(), self.usage.to_json()));
+        members.push(("questionTools".to_string(), self.questionTools.to_json()));
+        members.push(("transcripts".to_string(), self.transcripts.to_json()));
+        members.push(("appLinks".to_string(), self.appLinks.to_json()));
+        members.push(("errorTexts".to_string(), self.errorTexts.to_json()));
+        members.push(("events".to_string(), self.events.to_json()));
+        members.push(("mapping".to_string(), self.mapping.to_json()));
+        members.push(("toolKinds".to_string(), self.toolKinds.to_json()));
+        if let Some(value) = &self.toolDetail {
+            members.push(("toolDetail".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.patch {
+            members.push(("patch".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.turnWithoutPrompt {
+            members.push(("turnWithoutPrompt".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.signIn {
+            members.push(("signIn".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.stop {
+            members.push(("stop".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.readUsage {
+            members.push(("readUsage".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.classifyStop {
+            members.push(("classifyStop".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.skills {
+            members.push(("skills".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.install {
+            members.push(("install".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.providers {
+            members.push(("providers".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
 pub type AdapterFactsV2Text = String;
 
 pub type AdapterFactsV2Match = std::collections::BTreeMap<String, deep_contracts::Value>;
@@ -26038,23 +28145,36 @@ impl Contract for AdapterFactsV9StopCause {
 
 pub type AdapterFactsV9CauseMap = std::collections::BTreeMap<String, AdapterFactsV9StopCause>;
 
+static PATTERN_74: &[deep_contracts::Inst] = &[
+    deep_contracts::Inst::Char(&[(97, 122)]),
+    deep_contracts::Inst::Split(2, 4),
+    deep_contracts::Inst::Char(&[(95, 95), (97, 122)]),
+    deep_contracts::Inst::Jmp(1),
+    deep_contracts::Inst::Match,
+];
+
+static RULE_75: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_74, values: Some(&RULE_3) };
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV9OriginRule {
     pub prompt: Option<AdapterFactsV9Text>,
     pub r#match: Option<std::collections::BTreeMap<String, deep_contracts::Value>>,
     pub from: AdapterFactsV9Text,
+    pub data: Option<std::collections::BTreeMap<String, AdapterFactsV9Text>>,
 }
 
 impl Contract for AdapterFactsV9OriginRule {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["prompt", "match", "from"])?;
+        let members = deep_contracts::members(value, at, &["prompt", "match", "from", "data"])?;
         deep_contracts::check_member(members, at, "prompt", &RULE_3)?;
         deep_contracts::check_member(members, at, "match", &RULE_29)?;
         deep_contracts::check_member(members, at, "from", &RULE_3)?;
+        deep_contracts::check_member(members, at, "data", &RULE_75)?;
         Ok(Self {
             prompt: deep_contracts::optional(members, at, "prompt")?,
             r#match: deep_contracts::optional(members, at, "match")?,
             from: deep_contracts::required(members, at, "from")?,
+            data: deep_contracts::optional(members, at, "data")?,
         })
     }
     fn to_json(&self) -> Value {
@@ -26066,6 +28186,9 @@ impl Contract for AdapterFactsV9OriginRule {
             members.push(("match".to_string(), value.to_json()));
         }
         members.push(("from".to_string(), self.from.to_json()));
+        if let Some(value) = &self.data {
+            members.push(("data".to_string(), value.to_json()));
+        }
         Value::Object(members)
     }
 }
@@ -26980,7 +29103,7 @@ impl Contract for AdapterFactsV9ToolResultEntry {
     }
 }
 
-static PATTERN_74: &[deep_contracts::Inst] = &[
+static PATTERN_76: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57)]),
     deep_contracts::Inst::Char(&[(48, 57)]),
     deep_contracts::Inst::Char(&[(48, 57)]),
@@ -26994,9 +29117,9 @@ static PATTERN_74: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_75: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_74) };
+static RULE_77: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_76) };
 
-static PATTERN_76: &[deep_contracts::Inst] = &[
+static PATTERN_78: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 97)]),
     deep_contracts::Inst::Char(&[(100, 100)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -27045,7 +29168,7 @@ static PATTERN_76: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_77: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_76) };
+static RULE_79: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_78) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV9McpHandshakeEntry {
@@ -27058,8 +29181,8 @@ impl Contract for AdapterFactsV9McpHandshakeEntry {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["versions", "revision", "request"])?;
         deep_contracts::check_member(members, at, "versions", &RULE_36)?;
-        deep_contracts::check_member(members, at, "revision", &RULE_75)?;
-        deep_contracts::check_member(members, at, "request", &RULE_77)?;
+        deep_contracts::check_member(members, at, "revision", &RULE_77)?;
+        deep_contracts::check_member(members, at, "request", &RULE_79)?;
         Ok(Self {
             versions: deep_contracts::required(members, at, "versions")?,
             revision: deep_contracts::required(members, at, "revision")?,
@@ -27266,6 +29389,34 @@ impl Contract for AdapterFactsV9LaunchReadOnlyJob {
     }
 }
 
+static RULE_80: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_34, values: Some(&RULE_40) };
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV9LaunchStartedSkippingBy {
+    pub readBy: Option<AdapterFactsV9Text>,
+    pub versions: std::collections::BTreeMap<String, AdapterFactsV9Texts>,
+}
+
+impl Contract for AdapterFactsV9LaunchStartedSkippingBy {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "versions"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "versions", &RULE_80)?;
+        Ok(Self {
+            readBy: deep_contracts::optional(members, at, "readBy")?,
+            versions: deep_contracts::required(members, at, "versions")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.readBy {
+            members.push(("readBy".to_string(), value.to_json()));
+        }
+        members.push(("versions".to_string(), self.versions.to_json()));
+        Value::Object(members)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV9LaunchStartedTrust {
     pub readBy: Option<AdapterFactsV9Text>,
@@ -27307,6 +29458,7 @@ pub struct AdapterFactsV9LaunchStarted {
     pub asks: AdapterFactsV9Text,
     pub modes: AdapterFactsV9TextMap,
     pub skipping: AdapterFactsV9Texts,
+    pub skippingBy: Option<AdapterFactsV9LaunchStartedSkippingBy>,
     pub nested: AdapterFactsV9Texts,
     pub home: AdapterFactsV9Text,
     pub defaultHome: AdapterFactsV9Text,
@@ -27315,7 +29467,7 @@ pub struct AdapterFactsV9LaunchStarted {
 
 impl Contract for AdapterFactsV9LaunchStarted {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["readBy", "args", "asks", "modes", "skipping", "nested", "home", "defaultHome", "trust"])?;
+        let members = deep_contracts::members(value, at, &["readBy", "args", "asks", "modes", "skipping", "skippingBy", "nested", "home", "defaultHome", "trust"])?;
         deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
         deep_contracts::check_member(members, at, "args", &RULE_40)?;
         deep_contracts::check_member(members, at, "asks", &RULE_3)?;
@@ -27330,6 +29482,7 @@ impl Contract for AdapterFactsV9LaunchStarted {
             asks: deep_contracts::required(members, at, "asks")?,
             modes: deep_contracts::required(members, at, "modes")?,
             skipping: deep_contracts::required(members, at, "skipping")?,
+            skippingBy: deep_contracts::optional(members, at, "skippingBy")?,
             nested: deep_contracts::required(members, at, "nested")?,
             home: deep_contracts::required(members, at, "home")?,
             defaultHome: deep_contracts::required(members, at, "defaultHome")?,
@@ -27345,6 +29498,9 @@ impl Contract for AdapterFactsV9LaunchStarted {
         members.push(("asks".to_string(), self.asks.to_json()));
         members.push(("modes".to_string(), self.modes.to_json()));
         members.push(("skipping".to_string(), self.skipping.to_json()));
+        if let Some(value) = &self.skippingBy {
+            members.push(("skippingBy".to_string(), value.to_json()));
+        }
         members.push(("nested".to_string(), self.nested.to_json()));
         members.push(("home".to_string(), self.home.to_json()));
         members.push(("defaultHome".to_string(), self.defaultHome.to_json()));
@@ -29884,7 +32040,7 @@ impl Contract for AgentReachWriter {
     }
 }
 
-static RULE_78: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_17) };
+static RULE_81: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_17) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentReachDataState {
@@ -29916,7 +32072,7 @@ impl Contract for AgentReachDataState {
     }
 }
 
-static RULE_79: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_30) };
+static RULE_82: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_30) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentReachData {
@@ -29931,9 +32087,9 @@ pub struct AgentReachData {
 impl Contract for AgentReachData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["agent", "name", "state", "code", "why", "fix"])?;
-        deep_contracts::check_member(members, at, "agent", &RULE_78)?;
+        deep_contracts::check_member(members, at, "agent", &RULE_81)?;
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
-        deep_contracts::check_member(members, at, "code", &RULE_79)?;
+        deep_contracts::check_member(members, at, "code", &RULE_82)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
         deep_contracts::check_member(members, at, "fix", &RULE_6)?;
         Ok(Self {
@@ -30054,7 +32210,7 @@ impl Contract for AgentStopKind {
     }
 }
 
-static PATTERN_80: &[deep_contracts::Inst] = &[
+static PATTERN_83: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(115, 115)]),
@@ -30070,7 +32226,7 @@ static PATTERN_80: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_81: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_80) };
+static RULE_84: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_83) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentStopWriter;
@@ -30127,7 +32283,7 @@ impl Contract for AgentStop {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -30201,9 +32357,9 @@ impl Contract for AgentStopV2UsageValueCovers {
     }
 }
 
-static RULE_82: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(1.0) };
+static RULE_85: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(1.0) };
 
-static RULE_83: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_82);
+static RULE_86: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_85);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentStopV2UsageValue {
@@ -30220,7 +32376,7 @@ impl Contract for AgentStopV2UsageValue {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["covers", "model", "input", "cached", "output", "context_fill", "cost"])?;
         deep_contracts::check_member(members, at, "model", &RULE_14)?;
-        deep_contracts::check_member(members, at, "context_fill", &RULE_83)?;
+        deep_contracts::check_member(members, at, "context_fill", &RULE_86)?;
         Ok(Self {
             covers: deep_contracts::required(members, at, "covers")?,
             model: deep_contracts::required(members, at, "model")?,
@@ -31045,7 +33201,7 @@ impl Contract for AgentStopV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -31134,7 +33290,7 @@ impl Contract for AgentStopV3UsageValue {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["covers", "model", "input", "cached", "output", "context_fill", "cost"])?;
         deep_contracts::check_member(members, at, "model", &RULE_14)?;
-        deep_contracts::check_member(members, at, "context_fill", &RULE_83)?;
+        deep_contracts::check_member(members, at, "context_fill", &RULE_86)?;
         Ok(Self {
             covers: deep_contracts::required(members, at, "covers")?,
             model: deep_contracts::required(members, at, "model")?,
@@ -31411,7 +33567,7 @@ impl Contract for AgentStopV3LoopLoopingState {
     }
 }
 
-static RULE_84: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_4);
+static RULE_87: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_4);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentStopV3LoopLooping {
@@ -31422,7 +33578,7 @@ pub struct AgentStopV3LoopLooping {
 impl Contract for AgentStopV3LoopLooping {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["state", "due"])?;
-        deep_contracts::check_member(members, at, "due", &RULE_84)?;
+        deep_contracts::check_member(members, at, "due", &RULE_87)?;
         Ok(Self {
             state: deep_contracts::required(members, at, "state")?,
             due: deep_contracts::required(members, at, "due")?,
@@ -31564,7 +33720,7 @@ impl Contract for AgentStopV3DataSignInRequiredOutcome {
     }
 }
 
-static PATTERN_85: &[deep_contracts::Inst] = &[
+static PATTERN_88: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(105, 105)]),
     deep_contracts::Inst::Char(&[(103, 103)]),
@@ -31588,7 +33744,7 @@ static PATTERN_85: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_86: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_85) };
+static RULE_89: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_88) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentStopV3DataSignInRequiredOwner {
@@ -31636,7 +33792,7 @@ impl Contract for AgentStopV3DataSignInRequired {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -31753,7 +33909,7 @@ impl Contract for AgentStopV3DataTokenRefreshFailed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -31872,7 +34028,7 @@ impl Contract for AgentStopV3DataPlanWindowSpent {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "plan_resets", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "plan_resets", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -31991,7 +34147,7 @@ impl Contract for AgentStopV3DataRateLimited {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32108,7 +34264,7 @@ impl Contract for AgentStopV3DataRefusal {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32225,7 +34381,7 @@ impl Contract for AgentStopV3DataMaxTurns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32342,7 +34498,7 @@ impl Contract for AgentStopV3DataContextOverflow {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32459,7 +34615,7 @@ impl Contract for AgentStopV3DataToolSchemaRejected {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32576,7 +34732,7 @@ impl Contract for AgentStopV3DataAgentCrashed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32693,7 +34849,7 @@ impl Contract for AgentStopV3DataTimedOut {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32810,7 +34966,7 @@ impl Contract for AgentStopV3DataUnknown {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -32911,7 +35067,7 @@ impl Contract for AgentStopV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -33000,7 +35156,7 @@ impl Contract for AgentStopV4UsageValue {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["covers", "model", "input", "cached", "output", "context_fill", "cost"])?;
         deep_contracts::check_member(members, at, "model", &RULE_14)?;
-        deep_contracts::check_member(members, at, "context_fill", &RULE_83)?;
+        deep_contracts::check_member(members, at, "context_fill", &RULE_86)?;
         Ok(Self {
             covers: deep_contracts::required(members, at, "covers")?,
             model: deep_contracts::required(members, at, "model")?,
@@ -33286,7 +35442,7 @@ pub struct AgentStopV4LoopLooping {
 impl Contract for AgentStopV4LoopLooping {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["state", "due"])?;
-        deep_contracts::check_member(members, at, "due", &RULE_84)?;
+        deep_contracts::check_member(members, at, "due", &RULE_87)?;
         Ok(Self {
             state: deep_contracts::required(members, at, "state")?,
             due: deep_contracts::required(members, at, "due")?,
@@ -33475,7 +35631,7 @@ impl Contract for AgentStopV4DataSignInRequired {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -33595,7 +35751,7 @@ impl Contract for AgentStopV4DataTokenRefreshFailed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -33717,7 +35873,7 @@ impl Contract for AgentStopV4DataPlanWindowSpent {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "plan_resets", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "plan_resets", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -33839,7 +35995,7 @@ impl Contract for AgentStopV4DataRateLimited {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -33959,7 +36115,7 @@ impl Contract for AgentStopV4DataRefusal {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -34079,7 +36235,7 @@ impl Contract for AgentStopV4DataMaxTurns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -34199,7 +36355,7 @@ impl Contract for AgentStopV4DataContextOverflow {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -34319,7 +36475,7 @@ impl Contract for AgentStopV4DataToolSchemaRejected {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -34439,7 +36595,7 @@ impl Contract for AgentStopV4DataAgentCrashed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -34559,7 +36715,7 @@ impl Contract for AgentStopV4DataTimedOut {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -34679,7 +36835,7 @@ impl Contract for AgentStopV4DataUnknown {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -34782,7 +36938,7 @@ impl Contract for AgentStopV4 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -34871,7 +37027,7 @@ impl Contract for AgentStopV5UsageValue {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["covers", "model", "input", "cached", "output", "context_fill", "cost"])?;
         deep_contracts::check_member(members, at, "model", &RULE_14)?;
-        deep_contracts::check_member(members, at, "context_fill", &RULE_83)?;
+        deep_contracts::check_member(members, at, "context_fill", &RULE_86)?;
         Ok(Self {
             covers: deep_contracts::required(members, at, "covers")?,
             model: deep_contracts::required(members, at, "model")?,
@@ -35157,7 +37313,7 @@ pub struct AgentStopV5LoopLooping {
 impl Contract for AgentStopV5LoopLooping {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["state", "due"])?;
-        deep_contracts::check_member(members, at, "due", &RULE_84)?;
+        deep_contracts::check_member(members, at, "due", &RULE_87)?;
         Ok(Self {
             state: deep_contracts::required(members, at, "state")?,
             due: deep_contracts::required(members, at, "due")?,
@@ -35348,7 +37504,7 @@ impl Contract for AgentStopV5DataSignInRequired {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -35474,7 +37630,7 @@ impl Contract for AgentStopV5DataTokenRefreshFailed {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -35602,7 +37758,7 @@ impl Contract for AgentStopV5DataPlanWindowSpent {
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "plan_resets", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -35730,7 +37886,7 @@ impl Contract for AgentStopV5DataRateLimited {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -35856,7 +38012,7 @@ impl Contract for AgentStopV5DataRefusal {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -35982,7 +38138,7 @@ impl Contract for AgentStopV5DataMaxTurns {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -36108,7 +38264,7 @@ impl Contract for AgentStopV5DataContextOverflow {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -36234,7 +38390,7 @@ impl Contract for AgentStopV5DataToolSchemaRejected {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -36360,7 +38516,7 @@ impl Contract for AgentStopV5DataAgentCrashed {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -36486,7 +38642,7 @@ impl Contract for AgentStopV5DataTimedOut {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -36612,7 +38768,7 @@ impl Contract for AgentStopV5DataUnknown {
         let members = deep_contracts::members(value, at, &["turn", "did_work", "claim", "cause", "usage", "outcome", "child", "signature", "owner", "loop"])?;
         deep_contracts::check_member(members, at, "turn", &RULE_4)?;
         deep_contracts::check_member(members, at, "child", &RULE_6)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             turn: deep_contracts::required(members, at, "turn")?,
             did_work: deep_contracts::required(members, at, "did_work")?,
@@ -36719,7 +38875,7 @@ impl Contract for AgentStopV5 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -36800,7 +38956,7 @@ impl Contract for AgentsSyncedWriter {
     }
 }
 
-static PATTERN_87: &[deep_contracts::Inst] = &[
+static PATTERN_90: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(121, 121)]),
     deep_contracts::Inst::Char(&[(110, 110)]),
@@ -36813,7 +38969,7 @@ static PATTERN_87: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_88: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_87) };
+static RULE_91: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_90) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentsSyncedDataItemKind {
@@ -36869,7 +39025,7 @@ impl Contract for AgentsSyncedDataItemServerTransport {
     }
 }
 
-static RULE_89: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_6) };
+static RULE_92: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_6) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentsSyncedDataItemServerScope {
@@ -36879,7 +39035,7 @@ pub struct AgentsSyncedDataItemServerScope {
 impl Contract for AgentsSyncedDataItemServerScope {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["repos"])?;
-        deep_contracts::check_member(members, at, "repos", &RULE_89)?;
+        deep_contracts::check_member(members, at, "repos", &RULE_92)?;
         Ok(Self {
             repos: deep_contracts::required(members, at, "repos")?,
         })
@@ -36910,7 +39066,7 @@ impl Contract for AgentsSyncedDataItemServer {
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
         deep_contracts::check_member(members, at, "transport", &RULE_15)?;
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
-        deep_contracts::check_member(members, at, "args", &RULE_89)?;
+        deep_contracts::check_member(members, at, "args", &RULE_92)?;
         deep_contracts::check_member(members, at, "env", &RULE_55)?;
         deep_contracts::check_member(members, at, "url", &RULE_6)?;
         deep_contracts::check_member(members, at, "headers", &RULE_55)?;
@@ -36956,9 +39112,9 @@ impl Contract for AgentsSyncedDataItemServer {
     }
 }
 
-static RULE_90: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_7) };
+static RULE_93: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_7) };
 
-static RULE_91: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(4095.0) };
+static RULE_94: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(4095.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentsSyncedDataItemSkillFilesItem {
@@ -36971,8 +39127,8 @@ impl Contract for AgentsSyncedDataItemSkillFilesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["rel", "mode", "sha"])?;
         deep_contracts::check_member(members, at, "rel", &RULE_6)?;
-        deep_contracts::check_member(members, at, "mode", &RULE_91)?;
-        deep_contracts::check_member(members, at, "sha", &RULE_90)?;
+        deep_contracts::check_member(members, at, "mode", &RULE_94)?;
+        deep_contracts::check_member(members, at, "sha", &RULE_93)?;
         Ok(Self {
             rel: deep_contracts::required(members, at, "rel")?,
             mode: deep_contracts::required(members, at, "mode")?,
@@ -36988,9 +39144,9 @@ impl Contract for AgentsSyncedDataItemSkillFilesItem {
     }
 }
 
-static RULE_92: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(4096), items: None };
+static RULE_95: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(4096), items: None };
 
-static RULE_93: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(4096), items: Some(&RULE_6) };
+static RULE_96: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(4096), items: Some(&RULE_6) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentsSyncedDataItemSkill {
@@ -37012,11 +39168,11 @@ impl Contract for AgentsSyncedDataItemSkill {
         deep_contracts::check_member(members, at, "repo", &RULE_6)?;
         deep_contracts::check_member(members, at, "commit", &RULE_6)?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_90)?;
-        deep_contracts::check_member(members, at, "files", &RULE_92)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_93)?;
+        deep_contracts::check_member(members, at, "files", &RULE_95)?;
         deep_contracts::check_member(members, at, "license", &RULE_6)?;
-        deep_contracts::check_member(members, at, "scripts", &RULE_93)?;
-        deep_contracts::check_member(members, at, "findings", &RULE_93)?;
+        deep_contracts::check_member(members, at, "scripts", &RULE_96)?;
+        deep_contracts::check_member(members, at, "findings", &RULE_96)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
             repo: deep_contracts::required(members, at, "repo")?,
@@ -37074,7 +39230,7 @@ impl Contract for AgentsSyncedDataItem {
     }
 }
 
-static RULE_94: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(16), items: Some(&RULE_6) };
+static RULE_97: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(16), items: Some(&RULE_6) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentsSyncedData {
@@ -37086,8 +39242,8 @@ pub struct AgentsSyncedData {
 impl Contract for AgentsSyncedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["sync", "item", "agents"])?;
-        deep_contracts::check_member(members, at, "sync", &RULE_88)?;
-        deep_contracts::check_member(members, at, "agents", &RULE_94)?;
+        deep_contracts::check_member(members, at, "sync", &RULE_91)?;
+        deep_contracts::check_member(members, at, "agents", &RULE_97)?;
         Ok(Self {
             sync: deep_contracts::required(members, at, "sync")?,
             item: deep_contracts::required(members, at, "item")?,
@@ -37194,7 +39350,7 @@ impl Contract for AnswerRefusedKind {
     }
 }
 
-static PATTERN_95: &[deep_contracts::Inst] = &[
+static PATTERN_98: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 97)]),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(107, 107)]),
@@ -37206,7 +39362,7 @@ static PATTERN_95: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_96: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_95) };
+static RULE_99: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_98) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnswerRefusedWriter;
@@ -37345,7 +39501,7 @@ impl Contract for AnswerRefused {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -37426,7 +39582,7 @@ impl Contract for ApprovalHeldWriter {
     }
 }
 
-static RULE_97: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(8192), items: Some(&RULE_6) };
+static RULE_100: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(8192), items: Some(&RULE_6) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApprovalHeldData {
@@ -37438,7 +39594,7 @@ impl Contract for ApprovalHeldData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["until", "steps"])?;
         deep_contracts::check_member(members, at, "until", &RULE_4)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_97)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_100)?;
         Ok(Self {
             until: deep_contracts::required(members, at, "until")?,
             steps: deep_contracts::required(members, at, "steps")?,
@@ -37561,7 +39717,7 @@ pub struct ApprovalStartedData {
 impl Contract for ApprovalStartedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["steps"])?;
-        deep_contracts::check_member(members, at, "steps", &RULE_97)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_100)?;
         Ok(Self {
             steps: deep_contracts::required(members, at, "steps")?,
         })
@@ -37683,7 +39839,7 @@ pub struct ApprovalWithdrawnData {
 impl Contract for ApprovalWithdrawnData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["steps", "restarted"])?;
-        deep_contracts::check_member(members, at, "steps", &RULE_97)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_100)?;
         Ok(Self {
             steps: deep_contracts::required(members, at, "steps")?,
             restarted: deep_contracts::required(members, at, "restarted")?,
@@ -37786,7 +39942,7 @@ impl Contract for ArchiveQuietKind {
     }
 }
 
-static PATTERN_98: &[deep_contracts::Inst] = &[
+static PATTERN_101: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 6),
     deep_contracts::Inst::Char(&[(104, 104)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
@@ -37820,7 +39976,7 @@ static PATTERN_98: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_99: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_98) };
+static RULE_102: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_101) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArchiveQuietData {
@@ -37867,7 +40023,7 @@ impl Contract for ArchiveQuiet {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -37950,7 +40106,7 @@ impl Contract for AskAnsweredWriter {
     }
 }
 
-static RULE_100: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_90);
+static RULE_103: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_93);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AskAnsweredDataDecision {
@@ -37993,7 +40149,7 @@ impl Contract for AskAnsweredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -38029,7 +40185,7 @@ impl Contract for AskAnswered {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -38086,7 +40242,7 @@ impl Contract for AskAnsweredV2PinnedToCommitKind {
     }
 }
 
-static PATTERN_101: &[deep_contracts::Inst] = &[
+static PATTERN_104: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
@@ -38130,7 +40286,7 @@ static PATTERN_101: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_102: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_101) };
+static RULE_105: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_104) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskAnsweredV2PinnedToCommit {
@@ -38141,7 +40297,7 @@ pub struct AskAnsweredV2PinnedToCommit {
 impl Contract for AskAnsweredV2PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -38211,7 +40367,7 @@ pub struct AskAnsweredV2PinnedToEvidence {
 impl Contract for AskAnsweredV2PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -38361,7 +40517,7 @@ impl Contract for AskAnsweredV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision", "via", "verified", "on", "token"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         deep_contracts::check_member(members, at, "token", &RULE_14)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
@@ -38406,7 +40562,7 @@ impl Contract for AskAnsweredV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -38472,7 +40628,7 @@ pub struct AskAnsweredV3PinnedToCommit {
 impl Contract for AskAnsweredV3PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -38542,7 +40698,7 @@ pub struct AskAnsweredV3PinnedToEvidence {
 impl Contract for AskAnsweredV3PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -38677,7 +40833,7 @@ impl Contract for AskAnsweredV3DataVia {
     }
 }
 
-static RULE_103: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(8192), items: Some(&RULE_4) };
+static RULE_106: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(8192), items: Some(&RULE_4) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskAnsweredV3Data {
@@ -38695,9 +40851,9 @@ impl Contract for AskAnsweredV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision", "via", "verified", "on", "token", "steps"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         deep_contracts::check_member(members, at, "token", &RULE_14)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_103)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_106)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -38745,7 +40901,7 @@ impl Contract for AskAnsweredV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -38811,7 +40967,7 @@ pub struct AskAnsweredV4PinnedToCommit {
 impl Contract for AskAnsweredV4PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -38881,7 +41037,7 @@ pub struct AskAnsweredV4PinnedToEvidence {
 impl Contract for AskAnsweredV4PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -39034,11 +41190,11 @@ impl Contract for AskAnsweredV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision", "via", "verified", "on", "token", "steps", "words", "image"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         deep_contracts::check_member(members, at, "token", &RULE_14)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_103)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_106)?;
         deep_contracts::check_member(members, at, "words", &RULE_14)?;
-        deep_contracts::check_member(members, at, "image", &RULE_100)?;
+        deep_contracts::check_member(members, at, "image", &RULE_103)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -39090,7 +41246,7 @@ impl Contract for AskAnsweredV4 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -39156,7 +41312,7 @@ pub struct AskAnsweredV5PinnedToCommit {
 impl Contract for AskAnsweredV5PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -39226,7 +41382,7 @@ pub struct AskAnsweredV5PinnedToEvidence {
 impl Contract for AskAnsweredV5PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -39382,11 +41538,11 @@ impl Contract for AskAnsweredV5Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision", "via", "verified", "on", "token", "steps", "words", "image"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         deep_contracts::check_member(members, at, "token", &RULE_14)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_103)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_106)?;
         deep_contracts::check_member(members, at, "words", &RULE_14)?;
-        deep_contracts::check_member(members, at, "image", &RULE_100)?;
+        deep_contracts::check_member(members, at, "image", &RULE_103)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -39438,7 +41594,7 @@ impl Contract for AskAnsweredV5 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -39504,7 +41660,7 @@ pub struct AskAnsweredV6PinnedToCommit {
 impl Contract for AskAnsweredV6PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -39574,7 +41730,7 @@ pub struct AskAnsweredV6PinnedToEvidence {
 impl Contract for AskAnsweredV6PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -39731,11 +41887,11 @@ impl Contract for AskAnsweredV6Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision", "via", "verified", "on", "token", "steps", "words", "image", "option"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         deep_contracts::check_member(members, at, "token", &RULE_14)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_103)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_106)?;
         deep_contracts::check_member(members, at, "words", &RULE_14)?;
-        deep_contracts::check_member(members, at, "image", &RULE_100)?;
+        deep_contracts::check_member(members, at, "image", &RULE_103)?;
         deep_contracts::check_member(members, at, "option", &RULE_14)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
@@ -39790,7 +41946,7 @@ impl Contract for AskAnsweredV6 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -39856,7 +42012,7 @@ pub struct AskAnsweredV7PinnedToCommit {
 impl Contract for AskAnsweredV7PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -39926,7 +42082,7 @@ pub struct AskAnsweredV7PinnedToEvidence {
 impl Contract for AskAnsweredV7PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -40064,7 +42220,7 @@ impl Contract for AskAnsweredV7DataVia {
     }
 }
 
-static RULE_104: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(1000.0) };
+static RULE_107: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(1000.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskAnsweredV7DataPicturesItem {
@@ -40077,8 +42233,8 @@ pub struct AskAnsweredV7DataPicturesItem {
 impl Contract for AskAnsweredV7DataPicturesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["sha256", "shown", "scale", "ms"])?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
-        deep_contracts::check_member(members, at, "scale", &RULE_104)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
+        deep_contracts::check_member(members, at, "scale", &RULE_107)?;
         deep_contracts::check_member(members, at, "ms", &RULE_4)?;
         Ok(Self {
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -40097,7 +42253,7 @@ impl Contract for AskAnsweredV7DataPicturesItem {
     }
 }
 
-static RULE_105: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(8192), items: None };
+static RULE_108: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(8192), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskAnsweredV7Data {
@@ -40119,13 +42275,13 @@ impl Contract for AskAnsweredV7Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision", "via", "verified", "on", "token", "steps", "words", "image", "option", "pictures"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         deep_contracts::check_member(members, at, "token", &RULE_14)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_103)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_106)?;
         deep_contracts::check_member(members, at, "words", &RULE_14)?;
-        deep_contracts::check_member(members, at, "image", &RULE_100)?;
+        deep_contracts::check_member(members, at, "image", &RULE_103)?;
         deep_contracts::check_member(members, at, "option", &RULE_14)?;
-        deep_contracts::check_member(members, at, "pictures", &RULE_105)?;
+        deep_contracts::check_member(members, at, "pictures", &RULE_108)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -40183,7 +42339,7 @@ impl Contract for AskAnsweredV7 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -40252,7 +42408,7 @@ impl Contract for AskBatchedKind {
     }
 }
 
-static RULE_106: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_95) };
+static RULE_109: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_98) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskBatchedDataAsksItem {
@@ -40263,8 +42419,8 @@ pub struct AskBatchedDataAsksItem {
 impl Contract for AskBatchedDataAsksItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "plan_hash"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -40322,7 +42478,7 @@ impl Contract for AskBatched {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -40434,7 +42590,7 @@ impl Contract for AskCancelledData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -40470,8 +42626,8 @@ impl Contract for AskCancelled {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -40537,7 +42693,7 @@ pub struct AskCreatedPinnedToCommit {
 impl Contract for AskCreatedPinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -40607,7 +42763,7 @@ pub struct AskCreatedPinnedToEvidence {
 impl Contract for AskCreatedPinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -40729,7 +42885,7 @@ impl Contract for AskCreatedKind {
     }
 }
 
-static PATTERN_107: &[deep_contracts::Inst] = &[
+static PATTERN_110: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 6),
     deep_contracts::Inst::Char(&[(104, 104)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
@@ -40773,7 +42929,7 @@ static PATTERN_107: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_108: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_107) };
+static RULE_111: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_110) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskCreatedDataAuthorityKind;
@@ -40811,7 +42967,7 @@ impl Contract for AskCreatedDataAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -40855,9 +43011,9 @@ impl Contract for AskCreatedDataUnblockKind {
     }
 }
 
-static RULE_109: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_1) };
+static RULE_112: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_1) };
 
-static RULE_110: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_109) };
+static RULE_113: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_112) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskCreatedDataUnblock {
@@ -40888,11 +43044,11 @@ impl Contract for AskCreatedDataUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         deep_contracts::check_member(members, at, "steps", &RULE_13)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_110)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_113)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -40971,7 +43127,7 @@ impl Contract for AskCreatedDataTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41039,7 +43195,7 @@ impl Contract for AskCreatedDataException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41107,7 +43263,7 @@ impl Contract for AskCreatedDataChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41175,7 +43331,7 @@ impl Contract for AskCreatedDataDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41262,7 +43418,7 @@ impl Contract for AskCreated {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -41330,7 +43486,7 @@ pub struct AskCreatedV2PinnedToCommit {
 impl Contract for AskCreatedV2PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -41400,7 +43556,7 @@ pub struct AskCreatedV2PinnedToEvidence {
 impl Contract for AskCreatedV2PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -41558,7 +43714,7 @@ impl Contract for AskCreatedV2DataAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41631,11 +43787,11 @@ impl Contract for AskCreatedV2DataUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         deep_contracts::check_member(members, at, "steps", &RULE_13)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_110)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_113)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -41739,7 +43895,7 @@ impl Contract for AskCreatedV2DataTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41811,7 +43967,7 @@ impl Contract for AskCreatedV2DataException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41879,7 +44035,7 @@ impl Contract for AskCreatedV2DataChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -41947,7 +44103,7 @@ impl Contract for AskCreatedV2DataDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -42034,7 +44190,7 @@ impl Contract for AskCreatedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -42102,7 +44258,7 @@ pub struct AskCreatedV3PinnedToCommit {
 impl Contract for AskCreatedV3PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -42172,7 +44328,7 @@ pub struct AskCreatedV3PinnedToEvidence {
 impl Contract for AskCreatedV3PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -42330,7 +44486,7 @@ impl Contract for AskCreatedV3DataAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -42374,9 +44530,9 @@ impl Contract for AskCreatedV3DataUnblockKind {
     }
 }
 
-static RULE_111: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: None, items: Some(&RULE_6) };
+static RULE_114: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: None, items: Some(&RULE_6) };
 
-static RULE_112: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: None, items: Some(&RULE_109) };
+static RULE_115: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: None, items: Some(&RULE_112) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskCreatedV3DataUnblockThread {
@@ -42433,11 +44589,11 @@ impl Contract for AskCreatedV3DataUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_111)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_114)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_112)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_115)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         deep_contracts::check_member(members, at, "cost_usd", &RULE_4)?;
         Ok(Self {
@@ -42550,7 +44706,7 @@ impl Contract for AskCreatedV3DataTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -42622,7 +44778,7 @@ impl Contract for AskCreatedV3DataException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -42690,7 +44846,7 @@ impl Contract for AskCreatedV3DataChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -42758,7 +44914,7 @@ impl Contract for AskCreatedV3DataDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -42845,7 +45001,7 @@ impl Contract for AskCreatedV3 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -42913,7 +45069,7 @@ pub struct AskCreatedV4PinnedToCommit {
 impl Contract for AskCreatedV4PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -42983,7 +45139,7 @@ pub struct AskCreatedV4PinnedToEvidence {
 impl Contract for AskCreatedV4PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -43268,7 +45424,7 @@ impl Contract for AskCreatedV4DataAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -43346,11 +45502,11 @@ impl Contract for AskCreatedV4DataUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_111)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_114)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_112)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_115)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         deep_contracts::check_member(members, at, "cost_usd", &RULE_4)?;
         Ok(Self {
@@ -43460,7 +45616,7 @@ impl Contract for AskCreatedV4DataTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -43536,7 +45692,7 @@ impl Contract for AskCreatedV4DataException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -43605,7 +45761,7 @@ impl Contract for AskCreatedV4DataChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -43678,7 +45834,7 @@ impl Contract for AskCreatedV4DataDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -43769,7 +45925,7 @@ impl Contract for AskCreatedV4 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -43837,7 +45993,7 @@ pub struct AskCreatedV5PinnedToCommit {
 impl Contract for AskCreatedV5PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -43907,7 +46063,7 @@ pub struct AskCreatedV5PinnedToEvidence {
 impl Contract for AskCreatedV5PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -44191,7 +46347,7 @@ impl Contract for AskCreatedV5DataAuthorityActionScopeKind {
     }
 }
 
-static PATTERN_113: &[deep_contracts::Inst] = &[
+static PATTERN_116: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 11),
     deep_contracts::Inst::Char(&[(116, 116)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -44223,7 +46379,7 @@ static PATTERN_113: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_114: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_113) };
+static RULE_117: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_116) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskCreatedV5DataAuthorityActionScope {
@@ -44234,7 +46390,7 @@ pub struct AskCreatedV5DataAuthorityActionScope {
 impl Contract for AskCreatedV5DataAuthorityActionScope {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_117)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -44308,7 +46464,7 @@ impl Contract for AskCreatedV5DataAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -44390,11 +46546,11 @@ impl Contract for AskCreatedV5DataUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_111)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_114)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_112)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_115)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         deep_contracts::check_member(members, at, "cost_usd", &RULE_4)?;
         Ok(Self {
@@ -44504,7 +46660,7 @@ impl Contract for AskCreatedV5DataTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -44577,7 +46733,7 @@ pub struct AskCreatedV5DataExceptionActionClaimStalled {
 impl Contract for AskCreatedV5DataExceptionActionClaimStalled {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "task"])?;
-        deep_contracts::check_member(members, at, "task", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task", &RULE_117)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             task: deep_contracts::required(members, at, "task")?,
@@ -44619,7 +46775,7 @@ impl Contract for AskCreatedV5DataExceptionActionSwitchOff {
         deep_contracts::check_member(members, at, "repo", &RULE_6)?;
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
         deep_contracts::check_member(members, at, "deployed", &RULE_6)?;
-        deep_contracts::check_member(members, at, "task", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task", &RULE_117)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -44689,7 +46845,7 @@ impl Contract for AskCreatedV5DataException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -44762,7 +46918,7 @@ impl Contract for AskCreatedV5DataChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -44835,7 +46991,7 @@ impl Contract for AskCreatedV5DataDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -44926,7 +47082,7 @@ impl Contract for AskCreatedV5 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -45021,7 +47177,7 @@ pub struct AskCreatedV6PinnedToCommit {
 impl Contract for AskCreatedV6PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -45091,7 +47247,7 @@ pub struct AskCreatedV6PinnedToEvidence {
 impl Contract for AskCreatedV6PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -45384,7 +47540,7 @@ pub struct AskCreatedV6DataAuthorityActionScope {
 impl Contract for AskCreatedV6DataAuthorityActionScope {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_117)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -45459,7 +47615,7 @@ impl Contract for AskCreatedV6DataAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -45569,11 +47725,11 @@ impl Contract for AskCreatedV6DataUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_111)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_114)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_112)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_115)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         deep_contracts::check_member(members, at, "cost_usd", &RULE_4)?;
         Ok(Self {
@@ -45690,7 +47846,7 @@ impl Contract for AskCreatedV6DataTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -45765,7 +47921,7 @@ pub struct AskCreatedV6DataExceptionActionClaimStalled {
 impl Contract for AskCreatedV6DataExceptionActionClaimStalled {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "task"])?;
-        deep_contracts::check_member(members, at, "task", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task", &RULE_117)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             task: deep_contracts::required(members, at, "task")?,
@@ -45807,7 +47963,7 @@ impl Contract for AskCreatedV6DataExceptionActionSwitchOff {
         deep_contracts::check_member(members, at, "repo", &RULE_6)?;
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
         deep_contracts::check_member(members, at, "deployed", &RULE_6)?;
-        deep_contracts::check_member(members, at, "task", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task", &RULE_117)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -45878,7 +48034,7 @@ impl Contract for AskCreatedV6DataException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -45954,7 +48110,7 @@ impl Contract for AskCreatedV6DataChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -46030,7 +48186,7 @@ impl Contract for AskCreatedV6DataDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -46123,7 +48279,7 @@ impl Contract for AskCreatedV6 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -46247,7 +48403,7 @@ impl Contract for AskDefaultedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -46283,7 +48439,7 @@ impl Contract for AskDefaulted {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -46393,7 +48549,7 @@ impl Contract for AskEscalatedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["answer", "plan_hash", "decision"])?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "plan_hash", &RULE_100)?;
+        deep_contracts::check_member(members, at, "plan_hash", &RULE_103)?;
         Ok(Self {
             answer: deep_contracts::required(members, at, "answer")?,
             plan_hash: deep_contracts::required(members, at, "plan_hash")?,
@@ -46429,8 +48585,8 @@ impl Contract for AskEscalated {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -46569,7 +48725,7 @@ impl Contract for AskLater {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -46662,7 +48818,7 @@ impl Contract for AskMootDataCheckPassedBecause {
     }
 }
 
-static PATTERN_115: &[deep_contracts::Inst] = &[
+static PATTERN_118: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(118, 118)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(114, 114)]),
@@ -46678,7 +48834,7 @@ static PATTERN_115: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_116: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_115) };
+static RULE_119: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_118) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskMootDataCheckPassed {
@@ -46689,7 +48845,7 @@ pub struct AskMootDataCheckPassed {
 impl Contract for AskMootDataCheckPassed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["because", "verdict"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
         Ok(Self {
             because: deep_contracts::required(members, at, "because")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -46715,7 +48871,7 @@ impl Contract for AskMootDataAttemptReplacedBecause {
     }
 }
 
-static RULE_117: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_80) };
+static RULE_120: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_83) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskMootDataAttemptReplaced {
@@ -46726,7 +48882,7 @@ pub struct AskMootDataAttemptReplaced {
 impl Contract for AskMootDataAttemptReplaced {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["because", "session"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
         Ok(Self {
             because: deep_contracts::required(members, at, "because")?,
             session: deep_contracts::required(members, at, "session")?,
@@ -46782,7 +48938,7 @@ impl Contract for AskMoot {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -46884,7 +49040,7 @@ pub struct AskMootV2DataCheckPassed {
 impl Contract for AskMootV2DataCheckPassed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["because", "verdict"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
         Ok(Self {
             because: deep_contracts::required(members, at, "because")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -46919,7 +49075,7 @@ pub struct AskMootV2DataAttemptReplaced {
 impl Contract for AskMootV2DataAttemptReplaced {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["because", "session"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
         Ok(Self {
             because: deep_contracts::required(members, at, "because")?,
             session: deep_contracts::required(members, at, "session")?,
@@ -47131,7 +49287,257 @@ impl Contract for AskMootV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::required(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("subject".to_string(), self.subject.to_json()));
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedV;
+
+impl Contract for AskRoutedV {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "1").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("1").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedKind;
+
+impl Contract for AskRoutedKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"ask.routed\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"ask.routed\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedWriter;
+
+impl Contract for AskRoutedWriter {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+static PATTERN_121: &[deep_contracts::Inst] = &[
+    deep_contracts::Inst::Char(&[(48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(2, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(4, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(6, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(8, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(10, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(12, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(14, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(16, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(18, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(20, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(22, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(24, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(26, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(28, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(30, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(32, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(34, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(36, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(38, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(40, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(42, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(44, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(46, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(48, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(50, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(52, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(54, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(56, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(58, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(60, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(62, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(64, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(66, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(68, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(70, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(72, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(74, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Split(76, 77),
+    deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
+    deep_contracts::Inst::Match,
+];
+
+static RULE_122: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_121) };
+
+static RULE_123: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_122);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskRoutedDataBecause {
+    Owners,
+    Approver,
+    Approvers,
+    HalfDeadline,
+}
+
+impl AskRoutedDataBecause {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Owners, Self::Approver, Self::Approvers, Self::HalfDeadline];
+}
+
+impl Contract for AskRoutedDataBecause {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "owners" => Ok(Self::Owners),
+            "approver" => Ok(Self::Approver),
+            "approvers" => Ok(Self::Approvers),
+            "half_deadline" => Ok(Self::HalfDeadline),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Owners => "owners",
+            Self::Approver => "approver",
+            Self::Approvers => "approvers",
+            Self::HalfDeadline => "half_deadline",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedData {
+    pub to: String,
+    pub first: Option<String>,
+    pub next: Option<String>,
+    pub because: AskRoutedDataBecause,
+}
+
+impl Contract for AskRoutedData {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["to", "first", "next", "because"])?;
+        deep_contracts::check_member(members, at, "to", &RULE_122)?;
+        deep_contracts::check_member(members, at, "first", &RULE_123)?;
+        deep_contracts::check_member(members, at, "next", &RULE_123)?;
+        Ok(Self {
+            to: deep_contracts::required(members, at, "to")?,
+            first: deep_contracts::required(members, at, "first")?,
+            next: deep_contracts::required(members, at, "next")?,
+            because: deep_contracts::required(members, at, "because")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("to".to_string(), self.to.to_json()));
+        members.push(("first".to_string(), self.first.to_json()));
+        members.push(("next".to_string(), self.next.to_json()));
+        members.push(("because".to_string(), self.because.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRouted {
+    pub v: AskRoutedV,
+    pub id: String,
+    pub kind: AskRoutedKind,
+    pub subject: String,
+    pub writer: AskRoutedWriter,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: AskRoutedData,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for AskRouted {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -47197,7 +49603,7 @@ pub struct AskSourcesPinnedToCommit {
 impl Contract for AskSourcesPinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -47267,7 +49673,7 @@ pub struct AskSourcesPinnedToEvidence {
 impl Contract for AskSourcesPinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -47401,7 +49807,7 @@ impl Contract for AskSourcesAskAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -47474,11 +49880,11 @@ impl Contract for AskSourcesAskUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         deep_contracts::check_member(members, at, "steps", &RULE_13)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_110)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_113)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -47557,7 +49963,7 @@ impl Contract for AskSourcesAskTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -47625,7 +50031,7 @@ impl Contract for AskSourcesAskException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -47693,7 +50099,7 @@ impl Contract for AskSourcesAskChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -47761,7 +50167,7 @@ impl Contract for AskSourcesAskDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             question: deep_contracts::required(members, at, "question")?,
@@ -47827,7 +50233,7 @@ impl Contract for AskSourcesAsk {
     }
 }
 
-static PATTERN_118: &[deep_contracts::Inst] = &[
+static PATTERN_124: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(48, 57), (95, 95), (97, 122)]),
@@ -47847,7 +50253,7 @@ static PATTERN_118: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_119: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_118) };
+static RULE_125: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_124) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AskSourcesItemKind {
@@ -47969,7 +50375,7 @@ pub struct AskSourcesItem {
 impl Contract for AskSourcesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["source", "kind", "fixture"])?;
-        deep_contracts::check_member(members, at, "source", &RULE_119)?;
+        deep_contracts::check_member(members, at, "source", &RULE_125)?;
         Ok(Self {
             source: deep_contracts::required(members, at, "source")?,
             kind: deep_contracts::required(members, at, "kind")?,
@@ -48035,7 +50441,7 @@ pub struct AskSourcesV2PinnedToCommit {
 impl Contract for AskSourcesV2PinnedToCommit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_102)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_105)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -48105,7 +50511,7 @@ pub struct AskSourcesV2PinnedToEvidence {
 impl Contract for AskSourcesV2PinnedToEvidence {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref"])?;
-        deep_contracts::check_member(members, at, "ref", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ref", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -48240,7 +50646,7 @@ impl Contract for AskSourcesV2AskAuthority {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -48316,11 +50722,11 @@ impl Contract for AskSourcesV2AskUnblock {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         deep_contracts::check_member(members, at, "steps", &RULE_13)?;
         deep_contracts::check_member(members, at, "where", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
-        deep_contracts::check_member(members, at, "unblocks", &RULE_110)?;
+        deep_contracts::check_member(members, at, "unblocks", &RULE_113)?;
         deep_contracts::check_member(members, at, "proves", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -48402,7 +50808,7 @@ impl Contract for AskSourcesV2AskTaste {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -48473,7 +50879,7 @@ impl Contract for AskSourcesV2AskException {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -48544,7 +50950,7 @@ impl Contract for AskSourcesV2AskChoice {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -48615,7 +51021,7 @@ impl Contract for AskSourcesV2AskDefinition {
         deep_contracts::check_member(members, at, "fallback", &RULE_6)?;
         deep_contracts::check_member(members, at, "default", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             may_answer: deep_contracts::required(members, at, "may_answer")?,
@@ -48803,7 +51209,7 @@ pub struct AskSourcesV2Item {
 impl Contract for AskSourcesV2Item {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["source", "kind", "fixture"])?;
-        deep_contracts::check_member(members, at, "source", &RULE_119)?;
+        deep_contracts::check_member(members, at, "source", &RULE_125)?;
         Ok(Self {
             source: deep_contracts::required(members, at, "source")?,
             kind: deep_contracts::required(members, at, "kind")?,
@@ -48865,7 +51271,7 @@ pub struct AskSupersededData {
 impl Contract for AskSupersededData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["by"])?;
-        deep_contracts::check_member(members, at, "by", &RULE_106)?;
+        deep_contracts::check_member(members, at, "by", &RULE_109)?;
         Ok(Self {
             by: deep_contracts::required(members, at, "by")?,
         })
@@ -48897,7 +51303,7 @@ impl Contract for AskSuperseded {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -48991,8 +51397,8 @@ impl Contract for AttemptStartedData {
         let members = deep_contracts::members(value, at, &["issue", "branch", "commit", "base"])?;
         deep_contracts::check_member(members, at, "issue", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_6)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
-        deep_contracts::check_member(members, at, "base", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
+        deep_contracts::check_member(members, at, "base", &RULE_105)?;
         Ok(Self {
             issue: deep_contracts::required(members, at, "issue")?,
             branch: deep_contracts::required(members, at, "branch")?,
@@ -49113,7 +51519,7 @@ impl Contract for BriefDraftedWriter {
     }
 }
 
-static PATTERN_120: &[deep_contracts::Inst] = &[
+static PATTERN_126: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 97)]),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(107, 107)]),
@@ -49147,7 +51553,7 @@ static PATTERN_120: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_121: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_120) };
+static RULE_127: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_126) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BriefDraftedDataBriefMakes {
@@ -49454,7 +51860,7 @@ impl Contract for BriefDraftedDataBriefHeldItem {
     }
 }
 
-static PATTERN_122: &[deep_contracts::Inst] = &[
+static PATTERN_128: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 5),
     deep_contracts::Inst::Char(&[(100, 100)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -49480,9 +51886,9 @@ static PATTERN_122: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_123: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_122) };
+static RULE_129: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_128) };
 
-static RULE_124: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_123);
+static RULE_130: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_129);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BriefDraftedDataBrief {
@@ -49501,7 +51907,7 @@ impl Contract for BriefDraftedDataBrief {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["makes", "software", "lines", "promises", "tasks", "left_out", "held", "fits", "every"])?;
         deep_contracts::check_member(members, at, "fits", &RULE_16)?;
-        deep_contracts::check_member(members, at, "every", &RULE_124)?;
+        deep_contracts::check_member(members, at, "every", &RULE_130)?;
         Ok(Self {
             makes: deep_contracts::required(members, at, "makes")?,
             software: deep_contracts::required(members, at, "software")?,
@@ -49540,8 +51946,8 @@ pub struct BriefDraftedData {
 impl Contract for BriefDraftedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["key", "ask", "heading", "brief"])?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_121)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_127)?;
         deep_contracts::check_member(members, at, "heading", &RULE_15)?;
         Ok(Self {
             key: deep_contracts::required(members, at, "key")?,
@@ -49968,7 +52374,7 @@ impl Contract for BriefDraftedV2DataBriefHeldItem {
     }
 }
 
-static PATTERN_125: &[deep_contracts::Inst] = &[
+static PATTERN_131: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 6),
     deep_contracts::Inst::Char(&[(104, 104)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
@@ -50000,9 +52406,9 @@ static PATTERN_125: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_126: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_125) };
+static RULE_132: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_131) };
 
-static RULE_127: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_126);
+static RULE_133: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_132);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BriefDraftedV2DataBriefWakePlanted {
@@ -50105,7 +52511,7 @@ impl Contract for BriefDraftedV2DataBrief {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["makes", "software", "lines", "promises", "tasks", "left_out", "held", "fits", "every", "watch", "wake"])?;
         deep_contracts::check_member(members, at, "fits", &RULE_16)?;
-        deep_contracts::check_member(members, at, "every", &RULE_127)?;
+        deep_contracts::check_member(members, at, "every", &RULE_133)?;
         deep_contracts::check_member(members, at, "watch", &RULE_6)?;
         Ok(Self {
             makes: deep_contracts::required(members, at, "makes")?,
@@ -50153,8 +52559,8 @@ pub struct BriefDraftedV2Data {
 impl Contract for BriefDraftedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["key", "ask", "heading", "brief"])?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_121)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_127)?;
         deep_contracts::check_member(members, at, "heading", &RULE_15)?;
         Ok(Self {
             key: deep_contracts::required(members, at, "key")?,
@@ -50663,7 +53069,7 @@ impl Contract for BriefDraftedV3DataBriefWake {
     }
 }
 
-static RULE_128: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(1000000.0) };
+static RULE_134: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(1000000.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BriefDraftedV3DataBriefCost {
@@ -50675,9 +53081,9 @@ pub struct BriefDraftedV3DataBriefCost {
 impl Contract for BriefDraftedV3DataBriefCost {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["dry_usd", "run_usd", "month_usd"])?;
-        deep_contracts::check_member(members, at, "dry_usd", &RULE_128)?;
-        deep_contracts::check_member(members, at, "run_usd", &RULE_128)?;
-        deep_contracts::check_member(members, at, "month_usd", &RULE_128)?;
+        deep_contracts::check_member(members, at, "dry_usd", &RULE_134)?;
+        deep_contracts::check_member(members, at, "run_usd", &RULE_134)?;
+        deep_contracts::check_member(members, at, "month_usd", &RULE_134)?;
         Ok(Self {
             dry_usd: deep_contracts::required(members, at, "dry_usd")?,
             run_usd: deep_contracts::required(members, at, "run_usd")?,
@@ -50713,7 +53119,7 @@ impl Contract for BriefDraftedV3DataBrief {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["makes", "software", "lines", "promises", "tasks", "left_out", "held", "fits", "every", "watch", "wake", "cost"])?;
         deep_contracts::check_member(members, at, "fits", &RULE_16)?;
-        deep_contracts::check_member(members, at, "every", &RULE_127)?;
+        deep_contracts::check_member(members, at, "every", &RULE_133)?;
         deep_contracts::check_member(members, at, "watch", &RULE_6)?;
         Ok(Self {
             makes: deep_contracts::required(members, at, "makes")?,
@@ -50765,8 +53171,8 @@ pub struct BriefDraftedV3Data {
 impl Contract for BriefDraftedV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["key", "ask", "heading", "brief"])?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_121)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_127)?;
         deep_contracts::check_member(members, at, "heading", &RULE_15)?;
         Ok(Self {
             key: deep_contracts::required(members, at, "key")?,
@@ -50930,9 +53336,9 @@ impl Contract for BriefMadeDataStep {
     }
 }
 
-static RULE_129: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_15) };
+static RULE_135: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_15) };
 
-static RULE_130: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_5) };
+static RULE_136: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_5) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BriefMadeData {
@@ -50959,11 +53365,11 @@ pub struct BriefMadeData {
 impl Contract for BriefMadeData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["step", "key", "heading", "words", "links", "files", "reason", "project", "folder", "repo", "clone", "there", "title", "number", "tasks", "index", "ask", "round"])?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
         deep_contracts::check_member(members, at, "heading", &RULE_15)?;
         deep_contracts::check_member(members, at, "words", &RULE_15)?;
-        deep_contracts::check_member(members, at, "links", &RULE_129)?;
-        deep_contracts::check_member(members, at, "files", &RULE_129)?;
+        deep_contracts::check_member(members, at, "links", &RULE_135)?;
+        deep_contracts::check_member(members, at, "files", &RULE_135)?;
         deep_contracts::check_member(members, at, "reason", &RULE_15)?;
         deep_contracts::check_member(members, at, "project", &RULE_15)?;
         deep_contracts::check_member(members, at, "folder", &RULE_15)?;
@@ -50971,9 +53377,9 @@ impl Contract for BriefMadeData {
         deep_contracts::check_member(members, at, "clone", &RULE_15)?;
         deep_contracts::check_member(members, at, "title", &RULE_15)?;
         deep_contracts::check_member(members, at, "number", &RULE_5)?;
-        deep_contracts::check_member(members, at, "tasks", &RULE_130)?;
+        deep_contracts::check_member(members, at, "tasks", &RULE_136)?;
         deep_contracts::check_member(members, at, "index", &RULE_4)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_121)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_127)?;
         deep_contracts::check_member(members, at, "round", &RULE_5)?;
         Ok(Self {
             step: deep_contracts::required(members, at, "step")?,
@@ -51155,7 +53561,7 @@ impl Contract for BriefUncitedWriter {
     }
 }
 
-static PATTERN_131: &[deep_contracts::Inst] = &[
+static PATTERN_137: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(114, 114)]),
     deep_contracts::Inst::Char(&[(117, 117)]),
     deep_contracts::Inst::Char(&[(110, 110)]),
@@ -51167,7 +53573,7 @@ static PATTERN_131: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_132: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_131) };
+static RULE_138: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_137) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BriefUncitedData {
@@ -51178,7 +53584,7 @@ pub struct BriefUncitedData {
 impl Contract for BriefUncitedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["job", "sentence"])?;
-        deep_contracts::check_member(members, at, "job", &RULE_132)?;
+        deep_contracts::check_member(members, at, "job", &RULE_138)?;
         deep_contracts::check_member(members, at, "sentence", &RULE_6)?;
         Ok(Self {
             job: deep_contracts::required(members, at, "job")?,
@@ -51294,7 +53700,7 @@ pub struct BuildRolledBackData {
 impl Contract for BuildRolledBackData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "restored", "why"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "restored", &RULE_6)?;
         deep_contracts::check_member(members, at, "why", &RULE_15)?;
         Ok(Self {
@@ -51333,7 +53739,7 @@ impl Contract for BuildRolledBack {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -51576,7 +53982,7 @@ impl Contract for CapabilityRefusedKind {
     }
 }
 
-static PATTERN_133: &[deep_contracts::Inst] = &[
+static PATTERN_139: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 46), (48, 57), (65, 90), (95, 95), (97, 122)]),
@@ -51584,7 +53990,7 @@ static PATTERN_133: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_134: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_133) };
+static RULE_140: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_139) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CapabilityRefusedDataBroke {
@@ -51627,9 +54033,9 @@ pub struct CapabilityRefusedData {
 impl Contract for CapabilityRefusedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["call", "broke", "clause", "digest"])?;
-        deep_contracts::check_member(members, at, "call", &RULE_134)?;
+        deep_contracts::check_member(members, at, "call", &RULE_140)?;
         deep_contracts::check_member(members, at, "clause", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_90)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_93)?;
         Ok(Self {
             call: deep_contracts::required(members, at, "call")?,
             broke: deep_contracts::required(members, at, "broke")?,
@@ -51668,7 +54074,7 @@ impl Contract for CapabilityRefused {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -51751,7 +54157,7 @@ impl Contract for CardTakenOverWriter {
     }
 }
 
-static PATTERN_135: &[deep_contracts::Inst] = &[
+static PATTERN_141: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(100, 100)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(118, 118)]),
@@ -51766,9 +54172,9 @@ static PATTERN_135: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_136: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_135) };
+static RULE_142: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_141) };
 
-static RULE_137: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(2.0), max: Some(9007199254740991.0) };
+static RULE_143: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(2.0), max: Some(9007199254740991.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardTakenOverData {
@@ -51779,8 +54185,8 @@ pub struct CardTakenOverData {
 impl Contract for CardTakenOverData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["device", "revision"])?;
-        deep_contracts::check_member(members, at, "device", &RULE_136)?;
-        deep_contracts::check_member(members, at, "revision", &RULE_137)?;
+        deep_contracts::check_member(members, at, "device", &RULE_142)?;
+        deep_contracts::check_member(members, at, "revision", &RULE_143)?;
         Ok(Self {
             device: deep_contracts::required(members, at, "device")?,
             revision: deep_contracts::required(members, at, "revision")?,
@@ -51814,7 +54220,7 @@ impl Contract for CardTakenOver {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -51895,7 +54301,7 @@ impl Contract for CardRuleSetWriter {
     }
 }
 
-static PATTERN_138: &[deep_contracts::Inst] = &[
+static PATTERN_144: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(65, 90), (97, 122)]),
     deep_contracts::Inst::Char(&[(65, 90), (97, 122)]),
     deep_contracts::Inst::Split(3, 14),
@@ -51923,7 +54329,7 @@ static PATTERN_138: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_139: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(8192), format: None, pattern: Some(PATTERN_138) };
+static RULE_145: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(8192), format: None, pattern: Some(PATTERN_144) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardRuleSetDataVia {
@@ -51965,7 +54371,7 @@ impl Contract for CardRuleSetData {
         let members = deep_contracts::members(value, at, &["seller", "max_usd", "card", "via"])?;
         deep_contracts::check_member(members, at, "seller", &RULE_6)?;
         deep_contracts::check_member(members, at, "max_usd", &RULE_4)?;
-        deep_contracts::check_member(members, at, "card", &RULE_139)?;
+        deep_contracts::check_member(members, at, "card", &RULE_145)?;
         Ok(Self {
             seller: deep_contracts::required(members, at, "seller")?,
             max_usd: deep_contracts::required(members, at, "max_usd")?,
@@ -52080,7 +54486,7 @@ impl Contract for ChannelAnsweredWriter {
     }
 }
 
-static PATTERN_140: &[deep_contracts::Inst] = &[
+static PATTERN_146: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 127),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (97, 122)]),
@@ -52211,7 +54617,7 @@ static PATTERN_140: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_141: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_140) };
+static RULE_147: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_146) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelAnsweredDataProof {
@@ -52251,7 +54657,7 @@ pub struct ChannelAnsweredData {
 impl Contract for ChannelAnsweredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["channel", "thread_key", "answer", "proof"])?;
-        deep_contracts::check_member(members, at, "channel", &RULE_141)?;
+        deep_contracts::check_member(members, at, "channel", &RULE_147)?;
         deep_contracts::check_member(members, at, "thread_key", &RULE_6)?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
         Ok(Self {
@@ -52291,7 +54697,7 @@ impl Contract for ChannelAnswered {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -52381,7 +54787,7 @@ pub struct ChannelConflictData {
 impl Contract for ChannelConflictData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["channel", "conflict"])?;
-        deep_contracts::check_member(members, at, "channel", &RULE_141)?;
+        deep_contracts::check_member(members, at, "channel", &RULE_147)?;
         deep_contracts::check_member(members, at, "conflict", &RULE_6)?;
         Ok(Self {
             channel: deep_contracts::required(members, at, "channel")?,
@@ -52481,7 +54887,7 @@ impl Contract for ChannelDeliveredKind {
     }
 }
 
-static PATTERN_142: &[deep_contracts::Inst] = &[
+static PATTERN_148: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 5),
     deep_contracts::Inst::Char(&[(97, 97)]),
     deep_contracts::Inst::Char(&[(115, 115)]),
@@ -52501,7 +54907,7 @@ static PATTERN_142: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_143: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_142) };
+static RULE_149: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_148) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelDeliveredWriter;
@@ -52515,9 +54921,9 @@ impl Contract for ChannelDeliveredWriter {
     }
 }
 
-static RULE_144: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(0), max: Some(8192), format: None, pattern: None };
+static RULE_150: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(0), max: Some(8192), format: None, pattern: None };
 
-static PATTERN_145: &[deep_contracts::Inst] = &[
+static PATTERN_151: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(43, 43), (45, 46), (48, 57), (97, 122)]),
@@ -52532,7 +54938,7 @@ static PATTERN_145: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_146: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_145) };
+static RULE_152: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_151) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelDeliveredDataItemAnswerable {
@@ -52591,7 +54997,7 @@ impl Contract for ChannelDeliveredDataItemOptionsItem {
     }
 }
 
-static RULE_147: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(32), items: None };
+static RULE_153: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(32), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelDeliveredDataItemPlanStepsItem {
@@ -52637,7 +55043,7 @@ pub struct ChannelDeliveredDataItemPlan {
 impl Contract for ChannelDeliveredDataItemPlan {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["hash", "steps"])?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         Ok(Self {
             hash: deep_contracts::required(members, at, "hash")?,
             steps: deep_contracts::required(members, at, "steps")?,
@@ -52693,9 +55099,9 @@ impl Contract for ChannelDeliveredDataItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["thread_key", "summary", "link", "answerable", "options", "plan", "revision", "hub", "refused", "unpaired"])?;
         deep_contracts::check_member(members, at, "thread_key", &RULE_6)?;
-        deep_contracts::check_member(members, at, "summary", &RULE_144)?;
-        deep_contracts::check_member(members, at, "link", &RULE_146)?;
-        deep_contracts::check_member(members, at, "options", &RULE_147)?;
+        deep_contracts::check_member(members, at, "summary", &RULE_150)?;
+        deep_contracts::check_member(members, at, "link", &RULE_152)?;
+        deep_contracts::check_member(members, at, "options", &RULE_153)?;
         deep_contracts::check_member(members, at, "revision", &RULE_5)?;
         deep_contracts::check_member(members, at, "hub", &RULE_6)?;
         deep_contracts::check_member(members, at, "refused", &RULE_14)?;
@@ -52777,7 +55183,7 @@ pub struct ChannelDeliveredData {
 impl Contract for ChannelDeliveredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["channel", "thread_key", "item", "outcome", "ack"])?;
-        deep_contracts::check_member(members, at, "channel", &RULE_141)?;
+        deep_contracts::check_member(members, at, "channel", &RULE_147)?;
         deep_contracts::check_member(members, at, "thread_key", &RULE_6)?;
         deep_contracts::check_member(members, at, "ack", &RULE_14)?;
         Ok(Self {
@@ -52819,7 +55225,7 @@ impl Contract for ChannelDelivered {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_143)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_149)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -52972,9 +55378,9 @@ pub struct ChannelRefusedData {
 impl Contract for ChannelRefusedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["channel", "thread_key", "answer", "field", "reason"])?;
-        deep_contracts::check_member(members, at, "channel", &RULE_141)?;
+        deep_contracts::check_member(members, at, "channel", &RULE_147)?;
         deep_contracts::check_member(members, at, "thread_key", &RULE_6)?;
-        deep_contracts::check_member(members, at, "answer", &RULE_144)?;
+        deep_contracts::check_member(members, at, "answer", &RULE_150)?;
         deep_contracts::check_member(members, at, "reason", &RULE_6)?;
         Ok(Self {
             channel: deep_contracts::required(members, at, "channel")?,
@@ -53017,7 +55423,7 @@ impl Contract for ChannelRefused {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -53139,7 +55545,7 @@ impl Contract for CheckHeldWriter {
     }
 }
 
-static PATTERN_148: &[deep_contracts::Inst] = &[
+static PATTERN_154: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(99, 99)]),
     deep_contracts::Inst::Char(&[(108, 108)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -53153,7 +55559,7 @@ static PATTERN_148: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_149: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_148) };
+static RULE_155: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_154) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckHeldData {
@@ -53171,13 +55577,13 @@ pub struct CheckHeldData {
 impl Contract for CheckHeldData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["session", "claim", "check", "snapshot", "held_at", "reason", "started_at", "started_by", "replaced_by"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "snapshot", &RULE_6)?;
         deep_contracts::check_member(members, at, "held_at", &RULE_4)?;
         deep_contracts::check_member(members, at, "reason", &RULE_6)?;
-        deep_contracts::check_member(members, at, "started_at", &RULE_84)?;
+        deep_contracts::check_member(members, at, "started_at", &RULE_87)?;
         deep_contracts::check_member(members, at, "started_by", &RULE_14)?;
         deep_contracts::check_member(members, at, "replaced_by", &RULE_14)?;
         Ok(Self {
@@ -53358,7 +55764,7 @@ impl Contract for CheckOracle {
     }
 }
 
-static RULE_150: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_3);
+static RULE_156: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_3);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
@@ -53376,7 +55782,7 @@ impl Contract for Check {
         deep_contracts::check_member(members, at, "runner", &RULE_3)?;
         deep_contracts::check_member(members, at, "inputs", &RULE_40)?;
         deep_contracts::check_member(members, at, "depth", &RULE_3)?;
-        deep_contracts::check_member(members, at, "contract", &RULE_150)?;
+        deep_contracts::check_member(members, at, "contract", &RULE_156)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             runner: deep_contracts::required(members, at, "runner")?,
@@ -53422,7 +55828,7 @@ impl Contract for CiArchivedKind {
     }
 }
 
-static PATTERN_151: &[deep_contracts::Inst] = &[
+static PATTERN_157: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(0, 8), (14, 31), (33, 46), (48, 159), (161, 5759), (5761, 8191), (8203, 8231), (8234, 8238), (8240, 8286), (8288, 12287), (12289, 65278), (65280, 1114111)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(0, 8), (14, 31), (33, 46), (48, 159), (161, 5759), (5761, 8191), (8203, 8231), (8234, 8238), (8240, 8286), (8288, 12287), (12289, 65278), (65280, 1114111)]),
@@ -53435,9 +55841,9 @@ static PATTERN_151: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_152: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_151) };
+static RULE_158: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_157) };
 
-static PATTERN_153: &[deep_contracts::Inst] = &[
+static PATTERN_159: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(48, 57)]),
@@ -53445,7 +55851,7 @@ static PATTERN_153: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_154: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_153) };
+static RULE_160: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_159) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CiArchivedDataLogsItem {
@@ -53456,8 +55862,8 @@ pub struct CiArchivedDataLogsItem {
 impl Contract for CiArchivedDataLogsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["job", "evidence"])?;
-        deep_contracts::check_member(members, at, "job", &RULE_154)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_90)?;
+        deep_contracts::check_member(members, at, "job", &RULE_160)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_93)?;
         Ok(Self {
             job: deep_contracts::required(members, at, "job")?,
             evidence: deep_contracts::required(members, at, "evidence")?,
@@ -53471,7 +55877,7 @@ impl Contract for CiArchivedDataLogsItem {
     }
 }
 
-static RULE_155: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1000), items: None };
+static RULE_161: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1000), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CiArchivedData {
@@ -53484,10 +55890,10 @@ pub struct CiArchivedData {
 impl Contract for CiArchivedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["repo", "run", "result", "logs"])?;
-        deep_contracts::check_member(members, at, "repo", &RULE_152)?;
-        deep_contracts::check_member(members, at, "run", &RULE_154)?;
+        deep_contracts::check_member(members, at, "repo", &RULE_158)?;
+        deep_contracts::check_member(members, at, "run", &RULE_160)?;
         deep_contracts::check_member(members, at, "result", &RULE_6)?;
-        deep_contracts::check_member(members, at, "logs", &RULE_155)?;
+        deep_contracts::check_member(members, at, "logs", &RULE_161)?;
         Ok(Self {
             repo: deep_contracts::required(members, at, "repo")?,
             run: deep_contracts::required(members, at, "run")?,
@@ -53526,7 +55932,7 @@ impl Contract for CiArchived {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -53597,7 +56003,7 @@ impl Contract for ClaimMadeKind {
     }
 }
 
-static RULE_156: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(65535.0) };
+static RULE_162: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(65535.0) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimMadeDataScope {
@@ -53640,9 +56046,9 @@ pub struct ClaimMadeData {
 impl Contract for ClaimMadeData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "attempt", "commit", "scope"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
-        deep_contracts::check_member(members, at, "attempt", &RULE_156)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
+        deep_contracts::check_member(members, at, "attempt", &RULE_162)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
             attempt: deep_contracts::required(members, at, "attempt")?,
@@ -53681,7 +56087,7 @@ impl Contract for ClaimMade {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -53848,9 +56254,9 @@ pub struct ClaimMadeV2Data {
 impl Contract for ClaimMadeV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "attempt", "commit", "scope", "predictions"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
-        deep_contracts::check_member(members, at, "attempt", &RULE_156)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
+        deep_contracts::check_member(members, at, "attempt", &RULE_162)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
             attempt: deep_contracts::required(members, at, "attempt")?,
@@ -53891,7 +56297,7 @@ impl Contract for ClaimMadeV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -54059,10 +56465,10 @@ pub struct ClaimMadeV3Data {
 impl Contract for ClaimMadeV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "attempt", "commit", "scope", "predictions", "hash"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
-        deep_contracts::check_member(members, at, "attempt", &RULE_156)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
+        deep_contracts::check_member(members, at, "attempt", &RULE_162)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
             attempt: deep_contracts::required(members, at, "attempt")?,
@@ -54105,7 +56511,7 @@ impl Contract for ClaimMadeV3 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -54224,7 +56630,7 @@ pub struct ClaimProgressData {
 impl Contract for ClaimProgressData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task", "rounds", "last", "seen", "stalled"])?;
-        deep_contracts::check_member(members, at, "task", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task", &RULE_117)?;
         deep_contracts::check_member(members, at, "rounds", &RULE_4)?;
         deep_contracts::check_member(members, at, "seen", &RULE_13)?;
         deep_contracts::check_member(members, at, "stalled", &RULE_14)?;
@@ -54349,10 +56755,10 @@ pub struct ClaimSentBackData {
 impl Contract for ClaimSentBackData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["claim", "verdict", "round", "to"])?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "round", &RULE_156)?;
-        deep_contracts::check_member(members, at, "to", &RULE_109)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "round", &RULE_162)?;
+        deep_contracts::check_member(members, at, "to", &RULE_112)?;
         Ok(Self {
             claim: deep_contracts::required(members, at, "claim")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -54391,7 +56797,7 @@ impl Contract for ClaimSentBack {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -54610,9 +57016,9 @@ impl Contract for ClaimSizedDataResourcesItem {
     }
 }
 
-static RULE_157: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_13);
+static RULE_163: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_13);
 
-static PATTERN_158: &[deep_contracts::Inst] = &[
+static PATTERN_164: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(100, 100)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
     deep_contracts::Inst::Char(&[(99, 99)]),
@@ -54624,7 +57030,7 @@ static PATTERN_158: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_159: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_158) };
+static RULE_165: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_164) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimSizedDataItemsItemChange {
@@ -54666,7 +57072,7 @@ pub struct ClaimSizedDataItemsItem {
 impl Contract for ClaimSizedDataItemsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["doc", "id", "change"])?;
-        deep_contracts::check_member(members, at, "doc", &RULE_159)?;
+        deep_contracts::check_member(members, at, "doc", &RULE_165)?;
         deep_contracts::check_member(members, at, "id", &RULE_6)?;
         Ok(Self {
             doc: deep_contracts::required(members, at, "doc")?,
@@ -54706,12 +57112,12 @@ pub struct ClaimSizedData {
 impl Contract for ClaimSizedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["claim", "task_ref", "kind", "lines", "files", "usual", "over", "biggest", "dependencies", "folders", "resources", "duplicated", "unreached", "items", "sent_back", "asked"])?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "kind", &RULE_14)?;
         deep_contracts::check_member(members, at, "files", &RULE_4)?;
         deep_contracts::check_member(members, at, "duplicated", &RULE_4)?;
-        deep_contracts::check_member(members, at, "unreached", &RULE_157)?;
+        deep_contracts::check_member(members, at, "unreached", &RULE_163)?;
         deep_contracts::check_member(members, at, "sent_back", &RULE_13)?;
         deep_contracts::check_member(members, at, "asked", &RULE_13)?;
         Ok(Self {
@@ -54776,7 +57182,7 @@ impl Contract for ClaimSized {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -54856,7 +57262,7 @@ pub struct ClaimStalledData {
 impl Contract for ClaimStalledData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["claim", "rule"])?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "rule", &RULE_6)?;
         Ok(Self {
             claim: deep_contracts::required(members, at, "claim")?,
@@ -54892,7 +57298,7 @@ impl Contract for ClaimStalled {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -54988,7 +57394,7 @@ impl Contract for CommandStagedData {
         let members = deep_contracts::members(value, at, &["call", "command", "folders", "until"])?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
-        deep_contracts::check_member(members, at, "folders", &RULE_89)?;
+        deep_contracts::check_member(members, at, "folders", &RULE_92)?;
         deep_contracts::check_member(members, at, "until", &RULE_4)?;
         Ok(Self {
             call: deep_contracts::required(members, at, "call")?,
@@ -55120,7 +57526,7 @@ impl Contract for CommandStagedV2DataFilesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "digest"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_90)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_93)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             digest: deep_contracts::required(members, at, "digest")?,
@@ -55148,7 +57554,7 @@ impl Contract for CommandStagedV2Data {
         let members = deep_contracts::members(value, at, &["call", "command", "folders", "files", "until"])?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
-        deep_contracts::check_member(members, at, "folders", &RULE_89)?;
+        deep_contracts::check_member(members, at, "folders", &RULE_92)?;
         deep_contracts::check_member(members, at, "until", &RULE_4)?;
         Ok(Self {
             call: deep_contracts::required(members, at, "call")?,
@@ -55284,7 +57690,7 @@ pub struct CommitMadeData {
 impl Contract for CommitMadeData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["sha", "worktree", "branch"])?;
-        deep_contracts::check_member(members, at, "sha", &RULE_102)?;
+        deep_contracts::check_member(members, at, "sha", &RULE_105)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
         Ok(Self {
@@ -55322,7 +57728,7 @@ impl Contract for CommitMade {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -55403,9 +57809,9 @@ impl Contract for CommitsUnpushedWriter {
     }
 }
 
-static RULE_160: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(100000.0) };
+static RULE_166: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(100000.0) };
 
-static PATTERN_161: &[deep_contracts::Inst] = &[
+static PATTERN_167: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
@@ -55497,9 +57903,9 @@ static PATTERN_161: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_162: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_161) };
+static RULE_168: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_167) };
 
-static RULE_163: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_162);
+static RULE_169: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_168);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommitsUnpushedData {
@@ -55511,9 +57917,9 @@ pub struct CommitsUnpushedData {
 impl Contract for CommitsUnpushedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commits", "branch", "head"])?;
-        deep_contracts::check_member(members, at, "commits", &RULE_160)?;
+        deep_contracts::check_member(members, at, "commits", &RULE_166)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
-        deep_contracts::check_member(members, at, "head", &RULE_163)?;
+        deep_contracts::check_member(members, at, "head", &RULE_169)?;
         Ok(Self {
             commits: deep_contracts::required(members, at, "commits")?,
             branch: deep_contracts::required(members, at, "branch")?,
@@ -55630,7 +58036,7 @@ impl Contract for CompositionReopenedWriter {
     }
 }
 
-static PATTERN_164: &[deep_contracts::Inst] = &[
+static PATTERN_170: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (95, 95), (97, 122)]),
@@ -55644,9 +58050,9 @@ static PATTERN_164: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_165: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_164) };
+static RULE_171: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_170) };
 
-static PATTERN_166: &[deep_contracts::Inst] = &[
+static PATTERN_172: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(48, 57)]),
@@ -55670,7 +58076,7 @@ static PATTERN_166: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_167: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_166) };
+static RULE_173: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_172) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompositionReopenedData {
@@ -55682,9 +58088,9 @@ pub struct CompositionReopenedData {
 impl Contract for CompositionReopenedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["piece", "provider", "version"])?;
-        deep_contracts::check_member(members, at, "piece", &RULE_165)?;
-        deep_contracts::check_member(members, at, "provider", &RULE_165)?;
-        deep_contracts::check_member(members, at, "version", &RULE_167)?;
+        deep_contracts::check_member(members, at, "piece", &RULE_171)?;
+        deep_contracts::check_member(members, at, "provider", &RULE_171)?;
+        deep_contracts::check_member(members, at, "version", &RULE_173)?;
         Ok(Self {
             piece: deep_contracts::required(members, at, "piece")?,
             provider: deep_contracts::required(members, at, "provider")?,
@@ -55803,7 +58209,7 @@ impl Contract for CompositionTestedWriter {
     }
 }
 
-static PATTERN_168: &[deep_contracts::Inst] = &[
+static PATTERN_174: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 46), (48, 57), (95, 95), (97, 122)]),
@@ -55816,7 +58222,7 @@ static PATTERN_168: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_169: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_168) };
+static RULE_175: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_174) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompositionTestedData {
@@ -55830,10 +58236,10 @@ pub struct CompositionTestedData {
 impl Contract for CompositionTestedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["user", "interface", "provider", "version", "passed"])?;
-        deep_contracts::check_member(members, at, "user", &RULE_165)?;
-        deep_contracts::check_member(members, at, "interface", &RULE_169)?;
-        deep_contracts::check_member(members, at, "provider", &RULE_165)?;
-        deep_contracts::check_member(members, at, "version", &RULE_167)?;
+        deep_contracts::check_member(members, at, "user", &RULE_171)?;
+        deep_contracts::check_member(members, at, "interface", &RULE_175)?;
+        deep_contracts::check_member(members, at, "provider", &RULE_171)?;
+        deep_contracts::check_member(members, at, "version", &RULE_173)?;
         Ok(Self {
             user: deep_contracts::required(members, at, "user")?,
             interface: deep_contracts::required(members, at, "interface")?,
@@ -55966,9 +58372,9 @@ pub struct CompositionUsedData {
 impl Contract for CompositionUsedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["user", "interface", "provider"])?;
-        deep_contracts::check_member(members, at, "user", &RULE_165)?;
-        deep_contracts::check_member(members, at, "interface", &RULE_169)?;
-        deep_contracts::check_member(members, at, "provider", &RULE_165)?;
+        deep_contracts::check_member(members, at, "user", &RULE_171)?;
+        deep_contracts::check_member(members, at, "interface", &RULE_175)?;
+        deep_contracts::check_member(members, at, "provider", &RULE_171)?;
         Ok(Self {
             user: deep_contracts::required(members, at, "user")?,
             interface: deep_contracts::required(members, at, "interface")?,
@@ -56087,7 +58493,7 @@ impl Contract for CredentialLoadedWriter {
     }
 }
 
-static PATTERN_170: &[deep_contracts::Inst] = &[
+static PATTERN_176: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(65, 90), (95, 95), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(48, 57), (65, 90), (95, 95), (97, 122)]),
@@ -56095,7 +58501,7 @@ static PATTERN_170: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_171: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_170) };
+static RULE_177: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_176) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CredentialLoadedDataBy {
@@ -56135,9 +58541,9 @@ pub struct CredentialLoadedData {
 impl Contract for CredentialLoadedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "env", "by", "hosts"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "env", &RULE_171)?;
-        deep_contracts::check_member(members, at, "hosts", &RULE_89)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "env", &RULE_177)?;
+        deep_contracts::check_member(members, at, "hosts", &RULE_92)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             env: deep_contracts::required(members, at, "env")?,
@@ -56415,7 +58821,7 @@ impl Contract for DecisionAppliedWriter {
     }
 }
 
-static PATTERN_172: &[deep_contracts::Inst] = &[
+static PATTERN_178: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(100, 100)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(99, 99)]),
@@ -56432,7 +58838,7 @@ static PATTERN_172: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_173: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_172) };
+static RULE_179: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_178) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionAppliedData {
@@ -56443,8 +58849,8 @@ pub struct DecisionAppliedData {
 impl Contract for DecisionAppliedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["decision", "ask"])?;
-        deep_contracts::check_member(members, at, "decision", &RULE_173)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "decision", &RULE_179)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             decision: deep_contracts::required(members, at, "decision")?,
             ask: deep_contracts::required(members, at, "ask")?,
@@ -56561,7 +58967,7 @@ impl Contract for DecisionCreatedWriter {
     }
 }
 
-static PATTERN_174: &[deep_contracts::Inst] = &[
+static PATTERN_180: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 14),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
@@ -56593,7 +58999,7 @@ static PATTERN_174: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_175: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_174) };
+static RULE_181: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_180) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionCreatedData {
@@ -56606,10 +59012,10 @@ pub struct DecisionCreatedData {
 impl Contract for DecisionCreatedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["key", "scope", "answer", "ask"])?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
         deep_contracts::check_member(members, at, "answer", &RULE_6)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             key: deep_contracts::required(members, at, "key")?,
             scope: deep_contracts::required(members, at, "scope")?,
@@ -56803,8 +59209,8 @@ impl Contract for DecisionJudgedDataRule {
         let members = deep_contracts::members(value, at, &["cases", "broke", "lower", "upper"])?;
         deep_contracts::check_member(members, at, "cases", &RULE_4)?;
         deep_contracts::check_member(members, at, "broke", &RULE_4)?;
-        deep_contracts::check_member(members, at, "lower", &RULE_82)?;
-        deep_contracts::check_member(members, at, "upper", &RULE_82)?;
+        deep_contracts::check_member(members, at, "lower", &RULE_85)?;
+        deep_contracts::check_member(members, at, "upper", &RULE_85)?;
         Ok(Self {
             cases: deep_contracts::required(members, at, "cases")?,
             broke: deep_contracts::required(members, at, "broke")?,
@@ -56834,7 +59240,7 @@ impl Contract for DecisionJudgedDataYours {
         let members = deep_contracts::members(value, at, &["cases", "broke", "upper"])?;
         deep_contracts::check_member(members, at, "cases", &RULE_4)?;
         deep_contracts::check_member(members, at, "broke", &RULE_4)?;
-        deep_contracts::check_member(members, at, "upper", &RULE_82)?;
+        deep_contracts::check_member(members, at, "upper", &RULE_85)?;
         Ok(Self {
             cases: deep_contracts::required(members, at, "cases")?,
             broke: deep_contracts::required(members, at, "broke")?,
@@ -56865,9 +59271,9 @@ pub struct DecisionJudgedData {
 impl Contract for DecisionJudgedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["decision", "state", "verdict", "rule", "yours", "margin", "limit", "more"])?;
-        deep_contracts::check_member(members, at, "decision", &RULE_173)?;
-        deep_contracts::check_member(members, at, "margin", &RULE_104)?;
-        deep_contracts::check_member(members, at, "limit", &RULE_104)?;
+        deep_contracts::check_member(members, at, "decision", &RULE_179)?;
+        deep_contracts::check_member(members, at, "margin", &RULE_107)?;
+        deep_contracts::check_member(members, at, "limit", &RULE_107)?;
         deep_contracts::check_member(members, at, "more", &RULE_37)?;
         Ok(Self {
             decision: deep_contracts::required(members, at, "decision")?,
@@ -57005,7 +59411,7 @@ pub struct DecisionOverruledData {
 impl Contract for DecisionOverruledData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["decision"])?;
-        deep_contracts::check_member(members, at, "decision", &RULE_173)?;
+        deep_contracts::check_member(members, at, "decision", &RULE_179)?;
         Ok(Self {
             decision: deep_contracts::required(members, at, "decision")?,
         })
@@ -57120,7 +59526,7 @@ impl Contract for DecisionOverruledV2Writer {
     }
 }
 
-static PATTERN_176: &[deep_contracts::Inst] = &[
+static PATTERN_182: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 5),
     deep_contracts::Inst::Char(&[(97, 97)]),
     deep_contracts::Inst::Char(&[(108, 108)]),
@@ -57152,7 +59558,7 @@ static PATTERN_176: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_177: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_176) };
+static RULE_183: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_182) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionOverruledV2Data {
@@ -57163,8 +59569,8 @@ pub struct DecisionOverruledV2Data {
 impl Contract for DecisionOverruledV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["decision", "at"])?;
-        deep_contracts::check_member(members, at, "decision", &RULE_173)?;
-        deep_contracts::check_member(members, at, "at", &RULE_177)?;
+        deep_contracts::check_member(members, at, "decision", &RULE_179)?;
+        deep_contracts::check_member(members, at, "at", &RULE_183)?;
         Ok(Self {
             decision: deep_contracts::required(members, at, "decision")?,
             at: deep_contracts::required(members, at, "at")?,
@@ -57289,7 +59695,7 @@ pub struct DecisionRevokedData {
 impl Contract for DecisionRevokedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["decision"])?;
-        deep_contracts::check_member(members, at, "decision", &RULE_173)?;
+        deep_contracts::check_member(members, at, "decision", &RULE_179)?;
         Ok(Self {
             decision: deep_contracts::required(members, at, "decision")?,
         })
@@ -57536,7 +59942,7 @@ pub struct DefinitionCheckedData {
 impl Contract for DefinitionCheckedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "solved", "solve", "flags"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "solve", &RULE_6)?;
         deep_contracts::check_member(members, at, "flags", &RULE_13)?;
         Ok(Self {
@@ -57647,7 +60053,7 @@ impl Contract for DefinitionDraftedKind {
     }
 }
 
-static PATTERN_178: &[deep_contracts::Inst] = &[
+static PATTERN_184: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 6),
     deep_contracts::Inst::Char(&[(99, 99)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
@@ -57665,9 +60071,9 @@ static PATTERN_178: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_179: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_178) };
+static RULE_185: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_184) };
 
-static PATTERN_180: &[deep_contracts::Inst] = &[
+static PATTERN_186: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(82, 82)]),
     deep_contracts::Inst::Char(&[(49, 57)]),
     deep_contracts::Inst::Split(3, 5),
@@ -57676,7 +60082,7 @@ static PATTERN_180: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_181: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_180) };
+static RULE_187: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_186) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DefinitionDraftedDataRequirementsItemOracle {
@@ -57720,7 +60126,7 @@ pub struct DefinitionDraftedDataRequirementsItem {
 impl Contract for DefinitionDraftedDataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "checks", "oracle", "depth"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "checks", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
@@ -57752,7 +60158,7 @@ pub struct DefinitionDraftedDataBudget {
 impl Contract for DefinitionDraftedDataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -57780,10 +60186,10 @@ pub struct DefinitionDraftedData {
 impl Contract for DefinitionDraftedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "hash", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -57826,7 +60232,7 @@ impl Contract for DefinitionDrafted {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_179)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_185)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -57951,7 +60357,7 @@ pub struct DefinitionLockedDataRequirementsItem {
 impl Contract for DefinitionLockedDataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "checks", "oracle", "depth"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "checks", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
@@ -57983,7 +60389,7 @@ pub struct DefinitionLockedDataBudget {
 impl Contract for DefinitionLockedDataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -58011,10 +60417,10 @@ pub struct DefinitionLockedData {
 impl Contract for DefinitionLockedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "hash", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -58320,7 +60726,7 @@ impl Contract for DefinitionLockedV10DataRequirementsItemReferencesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "sha256"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -58364,9 +60770,9 @@ impl Contract for DefinitionLockedV10DataRequirementsItemPaid {
     }
 }
 
-static RULE_182: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(65535.0) };
+static RULE_188: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(65535.0) };
 
-static PATTERN_183: &[deep_contracts::Inst] = &[
+static PATTERN_189: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(45, 46), (48, 57), (65, 90), (95, 95), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(43, 43), (45, 57), (64, 90), (95, 95), (97, 122)]),
@@ -58374,7 +60780,7 @@ static PATTERN_183: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_184: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_183, values: Some(&RULE_90) };
+static RULE_190: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_189, values: Some(&RULE_93) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DefinitionLockedV10DataRequirementsItemHeldOutItem {
@@ -58384,7 +60790,7 @@ pub struct DefinitionLockedV10DataRequirementsItemHeldOutItem {
 impl Contract for DefinitionLockedV10DataRequirementsItemHeldOutItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["files"])?;
-        deep_contracts::check_member(members, at, "files", &RULE_184)?;
+        deep_contracts::check_member(members, at, "files", &RULE_190)?;
         Ok(Self {
             files: deep_contracts::required(members, at, "files")?,
         })
@@ -58451,12 +60857,12 @@ pub struct DefinitionLockedV10DataRequirementsItem {
 impl Contract for DefinitionLockedV10DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface", "references", "command", "criterion", "targets", "paid", "runs", "held_out", "timing", "settled_by"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -58465,7 +60871,7 @@ impl Contract for DefinitionLockedV10DataRequirementsItem {
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
         deep_contracts::check_member(members, at, "criterion", &RULE_6)?;
         deep_contracts::check_member(members, at, "targets", &RULE_54)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_182)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_188)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
             text: deep_contracts::required(members, at, "text")?,
@@ -58554,7 +60960,7 @@ pub struct DefinitionLockedV10DataBudget {
 impl Contract for DefinitionLockedV10DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -58584,12 +60990,12 @@ pub struct DefinitionLockedV10Data {
 impl Contract for DefinitionLockedV10Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -58853,12 +61259,12 @@ pub struct DefinitionLockedV2DataRequirementsItem {
 impl Contract for DefinitionLockedV2DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -58904,7 +61310,7 @@ pub struct DefinitionLockedV2DataBudget {
 impl Contract for DefinitionLockedV2DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -58934,12 +61340,12 @@ pub struct DefinitionLockedV2Data {
 impl Contract for DefinitionLockedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -59205,12 +61611,12 @@ pub struct DefinitionLockedV3DataRequirementsItem {
 impl Contract for DefinitionLockedV3DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -59266,7 +61672,7 @@ pub struct DefinitionLockedV3DataBudget {
 impl Contract for DefinitionLockedV3DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -59296,12 +61702,12 @@ pub struct DefinitionLockedV3Data {
 impl Contract for DefinitionLockedV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -59618,12 +62024,12 @@ pub struct DefinitionLockedV4DataRequirementsItem {
 impl Contract for DefinitionLockedV4DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -59681,7 +62087,7 @@ pub struct DefinitionLockedV4DataBudget {
 impl Contract for DefinitionLockedV4DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -59711,12 +62117,12 @@ pub struct DefinitionLockedV4Data {
 impl Contract for DefinitionLockedV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -60026,7 +62432,7 @@ impl Contract for DefinitionLockedV5DataRequirementsItemReferencesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "sha256"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -60065,12 +62471,12 @@ pub struct DefinitionLockedV5DataRequirementsItem {
 impl Contract for DefinitionLockedV5DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface", "references", "command", "criterion"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -60142,7 +62548,7 @@ pub struct DefinitionLockedV5DataBudget {
 impl Contract for DefinitionLockedV5DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -60172,12 +62578,12 @@ pub struct DefinitionLockedV5Data {
 impl Contract for DefinitionLockedV5Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -60487,7 +62893,7 @@ impl Contract for DefinitionLockedV6DataRequirementsItemReferencesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "sha256"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -60527,12 +62933,12 @@ pub struct DefinitionLockedV6DataRequirementsItem {
 impl Contract for DefinitionLockedV6DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface", "references", "command", "criterion", "targets"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -60609,7 +63015,7 @@ pub struct DefinitionLockedV6DataBudget {
 impl Contract for DefinitionLockedV6DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -60639,12 +63045,12 @@ pub struct DefinitionLockedV6Data {
 impl Contract for DefinitionLockedV6Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -60954,7 +63360,7 @@ impl Contract for DefinitionLockedV7DataRequirementsItemReferencesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "sha256"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -61025,12 +63431,12 @@ pub struct DefinitionLockedV7DataRequirementsItem {
 impl Contract for DefinitionLockedV7DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface", "references", "command", "criterion", "targets", "paid"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -61111,7 +63517,7 @@ pub struct DefinitionLockedV7DataBudget {
 impl Contract for DefinitionLockedV7DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -61141,12 +63547,12 @@ pub struct DefinitionLockedV7Data {
 impl Contract for DefinitionLockedV7Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -61456,7 +63862,7 @@ impl Contract for DefinitionLockedV8DataRequirementsItemReferencesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "sha256"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -61508,7 +63914,7 @@ pub struct DefinitionLockedV8DataRequirementsItemHeldOutItem {
 impl Contract for DefinitionLockedV8DataRequirementsItemHeldOutItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["files"])?;
-        deep_contracts::check_member(members, at, "files", &RULE_184)?;
+        deep_contracts::check_member(members, at, "files", &RULE_190)?;
         Ok(Self {
             files: deep_contracts::required(members, at, "files")?,
         })
@@ -61549,12 +63955,12 @@ pub struct DefinitionLockedV8DataRequirementsItem {
 impl Contract for DefinitionLockedV8DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface", "references", "command", "criterion", "targets", "paid", "runs", "held_out"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -61563,7 +63969,7 @@ impl Contract for DefinitionLockedV8DataRequirementsItem {
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
         deep_contracts::check_member(members, at, "criterion", &RULE_6)?;
         deep_contracts::check_member(members, at, "targets", &RULE_54)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_182)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_188)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
             text: deep_contracts::required(members, at, "text")?,
@@ -61644,7 +64050,7 @@ pub struct DefinitionLockedV8DataBudget {
 impl Contract for DefinitionLockedV8DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -61674,12 +64080,12 @@ pub struct DefinitionLockedV8Data {
 impl Contract for DefinitionLockedV8Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -61989,7 +64395,7 @@ impl Contract for DefinitionLockedV9DataRequirementsItemReferencesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "sha256"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -62041,7 +64447,7 @@ pub struct DefinitionLockedV9DataRequirementsItemHeldOutItem {
 impl Contract for DefinitionLockedV9DataRequirementsItemHeldOutItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["files"])?;
-        deep_contracts::check_member(members, at, "files", &RULE_184)?;
+        deep_contracts::check_member(members, at, "files", &RULE_190)?;
         Ok(Self {
             files: deep_contracts::required(members, at, "files")?,
         })
@@ -62083,12 +64489,12 @@ pub struct DefinitionLockedV9DataRequirementsItem {
 impl Contract for DefinitionLockedV9DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface", "references", "command", "criterion", "targets", "paid", "runs", "held_out", "timing"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -62097,7 +64503,7 @@ impl Contract for DefinitionLockedV9DataRequirementsItem {
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
         deep_contracts::check_member(members, at, "criterion", &RULE_6)?;
         deep_contracts::check_member(members, at, "targets", &RULE_54)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_182)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_188)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
             text: deep_contracts::required(members, at, "text")?,
@@ -62182,7 +64588,7 @@ pub struct DefinitionLockedV9DataBudget {
 impl Contract for DefinitionLockedV9DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -62212,12 +64618,12 @@ pub struct DefinitionLockedV9Data {
 impl Contract for DefinitionLockedV9Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -62388,7 +64794,7 @@ pub struct DefinitionRevisedDataRequirementsItem {
 impl Contract for DefinitionRevisedDataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "checks", "oracle", "depth"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "checks", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
@@ -62420,7 +64826,7 @@ pub struct DefinitionRevisedDataBudget {
 impl Contract for DefinitionRevisedDataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -62449,11 +64855,11 @@ pub struct DefinitionRevisedData {
 impl Contract for DefinitionRevisedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "hash", "base_commit", "budget", "dispute_ask"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_102)?;
-        deep_contracts::check_member(members, at, "dispute_ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
+        deep_contracts::check_member(members, at, "dispute_ask", &RULE_109)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -62639,7 +65045,7 @@ pub struct DefinitionStoodInDataRequirementsItemStandIn {
 impl Contract for DefinitionStoodInDataRequirementsItemStandIn {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["surface", "hash"])?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         Ok(Self {
             surface: deep_contracts::required(members, at, "surface")?,
             hash: deep_contracts::required(members, at, "hash")?,
@@ -62662,7 +65068,7 @@ pub struct DefinitionStoodInDataRequirementsItem {
 impl Contract for DefinitionStoodInDataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "stand_in"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_181)?;
+        deep_contracts::check_member(members, at, "id", &RULE_187)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
             stand_in: deep_contracts::required(members, at, "stand_in")?,
@@ -62686,8 +65092,8 @@ pub struct DefinitionStoodInData {
 impl Contract for DefinitionStoodInData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_90)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "requirements", &RULE_72)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
@@ -62908,7 +65314,7 @@ impl Contract for DeliveryOutcome {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -63098,7 +65504,7 @@ impl Contract for DeliveryOutcomeV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -63205,7 +65611,7 @@ impl Contract for DocPatchedDataWriter {
     }
 }
 
-static PATTERN_185: &[deep_contracts::Inst] = &[
+static PATTERN_191: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (95, 95), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (95, 95), (97, 122)]),
@@ -63225,7 +65631,7 @@ static PATTERN_185: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_186: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_185, values: Some(&RULE_4) };
+static RULE_192: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_191, values: Some(&RULE_4) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocPatchedDataAchieved {
@@ -63238,9 +65644,9 @@ pub struct DocPatchedDataAchieved {
 impl Contract for DocPatchedDataAchieved {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["created", "updated", "deleted", "unchanged"])?;
-        deep_contracts::check_member(members, at, "created", &RULE_186)?;
+        deep_contracts::check_member(members, at, "created", &RULE_192)?;
         deep_contracts::check_member(members, at, "updated", &RULE_4)?;
-        deep_contracts::check_member(members, at, "deleted", &RULE_186)?;
+        deep_contracts::check_member(members, at, "deleted", &RULE_192)?;
         Ok(Self {
             created: deep_contracts::required(members, at, "created")?,
             updated: deep_contracts::required(members, at, "updated")?,
@@ -63270,7 +65676,7 @@ pub struct DocPatchedData {
 impl Contract for DocPatchedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["doc", "rev", "patch", "writer", "achieved"])?;
-        deep_contracts::check_member(members, at, "doc", &RULE_159)?;
+        deep_contracts::check_member(members, at, "doc", &RULE_165)?;
         deep_contracts::check_member(members, at, "rev", &RULE_4)?;
         deep_contracts::check_member(members, at, "patch", &RULE_0)?;
         Ok(Self {
@@ -63313,7 +65719,7 @@ impl Contract for DocPatched {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -63384,9 +65790,9 @@ impl Contract for DocPatchedV2Kind {
     }
 }
 
-static RULE_187: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: Some(deep_contracts::Format::Ulid), pattern: None };
+static RULE_193: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: Some(deep_contracts::Format::Ulid), pattern: None };
 
-static RULE_188: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_187);
+static RULE_194: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_193);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocPatchedV2DataWriter {
@@ -63435,9 +65841,9 @@ pub struct DocPatchedV2DataAchieved {
 impl Contract for DocPatchedV2DataAchieved {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["created", "updated", "deleted", "unchanged"])?;
-        deep_contracts::check_member(members, at, "created", &RULE_186)?;
+        deep_contracts::check_member(members, at, "created", &RULE_192)?;
         deep_contracts::check_member(members, at, "updated", &RULE_4)?;
-        deep_contracts::check_member(members, at, "deleted", &RULE_186)?;
+        deep_contracts::check_member(members, at, "deleted", &RULE_192)?;
         Ok(Self {
             created: deep_contracts::required(members, at, "created")?,
             updated: deep_contracts::required(members, at, "updated")?,
@@ -63455,7 +65861,7 @@ impl Contract for DocPatchedV2DataAchieved {
     }
 }
 
-static PATTERN_189: &[deep_contracts::Inst] = &[
+static PATTERN_195: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(97, 122)]),
@@ -63476,7 +65882,7 @@ static PATTERN_189: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_190: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_189) };
+static RULE_196: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_195) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocPatchedV2Data {
@@ -63493,11 +65899,11 @@ pub struct DocPatchedV2Data {
 impl Contract for DocPatchedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["doc", "rev", "patch", "writer", "achieved", "hash", "layer", "thread"])?;
-        deep_contracts::check_member(members, at, "doc", &RULE_159)?;
+        deep_contracts::check_member(members, at, "doc", &RULE_165)?;
         deep_contracts::check_member(members, at, "rev", &RULE_4)?;
-        deep_contracts::check_member(members, at, "patch", &RULE_188)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
-        deep_contracts::check_member(members, at, "layer", &RULE_190)?;
+        deep_contracts::check_member(members, at, "patch", &RULE_194)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
+        deep_contracts::check_member(members, at, "layer", &RULE_196)?;
         deep_contracts::check_member(members, at, "thread", &RULE_16)?;
         Ok(Self {
             doc: deep_contracts::required(members, at, "doc")?,
@@ -63545,7 +65951,7 @@ impl Contract for DocPatchedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -63631,12 +66037,13 @@ pub enum DoctorItemCode {
     FootprintUnknown,
     ProofsUnreadable,
     HookOutsideContract,
+    SourceUnresolved,
     Unknown,
 }
 
 impl DoctorItemCode {
     /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
-    pub const ALL: &'static [Self] = &[Self::Healthy, Self::BinaryMissing, Self::VersionUncovered, Self::HooksMissing, Self::HooksDisabled, Self::HooksUntrusted, Self::McpUnregistered, Self::StatuslineMissing, Self::SignedOut, Self::NestedSession, Self::TimingRelationBroken, Self::TelemetryUnreadable, Self::NotChecked, Self::HubUnreachable, Self::DiskLow, Self::PortsTaken, Self::BillingApiKey, Self::BinaryDiffers, Self::TokenExpiring, Self::PromptFailed, Self::DeprecatedUsed, Self::GpuUnsupported, Self::RenderFailed, Self::JobFailing, Self::HookProgramMissing, Self::NotificationsOff, Self::ServiceUnpromoted, Self::StatuslineShadowed, Self::PackRefused, Self::PolkitActionMissing, Self::HooksModified, Self::ModOverridesGuard, Self::NotLoaded, Self::HandlerSetAside, Self::FootprintUnknown, Self::ProofsUnreadable, Self::HookOutsideContract, Self::Unknown];
+    pub const ALL: &'static [Self] = &[Self::Healthy, Self::BinaryMissing, Self::VersionUncovered, Self::HooksMissing, Self::HooksDisabled, Self::HooksUntrusted, Self::McpUnregistered, Self::StatuslineMissing, Self::SignedOut, Self::NestedSession, Self::TimingRelationBroken, Self::TelemetryUnreadable, Self::NotChecked, Self::HubUnreachable, Self::DiskLow, Self::PortsTaken, Self::BillingApiKey, Self::BinaryDiffers, Self::TokenExpiring, Self::PromptFailed, Self::DeprecatedUsed, Self::GpuUnsupported, Self::RenderFailed, Self::JobFailing, Self::HookProgramMissing, Self::NotificationsOff, Self::ServiceUnpromoted, Self::StatuslineShadowed, Self::PackRefused, Self::PolkitActionMissing, Self::HooksModified, Self::ModOverridesGuard, Self::NotLoaded, Self::HandlerSetAside, Self::FootprintUnknown, Self::ProofsUnreadable, Self::HookOutsideContract, Self::SourceUnresolved, Self::Unknown];
 }
 
 impl Contract for DoctorItemCode {
@@ -63679,6 +66086,7 @@ impl Contract for DoctorItemCode {
             "footprint_unknown" => Ok(Self::FootprintUnknown),
             "proofs_unreadable" => Ok(Self::ProofsUnreadable),
             "hook_outside_contract" => Ok(Self::HookOutsideContract),
+            "source_unresolved" => Ok(Self::SourceUnresolved),
             "unknown" => Ok(Self::Unknown),
             other => Err(format!("{at}: {other:?} is not one of the listed values")),
         }
@@ -63722,6 +66130,7 @@ impl Contract for DoctorItemCode {
             Self::FootprintUnknown => "footprint_unknown",
             Self::ProofsUnreadable => "proofs_unreadable",
             Self::HookOutsideContract => "hook_outside_contract",
+            Self::SourceUnresolved => "source_unresolved",
             Self::Unknown => "unknown",
         }.to_string())
     }
@@ -63859,7 +66268,7 @@ impl Contract for ErrorCode {
     }
 }
 
-static RULE_191: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_2) };
+static RULE_197: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_2) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Error {
@@ -63876,7 +66285,7 @@ impl Contract for Error {
         let members = deep_contracts::members(value, at, &["code", "retryable", "remediation", "path", "actual", "evidence"])?;
         deep_contracts::check_member(members, at, "remediation", &RULE_3)?;
         deep_contracts::check_member(members, at, "actual", &RULE_15)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_191)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_197)?;
         Ok(Self {
             code: deep_contracts::required(members, at, "code")?,
             retryable: deep_contracts::required(members, at, "retryable")?,
@@ -64006,7 +66415,7 @@ impl Contract for ErrorV2 {
         let members = deep_contracts::members(value, at, &["code", "retryable", "remediation", "path", "actual", "evidence"])?;
         deep_contracts::check_member(members, at, "remediation", &RULE_3)?;
         deep_contracts::check_member(members, at, "actual", &RULE_15)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_191)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_197)?;
         Ok(Self {
             code: deep_contracts::required(members, at, "code")?,
             retryable: deep_contracts::required(members, at, "retryable")?,
@@ -64139,7 +66548,7 @@ impl Contract for ErrorV3 {
         let members = deep_contracts::members(value, at, &["code", "retryable", "remediation", "path", "actual", "evidence"])?;
         deep_contracts::check_member(members, at, "remediation", &RULE_3)?;
         deep_contracts::check_member(members, at, "actual", &RULE_15)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_191)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_197)?;
         Ok(Self {
             code: deep_contracts::required(members, at, "code")?,
             retryable: deep_contracts::required(members, at, "retryable")?,
@@ -64275,7 +66684,7 @@ impl Contract for ErrorV4 {
         let members = deep_contracts::members(value, at, &["code", "retryable", "remediation", "path", "actual", "evidence"])?;
         deep_contracts::check_member(members, at, "remediation", &RULE_3)?;
         deep_contracts::check_member(members, at, "actual", &RULE_15)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_191)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_197)?;
         Ok(Self {
             code: deep_contracts::required(members, at, "code")?,
             retryable: deep_contracts::required(members, at, "retryable")?,
@@ -64421,7 +66830,7 @@ impl Contract for ErrorV5 {
         let members = deep_contracts::members(value, at, &["code", "retryable", "remediation", "path", "actual", "evidence", "schema", "loaded", "total", "retry_after_ms"])?;
         deep_contracts::check_member(members, at, "remediation", &RULE_3)?;
         deep_contracts::check_member(members, at, "actual", &RULE_15)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_191)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_197)?;
         deep_contracts::check_member(members, at, "loaded", &RULE_63)?;
         deep_contracts::check_member(members, at, "total", &RULE_49)?;
         deep_contracts::check_member(members, at, "retry_after_ms", &RULE_49)?;
@@ -64588,7 +66997,7 @@ pub struct EvidencePutData {
 impl Contract for EvidencePutData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["sha256", "kind", "source", "origin", "redaction", "license", "step_times"])?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         deep_contracts::check_member(members, at, "kind", &RULE_6)?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
         deep_contracts::check_member(members, at, "license", &RULE_6)?;
@@ -64636,7 +67045,7 @@ impl Contract for EvidencePut {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -64715,7 +67124,7 @@ pub struct EvidenceRemovedData {
 impl Contract for EvidenceRemovedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["sha256"])?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             sha256: deep_contracts::required(members, at, "sha256")?,
         })
@@ -64748,7 +67157,7 @@ impl Contract for EvidenceRemoved {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -64915,7 +67324,7 @@ impl Contract for EvidenceStoredDataRedaction {
     }
 }
 
-static RULE_192: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_90) };
+static RULE_198: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_93) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvidenceStoredDataStepTimesItem {
@@ -64961,11 +67370,11 @@ pub struct EvidenceStoredData {
 impl Contract for EvidenceStoredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["sha256", "kind", "type", "size", "origin", "redaction", "license", "derived_from", "step_times"])?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         deep_contracts::check_member(members, at, "kind", &RULE_6)?;
         deep_contracts::check_member(members, at, "size", &RULE_4)?;
         deep_contracts::check_member(members, at, "license", &RULE_6)?;
-        deep_contracts::check_member(members, at, "derived_from", &RULE_192)?;
+        deep_contracts::check_member(members, at, "derived_from", &RULE_198)?;
         Ok(Self {
             sha256: deep_contracts::required(members, at, "sha256")?,
             kind: deep_contracts::required(members, at, "kind")?,
@@ -65014,7 +67423,7 @@ impl Contract for EvidenceStored {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -65094,7 +67503,7 @@ impl Contract for ExitCode {
     }
 }
 
-static PATTERN_193: &[deep_contracts::Inst] = &[
+static PATTERN_199: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(100, 100)]),
     deep_contracts::Inst::Char(&[(49, 49)]),
     deep_contracts::Inst::Char(&[(58, 58)]),
@@ -65165,9 +67574,9 @@ static PATTERN_193: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_194: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_193) };
+static RULE_200: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_199) };
 
-static PATTERN_195: &[deep_contracts::Inst] = &[
+static PATTERN_201: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 3),
     deep_contracts::Inst::Char(&[(48, 48)]),
     deep_contracts::Inst::Jmp(20),
@@ -65191,7 +67600,7 @@ static PATTERN_195: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_196: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_195, values: Some(&RULE_194) };
+static RULE_202: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_201, values: Some(&RULE_200) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionComposeProvidesItem {
@@ -65202,7 +67611,7 @@ pub struct ExtensionComposeProvidesItem {
 impl Contract for ExtensionComposeProvidesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["schema", "digests"])?;
-        deep_contracts::check_member(members, at, "digests", &RULE_196)?;
+        deep_contracts::check_member(members, at, "digests", &RULE_202)?;
         Ok(Self {
             schema: deep_contracts::optional(members, at, "schema")?,
             digests: deep_contracts::optional(members, at, "digests")?,
@@ -65220,9 +67629,9 @@ impl Contract for ExtensionComposeProvidesItem {
     }
 }
 
-static RULE_197: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: None };
+static RULE_203: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: None };
 
-static PATTERN_198: &[deep_contracts::Inst] = &[
+static PATTERN_204: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (95, 95), (97, 122)]),
@@ -65235,7 +67644,7 @@ static PATTERN_198: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_199: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_198) };
+static RULE_205: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_204) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionComposeUsesItem {
@@ -65247,7 +67656,7 @@ pub struct ExtensionComposeUsesItem {
 impl Contract for ExtensionComposeUsesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["schema", "from", "optional"])?;
-        deep_contracts::check_member(members, at, "from", &RULE_199)?;
+        deep_contracts::check_member(members, at, "from", &RULE_205)?;
         Ok(Self {
             schema: deep_contracts::optional(members, at, "schema")?,
             from: deep_contracts::optional(members, at, "from")?,
@@ -65269,7 +67678,7 @@ impl Contract for ExtensionComposeUsesItem {
     }
 }
 
-static RULE_200: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(64), items: Some(&RULE_199) };
+static RULE_206: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(64), items: Some(&RULE_205) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionCompose {
@@ -65281,9 +67690,9 @@ pub struct ExtensionCompose {
 impl Contract for ExtensionCompose {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["provides", "uses", "pieces"])?;
-        deep_contracts::check_member(members, at, "provides", &RULE_197)?;
-        deep_contracts::check_member(members, at, "uses", &RULE_197)?;
-        deep_contracts::check_member(members, at, "pieces", &RULE_200)?;
+        deep_contracts::check_member(members, at, "provides", &RULE_203)?;
+        deep_contracts::check_member(members, at, "uses", &RULE_203)?;
+        deep_contracts::check_member(members, at, "pieces", &RULE_206)?;
         Ok(Self {
             provides: deep_contracts::optional(members, at, "provides")?,
             uses: deep_contracts::optional(members, at, "uses")?,
@@ -65332,7 +67741,7 @@ impl Contract for ExtensionContractStability {
     }
 }
 
-static PATTERN_201: &[deep_contracts::Inst] = &[
+static PATTERN_207: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 46), (48, 57), (64, 90), (95, 95), (97, 122)]),
@@ -65340,9 +67749,9 @@ static PATTERN_201: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_202: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_201) };
+static RULE_208: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_207) };
 
-static RULE_203: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_202) };
+static RULE_209: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_208) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionContractRequires {
@@ -65352,7 +67761,7 @@ pub struct ExtensionContractRequires {
 impl Contract for ExtensionContractRequires {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["preview"])?;
-        deep_contracts::check_member(members, at, "preview", &RULE_203)?;
+        deep_contracts::check_member(members, at, "preview", &RULE_209)?;
         Ok(Self {
             preview: deep_contracts::optional(members, at, "preview")?,
         })
@@ -65366,7 +67775,7 @@ impl Contract for ExtensionContractRequires {
     }
 }
 
-static PATTERN_204: &[deep_contracts::Inst] = &[
+static PATTERN_210: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(46, 46), (48, 57), (65, 90), (95, 95), (97, 122)]),
@@ -65374,9 +67783,9 @@ static PATTERN_204: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_205: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_204) };
+static RULE_211: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_210) };
 
-static RULE_206: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_205) };
+static RULE_212: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_211) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionContract {
@@ -65388,7 +67797,7 @@ pub struct ExtensionContract {
 impl Contract for ExtensionContract {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["stability", "requires", "calls"])?;
-        deep_contracts::check_member(members, at, "calls", &RULE_206)?;
+        deep_contracts::check_member(members, at, "calls", &RULE_212)?;
         Ok(Self {
             stability: deep_contracts::optional(members, at, "stability")?,
             requires: deep_contracts::optional(members, at, "requires")?,
@@ -65410,7 +67819,7 @@ impl Contract for ExtensionContract {
     }
 }
 
-static RULE_207: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_169) };
+static RULE_213: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_175) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionEdges {
@@ -65421,8 +67830,8 @@ pub struct ExtensionEdges {
 impl Contract for ExtensionEdges {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["conflicts", "kernel"])?;
-        deep_contracts::check_member(members, at, "conflicts", &RULE_200)?;
-        deep_contracts::check_member(members, at, "kernel", &RULE_207)?;
+        deep_contracts::check_member(members, at, "conflicts", &RULE_206)?;
+        deep_contracts::check_member(members, at, "kernel", &RULE_213)?;
         Ok(Self {
             conflicts: deep_contracts::optional(members, at, "conflicts")?,
             kernel: deep_contracts::optional(members, at, "kernel")?,
@@ -65512,7 +67921,7 @@ impl Contract for ExtensionHostHostOwnsItem {
     }
 }
 
-static RULE_208: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1), items: None };
+static RULE_214: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionHostHost {
@@ -65524,7 +67933,7 @@ pub struct ExtensionHostHost {
 impl Contract for ExtensionHostHost {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "lives", "owns"])?;
-        deep_contracts::check_member(members, at, "owns", &RULE_208)?;
+        deep_contracts::check_member(members, at, "owns", &RULE_214)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
             lives: deep_contracts::required(members, at, "lives")?,
@@ -65561,7 +67970,7 @@ impl Contract for ExtensionHost {
     }
 }
 
-static PATTERN_209: &[deep_contracts::Inst] = &[
+static PATTERN_215: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 3),
     deep_contracts::Inst::Char(&[(48, 48)]),
     deep_contracts::Inst::Jmp(7),
@@ -65638,7 +68047,7 @@ static PATTERN_209: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_210: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_209) };
+static RULE_216: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_215) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionManifestAccess {
@@ -65660,7 +68069,7 @@ impl Contract for ExtensionManifestAccess {
     }
 }
 
-static PATTERN_211: &[deep_contracts::Inst] = &[
+static PATTERN_217: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 46), (48, 57), (95, 95), (97, 122)]),
@@ -65668,7 +68077,7 @@ static PATTERN_211: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_212: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_211) };
+static RULE_218: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_217) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtensionManifestPanelsItemArea {
@@ -65743,7 +68152,7 @@ pub struct ExtensionManifestPanelsItem {
 impl Contract for ExtensionManifestPanelsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "area", "media"])?;
-        deep_contracts::check_member(members, at, "name", &RULE_212)?;
+        deep_contracts::check_member(members, at, "name", &RULE_218)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
             area: deep_contracts::required(members, at, "area")?,
@@ -65807,7 +68216,7 @@ pub struct ExtensionManifestProvidesItem {
 impl Contract for ExtensionManifestProvidesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["interface", "kind", "minor"])?;
-        deep_contracts::check_member(members, at, "interface", &RULE_169)?;
+        deep_contracts::check_member(members, at, "interface", &RULE_175)?;
         deep_contracts::check_member(members, at, "minor", &RULE_4)?;
         Ok(Self {
             interface: deep_contracts::required(members, at, "interface")?,
@@ -65834,9 +68243,9 @@ pub struct ExtensionManifestUsesItem {
 impl Contract for ExtensionManifestUsesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["interface", "minor", "digest"])?;
-        deep_contracts::check_member(members, at, "interface", &RULE_169)?;
+        deep_contracts::check_member(members, at, "interface", &RULE_175)?;
         deep_contracts::check_member(members, at, "minor", &RULE_4)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_194)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_200)?;
         Ok(Self {
             interface: deep_contracts::required(members, at, "interface")?,
             minor: deep_contracts::required(members, at, "minor")?,
@@ -65852,7 +68261,7 @@ impl Contract for ExtensionManifestUsesItem {
     }
 }
 
-static PATTERN_213: &[deep_contracts::Inst] = &[
+static PATTERN_219: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 46), (48, 57), (64, 64), (95, 95), (97, 122)]),
@@ -65860,11 +68269,11 @@ static PATTERN_213: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_214: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_213) };
+static RULE_220: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_219) };
 
-static RULE_215: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_214) };
+static RULE_221: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_220) };
 
-static RULE_216: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_212) };
+static RULE_222: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_218) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionManifest {
@@ -65888,17 +68297,17 @@ pub struct ExtensionManifest {
 impl Contract for ExtensionManifest {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "version", "digest", "publisher_key", "access", "panels", "provides", "uses", "replaces", "events", "stores", "checks", "codes", "notices", "actions"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_199)?;
-        deep_contracts::check_member(members, at, "version", &RULE_210)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_194)?;
+        deep_contracts::check_member(members, at, "id", &RULE_205)?;
+        deep_contracts::check_member(members, at, "version", &RULE_216)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_200)?;
         deep_contracts::check_member(members, at, "publisher_key", &RULE_6)?;
-        deep_contracts::check_member(members, at, "replaces", &RULE_215)?;
-        deep_contracts::check_member(members, at, "events", &RULE_216)?;
-        deep_contracts::check_member(members, at, "stores", &RULE_216)?;
-        deep_contracts::check_member(members, at, "checks", &RULE_216)?;
-        deep_contracts::check_member(members, at, "codes", &RULE_216)?;
-        deep_contracts::check_member(members, at, "notices", &RULE_216)?;
-        deep_contracts::check_member(members, at, "actions", &RULE_216)?;
+        deep_contracts::check_member(members, at, "replaces", &RULE_221)?;
+        deep_contracts::check_member(members, at, "events", &RULE_222)?;
+        deep_contracts::check_member(members, at, "stores", &RULE_222)?;
+        deep_contracts::check_member(members, at, "checks", &RULE_222)?;
+        deep_contracts::check_member(members, at, "codes", &RULE_222)?;
+        deep_contracts::check_member(members, at, "notices", &RULE_222)?;
+        deep_contracts::check_member(members, at, "actions", &RULE_222)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
             version: deep_contracts::required(members, at, "version")?,
@@ -66043,7 +68452,7 @@ pub struct ForgeRefusedData {
 impl Contract for ForgeRefusedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "session", "action", "target", "call"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "session", &RULE_6)?;
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "call", &RULE_16)?;
@@ -66383,7 +68792,7 @@ impl Contract for HandlerFailedWriter {
     }
 }
 
-static RULE_217: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_19) };
+static RULE_223: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_19) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandlerFailedData {
@@ -66396,8 +68805,8 @@ pub struct HandlerFailedData {
 impl Contract for HandlerFailedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["extension", "hook", "call", "reason"])?;
-        deep_contracts::check_member(members, at, "extension", &RULE_199)?;
-        deep_contracts::check_member(members, at, "hook", &RULE_217)?;
+        deep_contracts::check_member(members, at, "extension", &RULE_205)?;
+        deep_contracts::check_member(members, at, "hook", &RULE_223)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
         deep_contracts::check_member(members, at, "reason", &RULE_6)?;
         Ok(Self {
@@ -66526,8 +68935,8 @@ pub struct HandlerSetAsideData {
 impl Contract for HandlerSetAsideData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["extension", "hook", "call", "failures", "last"])?;
-        deep_contracts::check_member(members, at, "extension", &RULE_199)?;
-        deep_contracts::check_member(members, at, "hook", &RULE_217)?;
+        deep_contracts::check_member(members, at, "extension", &RULE_205)?;
+        deep_contracts::check_member(members, at, "hook", &RULE_223)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
         deep_contracts::check_member(members, at, "failures", &RULE_5)?;
         deep_contracts::check_member(members, at, "last", &RULE_6)?;
@@ -66611,9 +69020,9 @@ impl Contract for HandlerSetAside {
     }
 }
 
-static RULE_218: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(16), items: Some(&RULE_53) };
+static RULE_224: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(16), items: Some(&RULE_53) };
 
-static PATTERN_219: &[deep_contracts::Inst] = &[
+static PATTERN_225: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (95, 95), (97, 122)]),
@@ -66647,11 +69056,11 @@ static PATTERN_219: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_220: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(128), format: None, pattern: Some(PATTERN_219) };
+static RULE_226: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(128), format: None, pattern: Some(PATTERN_225) };
 
-static RULE_221: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(32), items: Some(&RULE_220) };
+static RULE_227: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(32), items: Some(&RULE_226) };
 
-static PATTERN_222: &[deep_contracts::Inst] = &[
+static PATTERN_228: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 11),
     deep_contracts::Inst::Char(&[(106, 106)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
@@ -66682,9 +69091,9 @@ static PATTERN_222: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_223: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(16), format: None, pattern: Some(PATTERN_222) };
+static RULE_229: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(16), format: None, pattern: Some(PATTERN_228) };
 
-static PATTERN_224: &[deep_contracts::Inst] = &[
+static PATTERN_230: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(45, 45)]),
     deep_contracts::Inst::Split(2, 3),
     deep_contracts::Inst::Char(&[(45, 45)]),
@@ -66695,7 +69104,7 @@ static PATTERN_224: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_225: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(64), format: None, pattern: Some(PATTERN_224) };
+static RULE_231: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(64), format: None, pattern: Some(PATTERN_230) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeavyCommand {
@@ -66710,10 +69119,10 @@ impl Contract for HeavyCommand {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "argv_prefix", "kinds", "jobs", "jobs_flag"])?;
         deep_contracts::check_member(members, at, "name", &RULE_53)?;
-        deep_contracts::check_member(members, at, "argv_prefix", &RULE_218)?;
-        deep_contracts::check_member(members, at, "kinds", &RULE_221)?;
-        deep_contracts::check_member(members, at, "jobs", &RULE_223)?;
-        deep_contracts::check_member(members, at, "jobs_flag", &RULE_225)?;
+        deep_contracts::check_member(members, at, "argv_prefix", &RULE_224)?;
+        deep_contracts::check_member(members, at, "kinds", &RULE_227)?;
+        deep_contracts::check_member(members, at, "jobs", &RULE_229)?;
+        deep_contracts::check_member(members, at, "jobs_flag", &RULE_231)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
             argv_prefix: deep_contracts::required(members, at, "argv_prefix")?,
@@ -66749,10 +69158,10 @@ impl Contract for HeavyCommandV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "argv_prefix", "kinds", "jobs", "jobs_flag", "memory_mb"])?;
         deep_contracts::check_member(members, at, "name", &RULE_53)?;
-        deep_contracts::check_member(members, at, "argv_prefix", &RULE_218)?;
-        deep_contracts::check_member(members, at, "kinds", &RULE_221)?;
-        deep_contracts::check_member(members, at, "jobs", &RULE_223)?;
-        deep_contracts::check_member(members, at, "jobs_flag", &RULE_225)?;
+        deep_contracts::check_member(members, at, "argv_prefix", &RULE_224)?;
+        deep_contracts::check_member(members, at, "kinds", &RULE_227)?;
+        deep_contracts::check_member(members, at, "jobs", &RULE_229)?;
+        deep_contracts::check_member(members, at, "jobs_flag", &RULE_231)?;
         deep_contracts::check_member(members, at, "memory_mb", &RULE_5)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
@@ -66953,7 +69362,7 @@ impl Contract for HookAck {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ack", "hold_until_ms"])?;
         deep_contracts::check_member(members, at, "ack", &RULE_0)?;
-        deep_contracts::check_member(members, at, "hold_until_ms", &RULE_84)?;
+        deep_contracts::check_member(members, at, "hold_until_ms", &RULE_87)?;
         Ok(Self {
             ack: deep_contracts::required(members, at, "ack")?,
             hold_until_ms: deep_contracts::required(members, at, "hold_until_ms")?,
@@ -66990,7 +69399,7 @@ impl Contract for HookAckV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "ack", "hold_until_ms"])?;
         deep_contracts::check_member(members, at, "ack", &RULE_0)?;
-        deep_contracts::check_member(members, at, "hold_until_ms", &RULE_84)?;
+        deep_contracts::check_member(members, at, "hold_until_ms", &RULE_87)?;
         Ok(Self {
             v: deep_contracts::required(members, at, "v")?,
             ack: deep_contracts::required(members, at, "ack")?,
@@ -67083,7 +69492,7 @@ impl Contract for HookJoined {
     }
 }
 
-static RULE_226: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(255.0) };
+static RULE_232: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(255.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookReply {
@@ -67095,7 +69504,7 @@ pub struct HookReply {
 impl Contract for HookReply {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["exit", "stdout", "stderr"])?;
-        deep_contracts::check_member(members, at, "exit", &RULE_226)?;
+        deep_contracts::check_member(members, at, "exit", &RULE_232)?;
         Ok(Self {
             exit: deep_contracts::required(members, at, "exit")?,
             stdout: deep_contracts::required(members, at, "stdout")?,
@@ -67134,7 +69543,7 @@ pub struct HookReplyV2 {
 impl Contract for HookReplyV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "exit", "stdout", "stderr"])?;
-        deep_contracts::check_member(members, at, "exit", &RULE_226)?;
+        deep_contracts::check_member(members, at, "exit", &RULE_232)?;
         Ok(Self {
             v: deep_contracts::required(members, at, "v")?,
             exit: deep_contracts::required(members, at, "exit")?,
@@ -67164,7 +69573,7 @@ impl Contract for HookRequestV {
     }
 }
 
-static RULE_227: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(4294967295.0) };
+static RULE_233: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(4294967295.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookRequest {
@@ -67185,8 +69594,8 @@ impl Contract for HookRequest {
         deep_contracts::check_member(members, at, "agent", &RULE_3)?;
         deep_contracts::check_member(members, at, "event", &RULE_3)?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_227)?;
-        deep_contracts::check_member(members, at, "ppid", &RULE_227)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_233)?;
+        deep_contracts::check_member(members, at, "ppid", &RULE_233)?;
         deep_contracts::check_member(members, at, "matched", &RULE_40)?;
         Ok(Self {
             v: deep_contracts::required(members, at, "v")?,
@@ -67227,7 +69636,7 @@ impl Contract for HookRequestV2V {
     }
 }
 
-static PATTERN_228: &[deep_contracts::Inst] = &[
+static PATTERN_234: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(65, 90)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(48, 57), (65, 90), (95, 95)]),
@@ -67235,7 +69644,7 @@ static PATTERN_228: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_229: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_228, values: None };
+static RULE_235: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_234, values: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookRequestV2 {
@@ -67258,10 +69667,10 @@ impl Contract for HookRequestV2 {
         deep_contracts::check_member(members, at, "agent", &RULE_3)?;
         deep_contracts::check_member(members, at, "event", &RULE_3)?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_227)?;
-        deep_contracts::check_member(members, at, "ppid", &RULE_227)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_233)?;
+        deep_contracts::check_member(members, at, "ppid", &RULE_233)?;
         deep_contracts::check_member(members, at, "matched", &RULE_40)?;
-        deep_contracts::check_member(members, at, "billing", &RULE_229)?;
+        deep_contracts::check_member(members, at, "billing", &RULE_235)?;
         Ok(Self {
             v: deep_contracts::required(members, at, "v")?,
             agent: deep_contracts::required(members, at, "agent")?,
@@ -67309,7 +69718,7 @@ impl Contract for HookRequestV3V {
     }
 }
 
-static PATTERN_230: &[deep_contracts::Inst] = &[
+static PATTERN_236: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(0, 8), (14, 31), (33, 159), (161, 5759), (5761, 8191), (8203, 8231), (8234, 8238), (8240, 8286), (8288, 12287), (12289, 65278), (65280, 1114111)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(0, 8), (14, 31), (33, 159), (161, 5759), (5761, 8191), (8203, 8231), (8234, 8238), (8240, 8286), (8288, 12287), (12289, 65278), (65280, 1114111)]),
@@ -67317,15 +69726,15 @@ static PATTERN_230: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_231: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_230, values: Some(&RULE_3) };
+static RULE_237: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_236, values: Some(&RULE_3) };
 
-static RULE_232: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(4096), format: None, pattern: None };
+static RULE_238: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(4096), format: None, pattern: None };
 
-static RULE_233: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_232) };
+static RULE_239: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(256), items: Some(&RULE_238) };
 
-static RULE_234: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_230, values: Some(&RULE_233) };
+static RULE_240: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_236, values: Some(&RULE_239) };
 
-static PATTERN_235: &[deep_contracts::Inst] = &[
+static PATTERN_241: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (95, 95), (97, 122)]),
@@ -67340,11 +69749,11 @@ static PATTERN_235: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_236: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(128), format: None, pattern: Some(PATTERN_235) };
+static RULE_242: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(128), format: None, pattern: Some(PATTERN_241) };
 
-static RULE_237: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(32), items: Some(&RULE_236) };
+static RULE_243: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(32), items: Some(&RULE_242) };
 
-static RULE_238: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(65536), format: None, pattern: None };
+static RULE_244: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(65536), format: None, pattern: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookRequestV3Heavy {
@@ -67357,8 +69766,8 @@ impl Contract for HookRequestV3Heavy {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "kinds", "form"])?;
         deep_contracts::check_member(members, at, "name", &RULE_53)?;
-        deep_contracts::check_member(members, at, "kinds", &RULE_237)?;
-        deep_contracts::check_member(members, at, "form", &RULE_238)?;
+        deep_contracts::check_member(members, at, "kinds", &RULE_243)?;
+        deep_contracts::check_member(members, at, "form", &RULE_244)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
             kinds: deep_contracts::required(members, at, "kinds")?,
@@ -67390,20 +69799,22 @@ pub struct HookRequestV3 {
     pub payload: deep_contracts::Value,
     pub late: Option<bool>,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
+    pub inbox: Option<String>,
 }
 
 impl Contract for HookRequestV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "payload", "late", "billing"])?;
+        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "payload", "late", "billing", "inbox"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_3)?;
         deep_contracts::check_member(members, at, "event", &RULE_3)?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_227)?;
-        deep_contracts::check_member(members, at, "ppid", &RULE_227)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_233)?;
+        deep_contracts::check_member(members, at, "ppid", &RULE_233)?;
         deep_contracts::check_member(members, at, "matched", &RULE_40)?;
-        deep_contracts::check_member(members, at, "notes", &RULE_231)?;
-        deep_contracts::check_member(members, at, "stage", &RULE_234)?;
-        deep_contracts::check_member(members, at, "billing", &RULE_229)?;
+        deep_contracts::check_member(members, at, "notes", &RULE_237)?;
+        deep_contracts::check_member(members, at, "stage", &RULE_240)?;
+        deep_contracts::check_member(members, at, "billing", &RULE_235)?;
+        deep_contracts::check_member(members, at, "inbox", &RULE_6)?;
         Ok(Self {
             v: deep_contracts::required(members, at, "v")?,
             agent: deep_contracts::required(members, at, "agent")?,
@@ -67419,6 +69830,7 @@ impl Contract for HookRequestV3 {
             payload: deep_contracts::required(members, at, "payload")?,
             late: deep_contracts::optional(members, at, "late")?,
             billing: deep_contracts::optional(members, at, "billing")?,
+            inbox: deep_contracts::optional(members, at, "inbox")?,
         })
     }
     fn to_json(&self) -> Value {
@@ -67447,11 +69859,14 @@ impl Contract for HookRequestV3 {
         if let Some(value) = &self.billing {
             members.push(("billing".to_string(), value.to_json()));
         }
+        if let Some(value) = &self.inbox {
+            members.push(("inbox".to_string(), value.to_json()));
+        }
         Value::Object(members)
     }
 }
 
-static RULE_239: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(64), format: None, pattern: Some(PATTERN_30) };
+static RULE_245: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(64), format: None, pattern: Some(PATTERN_30) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookTemplateHook {
@@ -67489,7 +69904,7 @@ impl Contract for HookTemplateHook {
     }
 }
 
-static RULE_240: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(1024), format: None, pattern: None };
+static RULE_246: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(1024), format: None, pattern: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookTemplateFieldsValueHandleType;
@@ -67596,7 +70011,7 @@ impl Contract for HookTemplateFieldsValueOneOfType {
     }
 }
 
-static PATTERN_241: &[deep_contracts::Inst] = &[
+static PATTERN_247: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (65, 90), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(32, 32), (45, 46), (48, 57), (65, 90), (95, 95), (97, 122)]),
@@ -67604,9 +70019,9 @@ static PATTERN_241: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_242: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(64), format: None, pattern: Some(PATTERN_241) };
+static RULE_248: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(64), format: None, pattern: Some(PATTERN_247) };
 
-static RULE_243: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_242) };
+static RULE_249: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_248) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookTemplateFieldsValueOneOf {
@@ -67617,7 +70032,7 @@ pub struct HookTemplateFieldsValueOneOf {
 impl Contract for HookTemplateFieldsValueOneOf {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["type", "values"])?;
-        deep_contracts::check_member(members, at, "values", &RULE_243)?;
+        deep_contracts::check_member(members, at, "values", &RULE_249)?;
         Ok(Self {
             r#type: deep_contracts::required(members, at, "type")?,
             values: deep_contracts::required(members, at, "values")?,
@@ -67659,7 +70074,7 @@ impl Contract for HookTemplateFieldsValue {
     }
 }
 
-static RULE_244: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_30, values: None };
+static RULE_250: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_30, values: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookTemplate {
@@ -67672,9 +70087,9 @@ pub struct HookTemplate {
 impl Contract for HookTemplate {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "hook", "text", "fields"])?;
-        deep_contracts::check_member(members, at, "name", &RULE_239)?;
-        deep_contracts::check_member(members, at, "text", &RULE_240)?;
-        deep_contracts::check_member(members, at, "fields", &RULE_244)?;
+        deep_contracts::check_member(members, at, "name", &RULE_245)?;
+        deep_contracts::check_member(members, at, "text", &RULE_246)?;
+        deep_contracts::check_member(members, at, "fields", &RULE_250)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
             hook: deep_contracts::required(members, at, "hook")?,
@@ -67728,7 +70143,7 @@ impl Contract for HostChangedWriter {
     }
 }
 
-static RULE_245: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1024), items: Some(&RULE_6) };
+static RULE_251: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1024), items: Some(&RULE_6) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostChangedDataGrant {
@@ -67767,7 +70182,7 @@ impl Contract for HostChangedDataFingerprintItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["target", "sha256"])?;
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_100)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_103)?;
         Ok(Self {
             target: deep_contracts::required(members, at, "target")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -67781,11 +70196,11 @@ impl Contract for HostChangedDataFingerprintItem {
     }
 }
 
-static RULE_246: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1024), items: None };
+static RULE_252: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1024), items: None };
 
-static RULE_247: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_106);
+static RULE_253: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_109);
 
-static RULE_248: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_132);
+static RULE_254: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_138);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostChangedData {
@@ -67804,11 +70219,11 @@ impl Contract for HostChangedData {
         let members = deep_contracts::members(value, at, &["host", "change", "changes", "undo", "grant", "fingerprint", "ask", "run"])?;
         deep_contracts::check_member(members, at, "host", &RULE_6)?;
         deep_contracts::check_member(members, at, "change", &RULE_6)?;
-        deep_contracts::check_member(members, at, "changes", &RULE_245)?;
+        deep_contracts::check_member(members, at, "changes", &RULE_251)?;
         deep_contracts::check_member(members, at, "undo", &RULE_14)?;
-        deep_contracts::check_member(members, at, "fingerprint", &RULE_246)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_247)?;
-        deep_contracts::check_member(members, at, "run", &RULE_248)?;
+        deep_contracts::check_member(members, at, "fingerprint", &RULE_252)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_253)?;
+        deep_contracts::check_member(members, at, "run", &RULE_254)?;
         Ok(Self {
             host: deep_contracts::required(members, at, "host")?,
             change: deep_contracts::required(members, at, "change")?,
@@ -68201,9 +70616,9 @@ impl Contract for HostUndoneData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["host", "grant", "undone", "left", "partial", "stopped", "run"])?;
         deep_contracts::check_member(members, at, "host", &RULE_6)?;
-        deep_contracts::check_member(members, at, "undone", &RULE_246)?;
-        deep_contracts::check_member(members, at, "left", &RULE_246)?;
-        deep_contracts::check_member(members, at, "run", &RULE_248)?;
+        deep_contracts::check_member(members, at, "undone", &RULE_252)?;
+        deep_contracts::check_member(members, at, "left", &RULE_252)?;
+        deep_contracts::check_member(members, at, "run", &RULE_254)?;
         Ok(Self {
             host: deep_contracts::required(members, at, "host")?,
             grant: deep_contracts::required(members, at, "grant")?,
@@ -68324,7 +70739,7 @@ impl Contract for HubStoppedWriter {
     }
 }
 
-static PATTERN_249: &[deep_contracts::Inst] = &[
+static PATTERN_255: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 16),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(105, 105)]),
@@ -68362,7 +70777,7 @@ static PATTERN_249: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_250: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_249) };
+static RULE_256: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_255) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HubStoppedData {
@@ -68372,7 +70787,7 @@ pub struct HubStoppedData {
 impl Contract for HubStoppedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["reason"])?;
-        deep_contracts::check_member(members, at, "reason", &RULE_250)?;
+        deep_contracts::check_member(members, at, "reason", &RULE_256)?;
         Ok(Self {
             reason: deep_contracts::required(members, at, "reason")?,
         })
@@ -68514,7 +70929,7 @@ impl Contract for IssueDraftedDataBecause {
     }
 }
 
-static RULE_251: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_173);
+static RULE_257: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_179);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct IssueDraftedDataItemsItem {
@@ -68560,9 +70975,9 @@ impl Contract for IssueDraftedData {
         let members = deep_contracts::members(value, at, &["task_ref", "issue", "because", "decision", "title", "items", "follow_up"])?;
         deep_contracts::check_member(members, at, "task_ref", &RULE_6)?;
         deep_contracts::check_member(members, at, "issue", &RULE_6)?;
-        deep_contracts::check_member(members, at, "decision", &RULE_251)?;
+        deep_contracts::check_member(members, at, "decision", &RULE_257)?;
         deep_contracts::check_member(members, at, "title", &RULE_6)?;
-        deep_contracts::check_member(members, at, "items", &RULE_197)?;
+        deep_contracts::check_member(members, at, "items", &RULE_203)?;
         deep_contracts::check_member(members, at, "follow_up", &RULE_6)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -68761,7 +71176,7 @@ pub struct JobEndedData {
 impl Contract for JobEndedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["job", "state", "refused", "cause", "session", "model", "binary", "usage", "cost_usd", "lingered", "from", "to"])?;
-        deep_contracts::check_member(members, at, "job", &RULE_132)?;
+        deep_contracts::check_member(members, at, "job", &RULE_138)?;
         deep_contracts::check_member(members, at, "state", &RULE_6)?;
         deep_contracts::check_member(members, at, "refused", &RULE_6)?;
         deep_contracts::check_member(members, at, "cause", &RULE_6)?;
@@ -68979,7 +71394,7 @@ impl Contract for JobEndedV2DataUsage {
     }
 }
 
-static RULE_252: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(2147483647.0) };
+static RULE_258: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(2147483647.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct JobEndedV2Data {
@@ -69004,7 +71419,7 @@ pub struct JobEndedV2Data {
 impl Contract for JobEndedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["job", "state", "refused", "cause", "session", "model", "binary", "usage", "cost_usd", "lingered", "from", "to", "pid", "pgid", "start", "result"])?;
-        deep_contracts::check_member(members, at, "job", &RULE_132)?;
+        deep_contracts::check_member(members, at, "job", &RULE_138)?;
         deep_contracts::check_member(members, at, "state", &RULE_6)?;
         deep_contracts::check_member(members, at, "refused", &RULE_6)?;
         deep_contracts::check_member(members, at, "cause", &RULE_6)?;
@@ -69014,8 +71429,8 @@ impl Contract for JobEndedV2Data {
         deep_contracts::check_member(members, at, "lingered", &RULE_13)?;
         deep_contracts::check_member(members, at, "from", &RULE_4)?;
         deep_contracts::check_member(members, at, "to", &RULE_4)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
-        deep_contracts::check_member(members, at, "pgid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
+        deep_contracts::check_member(members, at, "pgid", &RULE_258)?;
         deep_contracts::check_member(members, at, "start", &RULE_6)?;
         deep_contracts::check_member(members, at, "result", &RULE_15)?;
         Ok(Self {
@@ -69199,7 +71614,7 @@ pub struct JobEventData {
 impl Contract for JobEventData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["job", "event"])?;
-        deep_contracts::check_member(members, at, "job", &RULE_132)?;
+        deep_contracts::check_member(members, at, "job", &RULE_138)?;
         deep_contracts::check_member(members, at, "event", &RULE_6)?;
         Ok(Self {
             job: deep_contracts::required(members, at, "job")?,
@@ -69361,7 +71776,7 @@ impl Contract for JobRecordedDataInputsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["kind", "ref", "sha256"])?;
         deep_contracts::check_member(members, at, "ref", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -69394,12 +71809,12 @@ pub struct JobRecordedData {
 impl Contract for JobRecordedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["job", "kind", "agent", "account", "folder", "prompt", "waiting", "inputs"])?;
-        deep_contracts::check_member(members, at, "job", &RULE_132)?;
+        deep_contracts::check_member(members, at, "job", &RULE_138)?;
         deep_contracts::check_member(members, at, "kind", &RULE_6)?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         deep_contracts::check_member(members, at, "account", &RULE_14)?;
         deep_contracts::check_member(members, at, "folder", &RULE_6)?;
-        deep_contracts::check_member(members, at, "prompt", &RULE_90)?;
+        deep_contracts::check_member(members, at, "prompt", &RULE_93)?;
         deep_contracts::check_member(members, at, "waiting", &RULE_13)?;
         Ok(Self {
             job: deep_contracts::required(members, at, "job")?,
@@ -69570,9 +71985,9 @@ impl Contract for LandingMadeDataStep {
     }
 }
 
-static RULE_253: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_102);
+static RULE_259: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_105);
 
-static RULE_254: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_149);
+static RULE_260: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_155);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LandingMadeDataOutcome {
@@ -69635,11 +72050,11 @@ impl Contract for LandingMadeData {
         deep_contracts::check_member(members, at, "repo", &RULE_6)?;
         deep_contracts::check_member(members, at, "pr", &RULE_5)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
-        deep_contracts::check_member(members, at, "head", &RULE_253)?;
-        deep_contracts::check_member(members, at, "main", &RULE_253)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_253)?;
-        deep_contracts::check_member(members, at, "tree", &RULE_253)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_254)?;
+        deep_contracts::check_member(members, at, "head", &RULE_259)?;
+        deep_contracts::check_member(members, at, "main", &RULE_259)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_259)?;
+        deep_contracts::check_member(members, at, "tree", &RULE_259)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_260)?;
         deep_contracts::check_member(members, at, "files", &RULE_13)?;
         deep_contracts::check_member(members, at, "open", &RULE_13)?;
         Ok(Self {
@@ -69743,6 +72158,139 @@ impl Contract for LandingMade {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct LayerRefusedV;
+
+impl Contract for LayerRefusedV {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "1").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("1").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerRefusedKind;
+
+impl Contract for LayerRefusedKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"layer.refused\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"layer.refused\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerRefusedWriter;
+
+impl Contract for LayerRefusedWriter {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerRefusedData {
+    pub doc: String,
+    pub rev: i64,
+    pub layer: String,
+    pub reason: String,
+}
+
+impl Contract for LayerRefusedData {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["doc", "rev", "layer", "reason"])?;
+        deep_contracts::check_member(members, at, "doc", &RULE_165)?;
+        deep_contracts::check_member(members, at, "rev", &RULE_4)?;
+        deep_contracts::check_member(members, at, "layer", &RULE_6)?;
+        deep_contracts::check_member(members, at, "reason", &RULE_6)?;
+        Ok(Self {
+            doc: deep_contracts::required(members, at, "doc")?,
+            rev: deep_contracts::required(members, at, "rev")?,
+            layer: deep_contracts::required(members, at, "layer")?,
+            reason: deep_contracts::required(members, at, "reason")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("doc".to_string(), self.doc.to_json()));
+        members.push(("rev".to_string(), self.rev.to_json()));
+        members.push(("layer".to_string(), self.layer.to_json()));
+        members.push(("reason".to_string(), self.reason.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerRefused {
+    pub v: LayerRefusedV,
+    pub id: String,
+    pub kind: LayerRefusedKind,
+    pub subject: String,
+    pub writer: LayerRefusedWriter,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: LayerRefusedData,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for LayerRefused {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_2)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::required(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("subject".to_string(), self.subject.to_json()));
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct LayerRowsV;
 
 impl Contract for LayerRowsV {
@@ -69793,8 +72341,8 @@ impl Contract for LayerRowsData {
         deep_contracts::check_member(members, at, "layer", &RULE_6)?;
         deep_contracts::check_member(members, at, "project", &RULE_6)?;
         deep_contracts::check_member(members, at, "parent", &RULE_14)?;
-        deep_contracts::check_member(members, at, "level", &RULE_156)?;
-        deep_contracts::check_member(members, at, "file", &RULE_90)?;
+        deep_contracts::check_member(members, at, "level", &RULE_162)?;
+        deep_contracts::check_member(members, at, "file", &RULE_93)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             project: deep_contracts::required(members, at, "project")?,
@@ -69890,7 +72438,7 @@ pub struct LearnAppliedEvidenceItem {
 impl Contract for LearnAppliedEvidenceItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["at", "quote"])?;
-        deep_contracts::check_member(members, at, "at", &RULE_109)?;
+        deep_contracts::check_member(members, at, "at", &RULE_112)?;
         deep_contracts::check_member(members, at, "quote", &RULE_6)?;
         Ok(Self {
             at: deep_contracts::required(members, at, "at")?,
@@ -70001,7 +72549,7 @@ impl Contract for LearnAppliedDataLearnedLayer {
     }
 }
 
-static PATTERN_255: &[deep_contracts::Inst] = &[
+static PATTERN_261: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 5),
     deep_contracts::Inst::Char(&[(121, 121)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
@@ -70019,9 +72567,9 @@ static PATTERN_255: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_256: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_255) };
+static RULE_262: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_261) };
 
-static RULE_257: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_109);
+static RULE_263: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_112);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LearnAppliedDataLearned {
@@ -70041,9 +72589,9 @@ impl Contract for LearnAppliedDataLearned {
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_72)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_256)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_262)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -70081,14 +72629,14 @@ impl Contract for LearnAppliedDataBaseLayer {
     }
 }
 
-static PATTERN_258: &[deep_contracts::Inst] = &[
+static PATTERN_264: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(121, 121)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
     deep_contracts::Inst::Char(&[(117, 117)]),
     deep_contracts::Inst::Match,
 ];
 
-static RULE_259: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_258) };
+static RULE_265: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_264) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LearnAppliedDataBase {
@@ -70108,9 +72656,9 @@ impl Contract for LearnAppliedDataBase {
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_72)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_259)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_265)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -70234,7 +72782,7 @@ pub struct LearnProposedEvidenceItem {
 impl Contract for LearnProposedEvidenceItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["at", "quote"])?;
-        deep_contracts::check_member(members, at, "at", &RULE_109)?;
+        deep_contracts::check_member(members, at, "at", &RULE_112)?;
         deep_contracts::check_member(members, at, "quote", &RULE_6)?;
         Ok(Self {
             at: deep_contracts::required(members, at, "at")?,
@@ -70315,7 +72863,7 @@ impl Contract for LearnProposedDataLearnedLayer {
     }
 }
 
-static RULE_260: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_256);
+static RULE_266: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_262);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LearnProposedDataLearned {
@@ -70335,9 +72883,9 @@ impl Contract for LearnProposedDataLearned {
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_72)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_260)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_266)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -70393,9 +72941,9 @@ impl Contract for LearnProposedDataBase {
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_72)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_259)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_265)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -70464,7 +73012,7 @@ impl Contract for LearnProposed {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -70520,7 +73068,7 @@ pub struct LearnRolledBackEvidenceItem {
 impl Contract for LearnRolledBackEvidenceItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["at", "quote"])?;
-        deep_contracts::check_member(members, at, "at", &RULE_109)?;
+        deep_contracts::check_member(members, at, "at", &RULE_112)?;
         deep_contracts::check_member(members, at, "quote", &RULE_6)?;
         Ok(Self {
             at: deep_contracts::required(members, at, "at")?,
@@ -70618,9 +73166,9 @@ impl Contract for LearnRolledBackDataLearned {
         let members = deep_contracts::members(value, at, &["layer", "target", "diff", "evidence", "scope", "replay", "applied_by", "supersedes"])?;
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_260)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_266)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -70675,9 +73223,9 @@ impl Contract for LearnRolledBackDataBase {
         let members = deep_contracts::members(value, at, &["layer", "target", "diff", "evidence", "scope", "replay", "applied_by", "supersedes"])?;
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_259)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_265)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -70746,7 +73294,7 @@ impl Contract for LearnRolledBack {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -70802,7 +73350,7 @@ pub struct LearnWidenedEvidenceItem {
 impl Contract for LearnWidenedEvidenceItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["at", "quote"])?;
-        deep_contracts::check_member(members, at, "at", &RULE_109)?;
+        deep_contracts::check_member(members, at, "at", &RULE_112)?;
         deep_contracts::check_member(members, at, "quote", &RULE_6)?;
         Ok(Self {
             at: deep_contracts::required(members, at, "at")?,
@@ -70931,9 +73479,9 @@ impl Contract for LearnWidenedDataLearned {
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_72)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_256)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_262)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -70989,9 +73537,9 @@ impl Contract for LearnWidenedDataBase {
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "diff", &RULE_6)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_72)?;
-        deep_contracts::check_member(members, at, "scope", &RULE_175)?;
-        deep_contracts::check_member(members, at, "applied_by", &RULE_259)?;
-        deep_contracts::check_member(members, at, "supersedes", &RULE_257)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_181)?;
+        deep_contracts::check_member(members, at, "applied_by", &RULE_265)?;
+        deep_contracts::check_member(members, at, "supersedes", &RULE_263)?;
         Ok(Self {
             layer: deep_contracts::required(members, at, "layer")?,
             target: deep_contracts::required(members, at, "target")?,
@@ -71151,7 +73699,7 @@ pub struct LearnCheckMadeData {
 impl Contract for LearnCheckMadeData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["change", "reason"])?;
-        deep_contracts::check_member(members, at, "change", &RULE_159)?;
+        deep_contracts::check_member(members, at, "change", &RULE_165)?;
         deep_contracts::check_member(members, at, "reason", &RULE_6)?;
         Ok(Self {
             change: deep_contracts::required(members, at, "change")?,
@@ -71285,7 +73833,7 @@ impl Contract for LeaseAcquiredDataResource {
     }
 }
 
-static PATTERN_261: &[deep_contracts::Inst] = &[
+static PATTERN_267: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 14),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
@@ -71343,7 +73891,7 @@ static PATTERN_261: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_262: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_261) };
+static RULE_268: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_267) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeaseAcquiredDataMode {
@@ -71383,7 +73931,7 @@ pub struct LeaseAcquiredData {
 impl Contract for LeaseAcquiredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
@@ -71423,7 +73971,7 @@ impl Contract for LeaseAcquired {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -71558,7 +74106,7 @@ pub struct LeaseAcquiredV2DataAgent {
 impl Contract for LeaseAcquiredV2DataAgent {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pid", "start"])?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
         deep_contracts::check_member(members, at, "start", &RULE_6)?;
         Ok(Self {
             pid: deep_contracts::required(members, at, "pid")?,
@@ -71586,9 +74134,9 @@ pub struct LeaseAcquiredV2Data {
 impl Contract for LeaseAcquiredV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires", "run", "agent"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
             holder: deep_contracts::required(members, at, "holder")?,
@@ -71635,7 +74183,7 @@ impl Contract for LeaseAcquiredV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -71761,7 +74309,7 @@ impl Contract for LeaseAcquiredV3DataMode {
     }
 }
 
-static RULE_263: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(4294967295.0) };
+static RULE_269: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(4294967295.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LeaseAcquiredV3DataAgent {
@@ -71772,7 +74320,7 @@ pub struct LeaseAcquiredV3DataAgent {
 impl Contract for LeaseAcquiredV3DataAgent {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pid", "start"])?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
         deep_contracts::check_member(members, at, "start", &RULE_6)?;
         Ok(Self {
             pid: deep_contracts::required(members, at, "pid")?,
@@ -71801,10 +74349,10 @@ pub struct LeaseAcquiredV3Data {
 impl Contract for LeaseAcquiredV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires", "units", "run", "agent"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
-        deep_contracts::check_member(members, at, "units", &RULE_263)?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "units", &RULE_269)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
             holder: deep_contracts::required(members, at, "holder")?,
@@ -71855,7 +74403,7 @@ impl Contract for LeaseAcquiredV3 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -71990,7 +74538,7 @@ pub struct LeaseAcquiredV4DataAgent {
 impl Contract for LeaseAcquiredV4DataAgent {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pid", "start"])?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
         deep_contracts::check_member(members, at, "start", &RULE_6)?;
         Ok(Self {
             pid: deep_contracts::required(members, at, "pid")?,
@@ -72020,10 +74568,10 @@ pub struct LeaseAcquiredV4Data {
 impl Contract for LeaseAcquiredV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires", "units", "run", "agent", "asked"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
-        deep_contracts::check_member(members, at, "units", &RULE_263)?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "units", &RULE_269)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "asked", &RULE_4)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
@@ -72079,7 +74627,7 @@ impl Contract for LeaseAcquiredV4 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -72216,7 +74764,7 @@ pub struct LeaseDeniedData {
 impl Contract for LeaseDeniedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
@@ -72256,7 +74804,7 @@ impl Contract for LeaseDenied {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -72303,7 +74851,7 @@ impl Contract for LeaseDenied {
     }
 }
 
-static PATTERN_264: &[deep_contracts::Inst] = &[
+static PATTERN_270: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 7),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(120, 120)]),
@@ -72345,9 +74893,9 @@ static PATTERN_264: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_265: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(16), format: None, pattern: Some(PATTERN_264) };
+static RULE_271: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(16), format: None, pattern: Some(PATTERN_270) };
 
-static RULE_266: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(1000000.0) };
+static RULE_272: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(1000000.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LeaseKind {
@@ -72361,9 +74909,9 @@ pub struct LeaseKind {
 impl Contract for LeaseKind {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "match", "cap", "cooldown", "cost"])?;
-        deep_contracts::check_member(members, at, "name", &RULE_236)?;
-        deep_contracts::check_member(members, at, "match", &RULE_265)?;
-        deep_contracts::check_member(members, at, "cap", &RULE_266)?;
+        deep_contracts::check_member(members, at, "name", &RULE_242)?;
+        deep_contracts::check_member(members, at, "match", &RULE_271)?;
+        deep_contracts::check_member(members, at, "cap", &RULE_272)?;
         deep_contracts::check_member(members, at, "cooldown", &RULE_4)?;
         deep_contracts::check_member(members, at, "cost", &RULE_63)?;
         Ok(Self {
@@ -72475,7 +75023,7 @@ pub struct LeaseReleasedData {
 impl Contract for LeaseReleasedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
@@ -72515,7 +75063,7 @@ impl Contract for LeaseReleased {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -72641,7 +75189,7 @@ impl Contract for LeaseReleasedV2DataMode {
     }
 }
 
-static RULE_267: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_0) };
+static RULE_273: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LeaseReleasedV2Data {
@@ -72655,9 +75203,9 @@ pub struct LeaseReleasedV2Data {
 impl Contract for LeaseReleasedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires", "proof"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
-        deep_contracts::check_member(members, at, "proof", &RULE_267)?;
+        deep_contracts::check_member(members, at, "proof", &RULE_273)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
             holder: deep_contracts::required(members, at, "holder")?,
@@ -72698,7 +75246,7 @@ impl Contract for LeaseReleasedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -72835,7 +75383,7 @@ pub struct LeaseStaleData {
 impl Contract for LeaseStaleData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "holder", "mode", "expires"])?;
-        deep_contracts::check_member(members, at, "holder", &RULE_262)?;
+        deep_contracts::check_member(members, at, "holder", &RULE_268)?;
         deep_contracts::check_member(members, at, "expires", &RULE_4)?;
         Ok(Self {
             resource: deep_contracts::required(members, at, "resource")?,
@@ -72875,7 +75423,7 @@ impl Contract for LeaseStale {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -73045,7 +75593,7 @@ impl Contract for McpToolsListedDataToolsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "digest", "hints"])?;
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_90)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_93)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
             digest: deep_contracts::required(members, at, "digest")?,
@@ -73070,8 +75618,8 @@ pub struct McpToolsListedDataHeld {
 impl Contract for McpToolsListedDataHeld {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "tools"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
-        deep_contracts::check_member(members, at, "tools", &RULE_111)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_114)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
             tools: deep_contracts::required(members, at, "tools")?,
@@ -73099,7 +75647,7 @@ impl Contract for McpToolsListedData {
         let members = deep_contracts::members(value, at, &["server", "scope", "version", "tools", "held"])?;
         deep_contracts::check_member(members, at, "server", &RULE_6)?;
         deep_contracts::check_member(members, at, "version", &RULE_14)?;
-        deep_contracts::check_member(members, at, "tools", &RULE_92)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_95)?;
         Ok(Self {
             server: deep_contracts::required(members, at, "server")?,
             scope: deep_contracts::required(members, at, "scope")?,
@@ -73265,7 +75813,7 @@ impl Contract for McpToolsListedV2DataToolsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["name", "digest", "hints"])?;
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_90)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_93)?;
         Ok(Self {
             name: deep_contracts::required(members, at, "name")?,
             digest: deep_contracts::required(members, at, "digest")?,
@@ -73290,8 +75838,8 @@ pub struct McpToolsListedV2DataHeld {
 impl Contract for McpToolsListedV2DataHeld {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "tools"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
-        deep_contracts::check_member(members, at, "tools", &RULE_111)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_114)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
             tools: deep_contracts::required(members, at, "tools")?,
@@ -73496,7 +76044,7 @@ impl Contract for McpToolsListedV2Data {
         let members = deep_contracts::members(value, at, &["server", "scope", "version", "tools", "held", "limit"])?;
         deep_contracts::check_member(members, at, "server", &RULE_6)?;
         deep_contracts::check_member(members, at, "version", &RULE_14)?;
-        deep_contracts::check_member(members, at, "tools", &RULE_92)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_95)?;
         Ok(Self {
             server: deep_contracts::required(members, at, "server")?,
             scope: deep_contracts::required(members, at, "scope")?,
@@ -73783,7 +76331,7 @@ impl Contract for ModelCallDataOutcome {
     }
 }
 
-static RULE_268: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(1000.0) };
+static RULE_274: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(1.0), max: Some(1000.0) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModelCallDataCause {
@@ -73834,8 +76382,8 @@ pub struct ModelCallData {
 impl Contract for ModelCallData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "attempt", "max", "cause", "at", "record"])?;
-        deep_contracts::check_member(members, at, "attempt", &RULE_268)?;
-        deep_contracts::check_member(members, at, "max", &RULE_268)?;
+        deep_contracts::check_member(members, at, "attempt", &RULE_274)?;
+        deep_contracts::check_member(members, at, "max", &RULE_274)?;
         deep_contracts::check_member(members, at, "at", &RULE_4)?;
         deep_contracts::check_member(members, at, "record", &RULE_6)?;
         Ok(Self {
@@ -73966,7 +76514,7 @@ impl Contract for MoveRefusedWriter {
     }
 }
 
-static PATTERN_269: &[deep_contracts::Inst] = &[
+static PATTERN_275: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(95, 95), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(95, 95), (97, 122)]),
@@ -73987,7 +76535,7 @@ static PATTERN_269: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_270: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_269) };
+static RULE_276: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_275) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MoveRefusedData {
@@ -74003,7 +76551,7 @@ impl Contract for MoveRefusedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["object", "table", "state", "event", "event_id", "guard"])?;
         deep_contracts::check_member(members, at, "object", &RULE_6)?;
-        deep_contracts::check_member(members, at, "table", &RULE_270)?;
+        deep_contracts::check_member(members, at, "table", &RULE_276)?;
         deep_contracts::check_member(members, at, "state", &RULE_6)?;
         deep_contracts::check_member(members, at, "event", &RULE_6)?;
         deep_contracts::check_member(members, at, "event_id", &RULE_0)?;
@@ -74183,7 +76731,7 @@ impl Contract for NoteClosedData {
         let members = deep_contracts::members(value, at, &["note", "by", "rev", "run"])?;
         deep_contracts::check_member(members, at, "note", &RULE_0)?;
         deep_contracts::check_member(members, at, "rev", &RULE_4)?;
-        deep_contracts::check_member(members, at, "run", &RULE_248)?;
+        deep_contracts::check_member(members, at, "run", &RULE_254)?;
         Ok(Self {
             note: deep_contracts::required(members, at, "note")?,
             by: deep_contracts::required(members, at, "by")?,
@@ -74316,7 +76864,7 @@ impl Contract for NoteOpenedWriter {
     }
 }
 
-static PATTERN_271: &[deep_contracts::Inst] = &[
+static PATTERN_277: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (97, 122)]),
     deep_contracts::Inst::Split(2, 95),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (95, 95), (97, 122)]),
@@ -75094,9 +77642,9 @@ static PATTERN_271: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_272: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_271) };
+static RULE_278: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_277) };
 
-static PATTERN_273: &[deep_contracts::Inst] = &[
+static PATTERN_279: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 3),
     deep_contracts::Inst::Char(&[(48, 48)]),
     deep_contracts::Inst::Jmp(832),
@@ -75932,7 +78480,7 @@ static PATTERN_273: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_274: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_273) };
+static RULE_280: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_279) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteOpenedDataRegion {
@@ -75981,10 +78529,10 @@ impl Contract for NoteOpenedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["note", "doc", "item", "rev", "t", "region", "text"])?;
         deep_contracts::check_member(members, at, "note", &RULE_0)?;
-        deep_contracts::check_member(members, at, "doc", &RULE_159)?;
-        deep_contracts::check_member(members, at, "item", &RULE_272)?;
+        deep_contracts::check_member(members, at, "doc", &RULE_165)?;
+        deep_contracts::check_member(members, at, "item", &RULE_278)?;
         deep_contracts::check_member(members, at, "rev", &RULE_4)?;
-        deep_contracts::check_member(members, at, "t", &RULE_274)?;
+        deep_contracts::check_member(members, at, "t", &RULE_280)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         Ok(Self {
             note: deep_contracts::required(members, at, "note")?,
@@ -76114,7 +78662,7 @@ impl Contract for NoticeDeliveredWriter {
     }
 }
 
-static PATTERN_275: &[deep_contracts::Inst] = &[
+static PATTERN_281: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(110, 110)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
     deep_contracts::Inst::Char(&[(116, 116)]),
@@ -76129,7 +78677,7 @@ static PATTERN_275: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_276: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_275) };
+static RULE_282: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_281) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeDeliveredDataType {
@@ -76167,7 +78715,7 @@ impl Contract for NoticeDeliveredDataType {
     }
 }
 
-static RULE_277: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_117);
+static RULE_283: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeDeliveredDataVia {
@@ -76222,11 +78770,11 @@ pub struct NoticeDeliveredData {
 impl Contract for NoticeDeliveredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["notice", "type", "source", "target", "files", "pr", "key", "version", "via", "text"])?;
-        deep_contracts::check_member(members, at, "notice", &RULE_276)?;
-        deep_contracts::check_member(members, at, "source", &RULE_277)?;
-        deep_contracts::check_member(members, at, "target", &RULE_117)?;
+        deep_contracts::check_member(members, at, "notice", &RULE_282)?;
+        deep_contracts::check_member(members, at, "source", &RULE_283)?;
+        deep_contracts::check_member(members, at, "target", &RULE_120)?;
         deep_contracts::check_member(members, at, "files", &RULE_13)?;
-        deep_contracts::check_member(members, at, "pr", &RULE_84)?;
+        deep_contracts::check_member(members, at, "pr", &RULE_87)?;
         deep_contracts::check_member(members, at, "key", &RULE_6)?;
         deep_contracts::check_member(members, at, "version", &RULE_6)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
@@ -76279,7 +78827,7 @@ impl Contract for NoticeDelivered {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -76455,11 +79003,11 @@ pub struct NoticeDeliveredV2Data {
 impl Contract for NoticeDeliveredV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["notice", "type", "source", "target", "files", "pr", "key", "version", "via", "text"])?;
-        deep_contracts::check_member(members, at, "notice", &RULE_276)?;
-        deep_contracts::check_member(members, at, "source", &RULE_277)?;
-        deep_contracts::check_member(members, at, "target", &RULE_117)?;
+        deep_contracts::check_member(members, at, "notice", &RULE_282)?;
+        deep_contracts::check_member(members, at, "source", &RULE_283)?;
+        deep_contracts::check_member(members, at, "target", &RULE_120)?;
         deep_contracts::check_member(members, at, "files", &RULE_13)?;
-        deep_contracts::check_member(members, at, "pr", &RULE_84)?;
+        deep_contracts::check_member(members, at, "pr", &RULE_87)?;
         deep_contracts::check_member(members, at, "key", &RULE_6)?;
         deep_contracts::check_member(members, at, "version", &RULE_6)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
@@ -76512,7 +79060,7 @@ impl Contract for NoticeDeliveredV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -76590,8 +79138,8 @@ pub struct NoticeSentData {
 impl Contract for NoticeSentData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["notice", "cites"])?;
-        deep_contracts::check_member(members, at, "notice", &RULE_276)?;
-        deep_contracts::check_member(members, at, "cites", &RULE_110)?;
+        deep_contracts::check_member(members, at, "notice", &RULE_282)?;
+        deep_contracts::check_member(members, at, "cites", &RULE_113)?;
         Ok(Self {
             notice: deep_contracts::required(members, at, "notice")?,
             cites: deep_contracts::required(members, at, "cites")?,
@@ -76626,7 +79174,7 @@ impl Contract for NoticeSent {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_179)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_185)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -76746,7 +79294,7 @@ impl Contract for NoticeSubscribed {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -76826,7 +79374,7 @@ pub struct OpenItemClosedData {
 impl Contract for OpenItemClosedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "text"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -76862,7 +79410,7 @@ impl Contract for OpenItemClosed {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -76944,9 +79492,9 @@ pub struct OpenItemClosedV2Data {
 impl Contract for OpenItemClosedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "text", "item", "by"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
-        deep_contracts::check_member(members, at, "item", &RULE_90)?;
+        deep_contracts::check_member(members, at, "item", &RULE_93)?;
         deep_contracts::check_member(members, at, "by", &RULE_6)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -76986,7 +79534,7 @@ impl Contract for OpenItemClosedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -77066,7 +79614,7 @@ pub struct OpenItemOpenedData {
 impl Contract for OpenItemOpenedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "text"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -77102,7 +79650,7 @@ impl Contract for OpenItemOpened {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -77230,9 +79778,9 @@ pub struct OpenItemOpenedV2Data {
 impl Contract for OpenItemOpenedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "text", "item", "from", "resolved_by"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
-        deep_contracts::check_member(members, at, "item", &RULE_90)?;
+        deep_contracts::check_member(members, at, "item", &RULE_93)?;
         deep_contracts::check_member(members, at, "resolved_by", &RULE_6)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -77276,7 +79824,7 @@ impl Contract for OpenItemOpenedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -77407,9 +79955,9 @@ pub struct OpenItemOpenedV3Data {
 impl Contract for OpenItemOpenedV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "text", "item", "from", "resolved_by"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
-        deep_contracts::check_member(members, at, "item", &RULE_90)?;
+        deep_contracts::check_member(members, at, "item", &RULE_93)?;
         deep_contracts::check_member(members, at, "resolved_by", &RULE_6)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -77453,7 +80001,7 @@ impl Contract for OpenItemOpenedV3 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -77585,9 +80133,9 @@ pub struct OpenItemOpenedV4Data {
 impl Contract for OpenItemOpenedV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "text", "item", "from", "resolved_by", "replaces"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
-        deep_contracts::check_member(members, at, "item", &RULE_90)?;
+        deep_contracts::check_member(members, at, "item", &RULE_93)?;
         deep_contracts::check_member(members, at, "resolved_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "replaces", &RULE_0)?;
         Ok(Self {
@@ -77636,7 +80184,7 @@ impl Contract for OpenItemOpenedV4 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -77694,9 +80242,9 @@ pub struct PackageEnvelope {
 impl Contract for PackageEnvelope {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "version", "digest", "publisher_key"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_199)?;
-        deep_contracts::check_member(members, at, "version", &RULE_210)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_194)?;
+        deep_contracts::check_member(members, at, "id", &RULE_205)?;
+        deep_contracts::check_member(members, at, "version", &RULE_216)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_200)?;
         deep_contracts::check_member(members, at, "publisher_key", &RULE_6)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
@@ -77717,7 +80265,7 @@ impl Contract for PackageEnvelope {
     }
 }
 
-static PATTERN_278: &[deep_contracts::Inst] = &[
+static PATTERN_284: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
     deep_contracts::Inst::Char(&[(48, 57), (97, 102)]),
@@ -77849,7 +80397,7 @@ static PATTERN_278: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_279: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(128), format: None, pattern: Some(PATTERN_278) };
+static RULE_285: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(128), format: None, pattern: Some(PATTERN_284) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackageSignature {
@@ -77859,7 +80407,7 @@ pub struct PackageSignature {
 impl Contract for PackageSignature {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["signature"])?;
-        deep_contracts::check_member(members, at, "signature", &RULE_279)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_285)?;
         Ok(Self {
             signature: deep_contracts::required(members, at, "signature")?,
         })
@@ -78069,8 +80617,8 @@ impl Contract for PermissionRequest {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -78185,9 +80733,9 @@ pub struct PlanProposedData {
 impl Contract for PlanProposedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "steps", "diff", "hash"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
-        deep_contracts::check_member(members, at, "diff", &RULE_90)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "diff", &RULE_93)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
             steps: deep_contracts::required(members, at, "steps")?,
@@ -78226,7 +80774,7 @@ impl Contract for PlanProposed {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -78528,9 +81076,9 @@ pub struct PlanProposedV2Data {
 impl Contract for PlanProposedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "steps", "diff", "hash", "targets"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
-        deep_contracts::check_member(members, at, "diff", &RULE_90)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_90)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "diff", &RULE_93)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
             steps: deep_contracts::required(members, at, "steps")?,
@@ -78571,7 +81119,7 @@ impl Contract for PlanProposedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -78652,7 +81200,7 @@ impl Contract for PrMergedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pr", "merge_sha"])?;
         deep_contracts::check_member(members, at, "pr", &RULE_4)?;
-        deep_contracts::check_member(members, at, "merge_sha", &RULE_102)?;
+        deep_contracts::check_member(members, at, "merge_sha", &RULE_105)?;
         Ok(Self {
             pr: deep_contracts::required(members, at, "pr")?,
             merge_sha: deep_contracts::required(members, at, "merge_sha")?,
@@ -78687,7 +81235,7 @@ impl Contract for PrMerged {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -78779,8 +81327,8 @@ pub struct ProcessEndedData {
 impl Contract for ProcessEndedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "pid"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             pid: deep_contracts::required(members, at, "pid")?,
@@ -78906,8 +81454,8 @@ pub struct ProcessEndedV2DataUsed {
 impl Contract for ProcessEndedV2DataUsed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["memory_peak_mb", "cpu_s"])?;
-        deep_contracts::check_member(members, at, "memory_peak_mb", &RULE_84)?;
-        deep_contracts::check_member(members, at, "cpu_s", &RULE_84)?;
+        deep_contracts::check_member(members, at, "memory_peak_mb", &RULE_87)?;
+        deep_contracts::check_member(members, at, "cpu_s", &RULE_87)?;
         Ok(Self {
             memory_peak_mb: deep_contracts::required(members, at, "memory_peak_mb")?,
             cpu_s: deep_contracts::required(members, at, "cpu_s")?,
@@ -78931,8 +81479,8 @@ pub struct ProcessEndedV2Data {
 impl Contract for ProcessEndedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "pid", "used"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             pid: deep_contracts::required(members, at, "pid")?,
@@ -79062,7 +81610,7 @@ pub struct ProcessStartingData {
 impl Contract for ProcessStartingData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "cwd"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "cwd", &RULE_6)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
@@ -79193,12 +81741,12 @@ pub struct ProcessTrackedData {
 impl Contract for ProcessTrackedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "pid", "start", "pgid", "cwd", "token"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
         deep_contracts::check_member(members, at, "start", &RULE_6)?;
-        deep_contracts::check_member(members, at, "pgid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "pgid", &RULE_258)?;
         deep_contracts::check_member(members, at, "cwd", &RULE_6)?;
-        deep_contracts::check_member(members, at, "token", &RULE_100)?;
+        deep_contracts::check_member(members, at, "token", &RULE_103)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             pid: deep_contracts::required(members, at, "pid")?,
@@ -79844,7 +82392,7 @@ impl Contract for PromiseSetData {
         deep_contracts::check_member(members, at, "promise", &RULE_0)?;
         deep_contracts::check_member(members, at, "quote", &RULE_6)?;
         deep_contracts::check_member(members, at, "due", &RULE_4)?;
-        deep_contracts::check_member(members, at, "times_set", &RULE_268)?;
+        deep_contracts::check_member(members, at, "times_set", &RULE_274)?;
         deep_contracts::check_member(members, at, "end", &RULE_4)?;
         Ok(Self {
             promise: deep_contracts::required(members, at, "promise")?,
@@ -80088,7 +82636,7 @@ impl Contract for PromiseWoken {
     }
 }
 
-static RULE_280: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(40), format: None, pattern: Some(PATTERN_101) };
+static RULE_286: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(40), format: None, pattern: Some(PATTERN_104) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PushRecord {
@@ -80099,7 +82647,7 @@ pub struct PushRecord {
 impl Contract for PushRecord {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "pusher"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_280)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_286)?;
         deep_contracts::check_member(members, at, "pusher", &RULE_16)?;
         Ok(Self {
             commit: deep_contracts::required(members, at, "commit")?,
@@ -80160,9 +82708,9 @@ pub struct PushesReadDataPushesItemCommitsItem {
 impl Contract for PushesReadDataPushesItemCommitsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "tree", "reverts"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
-        deep_contracts::check_member(members, at, "tree", &RULE_102)?;
-        deep_contracts::check_member(members, at, "reverts", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
+        deep_contracts::check_member(members, at, "tree", &RULE_105)?;
+        deep_contracts::check_member(members, at, "reverts", &RULE_105)?;
         Ok(Self {
             commit: deep_contracts::required(members, at, "commit")?,
             tree: deep_contracts::required(members, at, "tree")?,
@@ -80220,8 +82768,8 @@ pub struct PushesReadDataSnapshotsItem {
 impl Contract for PushesReadDataSnapshotsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "tree"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
-        deep_contracts::check_member(members, at, "tree", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
+        deep_contracts::check_member(members, at, "tree", &RULE_105)?;
         Ok(Self {
             commit: deep_contracts::required(members, at, "commit")?,
             tree: deep_contracts::required(members, at, "tree")?,
@@ -80628,7 +83176,7 @@ impl Contract for ReadingAnswerFindingsItem {
     }
 }
 
-static RULE_281: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(10000), items: None };
+static RULE_287: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(10000), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadingAnswer {
@@ -80638,7 +83186,7 @@ pub struct ReadingAnswer {
 impl Contract for ReadingAnswer {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["findings"])?;
-        deep_contracts::check_member(members, at, "findings", &RULE_281)?;
+        deep_contracts::check_member(members, at, "findings", &RULE_287)?;
         Ok(Self {
             findings: deep_contracts::required(members, at, "findings")?,
         })
@@ -80698,7 +83246,7 @@ impl Contract for ReadingBatchData {
         let members = deep_contracts::members(value, at, &["source", "as_of", "file"])?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
         deep_contracts::check_member(members, at, "as_of", &RULE_4)?;
-        deep_contracts::check_member(members, at, "file", &RULE_90)?;
+        deep_contracts::check_member(members, at, "file", &RULE_93)?;
         Ok(Self {
             source: deep_contracts::required(members, at, "source")?,
             as_of: deep_contracts::required(members, at, "as_of")?,
@@ -80805,7 +83353,7 @@ impl Contract for ReadingDroppedKind {
     }
 }
 
-static PATTERN_282: &[deep_contracts::Inst] = &[
+static PATTERN_288: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(114, 114)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -80843,7 +83391,7 @@ static PATTERN_282: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_283: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_282) };
+static RULE_289: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_288) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadingDroppedData {
@@ -80856,7 +83404,7 @@ pub struct ReadingDroppedData {
 impl Contract for ReadingDroppedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["reading", "at", "quote", "reason"])?;
-        deep_contracts::check_member(members, at, "reading", &RULE_283)?;
+        deep_contracts::check_member(members, at, "reading", &RULE_289)?;
         deep_contracts::check_member(members, at, "at", &RULE_6)?;
         deep_contracts::check_member(members, at, "quote", &RULE_15)?;
         deep_contracts::check_member(members, at, "reason", &RULE_6)?;
@@ -80898,7 +83446,7 @@ impl Contract for ReadingDropped {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -81002,7 +83550,7 @@ impl Contract for ReadingFinishedDataKind {
     }
 }
 
-static RULE_284: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(100.0) };
+static RULE_290: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(0.0), max: Some(100.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadingFinishedDataPlan {
@@ -81012,7 +83560,7 @@ pub struct ReadingFinishedDataPlan {
 impl Contract for ReadingFinishedDataPlan {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["five_hour_pct"])?;
-        deep_contracts::check_member(members, at, "five_hour_pct", &RULE_284)?;
+        deep_contracts::check_member(members, at, "five_hour_pct", &RULE_290)?;
         Ok(Self {
             five_hour_pct: deep_contracts::required(members, at, "five_hour_pct")?,
         })
@@ -81066,7 +83614,7 @@ pub struct ReadingFinishedData {
 impl Contract for ReadingFinishedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["reading", "kind", "runs", "state", "findings", "dropped", "undelivered", "plan", "models", "written", "invalid"])?;
-        deep_contracts::check_member(members, at, "reading", &RULE_283)?;
+        deep_contracts::check_member(members, at, "reading", &RULE_289)?;
         deep_contracts::check_member(members, at, "runs", &RULE_54)?;
         deep_contracts::check_member(members, at, "state", &RULE_6)?;
         deep_contracts::check_member(members, at, "findings", &RULE_4)?;
@@ -81128,7 +83676,7 @@ impl Contract for ReadingFinished {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -81211,7 +83759,7 @@ impl Contract for ReadingRecordedWriter {
     }
 }
 
-static PATTERN_285: &[deep_contracts::Inst] = &[
+static PATTERN_291: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(114, 114)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -81227,7 +83775,7 @@ static PATTERN_285: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_286: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_285) };
+static RULE_292: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_291) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadingRecordedData {
@@ -81243,7 +83791,7 @@ pub struct ReadingRecordedData {
 impl Contract for ReadingRecordedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["reading", "value", "unit", "as_of", "source", "n", "outside"])?;
-        deep_contracts::check_member(members, at, "reading", &RULE_286)?;
+        deep_contracts::check_member(members, at, "reading", &RULE_292)?;
         deep_contracts::check_member(members, at, "unit", &RULE_6)?;
         deep_contracts::check_member(members, at, "as_of", &RULE_4)?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
@@ -81414,7 +83962,7 @@ impl Contract for ReadingRollupData {
         let members = deep_contracts::members(value, at, &["source", "span", "start", "file"])?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
         deep_contracts::check_member(members, at, "start", &RULE_4)?;
-        deep_contracts::check_member(members, at, "file", &RULE_90)?;
+        deep_contracts::check_member(members, at, "file", &RULE_93)?;
         Ok(Self {
             source: deep_contracts::required(members, at, "source")?,
             span: deep_contracts::required(members, at, "span")?,
@@ -81556,7 +84104,7 @@ impl Contract for ReadingSlice {
         deep_contracts::check_member(members, at, "covers", &RULE_6)?;
         deep_contracts::check_member(members, at, "text", &RULE_15)?;
         deep_contracts::check_member(members, at, "next", &RULE_6)?;
-        deep_contracts::check_member(members, at, "messages", &RULE_105)?;
+        deep_contracts::check_member(members, at, "messages", &RULE_108)?;
         Ok(Self {
             handle: deep_contracts::required(members, at, "handle")?,
             covers: deep_contracts::required(members, at, "covers")?,
@@ -81629,7 +84177,7 @@ impl Contract for RefUnguardedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ref", "commit", "pusher", "call", "command"])?;
         deep_contracts::check_member(members, at, "ref", &RULE_6)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "pusher", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_16)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
@@ -81743,7 +84291,7 @@ impl Contract for RequestCostKind {
     }
 }
 
-static PATTERN_287: &[deep_contracts::Inst] = &[
+static PATTERN_293: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(120, 120)]),
     deep_contracts::Inst::Char(&[(116, 116)]),
@@ -81755,7 +84303,7 @@ static PATTERN_287: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_288: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_287) };
+static RULE_294: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_293) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RequestCostDataCostBasis;
@@ -81837,7 +84385,7 @@ impl Contract for RequestCostData {
         let members = deep_contracts::members(value, at, &["model", "request_id", "cost", "tokens", "reading"])?;
         deep_contracts::check_member(members, at, "model", &RULE_6)?;
         deep_contracts::check_member(members, at, "request_id", &RULE_16)?;
-        deep_contracts::check_member(members, at, "reading", &RULE_286)?;
+        deep_contracts::check_member(members, at, "reading", &RULE_292)?;
         Ok(Self {
             model: deep_contracts::required(members, at, "model")?,
             request_id: deep_contracts::required(members, at, "request_id")?,
@@ -81876,7 +84424,7 @@ impl Contract for RequestCost {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_288)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_294)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -81968,7 +84516,7 @@ pub struct ResourceCreatedData {
 impl Contract for ResourceCreatedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["resource", "kind", "key", "cost_usd", "check", "cwd"])?;
-        deep_contracts::check_member(members, at, "resource", &RULE_90)?;
+        deep_contracts::check_member(members, at, "resource", &RULE_93)?;
         deep_contracts::check_member(members, at, "kind", &RULE_6)?;
         deep_contracts::check_member(members, at, "key", &RULE_6)?;
         deep_contracts::check_member(members, at, "cost_usd", &RULE_4)?;
@@ -82128,7 +84676,7 @@ impl Contract for ReviewPassDataSentItemSitesItem {
     }
 }
 
-static RULE_289: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(4096), items: None };
+static RULE_295: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(4096), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReviewPassDataSentItem {
@@ -82140,7 +84688,7 @@ impl Contract for ReviewPassDataSentItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["rule", "sites"])?;
         deep_contracts::check_member(members, at, "rule", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sites", &RULE_289)?;
+        deep_contracts::check_member(members, at, "sites", &RULE_295)?;
         Ok(Self {
             rule: deep_contracts::required(members, at, "rule")?,
             sites: deep_contracts::required(members, at, "sites")?,
@@ -82208,10 +84756,10 @@ impl Contract for ReviewPassDataReplaysItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pr", "head", "key", "found", "of", "carried"])?;
         deep_contracts::check_member(members, at, "pr", &RULE_5)?;
-        deep_contracts::check_member(members, at, "head", &RULE_102)?;
-        deep_contracts::check_member(members, at, "key", &RULE_90)?;
-        deep_contracts::check_member(members, at, "found", &RULE_156)?;
-        deep_contracts::check_member(members, at, "of", &RULE_156)?;
+        deep_contracts::check_member(members, at, "head", &RULE_105)?;
+        deep_contracts::check_member(members, at, "key", &RULE_93)?;
+        deep_contracts::check_member(members, at, "found", &RULE_162)?;
+        deep_contracts::check_member(members, at, "of", &RULE_162)?;
         Ok(Self {
             pr: deep_contracts::required(members, at, "pr")?,
             head: deep_contracts::required(members, at, "head")?,
@@ -82249,13 +84797,13 @@ pub struct ReviewPassData {
 impl Contract for ReviewPassData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["claim", "commit", "pass", "model", "sent", "follow_ups", "replays"])?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "pass", &RULE_6)?;
         deep_contracts::check_member(members, at, "model", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sent", &RULE_208)?;
-        deep_contracts::check_member(members, at, "follow_ups", &RULE_92)?;
-        deep_contracts::check_member(members, at, "replays", &RULE_92)?;
+        deep_contracts::check_member(members, at, "sent", &RULE_214)?;
+        deep_contracts::check_member(members, at, "follow_ups", &RULE_95)?;
+        deep_contracts::check_member(members, at, "replays", &RULE_95)?;
         Ok(Self {
             claim: deep_contracts::required(members, at, "claim")?,
             commit: deep_contracts::required(members, at, "commit")?,
@@ -82420,7 +84968,7 @@ impl Contract for ReviewReadDataSentItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["rule", "sites"])?;
         deep_contracts::check_member(members, at, "rule", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sites", &RULE_289)?;
+        deep_contracts::check_member(members, at, "sites", &RULE_295)?;
         Ok(Self {
             rule: deep_contracts::required(members, at, "rule")?,
             sites: deep_contracts::required(members, at, "sites")?,
@@ -82472,7 +85020,7 @@ impl Contract for ReviewReadDataOpenItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["rule", "sites"])?;
         deep_contracts::check_member(members, at, "rule", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sites", &RULE_289)?;
+        deep_contracts::check_member(members, at, "sites", &RULE_295)?;
         Ok(Self {
             rule: deep_contracts::required(members, at, "rule")?,
             sites: deep_contracts::required(members, at, "sites")?,
@@ -82499,10 +85047,10 @@ impl Contract for ReviewReadData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pr", "claim", "commit", "sent", "open"])?;
         deep_contracts::check_member(members, at, "pr", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
-        deep_contracts::check_member(members, at, "sent", &RULE_92)?;
-        deep_contracts::check_member(members, at, "open", &RULE_92)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
+        deep_contracts::check_member(members, at, "sent", &RULE_95)?;
+        deep_contracts::check_member(members, at, "open", &RULE_95)?;
         Ok(Self {
             pr: deep_contracts::required(members, at, "pr")?,
             claim: deep_contracts::required(members, at, "claim")?,
@@ -82692,8 +85240,8 @@ impl Contract for ReviewSettledDataOutcomesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["rule", "sites", "ended", "commit"])?;
         deep_contracts::check_member(members, at, "rule", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sites", &RULE_289)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "sites", &RULE_295)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             rule: deep_contracts::required(members, at, "rule")?,
             sites: deep_contracts::required(members, at, "sites")?,
@@ -82723,9 +85271,9 @@ impl Contract for ReviewSettledData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pr", "claim", "commit", "outcomes"])?;
         deep_contracts::check_member(members, at, "pr", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
-        deep_contracts::check_member(members, at, "outcomes", &RULE_92)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
+        deep_contracts::check_member(members, at, "outcomes", &RULE_95)?;
         Ok(Self {
             pr: deep_contracts::required(members, at, "pr")?,
             claim: deep_contracts::required(members, at, "claim")?,
@@ -82846,7 +85394,7 @@ impl Contract for RowSetWriter {
     }
 }
 
-static PATTERN_290: &[deep_contracts::Inst] = &[
+static PATTERN_296: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 9),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
@@ -82867,9 +85415,9 @@ static PATTERN_290: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_291: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_290) };
+static RULE_297: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_296) };
 
-static PATTERN_292: &[deep_contracts::Inst] = &[
+static PATTERN_298: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 9),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
@@ -82890,7 +85438,7 @@ static PATTERN_292: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_293: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_292) };
+static RULE_299: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_298) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowSetDataEntry {
@@ -83051,16 +85599,16 @@ pub struct RowSetData {
 impl Contract for RowSetData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "listed", "order", "address", "title", "project", "session", "agent", "entry", "word", "why", "waits_on", "since", "actions", "unread", "default", "default_at"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_291)?;
+        deep_contracts::check_member(members, at, "id", &RULE_297)?;
         deep_contracts::check_member(members, at, "order", &RULE_15)?;
-        deep_contracts::check_member(members, at, "address", &RULE_293)?;
+        deep_contracts::check_member(members, at, "address", &RULE_299)?;
         deep_contracts::check_member(members, at, "title", &RULE_15)?;
         deep_contracts::check_member(members, at, "project", &RULE_16)?;
         deep_contracts::check_member(members, at, "session", &RULE_15)?;
         deep_contracts::check_member(members, at, "agent", &RULE_16)?;
         deep_contracts::check_member(members, at, "why", &RULE_15)?;
         deep_contracts::check_member(members, at, "waits_on", &RULE_16)?;
-        deep_contracts::check_member(members, at, "since", &RULE_84)?;
+        deep_contracts::check_member(members, at, "since", &RULE_87)?;
         deep_contracts::check_member(members, at, "actions", &RULE_56)?;
         deep_contracts::check_member(members, at, "default", &RULE_15)?;
         deep_contracts::check_member(members, at, "default_at", &RULE_4)?;
@@ -83234,7 +85782,7 @@ impl Contract for RowSetV2Writer {
     }
 }
 
-static PATTERN_294: &[deep_contracts::Inst] = &[
+static PATTERN_300: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 9),
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
@@ -83260,7 +85808,7 @@ static PATTERN_294: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_295: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_294) };
+static RULE_301: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_300) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowSetV2DataEntry {
@@ -83425,16 +85973,16 @@ pub struct RowSetV2Data {
 impl Contract for RowSetV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "listed", "order", "address", "title", "project", "session", "agent", "entry", "word", "why", "waits_on", "since", "actions", "unread", "default", "default_at", "progress"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_295)?;
+        deep_contracts::check_member(members, at, "id", &RULE_301)?;
         deep_contracts::check_member(members, at, "order", &RULE_15)?;
-        deep_contracts::check_member(members, at, "address", &RULE_293)?;
+        deep_contracts::check_member(members, at, "address", &RULE_299)?;
         deep_contracts::check_member(members, at, "title", &RULE_15)?;
         deep_contracts::check_member(members, at, "project", &RULE_16)?;
         deep_contracts::check_member(members, at, "session", &RULE_15)?;
         deep_contracts::check_member(members, at, "agent", &RULE_16)?;
         deep_contracts::check_member(members, at, "why", &RULE_15)?;
         deep_contracts::check_member(members, at, "waits_on", &RULE_16)?;
-        deep_contracts::check_member(members, at, "since", &RULE_84)?;
+        deep_contracts::check_member(members, at, "since", &RULE_87)?;
         deep_contracts::check_member(members, at, "actions", &RULE_56)?;
         deep_contracts::check_member(members, at, "default", &RULE_15)?;
         deep_contracts::check_member(members, at, "default_at", &RULE_4)?;
@@ -83804,16 +86352,16 @@ pub struct RowSetV3Data {
 impl Contract for RowSetV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "listed", "order", "address", "title", "project", "session", "agent", "entry", "word", "why", "waits_on", "since", "actions", "unread", "default", "default_at", "progress", "doing"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_295)?;
+        deep_contracts::check_member(members, at, "id", &RULE_301)?;
         deep_contracts::check_member(members, at, "order", &RULE_15)?;
-        deep_contracts::check_member(members, at, "address", &RULE_293)?;
+        deep_contracts::check_member(members, at, "address", &RULE_299)?;
         deep_contracts::check_member(members, at, "title", &RULE_15)?;
         deep_contracts::check_member(members, at, "project", &RULE_16)?;
         deep_contracts::check_member(members, at, "session", &RULE_15)?;
         deep_contracts::check_member(members, at, "agent", &RULE_16)?;
         deep_contracts::check_member(members, at, "why", &RULE_15)?;
         deep_contracts::check_member(members, at, "waits_on", &RULE_16)?;
-        deep_contracts::check_member(members, at, "since", &RULE_84)?;
+        deep_contracts::check_member(members, at, "since", &RULE_87)?;
         deep_contracts::check_member(members, at, "actions", &RULE_56)?;
         deep_contracts::check_member(members, at, "default", &RULE_15)?;
         deep_contracts::check_member(members, at, "default_at", &RULE_4)?;
@@ -84214,12 +86762,12 @@ impl Contract for RowSetV4DataFlag {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["code", "text", "since", "fix", "doing", "until", "cause", "count", "command"])?;
         deep_contracts::check_member(members, at, "text", &RULE_15)?;
-        deep_contracts::check_member(members, at, "since", &RULE_84)?;
+        deep_contracts::check_member(members, at, "since", &RULE_87)?;
         deep_contracts::check_member(members, at, "fix", &RULE_15)?;
         deep_contracts::check_member(members, at, "doing", &RULE_15)?;
         deep_contracts::check_member(members, at, "until", &RULE_4)?;
         deep_contracts::check_member(members, at, "cause", &RULE_15)?;
-        deep_contracts::check_member(members, at, "count", &RULE_266)?;
+        deep_contracts::check_member(members, at, "count", &RULE_272)?;
         deep_contracts::check_member(members, at, "command", &RULE_15)?;
         Ok(Self {
             code: deep_contracts::required(members, at, "code")?,
@@ -84287,16 +86835,16 @@ pub struct RowSetV4Data {
 impl Contract for RowSetV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "listed", "order", "address", "title", "project", "session", "agent", "entry", "word", "why", "waits_on", "since", "actions", "unread", "default", "default_at", "progress", "doing", "flag"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_295)?;
+        deep_contracts::check_member(members, at, "id", &RULE_301)?;
         deep_contracts::check_member(members, at, "order", &RULE_15)?;
-        deep_contracts::check_member(members, at, "address", &RULE_293)?;
+        deep_contracts::check_member(members, at, "address", &RULE_299)?;
         deep_contracts::check_member(members, at, "title", &RULE_15)?;
         deep_contracts::check_member(members, at, "project", &RULE_16)?;
         deep_contracts::check_member(members, at, "session", &RULE_15)?;
         deep_contracts::check_member(members, at, "agent", &RULE_16)?;
         deep_contracts::check_member(members, at, "why", &RULE_15)?;
         deep_contracts::check_member(members, at, "waits_on", &RULE_16)?;
-        deep_contracts::check_member(members, at, "since", &RULE_84)?;
+        deep_contracts::check_member(members, at, "since", &RULE_87)?;
         deep_contracts::check_member(members, at, "actions", &RULE_56)?;
         deep_contracts::check_member(members, at, "default", &RULE_15)?;
         deep_contracts::check_member(members, at, "default_at", &RULE_4)?;
@@ -84701,12 +87249,12 @@ impl Contract for RowSetV5DataFlag {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["code", "text", "since", "fix", "doing", "until", "cause", "count", "command"])?;
         deep_contracts::check_member(members, at, "text", &RULE_15)?;
-        deep_contracts::check_member(members, at, "since", &RULE_84)?;
+        deep_contracts::check_member(members, at, "since", &RULE_87)?;
         deep_contracts::check_member(members, at, "fix", &RULE_15)?;
         deep_contracts::check_member(members, at, "doing", &RULE_15)?;
         deep_contracts::check_member(members, at, "until", &RULE_4)?;
         deep_contracts::check_member(members, at, "cause", &RULE_15)?;
-        deep_contracts::check_member(members, at, "count", &RULE_266)?;
+        deep_contracts::check_member(members, at, "count", &RULE_272)?;
         deep_contracts::check_member(members, at, "command", &RULE_15)?;
         Ok(Self {
             code: deep_contracts::required(members, at, "code")?,
@@ -84775,16 +87323,16 @@ pub struct RowSetV5Data {
 impl Contract for RowSetV5Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "listed", "order", "address", "title", "project", "session", "agent", "entry", "word", "why", "waits_on", "since", "actions", "unread", "default", "default_at", "progress", "doing", "flag", "host"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_295)?;
+        deep_contracts::check_member(members, at, "id", &RULE_301)?;
         deep_contracts::check_member(members, at, "order", &RULE_15)?;
-        deep_contracts::check_member(members, at, "address", &RULE_293)?;
+        deep_contracts::check_member(members, at, "address", &RULE_299)?;
         deep_contracts::check_member(members, at, "title", &RULE_15)?;
         deep_contracts::check_member(members, at, "project", &RULE_16)?;
         deep_contracts::check_member(members, at, "session", &RULE_15)?;
         deep_contracts::check_member(members, at, "agent", &RULE_16)?;
         deep_contracts::check_member(members, at, "why", &RULE_15)?;
         deep_contracts::check_member(members, at, "waits_on", &RULE_16)?;
-        deep_contracts::check_member(members, at, "since", &RULE_84)?;
+        deep_contracts::check_member(members, at, "since", &RULE_87)?;
         deep_contracts::check_member(members, at, "actions", &RULE_56)?;
         deep_contracts::check_member(members, at, "default", &RULE_15)?;
         deep_contracts::check_member(members, at, "default_at", &RULE_4)?;
@@ -85003,7 +87551,7 @@ impl Contract for RunCleanedDataOutcome {
     }
 }
 
-static RULE_296: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_252) };
+static RULE_302: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_258) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunCleanedData {
@@ -85016,9 +87564,9 @@ pub struct RunCleanedData {
 impl Contract for RunCleanedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "outcome", "left", "stopped"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "left", &RULE_13)?;
-        deep_contracts::check_member(members, at, "stopped", &RULE_296)?;
+        deep_contracts::check_member(members, at, "stopped", &RULE_302)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -85190,11 +87738,11 @@ pub struct RunFinishedData {
 impl Contract for RunFinishedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "outcome", "tests_run", "passed", "runs", "evidence", "check", "assertion", "expected", "actual", "step", "points_to", "findings", "environment"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "tests_run", &RULE_4)?;
         deep_contracts::check_member(members, at, "passed", &RULE_4)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "assertion", &RULE_16)?;
         deep_contracts::check_member(members, at, "expected", &RULE_16)?;
@@ -85261,7 +87809,7 @@ impl Contract for RunFinished {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -85389,10 +87937,10 @@ pub struct RunFinishedV2DataKey {
 impl Contract for RunFinishedV2DataKey {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "stem", "paths", "claim", "session", "base", "withheld", "plain"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_90)?;
-        deep_contracts::check_member(members, at, "stem", &RULE_90)?;
+        deep_contracts::check_member(members, at, "id", &RULE_93)?;
+        deep_contracts::check_member(members, at, "stem", &RULE_93)?;
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "session", &RULE_6)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
@@ -85441,11 +87989,11 @@ pub struct RunFinishedV2Data {
 impl Contract for RunFinishedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "outcome", "tests_run", "passed", "runs", "evidence", "check", "assertion", "expected", "actual", "step", "points_to", "findings", "environment", "key"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "tests_run", &RULE_4)?;
         deep_contracts::check_member(members, at, "passed", &RULE_4)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "assertion", &RULE_16)?;
         deep_contracts::check_member(members, at, "expected", &RULE_16)?;
@@ -85516,7 +88064,7 @@ impl Contract for RunFinishedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -85644,10 +88192,10 @@ pub struct RunFinishedV3DataKey {
 impl Contract for RunFinishedV3DataKey {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "stem", "paths", "claim", "session", "base", "withheld", "plain"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_90)?;
-        deep_contracts::check_member(members, at, "stem", &RULE_90)?;
+        deep_contracts::check_member(members, at, "id", &RULE_93)?;
+        deep_contracts::check_member(members, at, "stem", &RULE_93)?;
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "session", &RULE_6)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
@@ -85674,9 +88222,9 @@ impl Contract for RunFinishedV3DataKey {
     }
 }
 
-static RULE_297: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(-2147483648.0), max: Some(2147483647.0) };
+static RULE_303: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(-2147483648.0), max: Some(2147483647.0) };
 
-static RULE_298: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_297);
+static RULE_304: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_303);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunFinishedV3Data {
@@ -85701,11 +88249,11 @@ pub struct RunFinishedV3Data {
 impl Contract for RunFinishedV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "outcome", "tests_run", "passed", "runs", "evidence", "check", "assertion", "expected", "actual", "step", "points_to", "findings", "environment", "key", "exit"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "tests_run", &RULE_4)?;
         deep_contracts::check_member(members, at, "passed", &RULE_4)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "assertion", &RULE_16)?;
         deep_contracts::check_member(members, at, "expected", &RULE_16)?;
@@ -85714,7 +88262,7 @@ impl Contract for RunFinishedV3Data {
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
         deep_contracts::check_member(members, at, "findings", &RULE_13)?;
         deep_contracts::check_member(members, at, "environment", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit", &RULE_298)?;
+        deep_contracts::check_member(members, at, "exit", &RULE_304)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -85781,7 +88329,7 @@ impl Contract for RunFinishedV3 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -85909,10 +88457,10 @@ pub struct RunFinishedV4DataKey {
 impl Contract for RunFinishedV4DataKey {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "stem", "paths", "claim", "session", "base", "withheld", "plain"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_90)?;
-        deep_contracts::check_member(members, at, "stem", &RULE_90)?;
+        deep_contracts::check_member(members, at, "id", &RULE_93)?;
+        deep_contracts::check_member(members, at, "stem", &RULE_93)?;
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "session", &RULE_6)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
@@ -85948,8 +88496,8 @@ pub struct RunFinishedV4DataUsed {
 impl Contract for RunFinishedV4DataUsed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["memory_peak_mb", "cpu_s"])?;
-        deep_contracts::check_member(members, at, "memory_peak_mb", &RULE_84)?;
-        deep_contracts::check_member(members, at, "cpu_s", &RULE_84)?;
+        deep_contracts::check_member(members, at, "memory_peak_mb", &RULE_87)?;
+        deep_contracts::check_member(members, at, "cpu_s", &RULE_87)?;
         Ok(Self {
             memory_peak_mb: deep_contracts::required(members, at, "memory_peak_mb")?,
             cpu_s: deep_contracts::required(members, at, "cpu_s")?,
@@ -85987,11 +88535,11 @@ pub struct RunFinishedV4Data {
 impl Contract for RunFinishedV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "outcome", "tests_run", "passed", "runs", "evidence", "check", "assertion", "expected", "actual", "step", "points_to", "findings", "environment", "key", "exit", "used"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "tests_run", &RULE_4)?;
         deep_contracts::check_member(members, at, "passed", &RULE_4)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_156)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "assertion", &RULE_16)?;
         deep_contracts::check_member(members, at, "expected", &RULE_16)?;
@@ -86000,7 +88548,7 @@ impl Contract for RunFinishedV4Data {
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
         deep_contracts::check_member(members, at, "findings", &RULE_13)?;
         deep_contracts::check_member(members, at, "environment", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit", &RULE_298)?;
+        deep_contracts::check_member(members, at, "exit", &RULE_304)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -86071,7 +88619,7 @@ impl Contract for RunFinishedV4 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -86162,7 +88710,7 @@ pub struct RunKeptData {
 impl Contract for RunKeptData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
         })
@@ -86289,11 +88837,11 @@ pub struct RunStaleData {
 impl Contract for RunStaleData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["session", "run", "check", "claim", "newer_claim"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "newer_claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "newer_claim", &RULE_155)?;
         Ok(Self {
             session: deep_contracts::required(members, at, "session")?,
             run: deep_contracts::required(members, at, "run")?,
@@ -86415,10 +88963,10 @@ pub struct RunStartedData {
 impl Contract for RunStartedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "check", "claim", "commit"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             check: deep_contracts::required(members, at, "check")?,
@@ -86457,7 +89005,7 @@ impl Contract for RunStarted {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -86544,7 +89092,7 @@ impl Contract for RunStartedV2DataNeeds {
         deep_contracts::check_member(members, at, "memory_mb", &RULE_4)?;
         deep_contracts::check_member(members, at, "stack_slot", &RULE_4)?;
         deep_contracts::check_member(members, at, "gpus", &RULE_4)?;
-        deep_contracts::check_member(members, at, "expected_ms", &RULE_84)?;
+        deep_contracts::check_member(members, at, "expected_ms", &RULE_87)?;
         Ok(Self {
             cores: deep_contracts::required(members, at, "cores")?,
             memory_mb: deep_contracts::required(members, at, "memory_mb")?,
@@ -86605,10 +89153,10 @@ pub struct RunStartedV2Data {
 impl Contract for RunStartedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "check", "claim", "commit", "host", "needs", "lane"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "host", &RULE_6)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
@@ -86654,7 +89202,7 @@ impl Contract for RunStartedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -86741,7 +89289,7 @@ impl Contract for RunStartedV3DataNeeds {
         deep_contracts::check_member(members, at, "memory_mb", &RULE_4)?;
         deep_contracts::check_member(members, at, "stack_slot", &RULE_4)?;
         deep_contracts::check_member(members, at, "gpus", &RULE_4)?;
-        deep_contracts::check_member(members, at, "expected_ms", &RULE_84)?;
+        deep_contracts::check_member(members, at, "expected_ms", &RULE_87)?;
         Ok(Self {
             cores: deep_contracts::required(members, at, "cores")?,
             memory_mb: deep_contracts::required(members, at, "memory_mb")?,
@@ -86788,9 +89336,9 @@ impl Contract for RunStartedV3DataLane {
     }
 }
 
-static RULE_299: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(65536), items: Some(&RULE_15) };
+static RULE_305: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(65536), items: Some(&RULE_15) };
 
-static PATTERN_300: &[deep_contracts::Inst] = &[
+static PATTERN_306: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(0, 60), (62, 1114111)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(0, 60), (62, 1114111)]),
@@ -86798,11 +89346,11 @@ static PATTERN_300: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_301: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_300, values: Some(&RULE_15) };
+static RULE_307: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_306, values: Some(&RULE_15) };
 
-static RULE_302: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(65536), items: Some(&RULE_6) };
+static RULE_308: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(65536), items: Some(&RULE_6) };
 
-static RULE_303: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(65536), items: Some(&RULE_15) };
+static RULE_309: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(65536), items: Some(&RULE_15) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunStartedV3DataGrant {
@@ -86817,11 +89365,11 @@ pub struct RunStartedV3DataGrant {
 impl Contract for RunStartedV3DataGrant {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["read", "write", "hosts", "sockets", "listen", "run_as_you"])?;
-        deep_contracts::check_member(members, at, "read", &RULE_302)?;
-        deep_contracts::check_member(members, at, "write", &RULE_302)?;
-        deep_contracts::check_member(members, at, "hosts", &RULE_303)?;
-        deep_contracts::check_member(members, at, "sockets", &RULE_302)?;
-        deep_contracts::check_member(members, at, "listen", &RULE_303)?;
+        deep_contracts::check_member(members, at, "read", &RULE_308)?;
+        deep_contracts::check_member(members, at, "write", &RULE_308)?;
+        deep_contracts::check_member(members, at, "hosts", &RULE_309)?;
+        deep_contracts::check_member(members, at, "sockets", &RULE_308)?;
+        deep_contracts::check_member(members, at, "listen", &RULE_309)?;
         Ok(Self {
             read: deep_contracts::optional(members, at, "read")?,
             write: deep_contracts::optional(members, at, "write")?,
@@ -86878,18 +89426,18 @@ pub struct RunStartedV3Data {
 impl Contract for RunStartedV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "check", "claim", "commit", "host", "needs", "lane", "argv", "cwd", "env", "grant", "deadline_ms", "environment", "command", "stand_ins", "withheld"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "host", &RULE_6)?;
-        deep_contracts::check_member(members, at, "argv", &RULE_299)?;
+        deep_contracts::check_member(members, at, "argv", &RULE_305)?;
         deep_contracts::check_member(members, at, "cwd", &RULE_6)?;
-        deep_contracts::check_member(members, at, "env", &RULE_301)?;
-        deep_contracts::check_member(members, at, "deadline_ms", &RULE_84)?;
+        deep_contracts::check_member(members, at, "env", &RULE_307)?;
+        deep_contracts::check_member(members, at, "deadline_ms", &RULE_87)?;
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
-        deep_contracts::check_member(members, at, "stand_ins", &RULE_245)?;
-        deep_contracts::check_member(members, at, "withheld", &RULE_302)?;
+        deep_contracts::check_member(members, at, "stand_ins", &RULE_251)?;
+        deep_contracts::check_member(members, at, "withheld", &RULE_308)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             check: deep_contracts::required(members, at, "check")?,
@@ -86958,7 +89506,7 @@ impl Contract for RunStartedV3 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -87045,7 +89593,7 @@ impl Contract for RunStartedV4DataNeeds {
         deep_contracts::check_member(members, at, "memory_mb", &RULE_4)?;
         deep_contracts::check_member(members, at, "stack_slot", &RULE_4)?;
         deep_contracts::check_member(members, at, "gpus", &RULE_4)?;
-        deep_contracts::check_member(members, at, "expected_ms", &RULE_84)?;
+        deep_contracts::check_member(members, at, "expected_ms", &RULE_87)?;
         Ok(Self {
             cores: deep_contracts::required(members, at, "cores")?,
             memory_mb: deep_contracts::required(members, at, "memory_mb")?,
@@ -87105,11 +89653,11 @@ pub struct RunStartedV4DataGrant {
 impl Contract for RunStartedV4DataGrant {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["read", "write", "hosts", "sockets", "listen", "run_as_you"])?;
-        deep_contracts::check_member(members, at, "read", &RULE_302)?;
-        deep_contracts::check_member(members, at, "write", &RULE_302)?;
-        deep_contracts::check_member(members, at, "hosts", &RULE_303)?;
-        deep_contracts::check_member(members, at, "sockets", &RULE_302)?;
-        deep_contracts::check_member(members, at, "listen", &RULE_303)?;
+        deep_contracts::check_member(members, at, "read", &RULE_308)?;
+        deep_contracts::check_member(members, at, "write", &RULE_308)?;
+        deep_contracts::check_member(members, at, "hosts", &RULE_309)?;
+        deep_contracts::check_member(members, at, "sockets", &RULE_308)?;
+        deep_contracts::check_member(members, at, "listen", &RULE_309)?;
         Ok(Self {
             read: deep_contracts::optional(members, at, "read")?,
             write: deep_contracts::optional(members, at, "write")?,
@@ -87167,19 +89715,19 @@ pub struct RunStartedV4Data {
 impl Contract for RunStartedV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "check", "claim", "commit", "host", "needs", "lane", "argv", "cwd", "env", "grant", "deadline_ms", "environment", "command", "stand_ins", "withheld", "ask"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "host", &RULE_6)?;
-        deep_contracts::check_member(members, at, "argv", &RULE_299)?;
+        deep_contracts::check_member(members, at, "argv", &RULE_305)?;
         deep_contracts::check_member(members, at, "cwd", &RULE_6)?;
-        deep_contracts::check_member(members, at, "env", &RULE_301)?;
-        deep_contracts::check_member(members, at, "deadline_ms", &RULE_84)?;
+        deep_contracts::check_member(members, at, "env", &RULE_307)?;
+        deep_contracts::check_member(members, at, "deadline_ms", &RULE_87)?;
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
-        deep_contracts::check_member(members, at, "stand_ins", &RULE_245)?;
-        deep_contracts::check_member(members, at, "withheld", &RULE_302)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "stand_ins", &RULE_251)?;
+        deep_contracts::check_member(members, at, "withheld", &RULE_308)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             check: deep_contracts::required(members, at, "check")?,
@@ -87256,7 +89804,7 @@ impl Contract for RunStartedV4 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -87377,8 +89925,8 @@ pub struct RunStoppedAtLimitData {
 impl Contract for RunStoppedAtLimitData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "limit", "max", "reading"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "max", &RULE_227)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "max", &RULE_233)?;
         deep_contracts::check_member(members, at, "reading", &RULE_4)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
@@ -87490,7 +90038,7 @@ impl Contract for RunUnderLoadKind {
     }
 }
 
-static RULE_304: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_131) };
+static RULE_310: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_137) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunUnderLoadWriter;
@@ -87529,11 +90077,11 @@ pub struct RunUnderLoadData {
 impl Contract for RunUnderLoadData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "check", "claim", "under_load", "load", "cores"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
-        deep_contracts::check_member(members, at, "load", &RULE_128)?;
-        deep_contracts::check_member(members, at, "cores", &RULE_182)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
+        deep_contracts::check_member(members, at, "load", &RULE_134)?;
+        deep_contracts::check_member(members, at, "cores", &RULE_188)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             check: deep_contracts::required(members, at, "check")?,
@@ -87575,7 +90123,7 @@ impl Contract for RunUnderLoad {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_304)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_310)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -87670,12 +90218,12 @@ pub struct RunnerAnsweredData {
 impl Contract for RunnerAnsweredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["reading", "piece", "job", "value", "cites", "as_of", "stale_at"])?;
-        deep_contracts::check_member(members, at, "reading", &RULE_286)?;
-        deep_contracts::check_member(members, at, "piece", &RULE_199)?;
-        deep_contracts::check_member(members, at, "job", &RULE_132)?;
+        deep_contracts::check_member(members, at, "reading", &RULE_292)?;
+        deep_contracts::check_member(members, at, "piece", &RULE_205)?;
+        deep_contracts::check_member(members, at, "job", &RULE_138)?;
         deep_contracts::check_member(members, at, "cites", &RULE_13)?;
         deep_contracts::check_member(members, at, "as_of", &RULE_4)?;
-        deep_contracts::check_member(members, at, "stale_at", &RULE_84)?;
+        deep_contracts::check_member(members, at, "stale_at", &RULE_87)?;
         Ok(Self {
             reading: deep_contracts::required(members, at, "reading")?,
             piece: deep_contracts::required(members, at, "piece")?,
@@ -87812,7 +90360,7 @@ pub struct SandboxDeniedData {
 impl Contract for SandboxDeniedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "operation", "target"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "operation", &RULE_6)?;
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         Ok(Self {
@@ -87944,7 +90492,7 @@ pub struct SandboxDeniedV2Data {
 impl Contract for SandboxDeniedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "operation", "target", "holder"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "operation", &RULE_6)?;
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
         deep_contracts::check_member(members, at, "holder", &RULE_6)?;
@@ -88082,7 +90630,7 @@ pub struct SandboxRefusedData {
 impl Contract for SandboxRefusedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "session", "operation", "target", "call"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "session", &RULE_6)?;
         deep_contracts::check_member(members, at, "operation", &RULE_6)?;
         deep_contracts::check_member(members, at, "target", &RULE_6)?;
@@ -88209,7 +90757,7 @@ impl Contract for ScheduleRunWriter {
     }
 }
 
-static PATTERN_305: &[deep_contracts::Inst] = &[
+static PATTERN_311: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(114, 114)]),
     deep_contracts::Inst::Char(&[(117, 117)]),
     deep_contracts::Inst::Char(&[(110, 110)]),
@@ -88243,9 +90791,9 @@ static PATTERN_305: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_306: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_305) };
+static RULE_312: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_311) };
 
-static PATTERN_307: &[deep_contracts::Inst] = &[
+static PATTERN_313: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(120, 120)]),
     deep_contracts::Inst::Char(&[(116, 116)]),
@@ -88262,7 +90810,7 @@ static PATTERN_307: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_308: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_307) };
+static RULE_314: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_313) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScheduleRunDataPhase {
@@ -88348,9 +90896,9 @@ pub struct ScheduleRunData {
 impl Contract for ScheduleRunData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "schedule", "plugin", "phase", "due", "resumed", "verdict", "cause", "stopped", "noop", "changes"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_306)?;
-        deep_contracts::check_member(members, at, "schedule", &RULE_308)?;
-        deep_contracts::check_member(members, at, "plugin", &RULE_199)?;
+        deep_contracts::check_member(members, at, "run", &RULE_312)?;
+        deep_contracts::check_member(members, at, "schedule", &RULE_314)?;
+        deep_contracts::check_member(members, at, "plugin", &RULE_205)?;
         deep_contracts::check_member(members, at, "due", &RULE_4)?;
         deep_contracts::check_member(members, at, "cause", &RULE_14)?;
         deep_contracts::check_member(members, at, "changes", &RULE_13)?;
@@ -88514,12 +91062,12 @@ pub struct SeedClonedData {
 impl Contract for SeedClonedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "stack", "source", "copied_at", "migration", "template", "cloned_at"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "stack", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "stack", &RULE_138)?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
         deep_contracts::check_member(members, at, "copied_at", &RULE_6)?;
         deep_contracts::check_member(members, at, "migration", &RULE_6)?;
-        deep_contracts::check_member(members, at, "template", &RULE_90)?;
+        deep_contracts::check_member(members, at, "template", &RULE_93)?;
         deep_contracts::check_member(members, at, "cloned_at", &RULE_4)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
@@ -88680,9 +91228,9 @@ impl Contract for SendMadeDataPhase {
     }
 }
 
-static RULE_309: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_306);
+static RULE_315: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_312);
 
-static RULE_310: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(100.0), max: Some(599.0) };
+static RULE_316: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(100.0), max: Some(599.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SendMadeData {
@@ -88704,16 +91252,16 @@ impl Contract for SendMadeData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["key", "piece", "phase", "kind", "to", "plan", "schedule", "run", "call", "rule", "ask", "status"])?;
         deep_contracts::check_member(members, at, "key", &RULE_6)?;
-        deep_contracts::check_member(members, at, "piece", &RULE_199)?;
+        deep_contracts::check_member(members, at, "piece", &RULE_205)?;
         deep_contracts::check_member(members, at, "kind", &RULE_6)?;
-        deep_contracts::check_member(members, at, "to", &RULE_111)?;
-        deep_contracts::check_member(members, at, "plan", &RULE_90)?;
+        deep_contracts::check_member(members, at, "to", &RULE_114)?;
+        deep_contracts::check_member(members, at, "plan", &RULE_93)?;
         deep_contracts::check_member(members, at, "schedule", &RULE_14)?;
-        deep_contracts::check_member(members, at, "run", &RULE_309)?;
+        deep_contracts::check_member(members, at, "run", &RULE_315)?;
         deep_contracts::check_member(members, at, "call", &RULE_14)?;
         deep_contracts::check_member(members, at, "rule", &RULE_14)?;
         deep_contracts::check_member(members, at, "ask", &RULE_14)?;
-        deep_contracts::check_member(members, at, "status", &RULE_310)?;
+        deep_contracts::check_member(members, at, "status", &RULE_316)?;
         Ok(Self {
             key: deep_contracts::required(members, at, "key")?,
             piece: deep_contracts::required(members, at, "piece")?,
@@ -89154,8 +91702,8 @@ impl Contract for SessionAttention {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -89302,8 +91850,8 @@ impl Contract for SessionAttentionV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -89372,7 +91920,7 @@ impl Contract for SessionChildStartedKind {
     }
 }
 
-static RULE_311: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_114);
+static RULE_317: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_117);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionChildStartedData {
@@ -89384,9 +91932,9 @@ pub struct SessionChildStartedData {
 impl Contract for SessionChildStartedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["parent", "child", "task_ref"])?;
-        deep_contracts::check_member(members, at, "parent", &RULE_117)?;
-        deep_contracts::check_member(members, at, "child", &RULE_117)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_311)?;
+        deep_contracts::check_member(members, at, "parent", &RULE_120)?;
+        deep_contracts::check_member(members, at, "child", &RULE_120)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_317)?;
         Ok(Self {
             parent: deep_contracts::required(members, at, "parent")?,
             child: deep_contracts::required(members, at, "child")?,
@@ -89423,7 +91971,7 @@ impl Contract for SessionChildStarted {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -89506,11 +92054,11 @@ impl Contract for SessionContextFitWriter {
     }
 }
 
-static RULE_312: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(100), items: Some(&RULE_6) };
+static RULE_318: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(100), items: Some(&RULE_6) };
 
-static RULE_313: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1000), items: Some(&RULE_6) };
+static RULE_319: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(1000), items: Some(&RULE_6) };
 
-static PATTERN_314: &[deep_contracts::Inst] = &[
+static PATTERN_320: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(118, 118)]),
     deep_contracts::Inst::Char(&[(58, 58)]),
@@ -89581,7 +92129,7 @@ static PATTERN_314: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_315: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_314) };
+static RULE_321: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_320) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionContextFitData {
@@ -89600,10 +92148,10 @@ impl Contract for SessionContextFitData {
         deep_contracts::check_member(members, at, "event", &RULE_6)?;
         deep_contracts::check_member(members, at, "cap", &RULE_5)?;
         deep_contracts::check_member(members, at, "chars", &RULE_4)?;
-        deep_contracts::check_member(members, at, "inline", &RULE_312)?;
-        deep_contracts::check_member(members, at, "inline_ids", &RULE_313)?;
-        deep_contracts::check_member(members, at, "by_handle", &RULE_312)?;
-        deep_contracts::check_member(members, at, "handle", &RULE_315)?;
+        deep_contracts::check_member(members, at, "inline", &RULE_318)?;
+        deep_contracts::check_member(members, at, "inline_ids", &RULE_319)?;
+        deep_contracts::check_member(members, at, "by_handle", &RULE_318)?;
+        deep_contracts::check_member(members, at, "handle", &RULE_321)?;
         Ok(Self {
             event: deep_contracts::required(members, at, "event")?,
             cap: deep_contracts::required(members, at, "cap")?,
@@ -89647,7 +92195,7 @@ impl Contract for SessionContextFit {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -89769,7 +92317,7 @@ impl Contract for SessionContinuedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["stop", "because", "task"])?;
         deep_contracts::check_member(members, at, "stop", &RULE_0)?;
-        deep_contracts::check_member(members, at, "task", &RULE_247)?;
+        deep_contracts::check_member(members, at, "task", &RULE_253)?;
         Ok(Self {
             stop: deep_contracts::required(members, at, "stop")?,
             because: deep_contracts::required(members, at, "because")?,
@@ -89805,7 +92353,7 @@ impl Contract for SessionContinued {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -89997,7 +92545,7 @@ impl Contract for SessionEndV2Kind {
     }
 }
 
-static PATTERN_316: &[deep_contracts::Inst] = &[
+static PATTERN_322: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 6),
     deep_contracts::Inst::Char(&[(104, 104)]),
     deep_contracts::Inst::Char(&[(111, 111)]),
@@ -90011,7 +92559,7 @@ static PATTERN_316: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_317: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_316) };
+static RULE_323: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_322) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionEndV2Data {
@@ -90054,7 +92602,7 @@ impl Contract for SessionEndV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_317)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_323)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -90146,7 +92694,7 @@ pub struct SessionGoneData {
 impl Contract for SessionGoneData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["pid", "start"])?;
-        deep_contracts::check_member(members, at, "pid", &RULE_252)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
         deep_contracts::check_member(members, at, "start", &RULE_6)?;
         Ok(Self {
             pid: deep_contracts::required(members, at, "pid")?,
@@ -90282,7 +92830,7 @@ impl Contract for SessionLoadedDataFilesItem {
     }
 }
 
-static RULE_318: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(1000), items: None };
+static RULE_324: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: Some(1000), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionLoadedData {
@@ -90292,7 +92840,7 @@ pub struct SessionLoadedData {
 impl Contract for SessionLoadedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["files"])?;
-        deep_contracts::check_member(members, at, "files", &RULE_318)?;
+        deep_contracts::check_member(members, at, "files", &RULE_324)?;
         Ok(Self {
             files: deep_contracts::required(members, at, "files")?,
         })
@@ -90324,7 +92872,7 @@ impl Contract for SessionLoaded {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -90565,7 +93113,7 @@ pub struct SessionNeverStartedData {
 impl Contract for SessionNeverStartedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "after_ms"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "after_ms", &RULE_4)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
@@ -90683,7 +93231,7 @@ impl Contract for SessionNoteWriter {
     }
 }
 
-static PATTERN_319: &[deep_contracts::Inst] = &[
+static PATTERN_325: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (65, 90), (95, 95), (97, 122)]),
     deep_contracts::Inst::Split(2, 127),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (65, 90), (95, 95), (97, 122)]),
@@ -90814,7 +93362,7 @@ static PATTERN_319: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_320: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_319) };
+static RULE_326: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_325) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionNoteData {
@@ -90828,7 +93376,7 @@ impl Contract for SessionNoteData {
         let members = deep_contracts::members(value, at, &["session", "text", "request"])?;
         deep_contracts::check_member(members, at, "session", &RULE_6)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
-        deep_contracts::check_member(members, at, "request", &RULE_320)?;
+        deep_contracts::check_member(members, at, "request", &RULE_326)?;
         Ok(Self {
             session: deep_contracts::required(members, at, "session")?,
             text: deep_contracts::required(members, at, "text")?,
@@ -91073,11 +93621,11 @@ impl Contract for SessionPushedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ref", "commit", "pusher", "session", "run", "approval", "approved_by"])?;
         deep_contracts::check_member(members, at, "ref", &RULE_6)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "pusher", &RULE_6)?;
         deep_contracts::check_member(members, at, "session", &RULE_16)?;
-        deep_contracts::check_member(members, at, "run", &RULE_248)?;
-        deep_contracts::check_member(members, at, "approval", &RULE_247)?;
+        deep_contracts::check_member(members, at, "run", &RULE_254)?;
+        deep_contracts::check_member(members, at, "approval", &RULE_253)?;
         deep_contracts::check_member(members, at, "approved_by", &RULE_16)?;
         Ok(Self {
             r#ref: deep_contracts::required(members, at, "ref")?,
@@ -91482,6 +94030,204 @@ impl Contract for SessionReadingV2 {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct SessionReadingV3V;
+
+impl Contract for SessionReadingV3V {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "3").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("3").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionReadingV3Kind;
+
+impl Contract for SessionReadingV3Kind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"session.reading\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"session.reading\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionReadingV3Writer;
+
+impl Contract for SessionReadingV3Writer {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionReadingV3DataCode {
+    HooksCantRun,
+    HooksRunAgain,
+    WatchOnly,
+    DeniedRanAnyway,
+    ModsWatch,
+    ModsGone,
+    RanUnleased,
+    StopNotHeld,
+    MonitorWaiting,
+    MonitorEnded,
+    Interrupted,
+    OlderSet,
+    NewerSet,
+    ModeUnchecked,
+    ModeUnknown,
+    ModeAsks,
+    Other,
+}
+
+impl SessionReadingV3DataCode {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::HooksCantRun, Self::HooksRunAgain, Self::WatchOnly, Self::DeniedRanAnyway, Self::ModsWatch, Self::ModsGone, Self::RanUnleased, Self::StopNotHeld, Self::MonitorWaiting, Self::MonitorEnded, Self::Interrupted, Self::OlderSet, Self::NewerSet, Self::ModeUnchecked, Self::ModeUnknown, Self::ModeAsks, Self::Other];
+}
+
+impl Contract for SessionReadingV3DataCode {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "hooks_cant_run" => Ok(Self::HooksCantRun),
+            "hooks_run_again" => Ok(Self::HooksRunAgain),
+            "watch_only" => Ok(Self::WatchOnly),
+            "denied_ran_anyway" => Ok(Self::DeniedRanAnyway),
+            "mods_watch" => Ok(Self::ModsWatch),
+            "mods_gone" => Ok(Self::ModsGone),
+            "ran_unleased" => Ok(Self::RanUnleased),
+            "stop_not_held" => Ok(Self::StopNotHeld),
+            "monitor_waiting" => Ok(Self::MonitorWaiting),
+            "monitor_ended" => Ok(Self::MonitorEnded),
+            "interrupted" => Ok(Self::Interrupted),
+            "older_set" => Ok(Self::OlderSet),
+            "newer_set" => Ok(Self::NewerSet),
+            "mode_unchecked" => Ok(Self::ModeUnchecked),
+            "mode_unknown" => Ok(Self::ModeUnknown),
+            "mode_asks" => Ok(Self::ModeAsks),
+            "other" => Ok(Self::Other),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::HooksCantRun => "hooks_cant_run",
+            Self::HooksRunAgain => "hooks_run_again",
+            Self::WatchOnly => "watch_only",
+            Self::DeniedRanAnyway => "denied_ran_anyway",
+            Self::ModsWatch => "mods_watch",
+            Self::ModsGone => "mods_gone",
+            Self::RanUnleased => "ran_unleased",
+            Self::StopNotHeld => "stop_not_held",
+            Self::MonitorWaiting => "monitor_waiting",
+            Self::MonitorEnded => "monitor_ended",
+            Self::Interrupted => "interrupted",
+            Self::OlderSet => "older_set",
+            Self::NewerSet => "newer_set",
+            Self::ModeUnchecked => "mode_unchecked",
+            Self::ModeUnknown => "mode_unknown",
+            Self::ModeAsks => "mode_asks",
+            Self::Other => "other",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionReadingV3Data {
+    pub reading: String,
+    pub code: SessionReadingV3DataCode,
+}
+
+impl Contract for SessionReadingV3Data {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["reading", "code"])?;
+        deep_contracts::check_member(members, at, "reading", &RULE_6)?;
+        Ok(Self {
+            reading: deep_contracts::required(members, at, "reading")?,
+            code: deep_contracts::required(members, at, "code")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("reading".to_string(), self.reading.to_json()));
+        members.push(("code".to_string(), self.code.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionReadingV3 {
+    pub v: SessionReadingV3V,
+    pub id: String,
+    pub kind: SessionReadingV3Kind,
+    pub subject: Option<String>,
+    pub writer: SessionReadingV3Writer,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: SessionReadingV3Data,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for SessionReadingV3 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_2)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::optional(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.subject {
+            members.push(("subject".to_string(), value.to_json()));
+        }
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct SessionRulesDeliveredV;
 
 impl Contract for SessionRulesDeliveredV {
@@ -91558,7 +94304,7 @@ impl Contract for SessionRulesDeliveredData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["via", "pos", "rules"])?;
         deep_contracts::check_member(members, at, "pos", &RULE_4)?;
-        deep_contracts::check_member(members, at, "rules", &RULE_313)?;
+        deep_contracts::check_member(members, at, "rules", &RULE_319)?;
         Ok(Self {
             via: deep_contracts::required(members, at, "via")?,
             pos: deep_contracts::required(members, at, "pos")?,
@@ -91594,7 +94340,7 @@ impl Contract for SessionRulesDelivered {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -91826,7 +94572,7 @@ impl Contract for SessionStartV2Data {
         deep_contracts::check_member(members, at, "worktree", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
         deep_contracts::check_member(members, at, "thread", &RULE_6)?;
-        deep_contracts::check_member(members, at, "billing", &RULE_229)?;
+        deep_contracts::check_member(members, at, "billing", &RULE_235)?;
         Ok(Self {
             agent: deep_contracts::required(members, at, "agent")?,
             worktree: deep_contracts::required(members, at, "worktree")?,
@@ -91984,7 +94730,7 @@ impl Contract for SessionStartV3DataLoadsItemKind {
     }
 }
 
-static PATTERN_321: &[deep_contracts::Inst] = &[
+static PATTERN_327: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(104, 104)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -92059,7 +94805,7 @@ static PATTERN_321: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_322: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_321) };
+static RULE_328: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_327) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionStartV3DataLoadsItem {
@@ -92075,7 +94821,7 @@ impl Contract for SessionStartV3DataLoadsItem {
         let members = deep_contracts::members(value, at, &["kind", "name", "source", "digest", "tools"])?;
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_322)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_328)?;
         deep_contracts::check_member(members, at, "tools", &RULE_13)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -92162,24 +94908,27 @@ pub struct SessionStartV3Data {
     pub branch: Option<String>,
     pub thread: String,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
+    pub inbox: Option<String>,
     pub loads: Vec<SessionStartV3DataLoadsItem>,
     pub toolLoad: Option<SessionStartV3DataToolLoad>,
 }
 
 impl Contract for SessionStartV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "loads", "toolLoad"])?;
+        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "inbox", "loads", "toolLoad"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
         deep_contracts::check_member(members, at, "thread", &RULE_6)?;
-        deep_contracts::check_member(members, at, "billing", &RULE_229)?;
+        deep_contracts::check_member(members, at, "billing", &RULE_235)?;
+        deep_contracts::check_member(members, at, "inbox", &RULE_6)?;
         Ok(Self {
             agent: deep_contracts::required(members, at, "agent")?,
             worktree: deep_contracts::required(members, at, "worktree")?,
             branch: deep_contracts::required(members, at, "branch")?,
             thread: deep_contracts::required(members, at, "thread")?,
             billing: deep_contracts::optional(members, at, "billing")?,
+            inbox: deep_contracts::optional(members, at, "inbox")?,
             loads: deep_contracts::required(members, at, "loads")?,
             toolLoad: deep_contracts::optional(members, at, "toolLoad")?,
         })
@@ -92192,6 +94941,9 @@ impl Contract for SessionStartV3Data {
         members.push(("thread".to_string(), self.thread.to_json()));
         if let Some(value) = &self.billing {
             members.push(("billing".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.inbox {
+            members.push(("inbox".to_string(), value.to_json()));
         }
         members.push(("loads".to_string(), self.loads.to_json()));
         if let Some(value) = &self.toolLoad {
@@ -92351,7 +95103,7 @@ impl Contract for SessionStartV4DataLoadsItem {
         let members = deep_contracts::members(value, at, &["kind", "name", "source", "digest", "tools"])?;
         deep_contracts::check_member(members, at, "name", &RULE_6)?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_322)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_328)?;
         deep_contracts::check_member(members, at, "tools", &RULE_13)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -92438,6 +95190,7 @@ pub struct SessionStartV4Data {
     pub branch: Option<String>,
     pub thread: String,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
+    pub inbox: Option<String>,
     pub loads: Vec<SessionStartV4DataLoadsItem>,
     pub parent: Option<String>,
     pub toolLoad: Option<SessionStartV4DataToolLoad>,
@@ -92445,12 +95198,13 @@ pub struct SessionStartV4Data {
 
 impl Contract for SessionStartV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "loads", "parent", "toolLoad"])?;
+        let members = deep_contracts::members(value, at, &["agent", "worktree", "branch", "thread", "billing", "inbox", "loads", "parent", "toolLoad"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
         deep_contracts::check_member(members, at, "thread", &RULE_6)?;
-        deep_contracts::check_member(members, at, "billing", &RULE_229)?;
+        deep_contracts::check_member(members, at, "billing", &RULE_235)?;
+        deep_contracts::check_member(members, at, "inbox", &RULE_6)?;
         deep_contracts::check_member(members, at, "parent", &RULE_6)?;
         Ok(Self {
             agent: deep_contracts::required(members, at, "agent")?,
@@ -92458,6 +95212,7 @@ impl Contract for SessionStartV4Data {
             branch: deep_contracts::required(members, at, "branch")?,
             thread: deep_contracts::required(members, at, "thread")?,
             billing: deep_contracts::optional(members, at, "billing")?,
+            inbox: deep_contracts::optional(members, at, "inbox")?,
             loads: deep_contracts::required(members, at, "loads")?,
             parent: deep_contracts::optional(members, at, "parent")?,
             toolLoad: deep_contracts::optional(members, at, "toolLoad")?,
@@ -92471,6 +95226,9 @@ impl Contract for SessionStartV4Data {
         members.push(("thread".to_string(), self.thread.to_json()));
         if let Some(value) = &self.billing {
             members.push(("billing".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.inbox {
+            members.push(("inbox".to_string(), value.to_json()));
         }
         members.push(("loads".to_string(), self.loads.to_json()));
         if let Some(value) = &self.parent {
@@ -92718,7 +95476,7 @@ impl Contract for SessionState {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -92982,7 +95740,7 @@ impl Contract for SessionStateV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -93297,7 +96055,7 @@ impl Contract for SessionStateV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -93411,7 +96169,7 @@ impl Contract for SetupStep {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -93537,9 +96295,9 @@ pub struct SourceCalledData {
 impl Contract for SourceCalledData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["source", "host", "outcome", "status", "ms", "bytes"])?;
-        deep_contracts::check_member(members, at, "source", &RULE_308)?;
+        deep_contracts::check_member(members, at, "source", &RULE_314)?;
         deep_contracts::check_member(members, at, "host", &RULE_6)?;
-        deep_contracts::check_member(members, at, "status", &RULE_310)?;
+        deep_contracts::check_member(members, at, "status", &RULE_316)?;
         deep_contracts::check_member(members, at, "ms", &RULE_4)?;
         deep_contracts::check_member(members, at, "bytes", &RULE_4)?;
         Ok(Self {
@@ -94238,7 +96996,7 @@ impl Contract for SpendApprovedV3 {
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
         deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_96)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
         Ok(Self {
             v: deep_contracts::required(members, at, "v")?,
             id: deep_contracts::required(members, at, "id")?,
@@ -94362,14 +97120,14 @@ pub struct SpendAskedData {
 impl Contract for SpendAskedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "check", "inputs", "issue", "resource", "usd", "ask", "because", "budgets"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "inputs", &RULE_90)?;
+        deep_contracts::check_member(members, at, "inputs", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue", &RULE_6)?;
         deep_contracts::check_member(members, at, "resource", &RULE_14)?;
         deep_contracts::check_member(members, at, "usd", &RULE_4)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
-        deep_contracts::check_member(members, at, "budgets", &RULE_267)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "budgets", &RULE_273)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             check: deep_contracts::required(members, at, "check")?,
@@ -94417,7 +97175,7 @@ impl Contract for SpendAsked {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_132)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_138)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -94507,7 +97265,7 @@ pub struct SpendChargedData {
 impl Contract for SpendChargedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "usd"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "usd", &RULE_4)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
@@ -94542,7 +97300,7 @@ impl Contract for SpendCharged {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_132)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_138)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -94662,14 +97420,14 @@ pub struct SpendReservedData {
 impl Contract for SpendReservedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "check", "inputs", "issue", "resource", "budgets", "ask", "decision"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
-        deep_contracts::check_member(members, at, "inputs", &RULE_90)?;
+        deep_contracts::check_member(members, at, "inputs", &RULE_93)?;
         deep_contracts::check_member(members, at, "issue", &RULE_6)?;
         deep_contracts::check_member(members, at, "resource", &RULE_14)?;
         deep_contracts::check_member(members, at, "budgets", &RULE_72)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_247)?;
-        deep_contracts::check_member(members, at, "decision", &RULE_251)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_253)?;
+        deep_contracts::check_member(members, at, "decision", &RULE_257)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             check: deep_contracts::required(members, at, "check")?,
@@ -94715,7 +97473,7 @@ impl Contract for SpendReserved {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_132)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_138)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -94927,7 +97685,7 @@ impl Contract for StackServedWriter {
     }
 }
 
-static RULE_323: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_170, values: Some(&RULE_182) };
+static RULE_329: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_176, values: Some(&RULE_188) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StackServedDataStepsItemStep {
@@ -95054,7 +97812,7 @@ impl Contract for StackServedDataStepsItem {
     }
 }
 
-static RULE_324: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(16), items: None };
+static RULE_330: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: Some(16), items: None };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StackServedDataCachesItem {
@@ -95156,13 +97914,13 @@ pub struct StackServedData {
 impl Contract for StackServedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "stack", "project", "checkout", "ports", "ready_ms", "steps", "caches", "images", "mounts"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "stack", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "stack", &RULE_138)?;
         deep_contracts::check_member(members, at, "project", &RULE_6)?;
         deep_contracts::check_member(members, at, "checkout", &RULE_6)?;
-        deep_contracts::check_member(members, at, "ports", &RULE_323)?;
+        deep_contracts::check_member(members, at, "ports", &RULE_329)?;
         deep_contracts::check_member(members, at, "ready_ms", &RULE_4)?;
-        deep_contracts::check_member(members, at, "steps", &RULE_324)?;
+        deep_contracts::check_member(members, at, "steps", &RULE_330)?;
         deep_contracts::check_member(members, at, "caches", &RULE_56)?;
         deep_contracts::check_member(members, at, "images", &RULE_56)?;
         deep_contracts::check_member(members, at, "mounts", &RULE_56)?;
@@ -95311,7 +98069,7 @@ pub struct StackWaitingData {
 impl Contract for StackWaitingData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["claim", "check", "wait_ms", "expected_ms"])?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "wait_ms", &RULE_4)?;
         deep_contracts::check_member(members, at, "expected_ms", &RULE_4)?;
@@ -95450,7 +98208,7 @@ impl Contract for StagedUndoneWriter {
     }
 }
 
-static PATTERN_325: &[deep_contracts::Inst] = &[
+static PATTERN_331: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(115, 115)]),
     deep_contracts::Inst::Char(&[(116, 116)]),
     deep_contracts::Inst::Char(&[(97, 97)]),
@@ -95465,7 +98223,7 @@ static PATTERN_325: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_326: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_325) };
+static RULE_332: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_331) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StagedUndoneData {
@@ -95477,8 +98235,8 @@ pub struct StagedUndoneData {
 impl Contract for StagedUndoneData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["staged", "folders", "files"])?;
-        deep_contracts::check_member(members, at, "staged", &RULE_326)?;
-        deep_contracts::check_member(members, at, "folders", &RULE_89)?;
+        deep_contracts::check_member(members, at, "staged", &RULE_332)?;
+        deep_contracts::check_member(members, at, "folders", &RULE_92)?;
         deep_contracts::check_member(members, at, "files", &RULE_13)?;
         Ok(Self {
             staged: deep_contracts::required(members, at, "staged")?,
@@ -95592,9 +98350,9 @@ impl Contract for StartApprovalWriter {
     }
 }
 
-static RULE_327: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: None, items: Some(&RULE_5) };
+static RULE_333: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(1), max: None, items: Some(&RULE_5) };
 
-static RULE_328: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_17, values: Some(&RULE_6) };
+static RULE_334: deep_contracts::Rule = deep_contracts::Rule::Map { keys: PATTERN_17, values: Some(&RULE_6) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StartApprovalDataSandboxValueWalls {
@@ -95661,15 +98419,15 @@ pub struct StartApprovalData {
 impl Contract for StartApprovalData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "repo", "issues", "agents", "homes", "modes", "at_once", "plan_share", "until", "hosts", "sandbox"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "repo", &RULE_6)?;
-        deep_contracts::check_member(members, at, "issues", &RULE_327)?;
-        deep_contracts::check_member(members, at, "agents", &RULE_111)?;
-        deep_contracts::check_member(members, at, "homes", &RULE_328)?;
-        deep_contracts::check_member(members, at, "modes", &RULE_328)?;
-        deep_contracts::check_member(members, at, "at_once", &RULE_268)?;
-        deep_contracts::check_member(members, at, "plan_share", &RULE_284)?;
-        deep_contracts::check_member(members, at, "until", &RULE_84)?;
+        deep_contracts::check_member(members, at, "issues", &RULE_333)?;
+        deep_contracts::check_member(members, at, "agents", &RULE_114)?;
+        deep_contracts::check_member(members, at, "homes", &RULE_334)?;
+        deep_contracts::check_member(members, at, "modes", &RULE_334)?;
+        deep_contracts::check_member(members, at, "at_once", &RULE_274)?;
+        deep_contracts::check_member(members, at, "plan_share", &RULE_290)?;
+        deep_contracts::check_member(members, at, "until", &RULE_87)?;
         deep_contracts::check_member(members, at, "hosts", &RULE_13)?;
         deep_contracts::check_member(members, at, "sandbox", &RULE_71)?;
         Ok(Self {
@@ -95806,7 +98564,7 @@ impl Contract for StartApprovalV2Writer {
     }
 }
 
-static RULE_329: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(0), max: None, items: Some(&RULE_5) };
+static RULE_335: deep_contracts::Rule = deep_contracts::Rule::Array { min: Some(0), max: None, items: Some(&RULE_5) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartApprovalV2DataRuleRolesItem {
@@ -95940,15 +98698,15 @@ pub struct StartApprovalV2Data {
 impl Contract for StartApprovalV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "repo", "issues", "rule", "agents", "homes", "modes", "at_once", "plan_share", "until", "hosts", "sandbox"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "repo", &RULE_6)?;
-        deep_contracts::check_member(members, at, "issues", &RULE_329)?;
-        deep_contracts::check_member(members, at, "agents", &RULE_111)?;
-        deep_contracts::check_member(members, at, "homes", &RULE_328)?;
-        deep_contracts::check_member(members, at, "modes", &RULE_328)?;
-        deep_contracts::check_member(members, at, "at_once", &RULE_268)?;
-        deep_contracts::check_member(members, at, "plan_share", &RULE_284)?;
-        deep_contracts::check_member(members, at, "until", &RULE_84)?;
+        deep_contracts::check_member(members, at, "issues", &RULE_335)?;
+        deep_contracts::check_member(members, at, "agents", &RULE_114)?;
+        deep_contracts::check_member(members, at, "homes", &RULE_334)?;
+        deep_contracts::check_member(members, at, "modes", &RULE_334)?;
+        deep_contracts::check_member(members, at, "at_once", &RULE_274)?;
+        deep_contracts::check_member(members, at, "plan_share", &RULE_290)?;
+        deep_contracts::check_member(members, at, "until", &RULE_87)?;
         deep_contracts::check_member(members, at, "hosts", &RULE_13)?;
         deep_contracts::check_member(members, at, "sandbox", &RULE_71)?;
         Ok(Self {
@@ -96033,6 +98791,123 @@ impl Contract for StartApprovalV2 {
         if let Some(value) = &self.subject {
             members.push(("subject".to_string(), value.to_json()));
         }
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StartPausedV;
+
+impl Contract for StartPausedV {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "1").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("1").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StartPausedKind;
+
+impl Contract for StartPausedKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"start.paused\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"start.paused\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StartPausedWriter;
+
+impl Contract for StartPausedWriter {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StartPausedData {
+}
+
+impl Contract for StartPausedData {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::members(value, at, &[])?;
+        Ok(Self {
+        })
+    }
+    fn to_json(&self) -> Value {
+        let members = Vec::new();
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StartPaused {
+    pub v: StartPausedV,
+    pub id: String,
+    pub kind: StartPausedKind,
+    pub subject: String,
+    pub writer: StartPausedWriter,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: StartPausedData,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for StartPaused {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_99)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::required(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("subject".to_string(), self.subject.to_json()));
         members.push(("writer".to_string(), self.writer.to_json()));
         members.push(("actor".to_string(), self.actor.to_json()));
         members.push(("scope".to_string(), self.scope.to_json()));
@@ -96281,7 +99156,7 @@ pub struct StartSessionData {
 impl Contract for StartSessionData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "session", "agent"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "session", &RULE_6)?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         Ok(Self {
@@ -96468,8 +99343,8 @@ pub struct StartStartedData {
 impl Contract for StartStartedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["run", "ask", "repo", "issue", "agent", "version", "home", "mode", "worktree", "branch", "base", "sandbox"])?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "repo", &RULE_6)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
@@ -96478,7 +99353,7 @@ impl Contract for StartStartedData {
         deep_contracts::check_member(members, at, "mode", &RULE_6)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base", &RULE_102)?;
+        deep_contracts::check_member(members, at, "base", &RULE_105)?;
         Ok(Self {
             run: deep_contracts::required(members, at, "run")?,
             ask: deep_contracts::required(members, at, "ask")?,
@@ -96615,7 +99490,7 @@ impl Contract for StateReadWriter {
     }
 }
 
-static PATTERN_330: &[deep_contracts::Inst] = &[
+static PATTERN_336: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(48, 57), (65, 90), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(48, 57), (65, 90), (97, 122)]),
@@ -96623,7 +99498,7 @@ static PATTERN_330: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_331: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_330) };
+static RULE_337: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_336) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StateReadDataReadingsItem {
@@ -96637,7 +99512,7 @@ impl Contract for StateReadDataReadingsItem {
         let members = deep_contracts::members(value, at, &["touch", "source", "digest"])?;
         deep_contracts::check_member(members, at, "touch", &RULE_6)?;
         deep_contracts::check_member(members, at, "source", &RULE_6)?;
-        deep_contracts::check_member(members, at, "digest", &RULE_90)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_93)?;
         Ok(Self {
             touch: deep_contracts::required(members, at, "touch")?,
             source: deep_contracts::required(members, at, "source")?,
@@ -96693,7 +99568,7 @@ pub struct StateReadData {
 impl Contract for StateReadData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["workspace", "task_ref", "claim", "readings", "reads"])?;
-        deep_contracts::check_member(members, at, "workspace", &RULE_331)?;
+        deep_contracts::check_member(members, at, "workspace", &RULE_337)?;
         deep_contracts::check_member(members, at, "task_ref", &RULE_6)?;
         deep_contracts::check_member(members, at, "claim", &RULE_16)?;
         Ok(Self {
@@ -96830,9 +99705,9 @@ pub struct StopHeldData {
 impl Contract for StopHeldData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["session", "stop", "claim", "total", "question", "slow", "fast", "snapshot_start", "queue_wait", "code_changing", "budget_cost"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
         deep_contracts::check_member(members, at, "stop", &RULE_0)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_254)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_260)?;
         deep_contracts::check_member(members, at, "total", &RULE_4)?;
         deep_contracts::check_member(members, at, "question", &RULE_4)?;
         deep_contracts::check_member(members, at, "slow", &RULE_4)?;
@@ -96950,7 +99825,7 @@ impl Contract for StoreItemV {
     }
 }
 
-static PATTERN_332: &[deep_contracts::Inst] = &[
+static PATTERN_338: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(120, 120)]),
     deep_contracts::Inst::Char(&[(116, 116)]),
@@ -96967,9 +99842,9 @@ static PATTERN_332: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_333: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_332) };
+static RULE_339: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_338) };
 
-static PATTERN_334: &[deep_contracts::Inst] = &[
+static PATTERN_340: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(120, 120)]),
     deep_contracts::Inst::Char(&[(116, 116)]),
@@ -96986,7 +99861,7 @@ static PATTERN_334: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_335: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_334) };
+static RULE_341: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_340) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoreItemData {
@@ -97039,9 +99914,9 @@ impl Contract for StoreItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "kind", &RULE_333)?;
+        deep_contracts::check_member(members, at, "kind", &RULE_339)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_335)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_341)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -97163,8 +100038,8 @@ impl Contract for SuggestionFiledData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["suggestion", "doc", "item", "writer", "patch", "base", "ops"])?;
         deep_contracts::check_member(members, at, "suggestion", &RULE_6)?;
-        deep_contracts::check_member(members, at, "doc", &RULE_159)?;
-        deep_contracts::check_member(members, at, "item", &RULE_272)?;
+        deep_contracts::check_member(members, at, "doc", &RULE_165)?;
+        deep_contracts::check_member(members, at, "item", &RULE_278)?;
         deep_contracts::check_member(members, at, "patch", &RULE_0)?;
         deep_contracts::check_member(members, at, "base", &RULE_4)?;
         Ok(Self {
@@ -97211,7 +100086,7 @@ impl Contract for SuggestionFiled {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_108)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_111)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -97454,7 +100329,7 @@ impl Contract for TaskClosedKind {
     }
 }
 
-static RULE_336: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_113) };
+static RULE_342: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_116) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskClosedWriter;
@@ -97476,7 +100351,7 @@ pub struct TaskClosedData {
 impl Contract for TaskClosedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["by_verdict"])?;
-        deep_contracts::check_member(members, at, "by_verdict", &RULE_116)?;
+        deep_contracts::check_member(members, at, "by_verdict", &RULE_119)?;
         Ok(Self {
             by_verdict: deep_contracts::required(members, at, "by_verdict")?,
         })
@@ -97508,7 +100383,7 @@ impl Contract for TaskClosed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_336)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_342)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -97633,7 +100508,7 @@ impl Contract for TaskCompleted {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_117)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_120)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -97713,7 +100588,7 @@ pub struct TaskCreatedData {
 impl Contract for TaskCreatedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["task_ref", "thread", "owner", "title"])?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_114)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
         deep_contracts::check_member(members, at, "thread", &RULE_6)?;
         deep_contracts::check_member(members, at, "owner", &RULE_6)?;
         deep_contracts::check_member(members, at, "title", &RULE_6)?;
@@ -97755,7 +100630,7 @@ impl Contract for TaskCreated {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -97826,7 +100701,7 @@ impl Contract for TaskWithdrawnKind {
     }
 }
 
-static PATTERN_337: &[deep_contracts::Inst] = &[
+static PATTERN_343: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Split(1, 5),
     deep_contracts::Inst::Char(&[(97, 97)]),
     deep_contracts::Inst::Char(&[(112, 112)]),
@@ -97844,7 +100719,7 @@ static PATTERN_337: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_338: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_337) };
+static RULE_344: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_343) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskWithdrawnData {
@@ -97882,8 +100757,8 @@ impl Contract for TaskWithdrawn {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_336)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_338)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_342)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_344)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -97964,7 +100839,7 @@ impl Contract for TerminalRefusedWriter {
     }
 }
 
-static PATTERN_339: &[deep_contracts::Inst] = &[
+static PATTERN_345: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(116, 116)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(114, 114)]),
@@ -97977,9 +100852,9 @@ static PATTERN_339: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_340: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_339) };
+static RULE_346: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_345) };
 
-static RULE_341: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(-1.0), max: Some(9007199254740991.0) };
+static RULE_347: deep_contracts::Rule = deep_contracts::Rule::Number { min: Some(-1.0), max: Some(9007199254740991.0) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TerminalRefusedData {
@@ -97990,8 +100865,8 @@ pub struct TerminalRefusedData {
 impl Contract for TerminalRefusedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["terminal", "pid"])?;
-        deep_contracts::check_member(members, at, "terminal", &RULE_340)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_341)?;
+        deep_contracts::check_member(members, at, "terminal", &RULE_346)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_347)?;
         Ok(Self {
             terminal: deep_contracts::required(members, at, "terminal")?,
             pid: deep_contracts::required(members, at, "pid")?,
@@ -98610,7 +101485,7 @@ impl Contract for ToolAfterV2DataShellOutcome {
     }
 }
 
-static RULE_342: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_226);
+static RULE_348: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_232);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolAfterV2DataShellCause {
@@ -98697,8 +101572,8 @@ impl Contract for ToolAfterV2DataShell {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -98860,8 +101735,8 @@ impl Contract for ToolAfterV2DataRead {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -99023,8 +101898,8 @@ impl Contract for ToolAfterV2DataEdit {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -99186,8 +102061,8 @@ impl Contract for ToolAfterV2DataWrite {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -99349,8 +102224,8 @@ impl Contract for ToolAfterV2DataSearch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -99512,8 +102387,8 @@ impl Contract for ToolAfterV2DataFetch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -99679,8 +102554,8 @@ impl Contract for ToolAfterV2DataMcp {
         deep_contracts::check_member(members, at, "server", &RULE_6)?;
         deep_contracts::check_member(members, at, "tool", &RULE_6)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -99846,8 +102721,8 @@ impl Contract for ToolAfterV2DataUnknown {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -100178,8 +103053,8 @@ impl Contract for ToolAfterV3DataShell {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -100371,8 +103246,8 @@ impl Contract for ToolAfterV3DataRead {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -100564,8 +103439,8 @@ impl Contract for ToolAfterV3DataEdit {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -100757,8 +103632,8 @@ impl Contract for ToolAfterV3DataWrite {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -100950,8 +103825,8 @@ impl Contract for ToolAfterV3DataSearch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -101143,8 +104018,8 @@ impl Contract for ToolAfterV3DataFetch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -101340,8 +104215,8 @@ impl Contract for ToolAfterV3DataMcp {
         deep_contracts::check_member(members, at, "server", &RULE_6)?;
         deep_contracts::check_member(members, at, "tool", &RULE_6)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -101537,8 +104412,8 @@ impl Contract for ToolAfterV3DataUnknown {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -101874,8 +104749,8 @@ impl Contract for ToolAfterV4DataShell {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -102073,8 +104948,8 @@ impl Contract for ToolAfterV4DataRead {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -102272,8 +105147,8 @@ impl Contract for ToolAfterV4DataEdit {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -102471,8 +105346,8 @@ impl Contract for ToolAfterV4DataWrite {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -102670,8 +105545,8 @@ impl Contract for ToolAfterV4DataSearch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -102869,8 +105744,8 @@ impl Contract for ToolAfterV4DataFetch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -103072,8 +105947,8 @@ impl Contract for ToolAfterV4DataMcp {
         deep_contracts::check_member(members, at, "server", &RULE_6)?;
         deep_contracts::check_member(members, at, "tool", &RULE_6)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -103275,8 +106150,8 @@ impl Contract for ToolAfterV4DataUnknown {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -103617,8 +106492,8 @@ impl Contract for ToolAfterV5DataShell {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -103816,8 +106691,8 @@ impl Contract for ToolAfterV5DataRead {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -104015,8 +106890,8 @@ impl Contract for ToolAfterV5DataEdit {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -104214,8 +107089,8 @@ impl Contract for ToolAfterV5DataWrite {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -104413,8 +107288,8 @@ impl Contract for ToolAfterV5DataSearch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -104612,8 +107487,8 @@ impl Contract for ToolAfterV5DataFetch {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -104816,10 +107691,10 @@ impl Contract for ToolAfterV5DataMcp {
         deep_contracts::check_member(members, at, "server", &RULE_6)?;
         deep_contracts::check_member(members, at, "tool", &RULE_6)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
-        deep_contracts::check_member(members, at, "args", &RULE_90)?;
+        deep_contracts::check_member(members, at, "args", &RULE_93)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
             paths: deep_contracts::required(members, at, "paths")?,
@@ -105024,8 +107899,8 @@ impl Contract for ToolAfterV5DataUnknown {
         deep_contracts::check_member(members, at, "paths", &RULE_13)?;
         deep_contracts::check_member(members, at, "command", &RULE_16)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
-        deep_contracts::check_member(members, at, "exit_code", &RULE_342)?;
-        deep_contracts::check_member(members, at, "signature", &RULE_86)?;
+        deep_contracts::check_member(members, at, "exit_code", &RULE_348)?;
+        deep_contracts::check_member(members, at, "signature", &RULE_89)?;
         deep_contracts::check_member(members, at, "error", &RULE_6)?;
         Ok(Self {
             kind: deep_contracts::required(members, at, "kind")?,
@@ -107575,7 +110450,7 @@ impl Contract for ToolSpanKind {
     }
 }
 
-static RULE_343: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_63);
+static RULE_349: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_63);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolSpanData {
@@ -107593,9 +110468,9 @@ impl Contract for ToolSpanData {
         deep_contracts::check_member(members, at, "tool", &RULE_6)?;
         deep_contracts::check_member(members, at, "tool_use_id", &RULE_16)?;
         deep_contracts::check_member(members, at, "duration_ms", &RULE_63)?;
-        deep_contracts::check_member(members, at, "blocked_ms", &RULE_343)?;
+        deep_contracts::check_member(members, at, "blocked_ms", &RULE_349)?;
         deep_contracts::check_member(members, at, "decision", &RULE_16)?;
-        deep_contracts::check_member(members, at, "reading", &RULE_286)?;
+        deep_contracts::check_member(members, at, "reading", &RULE_292)?;
         Ok(Self {
             tool: deep_contracts::required(members, at, "tool")?,
             tool_use_id: deep_contracts::required(members, at, "tool_use_id")?,
@@ -107636,7 +110511,7 @@ impl Contract for ToolSpan {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_288)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_294)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -107712,8 +110587,8 @@ pub struct TranscriptArchivedData {
 impl Contract for TranscriptArchivedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["session", "evidence"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_90)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_93)?;
         Ok(Self {
             session: deep_contracts::required(members, at, "session")?,
             evidence: deep_contracts::required(members, at, "evidence")?,
@@ -107748,7 +110623,7 @@ impl Contract for TranscriptArchived {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -107829,7 +110704,7 @@ impl Contract for TranscriptArchivedV2DataSource {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["size", "sha256"])?;
         deep_contracts::check_member(members, at, "size", &RULE_4)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         Ok(Self {
             size: deep_contracts::required(members, at, "size")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -107853,8 +110728,8 @@ pub struct TranscriptArchivedV2Data {
 impl Contract for TranscriptArchivedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["session", "evidence", "source"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_90)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_93)?;
         Ok(Self {
             session: deep_contracts::required(members, at, "session")?,
             evidence: deep_contracts::required(members, at, "evidence")?,
@@ -107891,7 +110766,7 @@ impl Contract for TranscriptArchivedV2 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -107974,7 +110849,7 @@ impl Contract for TranscriptArchivedV3DataSource {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["size", "sha256", "stamp", "ended"])?;
         deep_contracts::check_member(members, at, "size", &RULE_4)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         deep_contracts::check_member(members, at, "stamp", &RULE_15)?;
         Ok(Self {
             size: deep_contracts::required(members, at, "size")?,
@@ -108004,9 +110879,9 @@ pub struct TranscriptArchivedV3Data {
 impl Contract for TranscriptArchivedV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["session", "evidence", "source", "parts"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_90)?;
-        deep_contracts::check_member(members, at, "parts", &RULE_192)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_93)?;
+        deep_contracts::check_member(members, at, "parts", &RULE_198)?;
         Ok(Self {
             session: deep_contracts::required(members, at, "session")?,
             evidence: deep_contracts::required(members, at, "evidence")?,
@@ -108045,7 +110920,7 @@ impl Contract for TranscriptArchivedV3 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -108129,7 +111004,7 @@ impl Contract for TranscriptArchivedV4DataSource {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["size", "sha256", "stamp", "ended", "continuable"])?;
         deep_contracts::check_member(members, at, "size", &RULE_4)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_90)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
         deep_contracts::check_member(members, at, "stamp", &RULE_15)?;
         Ok(Self {
             size: deep_contracts::required(members, at, "size")?,
@@ -108161,9 +111036,9 @@ pub struct TranscriptArchivedV4Data {
 impl Contract for TranscriptArchivedV4Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["session", "evidence", "source", "parts"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_117)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_90)?;
-        deep_contracts::check_member(members, at, "parts", &RULE_192)?;
+        deep_contracts::check_member(members, at, "session", &RULE_120)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_93)?;
+        deep_contracts::check_member(members, at, "parts", &RULE_198)?;
         Ok(Self {
             session: deep_contracts::required(members, at, "session")?,
             evidence: deep_contracts::required(members, at, "evidence")?,
@@ -108202,7 +111077,7 @@ impl Contract for TranscriptArchivedV4 {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -108543,8 +111418,8 @@ impl Contract for TurnUsage {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -108908,8 +111783,8 @@ impl Contract for TurnUsageV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
-        deep_contracts::check_member(members, at, "subject", &RULE_81)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_84)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -108990,7 +111865,7 @@ impl Contract for UserAskWriter {
     }
 }
 
-static RULE_344: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_114) };
+static RULE_350: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_117) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserAskDataFrom {
@@ -109034,7 +111909,7 @@ impl Contract for UserAskDataFrom {
     }
 }
 
-static PATTERN_345: &[deep_contracts::Inst] = &[
+static PATTERN_351: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (65, 90), (95, 95), (97, 122)]),
     deep_contracts::Inst::Split(2, 4),
     deep_contracts::Inst::Char(&[(45, 45), (48, 57), (65, 90), (95, 95), (97, 122)]),
@@ -109042,7 +111917,7 @@ static PATTERN_345: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_346: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(8192), format: None, pattern: Some(PATTERN_345) };
+static RULE_352: deep_contracts::Rule = deep_contracts::Rule::String { min: Some(1), max: Some(8192), format: None, pattern: Some(PATTERN_351) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UserAskData {
@@ -109058,8 +111933,8 @@ impl Contract for UserAskData {
         let members = deep_contracts::members(value, at, &["msg", "text", "tasks", "from", "request"])?;
         deep_contracts::check_member(members, at, "msg", &RULE_4)?;
         deep_contracts::check_member(members, at, "text", &RULE_15)?;
-        deep_contracts::check_member(members, at, "tasks", &RULE_344)?;
-        deep_contracts::check_member(members, at, "request", &RULE_346)?;
+        deep_contracts::check_member(members, at, "tasks", &RULE_350)?;
+        deep_contracts::check_member(members, at, "request", &RULE_352)?;
         Ok(Self {
             msg: deep_contracts::required(members, at, "msg")?,
             text: deep_contracts::required(members, at, "text")?,
@@ -109190,6 +112065,7 @@ pub enum UserAskV2DataFrom {
     Scheduled,
     Subagent,
     Session,
+    Channel,
     Continuation,
     App,
     Unknown,
@@ -109197,7 +112073,7 @@ pub enum UserAskV2DataFrom {
 
 impl UserAskV2DataFrom {
     /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
-    pub const ALL: &'static [Self] = &[Self::Person, Self::Scheduled, Self::Subagent, Self::Session, Self::Continuation, Self::App, Self::Unknown];
+    pub const ALL: &'static [Self] = &[Self::Person, Self::Scheduled, Self::Subagent, Self::Session, Self::Channel, Self::Continuation, Self::App, Self::Unknown];
 }
 
 impl Contract for UserAskV2DataFrom {
@@ -109207,6 +112083,7 @@ impl Contract for UserAskV2DataFrom {
             "scheduled" => Ok(Self::Scheduled),
             "subagent" => Ok(Self::Subagent),
             "session" => Ok(Self::Session),
+            "channel" => Ok(Self::Channel),
             "continuation" => Ok(Self::Continuation),
             "app" => Ok(Self::App),
             "unknown" => Ok(Self::Unknown),
@@ -109219,6 +112096,7 @@ impl Contract for UserAskV2DataFrom {
             Self::Scheduled => "scheduled",
             Self::Subagent => "subagent",
             Self::Session => "session",
+            Self::Channel => "channel",
             Self::Continuation => "continuation",
             Self::App => "app",
             Self::Unknown => "unknown",
@@ -109256,22 +112134,28 @@ pub struct UserAskV2Data {
     pub text: String,
     pub tasks: Vec<String>,
     pub from: UserAskV2DataFrom,
+    pub sender: Option<String>,
+    pub server: Option<String>,
     pub request: Option<String>,
     pub disposition: Option<UserAskV2DataDisposition>,
 }
 
 impl Contract for UserAskV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["msg", "text", "tasks", "from", "request", "disposition"])?;
+        let members = deep_contracts::members(value, at, &["msg", "text", "tasks", "from", "sender", "server", "request", "disposition"])?;
         deep_contracts::check_member(members, at, "msg", &RULE_4)?;
         deep_contracts::check_member(members, at, "text", &RULE_15)?;
-        deep_contracts::check_member(members, at, "tasks", &RULE_344)?;
-        deep_contracts::check_member(members, at, "request", &RULE_346)?;
+        deep_contracts::check_member(members, at, "tasks", &RULE_350)?;
+        deep_contracts::check_member(members, at, "sender", &RULE_6)?;
+        deep_contracts::check_member(members, at, "server", &RULE_6)?;
+        deep_contracts::check_member(members, at, "request", &RULE_352)?;
         Ok(Self {
             msg: deep_contracts::required(members, at, "msg")?,
             text: deep_contracts::required(members, at, "text")?,
             tasks: deep_contracts::required(members, at, "tasks")?,
             from: deep_contracts::required(members, at, "from")?,
+            sender: deep_contracts::optional(members, at, "sender")?,
+            server: deep_contracts::optional(members, at, "server")?,
             request: deep_contracts::optional(members, at, "request")?,
             disposition: deep_contracts::optional(members, at, "disposition")?,
         })
@@ -109282,6 +112166,12 @@ impl Contract for UserAskV2Data {
         members.push(("text".to_string(), self.text.to_json()));
         members.push(("tasks".to_string(), self.tasks.to_json()));
         members.push(("from".to_string(), self.from.to_json()));
+        if let Some(value) = &self.sender {
+            members.push(("sender".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.server {
+            members.push(("server".to_string(), value.to_json()));
+        }
         if let Some(value) = &self.request {
             members.push(("request".to_string(), value.to_json()));
         }
@@ -109438,7 +112328,7 @@ impl Contract for VariantSpentData {
         deep_contracts::check_member(members, at, "task_ref", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "variant", &RULE_5)?;
-        deep_contracts::check_member(members, at, "digests", &RULE_192)?;
+        deep_contracts::check_member(members, at, "digests", &RULE_198)?;
         deep_contracts::check_member(members, at, "call", &RULE_6)?;
         Ok(Self {
             task_ref: deep_contracts::required(members, at, "task_ref")?,
@@ -109528,7 +112418,7 @@ impl Contract for VariantSpent {
     }
 }
 
-static PATTERN_347: &[deep_contracts::Inst] = &[
+static PATTERN_353: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(114, 114)]),
     deep_contracts::Inst::Char(&[(101, 101)]),
     deep_contracts::Inst::Char(&[(113, 113)]),
@@ -109546,7 +112436,7 @@ static PATTERN_347: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Match,
 ];
 
-static RULE_348: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_347) };
+static RULE_354: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: Some(8192), format: None, pattern: Some(PATTERN_353) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerdictMadeRequirementsItemOutcome {
@@ -109617,7 +112507,7 @@ impl Contract for VerdictMadeRequirementsItemOracle {
     }
 }
 
-static RULE_349: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_132) };
+static RULE_355: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_138) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VerdictMadeRequirementsItemRuns {
@@ -109629,9 +112519,9 @@ pub struct VerdictMadeRequirementsItemRuns {
 impl Contract for VerdictMadeRequirementsItemRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_156)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_156)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_349)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_162)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_162)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_355)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -109701,13 +112591,13 @@ pub struct VerdictMadeRequirementsItem {
 impl Contract for VerdictMadeRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_348)?;
+        deep_contracts::check_member(members, at, "req", &RULE_354)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -109743,7 +112633,7 @@ impl Contract for VerdictMadeRequirementsItem {
 
 pub type VerdictMadeRequirements = Vec<VerdictMadeRequirementsItem>;
 
-static RULE_350: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_194) };
+static RULE_356: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_200) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VerdictMadeKey {
@@ -109758,10 +112648,10 @@ pub struct VerdictMadeKey {
 impl Contract for VerdictMadeKey {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "doc_revisions", "check_digests", "state_digests", "environment", "tools"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "doc_revisions", &RULE_13)?;
-        deep_contracts::check_member(members, at, "check_digests", &RULE_350)?;
-        deep_contracts::check_member(members, at, "state_digests", &RULE_192)?;
+        deep_contracts::check_member(members, at, "check_digests", &RULE_356)?;
+        deep_contracts::check_member(members, at, "state_digests", &RULE_198)?;
         deep_contracts::check_member(members, at, "environment", &RULE_6)?;
         deep_contracts::check_member(members, at, "tools", &RULE_13)?;
         Ok(Self {
@@ -109885,9 +112775,9 @@ pub struct VerdictMadeDataPassRequirementsItemRuns {
 impl Contract for VerdictMadeDataPassRequirementsItemRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_156)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_156)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_349)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_162)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_162)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_355)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -109957,13 +112847,13 @@ pub struct VerdictMadeDataPassRequirementsItem {
 impl Contract for VerdictMadeDataPassRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_348)?;
+        deep_contracts::check_member(members, at, "req", &RULE_354)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -110013,12 +112903,12 @@ pub struct VerdictMadeDataPass {
 impl Contract for VerdictMadeDataPass {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -110074,12 +112964,12 @@ pub struct VerdictMadeDataFail {
 impl Contract for VerdictMadeDataFail {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -110135,12 +113025,12 @@ pub struct VerdictMadeDataInvalid {
 impl Contract for VerdictMadeDataInvalid {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -110196,12 +113086,12 @@ pub struct VerdictMadeDataBlocked {
 impl Contract for VerdictMadeDataBlocked {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -110257,12 +113147,12 @@ pub struct VerdictMadeDataInconclusive {
 impl Contract for VerdictMadeDataInconclusive {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -110467,9 +113357,9 @@ pub struct VerdictMadeV2RequirementsItemRuns {
 impl Contract for VerdictMadeV2RequirementsItemRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_156)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_156)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_349)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_162)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_162)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_355)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -110539,13 +113429,13 @@ pub struct VerdictMadeV2RequirementsItem {
 impl Contract for VerdictMadeV2RequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_348)?;
+        deep_contracts::check_member(members, at, "req", &RULE_354)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -110594,10 +113484,10 @@ pub struct VerdictMadeV2Key {
 impl Contract for VerdictMadeV2Key {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "doc_revisions", "check_digests", "state_digests", "environment", "tools"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         deep_contracts::check_member(members, at, "doc_revisions", &RULE_13)?;
-        deep_contracts::check_member(members, at, "check_digests", &RULE_350)?;
-        deep_contracts::check_member(members, at, "state_digests", &RULE_192)?;
+        deep_contracts::check_member(members, at, "check_digests", &RULE_356)?;
+        deep_contracts::check_member(members, at, "state_digests", &RULE_198)?;
         deep_contracts::check_member(members, at, "environment", &RULE_6)?;
         deep_contracts::check_member(members, at, "tools", &RULE_13)?;
         Ok(Self {
@@ -110721,9 +113611,9 @@ pub struct VerdictMadeV2DataPassRequirementsItemRuns {
 impl Contract for VerdictMadeV2DataPassRequirementsItemRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_156)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_156)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_349)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_162)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_162)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_355)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -110793,13 +113683,13 @@ pub struct VerdictMadeV2DataPassRequirementsItem {
 impl Contract for VerdictMadeV2DataPassRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_348)?;
+        deep_contracts::check_member(members, at, "req", &RULE_354)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_192)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_198)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -110918,12 +113808,12 @@ pub struct VerdictMadeV2DataPass {
 impl Contract for VerdictMadeV2DataPass {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -111052,12 +113942,12 @@ pub struct VerdictMadeV2DataFail {
 impl Contract for VerdictMadeV2DataFail {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -111186,12 +114076,12 @@ pub struct VerdictMadeV2DataInvalid {
 impl Contract for VerdictMadeV2DataInvalid {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -111320,12 +114210,12 @@ pub struct VerdictMadeV2DataBlocked {
 impl Contract for VerdictMadeV2DataBlocked {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -111454,12 +114344,12 @@ pub struct VerdictMadeV2DataInconclusive {
 impl Contract for VerdictMadeV2DataInconclusive {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_149)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_155)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_102)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_105)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -111715,7 +114605,7 @@ pub struct VerdictStaleData {
 impl Contract for VerdictStaleData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["verdict", "because"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_116)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_119)?;
         deep_contracts::check_member(members, at, "because", &RULE_6)?;
         Ok(Self {
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -111797,7 +114687,7 @@ impl Contract for VerdictStale {
     }
 }
 
-static RULE_351: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_347) };
+static RULE_357: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_353) };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerdictRequirementOutcome {
@@ -111868,7 +114758,7 @@ impl Contract for VerdictRequirementOracle {
     }
 }
 
-static RULE_352: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_304) };
+static RULE_358: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_310) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VerdictRequirementRuns {
@@ -111880,9 +114770,9 @@ pub struct VerdictRequirementRuns {
 impl Contract for VerdictRequirementRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_156)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_156)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_352)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_162)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_162)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_358)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -111952,11 +114842,11 @@ pub struct VerdictRequirement {
 impl Contract for VerdictRequirement {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_351)?;
+        deep_contracts::check_member(members, at, "req", &RULE_357)?;
         deep_contracts::check_member(members, at, "check", &RULE_3)?;
         deep_contracts::check_member(members, at, "depth", &RULE_3)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_96)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_99)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -112042,9 +114932,9 @@ pub struct VerdictPassedRuns {
 impl Contract for VerdictPassedRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_156)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_156)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_352)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_162)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_162)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_358)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -112114,11 +115004,11 @@ pub struct VerdictPassed {
 impl Contract for VerdictPassed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_351)?;
+        deep_contracts::check_member(members, at, "req", &RULE_357)?;
         deep_contracts::check_member(members, at, "check", &RULE_3)?;
         deep_contracts::check_member(members, at, "depth", &RULE_3)?;
         deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_96)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_99)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -112152,11 +115042,11 @@ impl Contract for VerdictPassed {
     }
 }
 
-static RULE_353: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_101) };
+static RULE_359: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_104) };
 
-static RULE_354: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_193) };
+static RULE_360: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_199) };
 
-static RULE_355: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_354) };
+static RULE_361: deep_contracts::Rule = deep_contracts::Rule::Array { min: None, max: None, items: Some(&RULE_360) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VerdictKey {
@@ -112171,9 +115061,9 @@ pub struct VerdictKey {
 impl Contract for VerdictKey {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "doc_revisions", "check_digests", "state_digests", "environment", "tools"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_353)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_359)?;
         deep_contracts::check_member(members, at, "doc_revisions", &RULE_40)?;
-        deep_contracts::check_member(members, at, "check_digests", &RULE_355)?;
+        deep_contracts::check_member(members, at, "check_digests", &RULE_361)?;
         deep_contracts::check_member(members, at, "state_digests", &RULE_9)?;
         deep_contracts::check_member(members, at, "environment", &RULE_3)?;
         deep_contracts::check_member(members, at, "tools", &RULE_40)?;
@@ -112198,9 +115088,9 @@ impl Contract for VerdictKey {
     }
 }
 
-static RULE_356: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_115) };
+static RULE_362: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_118) };
 
-static RULE_357: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_148) };
+static RULE_363: deep_contracts::Rule = deep_contracts::Rule::String { min: None, max: None, format: None, pattern: Some(PATTERN_154) };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VerdictPassOutcome;
@@ -112231,10 +115121,10 @@ pub struct VerdictPass {
 impl Contract for VerdictPass {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["verdict", "claim", "outcome", "reasons", "requirements", "smallest", "points_to", "commit", "key", "checkout"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_356)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_357)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_362)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_363)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_40)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_353)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_359)?;
         deep_contracts::check_member(members, at, "checkout", &RULE_3)?;
         Ok(Self {
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -112294,10 +115184,10 @@ pub struct VerdictFail {
 impl Contract for VerdictFail {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["verdict", "claim", "outcome", "reasons", "requirements", "smallest", "points_to", "commit", "key", "checkout"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_356)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_357)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_362)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_363)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_40)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_353)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_359)?;
         deep_contracts::check_member(members, at, "checkout", &RULE_3)?;
         Ok(Self {
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -112357,10 +115247,10 @@ pub struct VerdictInvalid {
 impl Contract for VerdictInvalid {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["verdict", "claim", "outcome", "reasons", "requirements", "smallest", "points_to", "commit", "key", "checkout"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_356)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_357)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_362)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_363)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_40)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_353)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_359)?;
         deep_contracts::check_member(members, at, "checkout", &RULE_3)?;
         Ok(Self {
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -112420,10 +115310,10 @@ pub struct VerdictBlocked {
 impl Contract for VerdictBlocked {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["verdict", "claim", "outcome", "reasons", "requirements", "smallest", "points_to", "commit", "key", "checkout"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_356)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_357)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_362)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_363)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_40)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_353)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_359)?;
         deep_contracts::check_member(members, at, "checkout", &RULE_3)?;
         Ok(Self {
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -112483,10 +115373,10 @@ pub struct VerdictInconclusive {
 impl Contract for VerdictInconclusive {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["verdict", "claim", "outcome", "reasons", "requirements", "smallest", "points_to", "commit", "key", "checkout"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_356)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_357)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_362)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_363)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_40)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_353)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_359)?;
         deep_contracts::check_member(members, at, "checkout", &RULE_3)?;
         Ok(Self {
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -112912,7 +115802,7 @@ impl Contract for WikiRead {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -113092,10 +115982,10 @@ pub struct WorkAttemptData {
 impl Contract for WorkAttemptData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "step", "issue", "attempt", "run", "agent", "model", "worktree", "branch", "reason", "cause", "verdict"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
         deep_contracts::check_member(members, at, "attempt", &RULE_5)?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         deep_contracts::check_member(members, at, "model", &RULE_14)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_14)?;
@@ -113338,10 +116228,10 @@ pub struct WorkAttemptV2Data {
 impl Contract for WorkAttemptV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "step", "issue", "attempt", "run", "agent", "model", "worktree", "branch", "reason", "cause", "verdict"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
         deep_contracts::check_member(members, at, "attempt", &RULE_5)?;
-        deep_contracts::check_member(members, at, "run", &RULE_132)?;
+        deep_contracts::check_member(members, at, "run", &RULE_138)?;
         deep_contracts::check_member(members, at, "agent", &RULE_6)?;
         deep_contracts::check_member(members, at, "model", &RULE_14)?;
         deep_contracts::check_member(members, at, "worktree", &RULE_14)?;
@@ -113526,7 +116416,7 @@ pub struct WorkBrokeData {
 impl Contract for WorkBrokeData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "cause"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
             cause: deep_contracts::required(members, at, "cause")?,
@@ -114036,7 +116926,7 @@ pub struct WorkLeftData {
 impl Contract for WorkLeftData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "issue", "why"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
         deep_contracts::check_member(members, at, "why", &RULE_14)?;
         Ok(Self {
@@ -114194,7 +117084,7 @@ impl Contract for WorkNoticeDataSpent {
         let members = deep_contracts::members(value, at, &["attempts", "sessions", "usd", "tokens"])?;
         deep_contracts::check_member(members, at, "attempts", &RULE_4)?;
         deep_contracts::check_member(members, at, "sessions", &RULE_4)?;
-        deep_contracts::check_member(members, at, "usd", &RULE_343)?;
+        deep_contracts::check_member(members, at, "usd", &RULE_349)?;
         deep_contracts::check_member(members, at, "tokens", &RULE_4)?;
         Ok(Self {
             attempts: deep_contracts::required(members, at, "attempts")?,
@@ -114226,10 +117116,10 @@ pub struct WorkNoticeData {
 impl Contract for WorkNoticeData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "from", "to", "landed", "left", "spent"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "from", &RULE_4)?;
         deep_contracts::check_member(members, at, "to", &RULE_4)?;
-        deep_contracts::check_member(members, at, "landed", &RULE_130)?;
+        deep_contracts::check_member(members, at, "landed", &RULE_136)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
             from: deep_contracts::required(members, at, "from")?,
@@ -114521,7 +117411,7 @@ pub struct WorkRunData {
 impl Contract for WorkRunData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "step", "scope"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "scope", &RULE_6)?;
         Ok(Self {
             ask: deep_contracts::required(members, at, "ask")?,
@@ -114713,7 +117603,7 @@ pub struct WorkStateData {
 impl Contract for WorkStateData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["ask", "issue", "word", "waits_on", "why"])?;
-        deep_contracts::check_member(members, at, "ask", &RULE_106)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
         deep_contracts::check_member(members, at, "issue", &RULE_5)?;
         deep_contracts::check_member(members, at, "waits_on", &RULE_14)?;
         deep_contracts::check_member(members, at, "why", &RULE_6)?;
@@ -114850,7 +117740,7 @@ pub struct WorkspaceCreatedData {
 impl Contract for WorkspaceCreatedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["workspace", "folder", "topic", "task_ref"])?;
-        deep_contracts::check_member(members, at, "workspace", &RULE_331)?;
+        deep_contracts::check_member(members, at, "workspace", &RULE_337)?;
         deep_contracts::check_member(members, at, "folder", &RULE_6)?;
         deep_contracts::check_member(members, at, "topic", &RULE_6)?;
         deep_contracts::check_member(members, at, "task_ref", &RULE_16)?;
@@ -114978,7 +117868,7 @@ pub struct WorkspaceMovedData {
 impl Contract for WorkspaceMovedData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["workspace", "folder", "from"])?;
-        deep_contracts::check_member(members, at, "workspace", &RULE_331)?;
+        deep_contracts::check_member(members, at, "workspace", &RULE_337)?;
         deep_contracts::check_member(members, at, "folder", &RULE_6)?;
         deep_contracts::check_member(members, at, "from", &RULE_6)?;
         Ok(Self {
@@ -115197,7 +118087,7 @@ pub struct WorkspaceTaskData {
 impl Contract for WorkspaceTaskData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["workspace", "task", "step", "source_id", "link", "title", "body", "criteria", "authors", "updated", "blocked_by", "issue", "commit", "kept"])?;
-        deep_contracts::check_member(members, at, "workspace", &RULE_331)?;
+        deep_contracts::check_member(members, at, "workspace", &RULE_337)?;
         deep_contracts::check_member(members, at, "task", &RULE_5)?;
         deep_contracts::check_member(members, at, "source_id", &RULE_6)?;
         deep_contracts::check_member(members, at, "link", &RULE_6)?;
@@ -115205,10 +118095,10 @@ impl Contract for WorkspaceTaskData {
         deep_contracts::check_member(members, at, "body", &RULE_6)?;
         deep_contracts::check_member(members, at, "criteria", &RULE_13)?;
         deep_contracts::check_member(members, at, "updated", &RULE_6)?;
-        deep_contracts::check_member(members, at, "blocked_by", &RULE_130)?;
+        deep_contracts::check_member(members, at, "blocked_by", &RULE_136)?;
         deep_contracts::check_member(members, at, "issue", &RULE_37)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_253)?;
-        deep_contracts::check_member(members, at, "kept", &RULE_253)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_259)?;
+        deep_contracts::check_member(members, at, "kept", &RULE_259)?;
         Ok(Self {
             workspace: deep_contracts::required(members, at, "workspace")?,
             task: deep_contracts::required(members, at, "task")?,
@@ -115344,8 +118234,8 @@ impl Contract for WorktreeCreatedData {
         let members = deep_contracts::members(value, at, &["path", "branch", "owner", "base"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
-        deep_contracts::check_member(members, at, "owner", &RULE_114)?;
-        deep_contracts::check_member(members, at, "base", &RULE_102)?;
+        deep_contracts::check_member(members, at, "owner", &RULE_117)?;
+        deep_contracts::check_member(members, at, "base", &RULE_105)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             branch: deep_contracts::required(members, at, "branch")?,
@@ -115384,7 +118274,7 @@ impl Contract for WorktreeCreated {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
         deep_contracts::check_member(members, at, "subject", &RULE_2)?;
-        deep_contracts::check_member(members, at, "writer", &RULE_99)?;
+        deep_contracts::check_member(members, at, "writer", &RULE_102)?;
         deep_contracts::check_member(members, at, "actor", &RULE_3)?;
         deep_contracts::check_member(members, at, "scope", &RULE_3)?;
         deep_contracts::check_member(members, at, "ts", &RULE_4)?;
@@ -115491,7 +118381,7 @@ impl Contract for WorktreeRemovedData {
         let members = deep_contracts::members(value, at, &["path", "branch", "owner"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
         deep_contracts::check_member(members, at, "branch", &RULE_16)?;
-        deep_contracts::check_member(members, at, "owner", &RULE_114)?;
+        deep_contracts::check_member(members, at, "owner", &RULE_117)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             branch: deep_contracts::required(members, at, "branch")?,
@@ -115586,6 +118476,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "adapter.event@1" => <AdapterEvent as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@1" => <AdapterFacts as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@10" => <AdapterFactsV10 as Contract>::from_json(&value, "")?.to_json(),
+        "adapter.facts@11" => <AdapterFactsV11 as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@2" => <AdapterFactsV2 as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@3" => <AdapterFactsV3 as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@4" => <AdapterFactsV4 as Contract>::from_json(&value, "")?.to_json(),
@@ -115630,6 +118521,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "ask.later@1" => <AskLater as Contract>::from_json(&value, "")?.to_json(),
         "ask.moot@1" => <AskMoot as Contract>::from_json(&value, "")?.to_json(),
         "ask.moot@2" => <AskMootV2 as Contract>::from_json(&value, "")?.to_json(),
+        "ask.routed@1" => <AskRouted as Contract>::from_json(&value, "")?.to_json(),
         "ask.sources@1" => <AskSources as Contract>::from_json(&value, "")?.to_json(),
         "ask.sources@2" => <AskSourcesV2 as Contract>::from_json(&value, "")?.to_json(),
         "ask.superseded@1" => <AskSuperseded as Contract>::from_json(&value, "")?.to_json(),
@@ -115735,6 +118627,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "job.event@1" => <JobEvent as Contract>::from_json(&value, "")?.to_json(),
         "job.recorded@1" => <JobRecorded as Contract>::from_json(&value, "")?.to_json(),
         "landing.made@1" => <LandingMade as Contract>::from_json(&value, "")?.to_json(),
+        "layer.refused@1" => <LayerRefused as Contract>::from_json(&value, "")?.to_json(),
         "layer.rows@1" => <LayerRows as Contract>::from_json(&value, "")?.to_json(),
         "learn.applied@1" => <LearnApplied as Contract>::from_json(&value, "")?.to_json(),
         "learn.proposed@1" => <LearnProposed as Contract>::from_json(&value, "")?.to_json(),
@@ -115844,6 +118737,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "session.pushed@1" => <SessionPushed as Contract>::from_json(&value, "")?.to_json(),
         "session.reading@1" => <SessionReading as Contract>::from_json(&value, "")?.to_json(),
         "session.reading@2" => <SessionReadingV2 as Contract>::from_json(&value, "")?.to_json(),
+        "session.reading@3" => <SessionReadingV3 as Contract>::from_json(&value, "")?.to_json(),
         "session.rules_delivered@1" => <SessionRulesDelivered as Contract>::from_json(&value, "")?.to_json(),
         "session.start@1" => <SessionStart as Contract>::from_json(&value, "")?.to_json(),
         "session.start@2" => <SessionStartV2 as Contract>::from_json(&value, "")?.to_json(),
@@ -115866,6 +118760,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "staged.undone@1" => <StagedUndone as Contract>::from_json(&value, "")?.to_json(),
         "start.approval@1" => <StartApproval as Contract>::from_json(&value, "")?.to_json(),
         "start.approval@2" => <StartApprovalV2 as Contract>::from_json(&value, "")?.to_json(),
+        "start.paused@1" => <StartPaused as Contract>::from_json(&value, "")?.to_json(),
         "start.refused@1" => <StartRefused as Contract>::from_json(&value, "")?.to_json(),
         "start.session@1" => <StartSession as Contract>::from_json(&value, "")?.to_json(),
         "start.started@1" => <StartStarted as Contract>::from_json(&value, "")?.to_json(),

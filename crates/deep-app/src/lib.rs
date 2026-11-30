@@ -37,7 +37,9 @@ pub mod connect;
 pub mod contact_sheet;
 /// #2403: the app's own words, one table per language by key.
 pub mod copy;
+mod decided;
 pub mod device;
+mod diff;
 pub mod empties;
 #[cfg(feature = "fixtures")]
 pub mod events;
@@ -73,9 +75,12 @@ pub mod panel_values;
 pub mod pictures;
 pub mod plain;
 pub mod question;
+mod reached;
 pub mod record;
 mod rows;
 pub mod rules;
+/// #3232: the window's one polite live region, and what it says.
+pub mod said;
 /// #2494: a 3D writer layer in the canvas panel, drawn through a GPU-layer view.
 #[cfg(target_os = "macos")]
 pub mod scene_view;
@@ -85,6 +90,7 @@ pub mod setup;
 pub mod show;
 pub mod shown;
 pub mod single;
+mod sourced;
 #[cfg(feature = "spike")]
 pub mod spike;
 pub mod states;

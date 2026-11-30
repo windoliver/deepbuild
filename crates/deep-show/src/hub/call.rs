@@ -1,5 +1,12 @@
 use super::*;
 
+pub(crate) fn count(name: &str) -> u64 {
+    match name {
+        "compiles" => deep_sandbox_wasmtime::compiles(),
+        _ => deep_logic::piece::piece_checks(),
+    }
+}
+
 pub struct PatchCall {
     pub via: Via,
     pub doc: String,
@@ -113,6 +120,8 @@ pub enum Call {
     Kinds(Value),
     /// #238: the sandbox module's counts of checks, links, rewrites and check-time runs.
     Sandbox,
+    /// #3612, #3529: a count this process keeps, by its call's name: `piece_checks` or `compiles`.
+    Count(String),
     /// #238: the providers a document's current revision ran at check, with their output.
     Provided(String),
     /// #415: the check-time validation of one data asset in a layout of `data.layout@1`.
@@ -260,33 +269,12 @@ pub enum Call {
         rect: [f64; 4],
         agent: bool,
     },
-    /// The window server's report of the key window, `None` for another app's (#400).
-    Activate {
-        window: Option<String>,
-        agent: bool,
-    },
-    /// The platform's report that a window is, or is no longer, frontmost (#140).
-    Frontmost {
-        window: String,
-        front: bool,
-        agent: bool,
-    },
+    Report(placement::Report, bool),
     /// A window of another app the test window backend stacks above the app's (#140); with no
     /// occlusion report the backend never tells the card about it.
     TestWindow,
     /// The window and input backends' capability table (#140).
     WindowCaps,
-    /// The OS's report of the thermal state: whether the Mac is hot (#400).
-    Thermal {
-        hot: bool,
-        agent: bool,
-    },
-    /// The window server's report that you hid a window or showed it again (#400).
-    HideWindow {
-        window: String,
-        hidden: bool,
-        agent: bool,
-    },
     /// Every open window (#400).
     Windows,
     /// The layout as the app would save it now (#400).
@@ -517,6 +505,7 @@ pub struct Scenario {
     pub delays: Vec<crate::stepped::Delay>,
     /// The packs installed in the store before the first call (#306), each `(owner/name, dir)`.
     pub packs: Vec<(String, PathBuf)>,
+    pub pack_checks: Option<crate::packs::checked::Store>,
     /// #518: the encode tools the hub holds from installed plug-ins, in registration order.
     pub job_tools: Vec<crate::export::tools::Tool>,
     /// #1961: your notes the hub holds when the run starts, each `{note, doc, item, …}`.

@@ -26,6 +26,7 @@ mod memory;
 mod motion;
 mod plant;
 mod play;
+mod said;
 mod see;
 
 use std::{
@@ -215,6 +216,7 @@ struct Replica {
     /// window reports its pointer at its top-left corner, over the list, whenever GPUI asks it again.
     pointer: Rc<Cell<Point<Pixels>>>,
     device: Option<Device>,
+    #[cfg(target_os = "macos")]
     pasted: Option<String>,
     shots: u64,
     recordings: u64,
@@ -225,6 +227,8 @@ struct Replica {
     evidence: Vec<Value>,
     trace: Vec<Value>,
     notified: Vec<Value>,
+    /// Issue #3232: every line the window said, in the order made: its number, when, in flicks since launch, and its words.
+    said: Vec<(u64, u64, String)>,
     /// Issue #1100: each request the app made of macOS to allow notifications, `{t, ask}`: the ask it was posting, or null.
     permission_requests: Vec<Value>,
     /// Issue #1461: how the hub the app reads answers (`answering`, `stopped` or `slow`), and the app's watch of it.
@@ -467,6 +471,7 @@ impl Replica {
 
         // Your record is read once, before the replica exists; the connection closes when the reader drops.
         let mut hub = None;
+        let mut agents = None;
         let (events, now, held) = match from.as_str() {
             "fixture" => {
                 let (path, held) = match &args["fixture"] {
@@ -499,6 +504,7 @@ impl Replica {
                     .trim()
                     .to_owned();
                 let events = copy_record(&socket, &token).map_err(unread)?;
+                agents = copy_agents(&socket, &token);
                 if plant == Some(Plant::AnswersYourRecord) {
                     hub = Some((socket.clone(), token));
                 }
@@ -570,7 +576,11 @@ impl Replica {
             },
             shared_clock.clone(),
         );
-        let hub_copy = hubcopy::HubCopy::new(&events, core);
+        let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        hub_copy.answers_as(&hub_state);
+        if from == "record_copy" {
+            hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
+        }
         let taker = hub_copy.clone();
         deep_app::hub::set_local(Some(Arc::new(move |method, params| {
             taker.take(method, params)
@@ -808,6 +818,7 @@ impl Replica {
             hub,
             focus: None,
             device,
+            #[cfg(target_os = "macos")]
             pasted: None,
             shots: 0,
             recordings: 0,
@@ -818,6 +829,7 @@ impl Replica {
             evidence: Vec::new(),
             trace: Vec::new(),
             notified: Vec::new(),
+            said: Vec::new(),
             permission_requests: Vec::new(),
             hub_state,
             watch: deep_app::record::HubWatch::default(),
@@ -1039,36 +1051,6 @@ impl Replica {
 
     fn timeout(call: &Value) -> u64 {
         call["timeout"].as_u64().unwrap_or(TIMEOUT_MS)
-    }
-
-    fn notify(&mut self) {
-        let now = self.now + self.clock.t * 1000 / FLICKS;
-        // The Set up click asks macOS (#1100); the stand-in answers at once, as a person pressing Allow.
-        if deep_app::notify::take_ask() {
-            self.permission_requests
-                .push(json!({"t": self.clock.t, "ask": null}));
-            self.notifier.set_setting(NotificationSetting::Allowed, now);
-        }
-        let notifier = &mut self.notifier;
-        // Sounds off in the box's words (#1998) leave the question unsounded, as in the app.
-        let sounds = deep_app::hub::sounds_on();
-        let due = deep_app::record::with_view(|view| notifier.due(view, now, None, sounds));
-        for posted in due.unwrap_or_default() {
-            // A post while macOS was never asked asks it then, as GPUI's center does on its first post.
-            if self.notifier.reach(false).setting == NotificationSetting::NotAsked {
-                self.permission_requests
-                    .push(json!({"t": self.clock.t, "ask": posted.ask}));
-                self.notifier.set_setting(NotificationSetting::Allowed, now);
-            }
-            #[cfg(target_os = "macos")]
-            if self.plant == Some(Plant::StartsSound) && posted.sound.is_some() {
-                plant::play_sound();
-            }
-            self.notified.push(json!({
-                "t": self.clock.t, "ask": posted.ask, "session": posted.session, "text": posted.text,
-                "sound": posted.sound.map(|_| "question"),
-            }));
-        }
     }
 
     // ---- Acting.
@@ -1663,10 +1645,7 @@ impl Replica {
                     .cx
                     .update(|cx| cx.read_from_clipboard())
                     .and_then(|item| item.text());
-                if let Some(text) = text.filter(|t| self.pasted.as_ref() != Some(t)) {
-                    plant::write_pasteboard(&text);
-                    self.pasted = Some(text);
-                }
+                plant::write_pasteboard_once(text, &mut self.pasted);
             }
             #[cfg(target_os = "macos")]
             Some(Plant::MovesFocus) => {
@@ -1692,11 +1671,7 @@ impl Replica {
             ));
         }
         self.hub_state = state.to_owned();
-        deep_app::record::set_local_hub(match state {
-            "stopped" => deep_app::record::LocalHub::Stops,
-            "slow" => deep_app::record::LocalHub::Slow,
-            _ => deep_app::record::LocalHub::Answers,
-        });
+        self.hub_copy.answers_as(state);
         self.tick();
         Ok(json!({"hub": state}))
     }
@@ -2217,6 +2192,12 @@ fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
     std::fs::write(path, &bytes)
         .map_err(|e| fail("blocked", format!("{}: {e}", path.display())))?;
     Ok(sha256(&bytes))
+}
+
+fn copy_agents(socket: &Path, token: &str) -> Option<Value> {
+    let mut client = deep_app::hub::HubClient::connect(socket).ok()?;
+    client.hello_app(token).ok()?;
+    client.call("agents.read", json!({})).ok().map(redact)
 }
 
 /// Your record's whole log, read as the app reads it, page by page, redacted; the connection closes when this returns.

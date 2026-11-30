@@ -79,6 +79,7 @@ export const APPROVERS = '.deepbuild/approvers';
 // The key types whose every signature carries its authenticator's flags: a security key's, or a platform
 // authenticator's such as a Secure Enclave key made for ssh. A key in a plain file signs for whatever reads it.
 const PRESENCE = new Set(['sk-ssh-ed25519@openssh.com', 'sk-ecdsa-sha2-nistp256@openssh.com']);
+const byMerge = (text) => (text ?? '').split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#')).join('\n') === 'merge';
 const fingerprint = (blob) => `SHA256:${createHash('sha256').update(blob).digest('base64').replace(/=+$/, '')}`;
 
 /**
@@ -87,7 +88,7 @@ const fingerprint = (blob) => `SHA256:${createHash('sha256').update(blob).digest
  * read has the type null.
  */
 export function signersIn(text) {
-  return (text ?? '').split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#')).map((line) => {
+  return byMerge(text) ? [] : (text ?? '').split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#')).map((line) => {
     const words = line.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
     const at = words.findIndex((word, index) => index > 0 && /^(?:ssh|ecdsa|sk)-[\w@.-]+$/.test(word) && /^[A-Za-z0-9+/]+={0,2}$/.test(words[index + 1] ?? ''));
     const type = at < 0 ? null : words[at];
@@ -129,10 +130,10 @@ const PRESENT = 0x01 | 0x04;
  * that is refused, and `approvals.refused` names it. The signature is checked with ssh-keygen itself,
  * never through git verify-tag, whose verifier the repository's own config could replace. A tag
  * under refs/tags/deep/gate/<n>/, signed by a key the gates file ($DEEP_GATES, else
- * ~/.deepbuild/gates) lists, approves only files of the issue's own test folder.
+ * ~/.deepbuild/gates) lists, approves only files of the issue's own test folder. A list that is the one line `merge` at the merge base sets `approvals.byMerge` (#3850): the person who merges approves, with no tag.
  */
 export function readApprovals(root, change, issue) {
-  const approvals = Object.assign(new Map(), { refused: [] });
+  const approvals = Object.assign(new Map(), { refused: [], byMerge: byMerge(show(root, change.base, APPROVERS)) });
   const shas = new Set(change.commits.map(({ sha }) => sha).filter(Boolean));
   const directory = mkdtempSync(join(tmpdir(), 'deep-proof-approval-'));
   const listed = signersIn(show(root, change.base, APPROVERS));
