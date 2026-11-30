@@ -31,17 +31,22 @@ fn exit_within(
     start: std::time::Instant,
     limit: std::time::Duration,
 ) -> Option<std::process::ExitStatus> {
-    loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            return Some(status);
+    let (exited, watched) = std::sync::mpsc::channel::<()>();
+    let pid = child.id().to_string();
+    let left = limit.saturating_sub(start.elapsed());
+    let watchdog = std::thread::spawn(move || {
+        let late = matches!(
+            watched.recv_timeout(left),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        );
+        if late {
+            let _ = Command::new("kill").args(["-KILL", &pid]).status();
         }
-        if start.elapsed() > limit {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            return None;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+        late
+    });
+    let status = child.wait().unwrap();
+    let _ = exited.send(());
+    (!watchdog.join().unwrap()).then_some(status)
 }
 
 fn stderr_of(child: &mut std::process::Child) -> String {
@@ -121,18 +126,15 @@ fn a_refused_waiter_keeps_waiting_quietly_and_asks_again_after_a_while() {
     let home = short_home("refused");
     let listener =
         std::os::unix::net::UnixListener::bind(home.join(".deepbuild/hub.sock")).unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let hellos = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let counted = hellos.clone();
+    let (said_hello, hellos) = std::sync::mpsc::channel::<()>();
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopping = stop.clone();
     let hub = std::thread::spawn(move || {
-        while !stopping.load(std::sync::atomic::Ordering::Relaxed) {
-            let Ok((stream, _)) = listener.accept() else {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-                continue;
-            };
-            stream.set_nonblocking(false).unwrap();
+        for stream in listener.incoming() {
+            if stopping.load(std::sync::atomic::Ordering::Relaxed) {
+                break;
+            }
+            let Ok(stream) = stream else { continue };
             stream.set_read_timeout(Some(5 * SECOND)).unwrap();
             let mut reader = BufReader::new(stream);
             let _ = reader
@@ -140,7 +142,7 @@ fn a_refused_waiter_keeps_waiting_quietly_and_asks_again_after_a_while() {
                 .write_all(b"{\"v\":1,\"hello\":\"hub\",\"features\":[]}\n");
             let mut hello = String::new();
             if reader.read_line(&mut hello).is_ok() && hello.contains("\"waiter\"") {
-                counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let _ = said_hello.send(());
                 let _ = reader.get_mut().write_all(b"{\"v\":1,\"id\":null,\"error\":{\"code\":\"role\",\"retryable\":false,\"remediation\":\"Process 1 isn't a child of session s1851's agent.\",\"path\":\"/hello\",\"actual\":\"s1851\",\"evidence\":[]}}\n");
             }
         }
@@ -150,19 +152,21 @@ fn a_refused_waiter_keeps_waiting_quietly_and_asks_again_after_a_while() {
         &mut waiter,
         br#"{"session_id":"s1851","cwd":"/tmp","hook_event_name":"Stop"}"#,
     );
-    std::thread::sleep(3 * SECOND);
+    let first = hellos.recv_timeout(10 * SECOND).is_ok();
+    let again = hellos.recv_timeout(3 * SECOND).is_ok();
     let waiting = waiter.try_wait().unwrap().is_none();
     let _ = waiter.kill();
     let _ = waiter.wait();
     let said = stderr_of(&mut waiter);
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = std::os::unix::net::UnixStream::connect(home.join(".deepbuild/hub.sock"));
     hub.join().unwrap();
     let _ = std::fs::remove_dir_all(&home);
-    let asked = hellos.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(first, "the waiter says hello as its session's waiter");
     assert!(waiting, "a refused waiter keeps waiting for its session");
-    assert_eq!(
-        asked, 1,
-        "a refused waiter asks again only after seconds; it said hello {asked} times in 3 s"
+    assert!(
+        !again,
+        "a refused waiter asks again only after seconds; it said hello again within 3 s"
     );
     assert!(
         said.is_empty(),
