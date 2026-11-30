@@ -1,0 +1,10 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "    'tests/acceptance/3405/',"
+      ],
+      "wrong": []
+    }
+  ]
+}
