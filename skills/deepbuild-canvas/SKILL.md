@@ -177,7 +177,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - text@1: text.copy: string; text.args: [path | {path, widest: string} | {copy: text (<table>[<array path>])}] ≤ 4; data.copy.<locale>.<table>.<key>: string | {zero, one, two, few, many, other: string} (key an i32; other required in a plural entry); data.copy.<locale>.<table>.missing: string = ""
 - marks@1: columns.<name>.array: string; columns.<name>.as: string; columns.<name>.part: string; columns.<name>.range: [min, max] (a row outside it hides); alive.array: string; grid.shape: string = "square"; grid.hex.orient: string = "pointy"; grid.hex.offset: string = "odd"; recipe.rules: string; recipe.precedence: [<terrain>] (edges_6: an edge takes the neighbour's terrain where it comes first); columns.<name>.copy: string; columns.<name>.key: string; columns.<name>.args: [column] ≤ 4
 - group@1: flip.keys: [{t: time, show: child ID | none}]; flip.from: string; flip.array: string; flip.map: {value → child ID} (an unmapped value shows none)
-- rect@1, path@1, image@1, axis@1, scale@1, mask@1, star@1, frame@1, matte@1, axes3d@1, vector_field@1, grid_image@1, overlay.frame@1
+- rect@1, path@1, image@1, axis@1, scale@1, mask@1, star@1, frame@1, matte@1, axes3d@1, vector_field@1, grid_image@1, sources@1, overlay.frame@1
 
 ### check.kind.doc@1
 
