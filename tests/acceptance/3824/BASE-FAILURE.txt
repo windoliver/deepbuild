@@ -1,0 +1,242 @@
+# #3824's suite on the base 20f3f9994, on a Mac (18 cores, darwin), node v24.22.0, 2026-11-30 UTC.
+# Each file ran once, alone, under a grant of the machine's throttle, by the README's command:
+#   node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/3824/<file>
+# Home folders read ~, the checkout <checkout>, a test's own temporary folder <tmp>.
+#
+# How the base's hub was started here. This job's checkout holds no deep-hook under <checkout>/target and the job
+# may not run cargo, and a hub doesn't start without one:
+#   deep hub: the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first
+# So for these runs alone a preload kept outside the checkout (NODE_OPTIONS=--import=<it>, in the test process) added
+# DEEP_HUB_PLANT=store-writable to the environment of the hub each test starts: the base's own planted hub that
+# skips the one step of its start that runs deep-hook, the product store's guard entry (Products.secure). The canvas
+# side, the control socket and the record are the base's, and no file of the suite reads or sets that variable: where
+# no deep-hook is built the suite itself reads BLOCKED, with the hub's line above.
+#
+# 7 tests, 7 fail, each at an assertion of the suite's own (AssertionError [ERR_ASSERTION], thrown from a file of
+# tests/acceptance/3824/), none at a crash, a hang, a BLOCKED or an INCONCLUSIVE:
+#   ac1-refused      #3824.72cbdd8d  the base's call lines carry no ID ({} beside `call`), so the test core's reply
+#                                    under the line of call two is handed to call three as its own reply
+#   ac1-refused      #3824.72cbdd8d  the next call is answered by the same core: the base ended nothing
+#   ac2-extra-line   #3824.1fb133b0 #3824.068bf5e8  the issue's Proof: call four receives the extra line as its reply
+#   ac3-swallowed    #3824.1eb29bfc #3824.068bf5e8  the swallowed call is never answered (this suite's bound, 15 s):
+#                                    the base writes one line at a time, so the later calls' lines are never written
+#   ac3-swallowed    #3824.1eb29bfc #3824.068bf5e8  the calls made after it are never answered either (the same 15 s)
+#   ac3-limit        #3824.1eb29bfc  the swallowed call is never answered, so there is no time to judge
+#   ac4-reading      #3824.7c0e3198  the record gains no reading (this suite's bound, 15 s)
+#
+# The five files took 51.5 s of test time together (1.8, 1.3, 16.2, 16.1 and 16.0 s), 65 s with the waits for a grant.
+
+## node --test --test-reporter=spec tests/acceptance/3824/ac1-refused.test.mjs
+## exit 1; 3 s with its wait for a grant; one-minute load 62.64 at its start, 61.07 at its end
+
+✖ #3824.72cbdd8d a reply that repeats the ID of an earlier line is refused: every call pending on that canvas core answers canvas_core_exited as retryable (1560.834708ms)
+✖ #3824.72cbdd8d the hub ends the canvas core whose reply repeated the ID of an earlier line, and starts a fresh core on the next call (3.295333ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1810.29225
+
+✖ failing tests:
+
+test at tests/acceptance/3824/ac1-refused.test.mjs:19:1
+✖ #3824.72cbdd8d a reply that repeats the ID of an earlier line is refused: every call pending on that canvas core answers canvas_core_exited as retryable (1560.834708ms)
+  AssertionError [ERR_ASSERTION]: call three was pending on that core and must answer canvas_core_exited as retryable; it received its own reply (core 89318 answered call three under the top-level members of the call line before it, {}, where that call's own line held {})
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac1-refused.test.mjs:24:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3824/ac1-refused.test.mjs:32:1
+✖ #3824.72cbdd8d the hub ends the canvas core whose reply repeated the ID of an earlier line, and starts a fresh core on the next call (3.295333ms)
+  AssertionError [ERR_ASSERTION]: the next call was answered by core 89318 itself: the hub did not end that core and started no fresh one (core 89318 answered call three under the top-level members of the call line before it, {}, where that call's own line held {})
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac1-refused.test.mjs:37:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 89318,
+    expected: 89318,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+## node --test --test-reporter=spec tests/acceptance/3824/ac2-extra-line.test.mjs
+## exit 1; 1 s with its wait for a grant; one-minute load 61.07 at its start, 61.07 at its end
+
+✖ #3824.1fb133b0 #3824.068bf5e8 with a test core that prints one extra line after its third reply, calls four and five each get their own reply or canvas_core_exited, never the other's (1252.200959ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1318.153625
+
+✖ failing tests:
+
+test at tests/acceptance/3824/ac2-extra-line.test.mjs:5:1
+✖ #3824.1fb133b0 #3824.068bf5e8 with a test core that prints one extra line after its third reply, calls four and five each get their own reply or canvas_core_exited, never the other's (1252.200959ms)
+  AssertionError [ERR_ASSERTION]: call four must get its own reply or answer canvas_core_exited as retryable; it received the extra line as its reply: the reply made for call three, which core 89639 printed a second time when it read call four
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac2-extra-line.test.mjs:16:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+## node --test --test-reporter=spec tests/acceptance/3824/ac3-swallowed.test.mjs
+## exit 1; 17 s with its wait for a grant; one-minute load 61.07 at its start, 59.97 at its end
+
+✖ #3824.1eb29bfc #3824.068bf5e8 with a test core that swallows one reply, the swallowed call answers canvas_core_exited as retryable (16060.2945ms)
+✖ #3824.1eb29bfc #3824.068bf5e8 with a test core that swallows one reply, no later call receives a reply made for an earlier one: each gets its own reply or canvas_core_exited (0.543791ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16224.521083
+
+✖ failing tests:
+
+test at tests/acceptance/3824/ac3-swallowed.test.mjs:18:1
+✖ #3824.1eb29bfc #3824.068bf5e8 with a test core that swallows one reply, the swallowed call answers canvas_core_exited as retryable (16060.2945ms)
+  AssertionError [ERR_ASSERTION]: call two, whose reply core 89850 swallowed while it answered the calls after it, must answer canvas_core_exited as retryable; it received no answer in 15 s
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac3-swallowed.test.mjs:20:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3824/ac3-swallowed.test.mjs:23:1
+✖ #3824.1eb29bfc #3824.068bf5e8 with a test core that swallows one reply, no later call receives a reply made for an earlier one: each gets its own reply or canvas_core_exited (0.543791ms)
+  AssertionError [ERR_ASSERTION]: call three, made after core 89850 swallowed its reply to call two, must get its own reply or answer canvas_core_exited as retryable; it received no answer in 15 s
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac3-swallowed.test.mjs:26:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+## node --test --test-reporter=spec tests/acceptance/3824/ac3-limit.test.mjs
+## exit 1; 16 s with its wait for a grant; one-minute load 59.97 at its start, 95.29 at its end
+
+✖ #3824.1eb29bfc with a test core that swallows one reply, the swallowed call answers canvas_core_exited within the 2 s presentation limit (16064.940958ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16124.0335
+
+✖ failing tests:
+
+test at tests/acceptance/3824/ac3-limit.test.mjs:5:1
+✖ #3824.1eb29bfc with a test core that swallows one reply, the swallowed call answers canvas_core_exited within the 2 s presentation limit (16064.940958ms)
+  AssertionError [ERR_ASSERTION]: call two, whose reply core 91417 swallowed while it answered the call after it, must answer canvas_core_exited as retryable; it received no answer in 15 s
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac3-limit.test.mjs:14:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+## node --test --test-reporter=spec tests/acceptance/3824/ac4-reading.test.mjs
+## exit 1; 28 s with its wait for a grant; one-minute load 95.29 at its start, 110.68 at its end
+
+✖ #3824.7c0e3198 the record holds one reading for each canvas core ended for a reply that repeated the ID of an earlier line, naming that ID, and none for a core that left by itself or still runs (15964.826041ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16027.990708
+
+✖ failing tests:
+
+test at tests/acceptance/3824/ac4-reading.test.mjs:5:1
+✖ #3824.7c0e3198 the record holds one reading for each canvas core ended for a reply that repeated the ID of an earlier line, naming that ID, and none for a core that left by itself or still runs (15964.826041ms)
+  AssertionError [ERR_ASSERTION]: the record must hold one reading for that core; it gained 0: [] (core 97067 answered call b3 under the top-level members of the call line before it, {}, where that call's own line held {})
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac4-reading.test.mjs:25:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+## As the checkout stood, with no deep-hook under <checkout>/target and no preload: one file, once
+## node --test --test-reporter=spec tests/acceptance/3824/ac2-extra-line.test.mjs: exit 1, BLOCKED, not a result
+
+✖ #3824.1fb133b0 #3824.068bf5e8 with a test core that prints one extra line after its third reply, calls four and five each get their own reply or canvas_core_exited, never the other's (607.686792ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 666.794
+
+✖ failing tests:
+
+test at tests/acceptance/3824/ac2-extra-line.test.mjs:5:1
+✖ #3824.1fb133b0 #3824.068bf5e8 with a test core that prints one extra line after its third reply, calls four and five each get their own reply or canvas_core_exited, never the other's (607.686792ms)
+  Error: BLOCKED: the hub didn't start (it needs packages/*/dist and a deep-hook under <checkout>/target): deep hub: the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first
+      at deepHook (file://<checkout>/packages/hub/dist/paths.js:256:15)
+      at Object.guard (file://<checkout>/packages/hub/dist/core.js:434:75)
+      at Products.secure (file://<checkout>/packages/hub/dist/products.js:218:36)
+      at Products.open (file://<checkout>/packages/hub/dist/products.js:206:24)
+      at Core.openExecution (file://<checkout>/packages/hub/dist/core.js:905:29)
+      at async Core.init (file://<checkout>/packages/hub/dist/core.js:642:9)
+  
+      at blocked (file://<checkout>/tests/acceptance/3824/helpers.mjs:19:27)
+      at startHub (file://<checkout>/tests/acceptance/3824/helpers.mjs:119:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async openWorld (file://<checkout>/tests/acceptance/3824/helpers.mjs:184:9)
+      at async TestContext.<anonymous> (file://<checkout>/tests/acceptance/3824/ac2-extra-line.test.mjs:6:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)

@@ -73,6 +73,28 @@ fn p95(xs: &[f64]) -> f64 {
     s[((0.95 * s.len() as f64).ceil() as usize).clamp(1, s.len()) - 1]
 }
 
+#[derive(Default)]
+struct Outside {
+    listed: Vec<Value>,
+    fails: bool,
+}
+
+impl Outside {
+    fn read(
+        &mut self,
+        name: &str,
+        costed_by_measurement: bool,
+        steps: &BTreeSet<String>,
+        estimate: f64,
+        measured: f64,
+    ) {
+        if (estimate - measured).abs() > BOUND * measured {
+            self.fails |= !costed_by_measurement;
+            self.listed.push(json!({"name": name, "steps": steps, "estimate_ns": estimate, "measured_ns": measured}));
+        }
+    }
+}
+
 /// A composed fixture pass: `steps` writing `color`.
 fn fixture_pass(id: &str, about: &str, inputs: Value, steps: Value) -> Value {
     json!({
@@ -565,7 +587,7 @@ pub fn calibrate(app: &mut App) -> Value {
             textures.insert(tex_key(kind), reference::upload(&device, kind, &filled(kind, SIZE)).0);
         }
         let mut rows = Vec::new();
-        let mut outside = Vec::new();
+        let mut outside = Outside::default();
         for g in &graphs {
             let mut stages = Vec::new();
             let (mut estimate, mut noise, mut names) = (0.0, false, BTreeSet::new());
@@ -612,9 +634,7 @@ pub fn calibrate(app: &mut App) -> Value {
                 }
             }
             let measured = runs.iter().copied().fold(0.0, f64::max);
-            if !g.measured && (estimate - measured).abs() > BOUND * measured {
-                outside.push(json!({"name": g.name, "steps": names, "estimate_ns": estimate, "measured_ns": measured}));
-            }
+            outside.read(&g.name, g.measured, &names, estimate, measured);
             let mut row = json!({
                 "name": g.name, "origin": g.origin, "uses_noise": noise, "own_pass": true, "warmup": true,
                 "p95_ns": runs, "estimate_ns": estimate, "stages": g.stages.len(),
@@ -625,12 +645,38 @@ pub fn calibrate(app: &mut App) -> Value {
             }
             rows.push(row);
         }
-        let pass = outside.is_empty();
+        let pass = !outside.fails;
         json!({
             "result": if pass { "PASS" } else { "FAIL" },
             "composed": if pass { "ships" } else { "held" },
-            "graphs": rows, "outside": outside,
+            "graphs": rows, "outside": outside.listed,
             "size": SIZE, "elements": ELEMENTS, "bound": BOUND,
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(outside: &Outside) -> Vec<&str> {
+        outside
+            .listed
+            .iter()
+            .filter_map(|o| o["name"].as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_graph_costed_by_measurement_is_listed_outside_the_bound_and_fails_no_run() {
+        let steps = BTreeSet::from(["fbm@1".to_string()]);
+        let mut outside = Outside::default();
+        outside.read("arc@1", true, &steps, 0.0418, 0.0737);
+        outside.read("blur.x@1", true, &steps, 0.30, 0.31);
+        assert_eq!(names(&outside), ["arc@1"]);
+        assert!(!outside.fails);
+        outside.read("fixture.noise@1", false, &steps, 0.0188, 0.0564);
+        assert_eq!(names(&outside), ["arc@1", "fixture.noise@1"]);
+        assert!(outside.fails);
+    }
 }
