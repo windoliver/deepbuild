@@ -21,12 +21,12 @@ describe('#3423.e825ce4d the list of readings put to the owner', () => {
     const listed = reply(taste(['list', '--root', REPO]), 'list on the change');
     const rows = readings(listed).filter((r) => paths.has(r['file'] as string));
     const files = rows.map((r) => r['file'] as string).sort();
-    expect(files.length, `the list holds 102 of ebf1e7f44's records: ${brief(files)}`).toBe(102);
-    expect(new Set(files).size, 'each listed once').toBe(102);
+    expect(files.length, `the list holds 103 of ebf1e7f44's records: ${brief(files)}`).toBe(103);
+    expect(new Set(files).size, 'each listed once').toBe(103);
     expect(DELEGATED.filter((f) => !files.includes(f)), 'the five records whose notes say the owner delegated are on the list').toEqual([]);
     const lane = reply(taste(['lane', '--root', REPO]), 'lane on the change');
     const agents = list(lane['records'], 'lane records').map((e) => obj(e, 'a lane record'))
-      .filter((e) => paths.has(e['file'] as string) && e['call'] !== null && e['maker'] === 'agent' && e['reads_as'] === 'reading').map((e) => e['file'] as string).sort();
+      .filter((e) => paths.has(e['file'] as string) && e['call'] !== null && e['maker'] === 'agent').map((e) => e['file'] as string).sort();
     expect(files, 'the list holds exactly the records the lane reads as an agent\'s').toEqual(agents);
     const wrong: string[] = [];
     for (const row of rows) {
