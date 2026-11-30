@@ -941,6 +941,8 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1113/measured.test.mjs': 'tests/acceptance/1113-redraft-3296/' });
 byHand.push('tests/acceptance/1113/measured.test.mjs');
+Object.assign(redrafted, { 'tests/acceptance/1113/waits.test.mjs': 'tests/acceptance/1113-redraft-waits/' });
+byHand.push('tests/acceptance/1113/waits.test.mjs');
 
 timed.push('tests/acceptance/3507/ac3-timing.test.mjs');
 
