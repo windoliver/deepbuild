@@ -5,7 +5,10 @@
 //! Issue #1498: the app's `canvas.user` calls reach its copy of the canvas core ([`Core`]).
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Condvar, Mutex};
 
 use deep_app::hub::HubError;
 use serde_json::{json, Value};
@@ -14,6 +17,7 @@ use super::core::Core;
 
 /// How long before its default a later ask comes back: the drafted hour (#1462).
 const LATER_BEFORE_MS: u64 = 60 * 60 * 1000;
+const READS_AGENT_FILES: &str = "commandk-reads-agent-files";
 
 #[derive(Default)]
 pub struct HubCopy {
@@ -26,6 +30,59 @@ pub struct HubCopy {
     /// #1498: the hub's canvas core, as a session's page reads it.
     core: Mutex<Option<Core>>,
     agents: Option<Value>,
+    lookups: Mutex<Option<Result<Lookups, String>>>,
+    held_reads: Mutex<HeldReads>,
+    turn: Condvar,
+}
+
+#[derive(Default)]
+struct HeldReads {
+    hub_is_slow: bool,
+    oldest_first: Vec<u64>,
+    tickets: u64,
+}
+
+struct Lookups {
+    child: Child,
+    queries: ChildStdin,
+    answers: BufReader<ChildStdout>,
+    stderr: PathBuf,
+    copied: bool,
+}
+
+impl Lookups {
+    fn line(&mut self) -> Result<String, String> {
+        let mut line = String::new();
+        match self.answers.read_line(&mut line) {
+            Ok(n) if n > 0 => Ok(line),
+            _ => Err(format!(
+                "the copy of your record for ⌘K stopped: {}",
+                std::fs::read_to_string(&self.stderr)
+                    .unwrap_or_default()
+                    .trim()
+            )),
+        }
+    }
+
+    fn ask(&mut self, query: &str) -> Result<Value, String> {
+        if !self.copied {
+            let line = self.line()?;
+            if line.trim() != r#"{"ready":true}"# {
+                return Err(format!("the copy of your record for ⌘K said {line:?}"));
+            }
+            self.copied = true;
+        }
+        writeln!(self.queries, "{}", json!({"query": query})).map_err(|e| e.to_string())?;
+        let line = self.line()?;
+        serde_json::from_str(&line).map_err(|_| format!("the lookup answered {line:?}"))
+    }
+}
+
+impl Drop for Lookups {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 impl HubCopy {
@@ -57,6 +114,71 @@ impl HubCopy {
         lock(&self.asks).insert(handle, (session, deadline));
     }
 
+    pub fn copy_record_for_lookups(&self, root: &Path, folder: &Path) {
+        let started = (|| {
+            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+            let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../packages/reading/dist/lookups.js");
+            let stderr = folder.join("stderr");
+            let mut node = Command::new("node");
+            node.arg(&script)
+                .arg(root)
+                .arg(folder)
+                .env_remove("DEEP_HUB_PLANT");
+            if deep_app::plain::planted(READS_AGENT_FILES) {
+                node.env("DEEP_HUB_PLANT", READS_AGENT_FILES);
+            }
+            let mut child = node
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(std::fs::File::create(&stderr).map_err(|e| e.to_string())?)
+                .spawn()
+                .map_err(|e| format!("node {}: {e}", script.display()))?;
+            Ok(Lookups {
+                queries: child.stdin.take().expect("piped"),
+                answers: BufReader::new(child.stdout.take().expect("piped")),
+                child,
+                stderr,
+                copied: false,
+            })
+        })();
+        *lock(&self.lookups) = Some(started);
+    }
+
+    pub fn answers_as(&self, state: &str) {
+        lock(&self.held_reads).hub_is_slow = state == "slow";
+        self.turn.notify_all();
+        deep_app::record::set_local_hub(match state {
+            "stopped" => deep_app::record::LocalHub::Stops,
+            "slow" => deep_app::record::LocalHub::Slow,
+            _ => deep_app::record::LocalHub::Answers,
+        });
+    }
+
+    fn hold_while_slow(&self) -> Option<u64> {
+        let mut held = lock(&self.held_reads);
+        if !held.hub_is_slow {
+            return None;
+        }
+        held.tickets += 1;
+        let ticket = held.tickets;
+        held.oldest_first.push(ticket);
+        let _newest_turn = self
+            .turn
+            .wait_while(held, |h| {
+                h.hub_is_slow || h.oldest_first.last() != Some(&ticket)
+            })
+            .unwrap_or_else(|e| e.into_inner());
+        Some(ticket)
+    }
+
+    fn answered_held(&self, ticket: Option<u64>) {
+        if let Some(ticket) = ticket {
+            lock(&self.held_reads).oldest_first.retain(|t| *t != ticket);
+            self.turn.notify_all();
+        }
+    }
+
     /// What the app sent its hub since launch.
     pub fn calls(&self) -> Vec<Value> {
         lock(&self.calls).clone()
@@ -69,7 +191,11 @@ impl HubCopy {
 
     /// One call of the app's, answered as the hub would.
     pub fn take(&self, method: &str, params: &Value) -> Result<Value, HubError> {
+        let held = (method == "find.read")
+            .then(|| self.hold_while_slow())
+            .flatten();
         let answered = self.answer(method, params);
+        self.answered_held(held);
         let mut call = json!({"method": method, "params": params});
         if let Err(error) = &answered {
             call["error"] = json!(deep_app::hub::why(error));
@@ -156,6 +282,17 @@ impl HubCopy {
             }
             "box.say" => Ok(json!({"unread": "A replica drafts nothing."})),
             "agents.read" => Ok(self.agents.clone().unwrap_or_else(|| json!({}))),
+            "find.read" => {
+                let refused =
+                    |why: String| HubError::Refused(json!({"code": "lookup", "message": why}));
+                match lock(&self.lookups).as_mut() {
+                    Some(Ok(lookups)) => lookups
+                        .ask(params["query"].as_str().unwrap_or_default())
+                        .map_err(refused),
+                    Some(Err(why)) => Err(refused(why.clone())),
+                    None => Ok(json!({"hits": []})),
+                }
+            }
             // #1498: a session's page, its tabs and your input, which the canvas core plays.
             "canvas.user" => self
                 .core(|core| core.user(&params["call"]))
