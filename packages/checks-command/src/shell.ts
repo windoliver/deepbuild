@@ -145,7 +145,7 @@ export function scriptOf(segment: string, cwd: string): Script | null {
   if (!shell || !file || rest.length || !SCRIPT_SHELLS.has(shell.split('/').pop() ?? shell) || file.startsWith('-')) return null;
   let text: string;
   try { text = readFileSync(resolve(cwd, file), 'utf8'); } catch { return null; }
-  const lines = joinedLines(text).split('\n').map((l) => l.trimStart().replace(/(?<!\\)\s+$/, '')).filter((l) => l && !l.startsWith('#'));
+  const lines = joinedLines(text).split('\n').map((l) => l.trimStart().replace(/(?<!\\)\s+$/, '')).map((l) => (l.startsWith('#') ? '' : l));
   return { file, lines };
 }
 /** The programs a command's segments start, in order; a script a segment runs adds its own after the shell's. */

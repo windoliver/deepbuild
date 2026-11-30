@@ -18,6 +18,11 @@ describe('a script read as the shell reads its lines', () => {
     }
   });
 
+  it('a line that closes a quote stays a line, even when it starts with #', () => {
+    expect(scriptMask("npm test -t 'x \\\n#'\ntrue\n")).toBe('; true in check.sh');
+    expect(scriptMask('npm test -t "x \\\n  #"\ntrue\n')).toBe('; true in check.sh');
+  });
+
   it('one command carried over two lines is one command', () => {
     expect(scriptMask('#!/bin/sh\nnpm test \\\n  --reporter=json\n')).toBeNull();
     expect(scriptMask('npm test \\\n  --reporter=json\necho done\n')).toBe('; echo in check.sh');
