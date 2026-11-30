@@ -1,0 +1,1 @@
+PASS glossary: GLOSSARY.md lists 60 terms in 8 groups, its links land, AGENTS.md points to it, docs/technical-design.md, docs/canvas-primitives.md, docs/parallel-proof.md say kernel only in the 11 places listed as another kind, and the scope section, Building blocks and the diagram name the core's same 6 parts, and the docs say extension, never plug-in
