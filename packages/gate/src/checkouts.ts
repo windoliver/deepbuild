@@ -314,7 +314,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
         const w = under.getStore();
         if (w?.over) { resolve(null); return; }
         const child = WINDOWS
-          ? spawn(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'robocopy.exe'), [source, join(dir, folder), '/E', '/SL', '/MT:16', '/R:0', '/W:0', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { stdio: 'ignore', windowsHide: true })
+          ? spawn(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'robocopy.exe'), [source, join(dir, folder), '/E', '/SL', '/SJ', '/MT:16', '/R:0', '/W:0', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { stdio: 'ignore', windowsHide: true })
           : spawn('/bin/cp', [...args, source, join(dir, folder)], { stdio: 'ignore' });
         w?.children.add(child);
         child.on('error', () => resolve(null));
