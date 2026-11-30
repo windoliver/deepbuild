@@ -138,8 +138,6 @@ export type Obj = { [key: string]: JsonValue };
 export type Option = { id: string; label: string; decision: Decision };
 export { isObject as isObj } from '@deepbuild/contracts';
 export const bare = (handle: string): string => handle.replace(/^ask:/, '');
-/** A session or project ID as a scope names it: letters and digits only, as the hub's handles hold them. */
-export const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 /** A question's text as it compares: NFC, case folded, white space collapsed, trailing punctuation dropped. */
 export const normalize = (text: string): string => text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s.,;:!?]+$/u, '');
 

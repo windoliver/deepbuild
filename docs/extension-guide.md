@@ -94,7 +94,7 @@ A source of readings, each with its unit, source and as-of time: polled from a h
 
 ### `deep.store`
 
-In R1 · preview · `d1:7b959c929cca7fc80f98820934c9c93e767a8866fadad5a3db367ccfe61e0900`
+In R1 · preview · `d1:9946e48b8044cc7dcc6d0076c43087700863408c89340785262481a5b21f4cde`
 
 The extension's own data, kept in the record under a kind and a schema that only moves forward.
 
@@ -202,13 +202,14 @@ Reads every source a view binds again now, each through its own quota.
 
 ### `deep.registerCheck`
 
-In R1 · stable · `d1:ef964cca49b77fd02010af414d06151d4e00e842b9714db30b16a99a920e797c`
+In R1 · stable · `d1:46c3dbcfad559c34095cc9d7c8428aaa48fd71662faa42a1e7aa6a186d629cc3`
 
 A check kind: its runner gets a spec and the checkout and returns the run's outcome, the tests it ran, each failure from the tool's own report and the evidence. The verdict is the core's, never the runner's.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `type` | string, `^[a-z][a-z0-9_.-]*$` | yes |
+| `options` | object | no |
 
 ### `deep.registerResolver`
 
@@ -314,13 +315,14 @@ An HTTP route served on 127.0.0.1, which reaches the package only once you turn 
 
 ### `deep.registerIndex`
 
-In R1 · preview · `d1:1e34ef8a97474d44b1cbff77e9b435e5e6b18ac4123956b0d29066f1a990dd5a`
+In R1 · preview · `d1:f7dfd566080cd23b59004326061db5bc647edea3ab65f8cf520f8773cb7cfe67`
 
 An index over the wiki: upsert claims, search with hits that name their sources, drop a source and rebuild from pages. The hub re-attaches each hit's provenance from the claim records, never from the index.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `name` | string, `^[a-z][a-z0-9_.-]*$` | yes |
+| `index` | object | yes |
 
 ### `deep.record.append`
 
