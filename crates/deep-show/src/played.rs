@@ -24,6 +24,8 @@ pub(crate) fn class_of(control: &Value) -> &str {
     match control.get("class").and_then(Value::as_str) {
         Some(c) => c,
         None if control.get("variant").is_some() => "view",
+        // #542: a scroll control is class view unless it says document (Control: scroll).
+        None if control.get("kind").and_then(Value::as_str) == Some("scroll") => "view",
         None => "document",
     }
 }
@@ -32,6 +34,10 @@ pub(crate) fn class_of(control: &Value) -> &str {
 /// longer offers, stays on the track and is left out of the form, so a revision that renames a
 /// stage never refuses the document for what you picked before it.
 pub(crate) fn reads(form: &Value, entry: &Value) -> bool {
+    // #507: present mode's own entries steer the timeline, whatever the form's controls.
+    if entry.get("present").is_some() {
+        return true;
+    }
     let Some(c) = form
         .get("controls")
         .and_then(|c| c.get(entry["control"].as_str().unwrap_or_default()))
@@ -46,14 +52,7 @@ pub(crate) fn reads(form: &Value, entry: &Value) -> bool {
             .any(|o| Some(o.as_str()) == entry["value"].as_str())
 }
 
-/// `form` with `entries` inlined as its `track`; `form` itself when there are none.
-pub(crate) fn with_track(form: &Value, entries: &[Value]) -> Value {
-    let mut out = form.clone();
-    if !entries.is_empty() {
-        out["track"] = Value::Array(entries.to_vec());
-    }
-    out
-}
+pub(crate) use deep_play::form::with_track;
 
 /// Each variant set's pick at `t`, by set: a document-class choice's last entry at or before
 /// `t`, else its default; a view-class choice's default, which [`Hub::played`] wrote from the
@@ -136,12 +135,27 @@ impl Hub<'_> {
     /// `form` played: its track inlined, and each view-class control's value from the
     /// document's session state written as that control's default.
     pub(crate) fn played(&self, doc: &str, form: &Value) -> Value {
+        // #860: an entry a rewind closed stays on the track and draws nothing, so a frame folds the
+        // current branch (the logic's run lists those under `branch.off`).
+        let off = form.pointer("/branch/off").and_then(Value::as_array);
+        let closed = |e: &Value| {
+            off.is_some_and(|off| {
+                off.iter()
+                    .any(|o| o[0] == e["t"] && o[1] == e["control"] && o[2] == e["seq"])
+            })
+        };
         let entries: Vec<Value> = self
             .track_json(doc)
             .into_iter()
-            .filter(|e| reads(form, e))
+            .filter(|e| reads(form, e) && !closed(e))
             .collect();
         let mut out = with_track(form, &entries);
+        // #903: where no one gives input, the document's tour plays.
+        crate::tour::inline(&mut out);
+        // #507: present mode's span, which a stage marker holds through.
+        if let Some(present) = self.present_field(doc) {
+            out["present"] = present;
+        }
         let view = self
             .session_state
             .get(doc)
@@ -218,6 +232,21 @@ impl Hub<'_> {
         t: i64,
         serial: u64,
     ) -> Result<Option<Value>, Value> {
+        let appended = self.enter_quiet(doc, control, value, t, serial)?;
+        self.replay(doc, t);
+        Ok(appended)
+    }
+
+    /// [`Hub::enter`] without the replay, for an input that writes several values (#542: a
+    /// scroll's steps), which replays once after them.
+    pub(crate) fn enter_quiet(
+        &mut self,
+        doc: &str,
+        control: &str,
+        value: Value,
+        t: i64,
+        serial: u64,
+    ) -> Result<Option<Value>, Value> {
         let form = self
             .forms
             .get(doc)
@@ -226,6 +255,26 @@ impl Hub<'_> {
             .get("controls")
             .and_then(|c| c.get(control))
             .ok_or_else(|| json!({"code": "unknown_control", "control": control}))?;
+        // #542: a text control takes a string within its cap and line rule, a scroll control a
+        // position within its range, however the value arrives.
+        if !crate::fields::admits(c, &value) {
+            return Err(json!({"code": "out_of_range", "control": control, "value": value}));
+        }
+        // #297: and a text an entry text shows, only what its faces draw (Text `text@1`: entries).
+        if let Some(r) = value
+            .as_str()
+            .and_then(|v| self.entry_refused(form, control, v))
+        {
+            return Err(crate::entries::refusal_json(control, &value, &r));
+        }
+        // Planted (#297): an entry an entry text shows, normalized to NFC on the track.
+        let value = match value.as_str() {
+            Some(v) if self.normalizes_entries(form, control) => {
+                use unicode_normalization::UnicodeNormalization;
+                json!(v.nfc().collect::<String>())
+            }
+            _ => value,
+        };
         let options = variants::option_names(form, c);
         if value.is_string()
             && !options.is_empty()
@@ -244,6 +293,7 @@ impl Hub<'_> {
                     samples: None,
                     writer: Writer::You,
                     serial: Some(serial as u32),
+                    player: None,
                 };
                 appended = Some(entry.to_json());
                 self.tracks
@@ -272,7 +322,6 @@ impl Hub<'_> {
             }
             _ => {}
         }
-        self.replay(doc, t);
         Ok(appended)
     }
 

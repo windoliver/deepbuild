@@ -123,16 +123,7 @@ struct Ctx {
 }
 
 fn kind_name(k: &Kind) -> String {
-    match k {
-        Kind::Cut => "cut".into(),
-        Kind::CrossFade => "cross_fade".into(),
-        Kind::Dip => "dip".into(),
-        Kind::Wipe { .. } => "wipe".into(),
-        Kind::Push { .. } => "push".into(),
-        Kind::ZoomThrough { .. } => "zoom_through".into(),
-        Kind::Whip { .. } => "whip".into(),
-        Kind::Other(s) => s.clone(),
-    }
+    k.name().to_string()
 }
 
 /// A time a brief writes: seconds as a number, or `"<n>s"` / `"<n>ms"`.
@@ -172,7 +163,7 @@ fn raise<S: AsRef<str>>(
     t: i64,
     what: String,
 ) -> Value {
-    let fix = measure::check(check).map(|c| c.fix).unwrap_or_default();
+    let fix = measure::check(check).map_or("", |c| c.fix.as_str());
     let shots: Vec<&str> = shots.iter().map(AsRef::as_ref).collect();
     let mut i = json!({"check": audit::FILM_AUDIT, "craft": check, "code": code, "severity": severity,
                        "ids": shots, "t": t, "what": what, "fix": fix});
@@ -213,7 +204,7 @@ fn named(brief: &Value, every: bool) -> Vec<(String, Map<String, Value>)> {
                     .iter()
                     .copied()
                     .find(|e| e.get("check").and_then(Value::as_str) == Some(c.name.as_str()));
-                (c.name.to_string(), fields(&c.name, entry))
+                (c.name.clone(), fields(&c.name, entry))
             })
             .collect();
     }

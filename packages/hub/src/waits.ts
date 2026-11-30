@@ -27,29 +27,54 @@ const OPEN_KEPT = 256;
  * unbounded ping or sleep, a listener. Matched on the command's words, so a `tail -f` inside a pipeline counts too.
  */
 const NEVER_ENDS: readonly RegExp[] = [
-  /(^|[\s;&|(])tail\s+(?:-[a-zA-Z]*[fF][a-zA-Z]*|--follow)\b/,
-  /(^|[\s;&|(])(?:journalctl|kubectl\s+logs|docker\s+logs|docker\s+compose\s+logs|docker-compose\s+logs|gcloud\s+.*logs\s+tail|heroku\s+logs|fly\s+logs|flyctl\s+logs|stern)\b[^;&|]*\s(?:-f|--follow|-t|--tail)\b/,
-  /(^|[\s;&|(])(?:watch|top|htop|btop|less|more|fswatch|inotifywait|entr|nodemon|cargo\s+watch|cargo-watch)\b/,
-  /(^|[\s;&|(])(?:tsc|jest|vitest|mocha|pytest-watch|ptw|webpack|esbuild|rollup)\b[^;&|]*\s(?:--watch|-w|--watchAll)\b/,
-  /(^|[\s;&|(])vitest(?!\s+run)\b(?![^;&|]*\s--run\b)/,
-  /(^|[\s;&|(])(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|watch|storybook)\b/,
-  /(^|[\s;&|(])(?:vite|next\s+dev|nuxt\s+dev|astro\s+dev|remix\s+dev|ng\s+serve|flask\s+run|uvicorn|gunicorn|rails\s+server|rails\s+s|php\s+-S|python3?\s+-m\s+http\.server|http-server|serve|live-server|hugo\s+server|jekyll\s+serve|mkdocs\s+serve)\b/,
-  /(^|[\s;&|(])sleep\s+(?:infinity|inf)\b/,
-  /(^|[\s;&|(])ping(?![^;&|]*\s-c\s*\d)\s[^;&|]*$/,
-  /(^|[\s;&|(])(?:nc|ncat|netcat)\s+[^;&|]*-l\b/,
-  /(^|[\s;&|(])(?:yes|cat)\s*$/,
-  /(^|[\s;&|(])(?:redis-server|mongod|postgres|mysqld|ollama\s+serve|caddy\s+run)\b/,
+  /^tail\s+(?:[^;&|]*?\s)?(?:-[a-zA-Z0-9]*[fF][a-zA-Z0-9]*|--follow)\b/,
+  /^(?:journalctl|kubectl\s+logs|docker\s+logs|docker\s+compose\s+logs|docker-compose\s+logs|gcloud\s+.*logs\s+tail|heroku\s+logs|fly\s+logs|flyctl\s+logs|stern)\b[^;&|]*\s(?:-f|--follow)\b/,
+  /^heroku\s+logs\b[^;&|]*\s(?:-t|--tail)\b/,
+  /^(?:watch|top|htop|btop|less|more|fswatch|inotifywait|entr|nodemon|cargo\s+watch|cargo-watch)\b/,
+  /^(?:tsc|jest|vitest|mocha|pytest-watch|ptw|webpack|esbuild|rollup)\b[^;&|]*\s(?:--watch|-w|--watchAll)\b/,
+  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|watch|storybook)\b/,
+  /^(?:vite|next\s+dev|nuxt\s+dev|astro\s+dev|remix\s+dev|ng\s+serve|flask\s+run|uvicorn|gunicorn|rails\s+server|rails\s+s|php\s+-S|python3?\s+-m\s+http\.server|http-server|serve|live-server|hugo\s+server|jekyll\s+serve|mkdocs\s+serve)\b/,
+  /^sleep\s+(?:infinity|inf)\b/,
+  /^ping(?![^;&|]*\s-c\s*\d)\s[^;&|]*$/,
+  /^(?:nc|ncat|netcat)\s+[^;&|]*-l\b/,
+  /^yes\s*$/,
+  /^(?:redis-server|mongod|postgres|mysqld|ollama\s+serve|caddy\s+run)\b/,
 ];
 /** Whether a shell command never ends on its own, so a deadline is what ends it. */
 export function neverEnds(command: string): boolean {
   // The words that name such a command come first; a long script's tail (a heredoc) is not read, so the test stays cheap.
   const plain = command.trim().slice(0, 2048);
-  return NEVER_ENDS.some((re) => re.test(plain));
+  // Quoted arguments are single words, not command boundaries. Only assignments and these wrappers can precede
+  // the command's name; a name inside an argument ("more tests", grep's "serve") says nothing about liveness.
+  const tokens = plain.match(/(?:[^\s;&|()'"\\]|\\[\s\S]|'[^']*'|"(?:[^"\\]|\\[\s\S])*")+|&&|\|\||[;&|()\n]/g) ?? [];
+  let words: string[] = [];
+  let piped = false;
+  const endless = () => {
+    const line = words.join(' ');
+    return (!piped && line === 'cat') || NEVER_ENDS.some((re) => re.test(line));
+  };
+  for (const token of tokens) {
+    if (/^(?:&&|\|\||[;&|()\n])$/.test(token)) {
+      if (endless()) return true;
+      words = [];
+      piped = token === '|';
+    } else if (words.length || !/^(?:[A-Za-z_]\w*=.*|sudo|npx|exec|env|time)$/.test(token)) words.push(token);
+  }
+  return endless();
 }
 
-/** The key a call's history is kept under: a shell command as typed, white space collapsed; any other call its tool. */
+/**
+ * How much of a shell command its history key holds: the 8,192 characters the record keeps of it (#2655), so the
+ * commands remembered are bounded in bytes as in number, and a hub started on the record keys a command the same.
+ */
+const KEY_CUT = 8192;
+/** The key a call's history is kept under: a shell command as typed, cut as the record cuts it, white space collapsed; any other call its tool. */
 export function historyKey(kind: string, command: string | null, tool: string): string {
-  return kind === 'shell' && command ? `shell\0${command.trim().replace(/\s+/g, ' ')}` : `${kind}\0${tool}`;
+  if (kind !== 'shell' || !command) return `${kind}\0${tool}`;
+  // No half of a surrogate pair is kept, as in the record's cut.
+  const kept = command.length > KEY_CUT ? command.slice(0, KEY_CUT).replace(/[\uD800-\uDBFF]$/, '') : command;
+  // A string of its own, made from its bytes: a slice, and what a replace pieces together, keep the whole command alive.
+  return Buffer.from(`shell\0${kept.trim().replace(/\s+/g, ' ')}`).toString();
 }
 
 /** How long each command took before, and the expected time that gives: the median of its last runs. */
@@ -131,7 +156,7 @@ export interface Restored {
 }
 
 /** An overrun a hook found at a call's end before the timer did: recorded then. */
-export interface Overran { call: OpenCall; ran: number }
+interface Overran { call: OpenCall; ran: number }
 /** What a hook's reply carries of the waits: a chat line, context for the agent, a rewritten input with the deadline. */
 export interface Reply { message?: string; context?: string; updatedInput?: Record<string, unknown>; overran?: Overran }
 /** What the event loop does at a due time: show a line while a call runs, and record its overrun. */
@@ -223,10 +248,11 @@ export class Waits {
   private before(s: SessionWaits, seen: HookSeen, now: number): Reply {
     const out: Reply = {};
     const call = seen.call;
-    // Our own tools are asks and waits on you, which the asks core times; a call with no ID can't be followed to its
-    // end; a call outside a turn the hub saw begin (a subagent's, or one let through while no prompt ran) is no wait.
+    // Our own tools (`deep` for Codex and pi, `deepbuild` for Claude Code) are asks and waits on you, which the asks
+    // core times; a call with no ID can't be followed to its end; a call outside a turn the hub saw begin (a subagent's,
+    // or one let through while no prompt ran) is no wait.
     // A call run in the background returns at once: no wait, and nothing to learn of its time.
-    if (!call || !call.id || call.tool.startsWith('mcp__deep__') || call.input.run_in_background === true || s.turnStart === undefined || s.open.size >= OPEN_KEPT) { this.progressAt(s, now); return this.take(s, now); }
+    if (!call || !call.id || /^mcp__(?:deep|deepbuild)__/.test(call.tool) || call.input.run_in_background === true || s.turnStart === undefined || s.open.size >= OPEN_KEPT) { this.progressAt(s, now); return this.take(s, now); }
     const key = historyKey(call.kind, call.command, call.tool);
     const expected = this.history.expected(key, call.kind);
     const what = excerpt(call.command ?? call.tool);

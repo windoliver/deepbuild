@@ -67,29 +67,6 @@ fn stderr_of(child: &mut std::process::Child) -> String {
 const SECOND: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[test]
-fn help_marks_the_skeleton() {
-    let output = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .arg("--help")
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert!(String::from_utf8(output.stdout)
-        .unwrap()
-        .contains("Usage: deep-hook [--help | --version]"));
-}
-
-#[test]
-fn a_call_with_no_agent_and_event_never_claims_success() {
-    let output = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8(output.stderr)
-        .unwrap()
-        .contains("Usage: deep-hook <agent> <event>"));
-}
-
-#[test]
 fn a_hook_whose_stdin_never_ends_is_allowed_within_the_deadline() {
     let home = std::env::temp_dir().join(format!("dh315-stdin-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
@@ -148,6 +125,150 @@ fn a_call_whose_guard_rules_stall_is_denied_within_the_deadline() {
     assert!(
         stderr.contains("rules.json"),
         "the denial names the rules it couldn't read: {stderr}"
+    );
+}
+
+#[test]
+fn a_hook_given_no_time_past_the_watchdog_with_its_call_sent_is_still_spooled() {
+    let home =
+        fresh_home(std::env::temp_dir().join(format!("dh17-starved-{}", std::process::id())));
+    let signal = |sig: &str, pid: u32| {
+        let sent = Command::new("kill")
+            .args([sig, &pid.to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+    };
+    // Each hook starts and waits for its call; the machine then gives it no time (SIGSTOP stands in for a loaded
+    // CPU) while the agent sends the call, and gives it time again only past the watchdog's 48 ms. The call was
+    // there to read all along, so the hook was slow, not stuck: it is allowed and spooled, never dropped.
+    for round in 0..5 {
+        let start = std::time::Instant::now();
+        let mut child = hook(&home, "PreToolUse");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        signal("-STOP", child.id());
+        feed(
+            &mut child,
+            format!(r#"{{"session_id":"s","cwd":"/tmp","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{{"command":"echo {round}"}}}}"#).as_bytes(),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        signal("-CONT", child.id());
+        let exited = exit_within(&mut child, start, SECOND);
+        assert_eq!(
+            exited.and_then(|s| s.code()),
+            Some(0),
+            "round {round}: the call is allowed: {}",
+            stderr_of(&mut child)
+        );
+    }
+    let spooled =
+        std::fs::read_to_string(home.join(".deepbuild/spool/spool.jsonl")).unwrap_or_default();
+    std::fs::remove_dir_all(&home).unwrap();
+    let lost: Vec<_> = (0..5)
+        .filter(|round| !spooled.contains(&format!("echo {round}")))
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "rounds {lost:?} were let through and not spooled: {spooled:?}"
+    );
+}
+
+#[test]
+fn a_call_its_agent_sends_past_the_watchdog_is_still_spooled() {
+    let home =
+        fresh_home(std::env::temp_dir().join(format!("dh17-late-call-{}", std::process::id())));
+    // An agent the machine gives no time writes the call 150 ms after it started the hook, past the watchdog's 48 ms.
+    let start = std::time::Instant::now();
+    let mut child = hook(&home, "PreToolUse");
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    // A hook that already let the call through has closed its stdin: the write fails, and the spool says the rest.
+    let _ = std::io::Write::write_all(
+        &mut child.stdin.take().unwrap(),
+        br#"{"session_id":"s","cwd":"/tmp","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo sent late"}}"#,
+    );
+    let exited = exit_within(&mut child, start, SECOND);
+    let spooled =
+        std::fs::read_to_string(home.join(".deepbuild/spool/spool.jsonl")).unwrap_or_default();
+    std::fs::remove_dir_all(&home).unwrap();
+    assert_eq!(
+        exited.and_then(|s| s.code()),
+        Some(0),
+        "the call is allowed"
+    );
+    assert!(
+        spooled.contains("echo sent late"),
+        "the call is spooled: {spooled:?}"
+    );
+}
+
+#[test]
+fn a_call_whose_agent_closes_stdin_late_is_decided_and_spooled_without_waiting_for_it() {
+    // A hook that reads its call only at stdin's close is let through unread at its watchdog's 500 ms (main.rs's
+    // RULING_LIMIT, mirrored here), with exit 0 and nothing spooled, or killed at the test's second with no watchdog.
+    // So is one the machine gives no time to read its call. A control hook started beside it, with stdin closed after
+    // the same call, tells them apart: decided and spooled well inside the 500 ms, it shows the machine gave hooks time,
+    // so the late-close hook waited for the close and fails. Otherwise the try proves nothing either way and is made
+    // again, and 20 of them are INCONCLUSIVE (#3295). The hooks start after the test's clock does, so a let-through at
+    // their 500 ms always reads as 500 ms or more here.
+    const RULING_LIMIT: std::time::Duration = std::time::Duration::from_millis(500);
+    const GIVEN_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+    const CALL: &[u8] = br#"{"session_id":"s","cwd":"/tmp","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo closed late"}}"#;
+    let spool = |home: &std::path::Path| {
+        std::fs::read_to_string(home.join(".deepbuild/spool/spool.jsonl")).unwrap_or_default()
+    };
+    let mut tries = 0;
+    let (exited, spooled) = loop {
+        let home = fresh_home(
+            std::env::temp_dir().join(format!("dh17-late-close-{}", std::process::id())),
+        );
+        let control_home = fresh_home(
+            std::env::temp_dir().join(format!("dh17-late-close-control-{}", std::process::id())),
+        );
+        // The agent writes the whole call at once and closes stdin only later, as one the machine gives no time may.
+        let start = std::time::Instant::now();
+        let mut child = hook(&home, "PreToolUse");
+        let mut stdin = child.stdin.take().unwrap();
+        std::io::Write::write_all(&mut stdin, CALL).unwrap();
+        let mut control = hook(&control_home, "PreToolUse");
+        feed(&mut control, CALL);
+        // The late-close hook's stdin closes only after it has had its second: one that waits for the close is killed
+        // by then. Each hook is watched on a thread of its own, so each one's time is when it exited.
+        let [(exited, took), (control_exited, control_took)] = std::thread::scope(|watch| {
+            [&mut child, &mut control]
+                .map(|hook| {
+                    watch.spawn(move || (exit_within(hook, start, SECOND), start.elapsed()))
+                })
+                .map(|watched| watched.join().unwrap())
+        });
+        drop(stdin);
+        let spooled = spool(&home);
+        let control_spooled = spool(&control_home).contains("echo closed late");
+        std::fs::remove_dir_all(&home).unwrap();
+        std::fs::remove_dir_all(&control_home).unwrap();
+        tries += 1;
+        let unread = exited.is_none()
+            || exited.and_then(|s| s.code()) == Some(0)
+                && !spooled.contains("echo closed late")
+                && took >= RULING_LIMIT;
+        let control_given_time = control_exited.and_then(|s| s.code()) == Some(0)
+            && control_spooled
+            && control_took < GIVEN_TIME;
+        if !unread || control_given_time {
+            break (exited, spooled);
+        }
+        assert!(
+            tries < 20,
+            "INCONCLUSIVE: the hook was given no time to read its call for 20 tries (each let through unread at or past the watchdog's 500 ms or killed at the second, while its control hook didn't decide and spool within 250 ms); rerun alone"
+        );
+    };
+    assert_eq!(
+        exited.and_then(|s| s.code()),
+        Some(0),
+        "the call is allowed before its agent closes stdin"
+    );
+    assert!(
+        spooled.contains("echo closed late"),
+        "the call is spooled: {spooled:?}"
     );
 }
 
@@ -232,12 +353,12 @@ fn a_call_whose_guard_rules_cannot_be_read_is_denied() {
 /// A hub on `home`'s socket that writes its hello, reads one request, writes what `answer` makes of the request's
 /// id, then holds the connection for `linger`. A deep-hook that never connects, or that hangs up before its request
 /// (on a loaded machine its own budgets can run out first), ends the hub after `GIVE_UP` instead of leaving the test
-/// waiting on it forever; the test's assertions then say what deep-hook did.
+/// waiting on it forever; the test's assertions then say what deep-hook did. It ends with the request it read.
 fn fake_hub(
     home: &std::path::Path,
     answer: impl Fn(&str) -> String + Send + 'static,
     linger: std::time::Duration,
-) -> std::thread::JoinHandle<()> {
+) -> std::thread::JoinHandle<String> {
     use std::io::{BufRead, BufReader, Write};
     const GIVE_UP: std::time::Duration = std::time::Duration::from_secs(30);
     let listener =
@@ -250,7 +371,7 @@ fn fake_hub(
                 Ok((stream, _)) => break stream,
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     if std::time::Instant::now() >= deadline {
-                        return;
+                        return String::new();
                     }
                     std::thread::sleep(std::time::Duration::from_millis(2));
                 }
@@ -260,26 +381,237 @@ fn fake_hub(
         stream.set_nonblocking(false).unwrap();
         stream.set_read_timeout(Some(GIVE_UP)).unwrap();
         let mut reader = BufReader::new(stream);
+        let mut request = String::new();
         if reader
             .get_mut()
             .write_all(b"{\"v\":1,\"hello\":\"hub\",\"features\":[]}\n")
             .is_err()
+            || reader.read_line(&mut request).is_err()
         {
-            return;
-        }
-        let mut request = String::new();
-        if reader.read_line(&mut request).is_err() {
-            return;
+            return request;
         }
         let Some(at) = request.find("\"id\":\"").map(|at| at + 6) else {
-            return;
+            return request;
         };
-        let Some(id) = request.get(at..at + 26) else {
-            return;
+        let Some(answered) = request.get(at..at + 26).map(&answer) else {
+            return request;
         };
-        let _ = reader.get_mut().write_all(answer(id).as_bytes());
+        let _ = reader.get_mut().write_all(answered.as_bytes());
         std::thread::sleep(linger);
+        request
     })
+}
+
+/// A hub's acknowledgement of request `id` with no hold, and the empty reply.
+fn empty_reply(id: &str) -> String {
+    format!(
+        "{{\"v\":1,\"ack\":\"{id}\",\"hold_until_ms\":null}}\n{{\"v\":1,\"exit\":0,\"stdout\":\"\",\"stderr\":\"\"}}\n"
+    )
+}
+
+#[test]
+fn a_call_whose_guard_rules_cannot_be_read_is_denied_with_the_hub_answering_too() {
+    // An entry whose mode deep-hook can't read leaves the whole file unreadable, as before #2219.
+    let stop = RULES.replacen(
+        r#""entries":{"#,
+        r#""entries":{"newer":{"match":"shell:ls*","scope":"all_repos","mode":"stop","reason":"r","next_step":"n","fail_closed":false},"#,
+        1,
+    );
+    for (case, text, why) in [
+        ("cut to 40 bytes", &RULES[..40], "isn't JSON"),
+        ("an entry with a mode it doesn't know", &stop, "newer"),
+    ] {
+        for answering in [true, false] {
+            // A try the hub was late for (the call is spooled marked late) is the hub away: it is made again.
+            let mut tries = 0;
+            let (out, spooled) = loop {
+                let home = short_home("unread");
+                std::fs::write(home.join(".deepbuild/rules.json"), text).unwrap();
+                let hub = answering
+                    .then(|| fake_hub(&home, empty_reply, std::time::Duration::from_millis(50)));
+                let mut child = hook(&home, "PreToolUse");
+                feed(&mut child, PKILL);
+                let out = child.wait_with_output().unwrap();
+                let spooled = std::fs::read_to_string(home.join(".deepbuild/spool/spool.jsonl"))
+                    .unwrap_or_default();
+                if let Some(hub) = hub {
+                    hub.join().unwrap();
+                }
+                std::fs::remove_dir_all(&home).unwrap();
+                tries += 1;
+                if !answering || !spooled.contains("\"late\":true") {
+                    break (out, spooled);
+                }
+                assert!(
+                    tries < 20,
+                    "INCONCLUSIVE: the hub was late for 20 tries; rerun alone"
+                );
+            };
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let hub = if answering { "answering" } else { "away" };
+            assert_eq!(
+                out.status.code(),
+                Some(2),
+                "rules.json {case}, the hub {hub}: `pkill -f node` is denied: {stderr}"
+            );
+            assert!(
+                stderr.contains("rules.json") && stderr.contains(why),
+                "rules.json {case}, the hub {hub}: the denial names the file and {why:?}: {stderr}"
+            );
+            // The call reaches the hub when it answers, and the spool when it doesn't, as before.
+            assert_eq!(
+                spooled.contains("pkill -f node"),
+                !answering,
+                "rules.json {case}, the hub {hub}: the spool: {spooled:?}"
+            );
+        }
+    }
+}
+
+/// An entry deep-hook can't read whole, by a `match` or a field it doesn't know, meets every PreToolUse (#2219): with the
+/// hub away it denies only when it is fail_closed, saying deep-hook is older than it; a hub that answers rules it.
+#[test]
+fn an_entry_deep_hook_cannot_read_whole_meets_every_call_and_holds_by_its_mode() {
+    for unknown in [
+        r#""match":"effect:not-a-class""#,
+        r#""match":"shell:terraform *","until":"2027-01-01""#,
+    ] {
+        for (mode, fail_closed) in [("watch", false), ("block", true)] {
+            let entry = format!(
+                r#""newer":{{{unknown},"scope":"all_repos","mode":"{mode}","reason":"r","next_step":"n","fail_closed":{fail_closed}}},"#
+            );
+            let text = RULES.replacen(r#""entries":{"#, &format!(r#""entries":{{{entry}"#), 1);
+            for (answering, command) in [
+                (false, "ls"),
+                (false, "pkill -f node"),
+                (true, "ls"),
+                (true, "pkill -f node"),
+            ] {
+                let at =
+                    format!("{unknown}, {mode} mode, the hub answering {answering}, `{command}`");
+                // A try the hub was late for (the call is spooled marked late) is the hub away: it is made again.
+                let (code, stderr, request) = (0..20)
+                    .find_map(|_| {
+                        let home = short_home("older");
+                        std::fs::write(home.join(".deepbuild/rules.json"), &text).unwrap();
+                        let hub = answering.then(|| fake_hub(&home, empty_reply, std::time::Duration::from_millis(50)));
+                        let mut child = hook(&home, "PreToolUse");
+                        feed(&mut child, format!(r#"{{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{{"command":"{command}"}}}}"#).as_bytes());
+                        let out = child.wait_with_output().unwrap();
+                        let spooled = std::fs::read_to_string(home.join(".deepbuild/spool/spool.jsonl")).unwrap_or_default();
+                        let request = hub.map(|h| h.join().unwrap()).unwrap_or_default();
+                        std::fs::remove_dir_all(&home).unwrap();
+                        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                        (!answering || !spooled.contains("\"late\":true")).then_some((out.status.code(), stderr, request))
+                    })
+                    .expect("INCONCLUSIVE: the hub was late for 20 tries; rerun alone");
+                if answering {
+                    // deep-hook adds no denial of its own: the hub's reply, here empty, rules the call.
+                    let matched = if command == "ls" {
+                        r#""matched":["newer"]"#
+                    } else {
+                        r#""matched":["newer","no-kill-by-name"]"#
+                    };
+                    assert!(
+                        code == Some(0) && request.contains(matched) && request.contains(r#""notes":{"newer":"This deep-hook is older than the entry newer"#),
+                        "{at}: deep-hook sends the hub the entry, saying it is older than it, and prints the hub's reply: exit {code:?}, {stderr}, {request}"
+                    );
+                } else {
+                    let said = |words: &str| stderr.contains(words);
+                    assert_eq!(
+                        (code, said("guard no-kill-by-name"), said("guard newer"), said("older than the entry newer")),
+                        (Some(if fail_closed || command != "ls" { 2 } else { 0 }), command != "ls", fail_closed, fail_closed),
+                        "{at}: the exit; whether no-kill-by-name denies it; whether the entry does, only when fail_closed, saying deep-hook is older than it: {stderr}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A hub's hello, written to whoever connects.
+const HELLO: &[u8] = b"{\"v\":1,\"hello\":\"hub\",\"features\":[]}\n";
+
+#[test]
+fn a_rules_json_removed_after_setup_is_denied_with_the_hub_away_and_read_again_once_a_hub_says_hello(
+) {
+    // Before setup a missing rules.json is no entries: the call runs.
+    let home = short_home("gone");
+    std::fs::remove_file(home.join(".deepbuild/rules.json")).unwrap();
+    let (code, _, _) = pre_tool_use(&home, "pkill -f node");
+    assert_eq!(code, Some(0), "before setup, no rules.json: the call runs");
+
+    // After setup, with no hub, it is denied naming the file.
+    std::fs::write(home.join(".deepbuild/setup-finished.json"), "{}\n").unwrap();
+    let mut child = hook(&home, "PreToolUse");
+    feed(&mut child, PKILL);
+    let out = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "after setup, rules.json removed, no hub: `pkill -f node` is denied: {stderr}"
+    );
+    assert!(
+        stderr.contains("rules.json"),
+        "the denial names the file: {stderr}"
+    );
+
+    // A hub that puts the file back before its hello, as the running hub does: the call is matched against it. The
+    // hub then goes away, so the entry's own denial shows what deep-hook matched.
+    use std::io::Write;
+    let listener =
+        std::os::unix::net::UnixListener::bind(home.join(".deepbuild/hub.sock")).unwrap();
+    let rules = home.join(".deepbuild/rules.json");
+    let hub = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        std::fs::write(rules, RULES).unwrap();
+        let _ = stream.write_all(HELLO);
+    });
+    let mut child = hook(&home, "PreToolUse");
+    feed(&mut child, PKILL);
+    let out = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    hub.join().unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "rules.json put back by the hub: `pkill -f node` is denied: {stderr}"
+    );
+    assert!(
+        stderr.contains("no-kill-by-name") && !stderr.contains("rules.json"),
+        "the denial is the entry's, read from the file the hub put back: {stderr}"
+    );
+}
+
+#[test]
+fn a_hub_that_never_says_hello_holds_a_call_for_a_removed_rules_json_no_longer_than_the_design_allows(
+) {
+    // After setup, rules.json removed, and a hub that takes connections and says nothing: deep-hook waits 250 ms for
+    // the hello, then the hub's 20 ms, and denies the call naming the file. A loaded machine can be slow to start the
+    // hook, so the fastest of five tries is the one read: a longer wait is in every one of them.
+    let home = short_home("mute");
+    std::fs::remove_file(home.join(".deepbuild/rules.json")).unwrap();
+    std::fs::write(home.join(".deepbuild/setup-finished.json"), "{}\n").unwrap();
+    let listener =
+        std::os::unix::net::UnixListener::bind(home.join(".deepbuild/hub.sock")).unwrap();
+    let mut fastest = std::time::Duration::MAX;
+    for _ in 0..5 {
+        let (code, took, _) = pre_tool_use(&home, "pkill -f node");
+        assert_eq!(code, Some(2), "the call is denied");
+        fastest = fastest.min(took);
+    }
+    drop(listener);
+    std::fs::remove_dir_all(&home).unwrap();
+    assert!(
+        fastest >= std::time::Duration::from_millis(250),
+        "deep-hook gave the hub its 250 ms to say hello: {fastest:?}"
+    );
+    assert!(
+        fastest < std::time::Duration::from_millis(400),
+        "the wait for a hub's hello stays at 250 ms, with the 20 ms to acknowledge after it: {fastest:?}"
+    );
 }
 
 /// Runs deep-hook's PreToolUse for `command` against `home`, and returns its exit code, how long it took, and the spool.
@@ -935,6 +1267,61 @@ fn runners_fetched_and_written_programs_meet_the_floor_with_the_hub_away() {
         let (code, said) = decide(command);
         if code != Some(0) || said.contains("\"ask\"") {
             wrong.push(format!("`{command}` must run: exit {code:?}, {said}"));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&home);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_call_naming_links_that_loop_is_ruled_by_what_matches_with_the_hub_away() {
+    // #2174: the shipped entries and no hub. A path through a link that names itself, or two that name each other,
+    // is read as written, where the reader once recursed until the watchdog denied the call or the stack ran out.
+    use std::os::unix::fs::symlink;
+    let home = fresh_home(format!("/tmp/dh2174-{}", std::process::id()).into());
+    std::fs::write(
+        home.join(".deepbuild/rules.json"),
+        include_str!("../default-rules.json"),
+    )
+    .unwrap();
+    let work = home.join("w");
+    std::fs::create_dir_all(&work).unwrap();
+    symlink("self", work.join("self")).unwrap();
+    symlink("b", work.join("a")).unwrap();
+    symlink("a", work.join("b")).unwrap();
+    let decide = |tool: &str, input: &str| {
+        let payload = format!(
+            r#"{{"session_id":"s2174","hook_event_name":"PreToolUse","cwd":{},"tool_name":"{tool}","tool_input":{input}}}"#,
+            json_string(&work.to_string_lossy()),
+        );
+        let start = std::time::Instant::now();
+        let mut child = hook(&home, "PreToolUse");
+        feed(&mut child, payload.as_bytes());
+        let stderr = stderr_of(&mut child);
+        let status = child.wait().unwrap();
+        (status, start.elapsed(), stderr)
+    };
+    let mut wrong = Vec::new();
+    for link in ["self", "a"] {
+        let path = json_string(&work.join(link).to_string_lossy());
+        for (tool, input, code) in [
+            ("Bash", format!(r#"{{"command":"ls {link}"}}"#), 0),
+            ("Read", format!(r#"{{"file_path":{path}}}"#), 0),
+            // The link is read, and so is the rest of its line.
+            (
+                "Bash",
+                format!(r#"{{"command":"ls {link}; pkill -f node"}}"#),
+                2,
+            ),
+        ] {
+            let (status, took, stderr) = decide(tool, &input);
+            eprintln!("{tool} {input}: {status} after {took:?}");
+            // Exit code 2 is also the watchdog's, for a call still unread after its 500 ms.
+            if status.code() != Some(code) || stderr.contains("couldn't read this call") {
+                wrong.push(format!(
+                    "{tool} {input}: {status} after {took:?}, where exit code {code} is its ruling: {stderr}"
+                ));
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&home);

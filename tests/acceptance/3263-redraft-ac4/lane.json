@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac04-bridge.test.ts builds deep-physics with cargo into this checkout's target/ through #2009's helper and copies it out, as #1919's and #3258's files do" }

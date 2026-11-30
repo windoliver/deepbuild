@@ -146,7 +146,24 @@ pub fn build(params: &Value, cap_in_metres: bool) -> Result<Terrain, Fault> {
 /// The builder: the drawn plate, split along the other diagonal under the planted builder; the
 /// cap read in metres under the planted cap.
 pub fn built(params: &Value, planted: Option<&str>) -> Result<Mesh, Fault> {
-    Ok(build(params, planted == Some(CAP_IN_METRES))?.mesh(planted == Some(OTHER_DIAGONAL)))
+    let t = build(params, planted == Some(CAP_IN_METRES))?;
+    let mut m = t.mesh(planted == Some(OTHER_DIAGONAL));
+    // #1381: its horizon table, when it asks for one, baked with it once per content key.
+    if let Some(texels) = crate::horizon::asked(params)? {
+        m.horizon = Some(std::sync::Arc::new(crate::horizon::of_terrain(&t, texels)));
+    }
+    Ok(m)
+}
+
+/// #1381: a terrain plate's uv1, each vertex's place on its grid: x ÷ size + ½, z ÷ size + ½.
+pub fn places(kind: &str, params: &Value, m: &Mesh) -> Option<Vec<[f64; 2]>> {
+    let (size, _) = grid(of_params(params).filter(|_| kind == "plate@1")?, false).ok()?;
+    Some(
+        m.positions
+            .iter()
+            .map(|p| [p[0] / size[0] + 0.5, p[2] / size[1] + 0.5])
+            .collect(),
+    )
 }
 
 /// Its vertex and triangle counts from its params alone, its own cap in samples in place of a
@@ -197,7 +214,7 @@ impl Terrain {
 
 /// Each vertex's normal from the first `tris` triangles that meet it, weighted by their areas
 /// and turned to face +Y.
-fn smooth(m: &mut Mesh, tris: usize) {
+pub(crate) fn smooth(m: &mut Mesh, tris: usize) {
     let mut acc = vec![[0.0; 3]; m.positions.len()];
     for t in 0..tris {
         let [a, b, c] = [0, 1, 2].map(|j| m.indices[3 * t + j] as usize);
@@ -252,15 +269,12 @@ pub struct Tile {
 }
 
 /// #2017: a plate's tiles from its full-detail mesh `full` (keyed by `hash`), made once per
-/// content key and kept in `memo`, the host's; none where the plate draws at full detail only: `lod_levels` under 2, or a mesh
+/// content key; none where the plate draws at full detail only: `lod_levels` under 2, or a mesh
 /// that is no longer one vertex per sample (a stack or flat shading changed it).
-pub fn tiles(
-    params: &Value,
-    full: &Mesh,
-    hash: u64,
-    memo: &crate::memo::Memo,
-) -> Option<std::sync::Arc<Vec<Tile>>> {
-    use std::sync::Arc;
+pub fn tiles(params: &Value, full: &Mesh, hash: u64) -> Option<std::sync::Arc<Vec<Tile>>> {
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Made = Vec<((u64, usize, usize), Arc<Vec<Tile>>)>;
+    static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
     let levels = lod_levels(params);
     let t = of_params(params)?;
     let (_, [cols, rows]) = grid(t, false).ok()?;
@@ -274,7 +288,7 @@ pub fn tiles(
         tc *= 2;
     }
     let key = (hash, tc, levels);
-    let made = &memo.tiles;
+    let made = MADE.get_or_init(Default::default);
     if let Some((_, tiles)) = made.lock().ok()?.iter().find(|(k, _)| *k == key) {
         return Some(tiles.clone());
     }
@@ -360,6 +374,7 @@ impl Plate<'_> {
                     .map(|(k, &error)| {
                         let mut m = self.level([c0, c1, r0, r1], 1 << k, drop, sides);
                         m.terrain = Some(normals.clone());
+                        m.horizon = self.full.horizon.clone();
                         let mut h = deep_canvas::schedule::Hasher::new("scene3d.terrain.tile");
                         h.bytes(&hash.to_le_bytes());
                         for n in [i, j, k, tc, levels] {

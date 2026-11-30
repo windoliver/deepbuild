@@ -12,7 +12,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { CheckResult, CheckRunnerFill, CheckSpec, RunOutcome } from '@deepbuild/conformance';
+import type { CheckResult, CheckRunnerFill, CheckSpec, Failure, RunOutcome } from '@deepbuild/conformance';
 import { scrubValues } from '@deepbuild/evidence';
 import { after, badDeadline, type Exit, type Host } from '@deepbuild/supervisor';
 import { segmentsOf } from '@deepbuild/gate';
@@ -20,12 +20,12 @@ import { isControl, plantControls, removeControls, unheld, type Control } from '
 import { listSource, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
-import { absent, DOES_NOTHING, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, scriptOf, untraced, type Spawned } from './shell.js';
+import { absent, DOES_NOTHING, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, scriptFilters, scriptOf, untraced, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
 
 /** Planted twins the criteria name, selected per check; tests only. */
-export type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track';
+type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track';
 export interface CommandCheck {
   /** Where every start, signal and wait goes. */
   host: Host;
@@ -56,12 +56,14 @@ export interface CommandCheck {
   outside?: boolean;
   plant?: Plant;
 }
-export interface Attempt { test: string; outcome: 'passed' | 'failed' }
-export interface ContractCount { output: string; size: number; compared: number | null; largest_error: number | null }
+interface Attempt { test: string; outcome: 'passed' | 'failed' }
+interface ContractCount { output: string; size: number; compared: number | null; largest_error: number | null }
 /** One timed repeat: flushed only when the tool's report says so for it; a repeat the report leaves out is not flushed, never cold. */
-export interface TimedRepeat { repeat: number; flushed: boolean }
+interface TimedRepeat { repeat: number; flushed: boolean }
 export interface CommandRun extends CheckResult {
   run: string;
+  /** Whether a test tool's report counted the run's tests (#1861): false for a run whose exit status is its one result, such as a typecheck's. */
+  tested: boolean;
   exit: { code: number | null; signal: NodeJS.Signals | null; cause: 'exit' | 'deadline' | 'stop' | 'limit' } | null;
   /** Scrubbed by value, then digested. */
   output: { stdout: string; stderr: string; sha256: { stdout: string; stderr: string } };
@@ -125,6 +127,27 @@ function interpreterOf(path: string): string | null {
     return first?.startsWith('/') && existsSync(first) ? first : null;
   } catch { return null; }
 }
+/** Where the hub finds a program outside the system's folders: beside its own Node (TOOLS), else the first on its PATH. */
+function programAt(name: string): string | undefined {
+  const dirs = [...(TOOLS.includes(name) ? [NODE_BIN] : []), ...(process.env.PATH ?? '').split(':')];
+  return dirs.filter((d) => d && !SYSTEM.includes(d)).map((d) => join(d, name)).find((p) => existsSync(p));
+}
+const inVenv = (program: string): boolean => existsSync(join(dirname(program), '..', 'pyvenv.cfg'));
+/**
+ * Each program `command` names, with a reading of the file `linkPrograms` links for it (#2060): its real file's size and
+ * modified time, one file status and no bytes, or `absent` where it links none, as for a program the hub no longer finds.
+ * `read` holds a claim's readings, so each program is read once for it.
+ */
+export function programReadings(command: string, checkout: string, read: Map<string, string>): [string, string][] {
+  return [...new Set(programsIn(command, checkout))].filter((name) => !name.includes('/')).sort().map((name) => {
+    if (!read.has(name)) {
+      const at = programAt(name);
+      const file = at !== undefined && !inVenv(at) ? statSync(at, { throwIfNoEntry: false }) : undefined;
+      read.set(name, file?.isFile() ? `${file.size} ${file.mtimeMs}` : 'absent');
+    }
+    return [name, read.get(name)!];
+  });
+}
 /**
  * The programs the command itself names that the hub has outside the system's folders (python3, pnpm, go), linked by
  * their real paths into the run's bin folder, with what the run may read to run them (`installOf`); and for a
@@ -147,10 +170,10 @@ function linkPrograms(runner: string, checkout: string, bin: string): { roots: s
       continue;
     }
     if (existsSync(join(bin, name))) continue;
-    const dir = (process.env.PATH ?? '').split(':').find((d) => d && !SYSTEM.includes(d) && existsSync(join(d, name)));
-    if (!dir) continue;
-    if (existsSync(join(dir, '..', 'pyvenv.cfg'))) { refused.push(name); continue; }
-    const real = realpathSync(join(dir, name));
+    const at = programAt(name);
+    if (at === undefined) continue;
+    if (inVenv(at)) { refused.push(name); continue; }
+    const real = realpathSync(at);
     if (!statSync(real).isFile()) continue;
     symlinkSync(real, join(bin, name));
     roots.push(installOf(real));
@@ -237,7 +260,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
   const secrets = check.secrets ?? {};
   const empty = { stdout: '', stderr: '', sha256: { stdout: sha256(''), stderr: sha256('') } };
   const result = (outcome: RunOutcome, rest: Partial<CommandRun> = {}): CommandRun => ({
-    run, outcome, testsRun: 0, failures: [], evidence: [], read: [], mask: null, exit: null, output: empty, env: [], attempts: [], retries: null, seeded: [],
+    run, outcome, testsRun: 0, tested: false, failures: [], evidence: [], read: [], mask: null, exit: null, output: empty, env: [], attempts: [], retries: null, seeded: [],
     contract: check.contract ? check.contract.tolerances.map((t) => ({ output: t.output, size: t.size, compared: null, largest_error: null })) : null,
     timing: check.timing ? repeatsOf(check.timing.repeats, []) : null, clock, ...rest,
   });
@@ -266,6 +289,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     const PATH = pathOf(bin);
     const go = GO_TEST.test(spec.runner);
     const filters = filtersIn(spec.runner);
+    const scripted = scriptFilters(spec.runner, checkout);
     // Vitest reports its pattern's source, in which a `/` the command gave is escaped.
     const named = (filter: string): boolean => filters.some(({ value: v }) => v === filter || v.replaceAll('/', '\\/') === filter);
     if (refused.length) return { run: result('uncounted', { mask: `venv ${refused[0]}: name the venv's program by its path` }), ran: [] };
@@ -357,8 +381,10 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       failures: r.failures.map((f) => ({ ...f, test: scrub(f.test), message: scrub(f.message), stack: f.stack === null ? null : scrub(f.stack) })),
     });
     const done = (outcome: RunOutcome, rest: Partial<CommandRun>, ran: Ran[]): { run: CommandRun; ran: Ran[] } => ({ run: scrubbed(result(outcome, rest)), ran });
-    const stdout = scrub(Buffer.concat(chunks.stdout).toString('utf8'));
-    const stderr = scrub(Buffer.concat(chunks.stderr).toString('utf8'));
+    // Taken out of `chunks`, which the host's record of the run holds while it keeps the run answerable: the output
+    // stays with this run's record alone (#2652).
+    const stdout = scrub(Buffer.concat(chunks.stdout.splice(0)).toString('utf8'));
+    const stderr = scrub(Buffer.concat(chunks.stderr.splice(0)).toString('utf8'));
     const output = { stdout, stderr, sha256: { stdout: sha256(stdout), stderr: sha256(stderr) } };
     const limited = exit?.limit ? [`stopped at its ${exit.limit.limit} of ${exit.limit.max} MiB${exit.limit.reading === undefined ? '' : `, reading ${exit.limit.reading.toFixed(1)} MiB`}`] : [];
     const ended = { output, env: Object.keys(env).sort(), exit: exit ? { code: exit.code, signal: exit.signal, cause } : null, evidence: [`stdout ${output.sha256.stdout}`, `stderr ${output.sha256.stderr}`, ...limited] };
@@ -384,10 +410,14 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       // ran passed, missing or failed elsewhere can't record a failure, so its result isn't kept (#1099).
       const reportedFailures = reported.flatMap((r) => r.failures);
       const ranFiles = new Set([...(vitestRun?.files ?? []).map((f) => f.file), ...(nodeRun?.files ?? [])]);
-      const unrecorded = unheld(controls, reported.flatMap((r) => r.ran), reportedFailures, ranFiles);
+      // What left a test out that neither its source nor the check's own command does: Vitest's config, or a filter of a
+      // script the command runs.
+      const leftOutBy = (t: Listed): string[] => [...(t.names ? [] : vitestRun?.by ?? []),
+        ...scripted.filter((f) => (f.option === '--test-only' ? t.names : !unrun([t], [], [], [f], () => false).length))
+          .map((f) => `${[f.option === 'place' ? '' : f.option, f.value].filter(Boolean).join(' ')} in ${f.file}`)];
+      const unrecorded = unheld(controls, reported.flatMap((r) => r.ran), reportedFailures, ranFiles, leftOutBy);
       const ran = reported.flatMap((r) => r.ran).filter((t) => !isControl(t.test));
       const failures = reportedFailures.filter((f) => !isControl(f.test));
-      const controlsFailed = reportedFailures.length > 0 && !failures.length;
       const read = new Set<string>();
       for (const path of new Set(reads?.lines ?? [])) { const rel = under(checkout, path); if (rel) read.add(rel); }
       for (const t of ran) if (t.file) read.add(t.file);
@@ -402,7 +432,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
         return { compared: compared.length ? compared.reduce((a, b) => a + b, 0) : null, largest_error: largest.length ? Math.max(...largest) : null };
       };
       const rest: Partial<CommandRun> = {
-        ...ended, testsRun: ran.length, failures, read: readSet, seeded: seededBy(checkout, readSet),
+        ...ended, testsRun: ran.length, tested: ran.length > 0, failures, read: readSet, seeded: seededBy(checkout, readSet),
         attempts: ran.flatMap((t) => t.attempts.map((outcome) => ({ test: t.test, outcome }))),
         contract: check.contract ? check.contract.tolerances.map((t) => ({ output: t.output, size: t.size, ...counts(t.output) })) : null,
         timing: check.timing ? repeatsOf(check.timing.repeats, ran) : null,
@@ -432,11 +462,20 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
         if (file?.altered) return done('uncounted', { ...rest, mask: `evidence altered ${name}`, evidence: [...ended.evidence, `${name}: ${file.altered}`] }, ran);
       }
       if (malformed) return done('uncounted', { ...rest, mask: 'evidence altered report', evidence: [...ended.evidence, `report: ${malformed} lines its reporter didn't write`] }, ran);
-      if (unrecorded) return done('uncounted', { ...rest, mask: unrecorded, evidence: [...ended.evidence, unrecorded] }, ran);
-      if (failures.length) return done('failed', rest, ran);
-      // A crash of what the check runs, or any other failing exit: a failed run.
-      // The tool's failing exit for the controls alone is no failure of the check's.
-      if ((code !== 0 && !(controlsFailed && code === 1)) || exit!.signal !== null) {
+      const uncounted = (why: string) => done('uncounted', { ...rest, mask: why, evidence: [...ended.evidence, why] }, ran);
+      if (unrecorded && !unrecorded.leftOut) return uncounted(unrecorded.why);
+      // Every test a file the run ran holds ran, but those the check's own command left out (see listing.ts).
+      const dropped = async (): Promise<Failure[]> => {
+        const runFiles = [...(vitestRun?.files ?? []), ...(nodeRun?.files ?? []).map((file) => ({ file, tool: 'node' as const }))];
+        const listed = [...(vitestRun?.listed ?? []), ...(await listedIn(checkout, runFiles, filters.some((f) => f.option === '--test-only')))];
+        return unrun(listed.filter((l) => !isControl(l.test)), [...(vitestRun?.ran ?? []), ...(nodeRun?.seen ?? [])], vitestRun?.left ?? [], filters, named).map((t) => {
+          const by = leftOutBy(t);
+          return { test: t.test, file: t.file, line: t.line, stack: null, assertion: false, message: `${t.test} never ran: ${by.length ? `${by.join(' and ')}, which the check's command doesn't name,` : "something other than its source or the check's command"} left it out` };
+        });
+      };
+      if (failures.length) return done('failed', { ...rest, failures: [...failures, ...(vitestRun?.by.length ? await dropped() : [])] }, ran);
+      // A crash of what the check runs, or any other failing exit: a failed run. Its controls alone never give one (controls.ts).
+      if (code !== 0 || exit!.signal !== null) {
         const message = exit!.signal !== null ? `the command was killed by ${exit!.signal}` : `the command exited ${code}`;
         return done('failed', { ...rest, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: stderr.trim() || null, assertion: false, message }] }, ran);
       }
@@ -447,12 +486,9 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       // opened its report, even with no line to write, as for a pytest file whose every test the source skips.
       const tool = go || vitestReport !== null || (nodeReport?.lines.length ?? 0) > 0;
       if (!ran.length) return tool ? done('ran_nothing', rest, ran) : done('passed', { ...rest, testsRun: 1 }, ran);
-      // Every test a file the run ran holds ran, but those the check's own command left out (see listing.ts).
-      const runFiles = [...(vitestRun?.files ?? []), ...(nodeRun?.files ?? []).map((file) => ({ file, tool: 'node' as const }))];
-      const listed = [...(vitestRun?.listed ?? []), ...(await listedIn(checkout, runFiles, filters.some((f) => f.option === '--test-only')))];
-      const missed = unrun(listed.filter((l) => !isControl(l.test)), [...(vitestRun?.ran ?? []), ...(nodeRun?.seen ?? [])], vitestRun?.left ?? [], filters, named);
-      const dropped = missed.map((t) => ({ test: t.test, file: t.file, line: t.line, stack: null, assertion: false, message: `${t.test} never ran: something other than its source or the check's command left it out` }));
-      return done(dropped.length ? 'failed' : 'passed', { ...rest, failures: dropped }, ran);
+      const missed = await dropped();
+      if (missed.length) return done('failed', { ...rest, failures: missed }, ran);
+      return unrecorded ? uncounted(unrecorded.why) : done('passed', rest, ran);
     } catch (error) {
       const why = `evidence unreadable: ${error instanceof Error ? error.message : String(error)}`;
       if (cause !== 'exit') return done(cause === 'deadline' ? 'overran' : 'stopped', { ...ended, evidence: [...ended.evidence, why] }, []);

@@ -6,14 +6,16 @@ import type { Core, CallContext } from './core.js';
 import { createCore } from './hub-runtime.js';
 import type { Part } from './context-fit.js';
 import { ReadOnlyCore, unreadable } from './readonly-core.js';
+import { replayTold } from './replay.js';
 import { shedStartup } from './settle.js';
 import { Refused, refusal, type CoreOptions, type Draft, type Gated, type HookMeta, type Scope } from './wire.js';
 
 export type CoreRequest =
   | { op: 'call'; method: string; params: unknown; context: CallContext }
   | { op: 'mcp-hello'; fd?: number | undefined; parent: { pid: number; start: string } | undefined; paseo?: string }
-  | { op: 'health' }
-  | { op: 'extension-hook'; data: unknown }
+  | { op: 'health'; role: string }
+  // The call's event ID, session and agent name it on the record when a handler fails it (#2402).
+  | { op: 'extension-hook'; data: unknown; meta?: { id: string; session: string; agent: string } }
   | { op: 'hook-reply'; meta: HookMeta; until: number }
   // The extensions' context for a call, fitted inside the agent's cap on injected output (#1296).
   | { op: 'context-fit'; meta: HookMeta; parts: Part[]; join: string }
@@ -24,6 +26,8 @@ export type CoreRequest =
   | { op: 'subscribe'; sub: string; after: number; scope?: Scope }
   | { op: 'waits' }
   | { op: 'lock-lost'; path: string }
+  // A host's link came up or went down, or its deep-hook spooled while it was up (#999): settles once the host's spool is in the record.
+  | { op: 'host-link'; host: string; state: 'up' | 'down' | 'spool'; why: string }
   | { op: 'stop'; reason: string };
 export type CoreMessage =
   | { op: 'hook'; drafts: Draft[]; meta: HookMeta; writer: string }
@@ -50,8 +54,8 @@ export async function answer(core: Core | ReadOnlyCore, request: CoreRequest): P
   switch (request.op) {
     case 'call': return core.call(request.method, request.params, request.context);
     case 'mcp-hello': return core.mcpHello(request.fd, request.parent, request.paseo);
-    case 'health': return core.health();
-    case 'extension-hook': return core.extensionHook(request.data);
+    case 'health': return core.health(request.role);
+    case 'extension-hook': return core.extensionHook(request.data, request.meta);
     case 'hook-reply': return core.hookReply(request.meta, request.until);
     case 'context-fit': return core.fitContext(request.meta, request.parts, request.join);
     case 'tool-gate': return core.toolGate(request.meta, request.call);
@@ -61,6 +65,7 @@ export async function answer(core: Core | ReadOnlyCore, request: CoreRequest): P
     case 'subscribe': return core.subscribe(request.sub, request.after, request.scope);
     case 'waits': return core.waitsState();
     case 'lock-lost': return core.lockLost(request.path);
+    case 'host-link': return core.hostLink(request.host, request.state, request.why);
     case 'stop': return core.stop(request.reason);
   }
 }
@@ -71,7 +76,7 @@ if (parentPort && workerData?.core) {
   // A record a newer version wrote is opened read-only, by a stand-in that appends nothing (#41).
   const options = workerData.core as CoreOptions;
   const why = unreadable(options);
-  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, caught) => port.postMessage({ op: 'frame', sub, event, ...(caught ? { caught } : {}) }), (sessions, judged, resend, cantRun) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }));
+  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, caught) => port.postMessage({ op: 'frame', sub, event, ...(caught ? { caught } : {}) }), (sessions, judged, resend, cantRun) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
   core.started().then(
     () => { shedStartup(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
     (error: unknown) => port.postMessage({ op: 'fatal', message: error instanceof Error ? error.stack ?? error.message : String(error) }),

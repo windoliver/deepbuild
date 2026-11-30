@@ -86,6 +86,11 @@ pub fn issues(doc: &Value, every: Option<u32>) -> Vec<Issue> {
                 out.push(issue(id, &r));
             }
         }
+        if s.space == spec::Space::World {
+            if let Some(r) = live_anchor(doc, id, p) {
+                out.push(issue(id, &r));
+            }
+        }
         if let Some(land) = &s.land {
             let members: Vec<&str> = doc["collections"][&land.on]["members"]
                 .as_array()
@@ -101,6 +106,33 @@ pub fn issues(doc: &Value, every: Option<u32>) -> Vec<Issue> {
     }
     out.extend(over_budget(doc));
     out
+}
+
+/// A world-space emitter's anchor that a live drag moves (Particles `particles@1`: space and
+/// paths): its pose at an earlier birth bucket can't be read again, so the check refuses it,
+/// naming the anchor. One a logic array moves is read from the logic bake's earlier steps (#265).
+fn live_anchor(doc: &Value, id: &str, p: &Value) -> Option<Refusal> {
+    let anchor = p["emit"]["anchor"].as_str()?;
+    let item = anchor.split('#').next().unwrap_or(anchor);
+    let dragged = doc["controls"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(_, c)| c["handle"]["item"].as_str() == Some(item));
+    if !dragged {
+        return None;
+    }
+    Some(
+        Refusal::new(
+            "out_of_range",
+            format!("items/{id}/params/emit/anchor"),
+            format!(
+                "{id}: a world-space emitter's anchor {anchor} can't be read at earlier birth buckets: a live drag moves it"
+            ),
+        )
+        .with(Value::from(anchor))
+        .naming(item),
+    )
 }
 
 /// One item's share of the estimate: its elements, its operator time and its scratch.

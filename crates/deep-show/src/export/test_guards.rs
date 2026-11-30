@@ -29,6 +29,14 @@ fn items<'a>(doc: &'a Value, kind: &'a str) -> impl Iterator<Item = (&'a String,
         .map(|(id, i)| (id, &i["params"]))
 }
 
+/// #231: whether the document holds a `test.guards` item, each of which reads the frame's index:
+/// a frame of such a document is never held.
+pub(crate) fn reads_frame(doc: &Value) -> bool {
+    ["test.redraw@1", "test.nonfinite@1", "test.device_loss@1"]
+        .iter()
+        .any(|kind| items(doc, kind).next().is_some())
+}
+
 /// Whether a `test.device_loss@1` item loses the device as frame `k` is drawn.
 pub(crate) fn loses_device_at(doc: &Value, k: i64) -> bool {
     items(doc, "test.device_loss@1").any(|(_, p)| p["frame"].as_i64() == Some(k))
@@ -44,6 +52,28 @@ pub(crate) fn nonfinite_at(doc: &Value, k: i64) -> Vec<(String, [u32; 2])> {
                 id.clone(),
                 [0, 1].map(|i| p["pixel"][i].as_u64().unwrap_or(0) as u32),
             )
+        })
+        .collect()
+}
+
+pub(crate) const LEDGERED: &[&str] = &["test.divide@1"];
+
+pub(crate) fn divided(doc: &Value) -> Vec<[u32; 4]> {
+    items(doc, "test.divide@1")
+        .filter(|(_, p)| {
+            let b = if p["guard"].as_bool() == Some(true) {
+                f64::max(0.0, 1e-6)
+            } else {
+                0.0
+            };
+            !(0.0 / b).is_finite()
+        })
+        .flat_map(|(_, p)| {
+            p["rects"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|r| [0, 1, 2, 3].map(|i| r[i].as_u64().unwrap_or(0) as u32))
         })
         .collect()
 }

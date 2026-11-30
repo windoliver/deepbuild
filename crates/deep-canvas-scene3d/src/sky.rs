@@ -46,14 +46,23 @@ pub enum Background {
     Auto,
     Sky,
     Environment,
-    /// An equirectangular video by its hash, its frame at t.
-    Video(String),
+    /// An equirectangular video by its hash, and its `frames` as an image's video frames take
+    /// them: the host draws its frame at t (#503).
+    Video {
+        asset: String,
+        frames: Value,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Curve {
     Exp,
     Exp2,
+    /// Clear up to `near` and full at `far`, in m from the eye (#1992).
+    Linear {
+        near: f64,
+        far: f64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +87,8 @@ pub struct Sky {
     pub sun: Option<String>,
     pub environment: Option<Environment>,
     pub background: Background,
+    /// What the background draws, as a scale; nothing it lights reads it (#1992).
+    pub background_intensity: f64,
     /// The roughness whose prefiltered mip the background shows.
     pub background_blur: f64,
     /// The ground an HDR background lies on: the photo camera's height and the floor's reach.
@@ -192,10 +203,19 @@ pub fn parse(
     if fog_density < 0.0 {
         return Err(bad("fog_density"));
     }
-    let fog_curve = match params.get("fog_curve").and_then(Value::as_str) {
-        None | Some("exp2") => Curve::Exp2,
-        Some("exp") => Curve::Exp,
-        Some(_) => return Err(bad("fog_curve")),
+    let fog_curve = match params.get("fog_curve") {
+        None | Some(Value::Null) => Curve::Exp2,
+        Some(Value::String(s)) if s == "exp2" => Curve::Exp2,
+        Some(Value::String(s)) if s == "exp" => Curve::Exp,
+        // `{"linear": {"near": m, "far": m}}`, as other variants with fields; near ≥ far is
+        // refused naming the sky's curve (#1992).
+        Some(v) => match (
+            num(v.pointer("/linear/near")),
+            num(v.pointer("/linear/far")),
+        ) {
+            (Some(near), Some(far)) if near < far => Curve::Linear { near, far },
+            _ => return Err(bad("fog_curve")),
+        },
     };
     let fog_height = match params.get("fog_height") {
         None | Some(Value::Null) => None,
@@ -230,11 +250,15 @@ pub fn parse(
         match v.as_str() {
             Some("sky") => Ok(Source::Sky),
             Some("studio") => Ok(Source::Studio),
-            // Never a URL: an HDR comes by its hash from the document's assets.
-            Some(s) if is_sha(s) => Ok(Source::Asset(
-                s.to_string(),
-                assets.and_then(|a| a(s)).map(std::sync::Arc::new),
-            )),
+            // Never a URL: an HDR comes by its hash from the document's assets; with them, one
+            // that isn't there is missing, never a black environment (#1729).
+            Some(s) if is_sha(s) => match (assets, assets.and_then(|a| a(s))) {
+                (Some(_), None) => Err(Refused {
+                    code: "asset_missing",
+                    path: format!("{path}/{k}"),
+                }),
+                (_, bytes) => Ok(Source::Asset(s.to_string(), bytes.map(std::sync::Arc::new))),
+            },
             _ => Err(bad(k)),
         }
     };
@@ -293,10 +317,17 @@ pub fn parse(
             _ => return Err(bad("background")),
         },
         Some(v) => match v.pointer("/video/asset").and_then(Value::as_str) {
-            Some(sha) if is_sha(sha) => Background::Video(sha.to_string()),
+            Some(sha) if is_sha(sha) => Background::Video {
+                asset: sha.to_string(),
+                frames: v.pointer("/video/frames").cloned().unwrap_or_default(),
+            },
             _ => return Err(bad("background")),
         },
     };
+    let background_intensity = f("background_intensity", 1.0)?;
+    if background_intensity < 0.0 {
+        return Err(bad("background_intensity"));
+    }
     let background_blur = f("background_blur", 0.0)?;
     if !(0.0..=1.0).contains(&background_blur) {
         return Err(bad("background_blur"));
@@ -326,6 +357,7 @@ pub fn parse(
         sun,
         environment,
         background,
+        background_intensity,
         background_blur,
         background_ground,
         painted: ["top", "low", "stars", "moon"]
@@ -334,7 +366,7 @@ pub fn parse(
     };
     // A video's frames can't be blurred or laid on a ground, and a ground needs a background
     // that shows the environment; each refused naming its field.
-    if matches!(sky.background, Background::Video(_)) && sky.background_blur > 0.0 {
+    if matches!(sky.background, Background::Video { .. }) && sky.background_blur > 0.0 {
         return Err(bad("background_blur"));
     }
     if sky.background_ground.is_some() && !sky.shows_environment() {
@@ -348,13 +380,64 @@ pub fn parse(
     if matches!(sky.background, Background::Environment) && sky.environment.is_none() {
         return Err(bad("background"));
     }
-    // A 360° video behind the scene takes its frames as `image@1`'s video frames do, which no
-    // renderer decodes yet: refused naming the field, never drawn as an empty sky.
-    if matches!(sky.background, Background::Video(_)) {
+    // A 360° video behind the scene takes its frames as `image@1`'s video frames do, which only
+    // a host with the document's assets decodes (#503): without them it's refused naming the
+    // field, never drawn as an empty sky.
+    if matches!(sky.background, Background::Video { .. }) && assets.is_none() {
         return Err(Refused {
             code: "unsupported",
             path: format!("{path}/background"),
         });
     }
     Ok(sky)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const SHA: &str = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+
+    fn video(extra: Value) -> Value {
+        let mut p = json!({"environment": {"from": "studio"},
+            "background": {"video": {"asset": SHA, "frames": {"start": 0}}}});
+        p.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        p
+    }
+
+    /// #503: with the document's assets a video background parses with its frames, its blur and
+    /// ground are still refused naming each field, and without assets it's refused as before.
+    #[test]
+    fn a_video_background_draws_where_assets_are_and_never_blurs() {
+        let look = Look3::from_roles(Default::default());
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let assets: crate::scene::Assets<'_> = &none;
+        let sky = parse("sky", &video(json!({})), &look, Some(assets)).unwrap();
+        assert_eq!(
+            sky.background,
+            Background::Video {
+                asset: SHA.into(),
+                frames: json!({"start": 0})
+            }
+        );
+        let refused = |extra: Value, a| parse("sky", &video(extra), &look, a).unwrap_err();
+        let blur = refused(json!({"background_blur": 0.5}), Some(assets));
+        assert_eq!(
+            (blur.code, blur.path.as_str()),
+            ("out_of_range", "items/sky/params/background_blur")
+        );
+        let ground = refused(
+            json!({"background_ground": {"height": 1, "radius": 5}}),
+            Some(assets),
+        );
+        assert_eq!(ground.path, "items/sky/params/background_ground");
+        let bare = refused(json!({}), None);
+        assert_eq!(
+            (bare.code, bare.path.as_str()),
+            ("unsupported", "items/sky/params/background")
+        );
+    }
 }

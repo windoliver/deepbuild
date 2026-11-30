@@ -2,12 +2,14 @@
 // done, Done means switched on). At each claim the gate reads, with no model: the final message's open sections, the
 // bugs it says it left and the issues it filed instead of fixing; placeholder text in the files the change touched;
 // the limits it writes into its PR body or its docs; each review thread on its PR; and the agent's own task list, as
-// its adapter's facts name it. Each is `open_item.opened@2` under its ID, the hash of its normalized text and scope,
+// its adapter's facts name it. Each is `open_item.opened` under its ID, the hash of its normalized text and scope,
 // so the same item raised twice is one record. An item closes only on evidence, your answer or a rule: a thread a
 // reviewer resolves, your waiver through the item's ask. The agent's word closes nothing: a thread its own account
-// resolved stays open, naming who resolved it, and an item it marks completed stays open.
+// resolved stays open, naming who resolved it, and an item it marks completed stays open. Raised again after evidence
+// closed it, such as a thread unresolved after a reviewer resolved it, an item opens again citing that closing (#1633);
+// one your answer closed stays closed.
 import { exec as childRun } from './children.js';
-import { readFile } from 'node:fs/promises';
+import { open, readFile, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Asks } from '@deepbuild/asks';
 import { isRecord as isObj, sha256Hex } from '@deepbuild/contracts';
@@ -24,8 +26,8 @@ type Obj = Record<string, unknown>;
 const UNVERIFIED = new Set(['not verified', 'not run', 'not exercised', 'remaining proof gaps', 'remaining proof gap']);
 /** The most bytes of one untracked file read for placeholders. */
 const FILE_BYTES = 256 * 1024;
-const THREADS = `query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
-  number url body reviewThreads(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line
+const THREADS = `query($owner: String!, $repo: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
+  number url body reviewThreads(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line
   resolvedBy { login } comments(first: 1) { totalCount nodes { id databaseId author { login } body url createdAt } } } } } } }`;
 
 interface OpenItemsOptions {
@@ -51,7 +53,12 @@ interface ClaimRead {
 
 /** One thing found open, with what it says beside its words. */
 interface Found extends Omit<LeftOpen, 'from'> { from: LeftOpen['from'] | 'review_thread'; resolved_by?: string }
-interface Standing { item: string; text: string; from: string; open: boolean; by: string | null; resolved_by: string | null }
+/**
+ * An item as the record has it. `resolved_by`: who its newest opening says resolved its thread, the session's own
+ * account, which raised no ask then; `reopened`: it opened again after a closing while that account held its thread
+ * resolved, and every opening since says so too: its ask is owed as an item opened again.
+ */
+interface Standing { item: string; text: string; from: string; open: boolean; by: string | null; resolved_by: string | null; closing: string | null; reopened: boolean }
 
 const run = async (cmd: string, args: string[], cwd: string): Promise<string> => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
@@ -76,14 +83,14 @@ export class OpenItems {
 
   /** The task's open items as the record has them, by ID: the newest opening's words, and whether a closing came after it. */
   private async standing(task: string): Promise<Map<string, Standing>> {
-    const rows = (await this.o.raw(`SELECT kind, data FROM events WHERE kind IN ('open_item.opened', 'open_item.closed') AND json_extract(data, '$.task_ref') = ? AND json_extract(data, '$.item') IS NOT NULL ORDER BY log_pos`, [task])) as { kind: string; data: string }[];
+    const rows = (await this.o.raw(`SELECT id, kind, data FROM events WHERE kind IN ('open_item.opened', 'open_item.closed') AND json_extract(data, '$.task_ref') = ? AND json_extract(data, '$.item') IS NOT NULL ORDER BY log_pos`, [task])) as { id: string; kind: string; data: string }[];
     const out = new Map<string, Standing>();
     for (const row of rows) {
       const d = JSON.parse(row.data) as Obj;
       const item = String(d.item);
       const was = out.get(item);
-      if (row.kind === 'open_item.opened') out.set(item, { item, text: String(d.text), from: String(d.from), open: true, by: null, resolved_by: typeof d.resolved_by === 'string' ? d.resolved_by : was?.resolved_by ?? null });
-      else if (was) out.set(item, { ...was, open: false, by: String(d.by) });
+      if (row.kind === 'open_item.opened') out.set(item, { item, text: String(d.text), from: String(d.from), open: true, by: null, resolved_by: typeof d.resolved_by === 'string' ? d.resolved_by : null, closing: null, reopened: was !== undefined && typeof d.resolved_by === 'string' && (!was.open || was.reopened) });
+      else if (was) out.set(item, { ...was, open: false, by: String(d.by), closing: row.id });
     }
     return out;
   }
@@ -118,17 +125,26 @@ export class OpenItems {
       if (seen.has(item)) continue;
       seen.add(item);
       const was = standing.get(item);
-      // Raised again, it is the same record; one whose thread the session resolved since is revised, naming who did.
-      if (was && !(f.resolved_by && was.open && was.resolved_by !== f.resolved_by)) continue;
+      // Raised again after evidence closed it, it opens again, citing that closing; one your answer closed stays
+      // closed, as does one you accepted or waived through its ask while evidence held it closed. The planted wrong
+      // program opens again whatever closed it.
+      // A review note unresolved, whose item last opened while the session's own account held its thread resolved, raised
+      // no ask then: it is decided now, once, and the item is revised to say its thread is unresolved.
+      const note = f.from === 'review_thread' && !f.resolved_by;
+      const held = note && was?.open === true && was.resolved_by !== null;
+      const asked = was && (!was.open || held) ? await this.asked(item) : undefined;
+      const again = was && !was.open && ((!was.by?.startsWith('your answer') && !asked?.closed) || this.o.plant === 'reopens-every-item') ? was.closing : null;
+      // Opened again, it reaches you through its ask only when none is open for it and you never answered one; held, as
+      // that once its thread is unresolved, or, never opened again, only when it never had one.
+      const ask = !was || (asked !== undefined && (again !== null || (held && was.reopened) ? !asked.open && !asked.answered : held && !asked.any));
+      // Raised again while open, it is the same record; one whose thread the session resolved or unresolved since is
+      // revised, naming who resolved it, if anyone.
+      if (was && !again && !held && !(f.resolved_by && was.open && was.resolved_by !== f.resolved_by)) continue;
       // The same error as one you waived, its run-to-run values aside, stays closed by that waiver.
       if (!was && waived.has(this.shapeOf(f.text))) continue;
-      await this.opened(core, c.task, item, f);
-      if (!was && f.from === 'section' && f.section && UNVERIFIED.has(f.section)) await this.askWaiver(c, item, f.text);
-      // A review note on the PR keeps it from Closes until it is fixed or you accept it (#87). Its ask is raised
-      // apart from the claim, so no verdict waits on the ask's resolver.
-      if (!was && f.from === 'review_thread' && !f.resolved_by) {
-        void this.askAccept(c, item, f.text).catch((error: unknown) => process.stderr.write(`deep hub: the ask for review note ${item} was not raised: ${error instanceof Error ? error.message : String(error)}\n`));
-      }
+      await this.opened(core, c.task, item, f, again);
+      if (ask && f.from === 'section' && f.section && UNVERIFIED.has(f.section)) await this.askWaiver(c, item, f.text);
+      if (ask && note) this.raiseAccept(c, item, f.text);
     }
     for (const x of closes) if (standing.get(x.item)?.open) await this.closed(core, c.task, x.item, x.text, x.by);
     // The planted wrong program takes the agent's "completed" as closing its item.
@@ -154,9 +170,16 @@ export class OpenItems {
    * resolved closes its item.
    */
   private async threads(gh: { fetch: Fetch; graphql: Graphql }, pr: { owner: string; repo: string; number: number }, c: ClaimRead, found: Found[], closes: { item: string; text: string; by: string }[]): Promise<void> {
-    const read = await gh.graphql(THREADS, { owner: pr.owner, repo: pr.repo, number: pr.number }).catch((): Answer => ({ status: 599, headers: {}, body: undefined }));
-    const nodes = (read.body as { data?: { repository?: { pullRequest?: { reviewThreads?: { nodes?: unknown[] } } } } } | undefined)?.data?.repository?.pullRequest?.reviewThreads?.nodes;
-    if (read.status !== 200 || !Array.isArray(nodes)) return;
+    const nodes: unknown[] = [];
+    for (let after: string | null = null; ;) {
+      const read: Answer = await gh.graphql(THREADS, { owner: pr.owner, repo: pr.repo, number: pr.number, after }).catch((): Answer => ({ status: 599, headers: {}, body: undefined }));
+      const page = (read.body as { data?: { repository?: { pullRequest?: { reviewThreads?: { nodes?: unknown[]; pageInfo?: { hasNextPage?: unknown; endCursor?: unknown } } } } } } | undefined)?.data?.repository?.pullRequest?.reviewThreads;
+      if (read.status !== 200 || !page || !Array.isArray(page.nodes)) return;
+      nodes.push(...page.nodes);
+      if (page.pageInfo?.hasNextPage !== true) break;
+      if (typeof page.pageInfo.endCursor !== 'string') return;
+      after = page.pageInfo.endCursor;
+    }
     const me = await gh.fetch('/user', 1).catch((): Answer => ({ status: 599, headers: {}, body: undefined }));
     const own = me.status === 200 && isObj(me.body) && typeof me.body.login === 'string' ? me.body.login : null;
     for (const t of nodes.filter(isObj)) {
@@ -189,6 +212,8 @@ export class OpenItems {
     }
     this.waiting.set(c.task, true);
   }
+  /** A claim on the task was let go (#1866): whether the task waits is read from the record again. */
+  letGo(task: string): void { this.waiting.delete(task); }
   /** Closes each item a pending claim's verdict opened (`verdict`) that its newest verdict no longer waits for (#82). */
   async settled(c: { session: string; agent: string; task: string }, needs: readonly string[]): Promise<void> {
     // Read from the record once per task after a start; known none open, there is nothing to read.
@@ -203,9 +228,16 @@ export class OpenItems {
     }
     this.waiting.set(c.task, left);
   }
-  private async opened(core: Connection, task: string, item: string, f: Found): Promise<void> {
+  /** Records an item opened, or opened again citing the closing it replaces (`open_item.opened@4`). */
+  private async opened(core: Connection, task: string, item: string, f: Found, replaces: string | null): Promise<void> {
     const ts = this.o.now();
-    await this.o.append(core, { v: 2, id: ulid(ts), kind: 'open_item.opened', ts, data: { task_ref: task, text: f.text.slice(0, 8192), item, from: f.from, ...(f.resolved_by ? { resolved_by: f.resolved_by.slice(0, 256) } : {}) } });
+    await this.o.append(core, { v: replaces ? 4 : 2, id: ulid(ts), kind: 'open_item.opened', ts, data: { task_ref: task, text: f.text.slice(0, 8192), item, from: f.from, ...(f.resolved_by ? { resolved_by: f.resolved_by.slice(0, 256) } : {}), ...(replaces ? { replaces } : {}) } });
+  }
+  /** The item's asks: whether it had any, whether one is open, whether you answered one, and whether you closed it through one, accepting or waiving it. */
+  private async asked(item: string): Promise<{ any: boolean; open: boolean; answered: boolean; closed: boolean }> {
+    const rows = (await this.o.raw(`SELECT status, answer FROM asks WHERE key = ?`, [waiverKey(item)])) as { status: string; answer: string | null }[];
+    const answered = rows.filter((r) => r.status === 'answered' || r.status === 'decided');
+    return { any: rows.length > 0, open: rows.some((r) => r.status === 'open' || r.status === 'later'), answered: answered.length > 0, closed: answered.some((r) => r.answer === '"accept"' || r.answer === '"waive"') };
   }
   private async closed(core: Connection, task: string, item: string, text: string, by: string): Promise<void> {
     const ts = this.o.now();
@@ -222,6 +254,13 @@ export class OpenItems {
     const question = `Close this open item of ${c.task} without evidence, as a waiver? The agent's final message left it: “${text.slice(0, 2000)}”`;
     return this.ask(c, item, question, { id: 'waive', label: 'Waive it: close it without evidence' });
   }
+  /**
+   * A review note on the PR keeps it from Closes until it is fixed or you accept it (#87). Its ask is raised apart from
+   * the claim, so no verdict waits on the ask's resolver.
+   */
+  private raiseAccept(c: ClaimRead, item: string, text: string): void {
+    void this.askAccept(c, item, text).catch((error: unknown) => process.stderr.write(`deep hub: the ask for review note ${item} was not raised: ${error instanceof Error ? error.message : String(error)}\n`));
+  }
   /** The ask a review note reaches you through (#87): accept it as it stands, closing its item, or keep it open. */
   private askAccept(c: ClaimRead, item: string, text: string): Promise<void> {
     const question = `Accept this review note on the PR of ${c.task} without a fix, so the PR may say Closes? ${text.slice(0, 2400)}`;
@@ -229,7 +268,7 @@ export class OpenItems {
   }
   private async ask(c: ClaimRead, item: string, question: string, close: { id: string; label: string }): Promise<void> {
     const raised = {
-      kind: 'exception', question, recommended: 'keep', default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: waiverKey(item), pinned_to: await this.o.pin(c.cwd, question),
+      kind: 'exception', may_answer: 'trusted_path', question, recommended: 'keep', default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: waiverKey(item), pinned_to: await this.o.pin(c.cwd, question),
       options: [{ ...close, decision: 'none' }, { id: 'keep', label: 'Keep it open', decision: 'none' }],
     };
     // Raised by the core, bound to no session: the stop doesn't wait on it, and your answer is never the agent's to read.
@@ -252,25 +291,63 @@ export class OpenItems {
 
 const waiverKey = (item: string): string => sha256Hex(new TextEncoder().encode(`open item waiver\n${item}`));
 
-/** The agent's newest task list in its transcript: the last call of the facts' tool, its input (a Codex call's arguments). */
+/** A transcript is read for the task list a block at a time, from its end (#2645). */
+const BLOCK = 64 * 1024;
+
+/**
+ * The agent's newest task list in its transcript: the last call of the facts' tool, its input (a Codex call's
+ * arguments). Read from the file's end a block at a time (#2645): a line a block's edge cuts is joined first, only a
+ * line naming the tool is decoded, and the first line that assigns the list ends the read.
+ */
 async function newestList(facts: TaskListFacts, transcript: string): Promise<unknown> {
-  let text: string;
-  try { text = await readFile(transcript, 'utf8'); } catch { return undefined; }
-  let newest: unknown;
-  for (const raw of text.split('\n')) {
-    if (!raw.includes(facts.tool)) continue;
-    let line: unknown;
-    try { line = JSON.parse(raw); } catch { continue; }
-    if (!isObj(line)) continue;
-    // Claude Code: an assistant entry's tool_use part.
-    if (isObj(line.message) && Array.isArray(line.message.content)) {
-      for (const part of line.message.content) if (isObj(part) && part.type === 'tool_use' && part.name === facts.tool) newest = part.input;
+  const tool = Buffer.from(facts.tool);
+  let file: FileHandle;
+  try { file = await open(transcript, 'r'); } catch { return undefined; }
+  try {
+    const block = Buffer.allocUnsafe(BLOCK);
+    // The later parts of the line the last block's start edge cut, in file order.
+    let cut: Buffer[] = [];
+    for (let pos = (await file.stat()).size; pos > 0;) {
+      const from = Math.max(0, pos - BLOCK);
+      // A transcript cut shorter since the stat is read again at the next claim.
+      if ((await file.read(block, 0, pos - from, from)).bytesRead !== pos - from) return undefined;
+      for (let end = pos - from; ;) {
+        const nl = end ? block.lastIndexOf(0x0a, end - 1) : -1;
+        if (nl < 0 && from > 0) {
+          if (end) cut.unshift(Buffer.from(block.subarray(0, end)));
+          break;
+        }
+        const line = cut.length ? Buffer.concat([block.subarray(nl + 1, end), ...cut]) : block.subarray(nl + 1, end);
+        cut = [];
+        const said = line.includes(tool) ? listIn(facts, line.toString('utf8')) : undefined;
+        if (said) return said.list;
+        if (nl < 0) break;
+        end = nl;
+      }
+      pos = from;
     }
-    // Codex: a rollout response_item's function_call, its arguments as JSON text.
-    const p = line.payload;
-    if (line.type === 'response_item' && isObj(p) && p.type === 'function_call' && p.name === facts.tool && typeof p.arguments === 'string') {
-      try { newest = JSON.parse(p.arguments); } catch { /* a call that doesn't parse lists nothing */ }
-    }
+    return undefined;
+  } catch {
+    return undefined;
+  } finally {
+    await file.close();
   }
-  return newest;
+}
+
+/** The list one transcript line assigns, if it assigns one: its last call of the facts' tool. */
+function listIn(facts: TaskListFacts, raw: string): { list: unknown } | undefined {
+  let line: unknown;
+  try { line = JSON.parse(raw); } catch { return undefined; }
+  if (!isObj(line)) return undefined;
+  let said: { list: unknown } | undefined;
+  // Claude Code: an assistant entry's tool_use part.
+  if (isObj(line.message) && Array.isArray(line.message.content)) {
+    for (const part of line.message.content) if (isObj(part) && part.type === 'tool_use' && part.name === facts.tool) said = { list: part.input };
+  }
+  // Codex: a rollout response_item's function_call, its arguments as JSON text.
+  const p = line.payload;
+  if (line.type === 'response_item' && isObj(p) && p.type === 'function_call' && p.name === facts.tool && typeof p.arguments === 'string') {
+    try { said = { list: JSON.parse(p.arguments) }; } catch { /* a call that doesn't parse lists nothing */ }
+  }
+  return said;
 }

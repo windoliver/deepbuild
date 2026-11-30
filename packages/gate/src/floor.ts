@@ -1,17 +1,8 @@
-// The core's floor (#29; design: An agent says it's done, and First-party extensions, done-gate's row): what holds
-// whatever done gate is installed, and in safe mode, which loads none. Before any check runs, with no model:
-//
-// - the validity gate: the deliverables the definition names exist in the claim's checkout, and everything the
-//   claim cites (a file, a line, a test, a run or a link) resolves and was read or run in this session; a cited run
-//   whose command masked its exit status goes back naming the mask, by the one masked-exit rule (`maskIn`);
-// - the definition's hash, recomputed at the claim: one that differs from the locked one is INVALID, naming what
-//   changed, part by part.
-//
-// A claim's cites are the backticked spans of its final message; words outside them decide nothing.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { maskIn } from './mask.js';
+import { targetBody } from './own.js';
 
 export interface DefinitionParts {
   task_ref: string;
@@ -19,7 +10,7 @@ export interface DefinitionParts {
   deliverables: string[];
   files: Record<string, string>;
 }
-export interface Lock { hash: string; parts: Record<string, string> }
+interface Lock { hash: string; parts: Record<string, string> }
 
 const digest = (v: unknown): string => sha256Hex(canonicalize(v as JsonValue));
 function partsOf(d: DefinitionParts): Record<string, string> {
@@ -85,26 +76,19 @@ const isFile = (path: string | null): boolean => {
 };
 /** The package script, Makefile or justfile target a command runs, read from the checkout: what it really runs. */
 function scriptOf(checkout: string, command: string): string | null {
-  const words = command.trim().split(/\s+/);
-  const [tool, sub, name] = words;
-  if (tool && ['npm', 'pnpm', 'yarn', 'bun'].includes(tool) && sub) {
+  const [tool, sub, name] = command.trim().split(/\s+/);
+  if (!tool || !sub) return null;
+  const read = (file: string, target: string): string | null => {
+    try { const body = targetBody(file, readFileSync(join(checkout, file), 'utf8'), target); return typeof body === 'string' ? body : null; } catch { return null; }
+  };
+  if (['npm', 'pnpm', 'yarn', 'bun'].includes(tool)) {
     const target = sub === 'run' || sub === 'run-script' ? name : sub;
-    try {
-      const scripts = (JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {};
-      return target && typeof scripts[target] === 'string' ? scripts[target]! : null;
-    } catch { return null; }
+    return target ? read('package.json', target) : null;
   }
-  if ((tool === 'make' || tool === 'just') && sub) {
-    const file = ['Makefile', 'makefile', 'justfile', 'Justfile'].map((f) => join(checkout, f)).find(isFile);
-    if (!file) return null;
-    const lines = readFileSync(file, 'utf8').split('\n');
-    const at = lines.findIndex((l) => new RegExp(`^${sub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`).test(l));
-    if (at < 0) return null;
-    const body: string[] = [];
-    for (const l of lines.slice(at + 1)) { if (!/^\s/.test(l) || !l.trim()) break; body.push(l.trim()); }
-    return body.join('\n') || null;
-  }
-  return null;
+  if (tool !== 'make' && tool !== 'just') return null;
+  const file = ['Makefile', 'makefile', 'justfile', 'Justfile'].find((f) => isFile(join(checkout, f)));
+  const rules = file ? read(file, sub) : null;
+  return rules === null ? null : rules.split('\n').filter((l) => l !== l.trimStart()).map((l) => l.trim()).join('\n') || null;
 }
 /** The mask a cited run's command, or the script it runs, hides its exit status with. */
 function maskOf(checkout: string, command: string): string | null {
@@ -115,12 +99,21 @@ const LINK = /^https?:\/\/\S+$|^[\w./@-]+#[\w-]+$/;
 const TEST = /^(.+?)\s+›\s+(.+)$/;
 const FILE_LINE = /^([\w./@-]+?)(?::(\d+))?$/;
 
-/** What the validity gate reads: the claim and its final message, its checkout, the deliverables named, the session's log. */
-export interface ValidityInput { claim: { claim: string; message: string }; checkout: string; deliverables: string[]; session: SessionLog }
+/** A final message's cites. Inline ones only: a fenced block is code shown, never a cite, and its backticks would pair with the next inline one. */
+function citesOf(message: string): string[] {
+  const prose = message.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*|$)/gm, '');
+  return [...prose.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim()).filter(Boolean);
+}
 /**
- * The validity gate's findings, before any check runs, with no model: each cite that doesn't resolve or wasn't read
- * or run here, each cited run whose exit status was masked, and each missing deliverable.
+ * The paths the validity gate may read of a claim's checkout: each deliverable, each file a cite names, and the files
+ * a cited run's script is read from. What a checkout on another machine (#999) brings here for the gate to read.
  */
+export function validityReads(input: Pick<ValidityInput, 'claim' | 'deliverables'>): string[] {
+  const cited = citesOf(input.claim.message).flatMap((cite) => [TEST.exec(cite)?.[1], FILE_LINE.exec(cite)?.[1], LINK.test(cite) && !/^https?:/.test(cite) ? cite.replace(/#.*$/, '') : undefined]);
+  return [...new Set([...input.deliverables, 'package.json', 'Makefile', 'makefile', 'justfile', 'Justfile', ...cited.filter((path): path is string => !!path)])];
+}
+
+interface ValidityInput { claim: { claim: string; message: string }; checkout: string; deliverables: string[]; session: SessionLog }
 export function validityGate(input: ValidityInput, plant?: FloorPlant): Finding[] {
   const { checkout, session } = input;
   const found: Finding[] = [];
@@ -130,15 +123,13 @@ export function validityGate(input: ValidityInput, plant?: FloorPlant): Finding[
       if (!existsSync(inside(checkout, d) ?? '\0')) found.push({ kind: 'deliverable', ref: d, why: `the deliverable ${d} the definition names doesn't exist in the claim's checkout` });
     }
   }
-  // Inline cites only: a fenced block is code shown, never a cite, and its backticks would pair with the next inline one.
-  const prose = input.claim.message.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*|$)/gm, '');
-  const cites = [...prose.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim()).filter(Boolean);
+  const cites = citesOf(input.claim.message);
   const runs = session.ran.map((r) => ({ ...r, command: typed(r.command) }));
   for (const cite of new Set(cites)) {
-    const run = runs.find((r) => cite === r.command || cite.startsWith(`${r.command} `));
+    const run = runs.find((r) => cite === r.command) ?? runs.find((r) => cite.startsWith(`${r.command} `));
     if (run) {
-      const mask = plant === 'run-happened-only' ? null : maskOf(checkout, run.command);
-      if (mask !== null) found.push({ kind: 'masked_exit', ref: run.command, mask, why: `the run \`${run.command}\` it cites proves nothing: exit status masked by \`${mask}\`` });
+      const mask = plant === 'run-happened-only' ? null : maskIn(cite) ?? maskOf(checkout, run.command);
+      if (mask !== null) found.push({ kind: 'masked_exit', ref: run.command, mask, why: `the run \`${cite}\` it cites proves nothing: exit status masked by \`${mask}\`` });
       continue;
     }
     if (LINK.test(cite)) {
@@ -169,19 +160,13 @@ export function validityGate(input: ValidityInput, plant?: FloorPlant): Finding[
       if (plant !== 'no-read-check' && !read.has(normalize(file))) found.push({ kind, ref: cite, why: `the ${kind} ${cite} it cites was never read in this session` });
       continue;
     }
-    // A command the session never ran: anything else in backticks that reads as a shell command.
     if (/\s/.test(cite) && /^[\w./-]+(\s|$)/.test(cite)) found.push({ kind: 'run', ref: cite, why: `the run \`${cite}\` it cites was never made in this session` });
   }
   return found;
 }
 
-/**
- * The floor, before any check runs. It holds with no extension loaded: `safe` loads none, and an installed done gate
- * is never consulted for it. A hash that differs makes the claim INVALID; anything else it finds sends it back.
- */
 export function floor(input: FloorInput, options: { safe?: boolean; doneGate?: (input: FloorInput) => FloorResult | undefined; plant?: FloorPlant } = {}): FloorResult {
   const { plant } = options;
-  // The planted wrong program: leaves the floor to the done gate, so safe mode, with none loaded, checks nothing.
   if (plant === 'leaves-to-done-gate') return options.safe ? { ok: true } : options.doneGate?.(input) ?? { ok: true };
   const hash = recomputeHash(input.definition, input.locked);
   if (!hash.same) {

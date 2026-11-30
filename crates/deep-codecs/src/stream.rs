@@ -5,16 +5,20 @@
 //! decoder's own 8-bit Y plane (and alpha plane) unconverted, or straight BGRA through the file's
 //! own tags. Samples are read where they lie, never the whole file.
 
+#[cfg(target_os = "macos")]
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, Write};
 use std::path::Path;
+#[cfg(target_os = "macos")]
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::pipe::Pipe;
-use crate::{codec, mp4, over_caps, points_at, refused, track_color, Caps, Format, Job, Planted};
+#[cfg(target_os = "macos")]
+use crate::track_color;
+use crate::{backed, codec, mp4, over_caps, points_at, refused, Caps, Format, Job, Planted};
 
 fn error(e: impl ToString) -> Value {
     json!({"error": e.to_string()})
@@ -60,9 +64,10 @@ fn streamed<R: BufRead, W: Write>(
         return Err(refused("over_cap", cap));
     }
     let head = mp4::Head::read(&mut file).map_err(unreadable)?;
-    let movie = head
-        .movie
-        .ok_or_else(|| unreadable("a file without moov"))?;
+    let movie = backed(
+        head.movie
+            .ok_or_else(|| unreadable("a file without moov"))?,
+    )?;
     let f = Format::Movie(movie);
     if let Some(url) = points_at(&f) {
         return Err(refused("external_reference", json!({"url": url})));
@@ -94,9 +99,13 @@ fn streamed<R: BufRead, W: Write>(
     let mut out = Out {
         pipe,
         head: Some((head, sound)),
+        #[cfg(target_os = "macos")]
         bgra,
+        #[cfg(target_os = "macos")]
         matrix: String::new(),
+        #[cfg(target_os = "macos")]
         range: String::new(),
+        #[cfg(target_os = "macos")]
         blocked: Duration::ZERO,
     };
     match movie.tracks.iter().find(|t| t.kind == mp4::Kind::Video) {
@@ -125,22 +134,13 @@ fn audio(
     file: &File,
     planted: &Planted,
 ) -> Result<(Value, Vec<u8>), String> {
-    let (rate, channels) = (t.entry.sample_rate.max(1), t.entry.channels.max(1) as u32);
     let mut packets = Vec::with_capacity(t.samples.len());
     for (i, s) in t.samples.iter().enumerate() {
         packets.push(read_at(file, s).map_err(|e| format!("sound packet {i}: {e}"))?);
     }
-    let samples: Vec<f32> = match &t.entry.config {
-        _ if matches!(&t.entry.fourcc, b"fpcm" | b"lpcm") => packets
-            .iter()
-            .flat_map(|p| p.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)))
-            .collect(),
-        #[cfg(target_os = "macos")]
-        Some((k, esds)) if k == b"esds" => {
-            crate::apple::decode_aac(esds, rate, channels, &packets)?
-        }
-        _ => return Err(format!("no decoder for {}", codec(&t.entry.fourcc))),
-    };
+    // #503: by our own decoders, as a whole file's decode reads the track.
+    let decoded = crate::audio::mp4_decode(t, packets)?;
+    let (rate, channels, samples) = (decoded.rate.max(1), decoded.channels, decoded.samples);
     let mut shown = t.edits.clone();
     if planted.is("reader_pads_last_packet") {
         for e in shown.iter_mut().filter(|e| e.media_time >= 0) {
@@ -158,12 +158,21 @@ fn audio(
     Ok((a, bytes))
 }
 
-/// A sample's bytes, read where they lie.
+/// A sample's bytes, read where they lie. The decode worker runs on Unix; the web player, which
+/// links this crate for its map transcoder (#1040), never streams a file.
 fn read_at(file: &File, s: &mp4::Sample) -> std::io::Result<Vec<u8>> {
-    use std::os::unix::fs::FileExt;
-    let mut buf = vec![0u8; s.size as usize];
-    file.read_exact_at(&mut buf, s.offset)?;
-    Ok(buf)
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileExt;
+        let mut buf = vec![0u8; s.size as usize];
+        file.read_exact_at(&mut buf, s.offset)?;
+        Ok(buf)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (file, s);
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
 }
 
 /// The stream's replies: the head (sent with the sound before the first frame, once the
@@ -171,11 +180,15 @@ fn read_at(file: &File, s: &mp4::Sample) -> std::io::Result<Vec<u8>> {
 struct Out<'p, R, W> {
     pipe: &'p mut Pipe<R, W>,
     head: Option<(Value, Vec<u8>)>,
+    #[cfg(target_os = "macos")]
     bgra: bool,
     /// The file's tagged (or assumed) matrix and range, for BGRA.
+    #[cfg(target_os = "macos")]
     matrix: String,
+    #[cfg(target_os = "macos")]
     range: String,
     /// The time spent handing the head and frames to the pipe: a slow reader's, not decoding.
+    #[cfg(target_os = "macos")]
     blocked: Duration,
 }
 
@@ -193,6 +206,7 @@ impl<R: BufRead, W: Write> Out<'_, R, W> {
     }
 
     /// Frame k's bytes; false once the parent has gone.
+    #[cfg(target_os = "macos")]
     fn frame(&mut self, k: usize, bytes: &[u8], range: &str) -> bool {
         let handing = Instant::now();
         let sent = self.start(Some(range))

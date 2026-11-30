@@ -6,11 +6,41 @@
 //! `near` or `far`, which the core's camera entry already names as scene3d's.
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
 use deep_canvas::schedule::{Canonical, OpError, Val, View};
 use serde_json::{json, Value};
 
 use crate::light::{self, Tie};
+
+/// The items a builder reads (#1801): a tube's or a sweep's curve, a hull's item.
+const BUILDER_REFS: &[Decl] = &[
+    Decl::new("params/path", Holds::Item, names::TARGET),
+    Decl::new("params/along/curve", Holds::Item, names::TARGET),
+    Decl::new("params/of", Holds::Item, names::TARGET),
+];
+
+/// The vertices a builder's item builds, counted from its params without building it (#1801:
+/// the meter charges its passes' per-vertex terms on them).
+fn built_vertices(doc: &Value, id: &str, item: &Value) -> Option<f64> {
+    let kind = item.get("kind")?.as_str()?;
+    let ctx = crate::builders::Ctx {
+        doc,
+        id,
+        plants: Default::default(),
+        outlines: &[],
+        planted: None,
+        pool: None,
+    };
+    let n = crate::builders::estimate(kind, item.get("params")?, &ctx).ok()?;
+    Some(n as f64)
+}
+
+/// The maps a material samples, each an asset (#1801; Material: texture maps).
+const MATERIAL_REFS: &[Decl] = &[
+    Decl::new("params/maps/*", Holds::Asset, names::MATERIAL),
+    Decl::new("params/normal_map", Holds::Asset, names::MATERIAL),
+];
 
 /// The pass that draws every 3D writer layer's batches into the linear, object-ID and depth
 /// targets.
@@ -21,8 +51,17 @@ pub const OUTPUT_PASS: &str = "scene3d.output";
 pub const MIRROR_PASS: &str = "scene3d.mirror";
 /// #465: the flare, added into the linear image before tone mapping.
 pub const FLARE_PASS: &str = "scene3d.flare";
+/// #468: depth of field over the linear image, after the geometry and before bloom.
+pub const DOF_PASS: &str = "scene3d.dof";
+/// #971: the look's local tone map over the linear image, just before the output pass reads it.
+pub const LOCAL_TONE_PASS: &str = "scene3d.local_tone";
 /// #166: the water's parts, drawn after the geometry and the mirror's view.
 pub const WATER_PASS: &str = "scene3d.water";
+/// #506: each view inset's own view, drawn whole before the frame's geometry reads its picture: in
+/// the shadows place, beside the other passes that draw the scene from another eye first.
+pub const INSET_VIEW_PASS: &str = "scene3d.inset_view";
+/// #506: the unlit projected insets, after tone mapping, the grade and the upscale.
+pub const INSET_UNLIT_PASS: &str = "scene3d.inset_unlit";
 /// The key light's shadow map: the solids' vertex stage under the light's clip matrix, depth
 /// only (the core's shadow pass, in the frame's shadows place).
 pub const SHADOW_PASS: &str = "scene3d.shadow";
@@ -39,6 +78,9 @@ pub const CULL_PASS: &str = "scene3d.cull";
 /// test of the camera's lists against it (#1637; Instance `instance@1`), each frame, from that
 /// frame's depth alone, after the cull and before anything draws.
 pub const PYRAMID_PASS: &str = "scene3d.depth_pyramid";
+/// The fill lights listed cell by cell in the light policy's grid (#1634; Light and the light
+/// policy), when a light or the view changes, before the geometry reads the lists.
+pub const FILL_PASS: &str = "scene3d.light_clusters";
 /// Ambient occlusion (#418; Look `look@1`: ao): the opaque solids' depth and normal prepass, the
 /// occlusion and its blur, before the geometry pass reads it; drawn only while the look has ao on.
 pub const AO_PASS: &str = "scene3d.ao";
@@ -104,12 +146,18 @@ fn param(name: &'static str, ty: ParamType, default: Value) -> Param {
     }
 }
 
-fn json_param(name: &'static str) -> Param {
-    param(name, ParamType::Json, Value::Null)
+/// A structured param with the forms its reader takes (#1973), as spec.rs declares the same field.
+fn json_param(name: &'static str, form: &'static str) -> Param {
+    param(name, ParamType::Json(form), Value::Null)
 }
 
 fn str_param(name: &'static str, default: &str) -> Param {
     param(name, ParamType::Str, json!(default))
+}
+
+/// A mark's `fog` (Marks in 3D; #1992): whether the sky's fog applies to it.
+fn fog(default: bool) -> Param {
+    param("fog", ParamType::Json("bool"), json!(default))
 }
 
 fn kind(name: &'static str, params: Vec<Param>) -> Entry {
@@ -129,9 +177,9 @@ fn kind(name: &'static str, params: Vec<Param>) -> Entry {
 /// it loads by reference once it is large enough on screen (Level of detail; #383).
 fn common(mut params: Vec<Param>) -> Vec<Param> {
     params.push(str_param("size_space", "screen"));
-    params.push(json_param("paint"));
-    params.push(json_param("status"));
-    params.push(json_param("open"));
+    params.push(json_param("paint", crate::spec::PAINT));
+    params.push(json_param("status", crate::spec::STATUS));
+    params.push(json_param("open", crate::spec::OPEN));
     params
 }
 
@@ -187,7 +235,14 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         .collect();
     let doc = v.document()?;
     let look = crate::look::Look3::from_roles(roles);
-    let scene = crate::scene::evaluate(doc, t, &look, &mut crate::scene::Labels::new())
+    let fills = crate::contributed::Fills {
+        outlines: v.outlines(),
+        module: v.fills(),
+        planted: v.planted(),
+        memo: None,
+    };
+    let labels = &mut crate::scene::Labels::new();
+    let scene = crate::scene::evaluate_any(doc, t, &look, labels, None, fills)
         .map_err(|r| OpError::new(r.code, r.path))?;
     let policy = light::policy_by(&scene.lights, &scene.camera, tie);
     v.write(
@@ -214,33 +269,67 @@ fn lit_by_order(v: &mut View<'_>) -> Result<(), OpError> {
 /// scene3d's registration with its light policy breaking ties by `tie`: by ID in the shipped
 /// module, by registration order in #421's planted implementation of scene3d@1.
 pub fn register_with(r: &mut Registrar, tie: Tie) {
+    // #2777: the lists of words a document sets outside the kinds' params that this module reads,
+    // each with the words its reader takes.
+    let gpu: Vec<&str> = crate::stack::KINDS
+        .iter()
+        .filter(|k| k.2)
+        .map(|k| k.0)
+        .collect();
+    r.word_list(
+        "emitter.distance.model",
+        "emitter",
+        "distance",
+        &crate::emitters::DISTANCE_MODELS,
+    )
+    .word_list("light.kind", "light", "kind", &crate::light::KINDS)
+    .word_list("modifier.gpu", "modifier", "kind", &gpu);
     for solid in ["box", "cylinder", "sphere"] {
-        r.kind(kind(solid, common(vec![json_param("size")])), &[], "");
+        r.kind(
+            kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),
+            &[],
+            "",
+        );
     }
     r.kind(
         kind(
             "line",
             common(vec![
-                json_param("points"),
+                json_param("points", crate::spec::POINTS),
                 str_param("mode", "strip"),
-                json_param("width"),
-                json_param("dash"),
-                json_param("ends"),
-                json_param("cap"),
-                json_param("join"),
+                json_param("width", "px | [px]"),
+                json_param("dash", "[px] ≤ 2"),
+                json_param("ends", crate::spec::ENDS),
+                json_param("cap", "butt | round | square"),
+                json_param("join", "miter | round | bevel"),
                 // A line of a mesh's edges in place of points (Marks in 3D: mesh edges; #420).
-                json_param("edges"),
+                json_param("edges", crate::spec::EDGES),
+                // Marks in 3D: trail (#450), which a piece's check takes too (#265).
+                json_param("trail", crate::spec::TRAIL),
+                // The style a mesh-edge line's spans behind opaque geometry draw in (#1782).
+                json_param("hidden", crate::spec::HIDDEN),
                 // Marks in 3D: whether the sky's fog applies to it (#537's live lines set false).
-                json_param("fog"),
+                fog(true),
             ]),
         ),
         &[],
         "",
-    );
+    )
+    // #1801: a line's points may be items it runs between.
+    .refs(&[Decl::new("params/points", Holds::Item, names::TARGET)]);
     r.kind(
         kind(
             "point",
-            common(vec![json_param("size"), str_param("shape", "dot")]),
+            common(vec![
+                json_param("size", "px"),
+                str_param("shape", "dot"),
+                // A set from a depth video's frame at t (Marks in 3D: from video; #503).
+                json_param(
+                    "from",
+                    "video {asset, frames, depth: luma | r, near, far, fov: [deg, deg], step}",
+                ),
+                fog(true),
+            ]),
         ),
         &[],
         "",
@@ -251,13 +340,31 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             common(vec![
                 str_param("text", ""),
                 str_param("font", "body"),
-                json_param("size"),
+                json_param("size", "px | m"),
                 str_param("facing", "camera"),
+                fog(false),
             ]),
         ),
         &[],
         "",
     );
+    // A picture on one quad (Marks in 3D; #1992), by hash as Image `image@1` names one.
+    r.kind(
+        kind(
+            "image",
+            common(vec![
+                json_param("asset", "sha256"),
+                str_param("alt", ""),
+                json_param("size", "[w, h]"),
+                str_param("facing", "camera"),
+                fog(true),
+            ]),
+        ),
+        &[],
+        "",
+    )
+    // #1801: the picture it draws, an asset by its hash.
+    .refs(&[Decl::new("params/asset", Holds::Asset, names::ASSET)]);
     // The key light (Light and the light policy): it shines along its local −Z, shades the solids
     // and, with `shadow`, casts the shadow map.
     r.kind(
@@ -270,34 +377,34 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                 major: 1,
                 minor: 2,
                 params: vec![
-                    param("illuminance", ParamType::Json, json!(10_000)),
-                    param("shadow", ParamType::Json, json!(false)),
-                    param("angle", ParamType::Json, json!(0.53)),
-                    json_param("color"),
-                    param("priority", ParamType::Json, json!(0)),
+                    param("illuminance", ParamType::Json("lux"), json!(10_000)),
+                    param("shadow", ParamType::Json("bool"), json!(false)),
+                    param("angle", ParamType::Json("deg"), json!(0.53)),
+                    json_param("color", crate::spec::COLOR),
+                    param("priority", ParamType::Json("integer"), json!(0)),
                     Param {
                         minor: 1,
-                        ..json_param("temperature")
+                        ..json_param("temperature", "K")
                     },
                     Param {
                         minor: 1,
-                        ..json_param("flicker")
+                        ..json_param("flicker", "f32 | channel")
                     },
                     Param {
                         minor: 2,
-                        ..param("cascades", ParamType::Json, json!(3))
+                        ..param("cascades", ParamType::Json("1 to 4"), json!(3))
                     },
                     Param {
                         minor: 2,
-                        ..param("split", ParamType::Json, json!(0.5))
+                        ..param("split", ParamType::Json("f32"), json!(0.5))
                     },
                     Param {
                         minor: 2,
-                        ..param("shadow_far", ParamType::Json, json!("auto"))
+                        ..param("shadow_far", ParamType::Json("m | auto"), json!("auto"))
                     },
                     Param {
                         minor: 2,
-                        ..param("fade", ParamType::Json, json!(true))
+                        ..param("fade", ParamType::Json("bool"), json!(true))
                     },
                 ],
             }],
@@ -311,14 +418,20 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     for spec in crate::spec::scene3d() {
         if crate::builders::KINDS.contains(&spec.kind) || spec.kind == "curve@1" {
             let name = &spec.kind[..spec.kind.len() - "@1".len()];
-            r.kind(crate::spec::entry(&spec, "", name), &[], "");
+            r.kind(crate::spec::entry(&spec, "", name), &[], "")
+                .refs(BUILDER_REFS)
+                .vertices(name, built_vertices);
             // A recipe repeats over a builder's elements (Recipe: repeat over elements; #2015).
             if spec.kind != "curve@1" {
                 r.elements(name, crate::measures::elements);
             }
         }
         if spec.kind == "mesh.asset@1" {
-            r.kind(crate::spec::entry(&spec, "mesh", "asset"), &[], "");
+            r.kind(crate::spec::entry(&spec, "mesh", "asset"), &[], "")
+                .refs(&[Decl::new("params/sha256", Holds::Asset, names::ASSET)]);
+        }
+        if spec.kind == "mesh.sequence@1" {
+            r.kind(crate::spec::entry(&spec, "mesh", "sequence"), &[], "");
         }
         // The local and area lights and the material (#421).
         for (kind, family, name) in [
@@ -332,6 +445,9 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         ] {
             if spec.kind == kind {
                 r.kind(crate::spec::entry(&spec, family, name), &[], "");
+                if kind == "material@1" {
+                    r.refs(MATERIAL_REFS);
+                }
             }
         }
     }
@@ -343,6 +459,17 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     ] {
         if let Some(spec) = crate::spec::of(kind) {
             r.kind(crate::spec::entry(&spec, "", name), &[], "");
+            if kind == "instance@1" {
+                r.refs(&[
+                    Decl::new("params/of", Holds::Item, names::INSTANCER),
+                    Decl::new("params/from/distribute/on", Holds::Item, names::INSTANCER),
+                    Decl::new(
+                        "params/from/distribute/avoid",
+                        Holds::Item,
+                        names::INSTANCER,
+                    ),
+                ]);
+            }
         }
     }
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
@@ -354,19 +481,26 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             versions: vec![Version {
                 major: 1,
                 minor: 0,
+                // The forms `fixtures::bake` reads, and its paint as the solids'.
                 params: [
-                    "step_hz",
-                    "span",
-                    "gravity",
-                    "floor",
-                    "restitution",
-                    "bodies",
-                    "buoyancy",
-                    "inputs",
-                    "paint",
+                    ("step_hz", "Hz"),
+                    ("span", "s | time"),
+                    ("gravity", "number (m/s²)"),
+                    ("floor", "m"),
+                    ("restitution", "f32"),
+                    (
+                        "bodies",
+                        "{ID → {radius: m, pos: [x, y, z], vel: [x, y, z], density: f32}}",
+                    ),
+                    ("buoyancy", "{level: m, density: f32}"),
+                    (
+                        "inputs",
+                        "[{step: u32, kind: poke, target: ID, data: {push: [x, y, z]}}]",
+                    ),
+                    ("paint", crate::spec::PAINT),
                 ]
                 .into_iter()
-                .map(json_param)
+                .map(|(name, form)| json_param(name, form))
                 .collect(),
             }],
             migrations: Vec::new(),
@@ -399,6 +533,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     });
     r.pass(CULL_PASS, "compute");
     r.pass(PYRAMID_PASS, "compute");
+    r.pass(FILL_PASS, "compute");
     r.pass(AO_PASS, "geometry");
     r.pass(GEOMETRY_PASS, "geometry");
     // #200: the shadow and object-ID passes compile from the core's base steps, which the seal
@@ -412,7 +547,11 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         .pass_steps(OBJECT_ID_STEPS);
     r.pass(MIRROR_PASS, "geometry");
     r.pass(WATER_PASS, "geometry");
+    r.pass(DOF_PASS, "effects");
+    r.pass(INSET_VIEW_PASS, "shadows");
+    r.pass(INSET_UNLIT_PASS, "upscale");
     r.pass(FLARE_PASS, "bloom");
+    r.pass(LOCAL_TONE_PASS, "tone_mapping");
     r.pass(OUTPUT_PASS, "tone_mapping");
     // Headless, the kit proves what reaches the check: the figure's kinds and fields pass it
     // with no issue. Its pixels need the GPU, and the acceptance suite draws them there.
@@ -445,14 +584,31 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         "codes": [],
         "covers": {"kinds": ["instance@1"], "fields": ["instance@1/params/of", "instance@1/params/from"]},
     }));
+    // #2363: the same rest with a moving support, and a time-dependent builder.
+    let mut moving = garden();
+    moving["channels"] = json!({"lift": {"target": "items/table/at/pos/1", "type": "f32",
+        "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"},
+                 "k1": {"t": "1s", "value": 0.2, "interp": "linear"}}}});
+    moving["items"]["flower"]["modifiers"] = json!([
+        {"kind": "mod.bob@1", "params": {"amount": 0.1, "hz": 1}}
+    ]);
+    r.fixture("moving-garden", moving, None)
+        .sidecar(json!({"codes": []}));
+    // #2363: motion's arrangement operators get their nodes here, since the solids an
+    // arrangement places are this module's and the r1 set holds motion without them.
+    r.fixture("arrangement", arrangement(), None)
+        .sidecar(json!({"codes": []}));
     // #2013: a ball told to rest on a shelf it doesn't stand over, which raises `no_support`.
     r.fixture("rest-no-support", unsupported(), None)
+        .planted()
         .sidecar(json!({
             "codes": ["no_support"],
             "covers": {"kinds": ["mark.sphere@1"], "fields": ["mark.sphere@1/params/size"]},
         }));
     // #486: the lobe outputs, occlusion and normal in gpu.output@1, core.bump@1 in gpu.function@1.
     crate::gpu::register(r);
+    // #2776: every kind above draws in 3D, and says what each path does with it.
+    r.in_3d(include_str!("paths.json"));
 }
 
 /// A 10 × 10 m plate with bushes and flowers scattered over it at least 0.5 m apart, none in
@@ -506,6 +662,23 @@ pub fn garden() -> Value {
                        "params": {"of": ["bush", "flower"], "from": {"distribute": {
                            "on": "ground", "mode": "poisson", "min_distance": 0.5, "margin": 0.5,
                            "prune": "larger_first", "avoid": ["table"], "seed": 2013}}}}
+        }
+    })
+}
+
+/// A small box an `arrange@1` places near a larger one, without passing into it.
+fn arrangement() -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": "Two arranged boxes",
+        "description": "A small box placed near a larger one without passing into it.",
+        "size": [320, 200], "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+        "items": {
+            "fixed": {"id": "fixed", "kind": "mark.box@1", "name": "Fixed", "order": "a0",
+                "params": {"size": [1, 1, 1]}},
+            "near": {"id": "near", "kind": "mark.box@1", "name": "Near", "order": "a1",
+                "params": {"size": [0.4, 0.4, 0.4]}, "at": {"pos": [3, 0, 0]}},
+            "set": {"id": "set", "kind": "arrange@1", "name": "Arrangement", "order": "a2",
+                "params": {"items": ["near"], "relations": [{"a": "near", "rel": "near", "b": "fixed", "d": 0.5}]}}
         }
     })
 }

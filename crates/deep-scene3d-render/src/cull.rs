@@ -44,7 +44,11 @@ pub struct Plants {
     pub row_as_element: bool,
     /// #1637: the occlusion test reads each row's centre alone, never its bounds.
     pub occlusion_by_centre: bool,
+    pub compact_writes_rows_plus_one: bool,
+    pub draw_takes_count_unbounded: bool,
 }
+
+pub const PLANTED: [&str; 2] = ["compact_rows_plus_one", "draw_count_unbounded"];
 
 /// An instances output with a count (#484): the instancer it draws, the rows its compact step
 /// keeps and their count, all written earlier in the frame.
@@ -55,6 +59,7 @@ pub struct Source {
     pub count: wgpu::Buffer,
 }
 
+deep_gpu::paired! { params: "cull.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Params {
@@ -65,6 +70,7 @@ struct Params {
     centers: u32,
     reversed: u32,
     row_as_element: u32,
+}
 }
 
 /// The six planes a clip matrix (column-major) holds, each `q` with `q · (x, y, z, 1) ≥ 0` inside:
@@ -105,6 +111,7 @@ pub fn reaches(planes: &[[f64; 4]; 6], m: &[[f64; 4]; 3], [lo, hi]: &[[f64; 3]; 
 pub struct Kernels {
     pipeline: wgpu::ComputePipeline,
     kept: wgpu::ComputePipeline,
+    draw_count: wgpu::ComputePipeline,
     /// #1637: the occlusion test, its two groups' layouts, and the pyramid's three steps.
     occlude: wgpu::ComputePipeline,
     occlude_rows: wgpu::BindGroupLayout,
@@ -202,6 +209,7 @@ impl Kernels {
         Kernels {
             pipeline: pipe("cull"),
             kept: pipe("cull_kept"),
+            draw_count: pipe("draw_count"),
             occlude: explicit(&module, "occlude", &[&occlude_rows, &occlude_pyramid]),
             occlude_rows,
             occlude_pyramid,
@@ -280,8 +288,52 @@ pub struct View {
     written: Written,
     bind: wgpu::BindGroup,
     plan: Arc<Plan>,
+    draw_count: DrawCount,
     /// What its list was culled from.
     key: Option<u64>,
+}
+
+#[derive(Clone)]
+struct DrawCount {
+    pipeline: wgpu::ComputePipeline,
+    bind: wgpu::BindGroup,
+    count: wgpu::Buffer,
+    args: wgpu::Buffer,
+    rows_plus_one: Option<wgpu::Buffer>,
+    unbounded: bool,
+}
+
+impl DrawCount {
+    fn under(&mut self, d: &deep_gpu::counted::Wgpu, rows: u32, plants: Plants) -> DrawCount {
+        if plants.compact_writes_rows_plus_one && self.rows_plus_one.is_none() {
+            self.rows_plus_one = Some(deep_gpu::alloc::outside(|| {
+                d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("scene3d planted count"),
+                    contents: bytemuck::bytes_of(&(rows + 1)),
+                    usage: wgpu::BufferUsages::COPY_SRC,
+                })
+            }));
+        }
+        self.unbounded = plants.draw_takes_count_unbounded;
+        self.clone()
+    }
+
+    fn record(&self, encoder: &mut wgpu::CommandEncoder) {
+        if let Some(rows_plus_one) = &self.rows_plus_one {
+            encoder.copy_buffer_to_buffer(rows_plus_one, 0, &self.count, 0, 4);
+        }
+        if self.unbounded {
+            encoder.copy_buffer_to_buffer(&self.count, 0, &self.args, INSTANCE_COUNT, 4);
+            return;
+        }
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("scene3d draw count"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.bind, &[]);
+        pass.dispatch_workgroups(1, 1, 1);
+    }
 }
 
 /// A batch's GPU cull, made once for its records buffer.
@@ -318,9 +370,8 @@ pub struct Occlude {
     bind: wgpu::BindGroup,
     plan: Arc<Plan>,
     groups: u32,
-    count: wgpu::Buffer,
     /// `None` on #484's planted path, whose arguments come from the CPU.
-    args: Option<wgpu::Buffer>,
+    draw_count: Option<DrawCount>,
 }
 
 impl Occlude {
@@ -332,6 +383,7 @@ impl Occlude {
     /// The test against `pyramid`, then the compaction and the draw's count.
     pub fn record(&self, encoder: &mut wgpu::CommandEncoder, pyramid: &Pyramid) {
         {
+            deep_gpu::counted::compute_pass();
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("scene3d occlusion"),
                 timestamp_writes: None,
@@ -342,8 +394,8 @@ impl Occlude {
             pass.dispatch_workgroups(self.groups, 1, 1);
         }
         self.plan.dispatch(encoder, None);
-        if let Some(args) = &self.args {
-            encoder.copy_buffer_to_buffer(&self.count, 0, args, INSTANCE_COUNT, 4);
+        if let Some(draw_count) = &self.draw_count {
+            draw_count.record(encoder);
         }
     }
 }
@@ -354,9 +406,8 @@ pub struct Run {
     bind: wgpu::BindGroup,
     plan: Arc<Plan>,
     groups: u32,
-    count: wgpu::Buffer,
     /// `None` on the planted path, whose arguments come from the CPU.
-    args: Option<wgpu::Buffer>,
+    draw_count: Option<DrawCount>,
 }
 
 impl Run {
@@ -401,6 +452,7 @@ impl Run {
         writes: Option<wgpu::ComputePassTimestampWrites<'_>>,
     ) {
         {
+            deep_gpu::counted::compute_pass();
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("scene3d cull"),
                 timestamp_writes: writes
@@ -415,8 +467,8 @@ impl Run {
             .as_ref()
             .and_then(|w| deep_gpu::structural::spanned(Some(w), 1, 1));
         self.plan.dispatch_spanned(encoder, end);
-        if let Some(args) = &self.args {
-            encoder.copy_buffer_to_buffer(&self.count, 0, args, INSTANCE_COUNT, 4);
+        if let Some(draw_count) = &self.draw_count {
+            draw_count.record(encoder);
         }
     }
 }
@@ -441,6 +493,7 @@ pub fn indirect_args(d: &deep_gpu::counted::Wgpu, index_count: u32) -> wgpu::Buf
         label: Some("scene3d indirect draw"),
         contents: bytemuck::cast_slice(&[index_count, 0, 0, 0, 0]),
         usage: wgpu::BufferUsages::INDIRECT
+            | wgpu::BufferUsages::STORAGE
             | wgpu::BufferUsages::COPY_DST
             | wgpu::BufferUsages::COPY_SRC,
     })
@@ -627,14 +680,36 @@ impl Culled {
             kernels
                 .structural
                 .compact(d, &self.identity, &self.flags, &rows, &count, self.flagged);
+        let args = indirect_args(d, self.index_count);
+        let listed = wgpu::BindGroupEntry {
+            binding: 10,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: &rows,
+                offset: 0,
+                size: wgpu::BufferSize::new(u64::from(n.max(1)) * 4),
+            }),
+        };
+        let draw_count = DrawCount {
+            pipeline: kernels.draw_count.clone(),
+            bind: d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("scene3d draw count"),
+                layout: &kernels.draw_count.get_bind_group_layout(0),
+                entries: &[entry(9, &count), listed, entry(11, &args)],
+            }),
+            count: count.clone(),
+            args: args.clone(),
+            rows_plus_one: None,
+            unbounded: false,
+        };
         View {
-            args: indirect_args(d, self.index_count),
+            args,
             rows,
             count,
             params,
             written: Written::default(),
             bind,
             plan: Arc::new(plan),
+            draw_count,
             key: None,
         }
     }
@@ -669,18 +744,19 @@ impl Culled {
                 self.view(d, kernels, records, k)
             }
         });
+        let rows = self.made_for.1;
         let test = if occluded {
-            if let Some(v) = self.views[k].as_mut() {
+            let draw_count = self.views[k].as_mut().map(|v| {
                 v.key = None;
-            }
-            match (&self.tests[k], &self.views[k]) {
-                (Some(t), Some(v)) => Some(Occlude {
+                v.draw_count.under(d, rows, plants)
+            });
+            match (&self.tests[k], draw_count) {
+                (Some(t), Some(draw_count)) => Some(Occlude {
                     pipeline: kernels.occlude.clone(),
                     bind: t.bind.clone(),
                     plan: t.plan.clone(),
                     groups: t.groups,
-                    count: v.count.clone(),
-                    args: (!count_read_back).then(|| v.args.clone()),
+                    draw_count: (!count_read_back).then_some(draw_count),
                 }),
                 _ => None,
             }
@@ -715,6 +791,7 @@ impl Culled {
         occluded: bool,
     ) -> Option<Run> {
         let n = self.flagged;
+        let rows = self.made_for.1;
         let view = if occluded {
             self.frustum[k].as_mut()?
         } else {
@@ -748,8 +825,8 @@ impl Culled {
             bind: view.bind.clone(),
             plan: view.plan.clone(),
             groups: n.div_ceil(WORKGROUP),
-            count: view.count.clone(),
-            args: (!count_read_back).then(|| view.args.clone()),
+            draw_count: (!count_read_back)
+                .then(|| view.draw_count.under(&device.device, rows, plants)),
         })
     }
 
@@ -778,6 +855,7 @@ impl Culled {
     }
 }
 
+deep_gpu::paired! { occlusion_params: "cull.wgsl", Occlusion;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct OcclusionParams {
@@ -786,13 +864,13 @@ struct OcclusionParams {
     levels: u32,
     centre: u32,
 }
+}
 
 /// The camera's prepass depth and the pyramid built from it each frame (#1637), at the frame's
 /// internal size and sample count.
 pub struct Pyramid {
     pub size: [u32; 2],
     pub samples: u32,
-    /// The prepass's depth target.
     pub depth: wgpu::TextureView,
     levels: u32,
     first: (wgpu::ComputePipeline, wgpu::BindGroup),
@@ -811,6 +889,8 @@ impl Pyramid {
         kernels: &Kernels,
         size: [u32; 2],
         samples: u32,
+        depth: &wgpu::TextureView,
+        own: bool,
     ) -> Pyramid {
         let [w, h] = size.map(|v| v.max(1));
         let levels = 32 - w.max(h).leading_zeros();
@@ -819,8 +899,8 @@ impl Pyramid {
             height: h,
             depth_or_array_layers: depth,
         };
-        let depth = d
-            .create_texture(&wgpu::TextureDescriptor {
+        let owned = own.then(|| {
+            d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("scene3d occluders' depth"),
                 size: extent(1),
                 mip_level_count: 1,
@@ -831,7 +911,9 @@ impl Pyramid {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
-            .create_view(&Default::default());
+            .create_view(&Default::default())
+        });
+        let depth = owned.as_ref().unwrap_or(depth);
         let texture = d.create_texture(&wgpu::TextureDescriptor {
             label: Some(PYRAMID_PASS),
             size: extent(1),
@@ -873,12 +955,12 @@ impl Pyramid {
         let first = if samples > 1 {
             (
                 kernels.first_ms.0.clone(),
-                group(&kernels.first_ms.1, (0, &depth), level(0)),
+                group(&kernels.first_ms.1, (0, depth), level(0)),
             )
         } else {
             (
                 kernels.first.0.clone(),
-                group(&kernels.first.1, (3, &depth), level(0)),
+                group(&kernels.first.1, (3, depth), level(0)),
             )
         };
         let downs = (1..levels)
@@ -908,7 +990,7 @@ impl Pyramid {
         Pyramid {
             size: [w, h],
             samples,
-            depth,
+            depth: depth.clone(),
             levels,
             first,
             down: kernels.down.0.clone(),
@@ -938,6 +1020,7 @@ impl Pyramid {
         encoder: &mut wgpu::CommandEncoder,
         timestamp_writes: Option<wgpu::ComputePassTimestampWrites<'_>>,
     ) {
+        deep_gpu::counted::compute_pass();
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some(PYRAMID_PASS),
             timestamp_writes,

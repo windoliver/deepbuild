@@ -18,7 +18,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer, WriterKind};
-use deep_canvas_scene3d::frames::Frames;
+use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_effects_render::docops::{self, item_of_mark, DocOps, Drew};
@@ -242,7 +242,9 @@ struct Args {
     /// listed them, which alone reports the app's meter row.
     windows: Vec<String>,
     named: bool,
-    look: Look3,
+    look: crate::flat::CallLook,
+    /// #462: the looks the documents' shots and regions name.
+    looks: BTreeMap<String, crate::regions::Named>,
     /// The look's frame-history window, 0 without history.
     history: u32,
     frames: u64,
@@ -303,6 +305,7 @@ fn parse(call: &Value, out: &str) -> Result<Args, Value> {
         .filter(|f| *f >= 1)
         .ok_or_else(|| bad("fps"))?;
     let look = Look3::read(&call["look"]).map_err(|e| bad(&format!("look: {e}")))?;
+    let looks = crate::regions::looks_of(call, None)?;
     let history = if look.history.on() {
         look.history.window
     } else {
@@ -485,7 +488,8 @@ fn parse(call: &Value, out: &str) -> Result<Args, Value> {
         calibration: call["calibration"] == true,
         named: call.get("windows").is_some(),
         windows,
-        look,
+        look: crate::flat::CallLook::of(look, call),
+        looks,
         history,
         frames,
         fps,
@@ -704,6 +708,7 @@ fn warm_up(
     look: &Look3,
     labels: &mut Labels,
     plants: &Plants,
+    assets: Option<frames::Reader>,
 ) -> Result<Warm, Vec<Value>> {
     let mut all = BTreeMap::new();
     let mut first = BTreeMap::new();
@@ -718,8 +723,8 @@ fn warm_up(
         if crate::flat::is_flat(&doc) {
             continue;
         }
-        let Ok(mut frames) =
-            Frames::compile(&doc).and_then(|p| Frames::with_program(&doc, p, look, labels))
+        let Ok(mut frames) = Frames::compile(&doc)
+            .and_then(|p| Frames::with_program(&doc, p, look, labels, assets.clone()))
         else {
             continue;
         };
@@ -766,12 +771,13 @@ pub(crate) fn admit(
     writer: &str,
     doc_id: &str,
     size: Option<[u32; 2]>,
-    look: &Look3,
+    look: &crate::flat::CallLook,
     history: u32,
     path: Path,
     labels: &mut Labels,
     warm: Option<(&Value, &Plants)>,
     planted: Option<Planted>,
+    assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
     let w = writer_of(writer).ok_or_else(|| {
         vec![issue(
@@ -791,13 +797,11 @@ pub(crate) fn admit(
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
-    let errors: Vec<Value> = checked
-        .issues
-        .iter()
-        .filter(|i| i.severity == "error")
-        .filter(|i| !(turned_on && missing_lobe(i.code, &i.path)))
-        .map(|i| i.to_json())
-        .collect();
+    // #161: a group's passes past the class's operator GPU time, named before any other refusal.
+    let over = deep_canvas_effects::module::passes_over_budget(&doc).into_iter();
+    let held = (checked.issues.iter()).filter(|i| i.severity == "error");
+    let held = held.filter(|i| !(turned_on && missing_lobe(i.code, &i.path)));
+    let errors: Vec<Value> = over.chain(held.map(|i| i.to_json())).collect();
     // The check's lowered copy of the document is freed off the admission path: a 10,000-item
     // document's takes milliseconds of the 50 its check before it shows has (#386).
     std::thread::spawn(move || drop(checked));
@@ -820,7 +824,12 @@ pub(crate) fn admit(
     if let Some(d) = doc.as_object_mut() {
         d.insert("size".into(), json!(size));
     }
-    let frames = content_with(&doc, program, look, labels)?;
+    let unevaluated = |(code, path): (&str, String)| {
+        let what = "the document can't be evaluated";
+        vec![issue(code, &path, Value::Null, what)]
+    };
+    let frames =
+        Content::of(&doc, program, look, labels, assets.clone(), planted).map_err(unevaluated)?;
     let moving = camera_moves(&doc);
     // Frame history's upscale renders at the look's scale (#173).
     let base_scale = match look.history.mode {
@@ -863,7 +872,9 @@ pub(crate) fn admit(
     let side = u64::from(deep_scene3d_render::shadow::SIZE);
     let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * 4 * 4);
     let warm = match warm {
-        Some((raw, plants)) => warm_up(raw, &w, writer, doc_id, size, look, labels, plants)?,
+        Some((raw, plants)) => {
+            warm_up(raw, &w, writer, doc_id, size, look, labels, plants, assets)?
+        }
         None => Warm::default(),
     };
     Ok(Admitted {
@@ -878,38 +889,10 @@ pub(crate) fn admit(
     })
 }
 
-/// A checked document's frames, from its compiled motion program: a document with no camera is
-/// 2D, as a chart is, and draws by marks2d (#397).
-fn content_with(
-    doc: &Value,
-    program: Result<deep_canvas_motion::program::Program, deep_canvas_scene3d::scene::Refused>,
-    look: &Look3,
-    labels: &mut Labels,
-) -> Result<Content, Vec<Value>> {
-    let unevaluated = |(code, path): (&str, String)| {
-        vec![issue(
-            code,
-            &path,
-            Value::Null,
-            "the document can't be evaluated",
-        )]
-    };
-    Ok(if crate::flat::is_flat(doc) {
-        Content::Flat(Box::new(
-            crate::flat::Flat::new(doc, &look.roles).map_err(unevaluated)?,
-        ))
-    } else {
-        Content::Scene(Box::new(
-            program
-                .and_then(|p| Frames::with_program(doc, p, look, labels))
-                .map_err(|r| unevaluated((r.code, r.path)))?,
-        ))
-    })
-}
-
-/// A stamped document's frames, compiled again: a view rebuilt on a reopened device (#1413).
-fn content_of(doc: &Value, look: &Look3, labels: &mut Labels) -> Result<Content, Vec<Value>> {
-    content_with(doc, Frames::compile(doc), look, labels)
+/// #1729: the call's assets, files by hash, as a document's frames read them.
+fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
+    let files = files.clone();
+    Arc::new(move |sha: &str| std::fs::read(files.get(sha)?).ok())
 }
 
 /// Whether a channel moves the document's camera: its view then moves, and renders at the
@@ -952,6 +935,8 @@ struct ViewRow {
     /// Each pipeline made while drawing it, and the operator pipelines its session holds (#432).
     created: Vec<deep_scene3d_render::created::Created>,
     operator_pipelines: usize,
+    /// #1561: a 2D document's drawn frame: whether it reused the last frame's marks.
+    reused: Option<bool>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -999,13 +984,12 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     let plants = Plants::of(app.planted);
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
-    let memo = app.memo.clone();
     app.worker.call(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),
         };
-        Live::new(state.gpu.clone(), device, args, plants, path, noop, memo).run()
+        Live::new(state.gpu.clone(), device, args, plants, path, noop).run()
     })
 }
 
@@ -1081,7 +1065,6 @@ impl Live {
         plants: Plants,
         path: Path,
         noop: bool,
-        memo: Arc<deep_canvas_scene3d::memo::Memo>,
     ) -> Live {
         let most = 1 + args
             .events
@@ -1104,7 +1087,7 @@ impl Live {
             kit,
             compile,
             warming,
-            labels: Labels::sharing(memo),
+            labels: Labels::new(),
             results: Cache::new(plants.cache),
             retired: Vec::new(),
             last_bound: BTreeMap::new(),
@@ -1338,6 +1321,7 @@ impl Live {
             &mut self.labels,
             (!input).then_some((&raw, &self.plants)),
             self.plants.planted,
+            Some(reader(&self.args.assets)),
         );
         let ses = &mut self.sessions[s];
         ses.checks
@@ -1515,6 +1499,29 @@ impl Live {
                 v.window = rev.fit.history;
             }
         }
+        // #462: the looks the revision's shots and regions name, checked before it shows.
+        if let Some(v) = ses.view.as_mut() {
+            let independent = self.plants.planted == Some(Planted::RegionSidesClipIndependently);
+            if let Err(e) = v.set_regions(
+                &self.device,
+                &rev.doc,
+                &self.args.look,
+                &self.args.looks,
+                &mut self.labels,
+                crate::session3::msaa_planted(self.plants.planted),
+                independent,
+            ) {
+                let _ = crate::effects::pollster_block(scope.pop());
+                row.1 = "failed";
+                row.2 = match e["issues"].as_array() {
+                    Some(issues) => issues.clone(),
+                    None => vec![e],
+                };
+                ses.view = None;
+                self.results.release(rev.id);
+                return;
+            }
+        }
         // Frame history on the grid of the frames the view shows, one a call frame (#173).
         if let Some(v) = ses.view.as_mut() {
             let past = self.plants.history_past;
@@ -1664,7 +1671,13 @@ impl Live {
             let newer = ses.pending.is_some();
             if let Some(mut rev) = ses.current.take().filter(|_| !newer) {
                 if rev.frames.is_none() {
-                    rev.frames = content_of(&rev.doc, &self.args.look, &mut self.labels).ok();
+                    let assets = reader(&self.args.assets);
+                    // A stamped document's frames, compiled again (#1413).
+                    let program = Frames::compile(&rev.doc);
+                    let (look, plant) = (&self.args.look, self.plants.planted);
+                    let labels = &mut self.labels;
+                    rev.frames =
+                        Content::of(&rev.doc, program, look, labels, Some(assets), plant).ok();
                 }
                 if rev.frames.is_some() {
                     ses.pending = Some(rev);
@@ -2155,6 +2168,11 @@ impl Live {
                     .view
                     .as_ref()
                     .map_or((Vec::new(), 0), |v| (v.created(), v.operator_pipelines()));
+                let reused = self.sessions[s]
+                    .view
+                    .as_ref()
+                    .filter(|_| drawn)
+                    .and_then(|v| v.reused());
                 self.views.push(ViewRow {
                     session: s,
                     binds,
@@ -2170,9 +2188,9 @@ impl Live {
                     ops,
                     created,
                     operator_pipelines,
+                    reused,
                 });
             }
-            timer.resolve(&mut encoder);
             let cpu_ms = began.elapsed().as_secs_f64() * 1e3;
             deep_gpu::alloc::outside(|| self.device.queue.submit([encoder.finish()]));
             for &s in &drew {
@@ -2224,6 +2242,7 @@ impl Live {
                     self.raised(of, Some(s), vec![("validation".to_string(), e.to_string())]);
                 }
             }
+            timer.resolve_after(&self.device);
             timer.read(&self.device);
             let views_end = self.views.len();
             for ses in &mut self.sessions {
@@ -2635,6 +2654,7 @@ impl Live {
             &self.device,
             &self.kit,
             &self.args.look,
+            &self.args.looks,
             &rev.doc,
             size,
             self.t(of),
@@ -2690,6 +2710,9 @@ impl Live {
                         }
                         if self.args.reports.binds {
                             o["binds"] = json!(v.binds);
+                        }
+                        if let Some(reused) = v.reused {
+                            o["reused"] = json!(reused);
                         }
                         o
                     })
@@ -2869,6 +2892,7 @@ fn render_canonical(
     device: &Arc<Device>,
     kit: &Kit,
     look: &Look3,
+    looks: &BTreeMap<String, crate::regions::Named>,
     doc: &Value,
     size: [u32; 2],
     t: i64,
@@ -2881,10 +2905,12 @@ fn render_canonical(
     fail: &[String],
     out: Option<(&str, bool, bool)>,
 ) -> Value {
-    let _ = assets;
     let mut doc = doc.clone();
     doc["size"] = json!(size);
-    let frames = match Frames::new(&doc, look, labels) {
+    // #1729: its `mesh.asset@1` files and HDRs read from the call's assets by hash.
+    let frames = Frames::compile(&doc)
+        .and_then(|p| Frames::with_program(&doc, p, look, labels, Some(reader(assets))));
+    let frames = match frames {
         Ok(f) => f,
         Err(r) => return refused(r.code, r.path),
     };
@@ -2909,6 +2935,11 @@ fn render_canonical(
     if let Some(s) = surface {
         view.surface = s;
         view.scale = s.scale;
+    }
+    // #462: the looks its shots and regions name, each rendered whole and mixed into the frame.
+    let independent = plants.planted == Some(Planted::RegionSidesClipIndependently);
+    if let Err(e) = view.set_regions(device, &doc, look, looks, labels, planted3, independent) {
+        return e;
     }
     #[cfg(feature = "test-meter")]
     let mut results: Cache<crate::testgpu::Made> = Cache::new(cache::Planted::default());
@@ -3029,101 +3060,28 @@ fn render_canonical(
     reply
 }
 
-/// The `canonical` call: the same render a `canonical` event makes, in a process with no live
-/// session.
-pub fn canonical(app: &mut App, out: &str, call: &Value) -> Value {
-    let bad = |what: &str| refused("bad_input", what);
-    let (Some(writer), Some(doc), Some(size), Some(frame), Some(purpose)) = (
-        call["writer"].as_str().map(str::to_string),
-        call["doc"].as_str().map(PathBuf::from),
-        pair(&call["size"]),
-        call["frame"].as_u64(),
-        call["purpose"].as_str().and_then(Purpose::parse),
-    ) else {
-        return bad("canonical is {look, writer, doc, size, frame, purpose}");
-    };
-    let look = match Look3::read(&call["look"]) {
-        Ok(l) => l,
-        Err(e) => return bad(&format!("look: {e}")),
-    };
-    let fps = call["fps"].as_u64().unwrap_or(60).max(1) as i64;
-    let plants = Plants::of(app.planted);
-    let wants = |name: &str| {
-        call["targets"]
-            .as_array()
-            .is_some_and(|t| t.iter().any(|t| t == name))
-    };
-    let (final_, linear) = (wants("final"), wants("linear"));
-    let out = (final_ || linear).then(|| out.to_string());
-    let memo = app.memo.clone();
-    app.worker.call(move |state| {
-        let device = match state.gpu.recover() {
-            Ok(d) => d,
-            Err(e) => return refused("no_device", e),
-        };
-        let mut labels = Labels::sharing(memo);
-        let admitted = read_payload(&doc).and_then(|payload| {
-            admit(
-                payload,
-                &writer,
-                "01jb3790000000000000000000",
-                Some(size),
-                &look,
-                0,
-                Path::Copy,
-                &mut labels,
-                None,
-                None,
-            )
-        });
-        let doc = match admitted {
-            Ok(a) => a.doc,
-            Err(issues) => return json!({"code": "refused", "issues": issues}),
-        };
-        let kit = Kit::new(&device);
-        let t = (frame as i64 - 1) * FLICKS_PER_SECOND / fps;
-        let mut c = render_canonical(
-            &device,
-            &kit,
-            &look,
-            &doc,
-            size,
-            t,
-            purpose,
-            None,
-            None,
-            &BTreeMap::new(),
-            &mut labels,
-            &plants,
-            &[],
-            out.as_deref().map(|o| (o, final_, linear)),
-        );
-        if let Some(o) = c.as_object_mut() {
-            o.insert("frame".into(), json!(frame));
-        }
-        c
-    })
-}
+mod canonical;
+pub use canonical::*;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// #2189: #1903's every-pass scene, which the device held at 659 MB full screen at the
-    /// showpiece's floors on the copy path, is refused at check, naming bytes within 10% of that.
+    /// #2189: #1903's every-pass scene is refused at check, naming bytes within 10% of what the
+    /// device holds for it full screen at the showpiece's floors on the copy path, as amended.
     #[test]
     fn the_check_refuses_the_full_screen_every_pass_scene_naming_what_the_device_held() {
         let evidence: Value =
             serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))
                 .expect("the #1903 evidence");
-        let held = evidence["reply"]["fixtures"][0]["gpu_memory"]["peak_bytes"]
-            .as_u64()
-            .expect("the device's peak");
+        // The 659 MB it held, less the 101,842,944 B a mirror at half the internal size gave back.
+        let held = evidence["reply"]["fixtures"][0]["gpu_memory"]["peak_bytes"].as_u64();
+        let held = held.expect("the device's peak") - 101_842_944;
         let look: Value = serde_json::from_str(include_str!(
             "../../../tests/acceptance/1903/fixtures/look.json"
         ))
         .expect("the #1903 look");
-        let look = Look3::read(&look).expect("a look");
+        let look = crate::flat::CallLook::of(Look3::read(&look).expect("a look"), &Value::Null);
         let issues = admit(
             evidence["scene"].clone(),
             "agent:alpha",
@@ -3133,6 +3091,7 @@ mod tests {
             0,
             Path::Copy,
             &mut Labels::new(),
+            None,
             None,
             None,
         )

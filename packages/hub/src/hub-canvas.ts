@@ -1,12 +1,14 @@
 
 import { readFileSync } from 'node:fs';
 import type { CheckResult } from '@deepbuild/conformance';
-import { canvasClaim, docCheckOf, docResult, revisionLine, shownResult, worst, type DocCheck, type DocSpec, type Revision } from './doc-checks.js';
+import { docChecksIn } from './spec-entries.js';
+import { canvasClaim, docResult, revisionLine, shownResult, worst, type DocCheck, type DocSpec, type Revision } from './doc-checks.js';
 
 import { join } from 'node:path';
 
 import { isRecord as isObj, type JsonValue } from '@deepbuild/contracts';
 import { type Evidence, type EvidenceStore, type PutResult } from '@deepbuild/evidence';
+import { type ExtensionHost } from '@deepbuild/extension-host';
 
 import { type Connection, type EventInput, type RecordStore } from '@deepbuild/record';
 
@@ -22,15 +24,24 @@ import { refuse, ulid } from './wire.js';
 
 import type { Session, CallContext } from './session-types.js';
 type Obj = Record<string, unknown>;
-export interface HubCanvasOptions {
+/** A handle's ID, as the record's tables keep it. */
+const bare = (handle: string): string => handle.replace(/^[a-z_]+:/, '');
+/** Whether a document pins a pack, the only way it reaches what a pack fills. */
+const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
+interface HubCanvasOptions {
   doneSpec(cwd: string): unknown;
   root: Root; now: () => number; plant: Plant | undefined;
   record: () => RecordStore; store: () => EvidenceStore; libraries: () => Libraries | undefined;
+  /** The plug-ins' host, whose check kinds deep_kinds lists as the hub slot check.kind@1's fills (#1415). */
+  extensions: () => ExtensionHost | undefined;
   sessions: () => ReadonlyMap<string, Session>;
   evidence: { stored(put: PutResult, what: string): Promise<Evidence> };
   events: { append(connection: Connection, input: EventInput): Promise<void>; connection(writer: string, extra?: Partial<Connection>): Connection; agentConnection(session: string): Connection };
   agentAbove(peer: CallContext['peer']): Promise<string | undefined>;
 }
+/** How many app connections' places are kept: one let go takes each document's newest revision again. */
+const APPS_KEPT = 16;
+
 export class HubCanvas {
   constructor(private readonly options: HubCanvasOptions) {}
   private readonly docRevisions = new Map<string, Set<string>>();
@@ -42,32 +53,136 @@ export class HubCanvas {
 
   private readonly worldFile = new WorldFile(process.env.DEEP_HUB_TEST_SHOW);
 
-  /** Each presented revision for the app, in order; an app's `canvas.drawn` takes those after the last it took. */
-  private readonly presented: Obj[] = [];
+  /**
+   * Each shown document's newest revision for the app, the last presented last, each with its place in what was presented
+   * (#1866): what an app takes as it connects, and what one that fell behind has missed.
+   */
+  private readonly presented = new Map<string, { n: number; revision: Obj }>();
+  private presentations = 0;
+  /** Every revision presented since an open app last asked: what its next `canvas.drawn` takes. Nothing while none is open. */
+  private untaken: Obj[] = [];
+  private untakenFrom = 0;
+
+  private readonly refusedLayers = new Set<string>();
 
   /** The documents deep_show has named, each on the app's canvas panel. */
   private readonly shownDocs = new Set<string>();
+  private readonly unshown = new Set<string>();
 
-  private readonly drawnUpTo = new Map<string, number>();
+  /** How far each app connection has taken, the newest to ask last. */
+  private readonly drawnUpTo = new Map<number, number>();
 
   /** When an app last took what was presented: an app that took it within the last 250 ms is open (it asks every 100 ms), and draws it. */
   private appSeen = 0;
 
   private readonly appOpen = (): boolean => Date.now() - this.appSeen < 250;
 
+  /**
+   * The record's part of the world (#1868): each ask's state and each reading's latest value, of those the canvas core's
+   * documents and calls name (#1866), by handle. Each is read from the record when first named; an appended event marks
+   * the one it changed, and the next canvas call reads only that, so a call with nothing new reads no event and no ask.
+   */
+  private readonly worldRecord: Obj = {};
+  /** Counts each change to `worldRecord`, so the canvas core is sent the world again only when it changed. */
+  private worldRev = 0;
+  /** The handles read, whether or not the record held them. */
+  private readonly worldRead = new Set<string>();
+  private recording: Promise<void> = Promise.resolve();
+
+  /** An event the record took: what it changes in the world is read at the next canvas call. */
+  appended(input: EventInput): void {
+    // The planted world is built once: what the record gained since is never read (#1868's wrong program).
+    if (this.options.plant === 'canvas-world-built-once') return;
+    const { kind, data } = input;
+    const of = isObj(data) ? data : {};
+    if (kind === 'reading.recorded') this.worldRead.delete(String(of.reading));
+    else if (kind === 'ask.created') this.worldRead.delete(`ask:${input.id}`);
+    else if (kind === 'ask.batched') { for (const a of Array.isArray(of.asks) ? of.asks : []) if (isObj(a)) this.worldRead.delete(`ask:${bare(String(a.ask))}`); }
+    else if (kind === 'decision.applied') this.worldRead.delete(`ask:${bare(String(of.ask))}`);
+    else if ((kind.startsWith('ask.') || kind === 'card.taken_over' || kind === 'default.undone' || kind === 'approval.withdrawn') && typeof input.subject === 'string') this.worldRead.delete(`ask:${bare(input.subject)}`);
+  }
+
+  /** The objects named, each read again where it changed. The canvas makes one call at a time, so no two read here at once. */
+  private async worldOf(named: ReadonlySet<string>): Promise<{ objects: Obj; rev: number }> {
+    const raw = (sql: string, ...params: string[]): Promise<unknown[]> => this.options.record().raw(sql, params);
+    const once = this.options.plant === 'canvas-world-built-once';
+    if (once) named = this.worldRev ? this.worldRead : new Set((await raw(`SELECT 'ask:' || id AS handle FROM asks UNION SELECT json_extract(data, '$.reading') FROM events WHERE kind = 'reading.recorded'`) as { handle: string }[]).map((r) => r.handle));
+    // A canvas core started again was given only what its documents name.
+    for (const h of [...this.worldRead, ...Object.keys(this.worldRecord)]) if (!named.has(h)) { this.worldRead.delete(h); delete this.worldRecord[h]; }
+    const handles = [...named].filter((h) => !this.worldRead.has(h));
+    // What is marked from here on is read by the next call: an event that lands during these reads is read twice at worst.
+    for (const h of handles) this.worldRead.add(h);
+    const put = (handle: string, is: Obj): void => {
+      // An event that leaves an ask as it read (shown again, put off) changes nothing the canvas core is sent.
+      if (JSON.stringify(this.worldRecord[handle]) === JSON.stringify(is)) return;
+      this.worldRecord[handle] = is;
+      this.worldRev++;
+    };
+    try {
+      const asks = handles.filter((h) => h.startsWith('ask:')).map(bare), readings = handles.filter((h) => h.startsWith('reading:'));
+      for (const a of (asks.length ? await raw('SELECT id, session_id, status FROM asks WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(asks)) : []) as { id: string; session_id: string | null; status: string }[]) {
+        put(`ask:${a.id}`, { session: a.session_id, state: a.status === 'open' || a.status === 'later' ? 'needs_you' : 'done' });
+      }
+      for (const r of (readings.length ? await raw("SELECT session_id AS session, data FROM (SELECT value AS handle FROM json_each(?)) JOIN events e INDEXED BY events_reading ON e.kind = 'reading.recorded' AND json_extract(e.data, '$.reading') = handle ORDER BY e.log_pos", JSON.stringify(readings)) : []) as { session: string | null; data: string }[]) {
+        const d = JSON.parse(r.data) as Obj;
+        if (typeof d.value === 'number') put(String(d.reading), { session: r.session, value: d.value, as_of: Number(d.as_of ?? 0) });
+      }
+    } catch (error) {
+      // A read that fails leaves its objects marked, for the next call.
+      for (const h of handles) this.worldRead.delete(h);
+      throw error;
+    }
+    return { objects: this.worldRecord, rev: this.worldRev };
+  }
+
+  /**
+   * Whether a call has needed a pack (#3044): deep_kinds, or a document that pins one. Until then the canvas core holds
+   * no pack, so no call waits for the release's pack check, seconds of the core's time; a document that pins no pack
+   * reads nothing a pack fills (Registry: entries resolve per document through the pinned pack), so it answers the
+   * same with or without them.
+   */
+  private packsNeeded = false;
+
   /** The world the canvas core reads: the hub's live sessions, the record's asks and readings, and the world file. */
   private async canvasWorld(): Promise<CanvasWorld> {
-    const file = { ...this.worldFile.read(), packs: await this.options.libraries()?.packs.installed(this.canvas()) ?? [] };
+    const store = this.packsNeeded ? this.options.libraries()?.packs : undefined;
+    const packs = await store?.installed(this.canvas());
+    const file: Obj = { ...this.worldFile.read(), packs: packs ?? [], pack_checks: store?.checks };
+    // The hub slot check.kind@1's fills deep_kinds lists: each check kind a plug-in registered, with its kit at install (#1415).
+    const host = this.options.extensions();
+    const kits = (await host?.installed() ?? []).flatMap((p) => p.kits).filter((k) => k.slot === 'check.kind@1');
+    const fills = (await host?.checks() ?? []).map((c) => ({ slot: 'check.kind@1', fill: c.kind, kit: { verdict: kits.find((k) => k.fill === c.kind)?.verdict ?? null } }));
+    if (fills.length) file.installed = [...(Array.isArray(file.installed) ? file.installed : []), ...fills];
     const sessions = [...this.options.sessions().values()].filter((s) => !s.ended).map((s) => ({ id: s.id, thread: s.thread, name: nameOf(file, s.id, s.agent) }));
-    const record: Obj = {};
-    const asks = (await this.options.record().raw('SELECT id, session_id, status FROM asks')) as { id: string; session_id: string | null; status: string }[];
-    for (const a of asks) record[`ask:${a.id}`] = { session: a.session_id, state: a.status === 'open' || a.status === 'later' ? 'needs_you' : 'done' };
-    const readings = (await this.options.record().raw("SELECT e.session_id AS session, e.data AS data FROM events e WHERE e.kind = 'reading.recorded' ORDER BY e.log_pos")) as { session: string | null; data: string }[];
-    for (const r of readings) {
-      const d = JSON.parse(r.data) as Obj;
-      if (typeof d.reading === 'string' && typeof d.value === 'number') record[d.reading] = { session: r.session, value: d.value, as_of: Number(d.as_of ?? 0) };
+    return {
+      sessions, record: (named) => this.worldOf(named), file, docs: [...this.shownDocs], recorded: (doc) => this.recordedRevisions(doc),
+      text: (hash) => this.options.store().read(hash).then((bytes) => Buffer.from(bytes).toString('utf8'), () => ''),
+    };
+  }
+
+  /**
+   * A document's revisions in the record as the canvas core opens it from them after a restart (#1721). A call that drew
+   * the current revision again recorded it again; and a hub before #1721 counted from 1 after each restart, so only the
+   * last count is the document's.
+   */
+  private async recordedRevisions(doc: string): Promise<Obj[]> {
+    const rows = (await this.options.record().raw(`SELECT data FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string }[];
+    let out: (Obj & { rev: number; hash: string })[] = [];
+    for (const row of rows) {
+      const d = JSON.parse(row.data) as { rev: number; patch: string | null; writer: string; hash: string; thread: string | null };
+      const last = out.at(-1);
+      if (last?.rev === d.rev && last.hash === d.hash) continue;
+      if (last && d.rev <= last.rev) out = [];
+      out.push({ rev: d.rev, writer: `${d.writer}:${d.thread ?? d.writer}`, patch: d.patch, hash: d.hash });
     }
-    return { sessions, record, file, docs: [...this.shownDocs] };
+    return out;
+  }
+
+  /** A document the record holds is one the canvas core holds too, whichever call names it first (#1721); looked up once. */
+  private async named(doc: unknown): Promise<void> {
+    if (typeof doc !== 'string' || this.shownDocs.has(doc) || this.unshown.has(doc)) return;
+    if (await this.docRevision(doc)) this.shownDocs.add(doc);
+    else this.unshown.add(doc);
   }
 
   private canvas(): Canvas {
@@ -127,7 +242,19 @@ export class HubCanvas {
   }
 
   async canvasCall(call: Obj): Promise<Obj> {
+    await this.named(call.doc);
     return (await this.canvas().call(await this.canvasWorld(), call)).reply;
+  }
+
+  /**
+   * A job kind's qualification of one tool by the canvas core (#518): the call, in a world that also holds the
+   * `job_tools` it names, the encode tools of the plug-in being installed, each as its host would run it.
+   */
+  async qualifyTool(call: Obj): Promise<Obj> {
+    const { job_tools: tools, ...rest } = call;
+    const world = await this.canvasWorld();
+    const file = Array.isArray(tools) && tools.length ? { ...world.file, job_tools: tools } : world.file;
+    return (await this.canvas().call({ ...world, file }, rest)).reply;
   }
 
   /**
@@ -136,6 +263,7 @@ export class HubCanvas {
    */
   async show(as: { session: string | null } | { you: true }, call: Obj): Promise<Obj> {
     if (typeof call.doc === 'string') this.shownDocs.add(call.doc);
+    if (pinsPacks(call.document) || (call.patch !== undefined && JSON.stringify(call.patch).includes('packs'))) this.packsNeeded = true;
     // The planted hub stamps the writer the payload claims (#806's wrong program): a session whose thread it names.
     if (this.options.plant === 'deep-show-writer-from-payload' && 'session' in as && isObj(call.document) && typeof call.document.writer === 'string') {
       const claimed = [...this.options.sessions().values()].find((s) => `agent:${s.thread}` === (call.document as Obj).writer);
@@ -151,6 +279,10 @@ export class HubCanvas {
       let rev = call.rev;
       if (rev === null) rev = ((await this.canvasCall({ call: 'revisions', doc: call.doc })).revisions as { rev: number; state: string }[] | undefined)?.find((r) => r.state === 'current')?.rev ?? 0;
       return this.canvasCall({ ...call, rev, session: as.session });
+    }
+    // A diagnostic mode of the current revision is a render-back too: the session's own (#411).
+    if (typeof call.mode === 'string' && !('document' in call) && !('patch' in call) && !('session' in as && as.session)) {
+      return { outcome: 'refused', code: 'no_session', mode: call.mode, issues: [], snapshots: [], drawn: [] };
     }
     if (isObj(call.document)) {
       const held = await this.preparePackAssets(call.document);
@@ -168,8 +300,12 @@ export class HubCanvas {
     if (ofHub) { const { claim: _claim, ...rest } = call; call = rest; }
     const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call });
     const reply = game.assets.length ? { ...drawn, assets: game.assets } : drawn;
-    if (presented) await this.recordRevision(as, presented, reply);
-    if (call.check === true && typeof reply.result === 'string') {
+    // In the canvas core's order: the record's order is the one a restart opens the document in (#1721).
+    if (presented) await (this.recording = this.recording.catch(() => undefined).then(() => this.recordRevision(as, presented, reply)));
+    // A claim the world file defines keeps the canvas core's verdict on its deliverables (#393 AC3, which #806's
+    // replay holds the hub to): that verdict is the check the core just ran, and no spec gives the claim a run (#3044).
+    const fixture = typeof call.claim === 'string';
+    if (call.check === true && typeof reply.result === 'string' && !fixture) {
       const hash = typeof presented?.hash === 'string' ? presented.hash : (await this.docRevision(String(call.doc)))?.hash;
       reply.result = worst([reply.result, hash ? await this.recordedResult(String(call.doc), hash, ofHub) : 'INCONCLUSIVE']);
     }
@@ -222,12 +358,23 @@ export class HubCanvas {
   }
 
   /**
+   * deep_query (#411, #1725): a revision's evaluated rows, its summary or the why behind a value, read by the session
+   * the call binds to, as deep_show binds; bound to none, the canvas core answers no_session.
+   */
+  async query(session: string | null, args: Obj): Promise<Obj> {
+    const call: Obj = { call: 'deep_query', session };
+    for (const [k, v] of Object.entries(args)) if (v !== null && v !== undefined) call[k] = v;
+    return this.canvasCall(call);
+  }
+
+  /**
    * deep_kinds (#412): the canvas core's listing, words, guides and gallery. It reads and changes nothing, so it needs
    * no session; a refusal is the canvas core's error@2, at its path under the call's arguments.
    */
   async kinds(args: Obj): Promise<Obj> {
-    // Asset search and fetch (#1731) span the enabled libraries, which the hub reads; the canvas core holds none.
-    if (args.op === 'assets' || args.op === 'fetch') return this.assets(args);
+    // Asset search (#1731) spans the enabled libraries, which the hub reads; the canvas core holds none.
+    if (args.op === 'assets') return this.assets(args);
+    this.packsNeeded = true;
     const call: Obj = { call: 'deep_kinds' };
     for (const [k, v] of Object.entries(args)) if (v !== null) call[k] = v;
     const reply = await this.canvasCall(call);
@@ -237,12 +384,12 @@ export class HubCanvas {
   }
 
   /**
-   * deep_kinds `assets` and `fetch` (#1731): one ranked list over the enabled libraries' rows, and a fetch of one row
-   * by its library and id, held on your answer, refused naming why, or BLOCKED with one unblock ask.
+   * deep_kinds `assets` and deep_job `fetch` (#1731, #3525): one ranked list over the enabled libraries' rows, and a
+   * fetch of one row by its library and id, held on your answer, refused naming why, or BLOCKED with one unblock ask.
    */
-  private async assets(args: Obj): Promise<Obj> {
+  async assets(args: Obj): Promise<Obj> {
     const libraries = this.options.libraries();
-    if (!libraries) throw refuse('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', 'deep_kinds', true);
+    if (!libraries) throw refuse('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', args.op === 'fetch' ? 'deep_job' : 'deep_kinds', true);
     for (const k of Object.keys(args)) {
       const takes = args.op === 'assets' ? ['op', 'query', 'kind', 'size_m', 'license', 'limit'] : ['op', 'library', 'id', 'pack', 'asset'];
       if (args[k] !== null && args[k] !== undefined && !takes.includes(k)) throw refuse('unlisted_field', `/params/arguments/${k}`, `Leave out ${k}: ${String(args.op)} takes only ${takes.slice(1).join(', ')}.`, k);
@@ -285,21 +432,19 @@ export class HubCanvas {
     await this.options.events.append({ ...connection, ...(agent ? { agent } : {}) }, {
       v: 2, id: ulid(ts), kind: 'doc.patched', ts, subject: `doc:${String(p.doc)}`, evidence: [hash],
       data: {
-        doc: `doc:${String(p.doc)}`, rev: Number(p.rev), patch: null, writer: writer.kind,
-        achieved: { created: {}, updated: count('changed'), deleted: {}, unchanged: count('changed') + count('created') + count('removed') === 0 },
+        doc: `doc:${String(p.doc)}`, rev: Number(p.rev), patch: typeof p.patch === 'string' ? p.patch : null, writer: writer.kind,
+        achieved: isObj(reply.achieved) ? reply.achieved : { created: {}, updated: count('changed'), deleted: {}, unchanged: count('changed') + count('created') + count('removed') === 0 },
         hash, layer: String(p.layer), thread: writer.kind === 'agent' ? writer.id : null,
       } as JsonValue,
     });
-    this.presented.push({ doc: p.doc, rev: p.rev, rect: p.rect, layers: p.layers, session });
+    this.present({ doc: p.doc, rev: p.rev, rect: p.rect, layers: p.layers, session });
     if (writer.kind === 'agent') await this.plantedFigure(String(p.doc), Number(p.rev), hash);
     await this.staleOnRevision(String(p.doc), { rev: Number(p.rev), hash });
   }
 
   /** The document checks a worktree's spec names (#1723). */
   docChecksOf(worktree: string): Map<string, DocCheck> {
-    const spec = this.options.doneSpec(worktree);
-    const checks = isObj(spec) && isObj(spec.checks) ? spec.checks : {};
-    return new Map(Object.entries(checks).flatMap(([name, c]) => { const d = docCheckOf(c); return d ? [[name, d] as const] : []; }));
+    return docChecksIn(this.options.doneSpec(worktree));
   }
   /** A document's newest recorded revision. */
   async docRevision(doc: string): Promise<Revision | undefined> {
@@ -309,6 +454,7 @@ export class HubCanvas {
   /** The canvas verdict for a claim holding just this document check, with the revision in its key. */
   async documentCheck(run: { run: string; check: string; claim: string }, spec: DocSpec): Promise<CheckResult & { stdout: string }> {
     const [owner] = (await this.options.record().raw(`SELECT session_id FROM claims WHERE id = ?`, [run.claim.slice(6)])) as { session_id: string | null }[];
+    await this.named(spec.doc);
     const world = await this.canvasWorld();
     const handle = `${run.claim}#${run.check}`;
     world.file = { ...world.file, claims: { ...(isObj(world.file.claims) ? world.file.claims : {}), [handle]: canvasClaim(owner?.session_id ?? '', run.check, spec) } };
@@ -325,6 +471,8 @@ export class HubCanvas {
   }
   /** The revisions this claim's document checks read, retained for its verdict's key. */
   revisionsOf(claim: string): ReadonlySet<string> | undefined { return this.docRevisions.get(claim); }
+  /** A claim let go (#1866): the revisions its checks read are its verdict's, in the record. */
+  letGo(claim: string): void { this.docRevisions.delete(claim); }
   /** A new revision makes verdicts keyed by another revision stale. */
   private async staleOnRevision(doc: string, at: Revision): Promise<void> {
     const rows = (await this.options.record().raw(`SELECT v.handle AS verdict, f.value AS line FROM verdicts v JOIN json_each(v.key, '$.doc_revisions') f WHERE v.stale = 0 AND f.value LIKE ?`, [`doc:${doc}@%`])) as { verdict: string; line: string }[];
@@ -345,7 +493,7 @@ export class HubCanvas {
     const libraries = this.options.libraries();
     if (!libraries) return { status: 'BLOCKED', outcome: 'refused', cause: 'The asset host is not ready.', snapshots: [] };
     // #1958: a pack version the store lacks doesn't refuse the document; the canvas core opens it, its instances kept and skipped.
-    await libraries.packs.shipped(this.canvas());
+    if (pinsPacks(document)) await libraries.packs.shipped(this.canvas());
     for (const { pack, asset } of libraries.packs.used(document)) {
       const fetched = await libraries.fetchPack(pack, asset.path);
       if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] };
@@ -360,8 +508,8 @@ export class HubCanvas {
     if (held) return held;
     const game = await this.gameAssets({ document: params.document });
     if (game.refused) return game.refused;
-    const packs = this.options.libraries()!.packs.all();
-    const rendered = await renderStill(game.call.document, params.still, this.options.root.evidence, packs);
+    const store = this.options.libraries()!.packs;
+    const rendered = await renderStill(game.call.document, params.still, this.options.root.evidence, store.all(), store.checks);
     const hash = (rendered.snapshots as Obj[] | undefined)?.[0]?.sha256;
     if (rendered.outcome !== 'presented' || typeof hash !== 'string') return { status: 'BLOCKED', cause: `No still could be drawn: ${JSON.stringify(rendered)}` };
     // The canvas store's bytes are rehashed before they leave the hub; neither an input path nor an output path
@@ -383,13 +531,53 @@ export class HubCanvas {
     return this.canvasCall(call);
   }
 
-  /** What the app has yet to draw: every revision presented after the last it took. */
-  drawnBy(context: CallContext): Obj {
+  /** A revision for the app to draw: its document's newest, and one more an open app takes. */
+  private present(revision: Obj): void {
+    if (!this.appOpen()) {
+      this.untaken = [];
+      this.untakenFrom = this.presentations;
+    }
+    const doc = String(revision.doc);
+    this.presented.delete(doc);
+    this.presented.set(doc, { n: ++this.presentations, revision });
+    if (this.appOpen()) this.untaken.push(revision);
+    else this.untakenFrom = this.presentations;
+  }
+
+  /**
+   * What the app has yet to draw: every revision presented since it last asked; or, as it connects or once it fell
+   * behind, the newest of each document it hasn't taken, never the history (#1866).
+   */
+  async drawnBy(params: Obj, context: CallContext): Promise<Obj> {
+    await this.recordRefused(params.refused);
     this.appSeen = Date.now();
-    const key = context.role;
-    const from = this.drawnUpTo.get(key) ?? 0;
-    this.drawnUpTo.set(key, this.presented.length);
-    return { presented: this.presented.slice(from) };
+    const app = context.conn ?? 0;
+    const from = this.drawnUpTo.get(app) ?? -1;
+    this.drawnUpTo.delete(app);
+    this.drawnUpTo.set(app, this.presentations);
+    for (const oldest of this.drawnUpTo.keys()) { if (this.drawnUpTo.size <= APPS_KEPT) break; this.drawnUpTo.delete(oldest); }
+    if (from === this.presentations) return { presented: [] };
+    const presented = from === this.untakenFrom ? this.untaken : [...this.presented.values()].filter((p) => p.n > from).map((p) => p.revision);
+    this.untaken = [];
+    this.untakenFrom = this.presentations;
+    return { presented };
+  }
+  private async recordRefused(refused: unknown): Promise<void> {
+    if (refused === undefined) return;
+    if (!Array.isArray(refused)) throw refuse('type', '/params/refused', 'Give refused as a list of {doc, rev, layer, reason}.', refused);
+    for (const [i, r] of refused.entries()) {
+      if (!isObj(r) || typeof r.doc !== 'string' || !/^[0-9A-Za-z]+$/.test(r.doc) || !Number.isSafeInteger(r.rev) || typeof r.layer !== 'string' || typeof r.reason !== 'string' || !r.reason) {
+        throw refuse('type', `/params/refused/${i}`, 'Give each refused layer as {doc, rev, layer, reason}.', r);
+      }
+      const key = `${r.doc}@${String(r.rev)}/${r.layer}: ${r.reason}`;
+      if (this.refusedLayers.has(key)) continue;
+      const ts = this.options.now();
+      await this.options.events.append(this.options.events.connection('core'), {
+        v: 1, id: ulid(ts), kind: 'layer.refused', ts, subject: `doc:${r.doc}`,
+        data: { doc: `doc:${r.doc}`, rev: Number(r.rev), layer: r.layer, reason: r.reason } as JsonValue,
+      });
+      this.refusedLayers.add(key);
+    }
   }
   close(): void { this.canvasCore?.close(); }
 }

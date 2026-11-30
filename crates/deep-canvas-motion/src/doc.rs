@@ -95,6 +95,17 @@ pub struct Channel {
     pub glide: Option<Curve>,
     /// #494: a path channel's keys.
     pub path: Option<PathKeys>,
+    /// #468: a focus pull's keys on `dof.focus`, in key order, when one names an item: each
+    /// key's value is then its index, and what it names is here.
+    pub named: Option<Vec<FocusKey>>,
+}
+
+/// What a focus pull's key names (#468; Camera `camera@1`: lens): a distance in m, or an item
+/// (`ID` or `ID#anchor`) whose evaluated distance at t the key stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FocusKey {
+    At(f64),
+    Item(String),
 }
 
 impl Channel {
@@ -421,6 +432,8 @@ pub enum DriverInput {
     Remap(String, bool),
     /// `<module>.<name>`: a canvas module's array, such as one a stepping module writes (#497).
     Array(String),
+    /// #539: `controls/<id>/hover/<k>`, a pick control.s hover, keyed `<id>/hover/<k>` (crate::hover).
+    Hover(String),
 }
 
 /// Each axis's `[min, max]`, `None` for an axis a limit leaves free.
@@ -445,7 +458,7 @@ pub enum Kind {
     },
     FollowPath {
         points: Vec<[f64; 2]>,
-        fraction: f64,
+        fraction: crate::constraint::Fraction,
         orient: bool,
         offset: [f64; 2],
     },
@@ -993,8 +1006,8 @@ pub(crate) fn ease_of(value: &Value, path: &str) -> Result<Ease, Refused> {
     let single = value.as_object().filter(|o| o.len() == 1);
     if let Some(Value::Object(e)) = single.and_then(|o| o.get("ease")) {
         let name = e.get("name").and_then(Value::as_str);
-        return match Ease::NAMES.iter().find(|(n, _)| Some(*n) == name) {
-            Some((_, ease)) => Ok(*ease),
+        return match name.and_then(Ease::named) {
+            Some(ease) => Ok(ease),
             None => refuse("bad_interp", format!("{path}/ease/name")),
         };
     }
@@ -1342,6 +1355,11 @@ fn follow_of(
     })
 }
 
+/// The keyed value an iris's radius channel writes, by its transition's ID.
+pub fn iris_radius(transition: &str) -> String {
+    format!("transitions/{transition}/iris/radius")
+}
+
 fn target_of(text: &str, in_clip: bool, path: &str) -> Result<Target, Refused> {
     let parts: Vec<&str> = text.split('/').collect();
     let (owner, field) = if in_clip {
@@ -1357,6 +1375,14 @@ fn target_of(text: &str, in_clip: bool, path: &str) -> Result<Target, Refused> {
             ["data", name] if !name.is_empty() => {
                 return Ok(Target {
                     owner: format!("data/{name}"),
+                    field: vec!["value".into()],
+                })
+            }
+            // #466: an iris's radius, keyed as a value of its own (Transition: operator, iris
+            // and dip: `radius: channel`).
+            ["transitions", id, "iris", "radius"] if !id.is_empty() => {
+                return Ok(Target {
+                    owner: format!("data/{}", iris_radius(id)),
                     field: vec!["value".into()],
                 })
             }
@@ -1391,7 +1417,7 @@ fn driver_of(id: &str, d: &Map<String, Value>) -> Result<Driver, Refused> {
     };
     // The R1 subset compiles to motion's own ops; the rest of the closed function list, through
     // the core's expressions, at compile (an empty postfix).
-    let expr = deep_canvas::document::packs::postfix(text).unwrap_or_default();
+    let expr = crate::view::steps(text);
     let mut vars = Vec::new();
     let mut inputs = Vec::new();
     for (name, v) in d
@@ -1410,6 +1436,10 @@ fn driver_of(id: &str, d: &Map<String, Value>) -> Result<Driver, Refused> {
         };
         if text == "time" {
             inputs.push((name.clone(), DriverInput::Time));
+            continue;
+        }
+        if let Some(h) = crate::hover::input(text) {
+            inputs.push((name.clone(), h));
             continue;
         }
         if let Some(c) = text
@@ -1616,8 +1646,8 @@ fn rest_on_of(c: &Map<String, Value>, path: &str) -> Result<RestOn, Refused> {
     })
 }
 
-/// A constraint of any kind but `limit`. `follow_stream` is the data module's, which this build
-/// may lack; every other kind motion doesn't fill is refused as unknown.
+/// A constraint of any kind but `limit` and those the core gives another module; every other
+/// kind motion doesn't fill is refused as unknown.
 fn constraint_of(id: &str, c: &Map<String, Value>) -> Result<Constraint, Refused> {
     let path = format!("constraints/{id}");
     let owner = id_of(c, "owner", &path)?;
@@ -1647,7 +1677,21 @@ fn constraint_of(id: &str, c: &Map<String, Value>) -> Result<Constraint, Refused
             }
             Kind::FollowPath {
                 points,
-                fraction: num_or("fraction", 0.0)?,
+                // #1960: `fraction: {path}` is the number at that path, as a driver's var reads one.
+                fraction: match c
+                    .get("fraction")
+                    .and_then(Value::as_object)
+                    .filter(|f| f.len() == 1)
+                    .and_then(|f| f.get("path"))
+                {
+                    Some(Value::String(text)) => crate::constraint::Fraction::Path(target_of(
+                        text,
+                        false,
+                        &at("fraction/path"),
+                    )?),
+                    _ => crate::constraint::Fraction::of(c.get("fraction"))
+                        .or_else(|code| refuse(code, at("fraction")))?,
+                },
                 orient: flag("orient"),
                 offset: pair(c.get("offset"), &at("offset"))?,
             }
@@ -1735,7 +1779,6 @@ fn constraint_of(id: &str, c: &Map<String, Value>) -> Result<Constraint, Refused
                 Some(_) => Some(rest_on_of(c, &path)?),
             },
         },
-        Some("follow_stream") => return refuse("module_missing", at("kind")),
         _ => return refuse("unknown_kind", at("kind")),
     };
     Ok(Constraint {
@@ -1765,852 +1808,8 @@ pub fn follow_spec(f: &Map<String, Value>, path: &str) -> Result<follow::Spec, R
     follow_spec_of(f, &Ctx::of((60, 1)), path)
 }
 
-/// A follow channel's `follow` on held keys or a control's value (#489): its source, its model
-/// and its outputs. A `follow` naming `source.control` and its option `values` is #417's.
-fn follow_spec_of(f: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<follow::Spec, Refused> {
-    let source = match f.get("source") {
-        Some(Value::String(s)) => match s
-            .strip_prefix("controls/")
-            .and_then(|r| r.strip_suffix("/value"))
-        {
-            Some(id) if !id.is_empty() => follow::Source::Control(id.to_string()),
-            _ => return refuse("bad_path", format!("{path}/source")),
-        },
-        Some(Value::Object(o)) => {
-            let Some(Value::Object(keys)) = o.get("keys") else {
-                return refuse("bad_doc", format!("{path}/source"));
-            };
-            let mut list = Vec::new();
-            for (kid, k) in keys {
-                let kpath = format!("{path}/source/keys/{kid}");
-                // The source holds between its changes: a key that moves is a varying source.
-                match k.get("interp").and_then(Value::as_str) {
-                    None | Some("hold") => {}
-                    Some(_) => return refuse("varying_source", kpath),
-                }
-                list.push((
-                    time_of(k.get("t"), ctx, &format!("{kpath}/t"))?,
-                    number(k.get("value"), &format!("{kpath}/value"))?,
-                ));
-            }
-            list.sort_by_key(|(t, _)| *t);
-            if list.is_empty() {
-                return refuse("bad_doc", format!("{path}/source/keys"));
-            }
-            follow::Source::Keys(list)
-        }
-        _ => return refuse("bad_doc", format!("{path}/source")),
-    };
-    let Some(Value::Object(m)) = f.get("model") else {
-        return refuse("bad_doc", format!("{path}/model"));
-    };
-    let mpath = format!("{path}/model");
-    let positive = |o: &Map<String, Value>, k: &str, d: Option<f64>| -> Result<f64, Refused> {
-        let v = match (o.get(k), d) {
-            (None, Some(d)) => d,
-            (v, _) => number(v, &format!("{mpath}/{k}"))?,
-        };
-        if v > 0.0 {
-            Ok(v)
-        } else {
-            refuse("out_of_range", format!("{mpath}/{k}"))
-        }
-    };
-    let model = if let Some(Value::Object(s)) = m.get("spring") {
-        follow::Model::Spring(spring_of(s, &format!("{mpath}/spring"))?)
-    } else if let Some(Value::Object(o)) = m.get("first_order") {
-        let tau = o.get("tau").and_then(Value::as_f64);
-        follow::Model::FirstOrder {
-            tau_up: positive(o, "tau_up", tau)?,
-            tau_down: positive(o, "tau_down", tau)?,
-        }
-    } else if let Some(Value::Object(o)) = m.get("rate_limit") {
-        follow::Model::RateLimit {
-            max: positive(o, "max", None)?,
-        }
-    } else if let Some(Value::Object(o)) = m.get("transition") {
-        let span = seconds_of(o.get("span"), ctx, &format!("{mpath}/transition/span"))?;
-        if span <= 0 {
-            return refuse("out_of_range", format!("{mpath}/transition/span"));
-        }
-        let along = match interp_of(o.get("interp"), &format!("{mpath}/transition/interp"))? {
-            Interp::Ease(e) => follow::Along::Ease(e.ease),
-            Interp::Bezier { x1, y1, x2, y2 } => {
-                follow::Along::Bezier(crate::curve::Bezier::new(x1, y1, x2, y2))
-            }
-            Interp::Linear => follow::Along::Linear,
-            _ => return refuse("bad_interp", format!("{mpath}/transition/interp")),
-        };
-        follow::Model::Transition { span, along }
-    } else {
-        return refuse("bad_doc", mpath);
-    };
-    let outputs: Vec<&str> = match f.get("outputs") {
-        None => vec!["value"],
-        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
-        Some(_) => return refuse("bad_doc", format!("{path}/outputs")),
-    };
-    if let Some(bad) = outputs
-        .iter()
-        .find(|o| !matches!(**o, "value" | "rate" | "integral"))
-    {
-        return refuse("bad_doc", format!("{path}/outputs/{bad}"));
-    }
-    let (rate, integral) = (outputs.contains(&"rate"), outputs.contains(&"integral"));
-    if matches!(model, follow::Model::Transition { .. }) && (rate || integral) {
-        return refuse("bad_doc", format!("{path}/outputs"));
-    }
-    Ok(follow::Spec {
-        source,
-        model,
-        rate,
-        integral,
-    })
-}
-
-/// The code a `per_loop` on a document that doesn't loop is refused with.
-pub const PER_LOOP_NO_LOOP: &str = "per_loop_no_loop";
-
-/// One modifier: `{wave: {...}}`, `{noise: {...}}`, `{pulse: {...}}` or `{limits: {...}}`, or
-/// the same with its kind in `kind`; each takes an `influence` (1).
-fn modifier_of(
-    m: &Value,
-    ctx: &Ctx,
-    transport: &Transport,
-    path: &str,
-    channel: &str,
-    // The channel's id when its times are on the timeline (not in a clip), for the literal notice.
-    placed: Option<&str>,
-) -> Result<Modifier, Refused> {
-    let Value::Object(m) = m else {
-        return refuse("bad_doc", path);
-    };
-    let (kind, body, at) = match m.get("kind").and_then(Value::as_str) {
-        Some(k) => (k.to_string(), m, path.to_string()),
-        None => match m.iter().find(|(k, v)| v.is_object() && *k != "influence") {
-            Some((k, Value::Object(b))) => (k.clone(), b, format!("{path}/{k}")),
-            _ => return refuse("bad_doc", path),
-        },
-    };
-    let num = |k: &str, d: f64| -> Result<f64, Refused> {
-        match body.get(k) {
-            None => Ok(d),
-            v => number(v, &format!("{at}/{k}")),
-        }
-    };
-    let rate = || -> Result<Rate, Refused> {
-        match body.get("per_loop") {
-            Some(v) => {
-                let n = v.as_u64().filter(|n| (1..=u64::from(u16::MAX)).contains(n));
-                let Some(n) = n else {
-                    return refuse("out_of_range", format!("{at}/per_loop"));
-                };
-                let span = match (transport.wrap, transport.span) {
-                    (true, Some(span)) => span,
-                    _ => return refuse(PER_LOOP_NO_LOOP, channel),
-                };
-                Ok(Rate::PerLoop { n: n as u16, span })
-            }
-            None if body.contains_key("period") => {
-                let p = num("period", 1.0)?;
-                if p <= 0.0 {
-                    return refuse("out_of_range", format!("{at}/period"));
-                }
-                Ok(Rate::Hz(1.0 / p))
-            }
-            None => Ok(Rate::Hz(num("frequency", 1.0)?)),
-        }
-    };
-    let kind = match kind.as_str() {
-        "wave" => ModKind::Wave {
-            amplitude: num("amplitude", 1.0)?,
-            rate: rate()?,
-            phase: num("phase", 0.0)?,
-            offset: num("offset", 0.0)?,
-        },
-        "noise" => ModKind::Noise {
-            amplitude: num("amplitude", 1.0)?,
-            rate: rate()?,
-            seed: match body.get("seed") {
-                None => 0,
-                Some(v) => v
-                    .as_u64()
-                    .map_or_else(|| refuse("out_of_range", format!("{at}/seed")), Ok)?,
-            },
-        },
-        "quantize" => {
-            let hz = num("hz", 0.0)?;
-            if hz <= 0.0 {
-                return refuse("out_of_range", format!("{at}/hz"));
-            }
-            ModKind::Quantize {
-                hz,
-                jump: jump_of(body.get("jump"), &format!("{at}/jump"))?,
-            }
-        }
-        "limits" => {
-            let (min, max) = (num("min", f64::MIN)?, num("max", f64::MAX)?);
-            // Limits written upside down hold no value.
-            if min > max {
-                return refuse("out_of_range", format!("{at}/min"));
-            }
-            ModKind::Limits { min, max }
-        }
-        "pulse" => {
-            let shape = match body.get("shape") {
-                None => Shape::ThereAndBack,
-                Some(Value::String(s)) if s == "there_and_back" => Shape::ThereAndBack,
-                Some(Value::String(s)) if s == "pause" => Shape::Pause(1.0 / 3.0),
-                Some(Value::String(s)) if s == "wiggle" => Shape::Wiggle(2.0),
-                Some(Value::Object(o)) if o.contains_key("pause") => Shape::Pause(
-                    o["pause"]
-                        .get("share")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(1.0 / 3.0),
-                ),
-                Some(Value::Object(o)) if o.contains_key("wiggle") => Shape::Wiggle(
-                    o["wiggle"]
-                        .get("count")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(2.0),
-                ),
-                Some(_) => return refuse("bad_doc", format!("{at}/shape")),
-            };
-            let ease = match body.get("ease") {
-                None => ease::named("sigmoid", Some(10.0)).unwrap_or(Named::Smoothstep),
-                Some(e) => named_of(e, &format!("{at}/ease"))?,
-            };
-            ModKind::Pulse {
-                at: match placed {
-                    Some(id) => placed_time_of(body.get("at"), ctx, &format!("{at}/at"), id)?,
-                    None => time_of(body.get("at"), ctx, &format!("{at}/at"))?,
-                },
-                span: time_of(body.get("span"), ctx, &format!("{at}/span"))?,
-                amount: num("amount", 1.0)?,
-                shape,
-                ease,
-            }
-        }
-        _ => return refuse("bad_doc", format!("{path}/kind")),
-    };
-    let influence = match m.get("influence").or_else(|| body.get("influence")) {
-        None => 1.0,
-        v => number(v, &format!("{path}/influence"))?,
-    };
-    Ok(Modifier { kind, influence })
-}
-
-fn channel_of(
-    id: &str,
-    c: &Map<String, Value>,
-    in_clip: bool,
-    ctx: &Ctx,
-    transport: &Transport,
-    path: &str,
-    labels: &mut Vec<String>,
-) -> Result<Channel, Refused> {
-    let Some(Value::String(target)) = c.get("target") else {
-        return refuse("bad_path", format!("{path}/target"));
-    };
-    let target = target_of(target, in_clip, &format!("{path}/target"))?;
-    let ty = match c.get("type").and_then(Value::as_str) {
-        Some("f32") | None => ValueType::F32,
-        Some("color") => match c.get("space").and_then(Value::as_str) {
-            Some("oklab") | None => ValueType::Color,
-            _ => return refuse("bad_space", format!("{path}/space")),
-        },
-        Some("vec2" | "vec3") => ValueType::Vec,
-        Some("quat") => ValueType::Quat,
-        Some("angle") => ValueType::Angle,
-        Some("bool") => ValueType::Bool,
-        Some("enum") => ValueType::Enum,
-        Some("path") => ValueType::Path,
-        _ => return refuse("bad_type", format!("{path}/type")),
-    };
-    let width = match c.get("type").and_then(Value::as_str) {
-        Some("vec2") => 2,
-        Some("quat") => 4,
-        Some("color" | "vec3") => 3,
-        _ => 1,
-    };
-    let absolute = match (ty, c.get("space").and_then(Value::as_str)) {
-        (ValueType::Angle, Some("absolute")) => true,
-        (ValueType::Angle, None | Some("shortest")) => false,
-        (ValueType::Angle, Some(_)) => return refuse("bad_space", format!("{path}/space")),
-        _ => false,
-    };
-    let range = match c.get("range") {
-        None => None,
-        Some(Value::Array(r)) if r.len() == 2 => {
-            let (lo, hi) = (
-                number(r.first(), &format!("{path}/range/0"))?,
-                number(r.get(1), &format!("{path}/range/1"))?,
-            );
-            if lo > hi {
-                return refuse("out_of_range", format!("{path}/range"));
-            }
-            Some((lo, hi))
-        }
-        Some(_) => return refuse("bad_doc", format!("{path}/range")),
-    };
-    if c.get("mode").and_then(Value::as_str) == Some("follow") {
-        if in_clip || ty != ValueType::F32 {
-            return refuse("bad_doc", format!("{path}/mode"));
-        }
-        let Some(Value::Object(f)) = c.get("follow") else {
-            return refuse("bad_doc", format!("{path}/follow"));
-        };
-        return Ok(Channel {
-            id: id.to_string(),
-            target,
-            ty,
-            curve: Curve::new(Vec::new()),
-            modifiers: Vec::new(),
-            follow: Some(follow_spec_of(f, ctx, &format!("{path}/follow"))?),
-            range,
-            glide: None,
-            path: None,
-        });
-    }
-    let mut keys = Vec::new();
-    let mut path_shapes: Vec<(String, Option<crate::morph::Shape>, Option<String>)> = Vec::new();
-    let strict = match (ty, c.get("morph").and_then(Value::as_str), c.get("morph")) {
-        (_, _, None) => false,
-        (ValueType::Path, Some("match"), _) => false,
-        (ValueType::Path, Some("strict"), _) => true,
-        _ => return refuse("bad_doc", format!("{path}/morph")),
-    };
-    // A frame's layout is a channel target: its keys may glide, the value itself held.
-    let glides = !in_clip && ty == ValueType::Enum && target.field == ["params", "layout"];
-    let mut glide: Vec<Key> = Vec::new();
-    let Some(Value::Object(map)) = c.get("keys") else {
-        return refuse("bad_doc", format!("{path}/keys"));
-    };
-    for (kid, key) in map {
-        let kpath = format!("{path}/keys/{kid}");
-        let Value::Object(key) = key else {
-            return refuse("bad_doc", kpath);
-        };
-        let t = if in_clip {
-            time_of(key.get("t"), ctx, &format!("{kpath}/t"))?
-        } else {
-            placed_time_of(
-                key.get("t"),
-                ctx,
-                &format!("{kpath}/t"),
-                &format!("{id}/{kid}"),
-            )?
-        };
-        let value = match (ty, key.get("value")) {
-            (ValueType::F32 | ValueType::Angle, v) => vec![number(v, &format!("{kpath}/value"))?],
-            (ValueType::Bool, Some(Value::Bool(b))) => vec![if *b { 1.0 } else { 0.0 }],
-            (ValueType::Enum, Some(Value::String(s))) => {
-                let i = labels.iter().position(|l| l == s).unwrap_or_else(|| {
-                    labels.push(s.clone());
-                    labels.len() - 1
-                });
-                vec![i as f64]
-            }
-            (ValueType::Color | ValueType::Vec | ValueType::Quat, Some(Value::Array(parts)))
-                if parts.len() == width =>
-            {
-                parts
-                    .iter()
-                    .enumerate()
-                    .map(|(i, p)| number(Some(p), &format!("{kpath}/value/{i}")))
-                    .collect::<Result<_, _>>()?
-            }
-            // #494: a path key's value is an SVG path string, or another item's path by `of`.
-            (ValueType::Path, Some(v)) => {
-                match v.get("of").and_then(Value::as_str) {
-                    Some(of) if !in_clip => {
-                        path_shapes.push((kid.clone(), None, Some(of.to_string())))
-                    }
-                    Some(_) => return refuse("out_of_range", format!("{kpath}/value")),
-                    None => match crate::morph::of_value(v) {
-                        Some(shape) => path_shapes.push((kid.clone(), Some(shape), None)),
-                        None => return refuse("bad_path", format!("{kpath}/value")),
-                    },
-                }
-                Vec::new()
-            }
-            _ => return refuse("out_of_range", format!("{kpath}/value")),
-        };
-        let mut interp = match (ty, key.get("interp")) {
-            (ValueType::Bool | ValueType::Enum, None) => Interp::Hold,
-            (_, v) => interp_of(v, &format!("{kpath}/interp"))?,
-        };
-        if glides {
-            if matches!(
-                interp,
-                Interp::Spring(_) | Interp::Auto { .. } | Interp::CatmullRom | Interp::Table
-            ) {
-                return refuse("bad_interp", format!("{kpath}/interp"));
-            }
-            glide.push(Key::new(kid, t, Vec::new(), interp));
-            interp = Interp::Hold;
-        }
-        if matches!(ty, ValueType::Bool | ValueType::Enum) && interp != Interp::Hold {
-            return refuse("bad_interp", format!("{kpath}/interp"));
-        }
-        if matches!(
-            interp,
-            Interp::Spring(_) | Interp::Auto { .. } | Interp::CatmullRom
-        ) && ty != ValueType::F32
-        {
-            return refuse("bad_interp", format!("{kpath}/interp"));
-        }
-        let mut k = Key::new(kid, t, value, interp);
-        k.turns = (ty == ValueType::Quat).then_some(ctx.arc);
-        // #494: a vec key's travel; a path key's takes its sub-paths once they're matched.
-        if let Some(v) = key.get("travel") {
-            let travel = crate::travel::Travel::of(v).map_err(|f| Refused {
-                code: "bad_doc",
-                path: if f.is_empty() {
-                    format!("{kpath}/travel")
-                } else {
-                    format!("{kpath}/travel/{f}")
-                },
-                detail: None,
-            })?;
-            match (ty, travel) {
-                (_, None) => {}
-                (ValueType::Vec | ValueType::Path, Some(travel)) => {
-                    k.travel = Some(Arc::new(crate::curve::Travels {
-                        travel,
-                        dim: width,
-                        subs: vec![1],
-                    }));
-                }
-                _ => return refuse("bad_doc", format!("{kpath}/travel")),
-            }
-        }
-        if interp == Interp::Table {
-            let name = key
-                .get("interp")
-                .and_then(|i| i.pointer("/ease/table"))
-                .and_then(Value::as_str);
-            k.table = name.map(|n| (n.to_string(), None));
-        }
-        // A spring key's starting rate, per component, in value per second.
-        k.velocity = match key.get("velocity") {
-            None => Vec::new(),
-            Some(Value::Array(list)) => list
-                .iter()
-                .enumerate()
-                .map(|(i, v)| number(Some(v), &format!("{kpath}/velocity/{i}")))
-                .collect::<Result<_, _>>()?,
-            v => vec![number(v, &format!("{kpath}/velocity"))?],
-        };
-        keys.push(k);
-    }
-    let (before, after) = extrapolate_of(c.get("extrapolate"), &format!("{path}/extrapolate"))?;
-    let modifiers = match c.get("modifiers") {
-        None => Vec::new(),
-        Some(Value::Array(list)) => list
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                let at = format!("{path}/modifiers/{i}");
-                modifier_of(m, ctx, transport, &at, path, (!in_clip).then_some(id))
-            })
-            .collect::<Result<_, _>>()?,
-        Some(_) => return refuse("bad_doc", format!("{path}/modifiers")),
-    };
-    let stepping = modifiers
-        .iter()
-        .all(|m| matches!(m.kind, ModKind::Quantize { .. }));
-    if (!modifiers.is_empty() && !stepping) && ty != ValueType::F32 {
-        return refuse("bad_doc", format!("{path}/modifiers"));
-    }
-    keys.sort_by(|a, b| a.t.cmp(&b.t).then_with(|| a.id.cmp(&b.id)));
-    match ty {
-        // q and −q are one rotation: each key takes the sign nearest the key before it.
-        ValueType::Quat if ctx.arc == quat::Arc::Short => {
-            for i in 1..keys.len() {
-                let aligned = quat::aligned(quat::of(&keys[i].value), quat::of(&keys[i - 1].value));
-                keys[i].value = aligned.to_vec();
-            }
-        }
-        // Each key takes the turn nearest the key before it, so a segment goes the short way.
-        ValueType::Angle if !absolute => {
-            for i in 1..keys.len() {
-                let (a, b) = (keys[i - 1].value[0], keys[i].value[0]);
-                keys[i].value[0] = a + (b - a + 180.0).rem_euclid(360.0) - 180.0;
-            }
-        }
-        _ => {}
-    }
-    let path_keys = if ty == ValueType::Path {
-        let mut keyed = PathKeys {
-            strict,
-            structure: Vec::new(),
-            shapes: Vec::new(),
-            of: Vec::new(),
-        };
-        for (i, k) in keys.iter().enumerate() {
-            let Some((_, shape, of)) = path_shapes.iter().find(|(kid, ..)| *kid == k.id) else {
-                continue;
-            };
-            keyed.shapes.push(shape.clone());
-            if let Some(of) = of {
-                keyed.of.push((i, of.clone()));
-            }
-        }
-        if keyed.of.is_empty() {
-            match_path(id, &mut keyed, &mut keys, path)?;
-        }
-        Some(keyed)
-    } else {
-        None
-    };
-    Ok(Channel {
-        id: id.to_string(),
-        target,
-        ty,
-        path: path_keys,
-        curve: Curve::extrapolated(keys, before, after),
-        modifiers,
-        follow: None,
-        range,
-        glide: glides.then(|| {
-            glide.sort_by_key(|k| k.t);
-            let keys = glide
-                .into_iter()
-                .enumerate()
-                .map(|(i, k)| Key::new(&k.id, k.t, vec![i as f64], k.interp))
-                .collect();
-            Curve::extrapolated(keys, Extrapolate::Hold, Extrapolate::Hold)
-        }),
-    })
-}
-
-/// #494: a path channel's keys put on one structure once every key's shape is known: equal
-/// structures as they are, others matched (Channel and key: path), or refused under
-/// `morph: strict`, naming the channel. Each key's value becomes its flat points and its travel
-/// learns the sub-paths.
-pub fn match_path(
-    id: &str,
-    keyed: &mut PathKeys,
-    keys: &mut [Key],
-    path: &str,
-) -> Result<(), Refused> {
-    let shapes: Vec<crate::morph::Shape> = keyed
-        .shapes
-        .iter()
-        .map(|s| s.clone().unwrap_or_default())
-        .collect();
-    let Some(first) = shapes.first() else {
-        return Ok(());
-    };
-    let same = shapes
-        .iter()
-        .all(|s| crate::morph::structure(s) == crate::morph::structure(first));
-    if !same && keyed.strict {
-        return Err(Refused {
-            code: "morph_strict",
-            path: format!("{path}/keys"),
-            detail: Some(Box::new(
-                serde_json::json!({"channel": id, "why": "its path keys differ in point or sub-path counts, and morph is strict"}),
-            )),
-        });
-    }
-    let matched = if same {
-        shapes
-    } else {
-        crate::morph::matched_all(&shapes)
-    };
-    keyed.structure = crate::morph::structure(&matched[0]);
-    let subs: Vec<usize> = keyed.structure.iter().map(|(n, _)| *n).collect();
-    for (k, shape) in keys.iter_mut().zip(&matched) {
-        k.value = crate::morph::flat(shape);
-        if let Some(t) = &mut k.travel {
-            *t = Arc::new(crate::curve::Travels {
-                travel: t.travel.clone(),
-                dim: 2,
-                subs: subs.clone(),
-            });
-        }
-    }
-    Ok(())
-}
-
-/// A channel's `extrapolate`: one mode for both sides, or `{before, after}`; hold when absent.
-fn extrapolate_of(
-    value: Option<&Value>,
-    path: &str,
-) -> Result<(Extrapolate, Extrapolate), Refused> {
-    let one = |v: Option<&Value>, path: &str| match v.and_then(Value::as_str) {
-        None | Some("hold") => Ok(Extrapolate::Hold),
-        Some("linear") => Ok(Extrapolate::Linear),
-        Some("cycle") => Ok(Extrapolate::Cycle),
-        Some("ping_pong") => Ok(Extrapolate::PingPong),
-        Some("cycle_offset") => Ok(Extrapolate::CycleOffset),
-        Some(_) => refuse("bad_doc", path),
-    };
-    match value {
-        None => Ok((Extrapolate::Hold, Extrapolate::Hold)),
-        Some(Value::Object(o)) => Ok((
-            one(o.get("before"), &format!("{path}/before"))?,
-            one(o.get("after"), &format!("{path}/after"))?,
-        )),
-        v => {
-            let both = one(v, path)?;
-            Ok((both, both))
-        }
-    }
-}
-
-fn extend_of(value: Option<&Value>, path: &str) -> Result<Extend, Refused> {
-    match value.and_then(Value::as_str) {
-        None => Ok(Extend::None),
-        Some("none") => Ok(Extend::None),
-        Some("hold") => Ok(Extend::Hold),
-        Some(_) => refuse("bad_doc", path),
-    }
-}
-
-/// The frame rate the time literals resolve against: `transport.frame_rate` as `p/q` text or a
-/// `[p, q]` pair, 60/1 when absent.
-pub(crate) fn frame_rate_of(transport: Option<&Map<String, Value>>) -> Result<(u32, u32), Refused> {
-    let Some(t) = transport.filter(|t| t.contains_key("frame_rate")) else {
-        return Ok((60, 1));
-    };
-    // The core's reading of the field (`[p, q]` or `"p/q"`); the whole-flick rule is the
-    // core's check, so here only a non-rate is refused.
-    match deep_canvas::document::frame_rate_of(&Value::Object(t.clone())) {
-        Some((p, q)) if p > 0 && q > 0 => Ok((p, q)),
-        _ => refuse("bad_rate", "transport/frame_rate"),
-    }
-}
-
-/// Reads a document's motion.
-pub fn read(doc: &Map<String, Value>) -> Result<Motion, Refused> {
-    read_with(doc, false, quat::Arc::Short)
-}
-
-/// Reads a document's motion, its constant tempo sections' beats in f32 seconds when
-/// `f32_beats` (the planted twin of #491 AC1).
-pub fn read_with(
-    doc: &Map<String, Value>,
-    f32_beats: bool,
-    arc: quat::Arc,
-) -> Result<Motion, Refused> {
-    let transport_map = match doc.get("transport") {
-        None | Some(Value::Null) => None,
-        Some(Value::Object(t)) => Some(t),
-        Some(_) => return refuse("bad_doc", "transport"),
-    };
-    let frame_rate = frame_rate_of(transport_map)?;
-    let mut ctx = Ctx::of(frame_rate);
-    ctx.arc = arc;
-    ctx.tempo = Tempo::read(doc, &ctx.time, f32_beats)?;
-    let (markers, firsts) = markers_of(doc, &mut ctx)?;
-    let reduce_holds = transport_map
-        .and_then(|t| t.get("reduced_motion"))
-        .and_then(Value::as_str)
-        != Some("slow");
-    let holds = doc.get("profile").and_then(Value::as_str) != Some("film")
-        && transport_map
-            .and_then(|t| t.get("reduced_motion"))
-            .and_then(Value::as_str)
-            != Some("slow");
-    let transport = match transport_map {
-        None => Transport {
-            start: 0,
-            span: None,
-            wrap: false,
-            ping_pong: false,
-            holds,
-            reduce_holds,
-        },
-        Some(t) => {
-            let start = match t.get("start") {
-                None => 0,
-                v => time_of(v, &ctx, "transport/start")?,
-            };
-            let span = match t.get("span") {
-                None => None,
-                Some(Value::String(s)) if s == "auto" || s == "open" => None,
-                v => Some(time_of(v, &ctx, "transport/span")?),
-            };
-            let (wrap, ping_pong) = match t.get("loop").and_then(Value::as_str) {
-                None | Some("none") => (false, false),
-                Some("wrap") => (true, false),
-                Some("ping_pong") => (false, true),
-                Some(_) => return refuse("bad_doc", "transport/loop"),
-            };
-            // An open span has no end to wrap at: its loop must be none (Transport).
-            if (wrap || ping_pong) && t.get("span").and_then(Value::as_str) == Some("open") {
-                return refuse("bad_doc", "transport/loop");
-            }
-            if (wrap || ping_pong) && span.is_none_or(|s| s <= 0) {
-                return refuse("bad_time", "transport/span");
-            }
-            Transport {
-                start,
-                span,
-                wrap,
-                ping_pong,
-                holds,
-                reduce_holds,
-            }
-        }
-    };
-    let cameras = cameras_of(doc)?;
-    let (controls, shots, mut follows) = controls_of(doc, &cameras, &ctx)?;
-    let seed = match doc.get("seed") {
-        None => fnv1a(doc.get("id").and_then(Value::as_str).unwrap_or("")),
-        Some(v) => match v.as_u64() {
-            Some(seed) => seed,
-            None => return refuse("out_of_range", "seed"),
-        },
-    };
-    let mut labels = Vec::new();
-    let mut channels = Vec::new();
-    let mut staggers = Vec::new();
-    for (id, c) in section(doc, "channels")? {
-        // #417's follow names a toggle or stages control and its options' values; #489's
-        // follows held keys or a control's value path.
-        let names_control = c
-            .get("follow")
-            .and_then(|f| f.get("source"))
-            .is_some_and(|s| s.get("control").is_some());
-        let staggered = c.get("follow").and_then(|f| f.get("stagger")).is_some();
-        if names_control && staggered {
-            return refuse("bad_doc", format!("channels/{id}/follow/stagger"));
-        }
-        if names_control {
-            follows.push(follow_of(id, c, doc, &controls, &ctx)?);
-            continue;
-        }
-        // #504: a follow whose stagger's targets are assemblies is a take-apart, writing each
-        // target's apart share; its target is `assemblies/apart`, those shares, or none. Any
-        // other target of its own follows the source unstaggered, as any follow does.
-        if let (true, Some(Value::Object(f))) = (staggered, c.get("follow")) {
-            staggers.push(take_apart_of(id, f, doc, &ctx, seed)?);
-            if c.get("target")
-                .is_none_or(|t| t.as_str() == Some("assemblies/apart"))
-            {
-                continue;
-            }
-        }
-        let path = format!("channels/{id}");
-        channels.push(channel_of(
-            id,
-            c,
-            false,
-            &ctx,
-            &transport,
-            &path,
-            &mut labels,
-        )?);
-    }
-    let mut clips = Vec::new();
-    for (id, c) in section(doc, "clips")? {
-        let path = format!("clips/{id}");
-        let mut list = Vec::new();
-        for (cid, ch) in section(c, "channels")? {
-            list.push(channel_of(
-                cid,
-                ch,
-                true,
-                &ctx,
-                &transport,
-                &format!("{path}/channels/{cid}"),
-                &mut labels,
-            )?);
-        }
-        let last = list
-            .iter()
-            .filter_map(|c| c.curve.keys.last().map(|k| k.t))
-            .max()
-            .unwrap_or(0);
-        let span = match c.get("span") {
-            None => last,
-            Some(Value::String(s)) if s == "auto" => last,
-            v => time_of(v, &ctx, &format!("{path}/span"))?,
-        };
-        if span <= 0 {
-            return refuse("bad_time", format!("{path}/span"));
-        }
-        clips.push(Clip {
-            id: id.clone(),
-            span,
-            channels: list,
-        });
-    }
-    let mut raw = Vec::new();
-    for (id, p) in section(doc, "placements")? {
-        raw.push(placement_of(
-            id,
-            p,
-            &clips,
-            &ctx,
-            doc.get("layers").and_then(Value::as_object),
-        )?);
-    }
-    let mut placements = resolve_series(raw, &clips, seed)?;
-    let cuts = cuts_of(doc, &mut placements, &clips)?;
-    let parents = parents_of(doc)?;
-    let mut drivers = Vec::new();
-    for (id, d) in section(doc, "drivers")? {
-        drivers.push(driver_of(id, d)?);
-    }
-    let remaps = remaps_of(doc, &transport, &ctx, &mut placements, &clips)?;
-    let mut control_defaults = Vec::new();
-    for (id, c) in section(doc, "controls")? {
-        let default = match c.get("default") {
-            Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
-            Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-            _ => 0.0,
-        };
-        control_defaults.push((id.clone(), default));
-    }
-    let mut limits = Vec::new();
-    let mut constraints = Vec::new();
-    for (id, c) in section(doc, "constraints")? {
-        if let Some(limit) = limit_of(id, c)? {
-            limits.push(limit);
-        } else {
-            constraints.push(constraint_of(id, c)?);
-        }
-    }
-    Ok(Motion {
-        transport,
-        channels,
-        follows,
-        staggers,
-        controls,
-        shots,
-        cameras,
-        drivers,
-        limits,
-        constraints,
-        control_defaults,
-        clips,
-        placements,
-        markers,
-        firsts,
-        parents,
-        cuts,
-        frame_rate,
-        labels,
-        remaps,
-        worlds: section(doc, "worlds")?
-            .into_iter()
-            .map(|(id, w)| {
-                (
-                    id.clone(),
-                    w.get("inputs")
-                        .and_then(Value::as_object)
-                        .is_some_and(|i| !i.is_empty()),
-                )
-            })
-            .collect(),
-        notices: ctx.notices.take(),
-    })
-}
+mod channel_of;
+pub use channel_of::*;
 
 /// The document's time remaps (Time remap), outer targets first, so nested remaps compose outer
 /// to inner. Each map compiles to closed-form pieces, here or, for what reads occurrences or the
@@ -2818,7 +2017,7 @@ fn with_target(o: &Map<String, Value>) -> Map<String, Value> {
 
 /// FNV-1a over a string's bytes: the seed a document without one takes from its ID, and what a
 /// placement's ID adds to it, until the design's `hash@1` is defined.
-fn fnv1a(text: &str) -> u64 {
+pub(crate) fn fnv1a(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
     })
@@ -2846,15 +2045,18 @@ fn cuts_of(
         if names_shot("from") || names_shot("to") {
             continue;
         }
-        // #494: a match morph between two items is the morph's (crate::morph).
+        // #494: a match morph between two items is the morph's (crate::morph), and so (#1968)
+        // is a text diff between two code items.
         let items = doc.get("items").and_then(Value::as_object);
         let names_item = |f: &str| {
             tr.get(f)
                 .and_then(Value::as_str)
                 .is_some_and(|n| items.is_some_and(|i| i.contains_key(n)))
         };
-        if tr.get("kind").and_then(Value::as_str) == Some("match_morph")
-            && (names_item("from") || names_item("to"))
+        if matches!(
+            tr.get("kind").and_then(Value::as_str),
+            Some("match_morph" | "text_diff")
+        ) && (names_item("from") || names_item("to"))
         {
             continue;
         }
@@ -2894,11 +2096,10 @@ fn cuts_of(
 }
 
 /// The marker kinds (canvas primitives: Marker), with a reading hold (#419), which motion blur
-/// never spans. #407: a stage marker plays through outside present mode (Marker: present mode);
-/// one that waits for a control holds even there, which motion doesn't land yet, so that one is
-/// refused rather than played through.
-pub(crate) const MARKER_KINDS: [&str; 9] = [
-    "cue", "shot", "section", "stage", "beat", "word", "moment", "record", "hold",
+/// never spans, and #155's `press`, an authored moment like `moment` that a spawn reads through
+/// `markers.press`; #507's present-mode fields are read in `present`.
+pub(crate) const MARKER_KINDS: [&str; 10] = [
+    "cue", "shot", "section", "stage", "beat", "word", "moment", "record", "hold", "press",
 ];
 
 /// Resolves every marker at check, in dependency order: a marker whose time names another marker
@@ -2909,16 +2110,13 @@ pub(crate) fn markers_of(
     doc: &Map<String, Value>,
     ctx: &mut Ctx,
 ) -> Result<(Vec<Marker>, Vec<First>), Refused> {
-    let mut pending = Vec::new();
-    let mut firsts = Vec::new();
+    let (mut pending, mut firsts) = (Vec::new(), Vec::new());
+    crate::pace::seed(doc, ctx);
     for (id, m) in section(doc, "markers")? {
         let path = format!("markers/{id}");
         let kind = m.get("kind").and_then(Value::as_str).unwrap_or("cue");
         if !MARKER_KINDS.contains(&kind) {
             return refuse("bad_marker_kind", format!("{path}/kind"));
-        }
-        if kind == "stage" && m.get("waits_for").is_some() {
-            return refuse("bad_marker_kind", format!("{path}/waits_for"));
         }
         // Word markers come only from a bake; beat markers from the tempo map or a beats bake.
         let on_beat = matches!(
@@ -2962,7 +2160,7 @@ pub(crate) fn markers_of(
     let (pins, moved) = crate::cue::align(doc, &done, ctx.tempo.as_ref())?;
     if !pins.is_empty() {
         let notices = ctx.notices.borrow().len();
-        ctx.markers.clear();
+        crate::pace::reseed(doc, ctx);
         done = resolve_markers(pending, ctx, &pins)?;
         crate::cue::landed(doc, &done, ctx.tempo.as_ref(), &pins)?;
         ctx.notices.borrow_mut().truncate(notices);
@@ -3099,14 +2297,14 @@ fn first_of(marker: Marker, f: &Map<String, Value>, path: &str) -> Result<First,
 }
 
 /// A placement's start before series are resolved: its own time, or after another placement.
-enum Start {
+pub(crate) enum Start {
     At(i64),
     After { placement: String, offset: i64 },
 }
 
 /// The order a stagger starts its targets in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Order {
+pub(crate) enum Order {
     Index,
     Reverse,
     /// A permutation drawn from the document's seed and the placement's ID, the same on every
@@ -3123,7 +2321,7 @@ struct Raw {
 }
 
 #[derive(Clone, Copy)]
-enum Lag {
+pub(crate) enum Lag {
     Ratio(f64),
     Flicks(i64),
 }
@@ -3198,7 +2396,7 @@ fn placement_of(
         }
     };
     timing.trim = flick("in")?.unwrap_or(0);
-    timing.span = flick("span")?;
+    timing.span = crate::pace::span(p, &start, flick("span")?, ctx, &path)?;
     timing.hold_at = flick("hold_at")?;
     if let Some(rate) = p.get("rate") {
         timing.rate = ratio_of(rate, &format!("{path}/rate"))?;
@@ -3287,7 +2485,7 @@ fn placement_of(
 
 /// A stagger's lag (a ratio, or a time), its order and `reverse_on_close` (Placement and Follow:
 /// `stagger`).
-fn stagger_of(
+pub(crate) fn stagger_of(
     st: &Map<String, Value>,
     ctx: &Ctx,
     path: &str,
@@ -3316,7 +2514,7 @@ fn stagger_of(
 
 /// Each of `n` targets' rank in a stagger's `order`: its index, reversed, or a Fisher–Yates
 /// permutation drawn from `seed`, the same on every machine and at every evaluation.
-fn ranks(n: usize, order: Order, seed: u64) -> Vec<usize> {
+pub(crate) fn ranks(n: usize, order: Order, seed: u64) -> Vec<usize> {
     let mut shuffled: Vec<usize> = (0..n).collect();
     if order == Order::Seeded {
         let mut rng = Seeded::new(seed);
@@ -3347,14 +2545,28 @@ fn take_apart_of(
     let path = format!("channels/{id}/follow");
     let spec = follow_spec_of(f, ctx, &path)?;
     let spath = format!("{path}/stagger");
-    let Some(Value::Object(st)) = f.get("stagger") else {
+    let assemblies = doc.get("assemblies").and_then(Value::as_object);
+    let Some(st) = f.get("stagger") else {
+        // #508: no stagger, so every assembly at once, each at rank 0.
+        return Ok(Stagger {
+            id: id.to_string(),
+            spec,
+            targets: assemblies
+                .into_iter()
+                .flatten()
+                .map(|(a, _)| (a.clone(), 0))
+                .collect(),
+            lag: 0,
+            reverse_on_close: false,
+        });
+    };
+    let Value::Object(st) = st else {
         return refuse("bad_doc", spath);
     };
     let (lag, order, reverse_on_close) = stagger_of(st, ctx, &spath)?;
     let Some(Value::Array(list)) = st.get("targets") else {
         return refuse("bad_doc", format!("{spath}/targets"));
     };
-    let assemblies = doc.get("assemblies").and_then(Value::as_object);
     let mut ids = Vec::with_capacity(list.len());
     let mut orders = Vec::with_capacity(list.len());
     for (i, t) in list.iter().enumerate() {
@@ -3392,7 +2604,8 @@ fn take_apart_of(
 
 /// #504: the input track a played form carries inline, `track: [{t: flick, control, value,
 /// seq, player}]`, as the hub inlines it beside the saved document; `None` without one. An
-/// entry's `seq` is its place in the list where it names none, and its player is 1.
+/// entry's `seq` is its place in the list where it names none, and its player is 1. #507: a
+/// `{t, present}` entry is kept with no control and the present value as its value.
 pub fn track(doc: &Map<String, Value>) -> Result<Option<Vec<crate::input::Entry>>, Refused> {
     let list = match doc.get("track") {
         None | Some(Value::Null) => return Ok(None),
@@ -3405,11 +2618,15 @@ pub fn track(doc: &Map<String, Value>) -> Result<Option<Vec<crate::input::Entry>
         let Some(t) = e.get("t").and_then(Value::as_i64) else {
             return refuse("bad_doc", at("t"));
         };
-        let Some(control) = e.get("control").and_then(Value::as_str) else {
-            return refuse("bad_doc", at("control"));
-        };
-        let Some(value) = e.get("value") else {
-            return refuse("bad_doc", at("value"));
+        let (control, value) = match (
+            e.get("present"),
+            e.get("control").and_then(Value::as_str),
+            e.get("value"),
+        ) {
+            (Some(present), None, _) => ("", present),
+            (None, Some(control), Some(value)) => (control, value),
+            (None, None, _) => return refuse("bad_doc", at("control")),
+            _ => return refuse("bad_doc", at("value")),
         };
         let seq = match e.get("seq") {
             None => i as i64,
@@ -3433,6 +2650,39 @@ pub fn track(doc: &Map<String, Value>) -> Result<Option<Vec<crate::input::Entry>
         });
     }
     Ok(Some(out))
+}
+
+/// #903: a tour's linear key on a played form's inline track (Tour; Input track: an entry's
+/// polyline): from its entry at `t` its control's value moves to `to` at `end`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Ramp {
+    pub control: String,
+    pub t: i64,
+    pub seq: i64,
+    pub end: i64,
+    pub to: f64,
+}
+
+/// The ramps of `doc`'s inline track: each entry the writer `tour` wrote with the two ends of
+/// its segment as its samples.
+pub(crate) fn ramps(doc: &Map<String, Value>) -> Vec<Ramp> {
+    let list = doc.get("track").and_then(Value::as_array);
+    let ramp = |(i, e): (usize, &Value)| {
+        let [_, last] = e.get("samples")?.as_array()?.as_slice() else {
+            return None;
+        };
+        let t = e.get("t")?.as_i64()?;
+        let end = last.get("t")?.as_i64()?;
+        (e.get("writer")?.as_str()? == "tour" && end > t).then_some(Ramp {
+            control: e.get("control")?.as_str()?.to_string(),
+            t,
+            seq: e.get("seq").and_then(Value::as_i64).unwrap_or(i as i64),
+            end,
+            to: last.get("value")?.as_f64()?,
+        })
+    };
+    let entries = list.into_iter().flatten().enumerate();
+    entries.filter_map(ramp).collect()
 }
 
 /// A placement's writer layer's order key, empty with none.
@@ -3524,7 +2774,7 @@ fn filter_named(list: &str) -> crate::occurrence::Filter {
 }
 
 /// An occurrence list and its filter: its name, or `{list, kinds, a, b, tags, where}`.
-fn list_of(v: &Value, path: &str) -> Result<crate::occurrence::Filter, Refused> {
+pub(crate) fn list_of(v: &Value, path: &str) -> Result<crate::occurrence::Filter, Refused> {
     match v {
         Value::String(list) => Ok(filter_named(list)),
         Value::Object(f) => filter_of(f, path),
@@ -3532,72 +2782,8 @@ fn list_of(v: &Value, path: &str) -> Result<crate::occurrence::Filter, Refused> 
     }
 }
 
-fn blending_of(p: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Blending, Refused> {
-    let blend = match p.get("blend").and_then(Value::as_str) {
-        None | Some("replace") => Blend::Replace,
-        Some("add") => Blend::Add,
-        Some("multiply") => Blend::Multiply,
-        Some("mix") => Blend::Mix,
-        Some(_) => return refuse("bad_doc", format!("{path}/blend")),
-    };
-    let ipath = format!("{path}/influence");
-    let influence = match p.get("influence") {
-        None => Influence::Value(1.0),
-        Some(Value::Number(n)) => Influence::Value(n.as_f64().unwrap_or(1.0)),
-        Some(Value::String(s)) => match s
-            .strip_prefix("controls/")
-            .and_then(|r| r.strip_suffix("/value"))
-        {
-            Some(control) => Influence::Control(control.to_string()),
-            None => return refuse("bad_path", ipath),
-        },
-        Some(Value::Object(c)) => {
-            let Some(Value::Object(keys)) = c.get("keys") else {
-                return refuse("bad_doc", ipath);
-            };
-            let mut list = Vec::new();
-            for (id, key) in keys {
-                let kpath = format!("{ipath}/keys/{id}");
-                let t = time_of(key.get("t"), ctx, &format!("{kpath}/t"))?;
-                let value = number(key.get("value"), &format!("{kpath}/value"))?;
-                list.push(Key::new(
-                    id,
-                    t,
-                    vec![value],
-                    interp_of(key.get("interp"), &format!("{kpath}/interp"))?,
-                ));
-            }
-            Influence::Keys(Curve::new(list))
-        }
-        Some(_) => return refuse("bad_doc", ipath),
-    };
-    let add_from = match p.get("add_from") {
-        None => AddFrom::First,
-        Some(Value::String(s)) if s == "first" => AddFrom::First,
-        Some(Value::String(s)) if s == "bind" => AddFrom::Bind,
-        Some(Value::Object(o)) if o.contains_key("t") => {
-            AddFrom::At(time_of(o.get("t"), ctx, &format!("{path}/add_from/t"))?)
-        }
-        Some(_) => return refuse("bad_doc", format!("{path}/add_from")),
-    };
-    let fade = |key: &str| match p.get(key) {
-        None => Ok(0),
-        v => time_of(v, ctx, &format!("{path}/{key}")),
-    };
-    let switch = match p.get("switch") {
-        None => None,
-        Some(Value::Object(s)) => Some(switch_of(s, ctx, &format!("{path}/switch"))?),
-        Some(_) => return refuse("bad_doc", format!("{path}/switch")),
-    };
-    Ok(Blending {
-        blend,
-        influence,
-        add_from,
-        fade_in: fade("fade_in")?,
-        fade_out: fade("fade_out")?,
-        switch,
-    })
-}
+mod blending_of;
+use blending_of::*;
 
 /// `switch: {control, case, span, ease}`, its changes filled from the track by the program.
 fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Refused> {

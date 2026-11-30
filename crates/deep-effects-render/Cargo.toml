@@ -12,7 +12,11 @@ rust-version = "1.95"
 # the frame: glow's mip chain, the ground grid, the shadow filter over the core's shadow map,
 # sparks and the selection outline. Each pass is timed with wgpu-profiler.
 [dependencies]
+deep-canvas = { path = "../deep-canvas" }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-canvas-drawn = { path = "../deep-canvas-drawn" }
+deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-gpu = { path = "../deep-gpu" }
 deep-scene3d-render = { path = "../deep-scene3d-render" }
@@ -21,6 +25,7 @@ naga = { version = "30", default-features = false, features = ["wgsl-in", "msl-o
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 wgpu-profiler = "0.28"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 # Issue #1312: criteria 1 and 2's acceptance tests, written blind in tests/acceptance/1312 (here, not in
 # deep-canvas-effects, whose canvas lint scans only files inside the crate): the shipped particles

@@ -2,11 +2,11 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "9ee47c18c9c5ddb86e16e4382ebb19c99ee171bc9a99541907ed977c675db91b",
+  "set_digest": "b53078dc804388045e83a244e69c9d8da2afe5fe64dbea695d5236a00a77f377",
   "runtime_digest": "b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
   "interfaces": {
     "building@1": {
-      "digest": "0d13ed593138e9ee44e857752ef4b2a0392f03bc17c10b4f99b48746f6d580e1",
+      "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
       "reference": "building",
       "kit": [
         "fixtures",
@@ -35,7 +35,7 @@
       }
     },
     "cells@1": {
-      "digest": "5135370a4e353acec15fa8b5b3964084440a827188dea0bca29c796669a50bad",
+      "digest": "2b72c9757df0c5cc3a578bbc5ba4595714c8e291458c26958bd777c880549049",
       "reference": "cells",
       "kit": [
         "fixtures",
@@ -64,7 +64,7 @@
       }
     },
     "data@1": {
-      "digest": "b2095ca927d1a61295a9c0ceccafba49b656370fa1ddf538afb199b7a212a959",
+      "digest": "2142cd1c512dd10e5b453dab41ba1e5ef47ce50d06b00be35d1009ef26d0fb29",
       "reference": "data",
       "kit": [
         "fixtures",
@@ -93,7 +93,7 @@
       }
     },
     "effects@1": {
-      "digest": "d45a9a5ad3664b3c5a5849ae6bf54992cadea2d518fac39a4a5cc16c936dce78",
+      "digest": "47efff0e92f65196c99d6ba9bbe39a782aa62eb4e031e5cb60132976c8fd9a7b",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -121,8 +121,37 @@
         "state": "canonical"
       }
     },
+    "export@1": {
+      "digest": "e752bec0aed97b3658ab3baa60a819865755a62add4d13430761b15a918486b3",
+      "reference": "export",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit"
+      ],
+      "behavior": "none",
+      "module": "export",
+      "implementation": {
+        "name": "export",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
     "graph@1": {
-      "digest": "42cebb9cb1568a4ae30c1e1163bb021d0efd2393630840e50167520dc92c646c",
+      "digest": "8245f5f5ac084732c688dcedafe59f7d7e3931a37df0533426b5a1388932cd24",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -151,7 +180,7 @@
       }
     },
     "input@1": {
-      "digest": "e65249671ed96cf758617d3f9e202cfd7401bf7c1ed804b4d410c90df61e325e",
+      "digest": "c5029a328914b5d10a5d4381cc3be730e0d0b35704f439eecf13d3506aed686b",
       "reference": "input",
       "kit": [
         "fixtures",
@@ -180,7 +209,7 @@
       }
     },
     "logic@1": {
-      "digest": "8905fd3b732dfa94de4bea62a96a48dc5e2bfd887765fd226b5aad6bc6978281",
+      "digest": "1f62b985eaf8d5a35db28c1e47783bacdb0fcc6abe9a0eb99ac9a64708531a5b",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -203,13 +232,23 @@
       "implementation": {
         "name": "logic",
         "version": "1.0.0",
-        "pins": {},
+        "pins": {
+          "wasmtime": {
+            "version": "=49.0.5",
+            "features": [
+              "addr2line",
+              "cranelift",
+              "runtime",
+              "std"
+            ]
+          }
+        },
         "equivalence": "bit",
         "state": "canonical"
       }
     },
     "look@1": {
-      "digest": "73684d66474313667ea24e7012a44acca516326247a214ea2c0a3070961fdeea",
+      "digest": "6e85fd95006b91596f17c25bd0c3070dce4f3f1ac38a5f3c521422d4f9338001",
       "reference": "look",
       "kit": [
         "fixtures",
@@ -238,7 +277,7 @@
       }
     },
     "loop@1": {
-      "digest": "517ccd9ae52d9fbdeefdf713bfcaf8567e551b8688fde54d89c9fdf3ca7b135e",
+      "digest": "72b690e1540d77eeea053c3460b2b70b823f4495247344ece5d2677a73f05c01",
       "reference": "loop",
       "kit": [
         "fixtures",
@@ -267,7 +306,7 @@
       }
     },
     "marks2d@1": {
-      "digest": "22c7f31ba14211509ab4750264aba6d121993e871b48845c8cca0702a6fec2c3",
+      "digest": "bacf98ca04edf98558b5e2b1980eb586ba97ae3486a5738c779b8a80950bc4e9",
       "reference": "marks2d",
       "kit": [
         "fixtures",
@@ -296,7 +335,7 @@
       }
     },
     "media@1": {
-      "digest": "916933ab6dffe36479ed4ede9ccdc228140199778ef1710f452134d8459abf34",
+      "digest": "7b2b348b50753051af6074133fc569279332b92d7d01eb8acd12fa55995f9a1f",
       "reference": "media",
       "kit": [
         "fixtures",
@@ -325,7 +364,7 @@
       }
     },
     "motion@1": {
-      "digest": "60cb0840ac72c7be382c16b565feae36201ba624c61e8eac0fb75b46263c9829",
+      "digest": "fae7f28f04c6c9092dab17d536b93d1af521a52f64efa2ca37d2961b1d0654b1",
       "reference": "motion",
       "kit": [
         "fixtures",
@@ -353,9 +392,9 @@
         "state": "canonical"
       }
     },
-    "physics@1": {
-      "digest": "8071ab44e877e00d90807062cf69c0c913d493ffcd131a1e27e50b78dd6c1242",
-      "reference": "deep-physics-rapier",
+    "net@1": {
+      "digest": "d22991713cedfb0899fe331b7b00c6c075a2676ed020864b09573bdf69e7b1ec",
+      "reference": "net",
       "kit": [
         "fixtures",
         "clean_rebuild",
@@ -371,6 +410,36 @@
         "catalog",
         "migration",
         "bit"
+      ],
+      "behavior": "none",
+      "module": "net",
+      "implementation": {
+        "name": "net",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "physics@1": {
+      "digest": "cb0454f94fd253513335d98d4b8fda5292cd254fe65832b284f5b68e91e3c13d",
+      "reference": "deep-physics-rapier",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "behavior"
       ],
       "behavior": "none",
       "module": "physics",
@@ -467,7 +536,7 @@
       }
     },
     "record@1": {
-      "digest": "65f77a1cb350e333bb96a1f36a254f4d489bbb36a3a919391654a723b30c1021",
+      "digest": "bb898cbc9fb55e00fbb24481f1a3970e63ed3c3dfe26e249fce8168444c9ef34",
       "reference": "record",
       "kit": [
         "fixtures",
@@ -496,7 +565,7 @@
       }
     },
     "sandbox@1": {
-      "digest": "d1233de9867cda6436ef3387c2b172be6fc73120a3d17b58406e7dcaeee6452a",
+      "digest": "bd32c3498c4bda12b5727f5a64281cba439f562396351f71cbd29e6d23ee805d",
       "reference": "sandbox",
       "kit": [
         "fixtures",
@@ -536,7 +605,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "0abe3ca95c1b76308bfdf1f2cd73178bdd2590b6396db3bbd581eef2fc04928a",
+      "digest": "2a173a15ca39cccc42f776fb39f09392fee495d0f9b4d44a08604c67eeec72ce",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -565,7 +634,7 @@
       }
     },
     "sheet@1": {
-      "digest": "d24e60e7c85d9663922617ca0d3c22f8d53e23caf3564cbc6ea1480cb4b57f18",
+      "digest": "2e95dc90884799f26e95ce8ad59f06509d8e63e2daa07bc8f5a71ac4340aca0e",
       "reference": "sheet",
       "kit": [
         "fixtures",
@@ -594,7 +663,7 @@
       }
     },
     "text@1": {
-      "digest": "d0fa45f80320dad79a56bf5abe27513ede63bb9084ab6ac0c87c56f9de47048f",
+      "digest": "99d7fa9d2b19eb54c6aa6e5386c05bed652703ec2b08008dbad34248a1acf51e",
       "reference": "text",
       "kit": [
         "fixtures",
@@ -623,7 +692,7 @@
       }
     },
     "vector@1": {
-      "digest": "f717e7c51b21a2e1afbd6af9237dfca270f86117be776bb9f4e04b568428c4a1",
+      "digest": "0de50548636508ccbcf2ee8a4efd85632b4bd29f4da366e88350cdf4b0df4f62",
       "reference": "vector",
       "kit": [
         "fixtures",
@@ -720,6 +789,21 @@
         "per": "item"
       }
     ],
+    "simulate": [
+      {
+        "operator": "logic.step",
+        "module": "logic",
+        "version": "1.0.0",
+        "reads": [
+          "refs"
+        ],
+        "writes": [
+          "logic.state"
+        ],
+        "per": "document",
+        "step": 11760000
+      }
+    ],
     "items": [
       {
         "operator": "cells.grid",
@@ -729,7 +813,8 @@
           "self",
           "look",
           "t",
-          "reading"
+          "reading",
+          "refs"
         ],
         "writes": [
           "cells.grid"
@@ -787,6 +872,47 @@
         "per": "item"
       },
       {
+        "operator": "data.follow_stream",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "data.follow"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.grid_image",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "t",
+          "refs"
+        ],
+        "writes": [
+          "data.grid",
+          "data.grid_mapped"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.vector_field",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "t"
+        ],
+        "writes": [
+          "data.vector_field"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "look.palette",
         "module": "look",
         "version": "1.0.0",
@@ -809,6 +935,19 @@
         ],
         "writes": [
           "look.finish"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "marks2d.warp",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "t"
+        ],
+        "writes": [
+          "marks2d.warp"
         ],
         "per": "item"
       },
@@ -870,42 +1009,6 @@
         "per": "item"
       },
       {
-        "operator": "data.decimate",
-        "module": "data",
-        "version": "1.0.0",
-        "reads": [
-          "core.fields"
-        ],
-        "writes": [
-          "data.decimated"
-        ],
-        "per": "item"
-      },
-      {
-        "operator": "data.scale",
-        "module": "data",
-        "version": "1.0.0",
-        "reads": [
-          "core.fields"
-        ],
-        "writes": [
-          "data.scale"
-        ],
-        "per": "item"
-      },
-      {
-        "operator": "graph.layout",
-        "module": "graph",
-        "version": "1.0.0",
-        "reads": [
-          "core.fields"
-        ],
-        "writes": [
-          "graph.layout"
-        ],
-        "per": "item"
-      },
-      {
         "operator": "motion.clock",
         "module": "motion",
         "version": "1.0.0",
@@ -919,6 +1022,20 @@
         "per": "document"
       },
       {
+        "operator": "motion.flip",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "motion.flip"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "motion.placed",
         "module": "motion",
         "version": "1.0.0",
@@ -927,18 +1044,6 @@
         ],
         "writes": [
           "motion.placed"
-        ],
-        "per": "item"
-      },
-      {
-        "operator": "record.salience",
-        "module": "record",
-        "version": "1.0.0",
-        "reads": [
-          "core.fields"
-        ],
-        "writes": [
-          "record.level"
         ],
         "per": "item"
       },
@@ -1064,6 +1169,70 @@
         "per": "item"
       },
       {
+        "operator": "text.copy_columns",
+        "module": "text",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t",
+          "view(locale)",
+          "table:text.plurals"
+        ],
+        "writes": [
+          "text.columns"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.decimate",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "data.decimated"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.scale",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "data.scale"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "graph.layout",
+        "module": "graph",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "graph.layout"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "record.salience",
+        "module": "record",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "record.level"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "sheet.place",
         "module": "sheet",
         "version": "1.0.0",
@@ -1076,6 +1245,22 @@
         "per": "item"
       },
       {
+        "operator": "text.copy",
+        "module": "text",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields",
+          "refs",
+          "t",
+          "view(locale)",
+          "table:text.plurals"
+        ],
+        "writes": [
+          "text.copy"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "text.counter",
         "module": "text",
         "version": "1.0.0",
@@ -1083,7 +1268,8 @@
           "core.fields",
           "refs",
           "reading",
-          "view(locale)"
+          "view(locale)",
+          "text.copy"
         ],
         "writes": [
           "text.counter"
@@ -1098,7 +1284,8 @@
           "core.fields",
           "text.counter",
           "view(locale)",
-          "table:text.fonts"
+          "table:text.fonts",
+          "look"
         ],
         "writes": [
           "text.run"
@@ -1236,7 +1423,12 @@
   "contributions": {
     "core.fields": [
       "data.columns",
-      "motion.fields"
+      "data.grid",
+      "data.vector_field",
+      "marks2d.warp",
+      "motion.fields",
+      "motion.flip",
+      "text.columns"
     ],
     "core.glyphs": [
       "vector.glyphs"
@@ -1245,6 +1437,7 @@
       "look.status"
     ],
     "core.transform": [
+      "data.follow",
       "motion.at",
       "motion.placed",
       "scene3d.rested"

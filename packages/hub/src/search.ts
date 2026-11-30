@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { CAP } from '@deepbuild/reading/slices';
-import { foldText, parseClaimLine, type FoundMessage } from '@deepbuild/record';
+import { holdsWords as holds, indexTerms, parseClaimLine, queryWords as words, spaceless, type FoundMessage } from '@deepbuild/record';
 
 interface Hit {
   source: string; quote: string; outside?: boolean; known?: string; proof?: number; sources?: unknown[]; as_of?: number; reading?: unknown; status?: 'current' | 'STALE';
@@ -17,7 +17,7 @@ interface Hit {
   history?: true; agent?: string | null; date?: string | null; from?: 'you' | 'agent' | 'outside'; task?: string; changed?: string[];
 }
 /** What the record and the branch head say of a past session (#1515). */
-export interface PastSession { agent: string | null; date: number | null; changed: string[]; task?: string }
+interface PastSession { agent: string | null; date: number | null; changed: string[]; task?: string }
 
 type Raw = (sql: string, params: readonly (string | number | bigint | null)[]) => Promise<unknown[]>;
 const REVERTS = /This reverts commit ([0-9a-f]{7,40})/g;
@@ -79,15 +79,6 @@ const QUOTE = 400;
 /** Pages the wiki generates from other pages' claims, such as its standing questions: no index holds them twice. */
 const VIEWS = 'questions/';
 
-/** The words a query asks for, runs of letters and digits in any script: every hit holds each of them as a word. */
-const words = (text: string): string[] => text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
-/** A word in a script written without spaces has no boundaries to split on, so a hit holds it anywhere in its text. */
-const spaceless = (word: string): boolean => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(word);
-const holds = (text: string, wanted: readonly string[]): boolean => {
-  const have = new Set(words(text));
-  const lower = text.normalize('NFC').toLowerCase();
-  return wanted.every((w) => (spaceless(w) ? lower.includes(w) : have.has(w)));
-};
 /** What a query with no word left says, so an empty reply is never mistaken for nothing found. */
 const NO_WORDS = 'The query had no words to search for: a word is a run of letters or digits.';
 /**
@@ -210,19 +201,50 @@ function around(text: string, wanted: readonly string[]): string {
 /** The past sessions' messages holding every word, newest session first, each marked as history. */
 async function pastHits(past: NonNullable<SearchIn['past']>, wanted: readonly string[]): Promise<(Hit & { session: string })[]> {
   if (!past.sessions.length) return [];
-  // Each word as the index folds text, composed or not, so a match the words find is among what the index gives.
-  const terms = wanted.map((w) => [...new Set([foldText(w), foldText(w.normalize('NFD'))])]);
-  const found = (await past.messages(terms, past.sessions)).filter((m) => holds(m.text, wanted));
+  const found = (await past.messages(indexTerms(wanted), past.sessions)).filter((m) => holds(m.text, wanted));
   const order = new Map(past.sessions.map((id, i) => [id, i]));
   return found.map((m, i) => ({ m, i })).sort((x, y) => order.get(x.m.session)! - order.get(y.m.session)! || x.i - y.i)
     .map(({ m }) => ({ session: m.session, source: `session:${m.session.replace(/[^0-9A-Za-z]/g, '')}#${m.id}`, quote: around(m.text, wanted), history: true, from: whose(m) }));
 }
 
-/** Every hit for the query, each citing its source: the wiki's and the spec's, then the session's own, then decisions, newest first, then past sessions. */
+const NOTE_WORDS = 16;
+const NOTE_WORD = 64;
+async function whyNothing(input: SearchIn, wanted: readonly string[]): Promise<string> {
+  const unheld: string[] = [];
+  for (const word of new Set(wanted.slice(0, NOTE_WORDS))) if (!(await everyHit(input, [word], word, true)).length) unheld.push(word);
+  const named = unheld.map((w) => ([...w].length > NOTE_WORD ? `${[...w].slice(0, NOTE_WORD).join('')}…` : w));
+  const left = Math.max(0, wanted.length - NOTE_WORDS);
+  return `${named.length ? `No source this call may read holds these words: ${named.join(', ')}.` : 'Each word is held by a source this call may read, but no one source holds them all.'}${left ? ` The search read the query's first ${NOTE_WORDS} words and left ${left} unread.` : ''}`;
+}
+
 export async function search(input: SearchIn): Promise<{ hits: Hit[]; more: number; next?: string; note?: string }> {
   const wanted = words(input.query);
   if (!wanted.length) return { hits: [], more: 0, note: NO_WORDS };
-  const hits: Hit[] = await wikiHits(input.index ? await input.index.search(input.query) : await ledgerSearch(input, wanted), input);
+  const all = await everyHit(input, wanted, input.query);
+  const from = input.cursor === undefined ? 0 : Number(/^h(\d+)$/.exec(input.cursor)?.[1] ?? NaN);
+  if (!Number.isSafeInteger(from) || from > all.length) return { hits: [], more: 0, note: `No reply continues at ${input.cursor}.` };
+  if (!all.length) return { hits: [], more: 0, note: await whyNothing(input, wanted) };
+  const page = all.slice(from, from + MAX_HITS);
+  const told = input.past ? await input.past.about([...new Set(page.flatMap((h) => ('session' in h ? [h.session as string] : [])))]) : new Map<string, PastSession>();
+  const shown = page.map((h) => {
+    if (!('session' in h)) return h;
+    const { session, ...hit } = h as Hit & { session: string };
+    const about = told.get(session);
+    return { ...hit, agent: about?.agent ?? null, date: about?.date ? new Date(about.date).toISOString() : null, ...(about?.task ? { task: about.task } : {}), ...(about?.changed.length ? { changed: about.changed } : {}) };
+  });
+  let used = JSON.stringify({ hits: [], more: 0, next: `h${'9'.repeat(10)}` }).length;
+  let n = 0;
+  for (; n < shown.length; n++) {
+    used += JSON.stringify(shown[n]).length + 1;
+    if (used > CAP && n > 0) break;
+  }
+  const end = from + n;
+  return { hits: shown.slice(0, n), more: Math.max(0, all.length - end), ...(end < all.length ? { next: `h${end}` } : {}) };
+}
+
+async function everyHit(input: SearchIn, wanted: readonly string[], query: string, first = false): Promise<Hit[]> {
+  const hits: Hit[] = await wikiHits(input.index ? await input.index.search(query) : await ledgerSearch(input, wanted), input);
+  if (first && hits.length) return hits;
 
   const asked = mightHold('a.question', wanted);
   const decisions = (await input.raw(`SELECT e.id AS id, a.question AS question, e.data AS data FROM events e JOIN asks a ON a.id = substr(json_extract(e.data, '$.ask'), 5)
@@ -234,6 +256,7 @@ export async function search(input: SearchIn): Promise<{ hits: Hit[]; more: numb
     if (input.decides && !input.decides(scope)) continue;
     decided.push({ source: `decision:${d.id}`, quote: `${d.question} → ${answer} (${scope})`.slice(0, QUOTE) });
   }
+  if (first && decided.length) return decided;
 
   const own = input.session;
   const record: Hit[] = [];
@@ -247,6 +270,7 @@ export async function search(input: SearchIn): Promise<{ hits: Hit[]; more: numb
       if (holds(text, wanted)) record.push({ source: row.kind === 'open_item.opened' ? String(d.task_ref) : String(d.verdict), quote: text.slice(0, QUOTE) });
     }
   }
+  if (first && record.length) return record;
 
   if (input.worktree) {
     const file = join(input.worktree, '.deepbuild', 'done.yaml');
@@ -254,27 +278,9 @@ export async function search(input: SearchIn): Promise<{ hits: Hit[]; more: numb
     try { text = readFileSync(file, 'utf8'); } catch { /* a repo with no spec has nothing to find */ }
     text.split('\n').forEach((line, i) => { if (holds(line, wanted)) hits.push({ source: `${file}#L${i + 1}`, quote: line.trim().slice(0, QUOTE) }); });
   }
-  const numbers: Hit[] = (await input.readings(input.query)).map(({ reading, source, as_of, status }) => ({ source, as_of, reading, status, quote: `${status === 'STALE' ? 'STALE ' : ''}${reading.id}${reading.subject ? ` ${reading.subject}` : ''}: ${reading.value === null ? 'unknown' : String(reading.value)} ${reading.unit}`.slice(0, QUOTE) }));
+  if (first && hits.length) return hits;
+  const numbers: Hit[] = (await input.readings(query)).map(({ reading, source, as_of, status }) => ({ source, as_of, reading, status, quote: `${status === 'STALE' ? 'STALE ' : ''}${reading.id}${reading.subject ? ` ${reading.subject}` : ''}: ${reading.value === null ? 'unknown' : String(reading.value)} ${reading.unit}`.slice(0, QUOTE) }));
+  if (first && numbers.length) return numbers;
   const history = input.past ? await pastHits(input.past, wanted) : [];
-  const all: Hit[] = [...hits, ...record, ...numbers, ...decided, ...history];
-  const from = input.cursor === undefined ? 0 : Number(/^h(\d+)$/.exec(input.cursor)?.[1] ?? NaN);
-  if (!Number.isSafeInteger(from) || from > all.length) return { hits: [], more: 0, note: `No reply continues at ${input.cursor}.` };
-  const page = all.slice(from, from + MAX_HITS);
-  // A past session's hit says what the record and its branch head tell of that session, read for this reply's hits only.
-  const told = input.past ? await input.past.about([...new Set(page.flatMap((h) => ('session' in h ? [h.session as string] : [])))]) : new Map<string, PastSession>();
-  const shown = page.map((h) => {
-    if (!('session' in h)) return h;
-    const { session, ...hit } = h as Hit & { session: string };
-    const about = told.get(session);
-    return { ...hit, agent: about?.agent ?? null, date: about?.date ? new Date(about.date).toISOString() : null, ...(about?.task ? { task: about.task } : {}), ...(about?.changed.length ? { changed: about.changed } : {}) };
-  });
-  // The reply reaches the agent as JSON, under #63's cap: what doesn't fit goes by cursor.
-  let used = JSON.stringify({ hits: [], more: 0, next: `h${'9'.repeat(10)}` }).length;
-  let n = 0;
-  for (; n < shown.length; n++) {
-    used += JSON.stringify(shown[n]).length + 1;
-    if (used > CAP && n > 0) break;
-  }
-  const end = from + n;
-  return { hits: shown.slice(0, n), more: Math.max(0, all.length - end), ...(end < all.length ? { next: `h${end}` } : {}) };
+  return [...decided, ...hits, ...record, ...numbers, ...history];
 }

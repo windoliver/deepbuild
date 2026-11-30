@@ -92,10 +92,16 @@ pub(crate) enum Theme {
 struct View {
     zoom: f64,
     theme: Theme,
+    /// #1489: reduced motion: an animated image holds the frame the view first showed.
+    reduced: bool,
 }
 
 /// One step of a document session: a whole revision (or the last one), the time of its first
 /// frame, the view, the record, and how many frames it presents.
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(dead_code, reason = "only macOS reads it")
+)]
 struct Step {
     doc: Option<Map<String, Value>>,
     t: i64,
@@ -106,6 +112,10 @@ struct Step {
     look: Option<Look>,
 }
 
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(dead_code, reason = "only macOS reads it")
+)]
 enum Request {
     Frames {
         doc: Map<String, Value>,
@@ -130,8 +140,8 @@ enum Request {
         look: Look,
         steps: Vec<Step>,
         store: Option<PathBuf>,
-        /// #417 AC2's wrong program: a look switch that empties every node cache.
-        switch_rebuilds: bool,
+        /// The wrong program asked for, by name: #417 AC2's look switch, or a #3467 decode worker.
+        planted: Option<&'static str>,
     },
     /// #854: the document held on screen on the real clock.
     Idle {
@@ -173,12 +183,20 @@ enum Request {
 
 /// Where a `live` run's frame is written: one frame of a phase (`None`: its last), or every
 /// frame of it into a folder.
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(dead_code, reason = "only macOS reads it")
+)]
 enum Shot {
     One(Option<u32>, String),
     Every(PathBuf),
 }
 
 /// #1486: a `live` run: the document's view opened, moved, settled and redrawn on the real clock.
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(dead_code, reason = "only macOS reads it")
+)]
 struct Live {
     doc: Map<String, Value>,
     look: Look,
@@ -379,6 +397,7 @@ fn view(value: Option<&Value>) -> Option<View> {
         return Some(View {
             zoom: 1.0,
             theme: Theme::Light,
+            reduced: false,
         });
     };
     let map = value.as_object()?;
@@ -393,7 +412,15 @@ fn view(value: Option<&Value>) -> Option<View> {
         Some("dark") => Theme::Dark,
         Some(_) => return None,
     };
-    Some(View { zoom, theme })
+    let reduced = match map.get("reduced_motion") {
+        None => false,
+        Some(r) => r.as_bool()?,
+    };
+    Some(View {
+        zoom,
+        theme,
+        reduced,
+    })
 }
 
 /// The content-addressed store an image is read from by its sha256: a directory whose files are
@@ -417,12 +444,38 @@ fn drawn_here(kind: &Value) -> bool {
     let name = kind.as_str().and_then(|k| k.split('@').next());
     matches!(
         name,
-        Some("vector" | "marks" | "axis" | "scale" | "tiles.terrain" | "graph")
+        Some("vector" | "marks" | "axis" | "scale" | "tiles.terrain" | "graph" | "sources")
     )
 }
 
 /// Each imported `vector@1` item by ID (#398).
 type Vectors = BTreeMap<String, deep_canvas_vector::Imported>;
+
+/// Each graph item's routes by edge ID: its corner points in document u (#451).
+pub type Routes = BTreeMap<String, BTreeMap<String, Vec<[f64; 2]>>>;
+
+/// #451: `items` with every `graph@1` laid out and drawn as marks2d's items, as this crate draws
+/// a document (labels left out), and each graph's routes as laid out, which particles moving
+/// along a routed edge read. A graph's refusal is a drawing command's answer.
+pub fn graphs_drawn(
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
+) -> Result<(Map<String, Value>, Routes), Value> {
+    let (mut items, graphs) = graphs::lower(doc, items, &Vectors::new(), Default::default())?;
+    items.retain(|_, i| i.get("kind").and_then(Value::as_str) != Some("label@1"));
+    let routes = graphs
+        .into_iter()
+        .map(|(g, d)| {
+            let edges = d
+                .routes
+                .into_iter()
+                .map(|(e, r)| (e, r.into_iter().map(|p| [p.0, p.1]).collect()))
+                .collect();
+            (g, edges)
+        })
+        .collect();
+    Ok((items, routes))
+}
 
 /// The document check: the core's, then the vector module's import of each vector item from
 /// `store`, then, with a look and no error yet, the marks2d module's over the document with its
@@ -472,8 +525,10 @@ fn check(
     // #536: a set that reads a logic array is checked as far as the document fixes it.
     let (logic_sets, found) = arrays::sets(doc);
     issues.extend(found);
-    let (found, vectors) = deep_canvas_vector::check(doc, |sha| asset::bytes(store, sha), twin);
+    let (found, vectors) = deep_canvas_vector::check(doc, |sha| asset::stored(store, sha), twin);
     issues.extend(found);
+    // #2053: a normal page the size of its image, read from the store.
+    issues.extend(asset::page_issues(doc, store));
     // #406: a quote's raw bytes against its source's, and a formula's numbers.
     issues.extend(deep_canvas_marks::check::quotes(doc, |sha| {
         asset::bytes(store, sha)
@@ -580,10 +635,7 @@ fn check(
         let min = distance_0_03.then_some(0.03);
         // #467 AC6's wrong check compares a band's offsets without the repeat's modulo.
         let unwrapped = twin_parallax;
-        // Its texts shape through this thread's shaper, whose cache the line's runs are counted in.
-        let checked = deep_text_gpui::with_shaper(|shaper| {
-            deep_canvas_marks::check::check(&drawn, look, min, shaper)
-        });
+        let checked = deep_canvas_marks::check::check(&drawn, look, min);
         let checked = checked
             .into_iter()
             .filter(|i| !(unwrapped && i.code == "parallax_loop_jump"));
@@ -599,13 +651,16 @@ fn check(
     }
     let ok = !issues.iter().any(|i| i.severity == "error");
     let numbers = [deep_canvas_marks::check::numbers(doc).0, formula_numbers].concat();
+    // #2053: an image's normal page outside a lit group draws as it would without it.
+    let items = doc.get("items").and_then(Value::as_object);
+    let page_notices = deep_canvas_marks::light::unlit_pages(items.unwrap_or(&Map::new()));
     let answer = json!({
         "ok": ok,
         "issues": issues.iter().map(|i| i.to_json()).collect::<Vec<_>>(),
         // #397: every number a mark set or an axis shows, with what it traces to; #406: a
         // template's story numbers, a quote's quotation and a formula's numbers.
         "numbers": numbers,
-        "notices": result.notices.iter().map(|n| n.to_json()).chain(formula_notices).collect::<Vec<_>>(),
+        "notices": result.notices.iter().map(|n| n.to_json()).chain(formula_notices).chain(page_notices).collect::<Vec<_>>(),
         "curves": curves,
         "lowered": result.lowered,
         "expansions": expansions,
@@ -664,6 +719,36 @@ fn verdict(checked: &mut Value, accepted: &[(String, String)]) {
         (true, true) => "PASS",
     };
     checked["verdict"] = json!({"outcome": outcome, "open": open});
+}
+
+/// The issues a planted check lets through, by its name. #2031 AC6's accepts a 17th light on one
+/// group; #2032 AC6's two accept an open path that occludes, and a lit group's occluders past
+/// their cap; #2053 AC4's a normal page whose size isn't its image's.
+fn let_through(planted: Option<&str>) -> Option<fn(&Value) -> bool> {
+    Some(match planted? {
+        "light_accepts_seventeenth" => |i| {
+            i["code"] == "out_of_range"
+                && i["path"]
+                    .as_str()
+                    .is_some_and(|p| p.ends_with("/params/light/lights"))
+        },
+        "occlude_accepts_open_path" => |i| i["code"] == "occluder_open",
+        "occlude_accepts_past_cap" => {
+            |i| i["code"] == "out_of_range" && i["actual"]["segments"].is_number()
+        }
+        // #2053 AC4's: a normal page of another size than its image's.
+        "normal_accepts_smaller_page" => |i| i["code"] == "normal_page_size",
+        _ => return None,
+    })
+}
+
+/// The planted check's answer: the issues it lets `through` no longer refused.
+fn accepts(checked: &mut Value, through: fn(&Value) -> bool) {
+    if let Some(issues) = checked["issues"].as_array_mut() {
+        issues.retain(|i| !through(i));
+        let ok = !issues.iter().any(|i| i["severity"] == "error");
+        checked["ok"] = json!(ok);
+    }
 }
 
 /// #417 AC9's wrong program, which `check` and `raster` take: a status distance of 0.03.
@@ -793,6 +878,10 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             Some(Value::Bool(b)) => *b,
             Some(_) => return None,
         };
+        // #223: a line's warps are counted from here, so its first frame reports what the check,
+        // which draws the document first, mapped for it.
+        deep_canvas_marks::warp::take_mapped();
+        deep_canvas_marks::warp::time_with(timing.then_some(raster::clock_ms as fn() -> f64));
         let (checked, vectors) = check(
             &doc,
             look.as_ref().map(|(l, _)| l),
@@ -822,8 +911,12 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     // a square grid's sides (`check`).
     let parity = input.get("planted").and_then(Value::as_str) == Some("hex_shifts_other_parity");
     let sides = input.get("planted").and_then(Value::as_str) == Some("terrain_reads_square_sides");
+    // #2031 AC6's and #2032 AC6's wrong checks, each of which lets one refusal through.
+    let through =
+        let_through(input.get("planted").and_then(Value::as_str)).filter(|_| command == "check");
     if command == "check" || command == "geometry" {
         if input.get("planted").is_some()
+            && through.is_none()
             && skips == Twin::Honest
             && !near
             && !(unwrapped && command == "check")
@@ -831,6 +924,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             && !((square || parity) && command == "geometry")
             && !(sides && command == "check")
             && formula_plant.is_none()
+            && !deep_canvas_marks::sources::planted(input)
         {
             return None;
         }
@@ -845,6 +939,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         let timing = input.get("timing") == Some(&Value::Bool(true));
         if command == "check" {
             let mut checked = checked;
+            through.inspect(|through| accepts(&mut checked, *through));
+            deep_canvas_marks::sources::judge(&mut checked, &doc, input);
             if timing {
                 match raster::rank_ms(&doc) {
                     Ok(rank_ms) => checked["timing"] = json!({"rank_ms": rank_ms}),
@@ -998,10 +1094,13 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "on_curve_left_edge"
                     || p == "roll_moves_every_grapheme"
                     || p == "weight_snaps_to_static"
+                    || p == "shaper_ignores_opsz"
                     || p == "stops_at_midpoint"
                     || p == "drops_cells_by_corner_signs"
                     || p == "decodes_before_header"
-                    || p == "cap_counts_copies_only" =>
+                    || p == "cap_counts_copies_only"
+                    || p == "decoder_ignores_orientation"
+                    || asset::vertical_plant(p).is_some() =>
             {
                 (Planted::None, false, false)
             }
@@ -1078,12 +1177,23 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 .and_then(Value::as_str)
                 .and_then(asset::Plant::named)
                 .unwrap_or_default(),
+            hit: None,
         };
         let mut request = request;
+        // #1215: the line's planted vertical shaper, for this line alone; its runs are cached apart.
+        let plant = input.get("planted").and_then(Value::as_str);
+        deep_text::vertical::plant(plant.and_then(asset::vertical_plant).unwrap_or_default());
+        request.hit = match input.get("hit") {
+            None => None,
+            Some(v) => Some(point(v)?),
+        };
+        // #1484 AC1's planted shaper, for this line alone.
+        let ignores_opsz =
+            input.get("planted").and_then(Value::as_str) == Some("shaper_ignores_opsz");
+        deep_text_gpui::plant_ignores_opsz(ignores_opsz);
         // #496: the runs this line shapes, its check included, counted from here.
-        let runs = deep_text_gpui::with_shaper(|shaper| shaper.cache().clone());
-        runs.record();
-        let _ = runs.take_log();
+        deep_text::cache::record();
+        let _ = deep_text::cache::take_log();
         raster::preshape(&request);
         let (checked, vectors) = check(
             &request.doc,
@@ -1094,8 +1204,10 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         );
         request.vectors = vectors;
         let mut answer = refused_by_check(&checked).unwrap_or_else(|| raster::answer(request));
+        deep_text::vertical::plant(deep_text::vertical::Planted::default());
+        deep_text_gpui::plant_ignores_opsz(false);
         if answer.get("ok") == Some(&Value::Bool(true)) {
-            answer["shaped"] = json!(runs.take_log().len());
+            answer["shaped"] = json!(deep_text::cache::take_log().len());
         }
         return Some(Answer::Now(answer));
     }
@@ -1111,7 +1223,12 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 Some(Value::String(p)) if p == "arms_only_on_readings" => {
                     (true, asset::Plant::None)
                 }
-                Some(Value::String(p)) if p == "decodes_per_draw" || p == "uploads_per_frame" => {
+                // #1489: an animation's decoder that decodes every frame up front and keeps them all.
+                Some(Value::String(p))
+                    if p == "decodes_per_draw"
+                        || p == "uploads_per_frame"
+                        || p == "decoder_holds_all_frames" =>
+                {
                     (false, asset::Plant::named(p)?)
                 }
                 Some(_) => return None,
@@ -1236,16 +1353,15 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 .collect::<Option<Vec<_>>>()?;
             // The first step opens the session, so it carries the document.
             steps.first()?.doc.as_ref()?;
-            let switch_rebuilds = match input.get("planted") {
-                None => false,
-                Some(Value::String(p)) if p == "look_switch_rebuilds" => true,
-                Some(_) => return None,
+            let planted = match input.get("planted") {
+                None => None,
+                Some(p) => Some(asset::session_plant(p.as_str()?)?),
             };
             Request::Session {
                 look,
                 steps,
                 store: store(input.get("store"))?,
-                switch_rebuilds,
+                planted,
             }
         }
         "render" => {
@@ -1255,6 +1371,9 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 Some(Value::String(p)) if p == "drops_glyph" => (false, true, false),
                 Some(Value::String(p)) if p == "stock_bt601_fragment" => (false, false, true),
                 Some(Value::String(p)) if p == "cap_counts_copies_only" => (false, false, false),
+                Some(Value::String(p)) if p == "decoder_ignores_orientation" => {
+                    (false, false, false)
+                }
                 Some(_) => return None,
             };
             Request::Render {
@@ -1270,6 +1389,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                 stock_fragment,
                 image_plant: match input.get("planted").and_then(Value::as_str) {
                     Some("cap_counts_copies_only") => asset::Plant::CapCountsCopiesOnly,
+                    Some("decoder_ignores_orientation") => asset::Plant::IgnoresOrientation,
                     _ => asset::Plant::None,
                 },
             }
@@ -1348,46 +1468,13 @@ pub fn main() {
     let _ = out.flush();
 }
 
-/// #499: the heap allocations the process has made, on every thread.
-pub static ALLOCATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// #1486: the allocations made while the image service's own code ran, on any thread.
-pub static SERVICE_ALLOCATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-fn counted() {
-    ALLOCATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if deep_images::in_service() {
-        SERVICE_ALLOCATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-/// The system allocator, counting each allocation (the binary installs it as the global one).
-pub struct Counting;
-
-// SAFETY: every call goes to the system allocator unchanged; only a counter is added.
-unsafe impl std::alloc::GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-        counted();
-        unsafe { std::alloc::System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
-        counted();
-        unsafe { std::alloc::System.alloc_zeroed(layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, size: usize) -> *mut u8 {
-        counted();
-        unsafe { std::alloc::System.realloc(ptr, layout, size) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
-        unsafe { std::alloc::System.dealloc(ptr, layout) }
-    }
-}
-
 mod arrays;
 mod asset;
+mod counting;
 mod formulas;
 pub mod gpu;
 mod graphs;
+pub mod grid_gpu;
 pub mod layer;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -1397,3 +1484,12 @@ mod raster;
 mod status;
 #[cfg(target_os = "macos")]
 mod video;
+pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
+
+/// #1215: a page point `[x, y]` in document u.
+fn point(v: &Value) -> Option<[f64; 2]> {
+    let [x, y] = v.as_array()?.as_slice() else {
+        return None;
+    };
+    Some([x.as_f64()?, y.as_f64()?]).filter(|p| p.iter().all(|n| n.is_finite()))
+}

@@ -1,0 +1,35 @@
+{
+  "id": "deepbuild/import",
+  "version": "1.0.0",
+  "digest": "d1:4b0f54ba1fda3231af5f2db93d4469ad9d24107eb172eb6699307f984b73ec6d",
+  "checks": [
+    "import.document",
+    "import.colors_mapped",
+    "import.no_expression",
+    "import.table"
+  ],
+  "jobs": [
+    "import"
+  ],
+  "job_tools": [
+    {
+      "kind": "import",
+      "tool": "lottie-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "urdf-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "table-import@1.0.0"
+    }
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerCheck",
+      "deep.registerJob",
+      "deep.registerJobTool"
+    ]
+  }
+}

@@ -1,9 +1,10 @@
 //! Issue #423: a view3d call's texture maps and glTF imports (canvas primitives: Material:
 //! texture maps; Asset: meshes). Every map a document's solids sample is made ready for the GPU
-//! once per run in the decode worker, a process of its own (deep-codecs), kept by the image's hash
-//! and its format, so a second document naming the same hashes transcodes nothing; the receipt
-//! names each map's source and format, and the document's decoded-image cap counts the bytes the
-//! device holds. A `mesh.asset@1` that names a file's scene reports what its import made of the
+//! once per run in the decode worker, a process of its own (deep-codecs), kept by the image's hash,
+//! its role and the cutoff a mask samples it at, so a second document naming the same hashes
+//! transcodes nothing; the receipt names each map's source and format and, for a mask's, the share
+//! of each level it keeps (#3257), and the document's decoded-image cap counts the bytes the device
+//! holds. A `mesh.asset@1` that names a file's scene reports what its import made of the
 //! file's materials and textures, and keeps each texture in the evidence store by hash with the
 //! asset's license.
 
@@ -11,21 +12,39 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use deep_canvas_scene3d::light::Texels;
+use deep_canvas::gauge::{Gauge, Kept, Place};
+use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CAP};
 use deep_canvas_scene3d::scene::Scene;
 use deep_codecs::{Caps, Helper, DECODE_WORKER};
 use serde_json::{json, Value};
 
 use crate::{refused, App, Planted};
 
-/// A document's decoded-image cap, bytes (Image `image@1`: at most 64 MB decoded per document).
-pub const CAP: u64 = 64 << 20;
+/// #1431: the maps the decode worker made ready (`Made.ready`), their texels in the heap: past
+/// either bound, the maps no document has drawn for longest go first.
+pub static READY: Gauge = Gauge::new("Made::ready", Place::Heap, 512, 512_000_000);
 
-/// What the run's decode worker made, by `<sha>:<role>`.
-#[derive(Default)]
+/// A map the decode worker made ready: its texels, its source's format, and the share of each
+/// level a mask keeps.
+type Ready = (Arc<Texels>, String, Value);
+
+/// What the run's decode worker made, by `<map key>:<role>`.
 pub struct Made {
     pub decoder: Option<Helper>,
-    pub ready: BTreeMap<String, (Arc<Texels>, String)>,
+    // cache: entries 512, bytes 512_000_000
+    pub ready: Kept<String, Ready>,
+    /// The videos' probes and their latest decoded frames (#503).
+    pub videos: crate::video::Cache,
+}
+
+impl Default for Made {
+    fn default() -> Made {
+        Made {
+            decoder: None,
+            ready: Kept::new(&READY),
+            videos: Default::default(),
+        }
+    }
 }
 
 /// The decode worker's planted program, from deep-gpu's.
@@ -33,55 +52,33 @@ fn worker_planted(p: Option<Planted>) -> Option<&'static str> {
     (p == Some(Planted::AppliesImageGamma)).then_some("applies_image_gamma")
 }
 
-/// The job role a map's hash is made for: the color fields' sRGB, a normal map's two channels, an
-/// occlusion map alone's one channel, else linear data. The planted programs read a
-/// metallic-roughness or a normal map as sRGB color (#423 AC4, AC6).
-fn role(roles: &BTreeSet<&str>, planted: Option<Planted>) -> &'static str {
-    if roles.contains("base_color") || roles.contains("emission") {
-        "base_color"
-    } else if roles.contains("normal_map") {
-        match planted {
-            Some(Planted::NormalMapAsSrgb) => "base_color",
-            _ => "normal",
-        }
-    } else if roles.contains("metallic_roughness") && planted == Some(Planted::MrFromSrgb) {
-        "base_color"
-    } else if roles.len() == 1 && roles.contains("occlusion") {
-        "occlusion"
-    } else {
-        "data"
+/// The job role a map is made for. The planted programs read a metallic-roughness or a normal map
+/// as sRGB color (#423 AC4, AC6).
+fn role(of: &MapUse, planted: Option<Planted>) -> &'static str {
+    match (of.role(), planted) {
+        ("normal", Some(Planted::NormalMapAsSrgb)) => "color",
+        ("data", Some(Planted::MrFromSrgb)) if of.fields.contains("metallic_roughness") => "color",
+        (r, _) => r,
     }
 }
 
-/// Every map hash the scene's solids sample, with the fields that name it; a material
-/// operator's texture input by hash (#431) is linear data, its mips made from its texels' codes.
-fn usages(scene: &Scene) -> BTreeMap<String, BTreeSet<&'static str>> {
-    let mut out: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
-        let inputs =
-            s.op.as_ref()
-                .and_then(|o| o.item["params"]["inputs"].as_object());
-        for (_, i) in inputs.into_iter().flatten() {
-            if let Some(sha) = i["from"]["texture"].as_str() {
-                out.entry(sha.to_ascii_lowercase())
-                    .or_default()
-                    .insert("operator");
-            }
-        }
-        let Some(m) = &s.maps else { continue };
-        for (field, slot) in m.slots() {
-            if let Some(slot) = slot {
-                let name = field.rsplit('/').next().unwrap_or(field);
-                out.entry(slot.sha.clone()).or_default().insert(name);
-            }
-        }
+/// The run's decode worker, started the first time a job needs it.
+pub fn decoder(app: &mut App) -> Result<&mut Helper, Value> {
+    if app.made.decoder.is_none() {
+        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("deep-gpu"));
+        let planted = worker_planted(app.planted);
+        let h = Helper::start(&exe, DECODE_WORKER, &Caps::default(), planted)
+            .map_err(|e| refused("no_decoder", format!("the decode worker didn't start: {e}")))?;
+        app.made.decoder = Some(h);
     }
-    out
+    Ok(app.made.decoder.as_mut().expect("started"))
 }
 
-/// The scene's maps made ready: its texels by hash and the receipt, or the cap's refusal.
+/// The scene's maps made ready: its texels by key and the receipt, or the cap's refusal. A
+/// `doc` material's map whose image isn't in `paths` is refused at its field (#1729).
 pub fn prepare(
     app: &mut App,
+    doc: &Value,
     scene: &Scene,
     paths: &BTreeMap<String, PathBuf>,
 ) -> Result<(BTreeMap<String, Arc<Texels>>, Value), Value> {
@@ -89,31 +86,24 @@ pub fn prepare(
     let mut texels = BTreeMap::new();
     let mut receipt = Vec::new();
     let mut decoded = 0u64;
-    for (sha, roles) in usages(scene) {
-        let role = role(&roles, planted);
-        let key = format!("{sha}:{role}");
-        let transcoded = !app.made.ready.contains_key(&key);
+    app.made.ready.turn();
+    for (map, of) in map_uses(scene) {
+        let role = role(&of, planted);
+        let key = format!("{map}:{role}");
+        let sha = &of.sha;
+        let transcoded = !app.made.ready.touch(&key);
         if transcoded {
-            let Some(path) = paths.get(&sha) else {
-                continue;
+            let Some(path) = paths.get(sha) else {
+                match map_field(doc, sha) {
+                    Some(field) => return Err(refused("asset_missing", field)),
+                    None => continue,
+                }
             };
             let out =
                 std::env::temp_dir().join(format!("deep-gpu-map-{}-{key}", std::process::id()));
-            let job = json!({"op": "transcode", "path": path, "role": role, "bc": cfg!(target_os = "macos"), "out": out});
-            if app.made.decoder.is_none() {
-                let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("deep-gpu"));
-                let h = Helper::start(
-                    &exe,
-                    DECODE_WORKER,
-                    &Caps::default(),
-                    worker_planted(planted),
-                )
-                .map_err(|e| {
-                    refused("no_decoder", format!("the decode worker didn't start: {e}"))
-                })?;
-                app.made.decoder = Some(h);
-            }
-            let reply = app.made.decoder.as_mut().expect("started").ask(&job);
+            let job = json!({"op": "transcode", "path": path, "role": role, "alpha_cutoff": of.cutoff,
+                             "bc": cfg!(target_os = "macos"), "out": out});
+            let reply = decoder(app)?.ask(&job);
             let (Some(format), Some(size), Some(mips)) = (
                 reply["format"].as_str(),
                 crate::view3d::pair(&reply["size"]),
@@ -134,14 +124,22 @@ pub fn prepare(
                 data: Arc::new(data),
             };
             let source = reply["source"].as_str().unwrap_or("png").to_string();
-            app.made.ready.insert(key.clone(), (Arc::new(t), source));
+            let bytes = t.data.len() as u64;
+            let ready = (Arc::new(t), source, reply["kept"].clone());
+            app.made.ready.insert(key.clone(), ready, bytes);
         }
-        let (t, source) = &app.made.ready[&key];
+        let (t, source, kept) = app.made.ready.peek(&key).expect("made ready above");
         decoded += t.data.len() as u64;
-        receipt.push(json!({"sha256": sha, "source": source, "format": t.format, "roles": roles, "transcoded": transcoded}));
-        texels.insert(sha, t.clone());
+        let mut row = json!({"sha256": sha, "source": source, "format": t.format, "roles": of.fields, "transcoded": transcoded});
+        if !kept.is_null() {
+            row["alpha_cutoff"] = json!(of.cutoff);
+            row["kept"] = kept.clone();
+        }
+        receipt.push(row);
+        texels.insert(map, t.clone());
     }
-    if decoded > CAP {
+    app.made.ready.evict();
+    if decoded > DECODED_CAP {
         let mut r = refused(
             "over_budget",
             format!("the document's maps take {decoded} B on the device, over its 64 MiB decoded-image cap"),
@@ -150,6 +148,30 @@ pub fn prepare(
         return Err(r);
     }
     Ok((texels, json!({"decoded_bytes": decoded, "maps": receipt})))
+}
+
+/// #2215: the frame's receipt, with a `warnings` entry for each part that is see-through and
+/// anisotropic at once. Raster refracts through the round lobe, which a final stretches as its
+/// reflection does, so the frame says so instead of differing silently.
+pub fn listed(mut receipt: Value, scene: &Scene, planted: Option<Planted>) -> Value {
+    let parts: BTreeSet<&str> = scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.solids)
+        .filter(|s| {
+            s.material
+                .as_ref()
+                .is_some_and(|m| m.lobes.transmission > 0.0 && m.lobes.anisotropy != 0.0)
+        })
+        .map(|s| s.id.as_str())
+        .collect();
+    if !parts.is_empty() && planted != Some(Planted::RasterListsNothing) {
+        receipt["warnings"] = parts
+            .iter()
+            .map(|p| json!({"item": p, "what": "anisotropic_transmission"}))
+            .collect();
+    }
+    receipt
 }
 
 /// The run's helper processes and their jobs, as deep-show's `workers` call lists them.

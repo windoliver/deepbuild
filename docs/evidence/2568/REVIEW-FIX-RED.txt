@@ -1,0 +1,36 @@
+#3106 review fix: pi's tool_call acknowledgement window runs from when deep-hook match has read the call.
+Run l3106t4 on the Spark, 2026-11-29, origin/main c1527ce7555f915b80f79cd4c0dfbcc5e22064ed, merge base 2d588ffee549bd782e8a271638d2069678293bbe, load 70.
+Unfixed: packages/pi/src/index.ts at 11d73bf277ada21874fbc2b7e1b52d493723410d, dist rebuilt. Fixed: the same with the window restarted after match.
+
+== unfixed
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/pi/test/guards.test.ts > guards on a pi call > a removed rules.json the hub takes past the acknowledgement window to put back leaves the call the hub's to decide
+AssertionError: {"content":[{"type":"text","text":"(no output)"}],"structuredContent":{"output":"","truncated":false,"exit_code":0,"wall_time_seconds":0}}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ packages/pi/test/guards.test.ts:288:36
+    286|     const end = await run(w.pi);
+    287|     if (putBack === 0) throw Error('INCONCLUSIVE: deep-hook never wait…
+    288|     expect(end.isError, said(end)).toBe(true);
+       |                                    ^
+    289|     expect(said(end)).toContain('the hub says no');
+    290|     expect(existsSync(join(w.cwd, 'ran.txt')), 'the call the hub refus…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 22 skipped (23)
+
+== fixed
+ ✓ packages/pi/test/guards.test.ts (23 tests | 22 skipped) 3025ms
+   ✓ guards on a pi call (23)
+     ✓ a removed rules.json the hub takes past the acknowledgement window to put back leaves the call the hub's to decide 2951ms
+ Test Files  1 passed (1)
+      Tests  1 passed | 22 skipped (23)

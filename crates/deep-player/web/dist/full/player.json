@@ -1,0 +1,33 @@
+{
+  "wasm_bindgen": "0.2.129",
+  "set": "full",
+  "files": {
+    "player.js": "a3cbc71d1fd2cae1718272056d4c8b7fbbf44e3fd61bae2a991a9139933a79ed",
+    "player_bg.wasm": "3a979b1b9824a700b0ada1cf09a52f0d8dcaceb174ba314e6cef85539cd6e77f"
+  },
+  "core_version": "0.0.0",
+  "set_digest": "fc78102adbff1f2f8d4deabbe6be2114badc684ba93728939f83b3f5c636d06d",
+  "runtime_digest": "b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
+  "modules": [
+    "building",
+    "cells",
+    "data",
+    "effects",
+    "graph",
+    "input",
+    "logic",
+    "look",
+    "loop",
+    "marks2d",
+    "media",
+    "motion",
+    "net",
+    "physics",
+    "record",
+    "sandbox",
+    "scene3d",
+    "sheet",
+    "text",
+    "vector"
+  ]
+}

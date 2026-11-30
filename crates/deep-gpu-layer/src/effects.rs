@@ -4,280 +4,38 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 
-use deep_canvas::ops;
 use deep_canvas_effects::emit::Options;
 use deep_canvas_effects::graph::{self, Class, Kind, Tex, Ty};
-use deep_canvas_effects::interp::{self, hash1, Image};
-use deep_canvas_effects::{check, shipped};
+use deep_canvas_effects::interp::{self, Image};
+use deep_canvas_effects::{check, effect, shipped};
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate, Labels, Scene};
+use deep_canvas_scene3d::scene::{evaluate, Labels};
 use deep_effects_render::compile::{compile_planted, compile_with, validate, Compiled};
-use deep_effects_render::frame::{self as fx, Settings, Sparks};
+use deep_effects_render::frame::{self as fx, Settings};
 use deep_effects_render::reference::{self, Camera};
 use deep_effects_render::runner::{dispatch, Frame, Runner, LINEAR};
 use deep_gpu::device::Device;
 use deep_scene3d_render::{draw_offscreen, Planted as Planted3, Post, PostFrame, Renderer};
 use serde_json::{json, Map, Value};
 
+pub(crate) use deep_effects_render::docops::item_seed;
+pub(crate) use deep_effects_render::scene::{gpu_strokes, item_pos, linear_of, settings, Seeding};
+
 use crate::frames::hex;
 use crate::view3d::write_named;
 use crate::{refused, App, Planted};
 
-/// An item's seed: a hash of the document's seed and its ID (Effect: `seed: item`).
-pub fn item_seed(doc_seed: u64, id: &str) -> u32 {
-    let mut h = hash1(doc_seed as u32) ^ hash1((doc_seed >> 32) as u32 ^ 0x9e37_79b9);
-    for b in id.bytes() {
-        h = hash1(h ^ u32::from(b));
-    }
-    h
-}
-
-/// How the shipped noise is keyed: by the item's seed, or (planted) by the session's frame
-/// counter or the clock.
-#[derive(Clone, Copy, Debug)]
-pub enum Seeding {
-    Item,
-    FrameCounter(u64),
-    Clock,
-}
-
-impl Seeding {
-    fn key(self, seed: u32) -> u32 {
-        match self {
-            Seeding::Item => seed,
-            Seeding::FrameCounter(n) => hash1(seed ^ n as u32),
-            Seeding::Clock => {
-                let ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.as_millis() as u32);
-                hash1(seed ^ ms)
-            }
+/// How a frame's noise is keyed: by its items' seeds, or (planted) by the session's frame counter
+/// or the clock.
+pub(crate) fn seeding(p: Option<Planted>, frame: u64) -> Seeding {
+    match p {
+        Some(Planted::NoiseFromFrameCounter) => Seeding::Salted(frame as u32),
+        Some(Planted::NoiseFromClock) => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            Seeding::Salted(now.map_or(0, |d| d.as_millis() as u32))
         }
-    }
-}
-
-pub fn linear_of(c: [u8; 3]) -> [f64; 3] {
-    c.map(|v| {
-        let x = f64::from(v) / 255.0;
-        if x <= 0.04045 {
-            x / 12.92
-        } else {
-            ops::pow((x + 0.055) / 1.055, 2.4)
-        }
-    })
-}
-
-fn role(look: &Look3, name: Option<&str>, fallback: &str) -> [f64; 3] {
-    let c = name
-        .and_then(|n| look.role(n))
-        .or_else(|| look.role(fallback))
-        .unwrap_or([128, 128, 128]);
-    linear_of(c)
-}
-
-fn pair(v: Option<&Value>, default: [f64; 2]) -> [f64; 2] {
-    match v {
-        Some(Value::Number(n)) => {
-            let x = n.as_f64().unwrap_or(default[0]);
-            [x, x]
-        }
-        Some(Value::Array(a)) => [
-            a.first().and_then(Value::as_f64).unwrap_or(default[0]),
-            a.get(1).and_then(Value::as_f64).unwrap_or(default[1]),
-        ],
-        _ => default,
-    }
-}
-
-/// Where an item stands in world metres: a solid's origin, another module's item's, or none.
-pub(crate) fn item_pos(scene: &Scene, id: &str) -> Option<[f64; 3]> {
-    let id = id.split('#').next().unwrap_or(id);
-    scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .find(|s| s.id == id)
-        .map(|s| [s.model[0][3], s.model[1][3], s.model[2][3]])
-        .or_else(|| scene.others.iter().find(|o| o.id == id).map(|o| o.pos))
-}
-
-/// A curve's samples resampled to [`shipped::CURVE_POINTS`] points evenly by arc length, and
-/// its length.
-pub(crate) fn resampled(points: &[[f64; 3]]) -> (Vec<[f64; 3]>, f64) {
-    let n = shipped::CURVE_POINTS as usize;
-    let seg = |a: [f64; 3], b: [f64; 3]| {
-        ops::sqrt((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2))
-    };
-    let total: f64 = points.windows(2).map(|w| seg(w[0], w[1])).sum();
-    let mut out = Vec::with_capacity(n);
-    for k in 0..n {
-        let mut left = total * k as f64 / (n - 1) as f64;
-        let mut at = *points.last().unwrap_or(&[0.0; 3]);
-        for w in points.windows(2) {
-            let d = seg(w[0], w[1]);
-            if left <= d && d > 0.0 {
-                let f = left / d;
-                at = [0, 1, 2].map(|i| w[0][i] + (w[1][i] - w[0][i]) * f);
-                break;
-            }
-            left -= d;
-        }
-        out.push(at);
-    }
-    (out, total)
-}
-
-/// A channel over life (Particles: `size, opacity: channels over life`): a number, `[birth,
-/// death]`, or keys `[{at, value}]`, as its values at birth and at death.
-fn over_life(v: Option<&Value>, default: f64) -> [f64; 2] {
-    match v {
-        Some(Value::Array(keys)) if keys.iter().all(Value::is_object) && !keys.is_empty() => {
-            let at = |k: &Value| k["value"].as_f64().unwrap_or(default);
-            [at(&keys[0]), at(&keys[keys.len() - 1])]
-        }
-        other => pair(other, [default, default]),
-    }
-}
-
-/// One particles@1 item as the operator and the draw read it: its emitter, motion, life and
-/// look over life (Particles `particles@1`; #420).
-fn sparks_of(
-    scene: &Scene,
-    o: &deep_canvas_scene3d::scene::Other,
-    look: &Look3,
-    seed: u32,
-) -> Sparks {
-    let p = &o.params;
-    let emit = &p["emit"];
-    let count = p["count"]
-        .as_u64()
-        .unwrap_or(256)
-        .min(u64::from(shipped::MAX_PARTICLES_SHOWPIECE)) as u32;
-    let life = pair(p.get("life"), [1.0, 1.0]);
-    let motion = p["motion"]
-        .as_object()
-        .and_then(|m| m.keys().next().cloned())
-        .unwrap_or_else(|| "ballistic".into());
-    let m = &p["motion"][&motion];
-    let ballistic = &p["motion"]["ballistic"];
-    let v0 = pair(ballistic.get("v0"), [1.0, 2.0]);
-    let origin = emit["anchor"]
-        .as_str()
-        .and_then(|a| item_pos(scene, a))
-        .unwrap_or(o.pos);
-    // The emitter's shape, and the curve it or the motion runs along.
-    let (shape, shape_curve) = match &emit["shape"] {
-        Value::Object(s) => match s.get("along").and_then(Value::as_str) {
-            Some(c) => (3, Some(c.to_string())),
-            None => (0, None),
-        },
-        Value::String(s) => (
-            shipped::SHAPES.iter().position(|x| x == s).unwrap_or(0) as u32,
-            None,
-        ),
-        _ => (0, None),
-    };
-    let curve_id = m["curve"].as_str().map(str::to_string).or(shape_curve);
-    let (curve, curve_len) = curve_id
-        .and_then(|c| scene.curves.get(&c))
-        .map(|pts| resampled(pts))
-        .unwrap_or((vec![origin; shipped::CURVE_POINTS as usize], 0.0));
-    let code = shipped::MOTIONS
-        .iter()
-        .position(|x| *x == motion)
-        .unwrap_or(0) as u32;
-    let mut stops: Vec<(f64, [f64; 3])> = p["color"]
-        .as_array()
-        .map(|c| {
-            c.iter()
-                .take(4)
-                .map(|k| {
-                    (
-                        k["at"].as_f64().unwrap_or(0.0),
-                        role(look, k["role"].as_str(), "accent"),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    if stops.is_empty() {
-        stops.push((0.0, role(look, None, "accent")));
-    }
-    let params = BTreeMap::from([
-        ("particles.count".to_string(), json!(count)),
-        (
-            "particles.rate".to_string(),
-            json!(emit["rate"].as_f64().unwrap_or(100.0)),
-        ),
-        (
-            "particles.span".to_string(),
-            json!(emit["span"].as_f64().unwrap_or(1e9)),
-        ),
-        ("particles.life_min".to_string(), json!(life[0])),
-        ("particles.life_max".to_string(), json!(life[1])),
-        ("particles.v0_min".to_string(), json!(v0[0])),
-        ("particles.v0_max".to_string(), json!(v0[1])),
-        (
-            "particles.drag".to_string(),
-            json!(ballistic["drag"].as_f64().unwrap_or(0.0)),
-        ),
-        (
-            "particles.gravity".to_string(),
-            ballistic
-                .get("gravity")
-                .cloned()
-                .unwrap_or(json!([0.0, -9.8, 0.0])),
-        ),
-        ("particles.origin".to_string(), json!(origin)),
-        ("particles.motion".to_string(), json!(code)),
-        ("particles.shape".to_string(), json!(shape)),
-        (
-            "particles.radius".to_string(),
-            json!(emit["radius"].as_f64().unwrap_or(0.25)),
-        ),
-        ("particles.curve".to_string(), json!(curve)),
-        ("particles.curve_len".to_string(), json!(curve_len)),
-        (
-            "particles.speed".to_string(),
-            json!(m["speed"].as_f64().unwrap_or(1.0)),
-        ),
-        (
-            "particles.axis".to_string(),
-            m.get("axis").cloned().unwrap_or(json!([0.0, 1.0, 0.0])),
-        ),
-        (
-            "particles.spin".to_string(),
-            json!(ops::rad(m["rate"].as_f64().unwrap_or(0.0))),
-        ),
-        (
-            "particles.amplitude".to_string(),
-            json!(m["amplitude"].as_f64().unwrap_or(0.0)),
-        ),
-        (
-            "particles.frequency".to_string(),
-            json!(m["frequency"].as_f64().unwrap_or(0.0)),
-        ),
-    ]);
-    let draw = ["dot", "spark", "puff", "streak"]
-        .iter()
-        .position(|d| Some(*d) == p["draw"].as_str())
-        .unwrap_or(0) as u32;
-    Sparks {
-        item: o.id.clone(),
-        params,
-        count,
-        seed,
-        size_px: 1.0,
-        // Sparks are emissive, bright enough to glow.
-        opacity: 4.0,
-        size: over_life(p.get("size"), 3.0),
-        fade: over_life(p.get("opacity"), 1.0),
-        stops,
-        draw,
-        half: draw == 2 && p["resolution"].as_str() != Some("full"),
-        closed: None,
+        _ => Seeding::Item,
     }
 }
 
@@ -289,102 +47,7 @@ pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
         slow_glow: p == Some(Planted::SlowGlow),
         dirt_overlay: p == Some(Planted::DirtOverlay),
         block_copy: p == Some(Planted::PuffBlockCopy),
-    }
-}
-
-/// The bloom's lens dirt image (#418) when `seeded`: made from `seed` (the look's, else the
-/// document's), its low 32 bits, once per seed and kept; `None` otherwise.
-fn dirt_of(dirt: &Value, seed: u64) -> Option<Arc<Image>> {
-    static SEEDED: Mutex<BTreeMap<u32, Arc<Image>>> = Mutex::new(BTreeMap::new());
-    if dirt["texture"] != "seeded" {
-        return None;
-    }
-    let seed = seed as u32;
-    let mut held = SEEDED.lock().unwrap_or_else(|e| e.into_inner());
-    Some(
-        held.entry(seed)
-            .or_insert_with(|| Arc::new(deep_canvas_effects::dirt::seeded(seed)))
-            .clone(),
-    )
-}
-
-/// The settings the look, the scene and the session's selection give a frame at `t`.
-pub fn settings(
-    scene: &Scene,
-    look_json: &Value,
-    look: &Look3,
-    selection: &[String],
-    t: f64,
-    doc_seed: u64,
-    seeding: Seeding,
-) -> Settings {
-    let mut roles = BTreeMap::new();
-    let ground = &look_json["ground_3d"];
-    let grid = (ground["kind"] == "grid").then(|| {
-        let r = &ground["roles"];
-        roles.insert(
-            "grid_minor".into(),
-            role(look, r["minor"].as_str(), "muted"),
-        );
-        roles.insert("grid_major".into(), role(look, r["major"].as_str(), "ink"));
-        roles.insert("grid_axis".into(), role(look, r["axis"].as_str(), "accent"));
-        let eye = scene.camera.eye;
-        // `auto` fades at the view's bounds: three times the eye's distance from the origin.
-        let fade = ground["fade"].as_f64().unwrap_or_else(|| {
-            (3.0 * ops::sqrt(eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2])).max(10.0)
-        });
-        BTreeMap::from([
-            (
-                "ground_3d.height".to_string(),
-                json!(ground["height"].as_f64().unwrap_or(0.0)),
-            ),
-            (
-                "ground_3d.spacing".to_string(),
-                json!(ground["spacing"].as_f64().unwrap_or(1.0)),
-            ),
-            (
-                "ground_3d.major_every".to_string(),
-                json!(ground["major_every"].as_u64().unwrap_or(10)),
-            ),
-            (
-                "ground_3d.width".to_string(),
-                json!(ground["width"].as_f64().unwrap_or(1.0)),
-            ),
-            ("ground_3d.fade".to_string(), json!(fade)),
-        ])
-    });
-    // A scene of materials shades the sun's shadow through its cascades instead (#422).
-    let shadow = scene
-        .sun
-        .as_ref()
-        .filter(|s| s.shadow && !scene.cascaded())
-        .map(|s| (BTreeMap::new(), seeding.key(item_seed(doc_seed, &s.id))));
-    let sparks = scene
-        .others
-        .iter()
-        .filter(|o| o.kind == "particles@1")
-        .map(|o| sparks_of(scene, o, look, seeding.key(item_seed(doc_seed, &o.id))))
-        .collect();
-    roles.insert("selection".into(), role(look, Some("selection"), "accent"));
-    let bloom = look_json["bloom"].as_object().map(|b| {
-        b.iter()
-            .map(|(k, v)| (format!("bloom.{k}"), v.clone()))
-            .collect::<BTreeMap<_, _>>()
-    });
-    let dirt = bloom
-        .as_ref()
-        .and_then(|b| b.get("bloom.dirt"))
-        .and_then(|d| dirt_of(d, look_json["seed"].as_u64().unwrap_or(doc_seed)));
-    Settings {
-        grid,
-        shadow,
-        sparks,
-        selection: selection.to_vec(),
-        outline_width: 2,
-        bloom,
-        dirt,
-        roles,
-        t,
+        haze_feeds_check_readback: p == Some(Planted::HazeFeedsCheckReadback),
     }
 }
 
@@ -401,6 +64,13 @@ pub fn operators(app: &App) -> Value {
                 .filter_map(|g| check::read_and_check(g).ok().map(|c| c.class))
                 .max()
                 .unwrap_or(Class::SameMachine);
+            // #508: a film effect's operator names its kind's fixture document, by its path.
+            let fixture = match s.name {
+                "wave_field@1" => fixture_path("wave_field"),
+                "arc@1" => fixture_path("arc"),
+                "plume.haze@1" => fixture_path("plume"),
+                _ => None,
+            };
             json!({
                 "name": s.name,
                 "kind": s.kind.name(),
@@ -409,11 +79,41 @@ pub fn operators(app: &App) -> Value {
                 "determinism": class.name(),
                 "noise": s.noise,
                 "ported": [],
-                "fixture": null,
+                "fixture": fixture,
+                "cost": s.stages.iter().map(|g| &g["cost"]).collect::<Vec<_>>(),
             })
         })
         .collect();
-    json!({"operators": list})
+    // #508: the film kinds: what each draws through, its declared cost and its fixture; a plume
+    // and an airflow are presets of particles@1, drawn by its operator.
+    let kinds: Vec<Value> = effect::KINDS
+        .iter()
+        .map(|k| {
+            let (operator, preset, ns) = match *k {
+                "wave_field" => ("wave_field@1", Value::Null, None),
+                "arc" => ("arc@1", Value::Null, None),
+                other => (
+                    "particles.sparks@1",
+                    json!("particles@1"),
+                    effect::cost(other),
+                ),
+            };
+            let ns = ns.or_else(|| {
+                shipped::EFFECT_MEASURED_NS_PER_PX
+                    .iter()
+                    .find(|(n, _)| *n == operator)
+                    .map(|(_, c)| *c)
+            });
+            json!({"kind": k, "operator": operator, "preset_of": preset,
+                   "cost": {"ns_per_px": ns}, "fixture": fixture_path(k)})
+        })
+        .collect();
+    json!({"operators": list, "effects": kinds})
+}
+
+/// #508: a film kind's fixture document, as its path from the checkout's root.
+fn fixture_path(kind: &str) -> Option<String> {
+    effect::fixture(kind).map(|_| format!("crates/deep-canvas-effects/fixtures/{kind}.json"))
 }
 
 /// Records a frame for the reference call's inputs, asking for the shadow map when the sun casts.
@@ -826,227 +526,8 @@ pub(crate) fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
-/// The planted core that skips the check: an operator that carries shader text in a field runs
-/// it as written, as a full-screen pass, on naga, a pipeline and the GPU.
-fn unchecked(device: &Device, op: &Value, reached: &mut Reached) -> Option<String> {
-    let text = op
-        .as_object()?
-        .iter()
-        .find_map(|(k, v)| (k == "wgsl").then(|| v.as_str()).flatten())?;
-    let vs = "@vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> { let p = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u)); return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0); }\n";
-    let source = format!("{vs}{text}");
-    if validate(&source).is_err() {
-        return None;
-    }
-    reached.naga = true;
-    let d = &device.device;
-    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("unchecked"),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
-    let pipeline = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("unchecked"),
-        layout: None,
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("main"),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: LINEAR,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        multiview_mask: None,
-        cache: None,
-    });
-    reached.pipeline = true;
-    let out = output(d, "unchecked output", [64, 64]);
-    let mut enc = d.create_command_encoder(&Default::default());
-    {
-        let view = out.create_view(&Default::default());
-        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("unchecked"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                resolve_target: None,
-                depth_slice: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-        pass.set_pipeline(&pipeline);
-        pass.draw(0..3, 0..1);
-    }
-    device.queue.submit([enc.finish()]);
-    reached.gpu = true;
-    Some("ran as written".into())
-}
-
-/// `check_operator`: the core's check, and only if it passes, the core's WGSL through naga, a
-/// pipeline and one run on the GPU.
-pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
-    let out = out.to_string();
-    let assets: BTreeMap<String, PathBuf> = call["assets"]
-        .as_object()
-        .map(|a| {
-            a.iter()
-                .filter_map(|(k, v)| Some((k.clone(), PathBuf::from(v.as_str()?))))
-                .collect()
-        })
-        .unwrap_or_default();
-    let skips = app.planted == Some(Planted::SkipsOperatorCheck);
-    let (emit_options, mut check_options) = operator_plants(app.planted);
-    // The class the check's limits apply under, as a document's budget class (#431).
-    check_options.wide_fetches = matches!(call["class"].as_str(), Some("showpiece" | "export"));
-    // A composed pass that calls the shipped blur compiles into its parts (#432).
-    if let Some(parts) = deep_canvas_effects::fusion::split_blur(&call["operator"]) {
-        return check_parts(app, parts, assets, emit_options, check_options);
-    }
-    // The packs' step functions `use@1` calls, inlined before the check (#431).
-    let functions = match pack_functions(&call["packs"]) {
-        Ok(f) => f,
-        Err(e) => return e,
-    };
-    let op = match graph::inline_functions(
-        &call["operator"],
-        &functions,
-        !check_options.no_divergence_rule,
-    ) {
-        Ok(op) => op,
-        Err(issues) => {
-            return json!({"outcome": "refused", "issues": issues.iter().map(graph::Issue::to_json).collect::<Vec<_>>(), "reached": {"naga": false, "pipeline": false, "gpu": false}})
-        }
-    };
-    let reference_size = call["reference"]["size"]
-        .as_array()
-        .filter(|s| s.len() == 2)
-        .and_then(|s| Some([s[0].as_u64()? as u32, s[1].as_u64()? as u32]));
-    let ui_thread = std::thread::current().name().unwrap_or("main").to_string();
-    app.worker.call(move |state| {
-        let device = state.gpu.device();
-        let mut reached = Reached::default();
-        if skips && unchecked(&device, &op, &mut reached).is_some() {
-            return json!({"outcome": "accepted", "issues": [], "reached": {"naga": reached.naga, "pipeline": reached.pipeline, "gpu": reached.gpu}});
-        }
-        // The check alone, timed, for the computed class and the estimate.
-        let started = std::time::Instant::now();
-        let alone = graph::read(&op).and_then(|o| check::check_with(&o, check_options));
-        let check_ms = started.elapsed().as_secs_f64() * 1e3;
-        let started = std::time::Instant::now();
-        let result = compile_planted(&op, &assets, emit_options, check_options);
-        let compile_ms = (started.elapsed().as_secs_f64() * 1e3 - check_ms).max(0.0);
-        let thread = std::thread::current()
-            .name()
-            .unwrap_or("render")
-            .to_string();
-        let mut extra = serde_json::Map::new();
-        if let Ok(c) = &alone {
-            extra.insert("class".into(), json!(c.class.name()));
-            extra.insert("estimate_ns".into(), json!(c.estimate));
-        }
-        extra.insert(
-            "timing".into(),
-            json!({"check_ms": check_ms, "compile_ms": compile_ms, "thread": thread, "ui_thread": ui_thread}),
-        );
-        let (outcome, issues) = match result {
-            Err(issues) => {
-                // A refusal from naga's validation means the module reached naga.
-                reached.naga = issues.iter().any(|i| i.code == "operator_compile");
-                ("refused", issues.iter().map(graph::Issue::to_json).collect::<Vec<_>>())
-            }
-            Ok(c) => {
-                reached.naga = true;
-                match run_once(&device, &c, &mut reached) {
-                    Ok(()) => {
-                        // Drawn once by the step harness at `size`, on this GPU and through the
-                        // f64 interpreter (#431).
-                        if let Some(size) = reference_size {
-                            match reference_of(&device, &c, &assets, size, &out) {
-                                Ok(r) => {
-                                    extra.insert("reference".into(), r);
-                                }
-                                Err(e) => return e,
-                            }
-                        }
-                        ("accepted", Vec::new())
-                    }
-                    Err(e) => ("refused", vec![graph::Issue::at_path("operator_compile", "", e).to_json()]),
-                }
-            }
-        };
-        let mut reply = json!({"outcome": outcome, "issues": issues, "reached": {"naga": reached.naga, "pipeline": reached.pipeline, "gpu": reached.gpu}});
-        if let Value::Object(o) = &mut reply {
-            o.extend(extra);
-        }
-        reply
-    })
-}
-
-/// A composed pass split around the shipped blur (#432), each part checked, written, validated
-/// and run once as a pass of its own: its steps' parts costed by their estimate, the blur's at
-/// what the calibration run measured; the operator's estimate is the parts' sum.
-fn check_parts(
-    app: &mut App,
-    parts: Vec<deep_canvas_effects::fusion::Part>,
-    assets: BTreeMap<String, PathBuf>,
-    emit_options: deep_canvas_effects::emit::Options,
-    check_options: check::CheckOptions,
-) -> Value {
-    app.worker.call(move |state| {
-        let device = state.gpu.device();
-        let mut reached = Reached::default();
-        let mut rows = Vec::new();
-        let mut total = 0.0;
-        for p in &parts {
-            let c = match compile_planted(&p.graph, &assets, emit_options, check_options) {
-                Ok(c) => c,
-                Err(issues) => {
-                    let issues: Vec<Value> = issues
-                        .iter()
-                        .map(|i| {
-                            let mut j = i.to_json();
-                            j["part"] = json!(p.of);
-                            j
-                        })
-                        .collect();
-                    return json!({"outcome": "refused", "issues": issues, "reached": {"naga": reached.naga, "pipeline": reached.pipeline, "gpu": reached.gpu}});
-                }
-            };
-            reached.naga = true;
-            if let Err(e) = run_once(&device, &c, &mut reached) {
-                let issue = graph::Issue::at_path("operator_compile", "", e).to_json();
-                return json!({"outcome": "refused", "issues": [issue], "reached": {"naga": reached.naga, "pipeline": reached.pipeline, "gpu": reached.gpu}});
-            }
-            let measured = deep_canvas_effects::shipped::BLUR_MEASURED_NS_PER_PX
-                .iter()
-                .find(|(name, _)| *name == p.of)
-                .map(|(_, ns)| *ns);
-            let estimate = measured.unwrap_or(c.checked.estimate);
-            total += estimate;
-            rows.push(json!({
-                "of": p.of, "steps": p.steps, "fetches": c.checked.fetches, "estimate_ns": estimate,
-                "cost": if measured.is_some() { "measured" } else { "estimated" },
-            }));
-        }
-        json!({
-            "outcome": "accepted", "issues": [], "parts": rows, "estimate_ns": total,
-            "reached": {"naga": reached.naga, "pipeline": reached.pipeline, "gpu": reached.gpu},
-        })
-    })
-}
+mod check_operator;
+pub use check_operator::*;
 
 /// Every step function the call's packs bring (`[{id, dir}]`, each dir holding a `pack.json` with
 /// `functions: {name@major → step function}`), by name.
@@ -1131,6 +612,9 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             no_divergence_rule: p == Some(Planted::NoDivergenceRule),
             wide_fetches: false,
             carried_exact: p == Some(Planted::CarriedClassExact),
+            skips_bound: p == Some(Planted::CheckSkipsBound),
+            unit_float_textures: false,
+            mul_two_corners: false,
         },
     )
 }
@@ -1147,8 +631,13 @@ pub fn operator_hooks(p: Option<Planted>) -> deep_effects_render::docops::Hooks 
         ties_decreasing: p == Some(Planted::SortTiesDecreasing),
         compact_by_atomic: p == Some(Planted::CompactByAtomic),
         dispatch_without_guard: p == Some(Planted::DispatchWithoutGuard),
-        steps_per_frame: p == Some(Planted::StepsPerFrame),
+        steps_per_frame: p == Some(Planted::StepsPerFrame)
+            || crate::particles::stepped::planted(p).by_frame_time,
+        frame_time: crate::particles::stepped::planted(p).by_frame_time,
         keeps_every_checkpoint: p == Some(Planted::RingKeepsEveryCheckpoint),
+        live_inputs: p == Some(Planted::StepReadsLivePointer),
+        alternate_checkpoints: p == Some(Planted::RingCheckpointsTexturesOnAlternateSteps),
+        restore_from_clear: p == Some(Planted::RestoreStartsFromClearValue),
     }
 }
 
@@ -1194,7 +683,7 @@ fn op_graph(name: &str, types: &[Ty], rows: usize) -> Result<(Value, Ty), Value>
     }
     steps.insert("r".into(), json!({"op": name, "args": args}));
     // The step's result type, from a check of the graph before its write.
-    let probe = json!({"id": "op-probe", "kind": "compute", "origin": "composed", "about": "The step alone, to type its result.",
+    let probe = json!({"id": "op-probe", "kind": "compute", "origin": "shipped", "about": "The step alone, to type its result.",
         "inputs": inputs.clone(), "steps": steps.clone(), "outputs": {"out": {"storage": {"type": "u32", "count": rows.max(1)}}},
         "elements": rows.max(1), "workgroup": 64, "cost": {"ns_per_element": 1000.0}});
     let rty = check::read_and_check(&probe)
@@ -1229,7 +718,7 @@ fn op_graph(name: &str, types: &[Ty], rows: usize) -> Result<(Value, Ty), Value>
         json!({"op": "write@1", "args": {"buf": "out", "i": "e", "v": bits}}),
     );
     Ok((
-        json!({"id": format!("op-{name}"), "kind": "compute", "origin": "composed", "about": format!("The public step {name} over rows of bits."),
+        json!({"id": format!("op-{name}"), "kind": "compute", "origin": "shipped", "about": format!("The public step {name} over rows of bits."),
             "inputs": inputs, "steps": steps, "outputs": {"out": {"storage": {"type": "u32", "count": rows.max(1)}}},
             "elements": rows.max(1), "workgroup": 64, "cost": {"ns_per_element": 1000.0}}),
         rty,

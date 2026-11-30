@@ -1,5 +1,20 @@
 {
+  "advisories": {
+    "ignore": []
+  },
   "deps": {
+    "tests/mitex-archive/Cargo.toml": {
+      "dependencies": {
+        "new-spec": {
+          "spec": "* package=mitex-spec path=../../vendor/mitex-spec",
+          "why": "Issue #2359: decode the shipped migrated archive through its public API and compare all command values with the original pinned archive's exported map; test-only."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2359: compare all decoded command, alias, argument-shape and environment values, independent of archive layout; already in the tree, test-only."
+        }
+      }
+    },
     "lean-toolchain": {
       "toolchain": {
         "leanprover/lean4": {
@@ -137,6 +152,22 @@
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #1458: the chrome's code face is a bundled one, so GPUI's text system is given its bytes."
+        },
+        "deep-images": {
+          "spec": "* path=../deep-images",
+          "why": "Issue #1486: chrome thumbnails through the one image service."
+        },
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1431: the gauges the app's long-lived caches keep, for its footprint's reading."
+        },
+        "unicode-bidi": {
+          "spec": "^0.3",
+          "why": "Issue #1808: a row's title reads in the direction of its first strong character; the version already in the tree."
+        },
+        "unicode-segmentation": {
+          "spec": "^1",
+          "why": "Issue #1808: a title cut short ends at a whole character; the version already in the tree."
         }
       },
       "dev-dependencies": {
@@ -217,6 +248,30 @@
         "libc": {
           "spec": "^0.2",
           "why": "Issue #1434: the chrome fixture's idle reading (package-idle wakeups) and frame timing (thread CPU time); already in the tree."
+        },
+        "accesskit_macos": {
+          "spec": "^0.26",
+          "why": "Issue #1462: the window forwards an assistive client's question of what is focused to gpui's view, so the row or control the keys are on is what VoiceOver and Full Keyboard Access follow (the version gpui uses, vendored)."
+        },
+        "deep-scene3d-render": {
+          "spec": "* path=../deep-scene3d-render",
+          "why": "Issue #2494: scene3d's render module draws a 3D writer layer into the canvas panel's GPU-layer view. Issue #177's hdr-fixture build draws through it too."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #2494: the evaluated scene the canvas panel's GPU-layer view draws, and what of a document the view can't draw. Issue #177's hdr-fixture build evaluates with it too."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #2494: the motion program's valid_until, which says when the canvas panel's GPU-layer view draws its next frame, so a still document draws once."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #2494: the canvas panel's GPU-layer view evaluates a 3D document through its `scene`, as render-back does."
+        },
+        "wgpu-profiler": {
+          "spec": "^0.28",
+          "why": "Issue #177: the hdr-fixture build times each frame's passes, the HDR pass among them, for the budgets' added GPU per frame."
         }
       }
     },
@@ -273,6 +328,54 @@
         "crc32fast": {
           "spec": "^1",
           "why": "Issue #124: the chunk checksums of a deep_drive recording's animated PNG, assembled from its frames. Already in the png crate's tree."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #184: the replica's play mode steps a piece's logic items and a logic bot's, as the logic module does (deep_logic::play)."
+        },
+        "base64": {
+          "spec": "^0.22",
+          "why": "Issue #184: a play's programs arrive inline, base64 by their hash. Already in the workspace tree through deep-logic."
+        },
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1498: the replica's copy of the hub's canvas core, as the hub's runs it: the interaction scope."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #1498: the replica's copy of the hub's canvas core: the marks module's text and its selection."
+        },
+        "deep-canvas-cells": {
+          "spec": "* path=../deep-canvas-cells",
+          "why": "Issue #1498: the replica's copy of the hub's canvas core: the cells module's emulator."
+        },
+        "deep-marks-raster": {
+          "spec": "* path=../deep-marks-raster",
+          "why": "Issue #1498: the replica's copy of the hub's canvas core: render-back's raster."
+        },
+        "deep-marks-vello": {
+          "spec": "* path=../deep-marks-vello",
+          "why": "Issue #3575: the replica's copy of the hub's canvas core reads a document's table columns from its evidence folder, as the hub's render-back does."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #3605: a shell screen's driven data values written where its templates read them, as the scheduler writes them, so a level select's chapter counts show the shell's done."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #1498: the replica's copy of the hub's canvas core: the shaper."
+        },
+        "vello_cpu": {
+          "spec": "^0.3",
+          "why": "Issue #1498: render-back's raster draws on the CPU in the replica as in the hub; already in the workspace tree under deep-text."
+        },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #1048: logic.edges puts each control kind's edge values, as its control@1 entry declares them."
+        },
+        "deep-gpu": {
+          "spec": "* path=../deep-gpu",
+          "why": "Issue #1431: the process's footprint beside its gauges, and the planted GPU memory the suites must see in it."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -355,6 +458,12 @@
         "better-sqlite3": {
           "spec": "13.0.3",
           "why": "Issue #14: the SQLite driver behind the record's storage interface, as the issue names it: exact 64-bit integers, WAL and synchronous per commit."
+        }
+      },
+      "devDependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: the record's tests read archived Claude Code, Codex, pi and Cursor transcripts through the shipped agents' readers, which their adapters own; the record's sources import no adapter."
         }
       }
     },
@@ -456,6 +565,10 @@
           "spec": "0.0.0",
           "why": "Issue #236: the asks core the supervisor raises its unblock asks through, opened on the hub's record."
         },
+        "@deepbuild/briefs": {
+          "spec": "0.0.0",
+          "why": "Issue #1342: your words, files and links read as one brief on one card with no model, the research job's draft held to its kept findings, and the brief's page and card."
+        },
         "@deepbuild/budget": {
           "spec": "0.0.0",
           "why": "Issue #159: the budget ledger a job that bills an API key reserves and is charged against, opened on the hub's record for its runner."
@@ -475,6 +588,10 @@
         "@deepbuild/checks-work": {
           "spec": "0.0.0",
           "why": "Issue #1537: the service, data, document and message check kinds (#68), held in the hub's kind table where a definition's drafted check names one."
+        },
+        "@deepbuild/config-eval": {
+          "spec": "0.0.0",
+          "why": "Issue #2077: the outer knowledge provider freezes and runs a removal lesson's configuration eval; only its recorded adopt permits the line to leave."
         },
         "@deepbuild/conformance": {
           "spec": "0.0.0",
@@ -503,6 +620,10 @@
         "@deepbuild/leases": {
           "spec": "0.0.0",
           "why": "Issue #237: the hub holds the kernel's one lease table, opened on its record, with env-local's kinds declared in it, and the supervisor leases every run's keys through it."
+        },
+        "@deepbuild/otlp": {
+          "spec": "0.0.0",
+          "why": "Issue #1852: the running hub starts the OTLP receiver with its own record writer and stops it with the hub."
         },
         "@deepbuild/record": {
           "spec": "0.0.0",
@@ -543,6 +664,10 @@
         "better-sqlite3": {
           "spec": "13.0.3",
           "why": "Issue #16: the lock the OS holds and drops with the process, never a PID file, and the test VFS's in-memory ledger."
+        },
+        "gpt-tokenizer": {
+          "spec": "4.0.0",
+          "why": "Issue #2896: a deep_* reply's tokens, counted in the tokenizer the agents' facts pin (o200k_base), so each reply stays a fifth under what its client keeps of one tool result."
         },
         "yaml": {
           "spec": "2.9.1",
@@ -779,6 +904,10 @@
         "skrifa": {
           "spec": "^0.44",
           "why": "Issue #443: the glyph outlines of a shaped run, read unscaled from the face the shaper set each glyph in; the reader parley and Vello CPU already use."
+        },
+        "unicode-security": {
+          "spec": "^0.1.3",
+          "why": "Issue #297: UTS #39 skeletons, so two seats' look-alike names are told apart; its confusables table is the one the locked version pins (Unicode 18.0.0)."
         }
       }
     },
@@ -795,6 +924,10 @@
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #1479: big text draws from glyph outlines, flattened and bucketed by zoom by the marks module's path code, as any path is."
+        },
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1431: the text cache's gauges, for the app's footprint."
         }
       }
     },
@@ -1003,6 +1136,14 @@
         "deep-canvas-graph": {
           "spec": "* path=../deep-canvas-graph",
           "why": "Issue #399: graph@1 laid out and routed, and label@1 placed, where this crate draws."
+        },
+        "deep-images": {
+          "spec": "* path=../deep-images",
+          "why": "Issue #1486: the one image service: levels, a visible-first queue and a byte budget."
+        },
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issues #499 and #1489: a video item's start, in and rate, and the frame its source time falls in, and an image item's `frames` read as a video's are, on every platform."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1013,10 +1154,6 @@
         "libc": {
           "spec": "^0.2",
           "why": "Issue #854: an idle window's wakeups and CPU, read from the process with proc_pid_rusage and getrusage; already in the lockfile."
-        },
-        "deep-canvas-media": {
-          "spec": "* path=../deep-canvas-media",
-          "why": "Issue #499: a video item's start, in and rate, and the frame its source time falls in."
         },
         "deep-codecs": {
           "spec": "* path=../deep-codecs",
@@ -1109,6 +1246,18 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #1901: the build script's digest of the sources the binary is built from, which the machine fingerprint names. Already in the workspace tree."
+        },
+        "crc32fast": {
+          "spec": "^1",
+          "why": "Issue #2892: the player's prebuilt module sets stored as gzip once per build, by the export's own compressor (src/export/gzip.rs); both already in the lockfile."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #2892: the player's prebuilt module sets stored as gzip once per build, by the export's own compressor (src/export/gzip.rs); both already in the lockfile."
+        },
+        "ignore": {
+          "spec": "^0.4",
+          "why": "Issue #3299: the build script's source digest skips what the workspace's .gitignore names, by git's own rules; already in the lockfile."
         }
       },
       "dependencies": {
@@ -1194,7 +1343,7 @@
         },
         "deep-effects-render": {
           "spec": "* path=../deep-effects-render",
-          "why": "Issue #411: the test-machines feature's GPU operators compile and dispatch through it; in no shipped build. Already in the workspace tree."
+          "why": "Issue #1719: the post stage render-back draws a 3D frame through. Issue #411's test-machines feature compiles and dispatches its GPU operators through it too. Already in the workspace tree."
         },
         "deep-canvas-seams": {
           "spec": "* path=../deep-canvas-seams",
@@ -1207,6 +1356,10 @@
         "deep-relay": {
           "spec": "* path=../deep-relay",
           "why": "Issue #309: the network seam's macOS backend, which the seam_suite and relay_client calls run, and relay@1's wire."
+        },
+        "deep-net": {
+          "spec": "* path=../deep-net",
+          "why": "Issue #549: the net module: net@1 and its check, a match's copies, the Join prompt's words, the start card and the net check kinds."
         },
         "deep-canvas-vector": {
           "spec": "* path=../deep-canvas-vector",
@@ -1243,6 +1396,78 @@
         "deep-physics-rapier": {
           "spec": "* path=../deep-physics-rapier",
           "why": "Issue #1918: the Rapier backend each world a scene lists bakes on, so its occurrence lists and outputs reach the column view."
+        },
+        "deep-images": {
+          "spec": "* path=../deep-images",
+          "why": "Issue #1486: the one image service: still pictures drawn at their levels."
+        },
+        "deep-canvas-export": {
+          "spec": "* path=../deep-canvas-export",
+          "why": "Issue #162: the export canvas module joins the build set; deep-show writes the Lottie file and the export page it lists."
+        },
+        "deep-lottie-reader": {
+          "spec": "* path=../deep-lottie-reader",
+          "why": "Issue #162: `deep-show lottie-reader`, the reference renderer served as its own process for the export's read-back."
+        },
+        "deep-pptx-reader": {
+          "spec": "* path=../deep-pptx-reader",
+          "why": "Issue #732: the pptx export's fidelity reader, an Office Open XML reader apart from the writer and the pinned LibreOffice that draws each slide."
+        },
+        "unicode-normalization": {
+          "spec": "^0.1",
+          "why": "Issue #542: the planted field text_normalizes_nfc, whose commit normalizes the text to NFC and which the text tests must refuse; the real field keeps the text's own code points."
+        },
+        "deep-marks-raster": {
+          "spec": "* path=../deep-marks-raster",
+          "why": "Issue #172: the 2D painter, moved out so the web player shares it."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #172: the played form, moved out so the web player shares it."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Issue #518: the native test encode tools of the #518 acceptance README, under the test-encode-tools feature alone: AV1 tools encode with rav1e, which the image crate's AVIF writer already brings into the lock, and surface tools hash what they read with the blake3 the canvas core hashes with."
+        },
+        "blake3": {
+          "spec": "^1",
+          "why": "Issue #518: the native test encode tools of the #518 acceptance README, under the test-encode-tools feature alone: AV1 tools encode with rav1e, which the image crate's AVIF writer already brings into the lock, and surface tools hash what they read with the blake3 the canvas core hashes with."
+        },
+        "crc32fast": {
+          "spec": "^1",
+          "why": "Issue #2892: a web bundle stores each file whose format doesn't compress its own data as gzip, deflated by miniz_oxide called directly (flate2's backend follows feature unification, so it isn't pinned), with crc32fast for the trailer; both already in the lockfile."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #2892: a web bundle stores each file whose format doesn't compress its own data as gzip, deflated by miniz_oxide called directly (flate2's backend follows feature unification, so it isn't pinned), with crc32fast for the trailer; both already in the lockfile."
+        },
+        "gif": {
+          "spec": "^0.14",
+          "why": "Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an indexed PNG; both already in the lockfile."
+        },
+        "png": {
+          "spec": "^0.18",
+          "why": "Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an indexed PNG; both already in the lockfile."
+        },
+        "deep-groups-render": {
+          "spec": "* path=../deep-groups-render",
+          "why": "Issue #1561: `frames` draws a 2D document under a drawn look through the compositor and the passes the live window and film2d run, on the GPU this binary has on macOS; and #1250's clips read their frames' indices through its indexed reader on every platform."
+        },
+        "skera": {
+          "spec": "^0.10",
+          "why": "Issue #1042: subsets each bundled face of a web player's bundle to the glyphs the piece's text can show, renumbering glyphs and closing them over the layout tables so a subset sets the text as the whole face does; the subsetter of the font crates the shaper already reads faces with. In deep-show only, never in the player."
+        },
+        "read-fonts": {
+          "spec": "^0.47",
+          "why": "Issue #1042: the font reader at the version skera takes its font and its sets of characters, tags and name IDs in; the shaper's own, older version stays under parley."
+        },
+        "rustls": {
+          "spec": "^0.23",
+          "why": "Issue #1042: a web export asks each public source it declares once over https, with no key, to refuse one that answers only with a key; ring as its one provider, as deep-relay; already in the lockfile."
+        },
+        "rustls-native-certs": {
+          "spec": "^0.8",
+          "why": "Issue #1042: the platform's own authorities, which the export's one request to a declared public source trusts; already in the lockfile."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1349,6 +1574,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #140: the GPU seam's feature table, quirk table and adapter as JSON; already in the workspace tree."
+        },
+        "web-time": {
+          "spec": "=1.1.0",
+          "why": "Issue #172: a time read on the page's clock in the web player, the system's elsewhere."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1511,16 +1740,36 @@
         "naga": {
           "spec": "^30",
           "why": "Issue #464: the indexed operator's class, computed from its WGSL module; already in the tree."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #1921: a scene's physics worlds, read by the physics module, baked so their outputs write its instancers' columns."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #537: a scene's logic items, run so their arrays feed its instancers, plates and lines."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #1921: the Rapier backend a scene's physics worlds bake on, so their outputs write its instancers' columns."
+        },
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #503: a video item's frame at t from the media module's one source time, which deep-show and the GPU layer both read."
+        },
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #1903: the envelope's peak resident memory, read with getrusage on every platform (#2477); on macOS also issue #854: a replica's cold start timed from the process's spawn, as proc_pidinfo reports its start; already in the lockfile."
+        },
+        "deep-groups-render": {
+          "spec": "* path=../deep-groups-render",
+          "why": "Issue #1561: the group compositor and the drawn passes, moved to a render crate so deep-show draws a drawn look's 2D frame through them too."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
         "gpui-pre-apple": {
           "spec": "=0.3.9",
           "why": "Issue #377: the GPUI patch's planted twins and its GPU ledger, which times GPUI's frames for handoff_ms."
-        },
-        "libc": {
-          "spec": "^0.2",
-          "why": "Issue #854: a replica's cold start timed from the process's spawn, as proc_pidinfo reports its start; already in the lockfile."
         }
       }
     },
@@ -1554,10 +1803,6 @@
           "spec": "* path=../deep-canvas-drawn",
           "why": "Issue #149: a drawn look's spec and line profiles, read for the 3D module's marks."
         },
-        "meshopt": {
-          "spec": "^0.7",
-          "why": "Issue #425: a proxy band's mesh, simplified once per content key (Level of detail: proxies)."
-        },
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
@@ -1572,11 +1817,15 @@
         },
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
-          "why": "Issue #453: the glTF reader that hands it each primitive raw, or names why it can't."
+          "why": "Issue #453: the glTF reader that hands it each primitive raw, or names why it can't; #1938: the scene evaluation its scale, framing and pixel kinds read."
         },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #453: documents, the requirement it reads and the report it writes."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #506: camera.framing reads a film's shot spans and the document posed at each sampled time."
         }
       }
     },
@@ -1609,6 +1858,18 @@
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #464: the look's print fields the print pass draws."
+        },
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #2513: render.exposure's query and sums, which its GPU reduction answers; already in the tree."
+        },
+        "web-time": {
+          "spec": "=1.1.0",
+          "why": "Issue #172: a time read on the page's clock in the web player, the system's elsewhere."
+        },
+        "meshopt": {
+          "spec": "^0.7",
+          "why": "Issue #2738 (from #425): a proxy band's mesh, simplified once per content key where a scene is drawn, so scene3d links no C++; already in the tree."
         }
       },
       "dev-dependencies": {
@@ -1640,6 +1901,14 @@
     },
     "crates/deep-effects-render/Cargo.toml": {
       "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1719: a document's frame rate and the flick its frame's post stage is staged at, and the content hash a closed-form particles bake is kept by. Already in the workspace tree."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #1719: the evaluated scene and look a 3D frame's post stage reads, in view3d, render-back and the app's canvas panel. Already in the workspace tree."
+        },
         "deep-canvas-effects": {
           "spec": "* path=../deep-canvas-effects",
           "why": "Issue #380: the operator check, the WGSL the core writes and the CPU reference interpreter."
@@ -1671,6 +1940,78 @@
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #483: the motion program a document's composed operators are evaluated through at a time, with how long each value holds."
+        },
+        "deep-canvas-drawn": {
+          "spec": "* path=../deep-canvas-drawn",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a drawn look's light, paper, lines and media as read and checked. Already in the workspace tree."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a frame's 2D view and the mediums an item's paint lays. Already in the workspace tree."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. The version already in the tree."
+        }
+      }
+    },
+    "crates/deep-groups-render/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1561: the blend modes' WGSL and a document's frame rate, which the group compositor reads (moved with it from deep-gpu-layer)."
+        },
+        "deep-canvas-drawn": {
+          "spec": "* path=../deep-canvas-drawn",
+          "why": "Issue #1561: a drawn look's light, paper, lines and media as read and checked, which the drawn passes draw (moved with them from deep-gpu-layer)."
+        },
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #1561: a group's pass graphs and the collection targets they read, which the compositor compiles and runs (moved with it from deep-gpu-layer)."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #1561: the marks, scopes and paints a frame draws, the look's dressing of them and the 2D camera, which a 2D frame is made from."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #1561: the scene and look a drawing look's 3D post pass reads (moved with drawn.rs from deep-gpu-layer)."
+        },
+        "deep-effects-render": {
+          "spec": "* path=../deep-effects-render",
+          "why": "Issue #1561: the operator runtime a group's passes run on, and its mip chains (moved with the compositor from deep-gpu-layer)."
+        },
+        "deep-gpu": {
+          "spec": "* path=../deep-gpu",
+          "why": "Issue #1561: the GPU layer's device, its slot format and its timing spans, which the compositor and the drawn passes draw on."
+        },
+        "deep-marks-render": {
+          "spec": "* path=../deep-marks-render",
+          "why": "Issue #1561: Vello GPU, which draws each run of a writer layer's marks into the compositor's targets."
+        },
+        "deep-scene3d-render": {
+          "spec": "* path=../deep-scene3d-render",
+          "why": "Issue #1561: the status guard an operator's pixels pass, and scene3d's post hook a drawing look's 3D passes run in (moved with the compositor from deep-gpu-layer)."
+        },
+        "bytemuck": {
+          "spec": "^1",
+          "why": "Issue #1561: #2032's occluder segments and bins cast to bytes for the light pass's buffers (moved with lightfx.rs from deep-gpu-layer)."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #1561: a layer read back as straight RGBA, and a paper tooth read from a gray PNG (moved with the compositor from deep-gpu-layer)."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1561: documents, evaluated items and refusals as JSON."
+        },
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #1561: the compositor's and the drawn passes' pipelines, targets and read-backs."
+        },
+        "naga": {
+          "spec": "^30",
+          "why": "Issue #1250: the indexed operator's determinism class, read from its module (#464); already in the tree under wgpu."
         }
       }
     },
@@ -1699,6 +2040,10 @@
         "@deepbuild/evidence": {
           "spec": "0.0.0",
           "why": "Issue #20: each copy is stored as evidence by hash, scrubbed by the store's own text scrub, and read back."
+        },
+        "@deepbuild/github": {
+          "spec": "0.0.0",
+          "why": "Issue #1904: CI runs are read through the one GitHub REST client, which bounds redirects to the forge's origin."
         },
         "@deepbuild/record": {
           "spec": "0.0.0",
@@ -1734,6 +2079,12 @@
           "spec": "0.0.0",
           "why": "Issue #355: the wiki's claims are learned changes in the record, whose quotes, scope and rollback the core checks; sources are read through record.resolve and kept with record.keep."
         }
+      },
+      "devDependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: the wiki's tests quote archived session transcripts, which the record reads only through the shipped agents' readers, which their adapters own."
+        }
       }
     },
     "packages/workspaces/package.json": {
@@ -1750,6 +2101,10 @@
     },
     "packages/reading/package.json": {
       "dependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: a session handle's transcript is read in turns by the shipped agents' readers, which their adapters own; the record reads no format itself."
+        },
         "@deepbuild/contracts": {
           "spec": "0.0.0",
           "why": "Issue #63: a reading job's answer is checked against reading.answer@1 before any finding is read."
@@ -1844,6 +2199,14 @@
         }
       }
     },
+    "packages/pi/package.json": {
+      "devDependencies": {
+        "@deepbuild/hub": {
+          "spec": "0.0.0",
+          "why": "tools.mjs reads the hub's dist at build time, so the workspace graph names the hub and the mutation lane rebuilds pi after it (#1120); never installed with the published package."
+        }
+      }
+    },
     "packages/conformance/package.json": {
       "dependencies": {
         "@deepbuild/adapters": {
@@ -1853,6 +2216,10 @@
         "@deepbuild/contracts": {
           "spec": "0.0.0",
           "why": "The slot checks read the frozen API digests and error codes the contracts publish."
+        },
+        "@deepbuild/supervisor": {
+          "spec": "0.0.0",
+          "why": "Issue #2314: host@1's check context and deadline helpers; number and work probes start, signal and wait through the supplied host."
         }
       }
     },
@@ -1882,9 +2249,37 @@
           "spec": "^0.25",
           "why": "Issue #498: PNG images decoded in the worker; already in the tree (deep-show, deep-app)."
         },
+        "png": {
+          "spec": "^0.18",
+          "why": "Issue #1488: a still converted at intake is written as a PNG tagged sRGB; already in the tree (image's PNG codec)."
+        },
         "basisu_c_sys": {
           "spec": "^0.9.1",
           "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker."
+        },
+        "deep-canvas-cells": {
+          "spec": "* path=../deep-canvas-cells",
+          "why": "Issue #1967: terminal recordings, converted at import by the cells module's emulator."
+        },
+        "symphonia": {
+          "spec": "^0.6.1",
+          "why": "Issue #503: our own MP3, Vorbis and ALAC decoders in the decode worker, pure Rust so every platform and the web player decode the same."
+        },
+        "rusty_aac": {
+          "spec": "^2.0.1",
+          "why": "Issue #503: our own AAC-LC and HE-AAC decoder in the decode worker, pure Rust, in place of AudioToolbox."
+        },
+        "opus-rs": {
+          "spec": "^0.1.42",
+          "why": "Issue #503: our own Opus decoder, a port of the reference decoder's float form, built without std so its math runs through libm."
+        },
+        "libm": {
+          "spec": "^0.2.16",
+          "why": "Issue #503: Opus's output gain through the same pinned libm as opus-rs's math, so a decode is equal on every platform."
+        },
+        "deep-catalog": {
+          "spec": "* path=../deep-catalog",
+          "why": "Issue #194: a catalog's tables packed into table.layout@1 by the data module's probe, whose CSV reader the table probe shares."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1900,21 +2295,43 @@
           "spec": "* path=../deep-canvas-seams",
           "why": "Issue #309: the network seam's interface (Transport, Wire) the macOS backend implements and its suite."
         },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #309: relay@1's control messages, the committed digest and the relay suite's report."
+        }
+      },
+      "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "rustls": {
           "spec": "^0.23",
-          "why": "Issue #309: TLS for relay@1's https connection, client and shipped relay, with ring as its one provider; already in the lockfile."
+          "why": "Issue #309: TLS for relay@1's https connection, client and shipped relay, with ring as its one provider; already in the lockfile. Issue #549: off wasm32 only, since the web player links relay@1's wire alone and the page's WebSocket carries it."
+        },
+        "rustls-native-certs": {
+          "spec": "^0.8",
+          "why": "Issue #549: the platform's own authorities, which a Join's connection to the declared relay trusts; already in the lockfile."
         },
         "rustls-pki-types": {
           "spec": "^1",
           "why": "Issue #309: reading the relay's certificate and key and a copy's trusted authorities from PEM; already in the lockfile."
         },
-        "serde_json": {
-          "spec": "^1",
-          "why": "Issue #309: relay@1's control messages, the committed digest and the relay suite's report."
-        },
         "tungstenite": {
           "spec": "^0.29",
           "why": "Issue #309: the WebSocket relay@1 rides on over https, so a browser's web player can speak it too; already in the lockfile."
+        }
+      }
+    },
+    "crates/deep-net/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #549: the registry the net module registers net@1 and its check through, the seal a copy's start card reads, and the canonical form its digest hashes."
+        },
+        "deep-relay": {
+          "spec": "* path=../deep-relay",
+          "why": "Issue #549: relay@1's frame, which a copy's messages travel in, in the app and in the web player."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #549: a match's entries, messages, records and reports; already in the tree."
         }
       }
     },
@@ -1968,10 +2385,6 @@
           "spec": "* path=../deep-canvas-sandbox",
           "why": "Issue #238: the check, the rewrite and the kit this engine runs, with no copy of its own."
         },
-        "wasmtime": {
-          "spec": "=49.0.5",
-          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only."
-        },
         "base64": {
           "spec": "^0.22",
           "why": "Issue #238: programs travel as base64 in deep-sandbox's JSON lines. Already in the workspace tree."
@@ -1983,6 +2396,30 @@
         "wat": {
           "spec": "=1.263.0",
           "why": "Issue #238: assembles sandbox@1's kit programs from their text; the version wasmtime 49.0.5 already pulls in."
+        },
+        "web-time": {
+          "spec": "=1.1.0",
+          "why": "Issue #172: a time read on the page's clock in the web player, the system's elsewhere."
+        }
+      },
+      "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
+        "wasmtime": {
+          "spec": "=49.0.5",
+          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only."
+        }
+      },
+      "target.'cfg(target_arch = \"wasm32\")'.dependencies": {
+        "js-sys": {
+          "spec": "=0.3.106",
+          "why": "Issue #172: the browser's own WebAssembly engine, which runs logic in the web player; the wasm-bindgen pin's pair."
+        },
+        "wasm-bindgen": {
+          "spec": "=0.2.129",
+          "why": "Issue #172: the glue to the browser's WebAssembly engine in the web player, pinned with the CLI that builds it."
+        },
+        "wasmparser": {
+          "spec": "=0.258.3",
+          "why": "Issue #172: validates a logic module on wasm32, where wasmtime doesn't build; the version wasmtime 49 pins."
         }
       }
     },
@@ -2008,9 +2445,17 @@
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #1918: a world inside a scene reads the paths the scene's channels and drivers write, evaluated by the motion module at each step's time."
         },
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #2457: the SHA-256 a mesh asset's bytes are checked against, as every store read is, when deep-physics reads the assets its scene's soft volumes are built from. Already in the workspace tree."
+        },
         "rapier3d": {
           "spec": "=0.36.1",
           "why": "Issue #2009: physics.world@1's backend, the version the design pins (World and backend), with enhanced-determinism and serde-serialize and without simd8 or parallel."
+        },
+        "rapier2d": {
+          "spec": "=0.36.1",
+          "why": "Issue #2098: a dimensions: 2 world's backend, the version the design pins (World and backend), with rapier3d's features and without simd8 or parallel. It adds parry2d 0.31.1 to the lockfile and moves no crate rapier3d resolves."
         },
         "base64": {
           "spec": "^0.22",
@@ -2023,6 +2468,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2009: deep-physics's JSON lines. Already in the workspace tree."
+        }
+      },
+      "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #524: a soft volume's particles are its source item's welded vertices and a balloon's its geodesic ball's, built by the scene3d builders the skin draws, so the two lattices are one. Native only: scene3d links meshopt, whose C++ doesn't build for wasm32 (#2466)."
+        }
+      },
+      "dev-dependencies": {
+        "simba": {
+          "spec": "=0.10.2",
+          "why": "Issue #2012: Rapier's own tests/simd_backend_parity.rs names simba's SIMD types; the version and feature are the ones rapier3d 0.36.1 resolves, so it adds nothing to the build."
         }
       }
     },
@@ -2151,6 +2608,10 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #499: a hash of each tap's samples, so a seek's output is compared with a play's bit for bit; already in the tree."
+        },
+        "unicode-normalization": {
+          "spec": "^0.1",
+          "why": "Issue #509: normalizer@1's NFKC on both sides of a heard-back comparison; table-driven, already in the tree for deep-canvas."
         }
       }
     },
@@ -2180,10 +2641,6 @@
           "spec": "* path=../deep-sandbox-wasmtime",
           "why": "Issue #531: the pinned wasmtime's version, named in a bake key and a report, and sandbox@1's web runner, served before the logic runtime."
         },
-        "wasmtime": {
-          "spec": "=49.0.5",
-          "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
-        },
         "wasmparser": {
           "spec": "=0.258.3",
           "why": "Issue #531: reads a program's sections and its debug sidecar's, for traps by source line; the version deep-canvas-sandbox pins, so Cargo.lock holds one."
@@ -2205,16 +2662,42 @@
           "why": "Issue #531: a logic item's fields and the binary's JSON lines; already in the tree."
         },
         "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #531: an item's bake key and its step and state hashes; already in the tree."
+          "spec": "^0.11",
+          "why": "Issue #531: an item's bake key and its step and state hashes; issue #534 takes 0.11, already in the tree (deep-gpu-layer), whose SHA-256 uses the CPU's SHA instructions, for a 4 MiB checkpoint's and save's hashes."
         },
         "wat": {
           "spec": "=1.263.0",
           "why": "Issue #532: assembles logic.budget's calibration programs."
         },
+        "web-time": {
+          "spec": "=1.1.0",
+          "why": "Issue #172: a time read on the page's clock in the web player, the system's elsewhere."
+        },
+        "deep-catalog": {
+          "spec": "* path=../deep-catalog",
+          "why": "Issue #194: logic.tuning moves a catalog's tuning rows in their table.layout@1 bytes."
+        }
+      },
+      "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "libc": {
           "spec": "^0.2",
           "why": "Issue #532: reads thread CPU time for logic.budget's fixed cost; already in the tree."
+        },
+        "wasmtime": {
+          "spec": "=49.0.5",
+          "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
+        }
+      }
+    },
+    "tests/acceptance/190/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #190's blind suite: its own assembler for the fixtures, from #532's, apart from the linker under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #190's blind suite: validates each fixture and reads an object's linking and reloc.CODE sections back."
         }
       }
     },
@@ -2239,6 +2722,708 @@
         "wasmparser": {
           "spec": "=0.263.0",
           "why": "Issue #532's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "crates/deep-images/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1486: the pinned sRGB transfer the levels average through, in linear light."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #1486: PNG and JPEG pictures decoded inside the decode caps; already in the tree (deep-codecs, deep-show, deep-app)."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #1486: a picture's sha256 checked against the content store, and the hash that names each stored level; already in the tree."
+        },
+        "web-time": {
+          "spec": "=1.1.0",
+          "why": "Issue #172: a time read on the page's clock in the web player, the system's elsewhere."
+        },
+        "gif": {
+          "spec": "^0.14",
+          "why": "Issue #1489: an animated GIF, WebP or APNG composited a frame at a time by the image crate's own decoders, used directly so a frame source can move between the service's workers; already in the tree under image."
+        },
+        "image-webp": {
+          "spec": "^0.2",
+          "why": "Issue #1489: an animated GIF, WebP or APNG composited a frame at a time by the image crate's own decoders, used directly so a frame source can move between the service's workers; already in the tree under image."
+        },
+        "png": {
+          "spec": "^0.18",
+          "why": "Issue #1489: an animated GIF, WebP or APNG composited a frame at a time by the image crate's own decoders, used directly so a frame source can move between the service's workers; already in the tree under image."
+        }
+      }
+    },
+    "crates/deep-typeset/Cargo.toml": {
+      "dependencies": {
+        "mitex": {
+          "spec": "* git+https://github.com/mitex-rs/mitex?rev=51f7210e026ab05d037125247e92d4d023d8a80d",
+          "why": "Issue #220: LaTeX to Typst (mitex 0.2.7, pinned to one commit), the conversion typst-mitex runs before Typst sets a formula."
+        },
+        "mitex-spec-gen": {
+          "spec": "* git+https://github.com/mitex-rs/mitex?rev=51f7210e026ab05d037125247e92d4d023d8a80d",
+          "why": "Issue #220: the spec mitex converts by, from its own prebuilt file, never regenerated by a typst found on PATH."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #220: the job's params in and its SVG, probe or failure out, as JSON. Already in the workspace tree."
+        },
+        "ttf-parser": {
+          "spec": "^0.25",
+          "why": "Issue #220: each glyph's outline from the fonts handed in, for the outline-only SVG."
+        },
+        "typst": {
+          "spec": "=0.15.1",
+          "why": "Issue #220: Typst 0.15.1 sets every part as one formula, each part tagged by its fill, in the world the tool builds."
+        },
+        "typst-layout": {
+          "spec": "=0.15.1",
+          "why": "Issue #220: the paged document Typst 0.15.1 compiles to, whose frames the SVG and the probe are read from."
+        }
+      }
+    },
+    "tests/acceptance/534/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #534's blind suite: its own assembler for the fixtures, #532's renamed, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #534's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/544/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #544's blind suite: its own assembler for the fixtures, a copy of #532's, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #544's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/545/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #545's blind suite: its own assembler for the fixtures, a copy of #532's, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #545's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "crates/deep-synth-job/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #204: the media module's synth preset and voice code, which this crate builds to wasm32 so score.render renders a pack preset's notes with the live synth's code."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #204: reads a note's request, its preset among it, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-canvas-export/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #162: the ops module the Lottie writer's angles go through, the frame clock and the schedule's carried state the export check reads."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #162: the scene items, outlines, path verbs and boxes the writer turns into Lottie layers and shapes, and the shipped look it resolves."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #162: the compiled motion program and its curves, which the writer turns into Lottie keys."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #162: the faces the canvas bundles, which the shipped look's fonts resolve against."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #162: the Lottie file's JSON, keys in order and floats that round-trip. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-lottie/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #162: the document grammar, canonical hash and blend modes the import writes to, and the ops module its angles go through."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #162: the shipped looks an imported file's colors map to, and the document check the tool's output passes."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #162: compiles the imported keys as a motion program, and reads a morph's path data."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #162: the faces the canvas bundles, the only ones a generated look's fonts may name."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #162: reads the Lottie file and writes the document, its look and its issues. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-urdf/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #3035: the canonical bytes and hash the import writes with, and the ops module its angles go through."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #3035: the shipped clean look an imported robot's document names."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #3035: the physics check a written world passes before any byte is kept."
+        },
+        "roxmltree": {
+          "spec": "=0.21.1",
+          "why": "Issue #3035: reads a robot description's XML, with no DTD and no entity a file declares; already in the workspace tree."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #3035: writes the document and its report. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-lottie-reader/Cargo.toml": {
+      "dependencies": {
+        "thorvg": {
+          "spec": "=0.6.0",
+          "why": "Issue #162: the pinned reference Lottie renderer the export's read-back runs as its own process, built from its vendored source with the system's C++ compiler."
+        }
+      }
+    },
+    "crates/deep-pptx-reader/Cargo.toml": {
+      "dependencies": {
+        "roxmltree": {
+          "spec": "=0.21.1",
+          "why": "Issue #732: parses each part of a written deck in the pptx export's fidelity reader, a library the writer never uses (it writes its XML by hand); already in the workspace tree."
+        },
+        "zune-inflate": {
+          "spec": "=0.2.54",
+          "why": "Issue #732: inflates a deck's deflated zip entries in the pptx export's fidelity reader, apart from the writer's packing; already in the workspace tree."
+        }
+      }
+    },
+    "spikes/2435/Cargo.toml": {
+      "dependencies": {
+        "wgpu": {
+          "spec": "=30.0.1",
+          "why": "Spike #2435: ray queries on the wgpu the app pins, on Metal; outside the workspace with its own lockfile, so nothing it pins reaches the app."
+        },
+        "pollster": {
+          "spec": "^0.4",
+          "why": "Spike #2435: blocks on wgpu's adapter, device and read-back futures in the headless probe."
+        },
+        "bytemuck": {
+          "spec": "^1",
+          "why": "Spike #2435: casts the probe's vertex, index and read-back buffers to and from bytes."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #2435: the probe's report of its counts, keys in order."
+        },
+        "blake3": {
+          "spec": "^1",
+          "why": "Spike #2435: the hash the probe names a read-back buffer by in its report."
+        },
+        "log": {
+          "spec": "^0.4",
+          "why": "Spike #2435: the logger that collects wgpu's warnings into the probe's report."
+        }
+      }
+    },
+    "spikes/3031/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../crates/deep-canvas",
+          "why": "Spike #3031: the viewer's offsets a frame is evaluated with, at their defaults."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../crates/deep-canvas-scene3d",
+          "why": "Spike #3031: evaluates each fixture's document into the scene a frame draws."
+        },
+        "deep-effects-render": {
+          "spec": "* path=../../crates/deep-effects-render",
+          "why": "Spike #3031: the shipped pairing of the evaluations at t ± s/2 that motion blur by velocity draws from."
+        },
+        "deep-gpu": {
+          "spec": "* path=../../crates/deep-gpu",
+          "why": "Spike #3031: the app's device, opened as the app opens it, and its allocated size."
+        },
+        "deep-scene3d-render": {
+          "spec": "* path=../../crates/deep-scene3d-render",
+          "why": "Spike #3031: the renderer whose frames are read, through its public entry."
+        },
+        "wgpu": {
+          "spec": "=30.0.1",
+          "why": "Spike #3031: the wgpu the app pins, with its API trace on; outside the workspace with its own lockfile, so the trace feature never reaches the app."
+        },
+        "pollster": {
+          "spec": "^0.4",
+          "why": "Spike #3031: blocks on wgpu's device request in the headless reader."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #3031: reads the documents and writes the reader's rows, keys in order."
+        }
+      }
+    },
+    "docs/spikes/3444/own-device/Cargo.toml": {
+      "dependencies": {
+        "wgpu": {
+          "spec": "=30.0.1",
+          "why": "Spike #3444: timestamp query sets on the wgpu the app pins, on Metal, with its internal counters on; outside the workspace with its own lockfile, so nothing it pins reaches the app."
+        },
+        "pollster": {
+          "spec": "^0.4",
+          "why": "Spike #3444: blocks on wgpu's adapter, device and error-scope futures in the headless probe."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #3444: the probe's report of each attempt, keys in order."
+        },
+        "log": {
+          "spec": "^0.4",
+          "why": "Spike #3444: the logger that collects wgpu-hal's errors, Metal's own words among them, into the probe's report."
+        }
+      }
+    },
+    "tests/acceptance/533/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #533's blind suite: its own assembler for the fixtures, cut down from #531's, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #533's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "crates/deep-player/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #172: the canvas core the web player builds for wasm32 on one thread."
+        },
+        "deep-canvas-seams": {
+          "spec": "* path=../deep-canvas-seams",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-graph": {
+          "spec": "* path=../deep-canvas-graph",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-record": {
+          "spec": "* path=../deep-canvas-record",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-sheet": {
+          "spec": "* path=../deep-canvas-sheet",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-cells": {
+          "spec": "* path=../deep-canvas-cells",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../deep-canvas-vector",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-canvas-sandbox": {
+          "spec": "* path=../deep-canvas-sandbox",
+          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #172: physics in process on the pinned backend, as the app bakes it."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #172: a bundle's logic items, stepped on the browser's WebAssembly engine."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #172: the played form, made as the app makes it."
+        },
+        "deep-net": {
+          "spec": "* path=../deep-net",
+          "why": "Issue #549: the net module the web player seals, and the copy of a lockstep match it plays after a person clicks Join."
+        },
+        "deep-relay": {
+          "spec": "* path=../deep-relay",
+          "why": "Issue #549: relay@1's wire and hello check, which the web player's network backend speaks over the page's WebSocket."
+        },
+        "deep-marks-raster": {
+          "spec": "* path=../deep-marks-raster",
+          "why": "Issue #172: the 2D writer layers' painter, the same code the app's headless renders draw with."
+        },
+        "deep-images": {
+          "spec": "* path=../deep-images",
+          "why": "Issue #172: the image service, reading pictures from the bundle held in memory."
+        },
+        "deep-gpu": {
+          "spec": "* path=../deep-gpu",
+          "why": "Issue #172: the GPU layer on the page's WebGPU device."
+        },
+        "deep-scene3d-render": {
+          "spec": "* path=../deep-scene3d-render",
+          "why": "Issue #172: the 3D renderer, on one thread in the web player."
+        },
+        "deep-effects-render": {
+          "spec": "* path=../deep-effects-render",
+          "why": "Issue #1042: the effects' post stage, for the pass that draws a painted scene's sun shadow in the web player as the app's frames draw it."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #172: the bundled faces and shaping the marks draw with."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #172: the bundle's document and the probe's answer. Already in the workspace tree."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #172: the hashes a bundle names its parts by. Already in the workspace tree."
+        },
+        "deep-codecs": {
+          "spec": "* path=../deep-codecs",
+          "why": "Issue #1040: KTX2 maps transcoded at load, on the page's one thread, by the decode worker's own code; optional, for the web player's build."
+        }
+      },
+      "target.'cfg(target_arch = \"wasm32\")'.dependencies": {
+        "js-sys": {
+          "spec": "=0.3.106",
+          "why": "Issue #172: the page's values the player's glue reads; the wasm-bindgen pin's pair."
+        },
+        "wasm-bindgen": {
+          "spec": "=0.2.129",
+          "why": "Issue #172: the glue to the page, pinned with the CLI that builds it."
+        },
+        "wasm-bindgen-futures": {
+          "spec": "=0.4.79",
+          "why": "Issue #172: awaits the page's promises, as the WebGPU device request; the wasm-bindgen pin's pair."
+        },
+        "web-sys": {
+          "spec": "=0.3.106",
+          "why": "Issue #172: the page's canvas element and console, and nothing else of the DOM."
+        },
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #172: the workspace's wgpu on WebGPU, with the feature that makes its handles Send on wasm32 without atomics, since the player runs on one thread."
+        }
+      }
+    },
+    "crates/deep-marks-raster/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #172: the draw list the painter draws."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #172: the frame the painter draws marks at."
+        },
+        "deep-images": {
+          "spec": "* path=../deep-images",
+          "why": "Issue #172: the image service a mark's picture comes from."
+        },
+        "deep-marks-vello": {
+          "spec": "* path=../deep-marks-vello",
+          "why": "Issue #172: the marks as Vello scenes."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #172: the bundled faces and shaped runs the painter draws."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #172: the document values the painter reads. Already in the workspace tree."
+        },
+        "vello_cpu": {
+          "spec": "^0.3",
+          "why": "Issue #172: Vello CPU, the rasterizer the app's headless renders already use, shared with the web player."
+        }
+      }
+    },
+    "crates/deep-play/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-cells": {
+          "spec": "* path=../deep-canvas-cells",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../deep-canvas-vector",
+          "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #172: steps a document's logic items over the transport's span."
+        },
+        "deep-marks-raster": {
+          "spec": "* path=../deep-marks-raster",
+          "why": "Issue #172: the painter the played form draws with."
+        },
+        "deep-net": {
+          "spec": "* path=../deep-net",
+          "why": "Issue #549: the net module, whose copies step a document's logic items in the app and in the web player."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #172: bakes a document's worlds on the pinned physics backend."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #172: the bundled faces the played form shapes with."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #172: the document and the played form. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-catalog/Cargo.toml": {
+      "dependencies": {
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #194: the catalog job's JSON lines, a catalog's schema and its JSONL tables, read in key order with exact floats. Already in the workspace tree."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #194: names a packed catalog by the SHA-256 of its table.layout@1 bytes, as the evidence store does. Already in the workspace tree."
+        }
+      }
+    },
+    "tests/acceptance/189/carry/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #189's carry suite: its own assembler for the fixtures, #534's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #189's carry suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/189/saves/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #189's saves suite: its own assembler for the fixtures, #531's, cut down, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #189's saves suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/192/dungeon/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #192's dungeon suite: its own assembler for the fixtures, a copy of #190's, which also writes relocatable objects, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #192's dungeon suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/276/match/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #276's match suite: its own assembler for the fixtures, #189's carry suite's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #276's match suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/276/record/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #276's record suite: its own assembler for the fixtures, #189's carry suite's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #276's record suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/276/web/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #276's web suite: its own assembler for the fixtures, #189's carry suite's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #276's web suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/416/interfaces/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #416's interfaces suite: its own assembler for the fixtures, #190's source, built with this lockfile, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #416's interfaces suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/416/layouts/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #416's layouts suite: its own assembler for the fixtures, #531's, cut down, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #416's layouts suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/851/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #851's blind suite: its own assembler for the fixtures, #189's carry suite's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #851's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/3605/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #3605's blind suite: its own assembler for the fixtures, #851's suite's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #3605's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/2700/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2700: the acceptance probe calls the canvas core's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2700: the probe prints what it saw as one JSON line, with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/2700/probe-reached/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2700: the acceptance probe calls the canvas core's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2700: the probe prints what it saw as one JSON line, with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/2130/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2130: the acceptance suite's seven Rust files call the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2130: the suite's files build documents and manifests with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
         }
       }
     }
@@ -2393,6 +3578,30 @@
       "kind": "home path",
       "sha256": "45c1386eb381f8d5be4342bedf020534617f4f71d1136667e207a728fb2b2365",
       "why": "The corpus redaction's own test: the redacted form it expects, under the placeholder user user; no real home."
+    },
+    {
+      "path": "packages/contracts/fixtures/host.undone@1/01.json",
+      "kind": "home path",
+      "sha256": "54928de8dcb392620f777b43901838fb8dba6bb09a02e51cd8c2940e22a2d6f0",
+      "why": "A contract fixture: the unit files and the backup a host undo names, under the placeholder user you; no real home."
+    },
+    {
+      "path": "packages/contracts/fixtures/staged.undone@1/01.json",
+      "kind": "home path",
+      "sha256": "94b850a916b16d9656221eea2440ee3e5235a9a06a6a43a020117210893e5864",
+      "why": "A contract fixture: a staged delete's folder under the placeholder user you; no real home."
+    },
+    {
+      "path": "tests/acceptance/2651/lib.mjs",
+      "kind": "API key",
+      "sha256": "e7955e3523b0953051a8e7aea4055b68664241496cd56f51fbef02b81a5cdc3c",
+      "why": "Issue #2651's blind suite: a made-up access token (dh2651FAKE) written into a temp home's credentials file; no real credential."
+    },
+    {
+      "path": "tests/acceptance/2651/lib.mjs",
+      "kind": "API key",
+      "sha256": "533983d7c2f80a6f023d94767711b12a3536d38aa44c3ed852052b69375b4e37",
+      "why": "Issue #2651's blind suite: a made-up refresh token (dh2651FAKE) written into a temp home's credentials file; no real credential."
     }
   ]
 }

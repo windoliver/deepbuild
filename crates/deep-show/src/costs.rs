@@ -10,12 +10,12 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::Instant;
 
 use deep_canvas::cost::counts;
 use deep_canvas::schedule::{default_view, Options, Scheduler, Session as DocSession};
 use deep_canvas::show::{stamp, Writer, WriterKind};
+use deep_text::cache::Stats;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Startup;
@@ -90,11 +90,10 @@ fn board(segments: usize, glyphs: usize) -> Value {
 /// Per operator: its mean ns per node, and its nodes' mean vertices and glyphs.
 type Reading = BTreeMap<usize, (f64, f64, f64)>;
 
-/// A board's reading: `cold` empties the shaped-run cache `shaped` before each run, so every
-/// text is shaped; otherwise the runs the cache holds are reused.
+/// A board's reading: `cold` empties the shaped-run cache before each run, so every text is
+/// shaped; otherwise the runs the cache holds are reused.
 fn read_board(
     startup: &Startup,
-    shaped: &Arc<deep_text::RunCache>,
     doc: &Value,
     readings: &BTreeMap<String, Value>,
     tokens: &deep_canvas::schedule::Tokens,
@@ -104,7 +103,7 @@ fn read_board(
     let mut runs: Vec<Reading> = Vec::new();
     for _ in 0..RUNS {
         if cold {
-            shaped.clear();
+            deep_text::cache::clear();
         }
         CLOCK.with(|c| c.borrow_mut().1.clear());
         let mut sched = Scheduler::new(
@@ -113,10 +112,6 @@ fn read_board(
                 timing: Some(timing),
                 ..Options::default()
             },
-        );
-        sched.lend_table(
-            "text.fonts",
-            deep_canvas_marks::modules::fonts_sharing(shaped.clone()),
         );
         let mut session = DocSession::new(0, tokens.clone());
         session.set_readings(readings.clone());
@@ -139,9 +134,12 @@ fn read_board(
         CLOCK.with(|c| {
             for (op, item, ns) in &c.borrow().1 {
                 let (ns, v, g, k) = match item.as_deref().and_then(|id| items.get(id)) {
+                    // What an operator declares on the item (#1417) is charged apart from its
+                    // terms, so the terms are fitted to the rest.
                     Some(i) => {
                         let n = counts(i);
-                        (*ns as f64, n.vertices, n.glyphs, 1.0)
+                        let declared = startup.sealed.ops[*op].op.cost.map_or(0.0, |c| c(i) * 1e6);
+                        (*ns as f64 - declared, n.vertices, n.glyphs, 1.0)
                     }
                     None => (*ns as f64, all.0, all.1, n_items),
                 };
@@ -174,9 +172,9 @@ pub fn build() -> Value {
     json!({"profile": env!("DEEP_PROFILE"), "toolchain": env!("DEEP_TOOLCHAIN")})
 }
 
-/// The `costs` call: each operator's fitted terms, by key, its boards shaped through `runs`, the
-/// hub's shaped-run cache.
-pub fn measure(startup: &Startup, runs: &Arc<deep_text::RunCache>) -> Value {
+/// The `costs` call: each operator's fitted terms, by key.
+pub fn measure(startup: &Startup) -> Value {
+    let before = deep_text::cache::stats();
     let writer = Writer {
         kind: WriterKind::Agent,
         id: "cost-bench".into(),
@@ -198,7 +196,7 @@ pub fn measure(startup: &Startup, runs: &Arc<deep_text::RunCache>) -> Value {
         };
         // Cold, then warm: the cold reading's last run leaves the board's runs in the cache.
         for (cold, out) in [(true, &mut readings), (false, &mut warm)] {
-            match read_board(startup, runs, &doc, &BTreeMap::new(), &tokens, cold) {
+            match read_board(startup, &doc, &BTreeMap::new(), &tokens, cold) {
                 Ok(r) => out.push(r),
                 Err(e) => return json!({"code": "refused", "reason": e}),
             }
@@ -222,7 +220,7 @@ pub fn measure(startup: &Startup, runs: &Arc<deep_text::RunCache>) -> Value {
             .and_then(Value::as_object)
             .map(|r| r.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
             .unwrap_or_default();
-        if let Ok(r) = read_board(startup, runs, &doc, &record, &tokens, true) {
+        if let Ok(r) = read_board(startup, &doc, &record, &tokens, true) {
             for (op, x) in r {
                 fixtures.entry(op).or_insert(x);
             }
@@ -280,5 +278,9 @@ pub fn measure(startup: &Startup, runs: &Arc<deep_text::RunCache>) -> Value {
         }
         terms.insert(op.key.clone(), Value::Object(t));
     }
-    json!({"terms": terms, "runs": RUNS, "items": ITEMS * 5, "build": build()})
+    // #1430: the lookups the bench made in the text's run cache and shape cache, found and not.
+    let after = deep_text::cache::stats();
+    let found = |b: Stats, a: Stats| json!({"hits": a.hits - b.hits, "misses": a.misses - b.misses, "entries": a.entries, "bytes": a.bytes, "bound": a.bound});
+    let caches = json!({"runs": found(before.0, after.0), "shapes": found(before.1, after.1)});
+    json!({"terms": terms, "runs": RUNS, "items": ITEMS * 5, "build": build(), "caches": caches})
 }

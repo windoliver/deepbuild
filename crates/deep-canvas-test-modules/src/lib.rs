@@ -7,18 +7,26 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::registry::fields::{Closure, NOTHING};
 use deep_canvas::registry::{Dependency, Manifest, Module, Raised, Range, Registrar, Semver};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
+mod boom;
+pub use boom::boom;
 pub mod kinds;
+pub mod launch;
+mod paths;
+pub use paths::paths;
 mod time;
-pub use time::{cache, held, tick};
+pub use time::{cache, held, latch, native, tick};
 pub mod probe;
 pub mod registries;
 pub mod sandbox;
 pub mod sim;
+pub mod swirl;
+pub mod tone;
 pub mod weight;
 
 fn manifest(name: &str, deps: &[(&str, bool)]) -> Manifest {
@@ -57,7 +65,7 @@ fn manifest(name: &str, deps: &[(&str, bool)]) -> Manifest {
 fn box_param() -> Param {
     Param {
         name: "box",
-        ty: ParamType::Json,
+        ty: ParamType::Json("[x, y, w, h]"),
         unit: "",
         default: Value::Null,
         min: None,
@@ -115,7 +123,7 @@ fn register_b(r: &mut Registrar) {
     // feature of b that reads a.
     let echo = Param {
         name: "echo",
-        ty: ParamType::Json,
+        ty: ParamType::Json("number"),
         unit: "",
         default: Value::Null,
         min: None,
@@ -235,10 +243,11 @@ fn number(name: &'static str) -> Param {
     }
 }
 
-fn json_param(name: &'static str) -> Param {
+/// A structured param and the forms its reader takes (#1973).
+fn json_param(name: &'static str, form: &'static str) -> Param {
     Param {
         name,
-        ty: ParamType::Json,
+        ty: ParamType::Json(form),
         unit: "",
         default: Value::Null,
         min: None,
@@ -511,8 +520,8 @@ fn register_scatter(r: &mut Registrar) {
             "scatter",
             vec![
                 box_param(),
-                json_param("source"),
-                json_param("column"),
+                json_param("source", "name"),
+                json_param("column", "column"),
                 number("n"),
             ],
         ),
@@ -631,7 +640,7 @@ fn str_param(name: &'static str, default: &str) -> Param {
     Param {
         ty: ParamType::Str,
         default: json!(default),
-        ..json_param(name)
+        ..json_param(name, "text")
     }
 }
 
@@ -646,21 +655,26 @@ fn register_test_gpu(r: &mut Registrar) {
             "test",
             "texture",
             vec![
-                json_param("size"),
+                json_param("size", "[w, h]"),
                 str_param("format", "rgba8"),
-                json_param("mips"),
+                json_param("mips", "all"),
                 str_param("pattern", ""),
             ],
         ),
         &[],
         "",
+    )
+    // #3023: `all` is the one word `mips` offers.
+    .closes(
+        "mips",
+        Closure::closed("record", "never: a test module's fixture kind", NOTHING),
     );
     r.kind(
         kind(
             "test",
             "mesh",
             vec![
-                json_param("vertices"),
+                json_param("vertices", "u32"),
                 str_param("seed", ""),
                 str_param("asset", ""),
             ],
@@ -668,7 +682,11 @@ fn register_test_gpu(r: &mut Registrar) {
         &[],
         "",
     );
-    r.kind(kind("test", "burn", vec![json_param("loops")]), &[], "");
+    r.kind(
+        kind("test", "burn", vec![json_param("loops", "u32")]),
+        &[],
+        "",
+    );
     // #1413: a labeled buffer and a labeled pipeline, each built as its revision latches.
     r.kind(
         kind(
@@ -676,8 +694,8 @@ fn register_test_gpu(r: &mut Registrar) {
             "alloc",
             vec![
                 str_param("label", ""),
-                json_param("bytes"),
-                json_param("uses"),
+                json_param("bytes", "bytes"),
+                json_param("uses", "integer"),
             ],
         ),
         &[],
@@ -724,7 +742,7 @@ fn title_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 }
 
 fn register_title_cap(r: &mut Registrar) {
-    r.rule("text", |d, i, it, _| title_rule(d, i, it));
+    r.rule("text", title_rule);
     r.code(
         "title_too_long",
         "A text item over 20 characters, which this release's stricter rule refuses.",
@@ -895,26 +913,42 @@ fn register_guards(r: &mut Registrar) {
         kind(
             "test",
             "nonfinite",
-            vec![json_param("frame"), json_param("pixel")],
+            vec![json_param("frame", "frame"), json_param("pixel", "[x, y]")],
         ),
         &[],
         "",
     );
     r.kind(
-        kind("test", "device_loss", vec![json_param("frame")]),
+        kind("test", "device_loss", vec![json_param("frame", "frame")]),
         &[],
         "",
     );
-    let redraw = ["box", "fill", "again", "frame"].map(json_param).to_vec();
+    let redraw = [
+        ("box", "[x, y, w, h]"),
+        ("fill", "role"),
+        ("again", "role"),
+        ("frame", "frame"),
+    ]
+    .map(|(name, form)| json_param(name, form))
+    .to_vec();
     r.kind(kind("test", "redraw", redraw), &[], "");
+    r.kind(
+        kind(
+            "test",
+            "divide",
+            vec![json_param("rects", "[[x, y, w, h]]"), json_param("guard", "bool")],
+        ),
+        &[],
+        "",
+    );
 }
 
-/// `test.guards` (#157's `test-export-guards`): three kinds, each a fault a film carries into its
-/// export, which the build that holds this module plants as the export draws: `test.nonfinite@1
-/// {frame, pixel}` (one NaN in that pixel of the frame's float target), `test.device_loss@1
-/// {frame}` (the device lost as that frame is drawn) and `test.redraw@1 {box, fill, again,
-/// frame}` (a rect in `fill`, and in `again` the second time the process draws that frame). The
-/// kinds draw nothing themselves.
+/// `test.guards` (#157's `test-export-guards`, #1397): four kinds, each a fault the build that
+/// holds this module plants: `test.nonfinite@1 {frame, pixel}` (one NaN in that pixel of an
+/// export frame's float target), `test.device_loss@1 {frame}` (the device lost as that frame is
+/// drawn), `test.redraw@1 {box, fill, again, frame}` (a rect in `fill`, then in `again`) and
+/// `test.divide@1 {rects, guard}` (a ledgered first-party operator adding 0 ÷ 0 over each rect of
+/// a settled 3D frame's px, or 0 ÷ max(0, 1e-6) with its guard). The kinds draw nothing themselves.
 pub fn guards() -> Module {
     Module {
         manifest: manifest("test.guards", &[]),

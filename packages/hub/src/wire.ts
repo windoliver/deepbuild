@@ -9,15 +9,33 @@ export const VERSION = 1;
 /** The features the hub lists in its hello; a client turns off any of its own the hub doesn't list. */
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
-  'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user',
+  'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
+  // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
+  'hub.restart',
 ];
 /** The hub's contract version, "major.minor": a client needing a newer one shows the hub as older (compat.ts). */
 export const CONTRACT = '1.0';
+/** Whether two contracts, each major.minor, are a major apart: neither side then reads the other's lines (design: Version skew). */
+export const majorsApart = (a: string | null | undefined, b: string | null | undefined): boolean => Boolean(a && b && a.split('.')[0] !== b.split('.')[0]);
+/** A host's deep-hook a contract major apart from the hub (#999), in the words its sessions' rows and `deep doctor` say, naming both. */
+export const outsideContract = (host: string, hookVersion: string | null, hookContract: string, hubVersion: string | null, hubContract: string): string =>
+  `${host}'s deep-hook ${hookVersion ?? 'of no version it reports'} speaks contract ${hookContract} and the hub ${hubVersion ?? ''} speaks contract ${hubContract}, a major apart, so its hooks send the hub nothing`.replace('  ', ' ');
+/** The contract a hub says it speaks: the planted hub of #1334 speaks one a major ahead and #999's one a minor ahead, so every deep-hook is the older side, outside the contract or within it. */
+export function contractOf(plant: string | undefined): string {
+  const [major, minor] = CONTRACT.split('.').map(Number) as [number, number];
+  return plant === 'contract-major-ahead' ? `${major + 1}.0` : plant === 'contract-minor-ahead' ? `${major}.${minor + 1}` : CONTRACT;
+}
 /** What a stream subscribe asks for (#1575): one session's events, or the list's rows; with none, every event, as the app subscribes. */
 export type Scope = { kind: 'session'; session: string } | { kind: 'list' };
 
-/** error@3: one refusal. */
-export interface Refusal { code: string; retryable: boolean; remediation: string; path: string; actual: string; evidence: string[] }
+/**
+ * error@5: one refusal. `missing_field` carries the tool's input schema; `not_ready` what loaded of the total and when to
+ * call again (#1415).
+ */
+export interface Refusal {
+  code: string; retryable: boolean; remediation: string; path: string; actual: string; evidence: string[];
+  schema?: Record<string, unknown>; loaded?: number; total?: number; retry_after_ms?: number;
+}
 const actualText = (actual: unknown): string => (typeof actual === 'string' ? actual : actual === undefined ? '' : JSON.stringify(actual) ?? String(actual));
 export function refusal(code: string, path: string, remediation: string, actual: unknown = '', retryable = false): Refusal {
   return { code, retryable, remediation, path, actual: actualText(actual).slice(0, 8192), evidence: [] };
@@ -34,6 +52,19 @@ export class Refused extends Error {
 /** A refusal that keeps the whole refused value beside the cut one. */
 export const refuse = (code: string, path: string, remediation: string, actual: unknown = '', retryable = false): Refused =>
   new Refused(refusal(code, path, remediation, actual, retryable), actualText(actual));
+
+/** The settled asks or sessions one page of a list read holds, newest first, after every open one (#1576). */
+export const SETTLED_PAGE = 25;
+/**
+ * A read's `next` (#1576): where the last item its page held stands (when it settled, or its log_pos) and its ID; the
+ * read's `page` takes it back.
+ */
+export const cursorOf = (at: number, id: string): string => `${at}:${id}`;
+export function cursorAt(page: unknown): { at: number; id: string } {
+  const m = typeof page === 'string' ? /^(\d+):(.+)$/.exec(page) : null;
+  if (!m) throw new Refused(refusal('pattern', '/params/page', 'Read the next page with the `next` the read before gave.', page));
+  return { at: Number(m[1]), id: m[2]! };
+}
 
 /** One socket line: the object with the protocol version first; a bigint (a seq) is written as its decimal string. */
 export const line = (o: object): string => `${JSON.stringify({ v: VERSION, ...o }, (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v))}\n`;
@@ -59,6 +90,9 @@ export const derivedId = (ms: number, key: string): string => ulid(ms, createHas
 
 /** An event a hook request maps to, its data held to its kind's catalogue fields; the core fills the counters. */
 export interface Draft { kind: string; v: number; id: string; ts: number; seq?: string; subject?: string; data: Record<string, unknown>; fill?: 'msg' | 'turn' | 'loads'; queued?: boolean }
+/** What a provider's facts say of the mode a turn started in (#3429): the reading, and its code. */
+export interface ModeRead { code: ModeCode; reading: string }
+
 /** What the parser read of a hook request that the core needs to check and bind it. */
 export interface HookMeta {
   /** A Claude Code network stop's try of the host its API calls go to (#85), made before it queues. */
@@ -95,12 +129,20 @@ export interface HookMeta {
   person?: string;
   /** Only the actor-from-payload plant reads it. */
   payloadActor?: string;
+  /** The host whose forwarded socket the hook came over (#999), set by the event loop alone; none for this machine. */
+  host?: string;
   /** Why the adapter can't read this patch's paths, so its PreToolUse is denied before it runs (#39). */
   denied?: string;
   /** Set by the server on a PreToolUse its guard entries blocked: the entries, by name, for a PostToolUse that shows it ran anyway (#1033). */
   blockedBy?: string[];
   /** What a hook said beside its turn, for the core to append as a session.reading (#39). */
   reading?: string;
+  /** The reading's code (#1456): what it is, which its session's state reads. */
+  readingCode?: ReadingCode;
+  /** The hook ends a turn you interrupted, its facts' turn.interrupted (#39, #3430): no stop, no claim. */
+  interrupted?: boolean;
+  /** A reading naming a payload value the facts don't list (#3430), for the core to record the hook unverified. */
+  unlisted?: string;
   /** A caller name the payload's own fields contradict, for the core to append once per session as a reading (#993). */
   caller?: string;
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
@@ -112,21 +154,22 @@ export interface HookMeta {
   rules?: { notices: string[]; before?: { file: string; scope: string; rules: string[] }[] };
   /** A shell call's command line; only the matches-text plant reads it. */
   command?: string;
+  inbox?: string;
   /** The agent version the session's transcript names; unset until it holds an entry. */
   version?: string;
   /** Set for a session on a version its facts don't cover: recorded unverified, its holds and every block but the floor watch-only (#1501). */
   watchOnly?: boolean;
   /**
    * A line from paseo's plugin (#55): the agent's provider and paseo's own agent ID, the token its DeepBuild MCP server
-   * binds by, a permission request's ID and kind, an answer's source; and, for a provider the facts don't cover, what
-   * they lack.
+   * binds by, a permission request's ID and kind, an answer's source; for a provider the facts don't cover, what
+   * they lack; and, at a turn's start of a provider the plugin gates, what its facts say of the mode it starts in (#3429).
    */
-  paseo?: { provider: string; agent: string; bind: string; request?: string; kind?: string; behavior?: string; from?: string; lacks?: string };
+  paseo?: { provider: string; agent: string; bind: string; request?: string; kind?: string; behavior?: string; from?: string; lacks?: string; mode?: ModeRead };
   /**
    * What the core joins to the transcript or reads loop facts from: the payload's prompt ID, prompt, error and
    * subagent, a stop's last message, Codex's turn, and a FileChanged hook's path.
    */
-  fields?: { prompt_id?: string; prompt?: string; error?: string; agent_id?: string; source?: string; last_assistant_message?: string; turn_id?: string; file_path?: string; session_title?: string };
+  fields?: { prompt_id?: string; prompt?: string; error?: string; agent_id?: string; source?: string; last_assistant_message?: string; turn_id?: string; file_path?: string; session_title?: string; model?: string };
   /**
    * A tool call's own fields, for a PreToolUse, a PermissionRequest or a PostToolUse (#23): the session's permission
    * mode, the tool, its input, and the options the agent offers in its own permission dialog.
@@ -207,6 +250,7 @@ export type Parsed =
   | { kind: 'refused'; id: string | null; error: Refusal };
 
 import type { Plant } from './plant.js';
+import type { ModeCode, ReadingCode } from './reading-codes.js';
 export { activePlant, plantOf, type Plant } from './plant.js';
 
 /**
@@ -242,6 +286,8 @@ export interface CoreOptions {
   held: string[];
   plant?: Plant;
   vfs?: VfsSettings;
+  /** Safe mode, from `deep hub run --safe`: the extension host loads no extension. */
+  safe?: boolean;
   /** A module whose default export takes the local host and returns the host@1 the hub uses instead, from DEEP_HUB_TEST_HOST; only tests set it. */
   host?: string;
   /** The term of every lease the hub grants, from DEEP_HUB_TEST_LEASE_MS; only tests set it. */
@@ -256,6 +302,8 @@ export interface CoreOptions {
   index?: string;
   /** The forge's REST API the archive copies CI runs from, from DEEP_HUB_TEST_FORGE; only tests set it. */
   forge?: string;
+  /** The package registry a dependency's reading is read from in place of the public ones, from DEEP_HUB_TEST_REGISTRY; only tests set it (#1509). */
+  registry?: string;
   /** The planted sorter's file, from DEEP_HUB_TEST_SORTER: the questions it answers "proceed" and its rule; only tests set it. */
   sorter?: string;
   /** The definitions handed to the kernel, from DEEP_HUB_TEST_DRAFTS: by a prompt's text or a work item's ID; only tests set it. */
@@ -270,4 +318,6 @@ export interface CoreOptions {
   github?: string;
   /** A file of runs for the background job `test` (#909), from DEEP_HUB_TEST_FAIL_JOB: a line `fail` throws, `ok` passes; only tests set it. */
   failJob?: string;
+  /** A JSON file of release entries `[{ id, version, digest }]` the extension host loads in the hub, from DEEP_HUB_TEST_RELEASE; only tests set it (#2402). */
+  release?: string;
 }

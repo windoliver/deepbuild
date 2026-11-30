@@ -100,6 +100,74 @@ impl Helper {
         }
     }
 
+    /// #231: sends one message and its `bytes` (with "bytes" set when non-empty) without waiting
+    /// for its reply, so the helper works on it while the caller goes on; false when the helper
+    /// has gone or didn't take it within `wait`, in which case it is stopped by its own pid.
+    pub fn give(&mut self, head: &Value, bytes: &[u8], wait: Duration) -> bool {
+        let mut head = head.clone();
+        if !bytes.is_empty() {
+            head["bytes"] = json!(bytes.len());
+        }
+        let (Some(stdin), child) = (self.stdin.as_mut(), &mut self.child) else {
+            return false;
+        };
+        let taken = std::thread::scope(|s| {
+            let (tx, rx) = mpsc::channel();
+            s.spawn(move || {
+                let ok = writeln!(stdin, "{head}").is_ok()
+                    && stdin.write_all(bytes).is_ok()
+                    && stdin.flush().is_ok();
+                let _ = tx.send(ok);
+            });
+            let taken = rx.recv_timeout(wait).ok();
+            if taken.is_none() {
+                let _ = child.kill();
+            }
+            taken
+        });
+        if taken != Some(true) {
+            self.stop();
+        }
+        taken == Some(true)
+    }
+
+    /// #518: sends one message without waiting for its reply, so a job's open runs beside what
+    /// the caller does next; false when the helper has gone.
+    pub fn send(&mut self, head: &Value) -> bool {
+        if let Some(op) = head["op"].as_str() {
+            self.jobs.push((op.to_string(), None));
+        }
+        (self.stdin.as_mut()).is_some_and(|s| writeln!(s, "{head}").is_ok() && s.flush().is_ok())
+    }
+
+    /// #518: the next reply line when it comes within `wait`; otherwise None, and the helper is
+    /// stopped by its own pid, as [`Helper::feed`] stops one that doesn't answer.
+    pub fn hear_within(&mut self, wait: Duration) -> Option<Value> {
+        let (Some(stdout), child) = (self.stdout.as_mut(), &mut self.child) else {
+            return None;
+        };
+        let line = std::thread::scope(|s| {
+            let (tx, rx) = mpsc::channel();
+            s.spawn(move || {
+                let mut line = String::new();
+                let ok = stdout.read_line(&mut line).is_ok_and(|n| n > 0);
+                let _ = tx.send(ok.then_some(line));
+            });
+            let line = rx.recv_timeout(wait).ok().flatten();
+            if line.is_none() {
+                let _ = child.kill();
+            }
+            line
+        });
+        match line {
+            Some(line) => Some(self.heard(&line)),
+            None => {
+                self.stop();
+                None
+            }
+        }
+    }
+
     /// The next reply line (the envelope's `reply`, with `file` merged in when present), or None.
     pub fn hear(&mut self) -> Option<Value> {
         let mut line = String::new();
@@ -165,6 +233,7 @@ pub(crate) mod tests {
 
     /// A piped job for frames `first..first + n` of a `size` square at 24 a second, standard
     /// quality, as NV12 for a 4:2:0 codec and BGRA otherwise; `png` names `export.png`.
+    #[cfg(target_os = "macos")]
     pub(crate) fn piped_job(codec: &str, out: &str, size: u32, first: u64, n: u64) -> Value {
         let (op, format) = match codec {
             "png" => ("export.png", "bgra"),
@@ -178,6 +247,7 @@ pub(crate) mod tests {
 
     /// A piped export run in this process: `job`, then frames `first..` (each with its key
     /// flag), then the end when `end`, all written ahead as a parent writes them; every reply.
+    #[cfg(target_os = "macos")]
     pub(crate) fn piped(
         job: &Value,
         frames: &[(Vec<u8>, bool)],

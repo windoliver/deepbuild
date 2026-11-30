@@ -3,16 +3,18 @@
 // right after any one of them as by kill -9, every sync can be held, and every write can be refused, as on a
 // full disk. The ledger then lives in memory, and only what a FULL commit made durable reaches ledger.db, so a
 // cut loses exactly what a power cut would: every NORMAL commit after the last FULL one.
-import { closeSync, constants, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync, type Dirent } from 'node:fs';
+import { closeSync, constants, existsSync, fsyncSync, openSync, renameSync, rmSync, statSync, writeFileSync, writeSync, type Dirent } from 'node:fs';
 import { copyFile, mkdir, open, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import Database, { type Statement } from 'better-sqlite3';
 import type { Backend } from '@deepbuild/record';
 import type { VfsSettings } from './wire.js';
 
-export type PointKind = 'commit' | 'log_pos_block' | 'spool_read' | 'spool_removal' | 'evidence_rename' | 'rules_rewrite' | 'journal_rewrite' | 'terminals_rewrite'
+type PointKind = 'commit' | 'log_pos_block' | 'spool_read' | 'spool_removal' | 'evidence_rename' | 'rules_rewrite' | 'journal_rewrite' | 'terminals_rewrite'
   // An agent sync's (#148): its crash journal durable, a target renamed into place, that target's folder flushed, the sync recorded complete.
-  | 'sync_intent' | 'sync_replace' | 'sync_flush' | 'sync_complete';
+  | 'sync_intent' | 'sync_replace' | 'sync_flush' | 'sync_complete'
+  // A restore's (#3459): the replaced record moved aside whole into the kept folder, before the backup's is put in.
+  | 'restore_aside';
 
 export interface Durable {
   /** Marks a durable write point just made. */
@@ -180,7 +182,15 @@ export function testVfs(settings: VfsSettings): Durable {
         open(path) {
           file = path;
           // What a FULL commit last wrote is what the disk holds.
-          const db = existsSync(path) && statSync(path).size > 0 ? new Database(readFileSync(path)) : new Database(':memory:');
+          let image: Buffer | undefined;
+          if (existsSync(path) && statSync(path).size > 0) {
+            const saved = new Database(path, { readonly: true });
+            try { image = saved.serialize(); } finally { saved.close(); }
+            // serialize includes the WAL's committed pages. An in-memory image has no WAL file to open;
+            // SQLite's format bytes name rollback journaling for that image, not for the file on disk.
+            image[18] = image[19] = 1;
+          }
+          const db = image ? new Database(image) : new Database(':memory:');
           db.pragma('synchronous = NORMAL');
           return db;
         },

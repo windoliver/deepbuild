@@ -15,6 +15,7 @@ compile_error!("the env-plants feature is for test builds only, never a release 
 
 pub mod actions;
 pub mod address;
+mod agents;
 pub mod answer;
 pub mod arming;
 pub mod bound;
@@ -31,18 +32,34 @@ pub mod chrome_gallery;
 pub mod codes;
 pub mod commands;
 pub mod confirm;
+pub mod connect;
+#[cfg(all(feature = "contact-sheet", target_os = "macos"))]
+pub mod contact_sheet;
+/// #2403: the app's own words, one table per language by key.
+pub mod copy;
+mod decided;
 pub mod device;
+mod diff;
 pub mod empties;
 #[cfg(feature = "fixtures")]
 pub mod events;
+pub mod find;
+pub mod footprint;
+pub mod frame;
 pub mod gpu_view;
+#[cfg(all(feature = "hdr-fixture", target_os = "macos"))]
+pub mod hdr_fixture;
+#[cfg(target_os = "macos")]
+pub mod hdr_layer;
 pub mod hub;
+pub mod icons;
 /// #1486: chrome thumbnails through the one image service.
 pub mod images;
 pub mod installed;
 /// #1606: the device key in the OS secret store.
 mod keystore;
 pub mod kinds;
+mod lines;
 pub mod list;
 pub mod notice;
 pub mod notify;
@@ -52,20 +69,31 @@ pub mod panel_check;
 #[cfg(feature = "panel-check")]
 pub mod panel_keys;
 pub mod panel_module;
+pub mod panel_rules;
 pub mod panel_tree;
 pub mod panel_values;
+pub mod pictures;
 pub mod plain;
 pub mod question;
+mod reached;
 pub mod record;
+mod rows;
 pub mod rules;
+/// #3232: the window's one polite live region, and what it says.
+pub mod said;
+/// #2494: a 3D writer layer in the canvas panel, drawn through a GPU-layer view.
+#[cfg(target_os = "macos")]
+pub mod scene_view;
+// Issue #1498: select and copy the text the window draws.
+pub mod select;
 pub mod setup;
 pub mod show;
 pub mod shown;
 pub mod single;
+mod sourced;
 #[cfg(feature = "spike")]
 pub mod spike;
 pub mod states;
-pub mod table;
 pub mod text;
 pub mod views;
 pub mod welcome;
@@ -144,8 +172,8 @@ pub fn menu_bar_line() -> String {
     }
     match setup::count().or_else(|| reach.short().filter(|_| !reach.hub_down)) {
         Some(line) => line.to_owned(),
-        None if record::older().is_some() => "Hub is older".to_owned(),
-        None if !record::connected() && !reach.hub_down => "No hub".to_owned(),
+        None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
+        None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
         // #2026's planted menu bar counts sessions, not asks.
         None if plain::planted("menu-bar-counts-sessions") => views::asks_need_you(
             record::with_view(|view| view.table().every_session().len()).unwrap_or(0),
@@ -213,8 +241,12 @@ pub fn deepbuild_module() -> HostModule {
 /// them are folded or in Later, and the asks that left the list. It reads the one record reader, which holds the hub's
 /// record in the app and the fixture's in a replica, so a panel gets the same answer in both (#1459).
 fn needs_you() -> Result<HostValue, HostError> {
-    let (log_pos, inbox) = record::with_view(|view| (view.log_pos, view.inbox.clone()))
-        .ok_or_else(|| HostError::new("the app hasn't read the record from the hub yet"))?;
+    // The rows are those Needs you draws: an ask waiting for its batch isn't one (#22).
+    let (log_pos, inbox, open) = record::with_view(|view| {
+        let open: Vec<serde_json::Value> = view.panel_asks().into_iter().cloned().collect();
+        (view.log_pos, view.inbox.clone(), open)
+    })
+    .ok_or_else(|| HostError::new("the app hasn't read the record from the hub yet"))?;
     let text =
         |row: &serde_json::Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
     // Needs you's order (#1462): open asks oldest first, those put off with Later after them until they come back.
@@ -222,16 +254,11 @@ fn needs_you() -> Result<HostValue, HostError> {
     let later = |row: &serde_json::Value| {
         row["status"] == "later" && row["until"].as_u64().is_none_or(|until| until > now)
     };
-    let mut inbox = inbox;
-    inbox.sort_by_key(|row| later(row));
-    let open: Vec<&serde_json::Value> = inbox
-        .iter()
-        .filter(|row| row["status"] != "closed")
-        .collect();
-    let handles = |keep: &dyn Fn(&serde_json::Value) -> bool| {
+    let mut open = open;
+    open.sort_by_key(|row| later(row));
+    let handles = |rows: &[serde_json::Value], keep: &dyn Fn(&serde_json::Value) -> bool| {
         HostValue::Array(
-            inbox
-                .iter()
+            rows.iter()
                 .filter(|row| keep(row))
                 .map(|row| HostValue::Str(text(row, "ask")))
                 .collect(),
@@ -240,7 +267,7 @@ fn needs_you() -> Result<HostValue, HostError> {
     Ok(HostValue::Object(vec![
         ("now".into(), HostValue::Number(views::now() as f64)),
         ("log_pos".into(), HostValue::Number(log_pos as f64)),
-        ("rows".into(), handles(&|row| row["status"] != "closed")),
+        ("rows".into(), handles(&open, &|_| true)),
         (
             "asks".into(),
             HostValue::Array(
@@ -254,13 +281,22 @@ fn needs_you() -> Result<HostValue, HostError> {
                     .collect(),
             ),
         ),
-        ("folded".into(), handles(&|row| row["status"] == "folded")),
-        ("later".into(), handles(&|row| row["status"] == "later")),
+        (
+            "folded".into(),
+            handles(&open, &|row| row["status"] == "folded"),
+        ),
+        (
+            "later".into(),
+            handles(&open, &|row| row["status"] == "later"),
+        ),
         (
             "superseded".into(),
-            handles(&|row| row["outcome"] == "superseded"),
+            handles(&inbox, &|row| row["outcome"] == "superseded"),
         ),
-        ("moot".into(), handles(&|row| row["outcome"] == "moot")),
+        (
+            "moot".into(),
+            handles(&inbox, &|row| row["outcome"] == "moot"),
+        ),
         (
             "held".into(),
             // The hub records no event for a hold yet, so only a replica's fixture names one (#1454), and the shipped
@@ -349,7 +385,7 @@ pub fn init(cx: &mut App) {
     let faces = deep_text::FACES
         .iter()
         .filter(|face| face.family == code.as_ref() || Some(face.family) == canvas)
-        .map(|face| std::borrow::Cow::Borrowed(face.bytes))
+        .map(|face| std::borrow::Cow::Borrowed(face.bytes()))
         .collect();
     let _ = cx.text_system().add_fonts(faces);
     gpui_shell::components::init(cx);
@@ -357,11 +393,22 @@ pub fn init(cx: &mut App) {
     card::init(cx);
     commands::init(cx);
     actions::init(cx);
+    select::init(cx);
     // Chrome effects hold their still pose under macOS's Reduce Motion (#1436).
     #[cfg(target_os = "macos")]
     cx.set_reduce_motion(
         objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion(),
     );
+    // Tab with nothing focused goes to the window's first tab stop (#3233). The toolkit binds Tab under its root's
+    // key context, which a window with no focus never reaches, so no key could reach a panel's press from there.
+    cx.intercept_keystrokes(|event, window, cx| {
+        let tab = event.keystroke.key == "tab" && !event.keystroke.modifiers.modified();
+        if tab && window.focused(cx).is_none() {
+            window.focus_next(cx);
+            cx.stop_propagation();
+        }
+    })
+    .detach();
     gpui_shell::policy::set_default(
         Policy::new()
             .with_application("deepbuild-panel")
@@ -372,8 +419,58 @@ pub fn init(cx: &mut App) {
 
 /// Loads a panel directory's `main.js` and mounts its view. A panel loads nothing from the network: one whose
 /// gpui-shell manifest lists a Git dependency is refused before gpui-shell reads it, so nothing is fetched (#326). A
-/// panel that imports the toolkit, or a name off the panel catalog, is refused before it loads too (#1425).
+/// panel that imports the toolkit, or a name off the panel catalog, is refused before it loads too (#1425). So is
+/// one whose first tree breaks a rule of `panel@1`'s current revision (#3233): a press with no name or no key, or
+/// text under the ink floor on its fill. A panel its installer recorded against an earlier revision still loads.
 pub fn mount_panel(
+    runtime: &Rc<ShellRuntime>,
+    dir: &Path,
+    window: &mut Window,
+    cx: &mut App,
+) -> anyhow::Result<Entity<ScriptView>> {
+    let view = mount_panel_unheld(runtime, dir, window, cx)?;
+    if panel_rules::held_to(dir) >= panel_rules::REVISION {
+        draw_once(&view, window, cx)?;
+        if let Some(finding) = panel_rules::of_view(&view, cx).into_iter().next() {
+            anyhow::bail!("{}", finding.text);
+        }
+    }
+    Ok(view)
+}
+
+/// A script builds its tree only when a frame draws its view, so the view is drawn once in a window of its own that
+/// is never shown, of the size of the window it loads into: a panel is checked before it shows.
+fn draw_once(view: &Entity<ScriptView>, window: &Window, cx: &mut App) -> anyhow::Result<()> {
+    struct Once(Entity<ScriptView>);
+    impl Render for Once {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(self.0.clone())
+        }
+    }
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds {
+            origin: Point::default(),
+            size: window.viewport_size(),
+        })),
+        focus: false,
+        show: false,
+        ..Default::default()
+    };
+    let drawn = view.clone();
+    let scratch: AnyWindowHandle = cx
+        .open_window(options, |_, cx| cx.new(|_| Once(drawn)))?
+        .into();
+    cx.update_window(scratch, |_, scratch, cx| {
+        scratch.refresh();
+        scratch.draw(cx).clear(cx);
+        scratch.remove_window();
+    })
+}
+
+/// The panel host's load (#358): the panel loaded and mounted as [`mount_panel`] does, its trees held by the app
+/// that reads them, `panel-check`, and not here. A replica's `launch` loads a panel this way too: the UI check draws
+/// a panel to say what is wrong with it, a control with no name among it, so the loader's refusal mustn't come first.
+pub fn mount_panel_unheld(
     runtime: &Rc<ShellRuntime>,
     dir: &Path,
     window: &mut Window,
@@ -431,7 +528,7 @@ pub fn mount_page(
     std::fs::write(
         dir.join(panel_module::PAGE_ENTRY),
         format!(
-            "import {{ View }} from \"@deepbuild/panel\";\nimport Panel from \"./main.js\";\n\nexport default class Page extends View {{\n  init(_props, cx) {{\n    this.panel = cx.new(Panel, {props});\n  }}\n\n  render() {{\n    return this.panel;\n  }}\n}}\n"
+            "import {{ View }} from \"@deepbuild/panel\";\nimport Panel from \"./main.js\";\n\nexport default class Page extends View {{\n  init(_props, cx) {{\n    this.panel = cx.new(Panel, {props});\n  }}\n\n  render() {{\n    return this.panel;\n  }}\n}}\n" // copy-exception: a page's entry script, written to disk
         ),
     )?;
     let loaded = runtime.load_application(dir, panel_module::PAGE_ENTRY)?;
@@ -451,5 +548,6 @@ pub fn fetched_dependency(dir: &Path) -> Option<String> {
 
 /// Why a panel whose manifest fetches a dependency is refused.
 pub fn fetch_refusal(dependency: &str) -> String {
+    // copy-exception: a refusal reason the kit and the loader report, never drawn
     format!("its manifest lists the Git dependency {dependency}; a panel loads nothing from the network")
 }

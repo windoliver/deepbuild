@@ -2,7 +2,7 @@
 // no extension at all; and the rule behind AC5 the acceptance tests reach only with changed bytes: what an agent
 // built runs sandboxed even when its bytes are the release's. Each runs a real package through a real host, record
 // and supervisor.
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
@@ -171,6 +171,96 @@ process.stdin.once('data', () => process.stdout.write(JSON.stringify(read ? { js
     const h = await host();
     const c = await h.check(await h.install({ from: folder, builtBy: null }));
     expect(c.reasons.join('\n')).not.toMatch(/read the canary/);
+  }, 60_000);
+
+  it('the host asks that a main\'s run may read its interpreter\'s own install, and nothing of an install that is your home or holds the package (#2419)', async () => {
+    // What the host asks the supervisor to let each run read, as it asks it.
+    const dir = temp();
+    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+    const supervisor: Supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+    closing.push(record, supervisor);
+    const reads: string[][] = [];
+    const start: Supervisor['start'] = (o) => { reads.push([...(o.grant?.read ?? [])]); return supervisor.start(o); };
+    const spying = new Proxy(supervisor, { get: (to, key) => (key === 'start' ? start : (Reflect.get(to, key) as (...a: unknown[]) => unknown).bind(to)) });
+    mkdirSync(join(dir, 'home'));
+    const h = await openExtensionHost({ record, supervisor: spying, trust: await openTrust({ record, now: Date.now }), home: join(dir, 'home'), now: Date.now, release: [] });
+    closing.push(h);
+    await h.ready();
+    // Node under the name the hub runs it by, in an install of its own and in one that is the home folder itself.
+    const node = (install: string): string => {
+      mkdirSync(join(install, 'bin'), { recursive: true });
+      copyFileSync(realpathSync(process.execPath), join(install, 'bin', 'node'));
+      chmodSync(join(install, 'bin', 'node'), 0o755);
+      return join(install, 'bin', 'node');
+    };
+    // Both lie as deep as an install must: only whose home it is tells them apart.
+    const own = join(temp(), 'opt', 'node-own'), yours = join(temp(), 'home', 'you');
+    const was = { HOME: process.env.HOME, PATH: process.env.PATH };
+    const granted = async (id: string, install: string): Promise<string[]> => {
+      const program = node(install);
+      process.env.PATH = `${join(install, 'bin')}:${was.PATH}`;
+      reads.length = 0;
+      await h.check(await h.install({ from: pkgOf(id, `#!${program}\nprocess.exit(0);\n`, { checks: [] }, 'main'), builtBy: null }));
+      expect(reads.length, `${id}'s conformance started a run`).toBeGreaterThan(0);
+      return reads.flat();
+    };
+    try {
+      mkdirSync(yours, { recursive: true });
+      process.env.HOME = yours;
+      expect(await granted('test/own', own), 'an install of its own is readable').toContain(own);
+      expect(await granted('test/yours', yours), 'an install that is your home is not').not.toContain(yours);
+      // The host keeps installed packages under its own home: an interpreter installed there holds the package's folder.
+      expect(await granted('test/beside', join(dir, 'home')), 'an install that holds the package is not').not.toContain(join(dir, 'home'));
+    } finally {
+      for (const key of ['HOME', 'PATH'] as const) if (was[key] === undefined) delete process.env[key]; else process.env[key] = was[key];
+    }
+  }, 60_000);
+
+  it.runIf(process.platform === 'darwin')('on macOS a main on /usr/bin/python3 may read the command line tools, and one on a framework Python its Versions/<v> (#2312)', async () => {
+    const dir = temp();
+    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+    const supervisor: Supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+    closing.push(record, supervisor);
+    const started: { read: string[]; env: Record<string, string | undefined> }[] = [];
+    const start: Supervisor['start'] = (o) => { started.push({ read: [...(o.grant?.read ?? [])], env: { ...o.env } }); return supervisor.start(o); };
+    const spying = new Proxy(supervisor, { get: (to, key) => (key === 'start' ? start : (Reflect.get(to, key) as (...a: unknown[]) => unknown).bind(to)) });
+    mkdirSync(join(dir, 'home'));
+    const h = await openExtensionHost({ record, supervisor: spying, trust: await openTrust({ record, now: Date.now }), home: join(dir, 'home'), now: Date.now, release: [] });
+    closing.push(h);
+    await h.ready();
+    const was = process.env.PATH;
+    const startsOf = async (id: string, program: string, path: string): Promise<typeof started> => {
+      process.env.PATH = path;
+      started.length = 0;
+      await h.check(await h.install({ from: pkgOf(id, `#!${program}\n`, { checks: [] }, 'main'), builtBy: null }));
+      expect(started.length, `${id}'s conformance started a run`).toBeGreaterThan(0);
+      return [...started];
+    };
+    try {
+      // Apple's stub: xcrun finds the real Python in the command line tools, whichever developer folder is selected.
+      const tools = '/Library/Developer/CommandLineTools';
+      if (!existsSync(tools)) throw Error(`BLOCKED: ${tools} is not installed, so the grant for /usr/bin/python3 can't be shown`);
+      for (const s of await startsOf('test/apple', '/usr/bin/python3', `/usr/bin:${was}`)) {
+        expect(s.read, 'the command line tools are readable').toContain(tools);
+        expect(s.env.DEVELOPER_DIR, 'and are the developer folder the stub uses').toBe(tools);
+      }
+      // A framework install's program lies four folders below its Versions/<v>, which holds its libraries.
+      const version = join(realpathSync(temp()), 'Frameworks', 'Python.framework', 'Versions', '3.99');
+      const program = join(version, 'Resources', 'Python.app', 'Contents', 'MacOS', 'Python');
+      mkdirSync(join(program, '..'), { recursive: true });
+      writeFileSync(program, '#!/bin/sh\nexit 0\n');
+      chmodSync(program, 0o755);
+      const bin = temp();
+      symlinkSync(program, join(bin, 'python3'));
+      for (const s of await startsOf('test/framework', program, `${bin}:${was}`)) {
+        expect(s.read, 'its Versions/<v> is readable').toContain(version);
+        expect(s.env.DEVELOPER_DIR, 'and no developer folder is named').toBeUndefined();
+      }
+    } finally {
+      process.env.PATH = was;
+    }
   }, 60_000);
 
   it('a running project extension that calls the API after you revoke its trust is refused and stopped, with nothing appended', async () => {
@@ -606,7 +696,7 @@ describe('#350 review regressions', () => {
 
   const READER = `export default function (deep: any): void {\n  deep.use('ext.b.feed@1', { optional: true });\n  deep.registerAction('ext.a.read', { declares: 'read', input: { type: 'object' } }, async () => deep.read('ext.b.feed@1'));\n}\n`;
   const reader = () => pkgOf('test/a', READER, { actions: ['ext.a.read'], uses: [{ interface: 'ext.b.feed@1', minor: 0, digest: d1Digest(FEED) }] });
-  const provider = (output: string, also = '') => pkgOf('test/b', `export default async function (deep: any): Promise<void> {\n  deep.provide('ext.b.feed@1', 'reading', ${JSON.stringify(FEED)}, async () => { ${output} });\n  ${also}\n}\n`, { provides: [{ interface: 'ext.b.feed@1', kind: 'reading', minor: 0 }] });
+  const provider = (output: string, also = '') => pkgOf('test/b', `export default async function (deep: any): Promise<void> {\n  deep.provide('ext.b.feed@1', 'reading', ${JSON.stringify(FEED)}, async () => { ${output} });\n  ${also}\n}\n`, { provides: [{ interface: 'ext.b.feed@1', kind: 'reading', minor: 0, digests: { 0: d1Digest(FEED) } }] });
   const read = (h: ExtensionHost) => h.callAction({ action: 'ext.a.read', target: { handle: 'ext:test/a', version: '1.0.0' }, input: {}, caller: YOU });
 
   it('an output is read missing while its provider is still starting', async () => {
@@ -663,7 +753,7 @@ describe('#350 review regressions', () => {
     const mark = join(temp(), 'ran');
     const note = `deep.registerAction('ext.b.note', { declares: 'change', input: { type: 'object' } }, async () => { writeFileSync(${JSON.stringify(mark)}, '1'); return 1; });`;
     const b = pkgOf('test/b', `import { writeFileSync } from 'node:fs';\nexport default async function (deep: any): Promise<void> {\n  deep.provide('ext.b.feed@1', 'reading', ${JSON.stringify(FEED)}, async () => { await new Promise((r) => setTimeout(r, 2000)); return { n: 1 }; });\n  ${note}\n}\n`,
-      { provides: [{ interface: 'ext.b.feed@1', kind: 'reading', minor: 0 }], actions: ['ext.b.note'] });
+      { provides: [{ interface: 'ext.b.feed@1', kind: 'reading', minor: 0, digests: { 0: d1Digest(FEED) } }], actions: ['ext.b.note'] });
     const { h, trust } = await world({ heldTrust: () => { asked++; return gate; }, release: [{ id: 'test/b', version: '1.0.0', digest: packageDigest(b) }] });
     const repo = temp();
     await trust.answer(YOU, repo, true);

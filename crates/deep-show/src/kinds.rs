@@ -22,12 +22,15 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
 
-/// No reply passes this many bytes of JSON without a cursor.
-pub const REPLY_CAP: usize = 65_536;
-/// What a page's own content may take, leaving room for the fields every reply carries.
-const PAGE_BUDGET: usize = REPLY_CAP - 8_192;
-/// A page of a guide, in bytes of its text, so its reply stays under the cap.
-const GUIDE_PAGE: usize = 32_768;
+/// What a page's own content may take: the reply's cap (the call's room, #2896), leaving room for
+/// the fields every reply carries.
+fn page_budget() -> usize {
+    crate::query::reply_cap() - crate::query::margin()
+}
+/// A page of a guide or of the sheet, in bytes of its text, so its reply stays under the cap.
+fn text_page() -> usize {
+    page_budget().min(32_768)
+}
 /// The sheet's cap.
 pub const SHEET_CAP: usize = 32_768;
 
@@ -59,6 +62,20 @@ pub enum Planted {
     FieldLine600Bytes,
     /// #1971: an object path answers its kind's lines in field-name order.
     FieldObjectByName,
+    /// #1972: the patches guide leaves out `reorder`.
+    PatchesWithoutReorder,
+    /// #1973: the line `op: field` answers for `slab@1.size` prints its type, `json`, and no form.
+    FieldSizeJsonAlone,
+    /// #1974: `puff@1`'s reader takes 2 for a radius left out, where its line says 1.
+    DefaultsReaderFallsBackTo2,
+    /// #1974: that reader, and a defaults run that builds nothing: it compares each default the
+    /// line prints with the dump's.
+    DefaultsComparedWithDumpOnly,
+    /// #1974: the defaults run skips every field typed json.
+    DefaultsSkipJson,
+    /// #548: the bindings generator orders each region's fields by name before laying them out.
+    BindingsByName,
+    VehicleReaderOtherDefaults, // #2717: the world reader takes other defaults for a vehicle body.
 }
 
 impl Planted {
@@ -78,7 +95,13 @@ impl Planted {
             "field_listing_without_corner" => Planted::FieldWithoutCorner,
             "field_line_600_bytes" => Planted::FieldLine600Bytes,
             "field_object_by_name" => Planted::FieldObjectByName,
-            _ => return None,
+            "patches_guide_without_reorder" => Planted::PatchesWithoutReorder,
+            "field_size_json_alone" => Planted::FieldSizeJsonAlone,
+            "defaults_reader_falls_back_to_2" => Planted::DefaultsReaderFallsBackTo2,
+            "defaults_compared_with_dump_only" => Planted::DefaultsComparedWithDumpOnly,
+            "defaults_skip_json" => Planted::DefaultsSkipJson,
+            "bindings_fields_by_name" => Planted::BindingsByName,
+            _ => return crate::physics::defaults::planted(name),
         })
     }
 }
@@ -132,12 +155,150 @@ const INSTALLED: &[(&str, &str)] = &[
         "canvas-working-order.md",
         include_str!("../gallery/canvas-working-order.md"),
     ),
+    // #2697: craft@1's checks, which scripts/skill.mjs writes from craft.json.
+    ("craft.md", include_str!("../gallery/craft.md")),
     (
         "familiar-names.md",
         include_str!("../gallery/familiar-names.md"),
     ),
     ("logic.md", include_str!("../gallery/logic.md")),
+    // #548: logic@1's example, and its program's source.
+    (
+        "logic-counter.json",
+        include_str!("../gallery/logic-counter.json"),
+    ),
+    (
+        "logic-counter.wat",
+        include_str!("../gallery/logic-counter.wat"),
+    ),
+    // #550: net@1's example, a two-player piece, and its program's source.
+    ("net-rally.json", include_str!("../gallery/net-rally.json")),
+    ("net-rally.wat", include_str!("../gallery/net-rally.wat")),
+    // #508: the figure the canvas skill embeds, its example of a 3D figure.
+    ("figure.json", include_str!("../gallery/figure.json")),
 ];
+
+/// The installed guide the patch schema prints (#1972), as the gallery index names its file.
+const PATCHES_GUIDE: &str = "patches.md";
+
+/// The ID the patches guide's examples give `doc`.
+const GUIDE_DOC: &str = "01JC1972000000000000000D0C";
+
+/// The patches guide, printed from the patch schema: the envelope, the path grammar's sections,
+/// how `base` and a stale base are answered, then each op with its fields and one example that
+/// applies to the gallery's product reveal. `skip` leaves one op out (the planted guide).
+fn patches_guide(skip: Option<&str>) -> String {
+    use deep_canvas::document::patch_schema::{Field, ENVELOPE, OPS};
+    use deep_canvas::grammar::Section;
+    use std::fmt::Write as _;
+    let list = |out: &mut String, fields: &[Field]| {
+        for f in fields {
+            let need = if f.optional { "optional" } else { "required" };
+            let _ = writeln!(out, "- `{}` ({need}): {}.", f.name, f.takes);
+        }
+    };
+    let ops: Vec<_> = OPS.iter().filter(|o| Some(o.name) != skip).collect();
+    let names: Vec<String> = ops.iter().map(|o| format!("`{}`", o.name)).collect();
+    let mut out =
+        String::from("# Patches: the envelope, paths, base, and every op with an example\n\n");
+    out.push_str(
+        "A patch changes a document by its items' IDs, all or nothing: every op applies, or none \
+         does and the reply names the first refusal. Send it to deep_show as `patch`, one string \
+         holding its JSON text, instead of a whole revision. Add `\"dry_run\": true` to see what \
+         it would do first. deep_kinds `op: field` answers `patch` and `patch.<op>` from the same \
+         schema this guide is printed from.\n\n## The envelope\n\n\
+         A patch is an object with these fields; a bare list of ops is refused, and the ops go in \
+         `ops`.\n\n",
+    );
+    list(&mut out, ENVELOPE);
+    let sections: Vec<&str> = Section::ALL.iter().map(|s| s.as_str()).collect();
+    let _ = write!(
+        out,
+        "\n## Paths\n\n\
+         A path is `<section>/<id>[#<sub>]/<field>[/<field>…]`. Its sections are {}. A patch \
+         reaches only `items`, so an op's path is `items/<id>/…` with the op's own `id`: \
+         `at/pos` alone is refused, and its full path is `items/<id>/at/pos`. Below the ID, \
+         `params/<param>` reaches a param and a key or list index under it, `at/<vector>` an \
+         item's place (`pos`, `rot`, `scale` or `pivot`, and `/0`, `/1` or `/2` for one of its \
+         numbers), and a single field one of the item's own, such as `name`, `order` or \
+         `parent`.\n\n\
+         ## base, and a stale base\n\n\
+         `base` is the revision the patch was made on, the `rev` the last reply gave. On the \
+         current revision the patch applies as written. On an older one it rebases: it applies on \
+         the current revision when no ID it touches changed since its base, and otherwise its \
+         outcome is `conflict`, with `stale_base` at `base` naming those IDs and the writers who \
+         changed them; read the current revision and send it again on that. A base past the \
+         current revision is refused `stale_base`.\n\n\
+         ## The ops\n\n\
+         A patch holds any of {}, in order. Each example below applies to the gallery's product \
+         reveal as written, unless its op says what more it needs. Its `doc` is `{GUIDE_DOC}`, \
+         where yours goes, and its `base` is 0, the reveal as the gallery stores it.\n",
+        sections.join(", "),
+        names.join(", ")
+    );
+    for (n, o) in ops.iter().enumerate() {
+        let _ = write!(out, "\n### {}\n\n`{}` {}.\n\n", o.name, o.name, o.does);
+        list(&mut out, o.fields);
+        let example = json!({
+            "patch": format!("01JC1972000000000000000P{:02}", n + 1),
+            "doc": GUIDE_DOC,
+            "base": 0,
+            "reason": format!("an example of {}", o.name),
+            "ops": serde_json::from_str::<Value>(o.example).unwrap_or(Value::Null),
+        });
+        let _ = write!(out, "\n```json {}\n{example}\n```\n", o.name);
+    }
+    out
+}
+
+/// `deep_kinds op: field` on a patch (#1972), from the patch schema: `patch` answers a line per
+/// envelope field and lists the ops; `patch.<op>` answers a line per field of the op, with what it
+/// does and its example; `patch.<field>` and `patch.<op>.<field>` answer that field's line.
+fn patch_field(path: &str) -> Value {
+    use deep_canvas::document::patch_schema::{self, Field, ENVELOPE, OPS};
+    let line = |at: &str, f: &Field| json!({"path": format!("{at}.{}", f.name), "name": f.name, "optional": f.optional, "takes": f.takes});
+    let ops: Vec<&str> = OPS.iter().map(|o| o.name).collect();
+    let mut steps = path.splitn(3, '.').skip(1);
+    let (first, second) = (steps.next(), steps.next());
+    let Some(first) = first else {
+        let lines: Vec<Value> = ENVELOPE.iter().map(|f| line("patch", f)).collect();
+        let ops: Vec<Value> = OPS
+            .iter()
+            .map(|o| json!({"op": o.name, "path": format!("patch.{}", o.name), "does": o.does}))
+            .collect();
+        return json!({"path": path, "lines": lines, "ops": ops});
+    };
+    if let (Some(f), None) = (ENVELOPE.iter().find(|f| f.name == first), second) {
+        return json!({"path": path, "lines": [line("patch", f)]});
+    }
+    let Some(o) = patch_schema::op(first) else {
+        let what = format!(
+            "a patch has no field or op {first}; its fields are {}, and its ops {}",
+            patch_schema::names(ENVELOPE),
+            ops.join(", ")
+        );
+        return field_miss(path, &what, &[]);
+    };
+    let at = format!("patch.{}", o.name);
+    match second {
+        None => {
+            let lines: Vec<Value> = o.fields.iter().map(|f| line(&at, f)).collect();
+            let example: Value = serde_json::from_str(o.example).unwrap_or(Value::Null);
+            json!({"path": path, "does": o.does, "lines": lines, "example": example})
+        }
+        Some(name) => match o.fields.iter().find(|f| f.name == name) {
+            Some(f) => json!({"path": path, "lines": [line(&at, f)]}),
+            None => {
+                let what = format!(
+                    "{} has no field {name}; its fields are {}",
+                    o.name,
+                    patch_schema::names(o.fields)
+                );
+                field_miss(path, &what, &[])
+            }
+        },
+    }
+}
 
 /// One example of the gallery, as its index records it.
 #[derive(Clone, Debug)]
@@ -147,6 +308,8 @@ struct Example {
     title: String,
     steps: u64,
     words: Vec<String>,
+    /// #548: the file holding the source of the program it runs, served beside it.
+    source: Option<String>,
 }
 
 /// The guides and gallery a call reads: the installed corpus, or a scenario's folder.
@@ -186,6 +349,7 @@ impl Corpus {
                             .collect()
                     })
                     .unwrap_or_default(),
+                source: e.get("source").and_then(Value::as_str).map(str::to_string),
             })
             .collect();
         let guides = index["guides"]
@@ -200,10 +364,11 @@ impl Corpus {
         })
     }
 
-    /// A file's stored bytes.
+    /// A file's stored bytes; the installed patches guide is printed from the patch schema.
     fn bytes(&self, file: &str) -> Option<Vec<u8>> {
         match &self.dir {
             Some(d) => std::fs::read(d.join(file)).ok(),
+            None if file == PATCHES_GUIDE => Some(patches_guide(None).into_bytes()),
             None => INSTALLED
                 .iter()
                 .find(|(f, _)| *f == file)
@@ -225,7 +390,7 @@ fn fields_of(version: &Version, planted: Option<Planted>) -> Vec<Value> {
         .map(|p| {
             let mut f = json!({
                 "name": p.name,
-                "type": match p.ty { ParamType::F32 => "number", ParamType::Str => "string", ParamType::Json => "json" },
+                "type": match p.ty { ParamType::F32 => "number", ParamType::Str => "string", ParamType::Json(_) => "json" },
                 "unit": if p.unit.is_empty() { Value::Null } else { json!(p.unit) },
                 "range": match (p.min, p.max) { (None, None) => Value::Null, (lo, hi) => json!([lo, hi]) },
                 "list": p.default.is_array(),
@@ -244,9 +409,24 @@ fn fields_of(version: &Version, planted: Option<Planted>) -> Vec<Value> {
                 f["grammar"] = json!("unit");
                 f["forms"] = json!(forms);
             }
+            if let ParamType::Json(declared) = p.ty {
+                // #1973: the forms its reader declares, one per alternative, printed from the
+                // parsed declaration.
+                f["grammar"] = json!("form");
+                f["forms"] = json!(declared_forms(declared));
+            }
             f
         })
         .collect()
+}
+
+/// A structured field's forms as `deep_kinds` prints them: each alternative of its parsed
+/// declaration (#1973). A declaration the form language can't read prints none, and the kit's
+/// every-field test fails naming it.
+pub(crate) fn declared_forms(declared: &str) -> Vec<String> {
+    deep_canvas::form::parse(declared)
+        .map(|f| f.alternatives().iter().map(|a| a.print()).collect())
+        .unwrap_or_default()
 }
 
 /// Whether `form` reads in the unit grammar as a value in `unit`, with no document's frame.
@@ -276,7 +456,7 @@ fn schema_of(version: &Version) -> Value {
                     s
                 }
                 ParamType::Str => json!({"type": "string"}),
-                ParamType::Json => {
+                ParamType::Json(_) => {
                     json!({"x-opaque": "a structured value the kind's own reader checks"})
                 }
             };
@@ -296,33 +476,175 @@ fn example_params(version: &Version) -> Map<String, Value> {
         .collect()
 }
 
-/// Example params for the kinds the marks module draws with no kind-registry entry.
-fn drawn_example(kind: &str) -> Option<Value> {
+/// An example of a kind drawn with no kind-registry entry: its params, the items it reads beside
+/// it (a scale, a matte's source and target, an overlay's frame and anchor), and the modules
+/// those need (#1973: every listed kind has an example).
+struct Drawn {
+    params: Value,
+    others: Value,
+    modules: &'static [&'static str],
+}
+
+/// An item of an example beside the kind's own.
+fn other(id: &str, kind: &str, order: &str, params: Value) -> (String, Value) {
+    let name = id.to_uppercase();
+    (
+        id.to_string(),
+        json!({"id": id, "kind": kind, "name": name, "order": order, "params": params}),
+    )
+}
+
+/// Examples for the kinds the marks module, the data module and scene3d draw with no
+/// kind-registry entry, each from the reader that draws it.
+fn drawn_example(kind: &str) -> Option<Drawn> {
+    let alone = |params: Value| Drawn {
+        params,
+        others: json!({}),
+        modules: &[],
+    };
+    let accent = json!({"fill": {"role": "accent"}});
+    let scale = |range: [f64; 2]| json!({"type": "linear", "domain": [0, 10], "range": range});
+    let camera = || {
+        other(
+            "cam",
+            "camera@1",
+            "b0",
+            json!({"projection": "perspective", "position": [4, 3, 5], "target": [0, 0, 0], "fov": 40}),
+        )
+    };
     Some(match kind {
-        "rect@1" => json!({"box": [16, 16, 128, 72], "paint": {"fill": {"role": "accent"}}}),
-        "text@1" => {
-            json!({"font": "body", "size": 13, "box": {"w": 160, "h": 20}, "text": "A label"})
+        "rect@1" => alone(json!({"box": [16, 16, 128, 72], "paint": accent})),
+        "text@1" => alone(
+            json!({"font": "body", "size": 13, "box": {"w": 160, "h": 20}, "text": "A label"}),
+        ),
+        "path@1" => alone(json!({"d": "M 16 16 L 144 88", "paint": {"stroke": {"role": "ink"}}})),
+        // An image names its asset by hash; the document's store holds the bytes.
+        "image@1" => alone(json!({
+            "asset": "0".repeat(64), "box": [16, 16, 128, 72], "fit": "contain",
+            "alt": "A placeholder image",
+        })),
+        // Three points from one f32 column (60, 160 and 260, little-endian, in base64).
+        "marks@1" => alone(json!({
+            "mark": "point", "n": 3,
+            "columns": {"x": {"dtype": "f32", "len": 3, "data": "AABwQgAAIEMAAIJD"}},
+            "encode": {"x": {"column": "x"}, "y": 100}, "paint": accent,
+        })),
+        "scale@1" => alone(scale([16.0, 304.0])),
+        "axis@1" => Drawn {
+            params: json!({"scale": "xs", "side": "bottom", "at": 160}),
+            others: Value::Object(Map::from_iter([other(
+                "xs",
+                "scale@1",
+                "b0",
+                scale([16.0, 304.0]),
+            )])),
+            modules: &[],
+        },
+        "mask@1" => alone(json!({"shape": "rect", "box": [16, 16, 288, 168]})),
+        "group@1" => alone(json!({"opacity": 1})),
+        "star@1" => alone(json!({
+            "center": [160, 100], "points": 5, "outer_r": 60, "inner_r": 26, "paint": accent,
+        })),
+        "frame@1" => alone(
+            json!({"box": [16, 16, 288, 168], "radius": 8, "paint": {"fill": {"role": "muted"}}}),
+        ),
+        // A matte draws its hidden source's coverage over its target.
+        "matte@1" => Drawn {
+            params: json!({"mode": "alpha", "source": "s", "applies_to": "r"}),
+            others: Value::Object(Map::from_iter([
+                other(
+                    "r",
+                    "rect@1",
+                    "b0",
+                    json!({"box": [16, 16, 288, 168], "paint": accent}),
+                ),
+                (
+                    "s".into(),
+                    json!({"id": "s", "kind": "circle@1", "name": "S", "order": "b1", "visible": false,
+                           "params": {"center": [160, 100], "r": 60, "paint": {"fill": {"role": "ink"}}}}),
+                ),
+            ])),
+            modules: &[],
+        },
+        "axes3d@1" => {
+            let unit = json!({"domain": [0, 1], "range": [0, 2]});
+            Drawn {
+                params: json!({"x": "sx", "y": "sy", "z": "sz", "lengths": [2, 2, 2]}),
+                others: Value::Object(Map::from_iter([
+                    camera(),
+                    other("sx", "scale@1", "b1", unit.clone()),
+                    other("sy", "scale@1", "b2", unit.clone()),
+                    other("sz", "scale@1", "b3", unit),
+                ])),
+                modules: &["scene3d"],
+            }
         }
-        "path@1" => json!({"d": "M 16 16 L 144 88", "paint": {"stroke": {"role": "ink"}}}),
+        // A 2D frame placed at a box's projection.
+        "overlay.frame@1" => Drawn {
+            params: json!({"frame": "f", "anchor": {"item": "b"}}),
+            others: Value::Object(Map::from_iter([
+                camera(),
+                other(
+                    "b",
+                    "mark.box@1",
+                    "b1",
+                    json!({"size": [1, 1, 1], "paint": accent}),
+                ),
+                other(
+                    "f",
+                    "frame@1",
+                    "b2",
+                    json!({"box": [0, 0, 120, 40], "paint": {"fill": {"role": "muted"}}}),
+                ),
+            ])),
+            modules: &["marks2d"],
+        },
         _ => return None,
     })
 }
 
-/// An example document holding one item of `kind`: its text, which its hash pins.
+/// An example document holding one item of `kind` and the items it reads beside it: its text,
+/// which its hash pins. One with a camera beside it is a scene.
 fn example_text(kind: &str, params: Value, module: Option<&str>, preview: bool) -> String {
+    let drawn = Drawn {
+        params,
+        others: json!({}),
+        modules: &[],
+    };
+    example_doc(kind, drawn, module, preview)
+}
+
+fn example_doc(kind: &str, drawn: Drawn, module: Option<&str>, preview: bool) -> String {
     let mut requires = Map::new();
-    if let Some(m) = module {
-        requires.insert("modules".into(), json!({m: "^1"}));
+    let modules: Map<String, Value> = module
+        .into_iter()
+        .chain(drawn.modules.iter().copied())
+        .map(|m| (m.to_string(), json!("^1")))
+        .collect();
+    if !modules.is_empty() {
+        requires.insert("modules".into(), Value::Object(modules));
     }
     if preview {
         requires.insert("preview".into(), json!([kind]));
     }
+    let mut items = Map::from_iter([(
+        "x1".to_string(),
+        json!({"id": "x1", "kind": kind, "name": "X1", "order": "a0", "params": drawn.params}),
+    )]);
+    if let Value::Object(others) = drawn.others {
+        items.extend(others);
+    }
+    let scene = items.contains_key("cam");
     let mut doc = json!({
-        "format": 1, "profile": "board", "title": format!("{kind}, at its defaults"),
+        "format": 1, "profile": if scene { "scene" } else { "board" },
+        "title": format!("{kind}, at its defaults"),
         "description": format!("One {kind} item at its defaults, generated from the kind's schema."),
         "size": [320, 200],
-        "items": {"x1": {"id": "x1", "kind": kind, "name": "X1", "order": "a0", "params": params}},
+        "items": items,
     });
+    if scene {
+        doc["camera"] = json!("cam");
+    }
     if !requires.is_empty() {
         doc["requires"] = Value::Object(requires);
     }
@@ -333,9 +655,9 @@ fn example_text(kind: &str, params: Value, module: Option<&str>, preview: bool) 
 }
 
 /// One kind as an entry of `kind@1`, with its example's text.
-struct KindRow {
-    entry: Value,
-    example: Option<String>,
+pub(crate) struct KindRow {
+    pub(crate) entry: Value,
+    pub(crate) example: Option<String>,
 }
 
 /// One-line descriptions of the kinds the core and its first-party modules register.
@@ -367,7 +689,7 @@ fn kind_description(name: &str, module: &str, version: Option<&Version>) -> Stri
 
 /// Every kind the build draws: the kind registry's, then the marks module's and scene3d's drawn
 /// with no registry entry, each with its schema, fields, example, stability and kit result.
-fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRow> {
+pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRow> {
     let registry = sealed.kinds();
     let since = "R2";
     let mut out: Vec<KindRow> = Vec::new();
@@ -389,19 +711,24 @@ fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRow> {
             (_, Some(_)) => "retired",
             _ => "stable",
         };
-        let params = match version {
-            Some(v) => Some(Value::Object(example_params(v))),
-            None => drawn_example(&name),
-        };
         let owner = (module != "core").then_some(module.as_str());
-        let example = params.map(|p| example_text(&name, p, owner, preview.is_some()));
+        let example = match version {
+            Some(v) => Some(example_text(
+                &name,
+                Value::Object(example_params(v)),
+                owner,
+                preview.is_some(),
+            )),
+            None => drawn_example(&name).map(|d| example_doc(&name, d, owner, preview.is_some())),
+        };
         let schema = match version {
             Some(v) => schema_of(v),
             None => {
                 json!({"x-opaque": "params the drawing module reads; the kind registry holds no schema for them yet"})
             }
         };
-        let fields = version.map(|v| fields_of(v, planted)).unwrap_or_default();
+        let mut fields = version.map(|v| fields_of(v, planted)).unwrap_or_default();
+        fields.extend(crate::forms::of(&name));
         let description = kind
             .and_then(|k| k.description.clone())
             .unwrap_or_else(|| kind_description(&name, &module, version));
@@ -415,12 +742,24 @@ fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRow> {
             "cost": Value::Null, "stability": stability, "available": stability != "retired",
             "description": description, "fields": fields,
         });
-        if let Some(t) = preview {
-            e["tracking"] = json!(t);
+        if let Some(p) = preview {
+            e["tracking"] = json!(p.tracking);
+            e["preview_since"] = json!(p.since);
+            e["decide_by"] = json!(p.decide_by);
         }
         if let Some((since, by)) = retired {
             e["deprecated_since"] = json!(since);
             e["replaced_by"] = json!(by);
+        }
+        // #2776: a kind that draws in 3D, with what each path does with it, and each field that
+        // carries answers of its own with them.
+        if let Some((_, p)) = sealed.paths_of(&name) {
+            e["paths"] = p.own.to_json();
+            for f in e["fields"].as_array_mut().into_iter().flatten() {
+                if let Some(own) = f["name"].as_str().and_then(|n| p.fields.get(n)) {
+                    f["paths"] = own.to_json();
+                }
+            }
         }
         if let Some(entry) = entry {
             let migrations: Vec<Value> = entry
@@ -468,6 +807,44 @@ fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRow> {
             }
             let module = if marks == "marks2d" { owner } else { marks };
             push(kind.to_string(), module.into(), None, &mut out);
+        }
+    }
+    // #548: logic@1, with its exports, the one subset and its budgets, and its gallery example.
+    if drawn_by("logic") && !named.iter().any(|n| n == "logic@1") {
+        named.push("logic@1".into());
+        push("logic@1".into(), "logic".into(), None, &mut out);
+        if let Some(row) = out.last_mut() {
+            let text = INSTALLED
+                .iter()
+                .find(|(f, _)| *f == "logic-counter.json")
+                .map(|(_, t)| t.to_string());
+            if let (Some(o), Value::Object(l)) =
+                (row.entry.as_object_mut(), deep_logic::piece::listing())
+            {
+                o.extend(l);
+            }
+            row.entry["example"] = json!(text.as_deref().map(|t| sha256_hex(t.as_bytes())));
+            row.example = text;
+        }
+    }
+    // #550: net@1 with its check kinds and its gallery example, a two-player piece; listed
+    // unavailable, naming why, in a build without the net module.
+    let net_text = INSTALLED.iter().find(|(f, _)| *f == "net-rally.json");
+    let net_text = net_text.map(|(_, t)| t.to_string());
+    let checks = deep_net::feel::check_kinds();
+    if let Some(row) = out.iter_mut().find(|r| r.entry["name"] == json!("net@1")) {
+        row.entry["check_kinds"] = checks;
+        row.entry["example"] = json!(net_text.as_deref().map(|t| sha256_hex(t.as_bytes())));
+        row.example = net_text;
+    } else if !named.iter().any(|n| n == "net@1") {
+        named.push("net@1".into());
+        push("net@1".into(), "net".into(), None, &mut out);
+        if let Some(e) = out.last_mut().map(|r| &mut r.entry) {
+            e["available"] = json!(false);
+            e["code"] = json!("module_missing");
+            e["check_kinds"] = checks;
+            e["kit"] =
+                json!({"verdict": "BLOCKED", "rules": [{"rule": "sealed", "verdict": "BLOCKED"}]});
         }
     }
     if drawn_by("scene3d") {
@@ -522,8 +899,10 @@ fn one_shape(e: &mut Value, row: &Value, sealed: &Sealed, planted: Option<Plante
         })
     });
     if o["stability"] == "preview" {
-        if let Some(t) = row.get("tracking") {
-            o.entry("tracking").or_insert_with(|| t.clone());
+        for field in ["tracking", "preview_since", "decide_by"] {
+            if let Some(t) = row.get(field) {
+                o.entry(field).or_insert_with(|| t.clone());
+            }
         }
     }
     o.entry("available").or_insert(json!(pass && !retired));
@@ -557,550 +936,7 @@ pub struct Listing {
     examples: BTreeMap<String, String>,
 }
 
-impl Hub<'_> {
-    fn kinds_planted(&self) -> Option<Planted> {
-        self.startup.kinds
-    }
-
-    /// The listing as this process holds it, with the packs installed and the plug-ins' entries.
-    pub fn kinds_listing(&self) -> Listing {
-        let sealed = &self.startup.sealed;
-        let planted = self.kinds_planted();
-        let mut l = listing(
-            sealed,
-            planted,
-            self.registries_reply(),
-            &self.scenario.plugin_entries,
-        );
-        // #202: each installed pack's recipe-backed kinds, as entries of kind@1.
-        if planted != Some(Planted::ListingWithoutPackEntries) {
-            let head = l.rows[0].clone();
-            for row in self.pack_kind_rows() {
-                let mut e = row.entry;
-                if let (Some(t), Some(h)) = (row.example, e["example"].as_str()) {
-                    l.examples.insert(h.to_string(), t);
-                }
-                one_shape(&mut e, &head, sealed, planted);
-                if let Some(list) = l.rows[0]["entries"].as_array_mut() {
-                    list.push(e);
-                }
-            }
-        }
-        l
-    }
-
-    /// Each admitted pack's kinds backed by recipes (Pack: kinds in any pack): its schema from its
-    /// recipe's inputs, its example by hash, its kit's result and its cost at defaults beside its
-    /// largest counts over its params' extremes.
-    fn pack_kind_rows(&self) -> Vec<KindRow> {
-        let mut out = Vec::new();
-        for pack in self.packs.all() {
-            let id = pack.id.text();
-            let origin = if self.pack_authors.contains_key(&id) {
-                "agent"
-            } else {
-                "pack"
-            };
-            for (name, kind) in &pack.kinds {
-                let Some(recipe) = pack.recipes.get(&kind.recipe) else {
-                    continue;
-                };
-                let properties: Map<String, Value> = recipe
-                    .inputs
-                    .iter()
-                    .map(|(n, i)| {
-                        let ty = match i.ty.as_str() {
-                            "number" => "number",
-                            "integer" => "integer",
-                            "bool" => "boolean",
-                            "text" | "ID" | "choice" => "string",
-                            "records" | "vec3" | "range" => "array",
-                            _ => "object",
-                        };
-                        let mut s = json!({"type": ty, "default": i.default});
-                        if let Some(lo) = i.min {
-                            s["minimum"] = json!(lo);
-                        }
-                        if let Some(hi) = i.max {
-                            s["maximum"] = json!(hi);
-                        }
-                        if !i.options.is_empty() {
-                            s["enum"] = json!(i.options);
-                        }
-                        (n.clone(), s)
-                    })
-                    .collect();
-                let schema = json!({"type": "object", "properties": properties, "required": [], "additionalProperties": false});
-                // Its first example, by the hash its pack lists it under.
-                let example = kind.examples.first().map(|(sha, _)| sha.clone());
-                let shape = json!({"schema": schema, "pack": id, "recipe": kind.recipe});
-                let since = pack.id.version.to_string();
-                let e = json!({
-                    "name": name, "registry": "kind@1", "origin": origin, "pack": id,
-                    "recipe": kind.recipe, "minor": kind.minor, "binds": "author",
-                    "schema": schema,
-                    "example": example,
-                    "examples": kind.examples.iter().map(|(sha, _)| sha.clone()).collect::<Vec<_>>(),
-                    "since": since, "digest": entry_digest("kind@1", name, &shape, &since),
-                    "children": kind.children, "capabilities": kind.capabilities,
-                    "rules": kind.rules.iter().map(|r| json!({"code": r.code, "expr": r.expr.text})).collect::<Vec<_>>(),
-                    "kit": kind.kit,
-                    "cost": {"class": kind.class.name(), "at_defaults": kind.at_defaults, "at_extremes": kind.at_extremes},
-                    "description": format!("{name}, a kind backed by the recipe {} of {id}", kind.recipe),
-                });
-                let text = example.and_then(|sha| kind.texts.get(&sha).cloned());
-                out.push(KindRow {
-                    entry: e,
-                    example: text,
-                });
-            }
-        }
-        out
-    }
-
-    /// `{"call": "deep_kinds", …}`.
-    pub fn kinds_reply(&self, call: &Value) -> Value {
-        let empty = Map::new();
-        let c = call.as_object().unwrap_or(&empty);
-        let op = c.get("op").and_then(Value::as_str).unwrap_or_default();
-        let allowed: &[&str] =
-            match op {
-                "list" => &["registry", "cursor"],
-                "word" => &["word"],
-                "search" => &["query", "cursor"],
-                "read" => &["example", "guide", "offset"],
-                "gallery" => &["cursor"],
-                "sheet" | "step_ceilings" => &[],
-                "field" => &["path"],
-                _ => return refused(
-                    "enum",
-                    "/op",
-                    "Give op as one of list, word, search, read, gallery, sheet, step_ceilings or field.",
-                    op,
-                ),
-            };
-        // A field the op doesn't take is refused at its path; null reads as left out.
-        for (k, v) in c {
-            if k == "call" || k == "op" || v.is_null() {
-                continue;
-            }
-            if !allowed.contains(&k.as_str()) {
-                return refused(
-                    "unlisted_field",
-                    &format!("/{k}"),
-                    &format!("Leave out {k}: {op} takes only {}.", allowed.join(", ")),
-                    k,
-                );
-            }
-        }
-        let text = |k: &str| c.get(k).and_then(Value::as_str);
-        let cursor = text("cursor");
-        match op {
-            "list" => self.kinds_list(text("registry"), cursor),
-            "word" => match text("word") {
-                Some(w) => self.kinds_word(w),
-                None => refused(
-                    "required",
-                    "/word",
-                    "Give word, the word another tool uses.",
-                    "",
-                ),
-            },
-            "search" => match text("query") {
-                Some(q) => self.kinds_search(q, cursor),
-                None => refused(
-                    "required",
-                    "/query",
-                    "Give query, the words a hit must hold.",
-                    "",
-                ),
-            },
-            "read" => match (text("example"), text("guide")) {
-                (Some(hash), None) => self.kinds_read_example(hash),
-                (None, Some(name)) => {
-                    let offset = c.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
-                    self.kinds_read_guide(name, offset)
-                }
-                _ => refused(
-                    "required",
-                    "/example",
-                    "Give example, a hash, or guide, a name.",
-                    "",
-                ),
-            },
-            "gallery" => self.kinds_gallery(cursor),
-            "field" => match text("path") {
-                Some(p) => self.kinds_field(p),
-                None => refused(
-                    "required",
-                    "/path",
-                    "Give path, <kind>@<major>.<field> for one field or <kind>@<major> for all of them.",
-                    "",
-                ),
-            },
-            // The logic module's step ceilings (Logic: work across steps, #546).
-            "step_ceilings" => json!({"step_ceilings": deep_logic::budget::ceilings(
-                self.kinds_planted() == Some(Planted::StepCeilingsCap)
-            )}),
-            _ => self.kinds_sheet(),
-        }
-    }
-
-    /// `op: field` (#1971): one line per field, printed from the listing's kind entry: the field's
-    /// row (name, type, unit, range, default and its grammar's forms) with the kind's canvas module
-    /// and stability. `<kind>@<major>` answers every field in the listing's order. A miss is
-    /// `unknown_field`, naming the close names the document check gives, renames first.
-    fn kinds_field(&self, path: &str) -> Value {
-        let sealed = &self.startup.sealed;
-        let planted = self.kinds_planted();
-        // The kind ends at the first dot after its major: `test.slab@3.width`.
-        let cut = path
-            .find('@')
-            .and_then(|at| path[at..].find('.').map(|d| at + d));
-        let (kind, field) = match cut {
-            Some(d) => (&path[..d], Some(&path[d + 1..])),
-            None => (path, None),
-        };
-        let rows = kind_rows(sealed, planted);
-        let Some(e) = rows.iter().map(|r| &r.entry).find(|e| e["name"] == kind) else {
-            let close =
-                deep_canvas::document::kind_names(kind, &sealed.kinds(), sealed.close_fault);
-            return field_miss(path, &format!("{kind} is no kind this build lists"), &close);
-        };
-        let mut fields: Vec<&Value> = e["fields"].as_array().into_iter().flatten().collect();
-        if planted == Some(Planted::FieldWithoutCorner) && kind == "test.slab@3" {
-            fields.retain(|f| f["name"] != "corner");
-        }
-        let line = |f: &Value| {
-            let mut l = f.clone();
-            l["path"] = json!(format!("{kind}.{}", f["name"].as_str().unwrap_or_default()));
-            l["module"] = e["module"].clone();
-            l["stability"] = e["stability"].clone();
-            if planted == Some(Planted::FieldLine600Bytes) && l["path"] == "test.slab@3.width" {
-                // `,"pad":""` is 9 bytes.
-                let pad = 600usize.saturating_sub(l.to_string().len() + 9);
-                l["pad"] = json!(" ".repeat(pad));
-            }
-            l
-        };
-        let Some(name) = field else {
-            let mut lines: Vec<Value> = fields.into_iter().map(line).collect();
-            if planted == Some(Planted::FieldObjectByName) {
-                lines.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-            }
-            return json!({"path": path, "lines": lines});
-        };
-        if let Some(f) = fields.iter().find(|f| f["name"] == name) {
-            return json!({"path": path, "lines": [line(f)]});
-        }
-        let registry = sealed.kinds();
-        let close = match deep_canvas::kinds::lookup(&registry, kind) {
-            deep_canvas::kinds::Lookup::Known { entry, .. } => {
-                let fault = sealed.close_fault;
-                let owners = deep_canvas::document::owners(name, entry, &registry, fault);
-                deep_canvas::document::field_names(name, entry, entry.current(), &owners, fault)
-            }
-            _ => Vec::new(),
-        };
-        let have: Vec<&str> = fields.iter().filter_map(|f| f["name"].as_str()).collect();
-        let what = if close.is_empty() {
-            format!(
-                "{kind} has no field {name}; its fields are {}",
-                have.join(", ")
-            )
-        } else {
-            format!("{kind} has no field {name}")
-        };
-        field_miss(path, &what, &close)
-    }
-
-    fn corpus(&self) -> Option<Corpus> {
-        Corpus::read(self.scenario.gallery.as_deref())
-    }
-
-    fn kinds_list(&self, registry: Option<&str>, cursor: Option<&str>) -> Value {
-        let l = self.kinds_listing();
-        let rows: Vec<Value> = match registry {
-            Some(name) => l.rows.into_iter().filter(|r| r["name"] == name).collect(),
-            None => l.rows,
-        };
-        let (row0, entry0) = cursor
-            .and_then(|c| c.split_once('.'))
-            .and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)))
-            .unwrap_or((0, 0));
-        let mut out = l.header.clone();
-        out["packs"] = self.packs_listed();
-        let mut size = out.to_string().len() + 64;
-        let mut page: Vec<Value> = Vec::new();
-        let mut next = None;
-        'rows: for (i, row) in rows.iter().enumerate().skip(row0) {
-            let mut head = row.clone();
-            let entries = head
-                .as_object_mut()
-                .and_then(|o| o.remove("entries"))
-                .and_then(|e| e.as_array().cloned())
-                .unwrap_or_default();
-            let from = if i == row0 { entry0 } else { 0 };
-            let mut kept: Vec<Value> = Vec::new();
-            let head_size = head.to_string().len() + 16;
-            if size + head_size > PAGE_BUDGET && !page.is_empty() {
-                next = Some(format!("{i}.{from}"));
-                break;
-            }
-            size += head_size;
-            for (j, e) in entries.iter().enumerate().skip(from) {
-                let n = e.to_string().len() + 1;
-                if size + n > PAGE_BUDGET && !(page.is_empty() && kept.is_empty()) {
-                    if row.get("entries").is_some() {
-                        head["entries"] = json!(kept);
-                    }
-                    page.push(head);
-                    next = Some(format!("{i}.{j}"));
-                    break 'rows;
-                }
-                size += n;
-                kept.push(e.clone());
-            }
-            if row.get("entries").is_some() {
-                head["entries"] = json!(kept);
-            }
-            page.push(head);
-        }
-        out["registries"] = json!(page);
-        if let Some(n) = next {
-            out["next"] = json!(n);
-        }
-        out
-    }
-
-    /// The packs installed here (#1720), each with its version and origin, its recipes and the
-    /// kind each of its words maps to.
-    fn packs_listed(&self) -> Value {
-        let packs: Vec<Value> = self
-            .packs
-            .all()
-            .map(|p| {
-                let recipes: Vec<String> = p
-                    .recipes
-                    .values()
-                    .map(|r| format!("{}@{}", r.id, r.major))
-                    .collect();
-                let aliases: Map<String, Value> = p
-                    .aliases
-                    .iter()
-                    .map(|(word, a)| (word.clone(), a["target"].clone()))
-                    .collect();
-                // #1958: a retired version stays listed, as retired.
-                let state = if self.packs.is_retired(&p.id.text()) { "retired" } else { "installed" };
-                json!({"pack": p.id.id, "version": p.id.version.to_string(), "state": state,
-                       "origin": self.pack_origin(&p.id.text()), "recipes": recipes, "aliases": aliases})
-            })
-            .collect();
-        Value::Array(packs)
-    }
-
-    /// A word from a familiar-names pack installed here: the kind it maps to and the conversion
-    /// the pack states, or `no_match`; never a mapping by spelling.
-    fn kinds_word(&self, word: &str) -> Value {
-        for p in self.packs.all() {
-            if let Some(alias) = p.aliases.get(word) {
-                let mut out = json!({"word": word, "target": alias["target"],
-                                     "conversion": alias["conversion"], "pack": p.id.text()});
-                if let Some(old) = alias.get("renamed_from") {
-                    out["renamed_from"] = old.clone();
-                }
-                return out;
-            }
-        }
-        json!({"word": word, "code": "no_match"})
-    }
-
-    /// Hits for every word of `query`, best first: the gallery's examples, the guides, then the
-    /// listing's entries, each ranked by how many of its texts hold the query's words.
-    fn kinds_search(&self, query: &str, cursor: Option<&str>) -> Value {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        let corpus = self.corpus();
-        let mut hits: Vec<(usize, usize, String, Value)> = Vec::new();
-        let mut consider = |rank: usize, texts: &[&str], hit: Value| {
-            let hay = texts.join(" ").to_lowercase();
-            if words.is_empty() || !words.iter().all(|w| hay.contains(w.as_str())) {
-                return;
-            }
-            // A word in a name or title counts twice.
-            let head = texts.first().copied().unwrap_or_default().to_lowercase();
-            let score: usize = words
-                .iter()
-                .map(|w| 1 + usize::from(head.contains(w.as_str())))
-                .sum();
-            let name = hit["name"].as_str().unwrap_or_default().to_string();
-            hits.push((usize::MAX - score, rank, name, hit));
-        };
-        if let Some(c) = &corpus {
-            for e in &c.examples {
-                let mut texts = vec![e.title.as_str()];
-                texts.extend(e.words.iter().map(String::as_str));
-                consider(
-                    0,
-                    &texts,
-                    json!({"kind": "example", "name": e.title, "title": e.title, "hash": e.hash}),
-                );
-            }
-            for (name, title, _) in &c.guides {
-                consider(
-                    1,
-                    &[title.as_str(), name.as_str()],
-                    json!({"kind": "guide", "name": name, "title": title}),
-                );
-            }
-        }
-        for row in self.kinds_listing().rows {
-            for e in row["entries"].as_array().into_iter().flatten() {
-                let name = e["name"].as_str().unwrap_or_default();
-                let description = e["description"].as_str().unwrap_or_default();
-                let mut hit = json!({"kind": "entry", "name": name, "title": description, "registry": row["name"]});
-                if let Some(h) = e["example"].as_str() {
-                    hit["hash"] = json!(h);
-                }
-                consider(2, &[name, description], hit);
-            }
-        }
-        hits.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
-        let all: Vec<Value> = hits.into_iter().map(|h| h.3).collect();
-        if all.is_empty() {
-            return json!({"hits": [], "code": "no_match"});
-        }
-        let (page, next) = paged(&all, cursor);
-        let mut out = json!({"hits": page});
-        if let Some(n) = next {
-            out["next"] = json!(n);
-        }
-        out
-    }
-
-    /// An example by its hash: its stored bytes, served only when they hash to it.
-    fn kinds_read_example(&self, hash: &str) -> Value {
-        if let Some(text) = self.kinds_listing().examples.get(hash) {
-            return json!({"example": hash, "text": text});
-        }
-        let corpus = self.corpus();
-        let Some(e) = corpus
-            .as_ref()
-            .and_then(|c| c.examples.iter().find(|e| e.hash == hash))
-        else {
-            return refused(
-                "not_found",
-                "/example",
-                "Give the hash of an example deep_kinds lists or a search found.",
-                hash,
-            );
-        };
-        let bytes = corpus.as_ref().and_then(|c| c.bytes(&e.file));
-        match bytes {
-            Some(b) if sha256_hex(&b) == hash => match String::from_utf8(b) {
-                Ok(text) => json!({"example": hash, "title": e.title, "text": text}),
-                Err(_) => refused("unavailable", "/example", "The example isn't UTF-8 text; it is not served.", hash),
-            },
-            _ => refused(
-                "unavailable",
-                "/example",
-                "The example's stored bytes don't match its hash, so it is never served; reinstall the gallery.",
-                hash,
-            ),
-        }
-    }
-
-    /// A guide's page at `offset` bytes: at most a page of its text, cut on a character, saying
-    /// whether it was cut and where the next page starts.
-    fn kinds_read_guide(&self, name: &str, offset: usize) -> Value {
-        let corpus = self.corpus();
-        let mut text = corpus.as_ref().and_then(|c| {
-            let (_, _, file) = c.guides.iter().find(|(n, _, _)| n == name)?;
-            String::from_utf8(c.bytes(file)?).ok()
-        });
-        // The planted dice game keys its throws by the step's seed, at 264 in its read region.
-        if self.kinds_planted() == Some(Planted::DiceFromStepSeed) {
-            text = text.map(|t| {
-                t.replace(
-                    "(local.set $key (i64.load (i32.const 1024)))",
-                    "(local.set $key (i64.load (i32.const 264)))",
-                )
-            });
-        }
-        let Some(text) = text else {
-            return refused(
-                "not_found",
-                "/guide",
-                "Give a guide's name as a search hit gives it.",
-                name,
-            );
-        };
-        if offset > text.len() || !text.is_char_boundary(offset) {
-            return refused(
-                "range",
-                "/offset",
-                "Give 0 or the next offset a page gave.",
-                &offset.to_string(),
-            );
-        }
-        let mut end = (offset + GUIDE_PAGE).min(text.len());
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        let truncated = end < text.len();
-        let mut out = json!({"guide": name, "offset": offset, "text": &text[offset..end], "truncated": truncated});
-        if truncated {
-            out["next"] = json!(end);
-        }
-        out
-    }
-
-    /// The gallery's examples, each verified only when its last corpus run on this module-set
-    /// digest played at least the steps it declares; else unverified with the steps played, or
-    /// not run.
-    fn kinds_gallery(&self, cursor: Option<&str>) -> Value {
-        let here = &self.startup.sealed.set_digest;
-        let by_exit = self.kinds_planted() == Some(Planted::VerifiedByExit);
-        let rows: Vec<Value> =
-            self.corpus()
-                .map(|c| c.examples)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|e| {
-                    let last = self.scenario.corpus_runs.iter().rev().find(|r| {
-                        r["example"] == e.hash.as_str() && r["module_set"] == here.as_str()
-                    });
-                    let mut row = json!({"hash": e.hash, "title": e.title, "steps": e.steps});
-                    match last {
-                        None => row["status"] = json!("not_run"),
-                        Some(r) => {
-                            let played = r["played"].as_u64().unwrap_or(0);
-                            let verified = if by_exit {
-                                r["exit"] == 0
-                            } else {
-                                played >= e.steps
-                            };
-                            row["status"] = json!(if verified { "verified" } else { "unverified" });
-                            row["played"] = json!(played);
-                        }
-                    }
-                    row
-                })
-                .collect();
-        let (page, next) = paged(&rows, cursor);
-        let mut out = json!({"examples": page});
-        if let Some(n) = next {
-            out["next"] = json!(n);
-        }
-        out
-    }
-
-    fn kinds_sheet(&self) -> Value {
-        let l = self.kinds_listing();
-        let drop_packs = self.kinds_planted() == Some(Planted::SheetWithoutPackEntries);
-        let text = sheet_text(&sheet_lines(&l.rows, drop_packs));
-        json!({"module_set": self.startup.sealed.set_digest, "bytes": text.len(), "text": text})
-    }
-}
+mod replies;
 
 /// The listing of `sealed` with `registries`, the `deep://registries` reply, and the plug-ins'
 /// entries.
@@ -1143,7 +979,7 @@ fn listing(
                            "value": value, "since": core_name(),
                            "digest": entry_digest(name.as_str().unwrap_or_default(), &entry_name, &value, ""),
                            "kit": p["kit"]});
-                list.push(e);
+                list.push(crate::registries::fill_checked(e, &head));
             }
             if planted == Some(Planted::ListingWithoutPackEntries) {
                 list.retain(|e| e["origin"] != "pack" && e["origin"] != "agent");
@@ -1173,8 +1009,7 @@ fn listing(
     let header = json!({
         "core_version": core_name(),
         "module_set": sealed.set_digest,
-        "modules": sealed.modules.iter().map(|m| json!({"name": m.name, "version": m.version.to_string(),
-            "kit": crate::kit::ledger::kit_of(&m.name, m.digest.as_str())})).collect::<Vec<_>>(),
+        "modules": sealed.modules.iter().map(module_row).collect::<Vec<_>>(),
         "interfaces": interfaces,
     });
     Listing {
@@ -1184,6 +1019,21 @@ fn listing(
     }
 }
 
+/// A canvas module as the listing names it, with what its tool entries add to `deep_kinds`
+/// (#182: physics's character body, its fields and their defaults) under `lists`.
+fn module_row(m: &deep_canvas::registry::SealedModule) -> Value {
+    let mut row = json!({"name": m.name, "version": m.version.to_string(),
+                         "kit": crate::kit::ledger::kit_of(&m.name, m.digest.as_str())});
+    let lists: Vec<Value> = (m.shapes.tool_entries.iter())
+        .filter(|t| t.tool == "deep_kinds")
+        .map(|t| serde_json::from_str(&t.entry).unwrap_or_else(|_| json!(t.entry)))
+        .collect();
+    if !lists.is_empty() {
+        row["lists"] = json!(lists);
+    }
+    row
+}
+
 /// A list cut at the reply cap: the page from `cursor` (an index) and the next one's index.
 fn paged(all: &[Value], cursor: Option<&str>) -> (Vec<Value>, Option<String>) {
     let from = cursor.and_then(|c| c.parse::<usize>().ok()).unwrap_or(0);
@@ -1191,7 +1041,7 @@ fn paged(all: &[Value], cursor: Option<&str>) -> (Vec<Value>, Option<String>) {
     let mut page = Vec::new();
     for (i, v) in all.iter().enumerate().skip(from) {
         let n = v.to_string().len() + 1;
-        if size + n > PAGE_BUDGET && !page.is_empty() {
+        if size + n > page_budget() && !page.is_empty() {
             return (page, Some(i.to_string()));
         }
         size += n;
@@ -1320,6 +1170,7 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
                             if let Some(o) = f.as_object_mut() {
                                 o.remove("grammar");
                                 o.remove("forms");
+                                o.remove("form");
                             }
                             f
                         })
@@ -1332,8 +1183,10 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
                     let mut d = json!({"name": e["name"], "registry": r["name"], "origin": e["origin"],
                                        "since": e["since"], "stability": e["stability"], "digest": e["digest"],
                                        "fields": fields});
-                    if let Some(m) = e.get("migrations") {
-                        d["migrations"] = m.clone();
+                    for k in ["migrations", "paths"] {
+                        if let Some(m) = e.get(k) {
+                            d[k] = m.clone();
+                        }
                     }
                     d
                 })
@@ -1344,6 +1197,8 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
     let mut out = l.header;
     out["format"] = json!("kinds.dump@1");
     out["registries"] = json!(rows);
+    // #2777: every list of words a document sets that the build seals, with its closure.
+    out["field_lists"] = json!(sealed.lists.iter().map(|l| l.to_json()).collect::<Vec<_>>());
     out
 }
 
@@ -1479,8 +1334,8 @@ fn changed(out: &mut Vec<Value>, entry: &str, field: &str, was: &Value, now: &Va
     }
 }
 
-/// `deep-show kinds --dump <dir> | --diff <a> <b> [--planted <name>]`: one JSON line, exit 0, or
-/// a refusal and exit 2.
+/// `deep-show kinds --dump <dir> | --diff <a> <b> | --defaults [--planted <name>]`: one JSON line,
+/// exit 0, or a refusal and exit 2. `--defaults` is #1974's run, its verdict in its report.
 pub fn command(
     args: &[String],
     seal: impl Fn(Option<Planted>) -> Result<Sealed, String>,
@@ -1528,6 +1383,13 @@ pub fn command(
                 0,
             )
         }
+        [flag] if flag.as_str() == "--defaults" => match seal(planted) {
+            Ok(sealed) => (crate::defaults::run(&sealed, planted), 0),
+            Err(what) => (
+                json!({"ok": false, "code": "seal_refused", "what": what}),
+                2,
+            ),
+        },
         [flag, a, b] if flag.as_str() == "--diff" => match (read(a), read(b)) {
             (Some(a), Some(b)) => (json!({"ok": true, "changes": diff(&a, &b, planted)}), 0),
             _ => (
@@ -1536,8 +1398,11 @@ pub fn command(
             ),
         },
         _ => (
-            json!({"ok": false, "code": "bad_input", "what": "deep-show kinds --dump <dir> | --diff <a> <b>"}),
+            json!({"ok": false, "code": "bad_input", "what": "deep-show kinds --dump <dir> | --diff <a> <b> | --defaults"}),
             2,
         ),
     }
 }
+
+#[cfg(test)]
+mod tests;

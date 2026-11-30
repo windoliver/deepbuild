@@ -73,11 +73,13 @@ is `BLOCKED` when they fail. The checks with their builds must finish within the
 
 `lint` also runs `scripts/repo-rules.mjs`, which fails on GitHub workflows,
 agent hooks or plugins in a repo's `.claude` or `.codex` settings, secrets such
-as home paths and tokens, and any dependency `scripts/repo-rules.json` doesn't
-list, and it reports the change's size against the merge base. To add a
+as home paths and tokens, any dependency `scripts/repo-rules.json` doesn't list,
+and any fixture of a body's motion with no statement that it was drawn or agreed
+to, and it reports the change's size against the merge base. To add a
 dependency, list it there with its exact spec and why the task needs it. To keep
 a deliberate fixture value, add an `allowedFindings` entry with its path, kind,
-the SHA-256 of the exact value and why.
+the SHA-256 of the exact value and why. `scripts/body-fixtures.mjs` says what a
+statement and an agreement hold.
 
 `perf` compares the checkout with its merge base on `origin/main` using the
 budgets in `benchmarks/budgets.json`: p50 and p95 time and peak memory for each
@@ -140,6 +142,14 @@ From your checkout of the repo, `deep land judge --repo <checkout> --json` judge
 - After each landing the default branch is read back. A tree other than the one its verdict covered stops landings, names the files and marks main red in `scripts/main-watch.mjs`, whatever the forge said it merged.
 
 Landings go through the forge's pull request merge with the gate's app once `github.gate` names it: the rules let the gate's app update the default branch through a pull request's merge, never a push. Give the gate's app "Contents: write", "Pull requests: write" and "Issues: write" beside "Commit statuses: write"; its landing token has no statuses. Until `github.gate` is set, landings go with your own login (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`), which must then be the repo's admin. DeepBuild never closes a pull request. `deep work --repo <checkout> --issues <n,...> --once --json` makes one pass of a run over a set: an open pull request from before the run that links an issue in the set joins as its attempt, and no second one starts beside it. Others idle past 7 days are listed under `stale`.
+
+`deep work "work through #100, #101 and #102 with Claude Code and Codex, two at a time" --repo <checkout>` runs a set with no app. Its words become one `deep start approve` ask, which also says each session pushes its own branch and opens a pull request. Answer it yes with `deep inbox answer`, and the hub works the set by itself:
+- An issue starts once everything it's blocked by is done. Its blockers are read from the forge's blocked-by links and from the body's `### Depends on` list. Done means landed with a PASS, or landed with only a budget window's requirement open, or listed in `.deepbuild/closed-before-gate.json` as the commit that added that file holds it. A closed issue whose pull request never merged isn't done.
+- The issue that unblocks most starts first, then the lowest number. The approved agents take turns.
+- An issue whose `Runs on:` line names a machine this host can't serve (Mac, Spark) waits and says so.
+- An attempt's pull request is judged and landed in turn, and its session stops once it lands. A session that ends first, or whose turn ends with nothing changed, is replaced by a next attempt in the same worktree, uncommitted files kept. Three replaced attempts on an issue, in any agents and models, become one ask.
+- An issue whose session asks you something gives up its slot: its session stops, and it starts again once you answer and a slot is free.
+- `deep work show --repo <checkout>` prints each issue's state word and what it waits for, as the record's `work.state` holds them. `deep work pause` stops new starts while running turns finish.
 
 ## Approve an edit to a check
 

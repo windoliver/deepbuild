@@ -58,6 +58,9 @@ pub struct Faults {
     pub skip_copy_pages: bool,
     /// The page tracker leaves the pages a `memory.fill` writes unmarked (#547).
     pub skip_fill_pages: bool,
+    /// Copies every `i64.rotl` as `i64.rotr` (#458).
+    pub rotl_as_rotr: bool,
+    pub store_skips_page_marked_last: bool,
 }
 
 /// The exported global names a logic item's program gains (#531): each mutable global of the
@@ -153,6 +156,8 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     let mut exports = ExportSection::new();
     let mut start = None;
     let mut bodies: Vec<Body> = Vec::new();
+    // One function validator's buffers, handed from each function to the next (#2662).
+    let mut buffers = FuncValidatorAllocations::default();
     for payload in Parser::new(0).parse_all(bytes) {
         let payload = payload.map_err(err)?;
         let valid = validator.payload(&payload).map_err(err)?;
@@ -209,7 +214,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
                 let ValidPayload::Func(to_validate, _) = valid else {
                     return Err("a function body the validator didn't hand back".into());
                 };
-                let mut fv = to_validate.into_validator(FuncValidatorAllocations::default());
+                let mut fv = to_validate.into_validator(std::mem::take(&mut buffers));
                 let mut reader = body.get_binary_reader();
                 fv.read_locals(&mut reader).map_err(err)?;
                 let mut locals = Vec::new();
@@ -235,6 +240,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
                     at,
                     height,
                 });
+                buffers = fv.into_allocations();
             }
             Payload::End(_) | Payload::Version { .. } => {}
             _ => {
@@ -299,6 +305,17 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         };
         exports.export(&name, ExportKind::Global, bitmap + i);
     }
+    let planted_last_marked_page = (faults.store_skips_page_marked_last && words == 1).then(|| {
+        globals.global(
+            GlobalType {
+                val_type: ValType::I32,
+                mutable: true,
+                shared: false,
+            },
+            &ConstExpr::i32_const(-1),
+        );
+        globals.len() - 1
+    });
     if logic {
         for i in &mutable {
             exports.export(&format!("{GLOBAL}{i}"), ExportKind::Global, *i);
@@ -331,6 +348,8 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         cap,
         trap,
         mark: logic.then_some(mark),
+        only_bitmap_word: (logic && words == 1).then_some(bitmap),
+        planted_last_marked_page,
         counted: (mode == Mode::Counted).then_some(counted),
     };
     let mut blocks = Vec::new();
@@ -669,6 +688,8 @@ struct Counters {
     trap: u32,
     /// The page tracker's function, in a logic item's program.
     mark: Option<u32>,
+    only_bitmap_word: Option<u32>,
+    planted_last_marked_page: Option<u32>,
     /// The first block count's global, in a counted rewrite.
     counted: Option<u32>,
 }
@@ -937,6 +958,7 @@ impl Body<'_> {
                         mark(&mut e, None);
                     }
                 }
+                Operator::I64Rotl if faults.rotl_as_rotr => e.op(I::I64Rotr),
                 _ if c.mark.is_some() && store(op).is_some() => {
                     // [addr, value]: the store, then its bytes marked.
                     let (offset, size, t) = store(op).expect("a store");
@@ -950,11 +972,43 @@ impl Body<'_> {
                     e.i(I::LocalTee(a));
                     e.i(I::LocalGet(value));
                     e.op(re.instruction(op.clone()).map_err(err)?);
-                    e.i(I::LocalGet(a));
-                    e.i(I::I32Const(offset as u32 as i32));
-                    e.i(I::I32Add);
-                    e.i(I::LocalSet(a));
-                    mark(&mut e, Some(size as i32));
+                    if let Some(word) = c.only_bitmap_word {
+                        let ends = [offset, offset + u64::from(size) - 1];
+                        let ends = &ends[..1 + usize::from(size > 1)];
+                        let page = |e: &mut Emit, byte: u64| {
+                            e.i(I::LocalGet(a));
+                            e.i(I::I32Const(byte as u32 as i32));
+                            e.i(I::I32Add);
+                            e.i(I::I32Const(16));
+                            e.i(I::I32ShrU);
+                        };
+                        if let Some(kept) = c.planted_last_marked_page {
+                            page(&mut e, offset);
+                            e.i(I::GlobalGet(kept));
+                            e.i(I::I32Ne);
+                            e.i(I::If(BlockType::Empty));
+                        }
+                        e.i(I::GlobalGet(word));
+                        for byte in ends {
+                            e.i(I::I64Const(1));
+                            page(&mut e, *byte);
+                            e.i(I::I64ExtendI32U);
+                            e.i(I::I64Shl);
+                            e.i(I::I64Or);
+                        }
+                        e.i(I::GlobalSet(word));
+                        if let Some(kept) = c.planted_last_marked_page {
+                            page(&mut e, offset);
+                            e.i(I::GlobalSet(kept));
+                            e.i(I::End);
+                        }
+                    } else {
+                        e.i(I::LocalGet(a));
+                        e.i(I::I32Const(offset as u32 as i32));
+                        e.i(I::I32Add);
+                        e.i(I::LocalSet(a));
+                        mark(&mut e, Some(size as i32));
+                    }
                 }
                 _ => {
                     e.op(re.instruction(op.clone()).map_err(err)?);

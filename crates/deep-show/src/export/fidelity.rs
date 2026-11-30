@@ -44,6 +44,17 @@ pub(crate) struct Delivery<'a> {
     pub priming: Option<i64>,
     /// What the GPU read of each frame as the export drew it: export.sync finds its white frames.
     pub reads: &'a [deep_gpu::frame_checks::Reading],
+    /// #231: for each frame, whether the export held it: the frame before it again, which the
+    /// check doesn't draw or hash a second time either.
+    pub held: &'a [bool],
+}
+
+/// #231: the frame export.fidelity last drew again, its luma and alpha sums, and how many frames
+/// it drew and hashed again.
+#[derive(Default)]
+pub(super) struct Redrawn {
+    last: Option<(Vec<u8>, [u64; 2])>,
+    pub frames: u64,
 }
 
 /// What the delivery read: the receipt's `fidelity`, the measured offset and the sound's edit-list
@@ -76,6 +87,18 @@ fn failed(code: &str, issues: Vec<Value>) -> Value {
 
 fn issue(check: &str, frame: Option<i64>, what: String) -> Value {
     json!({"check": check, "code": check, "severity": "error", "frame": frame, "what": what})
+}
+
+/// A delivery that holds `n` frames where the receipt holds `want`: with fewer, the issue names
+/// the first frame the delivery lacks by its count (#518).
+fn short(d: &Delivery, n: i64, want: i64) -> Value {
+    let lacks = (n < want).then_some(d.frames.start + n);
+    let first = lacks.map_or(String::new(), |k| format!(": it lacks frame {k}"));
+    issue(
+        "export.fidelity",
+        lacks,
+        format!("the delivery holds {n} frames, not the receipt's {want}{first}"),
+    )
 }
 
 /// Asks the worker to stream `path` (frames `range` only, when given): its header.
@@ -117,8 +140,9 @@ fn next_frame(worker: &mut Helper, buf: &mut Vec<u8>) -> Result<i64, String> {
 }
 
 /// A codec's written tags against what it must carry: BT.709 limited range for H.264 and HEVC
-/// (nclx 1-1-1, range tv), ProRes 4444's limited-range colour (nclc 1-1-1).
-fn tags_issues(codec: &str, v: &Value) -> Vec<Value> {
+/// (nclx 1-1-1, range tv), ProRes 4444's limited-range colour (nclc 1-1-1); a page's clip
+/// (#169) carries its pixels' sRGB transfer (nclx 1-13-1).
+fn tags_issues(codec: &str, v: &Value, srgb: bool) -> Vec<Value> {
     let colr = &v["colr"];
     let tagged = [&colr["primaries"], &colr["transfer"], &colr["matrix"]].map(|x| x.as_i64());
     let mut out = Vec::new();
@@ -127,11 +151,12 @@ fn tags_issues(codec: &str, v: &Value) -> Vec<Value> {
     } else {
         "nclx"
     };
-    if colr["type"] != want_type || tagged != [Some(1), Some(1), Some(1)] {
+    let transfer = if srgb { 13 } else { 1 };
+    if colr["type"] != want_type || tagged != [Some(1), Some(transfer), Some(1)] {
         out.push(issue(
             "export.color",
             None,
-            format!("{codec}'s colour tags read {colr}: not {want_type} 1-1-1 (BT.709)"),
+            format!("{codec}'s colour tags read {colr}: not {want_type} 1-{transfer}-1"),
         ));
     }
     if codec != "prores_4444" && colr["full_range"] != json!(false) {
@@ -172,10 +197,17 @@ impl Hub<'_> {
         let path = scratch.join(if alpha { "probe.mov" } else { "probe.mp4" });
         // The delivery's codec, colour properties and source format, at the encoder's highest
         // quality, so what the probe reads is the colour path and not the bitrate.
-        let ask = json!({"op": "export.part", "codec": job.codec, "rate": [p, q], "size": size, "quality": "master",
-            "keyframe_interval": job.keyframe_interval});
-        let mut part = Part::open(self.encode_tool()?, ask, path.clone(), 0, 1, !alpha)?;
-        part.push(self.encode_tool()?, 0, &bgra, px, true)?;
+        let ask = super::frames::transfer(
+            json!({"op": "export.part", "codec": job.codec, "rate": [p, q], "size": size, "quality": "master",
+            "keyframe_interval": job.keyframe_interval}),
+            job,
+        );
+        let stale = self.media.encoder_stale.clone();
+        let mut part = Part::open(self.encode_tool()?, ask, path.clone(), 0, 1, !alpha, stale)?;
+        // The probe's planes by the conversion's own formula, as a 4:2:0 delivery's frames are.
+        let planes = (!alpha).then(|| deep_gpu::frame_checks::nv12(&bgra, px[0], px[1]));
+        let frame = planes.as_deref().unwrap_or(&bgra);
+        part.push(self.encode_tool()?, 0, frame, true)?;
         part.finish(self.encode_tool()?)?;
         let mut worker = self.fresh_decoder(&Caps::default())?;
         let head = stream(&mut worker, &path, "bgra", None)?;
@@ -205,7 +237,7 @@ impl Hub<'_> {
                 json!({"nclx": [&colr["primaries"], &colr["transfer"], &colr["matrix"]], "range": if colr["full_range"] == json!(false) { "tv" } else { "pc" }})
             }
         };
-        let mut issues = tags_issues(&job.codec, &head["video"]);
+        let mut issues = tags_issues(&job.codec, &head["video"], job.srgb);
         if buf.len() != bgra.len() || max > 2.0 {
             issues.push(issue(
                 "export.color",
@@ -231,7 +263,7 @@ impl Hub<'_> {
             ..Caps::default()
         };
         let mut worker = self.fresh_decoder(&caps)?;
-        if d.job.target() == "png" {
+        if d.job.codec == "png_seq" {
             return self.read_pngs(d, &mut worker);
         }
         // The delivery's head and every sound sample, from a stream of no frames.
@@ -341,7 +373,7 @@ impl Hub<'_> {
             }
             // export.color: the written tags and the range the decoder gives the first frame.
             if i == 0 {
-                issues.extend(tags_issues(&d.job.codec, &head["video"]));
+                issues.extend(tags_issues(&d.job.codec, &head["video"], d.job.srgb));
             }
         }
         let mut fidelity = self.read_frames(d, &mut readers, n, v, &mut issues)?;
@@ -461,11 +493,7 @@ impl Hub<'_> {
     ) -> Result<Value, Value> {
         let want = d.frames.end - d.frames.start;
         if n != want {
-            issues.push(issue(
-                "export.fidelity",
-                None,
-                format!("the delivery holds {n} frames, not the receipt's {want}"),
-            ));
+            issues.push(short(d, n, want));
         }
         let px = d.size.map(u32::from);
         let plane = (px[0] * px[1]) as usize;
@@ -490,6 +518,7 @@ impl Hub<'_> {
         let mut levels: std::collections::BTreeMap<i64, [u64; 2]> = Default::default();
         let mut buf = Vec::new();
         let mut decode_seconds: Option<f64> = None;
+        let mut redrawn = Redrawn::default();
         for i in 0..n {
             let r = readers
                 .iter()
@@ -517,7 +546,14 @@ impl Hub<'_> {
             while drawn <= (i + 1).min(want - 1) {
                 levels.insert(
                     drawn,
-                    self.redraw(d, &mut sched, &mut session, drawn, &mut hasher, &mut cmp)?,
+                    self.redraw(
+                        d,
+                        (&mut sched, &mut session),
+                        drawn,
+                        &mut hasher,
+                        &mut cmp,
+                        &mut redrawn,
+                    )?,
                 );
                 levels.retain(|j, _| *j + 2 > i);
                 drawn += 1;
@@ -609,7 +645,7 @@ impl Hub<'_> {
         let alpha = alpha.map_or(Value::Null, |(p, s)| json!({"psnr": finite(p), "ssim": s}));
         Ok(
             json!({"frames": n, "floor": {"psnr_y": floor}, "psnr_y": finite(min_p), "ssim": min_s, "alpha": alpha, "worst_1pct": worst,
-            "decode_seconds": decode_seconds}),
+            "decode_seconds": decode_seconds, "redrawn": redrawn.frames}),
         )
     }
 
@@ -649,13 +685,27 @@ impl Hub<'_> {
     fn redraw(
         &mut self,
         d: &Delivery,
-        sched: &mut Scheduler<'_>,
-        session: &mut DocSession,
+        (sched, session): (&mut Scheduler<'_>, &mut DocSession),
         j: i64,
         hasher: &mut deep_gpu::blake3::Frames,
         cmp: &mut Compare,
+        redrawn: &mut Redrawn,
     ) -> Result<[u64; 2], Value> {
         let k = d.frames.start + j;
+        let lost = |_| {
+            super::stopped(
+                k,
+                "device_lost",
+                &format!("the GPU device was lost at frame {k}"),
+            )
+        };
+        // #231: a frame the export held is the frame before it: the reference drawn for that
+        // one stands for it, with no second draw and no second hash.
+        if let (Some(true), Some((bgra, sums))) = (d.held.get(j as usize), &redrawn.last) {
+            cmp.reference(j, bgra, d.job.premultiplied).map_err(lost)?;
+            return Ok(*sums);
+        }
+        redrawn.frames += 1;
         let bgra = match d.kept {
             Some(kept) => kept[j as usize].clone(),
             None => {
@@ -668,18 +718,9 @@ impl Hub<'_> {
                             &format!("frame {k} can't be drawn again: {}", u.code),
                         )
                     })?;
-                for p in px.as_chunks_mut::<4>().0 {
-                    p.swap(0, 2);
-                }
+                deep_gpu::surface::swap_red_blue(&mut px);
                 px
             }
-        };
-        let lost = |_| {
-            super::stopped(
-                k,
-                "device_lost",
-                &format!("the GPU device was lost at frame {k}"),
-            )
         };
         let mut digest = hasher.push(&bgra).map_err(lost)?;
         if digest.is_none() {
@@ -693,10 +734,9 @@ impl Hub<'_> {
             );
         }
         cmp.reference(j, &bgra, d.job.premultiplied).map_err(lost)?;
-        Ok(deep_gpu::frame_checks::plane_sums(
-            &bgra,
-            d.job.premultiplied,
-        ))
+        let sums = deep_gpu::frame_checks::plane_sums(&bgra, d.job.premultiplied);
+        redrawn.last = Some((bgra, sums));
+        Ok(sums)
     }
 
     /// A PNG sequence's fidelity is exact: each decoded frame's BGRA8 bytes hash equal to its raw
@@ -707,11 +747,7 @@ impl Hub<'_> {
         let mut issues = Vec::new();
         let want = d.frames.end - d.frames.start;
         if n != want {
-            issues.push(issue(
-                "export.fidelity",
-                None,
-                format!("the delivery holds {n} frames, not the receipt's {want}"),
-            ));
+            issues.push(short(d, n, want));
         }
         let gpu = self
             .gpu3()

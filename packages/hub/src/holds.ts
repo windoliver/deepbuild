@@ -14,18 +14,22 @@
 // proceeds are recorded here, and DEEP_HUB_TEST_SORTER, which only tests set, can still plant one.
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { AskRefused, type Asks, type PlanInput, type Target } from '@deepbuild/asks';
+import { AskRefused, subjectKey, type Asks, type PlanInput, type Target } from '@deepbuild/asks';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Connection, type EventInput } from '@deepbuild/record';
 import { execFile } from 'node:child_process';
-import { countMcp, toolLists, type Listed } from './mcp-servers.js';
+import { countMcp, OWN_SERVERS, toolLists, type Listed } from './mcp-servers.js';
 import { namedIn, pushBranches, type Named } from './named.js';
 import { offerPlan, type Effect } from './questions.js';
 import type { About } from './standing.js';
+import { askForApproval, signingHeld } from './approval-asks.js';
 import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const key = (v: unknown) => sha256Hex(canonicalize(v as JsonValue));
+export const address = (handle: string): string => `ask/${handle.replace(/^ask:/, '')}`;
+const holding = (question: string, handle: string): string => `DeepBuild is holding this: ${question} Run the same call again once the person says yes at ${address(handle)}.`;
+const unled = (line: string): string => line.replace(/^DeepBuild is holding this: /, '');
 
 
 interface HoldOptions {
@@ -42,17 +46,24 @@ interface HoldOptions {
   pin(cwd: string, question: string): Promise<Obj>;
   /** A session.reading on the session's row. */
   reading(session: string, agent: string, reading: string): Promise<void>;
-  /** Copies the session's transcript into the record, so a target it read is placed as read. */
-  archived(session: string): Promise<void>;
+  /**
+   * Copies the session's transcript into the record, so a target it read is placed as read: from `transcript`, the
+   * hook's transcript_path ('' when it named none), which the archive reads only where its facts put that session.
+   */
+  archived(session: string, transcript: string): Promise<void>;
 }
 
 /**
  * The plan an authority ask shows (#69): the one call it holds, what it changes, and its undo. A call the guards class
- * as a delete or a send, or a tool that can destroy, can't be undone from here; a push or a merge reverts.
+ * as a delete or a send, or a tool that can destroy, can't be undone from here, and neither can a push, which others
+ * may have fetched once it ran; a pull request or a merge reverts. A call of an authority effect class, or a delete
+ * that couldn't be staged, acts outside the session, so its step is public: one that can't be undone starts only after
+ * the hub's hold (#1101). A tool you let run, or a decision your standing rules answer, acts on your machine.
  */
 function planFor(source: string, does: string, changes: string[], targets: Target[] = []): PlanInput {
-  const undo = /^effect\.(push|pr|merge)$/.test(source) ? 'Revert it with a new commit' : null;
-  return { steps: [{ does: does.slice(0, 8192), changes: changes.length ? changes.map((c) => c.slice(0, 8192)) : ['what the call touches'], undo, public: undo !== null, cost: 0, ...(targets.length ? { targets } : {}) }], diff: key({ source, does, changes }) };
+  const undo = /^effect\.(pr|merge)$/.test(source) ? 'Revert it with a new commit' : null;
+  const outside = /^effect\.(push|pr|merge|dispatch|send|delete)$/.test(source) || source === 'command.unstageable';
+  return { steps: [{ does: does.slice(0, 8192), changes: changes.length ? changes.map((c) => c.slice(0, 8192)) : ['what the call touches'], undo, public: outside, cost: 0, ...(targets.length ? { targets } : {}) }], diff: key({ source, does, changes }) };
 }
 /**
  * A push's words up to the end of its command, each tool's own flags before its push skipped: git's, jj's, sl's, and
@@ -140,12 +151,16 @@ export class Holds {
     if (await this.askOf(k)) return;
     const source = effect === 'spend' ? 'budget.raise' : `effect.${effect}`;
     const yes = ANSWERS[effect] ?? ['Go ahead', 'Hold it'];
-    await this.raise(meta.session, meta.agent, meta.cwd, source, k, `The agent offers: "${question}" It needs your authority.`, yes, offerPlan(source, `Let the agent do what it offered: ${question}`));
+    await this.raise(meta.session, meta.agent, meta.cwd, source, k, `The agent offers: "${question}" The person decides.`, yes, offerPlan(source, `Let the agent do what it offered: ${question}`));
   }
 
-  /** The proceed whose turn the session is in, or undefined: the newest of its proceeds, stops and prompts is a proceed. */
+  /**
+   * The proceed whose turn the session is in, or undefined: the newest of its proceeds, stops and prompts is a proceed.
+   * A subagent's stop, which names its child, ends no turn of the session's (#1836), as in the record's projections.
+   */
   private async proceeding(session: string): Promise<{ id: string; question: string; rule: string } | undefined> {
-    const [last] = (await this.o.raw(`SELECT id, kind, data FROM events WHERE session_id = ? AND kind IN ('question.proceeded', 'agent.stop', 'user.ask') ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; kind: string; data: string }[];
+    const child = this.o.plant === 'proceed-ends-at-child-stop' ? '' : ` AND NOT (kind = 'agent.stop' AND json_extract(data, '$.child') IS NOT NULL)`;
+    const [last] = (await this.o.raw(`SELECT id, kind, data FROM events WHERE session_id = ? AND kind IN ('question.proceeded', 'agent.stop', 'user.ask')${child} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; kind: string; data: string }[];
     if (last?.kind !== 'question.proceeded') return undefined;
     const d = JSON.parse(last.data) as { question: string; rule: string };
     return { id: last.id, question: d.question, rule: d.rule };
@@ -154,6 +169,8 @@ export class Holds {
   /** The ask with this key, newest first: its handle, status and decision. */
   private async askOf(k: string): Promise<{ id: string; status: string; decision: string | null } | undefined> {
     const [row] = (await this.o.raw(`SELECT id, status, decision FROM asks WHERE key = ? ORDER BY created DESC LIMIT 1`, [k])) as { id: string; status: string; decision: string | null }[];
+    // Your yes to a step that can't be undone lets it run only once the hub's hold is over (#1101): until then it waits.
+    if (row?.decision === 'allow' && await this.o.asks().stepHeld(`ask:${row.id}`)) return { ...row, status: 'held', decision: null };
     return row;
   }
   /** Raises one authority ask from `source` (a choice that approves, for the hold-as-choice plant); its handle. */
@@ -161,8 +178,8 @@ export class Holds {
     const pinned_to = await this.o.pin(cwd, question);
     const options = [{ id: 'approve', label: yes, decision: 'allow' }, { id: 'decline', label: no, decision: 'deny' }];
     const ask = this.o.plant === 'hold-as-choice'
-      ? { kind: 'choice', question, options, recommended: 'approve', default: 'approve', fallback: 'you', provisional: false, owner: 'you', key: k, pinned_to }
-      : { kind: 'authority', question, options, recommended: null, default: 'decline', fallback: 'you', provisional: false, owner: 'you', key: k, pinned_to };
+      ? { kind: 'choice', may_answer: 'verified_channel', question, options, recommended: 'approve', default: 'approve', fallback: 'you', provisional: false, owner: 'you', key: k, pinned_to }
+      : { kind: 'authority', may_answer: 'trusted_path', question, options, recommended: null, default: 'decline', fallback: 'you', provisional: false, owner: 'you', key: k, pinned_to };
     return this.o.plant === 'hold-as-choice'
       ? this.o.asks().raise(this.o.connection(session, agent), 'deep_ask.choice', ask)
       : this.o.asks().raise(this.o.connection(session, agent), source, ask, plan);
@@ -181,18 +198,20 @@ export class Holds {
     try {
       const ask = await this.raise(meta.session, meta.agent, meta.cwd, 'command.unstageable', k, question, ['Run it unstaged', 'Don\'t run it'],
         planFor('command.unstageable', `Run \`${label}\` unstaged, ${reach ? `reaching ${reach}` : 'with its reach unknown'}`, [label]));
-      return `DeepBuild is holding this: ${question} It waits for your answer to ${ask}; once you say yes, run the same call again.`;
+      return holding(question, ask);
     } catch (error) {
       if (!(error instanceof AskRefused)) throw error;
       return `DeepBuild held this: \`${label}\`'s reach ${reach ? `goes ${reach}` : 'is unknown'} and it can't be staged, and no ask could be raised for it (${error.message}).`;
     }
   }
-  /** Why a call held by `handle` doesn't run: still waiting, or you said no. */
+  /** Why a call held by `handle` doesn't run: still waiting, on the ask's question, or the person said no; each ends with the ask's address. */
   async waiting(handle: string, label: string): Promise<string> {
-    const row = await this.askOf((await this.o.raw(`SELECT key FROM asks WHERE id = ?`, [handle.slice(4)]) as { key: string }[])[0]?.key ?? '');
+    const [asked] = await this.o.raw(`SELECT key, question FROM asks WHERE id = ?`, [handle.slice(4)]) as { key: string; question: string | null }[];
+    const row = await this.askOf(asked?.key ?? '');
+    if (row?.status === 'held') return `DeepBuild is holding this: the person said yes to \`${label}\`, and since it can't be undone it starts only once its 10 s hold is over, with Undo on its card until then. Run the same call again after that. ${address(handle)}`;
     return row && row.status !== 'open' && row.status !== 'later'
-      ? `DeepBuild held this: you said no to \`${label}\` (${handle}, ${row.status}); it doesn't run.`
-      : `DeepBuild is holding this: \`${label}\` needs your authority and waits for ${handle}. Once you say yes, run the same call again.`;
+      ? `DeepBuild held this: the person said no to \`${label}\` (${row.status}); it doesn't run. ${address(handle)}`
+      : holding(asked?.question ?? `\`${label}\` needs the person's yes.`, handle);
   }
 
   /** The sessions of `session`'s thread, as a SQL list's values. */
@@ -200,11 +219,17 @@ export class Holds {
     const rows = (await this.o.raw(`SELECT id FROM sessions WHERE COALESCE(thread_id, id) = (SELECT COALESCE(thread_id, id) FROM sessions WHERE id = ?) ORDER BY id`, [session])) as { id: string }[];
     return rows.length ? rows.map((r) => r.id) : [session];
   }
-  /** What the prompts typed in these sessions name, read by each prompt's `from` (#303): your words alone authorize. */
+  /**
+   * What the prompts typed in these sessions name, read by each prompt's `from` (#303): your words alone authorize. A
+   * session a work run you approved started (#1332) is also named its push and its PR: that approval said each of its
+   * sessions pushes its own branch and opens a PR, which lands only on its own PASS.
+   */
   private async named(sessions: string[]): Promise<Set<Named>> {
     const everyFrom = this.o.plant === 'reads-every-from';
     const rows = (await this.o.raw(`SELECT json_extract(data, '$.text') AS text, json_extract(data, '$.from') AS origin FROM events WHERE kind = 'user.ask' AND unverified = 0 AND session_id IN (${sessions.map(() => '?').join(',')})`, sessions)) as { text: string; origin: string }[];
-    const named = new Set<Named>();
+    const [run] = (await this.o.raw(`SELECT 1 AS x FROM events s JOIN events t ON t.kind = 'start.started' AND t.subject = json_extract(s.data, '$.run')
+      JOIN events w ON w.kind = 'work.run' AND w.subject = json_extract(t.data, '$.ask') WHERE s.kind = 'start.session' AND json_extract(s.data, '$.session') IN (${sessions.map(() => '?').join(',')}) LIMIT 1`, sessions)) as unknown[];
+    const named = new Set<Named>(run ? ['push', 'pr'] : []);
     for (const row of rows) if (everyFrom || row.origin === 'person' || row.origin === 'app') for (const n of namedIn(String(row.text))) named.add(n);
     return named;
   }
@@ -213,12 +238,15 @@ export class Holds {
     const [row] = (await this.o.raw(`SELECT c.commit_sha AS commit_sha FROM verdicts v JOIN claims c ON c.id = v.claim_id WHERE v.outcome = 'PASS' AND c.session_id IN (${sessions.map(() => '?').join(',')}) ORDER BY v.created DESC LIMIT 1`, sessions)) as { commit_sha: string | null }[];
     return row?.commit_sha ?? undefined;
   }
-  /** The merges armed with `--auto` the thread hasn't disarmed: each pull request's branch. */
+  /**
+   * The merges armed with `--auto` the thread hasn't disarmed: each pull request's branch, by its number, or by '' for
+   * one armed with none (the branch's own).
+   */
   private async armed(sessions: string[]): Promise<Map<string, string>> {
     const rows = (await this.o.raw(`SELECT json_extract(data, '$.reading') AS reading FROM events WHERE kind = 'session.reading' AND json_extract(data, '$.reading') LIKE 'Merge of pull request %' AND session_id IN (${sessions.map(() => '?').join(',')}) ORDER BY log_pos`, sessions)) as { reading: string }[];
     const armed = new Map<string, string>();
     for (const { reading } of rows) {
-      const m = /^Merge of pull request (\S+) (?:armed with --auto on branch (\S*)|disarmed)/.exec(reading);
+      const m = /^Merge of pull request (\S*) (?:armed with --auto on branch (\S*)|disarmed)/.exec(reading);
       if (m?.[2] !== undefined) armed.set(m[1]!, m[2]);
       else if (m) armed.delete(m[1]!);
     }
@@ -244,7 +272,7 @@ export class Holds {
       if (rule === 'merge-names-head' || every || named.has(effect)) continue;
       const offer = await this.askOf(this.offerKey(effect, sessions[0]!));
       if (offer?.decision === 'allow') continue;
-      if (offer) return `DeepBuild denied this (guard ${rule}): ${await this.waiting(`ask:${offer.id}`, call.label)}`;
+      if (offer) return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(`ask:${offer.id}`, call.label))}`;
       open.push({ rule, effect });
     }
     if (open.length) {
@@ -255,8 +283,8 @@ export class Holds {
       const asked = await this.askOf(k);
       if (asked?.decision !== 'allow') {
         const handle = asked ? `ask:${asked.id}` : await this.raise(meta.session, meta.agent, meta.cwd, source, k,
-          `Run \`${call.label}\`? It ${does}, and no request in this thread names that.`, ANSWERS[effect]!, planFor(source, `Run \`${call.label}\`, which ${does}`, [call.label], open.some((o) => o.effect === 'push') ? pushTargets(call.label) : []));
-        return `DeepBuild denied this (guard ${rule}): no request you typed in this thread names it. ${await this.waiting(handle, call.label)}`;
+          `Run \`${call.label}\`? It ${does}, and no request in this thread names that.`, ANSWERS[effect]!, planFor(source, `Run \`${call.label}\`, which ${does}`, [call.label], await this.placed(meta, open.some((o) => o.effect === 'push') ? pushTargets(call.label) : [])));
+        return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(handle, call.label))}`;
       }
     }
     if (every) return undefined;
@@ -271,14 +299,15 @@ export class Holds {
     }
     const pr = call.merge?.pr ?? '';
     if (call.merge?.auto && !unpinned) await this.o.reading(meta.session, meta.agent, `Merge of pull request ${pr} armed with --auto on branch ${await this.branch(meta.cwd)}`);
-    if (call.merge?.disable) for (const armed of (await this.armed(sessions)).keys()) if (!pr || armed === pr) await this.o.reading(meta.session, meta.agent, `Merge of pull request ${armed} disarmed`);
+    // A disarm with no number, or one of a merge armed with none, may be the same pull request's: each such is disarmed.
+    if (call.merge?.disable) for (const armed of (await this.armed(sessions)).keys()) if (!pr || !armed || armed === pr) await this.o.reading(meta.session, meta.agent, `Merge of pull request ${armed} disarmed`);
     if (call.named!.some((n) => n.effect === 'push') && !unpinned) {
       const armed = await this.armed(sessions);
       if (armed.size) {
         const current = await this.branch(meta.cwd);
         const input = meta.call?.input ?? {};
         const targets = typeof input.branch === 'string' ? [input.branch] : pushBranches(String(input.command ?? ''), current);
-        for (const [number, branch] of armed) if (targets.includes(branch) || targets.includes('*')) return `DeepBuild denied this (guard ${rule}): a merge of pull request ${number} armed with --auto is pending, so \`${call.label}\` to ${branch} would change what it merges. Run gh pr merge --disable-auto ${number} first; the new head needs its own verdict.`;
+        for (const [number, branch] of armed) if (targets.includes(branch) || targets.includes('*')) return `DeepBuild denied this (guard ${rule}): a merge of ${number ? `pull request ${number}` : `${branch}'s pull request`} armed with --auto is pending, so \`${call.label}\` to ${branch} would change what it merges. Run gh pr merge --disable-auto${number ? ` ${number}` : ''} first; the new head needs its own verdict.`;
       }
     }
     return undefined;
@@ -301,8 +330,17 @@ export class Holds {
       return held && await this.waiting(held, call.label);
     } catch (error) {
       if (!(error instanceof AskRefused)) throw error;
-      return `DeepBuild held this: \`${call.label}\` needs your authority, and no ask could be raised for it (${error.message}).`;
+      return `DeepBuild held this: \`${call.label}\` needs the person's yes, and no ask could be raised for it (${error.message}).`;
     }
+  }
+  /**
+   * `targets`, once the session's transcript is copied so the ask can place each where the session read it (#1098),
+   * waiting at most ARCHIVE_WAIT_MS. A failed or late copy leaves a target the session read as unknown, which asks
+   * you all the same.
+   */
+  private async placed(meta: HookMeta, targets: ReturnType<typeof pushTargets>): Promise<ReturnType<typeof pushTargets>> {
+    if (targets.length) await Promise.race([this.o.archived(meta.session, meta.transcript).catch(() => undefined), sleep(ARCHIVE_WAIT_MS)]);
+    return targets;
   }
   /** The ask holding a call whose effect needs authority in the turn a proceed started, or undefined. */
   private async heldEffect(meta: HookMeta, call: Gated): Promise<string | undefined> {
@@ -317,11 +355,9 @@ export class Holds {
     const asked = await this.askOf(k);
     if (asked) return asked.decision === 'allow' ? undefined : `ask:${asked.id}`;
     const question = turn
-      ? `Run \`${call.label}\`? It ${classes.map((c) => DOES[c]).join(' and ')}, in the turn a "proceed" started for "${turn.question}" (rule ${turn.rule}); no proceed covers a call that needs your authority.`
-      : `Run \`${call.label}\`? It replies in your name to a reviewer's thread on the pull request, a send that needs your authority.`;
-    const targets = classes.includes('push') ? pushTargets(call.label) : [];
-    // A failed or late copy leaves a target the session read as unknown, which asks you all the same.
-    if (targets.length) await Promise.race([this.o.archived(meta.session).catch(() => undefined), sleep(ARCHIVE_WAIT_MS)]);
+      ? `Run \`${call.label}\`? It ${classes.map((c) => DOES[c]).join(' and ')}, in the turn a "proceed" started for "${turn.question}" (rule ${turn.rule}); no proceed covers a call only the person allows.`
+      : `Run \`${call.label}\`? It replies as the person to a reviewer's thread on the pull request, a send only they allow.`;
+    const targets = await this.placed(meta, classes.includes('push') ? pushTargets(call.label) : []);
     return this.raise(meta.session, meta.agent, meta.cwd, source, k, question, ANSWERS[classes[0]!]!, planFor(source, `Run \`${call.label}\`, which ${classes.map((c) => DOES[c]).join(' and ')}`, [call.label], targets));
   }
 
@@ -334,7 +370,7 @@ export class Holds {
     const pinned_to = await this.o.pin(meta.cwd, about.question);
     const options = [{ id: 'approve', label: about.options[0], decision: 'allow' }, { id: 'decline', label: about.options[1], decision: 'deny' }];
     const ask = await this.o.asks().raise(this.o.connection(meta.session, meta.agent), about.source, {
-      kind: 'authority', question: about.question, options, recommended: null, default: 'decline', fallback: 'you', provisional: false, owner: 'you', subject: about.subject, pinned_to,
+      kind: 'authority', may_answer: 'trusted_path', question: about.question, options, recommended: null, default: 'decline', fallback: 'you', provisional: false, owner: 'you', subject: about.subject, pinned_to,
     }, planFor(about.source, `${about.options[0]}: ${about.subject.target.ref}`, [about.subject.target.ref]));
     return { ask, ...(await this.applied(ask)) };
   }
@@ -346,16 +382,38 @@ export class Holds {
     return saved ? { decision: applied.decision, option: saved.answer, answered: saved.ask } : {};
   }
 
+  /** The ask a plug-in's send already raised (#363): one per call, read back after a restart, so it is never asked twice. */
+  async raisedAbout(about: About): Promise<string | undefined> {
+    const asked = await this.askOf(subjectKey({ kind: 'authority', subject: about.subject }, ''));
+    return asked && `ask:${asked.id}`;
+  }
+  /**
+   * Where a plug-in call's ask stands: allow or deny, by your answer or by the decision that answered it for you while
+   * that decision stands; the ask it waits for, itself or the open one of its thread that superseded it; undefined when
+   * it closed with neither.
+   */
+  async stands(ask: string): Promise<string | undefined> {
+    const [row] = (await this.o.raw(`SELECT a.status, a.decision, d.answer, d.state = 'revoked' OR EXISTS (SELECT 1 FROM events o WHERE o.kind = 'decision.overruled' AND o.subject = 'decision:' || d.id AND o.log_pos > e.log_pos) AS lapsed
+      FROM asks a LEFT JOIN events e ON e.kind = 'decision.applied' AND e.subject = 'ask:' || a.id LEFT JOIN decisions d ON 'decision:' || d.id = json_extract(e.data, '$.decision')
+      WHERE a.id = ? ORDER BY e.log_pos LIMIT 1`, [ask.slice(4)])) as { status: string; decision: string | null; answer: string | null; lapsed: number | null }[];
+    if (row?.decision === 'allow' || row?.decision === 'deny') return row.decision;
+    if (row?.status === 'decided') return row.answer === null || row.lapsed ? undefined : JSON.parse(row.answer) === 'approve' ? 'allow' : 'deny';
+    if (row?.status !== 'superseded') return ask;
+    const [next] = (await this.o.raw(`WITH RECURSIVE newer(id) AS (VALUES (?) UNION SELECT substr(json_extract(e.data, '$.by'), 5) FROM newer JOIN events e ON e.kind = 'ask.superseded' AND e.subject = 'ask:' || newer.id)
+      SELECT a.id FROM newer JOIN asks a ON a.id = newer.id WHERE a.status IN ('open', 'later')`, [ask.slice(4)])) as { id: string }[];
+    return next && `ask:${next.id}`;
+  }
+
   /** A call a standing rule decides: allowed or denied by your rule, naming it; held by an ask when none covers it. */
   async decide(meta: HookMeta, about: About): Promise<{ held?: string; allow?: string; deny?: string }> {
     const { ask, decision, option, answered } = await this.asked(meta, about);
-    const why = this.o.plant === 'rule-without-reason' ? '' : ` by your standing rule ${decision}`;
+    const why = this.o.plant === 'rule-without-reason' ? '' : ` by the person's standing rule ${decision}`;
     if (decision && option === 'approve') {
       if (answered) await this.o.heard?.(answered);
       return { allow: `DeepBuild allowed this${why}: ${about.question.replace(/\? No plan names it\.$/, '.')}` };
     }
-    if (decision) return { deny: `DeepBuild denied this${why}: you said no to it. ${about.question}` };
-    return { held: `DeepBuild is holding this: ${about.question} It waits for your answer to ${ask}; once you say yes, run the same call again.` };
+    if (decision) return { deny: `DeepBuild denied this${why}, a no. ${about.question}` };
+    return { held: holding(about.question, ask) };
   }
 
   /** Every list recorded for `server`, oldest first. */
@@ -384,6 +442,9 @@ export class Holds {
   }
 
   /** At a session's start: each server's tool list recorded, its new or changed tools held by one ask for the update. */
+  async signing(meta: HookMeta): Promise<void> {
+    if (signingHeld(meta.blockedBy)) await askForApproval({ worktree: meta.cwd, asks: this.o.asks(), connection: this.o.connection(meta.session, meta.agent), now: this.o.now() });
+  }
   async listed(session: string, agent: string, cwd: string): Promise<void> {
     for (const list of await toolLists(cwd)) {
       const before = await this.lists(list.server);
@@ -415,6 +476,8 @@ export class Holds {
    * update's ask that holds it, or, with none (a tool no list shows, or an ask that couldn't be raised), on its own.
    */
   private async heldTool(meta: HookMeta, server: string, tool: string): Promise<string | undefined> {
+    // DeepBuild's own tools are never held; their list is on the record only for the reply limit it names (#2896).
+    if (OWN_SERVERS.includes(server)) return undefined;
     const lists = await this.lists(server);
     const latest = lists.at(-1);
     if (!latest) return undefined;

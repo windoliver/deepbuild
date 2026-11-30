@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::inline::{holds, interpreter, Program, INTERPRETERS};
@@ -48,6 +49,8 @@ pub struct Run {
     /// The paths the program text it's given inline holds, when it is an interpreter (`python3 -c`, `node -e`, a
     /// heredoc): it may read or write any of them.
     pub held: Vec<PathBuf>,
+    /// What a registry runner (`npx`, `bunx`, `pnpm dlx`, …) fetches to run it, when one runs it (#1509).
+    pub fetched: Option<Fetched>,
 }
 
 /// Why the reader couldn't read a run whole.
@@ -267,28 +270,103 @@ pub fn real(path: &Path) -> PathBuf {
     walk(PathBuf::new(), path)
 }
 
+/// How many links the system follows in one path before it gives up (MAXSYMLINKS).
+const LINKS: usize = if cfg!(target_os = "macos") { 32 } else { 40 };
+/// The error it gives up with (ELOOP).
+const ELOOP: i32 = if cfg!(target_os = "macos") { 62 } else { 40 };
+
+/// The links one walk found to loop, each by the folder the walk reached it in and by the link's own file, so a name
+/// that names one again, however it's spelled, stays as written without reading the link again (#2566). `true` marks a
+/// link [`LINKS`] ran out on: one the system never follows, as one back to itself through a folder that isn't there.
+#[derive(Default)]
+struct Looped(HashMap<(PathBuf, u64, u64), bool>);
+
+impl Looped {
+    /// Whether the link at `at`, whose own file is `meta`, was found to loop, and whether the count ran out on it.
+    fn get(&self, at: &Path, meta: &fs::Metadata) -> Option<bool> {
+        if self.0.is_empty() || !meta.file_type().is_symlink() {
+            return None;
+        }
+        let key = (at.parent()?.to_path_buf(), meta.dev(), meta.ino());
+        self.0.get(&key).copied()
+    }
+
+    /// Whether the name at `at` is a link found to loop, read with one look at its own file.
+    fn holds(&self, at: &Path) -> bool {
+        !self.0.is_empty()
+            && fs::symlink_metadata(at).is_ok_and(|meta| self.get(at, &meta).is_some())
+    }
+
+    fn insert(&mut self, at: &Path, meta: &fs::Metadata, counted: bool) {
+        let folder = at.parent().map(Path::to_path_buf).unwrap_or_default();
+        self.0.insert((folder, meta.dev(), meta.ino()), counted);
+    }
+}
+
 /// `path` under `done`, a name at a time: each name resolved while the path is there, and the names past that as
 /// written.
 fn walk(mut done: PathBuf, path: &Path) -> PathBuf {
+    let mut looped = Looped::default();
     for part in path.components() {
-        match part {
-            Component::RootDir => done.push("/"),
-            Component::CurDir | Component::Prefix(_) => {}
-            Component::ParentDir => {
+        done = step(done, part, &mut 0, &mut looped);
+    }
+    done
+}
+
+/// `done` with `part` after it, as [`walk`] reads it. A name the system finds to loop stays as written. `links` counts
+/// the links to files that aren't there followed for one written name: past [`LINKS`] of them, as a link that comes
+/// back to itself through a folder that isn't there makes it, that name stays as written too. Either way `looped`
+/// keeps the link, and a name that reaches it again stays as written at once.
+fn step(mut done: PathBuf, part: Component, links: &mut usize, looped: &mut Looped) -> PathBuf {
+    match part {
+        Component::RootDir => done.push("/"),
+        Component::CurDir | Component::Prefix(_) => {}
+        Component::ParentDir => {
+            // A link found to loop resolves to nothing: only its name goes.
+            if !looped.holds(&done) {
                 done = fs::canonicalize(&done).unwrap_or(done);
-                done.pop();
             }
-            Component::Normal(name) => {
-                done.push(name);
-                if fs::symlink_metadata(&done).is_err() {
-                    continue;
+            done.pop();
+        }
+        Component::Normal(name) => {
+            done.push(name);
+            let Ok(meta) = fs::symlink_metadata(&done) else {
+                return done;
+            };
+            if let Some(counted) = looped.get(&done, &meta) {
+                // The count runs out on it again, wherever it's reached from.
+                if counted {
+                    *links = LINKS + 1;
                 }
-                if let Ok(resolved) = fs::canonicalize(&done) {
-                    done = resolved;
-                } else if let Ok(target) = fs::read_link(&done) {
-                    // A link to a file that doesn't exist yet: the write makes its target.
-                    let parent = done.parent().map(Path::to_path_buf).unwrap_or_default();
-                    done = walk(PathBuf::new(), &parent.join(target));
+                return done;
+            }
+            match fs::canonicalize(&done) {
+                Ok(resolved) => done = resolved,
+                // The system followed as many links as it follows: they name each other.
+                Err(error) if error.raw_os_error() == Some(ELOOP) => {
+                    looped.insert(&done, &meta, false);
+                }
+                Err(_) => {
+                    if let Ok(target) = fs::read_link(&done) {
+                        // A link to a file that doesn't exist yet: the write makes its target.
+                        let first = *links == 0;
+                        *links += 1;
+                        let parent = done.parent().map(Path::to_path_buf).unwrap_or_default();
+                        let mut read = PathBuf::new();
+                        for part in parent.join(target).components() {
+                            if *links > LINKS {
+                                break;
+                            }
+                            read = step(read, part, links, looped);
+                        }
+                        if *links <= LINKS {
+                            done = read;
+                        } else if first {
+                            // Only from a written name is the count its own: from a link's target it may be the
+                            // links before it that ran it out.
+                            looped.insert(&done, &meta, true);
+                        }
+                    }
                 }
             }
         }
@@ -1576,6 +1654,7 @@ impl Reader {
         let mut looked_up = stdin.looked_up;
         let mut unread = None;
         let mut held = Vec::new();
+        let mut fetched = None;
         let mut i = 0;
         loop {
             let Some(first) = argv.get(i) else { return };
@@ -1832,16 +1911,8 @@ impl Reader {
                 if unread.is_some() {
                     break;
                 }
-                // The package's name, past any scope and version, is the program it runs.
-                if let Some(Val { text: Some(t), .. }) = argv.get(i + 1 + k).cloned() {
-                    let base = t.rsplit('/').next().unwrap_or(&t).to_string();
-                    let base = base
-                        .split('@')
-                        .find(|s| !s.is_empty())
-                        .unwrap_or("")
-                        .to_string();
-                    argv[i + 1 + k].text = Some(base);
-                }
+                // What it fetches; the package's name, past any scope and version, is the program it runs.
+                fetched = Fetched::read(&name, &mut argv[i + 1..], k);
                 i += 1 + k;
                 continue;
             }
@@ -2127,6 +2198,7 @@ impl Reader {
                 .or((cfg!(feature = "plant-later-command-unread") && later)
                     .then_some(Unread::Written)),
             held,
+            fetched,
             program,
             glob,
             args,
@@ -2450,131 +2522,8 @@ fn printed(argv: &[Val], stdin: &Stdin, ctx: &Ctx) -> Feed {
     text.map_or(Feed::Unknown, Feed::Text)
 }
 
+mod fetched;
+pub use fetched::Fetched;
+
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn names(line: &str) -> Vec<String> {
-        runs(line, Some(Path::new("/w")), Path::new("/h"))
-            .into_iter()
-            .map(|r| {
-                let mut s = r.program.clone();
-                for a in r.words() {
-                    s.push(' ');
-                    s.push_str(a);
-                }
-                if r.looked_up {
-                    s.push_str(" [looked]");
-                }
-                s
-            })
-            .collect()
-    }
-
-    #[test]
-    fn lookups_feed_kills() {
-        assert_eq!(
-            names("lsof -ti:3000 | xargs kill -9"),
-            ["lsof -ti:3000", "kill -9 [looked]"]
-        );
-        assert!(names("for p in $(pgrep node); do kill $p; done")
-            .last()
-            .unwrap()
-            .ends_with("[looked]"));
-        assert!(names("pgrep node | while read p; do kill \"$p\"; done")
-            .iter()
-            .any(|n| n.starts_with("kill") && n.ends_with("[looked]")));
-        assert!(names("kill $(lsof -t -i :3000)")
-            .last()
-            .unwrap()
-            .ends_with("[looked]"));
-        assert_eq!(names("kill 4242"), ["kill 4242"]);
-    }
-
-    #[test]
-    fn a_glob_matches_like_the_shell() {
-        assert!(glob(b"pk?ll", b"pkill"));
-        assert!(glob(b"pk[i]ll", b"pkill"));
-        assert!(glob(b"p*", b"pkill"));
-        assert!(!glob(b"pk[!i]ll", b"pkill"));
-    }
-
-    #[test]
-    fn a_path_resolved_in_one_call_reads_as_the_walk_reads_it() {
-        use std::os::unix::fs::symlink;
-        let at = std::env::temp_dir().join(format!("dh-real-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&at);
-        fs::create_dir_all(at.join("dir/sub")).unwrap();
-        fs::write(at.join("dir/sub/file"), "").unwrap();
-        symlink(at.join("dir"), at.join("to-dir")).unwrap();
-        symlink("dir/sub", at.join("to-sub")).unwrap();
-        symlink("dir/sub/file", at.join("to-file")).unwrap();
-        symlink("gone/new", at.join("to-gone")).unwrap();
-        symlink("..", at.join("dir/up")).unwrap();
-        let root = fs::canonicalize(&at).unwrap();
-        for (written, read) in [
-            ("to-dir/sub/file", "dir/sub/file"),
-            ("to-file", "dir/sub/file"),
-            ("to-sub/../new", "dir/new"),
-            ("dir/up/to-sub/new", "dir/sub/new"),
-            ("to-dir/new/deeper", "dir/new/deeper"),
-            ("to-gone", "gone/new"),
-            ("dir/sub/file/..", "dir/sub"),
-        ] {
-            assert_eq!(real(&at.join(written)), root.join(read), "{written}");
-        }
-        let names = [
-            "dir", "sub", "file", "to-dir", "to-sub", "to-file", "to-gone", "up", "..", ".",
-            "gone", "DIR",
-        ];
-        let mut spelled = vec![at.display().to_string()];
-        for _ in 0..3 {
-            spelled = spelled
-                .iter()
-                .flat_map(|head| names.iter().map(move |name| format!("{head}/{name}")))
-                .collect();
-            for path in spelled.iter().map(Path::new) {
-                assert_eq!(real(path), walk(PathBuf::new(), path), "{}", path.display());
-            }
-        }
-        let here = std::env::current_dir().unwrap();
-        let around = Path::new("..").join(here.file_name().unwrap()).join("src");
-        assert!(here.join(&around).is_dir());
-        for relative in [
-            around.as_path(),
-            Path::new("src/../Cargo.toml"),
-            Path::new(".."),
-        ] {
-            assert_eq!(
-                real(relative),
-                walk(PathBuf::new(), relative),
-                "{}",
-                relative.display()
-            );
-        }
-        fs::remove_dir_all(&at).unwrap();
-    }
-
-    #[test]
-    fn syntax_is_read_to_its_nesting_bound_and_is_unread_past_it() {
-        let nest = |open: &str, n: usize, close: &str| {
-            format!("{}pkill node{}", open.repeat(n), close.repeat(n))
-        };
-        let unread = |line: &str| {
-            runs(line, Some(Path::new("/w")), Path::new("/h"))
-                .iter()
-                .any(|r| r.unread == Some(Unread::Depth))
-        };
-        // A simple command inside NESTING - 1 compound ones is NESTING commands deep.
-        for (open, close) in [("(", ")"), ("{ ", "; }"), ("if ", "; then :; fi")] {
-            let read = nest(open, NESTING - 1, close);
-            assert_eq!(names(&read)[0], "pkill node", "{open}");
-            assert!(!unread(&read), "{open}");
-            assert!(unread(&nest(open, NESTING, close)), "{open}");
-        }
-        let default = |n: usize| format!("echo {}", nest("${a:-", n, "}"));
-        assert_eq!(names(&default(NESTING)), ["echo pkill node"]);
-        assert!(!unread(&default(NESTING)));
-        assert!(unread(&default(NESTING + 1)));
-    }
-}
+mod tests;

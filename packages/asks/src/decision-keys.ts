@@ -1,7 +1,8 @@
 // Structured ask keys and saved-decision matching. No words from a question enter a subject key.
 import { canonicalize, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue } from '@deepbuild/contracts';
-import { isObj, letters } from './model.js';
+import { letters } from '@deepbuild/record';
+import { isObj } from './model.js';
 import type { Ask, AsksPlant, Card, HeldDecision, Obj } from './model.js';
 import { UNCOVERED } from './targets.js';
 import type { CardTarget } from './targets.js';
@@ -39,6 +40,13 @@ export class DecisionKeys {
   unplacedWhy(ask: Ask): string | null {
     const t = this.unplaced(ask)[0];
     return t ? `can't cover ${ask.handle}'s ${t.kind} ${t.ref}, which nothing you typed or approved names (${t.origin}${t.first ? `, first in ${t.first}` : ''})` : null;
+  }
+
+  /** Why your answer to an ask holds for it alone, saved as no decision, or null: a target of its plan nothing names (#1098), or a plug-in's send, which always asks (#363). */
+  alone(ask: Ask): string | null {
+    const unplaced = this.unplaced(ask);
+    if (unplaced.length) return `goes to ${unplaced.map((t) => t.ref).join(', ')}, which nothing you typed or approved names`;
+    return isObj(ask.data.subject) && ask.data.subject.effect === 'action.send' ? 'is a send, which always asks' : null;
   }
 
   /** The scope your answer to an ask is saved at: its session's project, or its session when it started in none; null with neither. */
@@ -141,8 +149,6 @@ export const needsPerson = (data: Obj): string[] => {
 };
 /** The size of an ask's change in lines, or null when it carries none. */
 export const linesOf = (subject: unknown): number | null => (isObj(subject) && isObj(subject.change) && typeof subject.change.lines === 'number' ? subject.change.lines : null);
-/** The size bound a decision saved from a change of `lines` sets: up to twice its size, and at least 50 lines. */
-export const boundFor = (lines: number | null): number | null => (lines === null ? null : Math.max(2 * lines, 50));
 
 export const FOLD_SOURCE = 'asks.fold';
 /** Where the core drafts a request for the owner of a block that isn't yours. */

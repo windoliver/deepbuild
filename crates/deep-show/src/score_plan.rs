@@ -187,6 +187,21 @@ impl Hub<'_> {
                     Source::Pluck { preset, overrides } => {
                         json!({"pluck": {"preset": preset, "overrides": overrides}})
                     }
+                    // #204: a pack's preset goes to the tool as its graph and derived tail.
+                    Source::Synth { preset } if score::pack_preset(preset) => {
+                        match super::synth::preset_json(doc, preset) {
+                            Ok(graph) => {
+                                let tail =
+                                    deep_canvas_media::synth::preset::Preset::compile(&graph)
+                                        .map(|p| deep_canvas_media::synth::check::tail(&p, false))
+                                        .unwrap_or(0.0);
+                                json!({"synth": {"preset": preset, "graph": graph, "tail": tail}})
+                            }
+                            Err(e) => {
+                                return json!({"outcome": "refused", "code": e["code"], "issues": [e]})
+                            }
+                        }
+                    }
                     Source::Synth { preset } => json!({"synth": {"preset": preset}}),
                     Source::Sampled { .. } => {
                         let Some((library, m, preset)) = preset_of(&libraries, inst) else {
@@ -267,7 +282,7 @@ impl Hub<'_> {
         if let Some((pack, paths)) = missing.into_iter().next() {
             return json!({
                 "state": "BLOCKED", "pack": pack, "assets": paths,
-                "reason": format!("the library {pack}'s takes aren't fetched yet: open a document that lists {pack} in its packs, or fetch them with deep_kinds, then plan again"),
+                "reason": format!("the library {pack}'s takes aren't fetched yet: open a document that lists {pack} in its packs, or fetch them with deep_job op fetch, then plan again"),
             });
         }
         let note_on: Vec<Value> = s

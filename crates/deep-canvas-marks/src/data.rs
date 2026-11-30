@@ -12,6 +12,11 @@
 //! (or `y2`), a path and an area as one line through the rows in order (an area down to the
 //! zero), symbols, and images from an `asset` column with its `alt`. A key is unique across rows.
 
+pub mod holds;
+mod series_rows;
+
+use series_rows::{series_box, series_len, series_numbers, series_window};
+
 use serde_json::{json, Map, Value};
 
 use deep_canvas::color::Oklab;
@@ -23,6 +28,7 @@ use crate::scene::{
     Refused, TextSpec,
 };
 use crate::story::{self, Rows};
+use crate::ticks::{step_param, time_label};
 
 /// The most rows a mark set holds (Mark set: "exceed 1M rows per set" it can never).
 const MAX_ROWS: u64 = 1_000_000;
@@ -66,6 +72,12 @@ pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refus
     };
     if let Some(v) = c.get("const") {
         return Ok(Column::Const(v.clone()));
+    }
+    // #538: a copy column no frame has looked up yet shows nothing; a frame rewrites it.
+    if crate::copy::is_copy_column(&Value::Object(c.clone()))
+        || crate::entries::is_entry(&Value::Object(c.clone()))
+    {
+        return Ok(Column::Texts(vec![String::new(); n]));
     }
     // A table column reaches the module inlined by whoever holds the evidence store, and a
     // column-view source by the build's column view; one still unread names what's missing.
@@ -129,7 +141,8 @@ pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refus
             _ => f64::from(b[0]),
         })
         .collect();
-    if values.iter().any(|v| !v.is_finite()) {
+    // #3236: a NaN is a missing value (Scale and encode), whose row doesn't draw; not an infinity.
+    if values.iter().any(|v| v.is_infinite()) {
         return refuse("out_of_range", format!("{path}/data"));
     }
     Ok(Column::Numbers(values))
@@ -157,6 +170,8 @@ pub struct Scale {
     pub range: [f64; 2],
     /// The tick step: data units for linear, milliseconds for time.
     pub step: f64,
+    /// The step `ticks` states, which every domain the scale takes keeps (#233).
+    pub ticks: Option<f64>,
     /// An ordinal scale's categories.
     pub categories: Vec<String>,
     /// The palette roles of an ordinal or a quantize scale's range, or the stops of a continuous
@@ -336,7 +351,11 @@ pub fn log_rows(id: &str, items: &Map<String, Value>) -> Result<Vec<String>, Ref
 }
 
 impl Scale {
-    fn read(id: &str, item: &Value, items: &Map<String, Value>) -> Result<Scale, Refused> {
+    pub(crate) fn read(
+        id: &str,
+        item: &Value,
+        items: &Map<String, Value>,
+    ) -> Result<Scale, Refused> {
         let path = format!("items/{id}/params");
         let p = item.get("params").and_then(Value::as_object);
         let get = |k: &str| p.and_then(|p| p.get(k));
@@ -377,6 +396,7 @@ impl Scale {
                 domain: [0.0, 0.0],
                 range: [0.0, 0.0],
                 step: 1.0,
+                ticks: None,
                 categories: strings("domain")?,
                 roles: strings("range")?,
                 from: None,
@@ -389,6 +409,8 @@ impl Scale {
             }
         }
         let nice = get("nice").and_then(Value::as_bool).unwrap_or(true);
+        let ticks = step_param(get("ticks"), &path)?;
+        let step_of = |kind, d| ticks.unwrap_or_else(|| step_of(kind, d));
         // Palette roles as a continuous scale's range make it a colormap.
         let ramp = kind != ScaleKind::Quantize
             && get("range")
@@ -396,6 +418,9 @@ impl Scale {
                 .is_some_and(|r| r.first().is_some_and(Value::is_string));
         let (range, roles) = if kind == ScaleKind::Quantize || ramp {
             ([0.0, 0.0], strings("range")?)
+        } else if matches!(get("range").and_then(Value::as_str), Some("x" | "y" | "z")) {
+            // #226: a range naming a view axis spans that axis, which its reader places: the unit.
+            ([0.0, 1.0], Vec::new())
         } else {
             (pair("range")?, Vec::new())
         };
@@ -445,6 +470,7 @@ impl Scale {
                 domain,
                 range,
                 step: step_of(kind, domain),
+                ticks,
                 categories: Vec::new(),
                 roles,
                 from: None,
@@ -484,6 +510,7 @@ impl Scale {
             domain,
             range,
             step,
+            ticks,
             categories: Vec::new(),
             roles,
             from,
@@ -495,7 +522,7 @@ impl Scale {
     fn resting(&self, domain: [f64; 2]) -> Scale {
         Scale {
             domain,
-            step: step_of(self.kind, domain),
+            step: self.ticks.unwrap_or_else(|| step_of(self.kind, domain)),
             follows: None,
             ..self.clone()
         }
@@ -632,34 +659,6 @@ impl Scale {
     }
 }
 
-/// A UTC civil date from days since the epoch (Howard Hinnant's `civil_from_days`).
-fn civil(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
-}
-
-/// A time tick's label at its step: seconds, minutes or the date.
-fn time_label(ms: i64, step: f64) -> String {
-    let secs = ms.div_euclid(1000);
-    let (days, day_secs) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    let (h, m, s) = (day_secs / 3600, day_secs % 3600 / 60, day_secs % 60);
-    if step >= 864e5 {
-        let (y, mo, d) = civil(days);
-        format!("{y:04}-{mo:02}-{d:02}")
-    } else if step >= 6e4 {
-        format!("{h:02}:{m:02}")
-    } else {
-        format!("{h:02}:{m:02}:{s:02}")
-    }
-}
-
 /// Whether a bar or an area reads scale `id`.
 fn bars_through(id: &str, items: &Map<String, Value>) -> bool {
     items.values().any(|item| {
@@ -683,7 +682,22 @@ pub fn scale_of(id: &str, item: &Value) -> Result<Scale, Refused> {
     Scale::read(id, item, &Map::new())
 }
 
-fn scale_named(items: &Map<String, Value>, id: &str, path: &str) -> Result<Scale, Refused> {
+/// [`scale_named`], following the keys of a channel on its domain (#226).
+fn keyed_named(
+    items: &Map<String, Value>,
+    channels: Option<&Value>,
+    id: &str,
+    path: &str,
+) -> Result<Scale, Refused> {
+    let scale = scale_named(items, id, path)?;
+    Ok(crate::follow::keyed(scale, id, &items[id], items, channels))
+}
+
+pub(crate) fn scale_named(
+    items: &Map<String, Value>,
+    id: &str,
+    path: &str,
+) -> Result<Scale, Refused> {
     match items.get(id) {
         Some(item) if item.get("kind").and_then(Value::as_str) == Some("scale@1") => {
             Scale::read(id, item, items)
@@ -911,13 +925,17 @@ pub fn domain_report(id: &str, item: &Value, items: &Map<String, Value>) -> Resu
 
 /// What `geometry` answers of an axis at t: every tick its scale holds at any period, with its
 /// opacity.
-pub fn ticks_report(id: &str, item: &Value, items: &Map<String, Value>) -> Result<Value, Refused> {
+pub fn ticks_report(
+    id: &str,
+    item: &Value,
+    (items, channels): (&Map<String, Value>, Option<&Value>),
+) -> Result<Value, Refused> {
     let path = format!("items/{id}/params/scale");
     let scale = item.pointer("/params/scale").and_then(Value::as_str);
     let Some(scale) = scale else {
         return refuse("bad_axis", path);
     };
-    let ticks = scale_named(items, scale, &path)?.faded_ticks();
+    let ticks = keyed_named(items, channels, scale, &path)?.faded_ticks();
     Ok(ticks
         .into_iter()
         .map(|(value, _, opacity)| json!({"value": value, "opacity": opacity}))
@@ -959,6 +977,7 @@ pub fn rows(
             let column = column_of(c, rows.keys.len(), &format!("{path}/columns/{name}"))?;
             rows.columns.insert(name.clone(), column);
         }
+        rows.hide_missing(columns.keys(), p.get("encode"), &path)?;
         return Ok(rows);
     }
     if p.get("transforms").is_none() {
@@ -994,8 +1013,9 @@ pub fn base_rows(id: &str, item: &Value, bound: &BoundRows) -> Result<Rows, Refu
     // nothing measured.
     let mut hidden = std::collections::BTreeSet::new();
     // The rows the column view hid: a value its reader can't narrow to (Array and table: column
-    // view) doesn't draw for as long as it lasts, nor does a row whose `alive` is false (#535).
-    for c in columns.values().chain(p.get("alive")) {
+    // view) doesn't draw for as long as it lasts, nor does a row whose `alive` is false (#535),
+    // nor one this copy's player doesn't see (#552).
+    for c in columns.values().chain(p.get("alive")).chain(p.get("seen")) {
         if let Some(Value::Array(rows)) = c.get("hide") {
             hidden.extend(rows.iter().filter_map(Value::as_f64).map(|r| r as usize));
         }
@@ -1052,17 +1072,18 @@ pub fn base_rows(id: &str, item: &Value, bound: &BoundRows) -> Result<Rows, Refu
             })
             .collect()
     };
-    Ok(Rows {
+    let mut rows = Rows {
         keys,
         columns: decoded,
         precision,
         hidden,
         ..Rows::default()
-    })
+    };
+    rows.hide_missing(columns.keys(), p.get("encode"), &path)?;
+    Ok(rows)
 }
 
-/// A mark set's rows as marks, each named `<id>#<key>`. `bound` holds the readings bound to its
-/// cells.
+/// A mark set's rows as marks, each named `<id>#<key>`; `bound` holds its cells' bound readings.
 pub fn mark_set(
     id: &str,
     item: &Value,
@@ -1289,6 +1310,7 @@ pub fn mark_set(
                     adjust: crate::paint::Adjust::default(),
                     tile: None,
                     turn: 0.0,
+                    grid: None,
                 });
             }
             "text" => out.push(Mark::Text {
@@ -1307,6 +1329,10 @@ pub fn mark_set(
                     align: Align::Start,
                     bound: false,
                     spans: Vec::new(),
+                    gap: 0.0,
+                    indent: 0.0,
+                    flow: deep_text::Flow::Horizontal,
+                    line_height: None,
                 },
                 origin: at,
                 role: None,
@@ -1425,26 +1451,6 @@ pub struct Decimated {
     pub window: (f64, f64),
 }
 
-impl Decimated {
-    /// Every kept row, in draw order, each once.
-    pub fn rows(&self) -> Vec<usize> {
-        self.columns.iter().flatten().copied().collect()
-    }
-
-    /// The raw row nearest a time, never a decimated vertex: the crosshair's snap.
-    pub fn nearest(&self, at: f64) -> Option<usize> {
-        let i = self.t.partition_point(|&t| t < at);
-        match (i.checked_sub(1), (i < self.t.len()).then_some(i)) {
-            (Some(a), Some(b)) => Some(if at - self.t[a] <= self.t[b] - at {
-                a
-            } else {
-                b
-            }),
-            (a, b) => a.or(b),
-        }
-    }
-}
-
 /// The time-and-value columns of a line series and the rows each pixel column keeps.
 pub fn decimated(id: &str, item: &Value, how: Decimate) -> Result<Decimated, Refused> {
     let path = format!("items/{id}/params");
@@ -1498,58 +1504,6 @@ pub fn decimated(id: &str, item: &Value, how: Decimate) -> Result<Decimated, Ref
         v,
         columns,
         window: (t0, t1),
-    })
-}
-
-fn series_len(p: &Map<String, Value>, path: &str) -> Result<usize, Refused> {
-    Ok(p.get("t")
-        .and_then(|t| t.get("len"))
-        .and_then(Value::as_u64)
-        .filter(|n| *n <= MAX_ROWS)
-        .ok_or(Refused {
-            code: "bad_column",
-            path: format!("{path}/t"),
-        })? as usize)
-}
-
-fn series_numbers(
-    p: &Map<String, Value>,
-    name: &str,
-    n: usize,
-    path: &str,
-) -> Result<Option<Vec<f64>>, Refused> {
-    match p.get(name) {
-        None => Ok(None),
-        Some(c) => match column_of(c, n, &format!("{path}/{name}"))? {
-            Column::Numbers(v) => Ok(Some(v)),
-            _ => refuse("bad_column", format!("{path}/{name}")),
-        },
-    }
-}
-
-fn series_box(p: &Map<String, Value>, path: &str) -> Result<[f64; 4], Refused> {
-    match p.get("box").and_then(Value::as_array).and_then(|b| {
-        let b: Option<Vec<f64>> = b.iter().map(Value::as_f64).collect();
-        <[f64; 4]>::try_from(b?.as_slice()).ok()
-    }) {
-        Some(b) => Ok(b),
-        None => refuse("bad_doc", format!("{path}/box")),
-    }
-}
-
-fn series_window(p: &Map<String, Value>, t: &[f64], path: &str) -> Result<(f64, f64), Refused> {
-    let n = t.len();
-    Ok(match p.get("window") {
-        Some(Value::Array(w)) => match w.as_slice() {
-            [a, b] => (a.as_f64().unwrap_or(0.0), b.as_f64().unwrap_or(0.0)),
-            _ => return refuse("bad_doc", format!("{path}/window")),
-        },
-        Some(Value::Object(w)) if n > 0 => {
-            let last = w.get("last").and_then(Value::as_u64).unwrap_or(n as u64) as usize;
-            (t[n.saturating_sub(last.max(1))], t[n - 1])
-        }
-        None if n > 0 => (t[0], t[n - 1]),
-        _ => (0.0, 0.0),
     })
 }
 
@@ -1733,12 +1687,12 @@ fn number_runs(text: &str) -> Vec<String> {
 /// What a table column's cell traces to: the table, its column and data row, the cell's byte
 /// range in the file and its raw bytes as the table keeps them, and the table's source.
 fn traced(trace: &Value, row: Option<usize>) -> Value {
-    let cell = row.and_then(|r| trace.get("cells").and_then(|c| c.get(r)));
-    json!({
-        "table": trace.get("table"), "column": trace.get("column"), "row": row,
-        "bytes": cell.and_then(|c| c.get("bytes")), "raw": cell.and_then(|c| c.get("raw")),
-        "origin": trace.get("source"),
-    })
+    let f = |k| row.and_then(|r| trace.get("cells")?.get(r)?.get(k));
+    if let Some(w) = trace.get("weakest") {
+        json!({"table": trace.get("table"), "column": trace.get("column"), "row": row, "bytes": f("bytes"), "raw": f("raw"), "origin": trace.get("source"), "weakest": w, "from": f("from")})
+    } else {
+        json!({"table": trace.get("table"), "column": trace.get("column"), "row": row, "bytes": f("bytes"), "raw": f("raw"), "origin": trace.get("source")})
+    }
 }
 
 /// What a number on an anchor path traces to: the column it reads, and that column's table where
@@ -1866,24 +1820,13 @@ fn cross_zero(id: &str, items: &Map<String, Value>, path: &str) -> Result<(bool,
     refuse("bad_axis", path)
 }
 
-/// One axis, generated from its scale: the line along the scale's range, a tick per step and its
-/// label; labels that would crowd thin by parity, keeping the first and the last. With `grid`, a
-/// grid line per tick under them, from the line across the plot to the frame's far edge
-/// (`frame`, the document's size in u).
-pub fn axis(
-    id: &str,
-    item: &Value,
+/// Where an axis runs: its side, whether it lies flat, and where it crosses the other way.
+pub(crate) fn axis_line<'a>(
+    scale_id: &str,
+    p: &'a Map<String, Value>,
     items: &Map<String, Value>,
-    palette: &Palette,
-    pos: [f64; 2],
-    frame: [f64; 2],
-) -> Result<Drawing, Refused> {
-    let path = format!("items/{id}/params");
-    let p = object_or_empty(item.get("params"));
-    let Some(scale_id) = p.get("scale").and_then(Value::as_str) else {
-        return refuse("bad_axis", format!("{path}/scale"));
-    };
-    let scale = scale_named(items, scale_id, &format!("{path}/scale"))?;
+    path: &str,
+) -> Result<(&'a str, bool, f64), Refused> {
     let side = p.get("side").and_then(Value::as_str).unwrap_or("bottom");
     let through_zero = match side {
         "zero" => Some(cross_zero(scale_id, items, &format!("{path}/side"))?),
@@ -1897,6 +1840,28 @@ pub fn axis(
     };
     let cross = p.get("at").and_then(Value::as_f64).unwrap_or(0.0)
         + through_zero.map_or(0.0, |(_, cross)| cross);
+    Ok((side, horizontal, cross))
+}
+
+/// One axis, generated from its scale: the line along the scale's range, a tick per step and its
+/// label; labels that would crowd thin by parity, keeping the first and the last. With `grid`, a
+/// grid line per tick under them, from the line across the plot to the frame's far edge
+/// (`frame`, the document's size in u).
+pub fn axis(
+    id: &str,
+    item: &Value,
+    (items, channels): (&Map<String, Value>, Option<&Value>),
+    palette: &Palette,
+    pos: [f64; 2],
+    frame: [f64; 2],
+) -> Result<Drawing, Refused> {
+    let path = format!("items/{id}/params");
+    let p = object_or_empty(item.get("params"));
+    let Some(scale_id) = p.get("scale").and_then(Value::as_str) else {
+        return refuse("bad_axis", format!("{path}/scale"));
+    };
+    let scale = keyed_named(items, channels, scale_id, &format!("{path}/scale"))?;
+    let (side, horizontal, cross) = axis_line(scale_id, p, items, &path)?;
     let color = role(
         palette,
         p.get("role").and_then(Value::as_str).unwrap_or("muted"),
@@ -1947,13 +1912,16 @@ pub fn axis(
             ));
         }
     }
-    marks.push(rule(
-        format!("{id}#line"),
-        point(scale.range[0], 0.0),
-        point(scale.range[1], 0.0),
-        1.0,
-        color,
-    ));
+    let width = crate::ticks::width(p);
+    // #233: an axis that states its ticks draws them and its line as stroked open paths.
+    #[allow(clippy::type_complexity)]
+    let rule: fn(String, [f64; 2], [f64; 2], f64, [u8; 3]) -> Mark = if p.contains_key("tick") {
+        crate::ticks::line
+    } else {
+        rule
+    };
+    let (from, to) = (point(scale.range[0], 0.0), point(scale.range[1], 0.0));
+    marks.push(rule(format!("{id}#line"), from, to, width, color));
     let ticks: Vec<(f64, String)> = faded.iter().map(|(v, l, _)| (*v, l.clone())).collect();
     // Thin by parity until labels clear each other: every 2nd, then every 4th, first and last kept.
     let est = |l: &str| 0.6 * LABEL_SIZE * l.chars().count() as f64 + 4.0;
@@ -1989,14 +1957,11 @@ pub fn axis(
             fades.insert(format!("{id}#tick{k}"), alpha);
             fades.insert(format!("{id}#label{k}"), alpha);
         }
-        marks.push(rule(
-            format!("{id}#tick{k}"),
-            point(along, 0.0),
-            point(along, out_dir * TICK),
-            1.0,
-            color,
-        ));
-        if !kept.contains(&k) {
+        let [a, b] = crate::ticks::span(p, *v, out_dir * TICK);
+        let tick = format!("{id}#tick{k}");
+        marks.push(rule(tick, point(along, a), point(along, b), width, color));
+        // #233: `labels: false` leaves them to items placed onto the ticks (`#tick:<value>`).
+        if !kept.contains(&k) || p.get("labels") == Some(&Value::Bool(false)) {
             continue;
         }
         let (origin, align) = if horizontal {
@@ -2028,6 +1993,10 @@ pub fn axis(
                 align,
                 bound: false,
                 spans: Vec::new(),
+                gap: 0.0,
+                indent: 0.0,
+                flow: deep_text::Flow::Horizontal,
+                line_height: None,
             },
             origin,
             role: None,
@@ -2072,6 +2041,10 @@ pub fn axis(
                 align,
                 bound: false,
                 spans: Vec::new(),
+                gap: 0.0,
+                indent: 0.0,
+                flow: deep_text::Flow::Horizontal,
+                line_height: None,
             },
             origin,
             role: None,
@@ -2206,6 +2179,10 @@ pub fn legend(
                 align: Align::Start,
                 bound: false,
                 spans: Vec::new(),
+                gap: 0.0,
+                indent: 0.0,
+                flow: deep_text::Flow::Horizontal,
+                line_height: None,
             },
             origin: [x, mid - line / 2.0],
             role: None,
@@ -2218,357 +2195,4 @@ pub fn legend(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn a_linear_scale_ticks_on_one_two_five_and_maps_its_nice_domain() {
-        let s = Scale::read(
-            "s",
-            &json!({"params": {"domain": [3, 97], "range": [0, 200]}}),
-            &Map::new(),
-        )
-        .unwrap();
-        assert_eq!(s.step, 20.0);
-        assert_eq!(s.domain, [0.0, 100.0]);
-        assert_eq!(s.map(50.0), 100.0);
-        let labels: Vec<String> = s.ticks().into_iter().map(|t| t.1).collect();
-        assert_eq!(labels, ["0", "20", "40", "60", "80", "100"]);
-    }
-
-    #[test]
-    fn a_symlog_scale_passes_through_zero_and_a_log_scale_ticks_on_decades() {
-        let scale = |p: Value| scale_of("s", &json!({"params": p})).unwrap();
-        let sym = scale(json!({"type": "symlog", "domain": [-100, 100], "range": [0, 100]}));
-        assert_eq!(sym.map(0.0), 50.0);
-        assert!(sym.map(1.0) > 50.0 && sym.map(10.0) - sym.map(1.0) < sym.map(1.0));
-        let ticks: Vec<f64> = sym.ticks().iter().map(|t| t.0).collect();
-        assert_eq!(ticks, [-100.0, -10.0, -1.0, 0.0, 1.0, 10.0, 100.0]);
-        let log = scale(json!({"type": "log", "domain": [2, 300], "range": [0, 300]}));
-        assert_eq!(log.domain, [1.0, 1000.0]);
-        assert!((log.map(10.0) - 100.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn an_axis_through_zero_crosses_at_the_other_scales_zero_clamped_to_the_pane() {
-        let items = |domain: Value| {
-            json!({
-                "xs": {"kind": "scale@1", "params": {"domain": [0, 10], "range": [0, 100], "nice": false}},
-                "ys": {"kind": "scale@1", "params": {"domain": domain, "range": [100, 0], "nice": false}},
-                "dots": {"kind": "marks@1", "params": {"encode": {
-                    "x": {"column": "x", "scale": "xs"}, "y": {"column": "y", "scale": "ys"}}}},
-            })
-        };
-        let line_y = |domain: Value| {
-            let all = items(domain);
-            let axis = json!({"params": {"scale": "xs", "side": "zero", "role": "ink"}});
-            let palette = Palette::from([("ink".to_string(), [0, 0, 0])]);
-            let drawn = super::axis(
-                "a",
-                &axis,
-                all.as_object().unwrap(),
-                &palette,
-                [0.0, 0.0],
-                [640.0, 480.0],
-            );
-            match drawn.unwrap().marks[0] {
-                Mark::Rect { bounds, .. } => bounds[1] + bounds[3] / 2.0,
-                _ => panic!("an axis line along x is a rect"),
-            }
-        };
-        assert_eq!(line_y(json!([-10, 10])), 50.0);
-        assert_eq!(line_y(json!([5, 10])), 100.0);
-    }
-
-    #[test]
-    fn a_time_scale_ticks_on_calendar_units_in_utc() {
-        // 2026-10-21 14:00 to 14:20 UTC.
-        let start = 1_792_591_200_000.0;
-        let s = Scale::read("t", &json!({"params": {"type": "time", "domain": [start, start + 1_200_000.0], "range": [0, 400]}}), &Map::new()).unwrap();
-        assert_eq!(s.step, 300_000.0, "five-minute ticks");
-        let labels: Vec<String> = s.ticks().into_iter().map(|t| t.1).collect();
-        assert_eq!(labels, ["14:00", "14:05", "14:10", "14:15", "14:20"]);
-        assert_eq!(time_label(1_792_591_200_000, 864e5), "2026-10-21");
-    }
-
-    #[test]
-    fn a_mark_set_draws_a_point_per_row_through_its_scale() {
-        let items = json!({"x": {"kind": "scale@1", "params": {"domain": [0, 10], "range": [0, 100], "nice": false}}});
-        let items = items.as_object().unwrap();
-        // [2.0, 5.0] as little-endian f64.
-        let set = json!({"params": {"mark": "point", "n": 2, "key": "k",
-            "columns": {"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
-                        "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}},
-            "encode": {"x": {"column": "v", "scale": "x"}, "y": 30, "size": 8}}});
-        let palette: Palette = [("ink".to_string(), [0, 0, 0])].into();
-        let marks = mark_set("dots", &set, items, &palette, [0.0, 0.0], &BoundRows::new())
-            .unwrap()
-            .marks;
-        let centers: Vec<(String, [f64; 2])> = marks
-            .iter()
-            .map(|m| match m {
-                Mark::Circle { item, center, .. } => (item.clone(), *center),
-                _ => panic!("a point"),
-            })
-            .collect();
-        assert_eq!(
-            centers,
-            vec![
-                ("dots#a".to_string(), [20.0, 30.0]),
-                ("dots#b".to_string(), [50.0, 30.0])
-            ]
-        );
-    }
-
-    #[test]
-    fn a_bound_cell_draws_its_reading_and_a_row_without_one_is_left_out() {
-        let items = json!({"x": {"kind": "scale@1", "params": {"domain": [0, 10], "range": [0, 100], "nice": false}}});
-        let items = items.as_object().unwrap();
-        // [2.0, 5.0] as little-endian f64; row "a" writes 2, its reading is 7.
-        let set = json!({"params": {"mark": "point", "n": 2, "key": "k",
-            "columns": {"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
-                        "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}},
-            "encode": {"x": {"column": "v", "scale": "x"}, "y": 30, "size": 8}}});
-        let palette: Palette = [("ink".to_string(), [0, 0, 0])].into();
-        let centers = |bound: &BoundRows| -> Vec<(String, f64)> {
-            mark_set("dots", &set, items, &palette, [0.0, 0.0], bound)
-                .unwrap()
-                .marks
-                .iter()
-                .map(|m| match m {
-                    Mark::Circle { item, center, .. } => (item.clone(), center[0]),
-                    _ => panic!("a point"),
-                })
-                .collect()
-        };
-        let read: BoundRows = [(("a".into(), "v".into()), Some(7.0))].into();
-        assert_eq!(
-            centers(&read),
-            vec![("dots#a".to_string(), 70.0), ("dots#b".to_string(), 50.0)]
-        );
-        let missing: BoundRows = [(("a".into(), "v".into()), None)].into();
-        assert_eq!(centers(&missing), vec![("dots#b".to_string(), 50.0)]);
-    }
-
-    #[test]
-    fn an_axis_draws_its_line_ticks_and_labels_and_thins_crowded_labels() {
-        let items =
-            json!({"x": {"kind": "scale@1", "params": {"domain": [0, 100], "range": [0, 400]}}});
-        let items = items.as_object().unwrap();
-        let palette: Palette = [("muted".to_string(), [9, 9, 9])].into();
-        let marks = axis(
-            "ax",
-            &json!({"params": {"scale": "x", "side": "bottom", "at": 50}}),
-            items,
-            &palette,
-            [0.0, 0.0],
-            [640.0, 480.0],
-        )
-        .unwrap()
-        .marks;
-        let labels = marks
-            .iter()
-            .filter(|m| matches!(m, Mark::Text { .. }))
-            .count();
-        let ticks = marks.iter().filter(|m| m.item().contains("#tick")).count();
-        assert_eq!((ticks, labels), (6, 6));
-        // Squeezed into 40 u the same six ticks keep fewer labels, the first and the last among them.
-        let items =
-            json!({"x": {"kind": "scale@1", "params": {"domain": [0, 100000], "range": [0, 60]}}});
-        let marks = axis(
-            "ax",
-            &json!({"params": {"scale": "x"}}),
-            items.as_object().unwrap(),
-            &palette,
-            [0.0, 0.0],
-            [640.0, 480.0],
-        )
-        .unwrap()
-        .marks;
-        let kept: Vec<&str> = marks
-            .iter()
-            .filter_map(|m| match m {
-                Mark::Text { item, .. } => Some(item.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            kept.len() < 6 && kept.first() == Some(&"ax#label0"),
-            "{kept:?}"
-        );
-    }
-
-    #[test]
-    fn an_axis_draws_its_title_past_the_far_end_of_its_line() {
-        let items =
-            json!({"y": {"kind": "scale@1", "params": {"domain": [0, 50], "range": [300, 40]}}});
-        let palette: Palette = [("muted".to_string(), [9, 9, 9])].into();
-        let marks = axis(
-            "ax",
-            &json!({"params": {"scale": "y", "side": "left", "at": 48, "title": "Sales"}}),
-            items.as_object().unwrap(),
-            &palette,
-            [0.0, 0.0],
-            [640.0, 480.0],
-        )
-        .unwrap()
-        .marks;
-        let title = marks.iter().find_map(|m| match m {
-            Mark::Text { spec, origin, .. } if spec.text == "Sales" => Some(*origin),
-            _ => None,
-        });
-        let Some([_, y]) = title else {
-            panic!(
-                "the axis draws its title: {:?}",
-                marks.iter().map(Mark::item).collect::<Vec<_>>()
-            );
-        };
-        // Above the top tick's label, which centers on the line's top end at 40.
-        assert!(
-            y + LABEL_SIZE * 1.3 <= 40.0 - LABEL_SIZE * 0.65,
-            "title at y {y}"
-        );
-    }
-
-    #[test]
-    fn a_scale_from_categories_to_roles_draws_its_legend_with_each_series_line() {
-        let series = |id: &str, category: &str, dash: Option<[f64; 2]>| {
-            let mut stroke = json!({"width": 3});
-            if let Some(d) = dash {
-                stroke["dash"] = json!(d);
-            }
-            // x [40, 520] and y [200, 120] as little-endian f32.
-            json!({"id": id, "kind": "marks@1", "layer": "main", "order": "a1",
-                "params": {"mark": "path", "n": 2,
-                    "columns": {"x": {"dtype": "f32", "len": 2, "data": "AAAgQgAAAkQ="},
-                                "y": {"dtype": "f32", "len": 2, "data": "AABIQwAA8EI="},
-                                "series": {"const": category}},
-                    "encode": {"x": {"column": "x"}, "y": {"column": "y"},
-                               "role": {"column": "series", "scale": "colors"}},
-                    "paint": {"stroke": stroke}}})
-        };
-        let doc = json!({"format": 1, "size": [600, 320], "layers": {"main": {"writer": "a", "order": "a0"}},
-        "items": {
-            "colors": {"id": "colors", "kind": "scale@1", "layer": "main", "order": "a0",
-                "params": {"type": "ordinal", "domain": ["north", "south"], "range": ["blue", "orange"]}},
-            "north": series("north", "north", None),
-            "south": series("south", "south", Some([6.0, 4.0])),
-        }});
-        let doc = doc.as_object().unwrap();
-        let palette: Palette = [
-            ("ground".to_string(), [255, 255, 255]),
-            ("ink".to_string(), [1, 1, 1]),
-            ("blue".to_string(), [0, 0, 200]),
-            ("orange".to_string(), [250, 120, 0]),
-        ]
-        .into();
-        let frame = crate::scene::frame(
-            doc,
-            object_or_empty(doc.get("items")),
-            &palette,
-            &crate::scene::Record::default(),
-            1.0,
-        )
-        .unwrap();
-        let marks: Vec<Mark> = frame
-            .layers
-            .iter()
-            .flat_map(|l| l.marks.iter().map(|d| d.mark.clone()))
-            .collect();
-        let legend: Vec<&Mark> = marks
-            .iter()
-            .filter(|m| m.item().starts_with("colors#"))
-            .collect();
-        // Each category's name in ink, and its swatch: the series' line in its role, dashed as the
-        // series is.
-        for (category, color, dashed) in [
-            ("north", [0, 0, 200], false),
-            ("south", [250, 120, 0], true),
-        ] {
-            assert!(
-                legend.iter().any(|m| matches!(m, Mark::Text { spec, color: [1, 1, 1], .. } if spec.text == category)),
-                "the legend names {category}: {legend:?}"
-            );
-            let swatch = legend.iter().find_map(|m| match m {
-                Mark::Path { d, color: c, .. } if *c == color => Some(d.matches('M').count()),
-                _ => None,
-            });
-            assert_eq!(
-                swatch.map(|subpaths| subpaths > 1),
-                Some(dashed),
-                "{category}'s swatch is its line, dashed as it is: {legend:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn an_empty_series_with_a_last_window_keeps_no_rows() {
-        let empty = |dtype: &str| json!({"dtype": dtype, "len": 0, "data": ""});
-        let series = json!({"params": {"t": empty("i64"), "v": empty("f32"),
-            "window": {"last": 5}, "box": [0, 0, 3, 60]}});
-        let d = decimated("s", &series, Decimate::M4).unwrap();
-        assert_eq!(d.rows(), Vec::<usize>::new());
-        assert_eq!(d.window, (0.0, 0.0));
-    }
-
-    #[test]
-    fn a_log_scale_whose_domain_reaches_zero_is_refused() {
-        for domain in [[0, 100], [-5, 100]] {
-            let scale = json!({"params": {"type": "log", "domain": domain, "range": [0, 300]}});
-            let r = scale_of("s", &scale).expect_err("a log scale holds no value at or below 0");
-            assert_eq!(
-                (r.code, r.path.as_str()),
-                ("out_of_range", "items/s/params/domain")
-            );
-        }
-    }
-
-    /// A log scale `ys` and a bar set of two years through it, whose bars start at zero.
-    fn bars_on_a_log_scale(domain: Value, n: usize) -> Value {
-        let i32s = |v: &[i32]| {
-            let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-            json!({"dtype": "i32", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
-        };
-        let mut ys = json!({"kind": "scale@1", "params": {"type": "log", "range": [180, 20]}});
-        if !domain.is_null() {
-            ys["params"]["domain"] = domain;
-        }
-        json!({
-            "ys": ys,
-            "bars": {"kind": "marks@1", "params": {
-                "mark": "bar", "n": n, "key": "key",
-                "columns": {"year": i32s(&[2000, 2001][..n]),
-                            "key": {"dtype": "str", "len": n, "data": vec!["a"; n]},
-                            "value": i32s(&[10, 40][..n])},
-                "transforms": [{"periods": {"by": "year", "at": 2000}}],
-                "encode": {"x": 0, "y": {"column": "value", "scale": "ys"}}}},
-        })
-    }
-
-    #[test]
-    fn a_log_scale_a_bar_widens_to_zero_is_refused() {
-        for domain in [Value::Null, json!("periods")] {
-            let items = bars_on_a_log_scale(domain.clone(), 2);
-            let items = items.as_object().unwrap();
-            let r = Scale::read("ys", &items["ys"], items).expect_err("a bar starts at zero");
-            let found = (r.code, r.path.as_str());
-            assert_eq!(
-                found,
-                ("out_of_range", "items/ys/params/domain"),
-                "{domain}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_scale_that_follows_the_periods_of_a_set_with_no_rows_is_refused() {
-        let items = bars_on_a_log_scale(json!("periods"), 0);
-        let items = items.as_object().unwrap();
-        let r = Scale::read("ys", &items["ys"], items).expect_err("no period gives a domain");
-        assert_eq!(
-            (r.code, r.path.as_str()),
-            ("bad_scale", "items/ys/params/domain")
-        );
-    }
-}
+mod tests;

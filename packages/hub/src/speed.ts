@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
-import { checkSpeed, type Side, type SpeedClaim, type TimingCheck, type Toolchain } from '@deepbuild/checks-numbers';
+import type { Side, SpeedClaim, TimingCheck, Toolchain } from '@deepbuild/checks-numbers';
 import type { CheckContext, CheckResult, CheckSpec, Failure } from '@deepbuild/conformance';
 import { gitEnv } from '@deepbuild/gate';
 import type { TimingReport } from '@deepbuild/verdicts';
@@ -33,7 +33,7 @@ const OUTPUT_BYTES = 64 * 1024;
 export const recordable = (failures: Failure[]): Failure[] => failures.map((f) => ({ ...f, test: f.test.slice(0, 1000), message: f.message.slice(0, 6000) }));
 
 /** A speed a claim's words state, as written, and the timing check file it cites. */
-export interface StatedSpeed { stated: string; file: string }
+interface StatedSpeed { stated: string; file: string }
 /** The check a stated speed runs as, through the numbers kind: the claim's speed, its timing file and the claim's merge base, its default baseline. */
 export interface SpeedSpec extends CheckSpec { kind: 'numbers'; runner: 'timing'; stated: string; file: string; base: string }
 /** Where a claim's numbers checks read beyond its checkout: the supervisor, the hub's object store and checkouts of other commits. */
@@ -175,6 +175,7 @@ export async function runSpeed(spec: SpeedSpec, ctx: CheckContext, repo: ClaimRe
     const baseline = sideOf(repo, 'baseline', checkout?.dir ?? ctx.checkout, file.steps, temps[0]!, deadline, stop);
     const change = sideOf(repo, 'change', ctx.checkout, file.steps, temps[1]!, deadline, stop);
     if (resolved) { await baseline.report(); await change.report(); }
+    const { checkSpeed } = await import('@deepbuild/checks-numbers');
     const timed = await checkSpeed(claim, { baseline: baseline.side, change: change.side }, { ...ctx, checkout: repo.store });
     // The repeats a side, in ms, kept with the failure: what the stated speed was judged on.
     const repeats = ` (repeats in ms: baseline ${timed.repeats.baseline.map((x) => x.toFixed(0)).join(', ')}; change ${timed.repeats.change.map((x) => x.toFixed(0)).join(', ')})`;

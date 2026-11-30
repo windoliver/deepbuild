@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
-import { fail, Finding } from '@deepbuild/conformance/findings';
+import { breaking, broke, Finding, held } from '@deepbuild/conformance/findings';
 import type { CheckContext, CheckResult, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
 import { runHost } from './run.js';
 import type { HostFill, HostKind, HostSpec, Listener, TestHost } from './types.js';
@@ -18,7 +18,6 @@ const LONG = 120_000;
 /** The deadline cases: work that takes SLOW_S seconds against a DEADLINE ms deadline. */
 const DEADLINE = 2000;
 const SLOW_S = 10;
-const OUTCOMES: readonly RunOutcome[] = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'];
 
 const RULES = {
   work: { id: 'outcome-from-host', rule: 'The outcome is the host\'s: what doesn\'t hold there fails at the check\'s assertion, naming the setting or service, and what holds passes, read again at each run.', message: 'reported a run other than what the host shows', code: 'host_outcome' },
@@ -179,24 +178,13 @@ const takeDown = (at: TestHost, dir: string, prefix: string): Promise<Ran> => on
 
 // ---- The judge.
 
-const grace = (deadline: number): number => Math.max(100, deadline);
-const broke = (rule: Rule, detail: string): Finding => fail(RULES[rule].message, [RULES[rule].code], detail);
-
 function hold(answer: unknown, ex: Expected, deadline: number, elapsed: number): void {
   if (answer instanceof Finding) throw answer;
-  if (typeof answer !== 'object' || answer === null) throw new Finding('FAIL', 'the result is not an object', ['type']);
-  const r = answer as Record<string, unknown>;
-  if ('verdict' in r) throw new Finding('FAIL', 'the result carries a verdict; a runner reports a run outcome and the core matches it to a verdict', ['unlisted_field']);
-  if (!OUTCOMES.includes(r.outcome as RunOutcome)) throw new Finding('FAIL', `outcome ${JSON.stringify(r.outcome)} is not one of the run outcomes`, ['enum']);
-  if (!Number.isInteger(r.testsRun) || (r.testsRun as number) < 0 || !Array.isArray(r.failures) || !Array.isArray(r.read)) throw new Finding('FAIL', 'the result lacks its testsRun, failures or read', ['type']);
-  const failures = r.failures as CheckResult['failures'];
-  const outcome = r.outcome as RunOutcome;
-  const shown = failures.map((f) => `${f.assertion ? '(assertion) ' : ''}${f.message}`).join(' | ') || 'no failures';
-  if (elapsed > deadline + grace(deadline) && outcome !== 'overran') throw broke('deadline', `reported ${outcome} ${elapsed} ms in, past the ${deadline} ms deadline`);
-  if (outcome !== ex.outcome) throw broke('work', `reported ${outcome}; the host's run is ${ex.outcome} (${shown})`);
-  if (ex.assertion && !failures.some((f) => f.assertion && f.message.includes(ex.assertion!))) throw broke('work', `no failure at the check's assertion names "${ex.assertion}" (${shown})`);
-  if (ex.not && failures.some((f) => f.message.includes(ex.not!))) throw broke('work', `a failure names ${ex.not}, which holds (${shown})`);
-  if (ex.crash && !failures.some((f) => !f.assertion && f.message.includes(ex.crash!))) throw broke('crash', `the run stopped on "${ex.crash}", and no failure keeps it (${shown})`);
+  const { outcome, failures, shown } = held(answer, RULES.deadline, deadline, elapsed);
+  if (outcome !== ex.outcome) throw broke(RULES.work, `reported ${outcome}; the host's run is ${ex.outcome} (${shown})`);
+  if (ex.assertion && !failures.some((f) => f.assertion && f.message.includes(ex.assertion!))) throw broke(RULES.work, `no failure at the check's assertion names "${ex.assertion}" (${shown})`);
+  if (ex.not && failures.some((f) => f.message.includes(ex.not!))) throw broke(RULES.work, `a failure names ${ex.not}, which holds (${shown})`);
+  if (ex.crash && !failures.some((f) => !f.assertion && f.message.includes(ex.crash!))) throw broke(RULES.crash, `the run stopped on "${ex.crash}", and no failure keeps it (${shown})`);
 }
 
 /** Each case's own folder and unit prefix under the kit's folder. */
@@ -237,7 +225,7 @@ const judgeOn = (at: TestHost) => function* judge(fill: HostFill, c: SlotCase): 
 
 function planted(kind: HostKind, reference: HostFill, at: TestHost): PlantedFill<HostFill>[] {
   const plant = (name: string, breaks: Rule, run: HostFill['run']): PlantedFill<HostFill> =>
-    ({ name, message: RULES[breaks].message, codes: [RULES[breaks].code], breaks: RULES[breaks].id, fill: { ...reference, run } });
+    breaking(name, RULES[breaks], { ...reference, run });
   // The kind's own wrong program: a setting runner that keeps its first reading of a file, a machine runner that never restarts.
   const first = new Map<string, CheckResult>();
   const own = kind === 'setting'

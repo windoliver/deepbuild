@@ -17,9 +17,10 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use deep_contracts::{jcs, parse, Value};
+use deep_contracts::generated::McpHandshakeProtocolVersion;
+use deep_contracts::{jcs, parse, Contract, Value};
 
-use super::{address, home, member, quoted, read_line, setting, worktree_hub, Got, CWD};
+use super::{address, home, member, quoted, read_line, set_cwd, setting, worktree_hub, Got};
 
 /// The two tools and the codes' pages, as the hub lists them.
 const DATA: &str = include_str!("actions.json");
@@ -27,6 +28,67 @@ const DATA: &str = include_str!("actions.json");
 const UNREACHABLE: Duration = Duration::from_millis(1000);
 /// Longer than any call the hub holds open, as `deep mcp` waits.
 const ANSWER: Duration = Duration::from_secs(55);
+const LINE_CAP: usize = 16 * 1024 * 1024;
+const CAP_TEXT: &str = "16 MiB (16,777,216 bytes)";
+
+enum Capped {
+    Line(String),
+    Unended(String),
+    TooLong,
+    End,
+}
+
+struct Lines<R> {
+    reader: R,
+    dropping: bool,
+}
+
+impl<R: BufRead> Lines<R> {
+    fn next(&mut self) -> Capped {
+        let mut line = Vec::new();
+        loop {
+            let read = match self.reader.fill_buf() {
+                Ok(read) => read,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => return Capped::End,
+            };
+            if read.is_empty() {
+                return match (self.dropping, line.is_empty()) {
+                    (false, false) => match whole(line) {
+                        Capped::Line(line) => Capped::Unended(line),
+                        end => end,
+                    },
+                    _ => Capped::End,
+                };
+            }
+            let newline = read.iter().position(|&b| b == b'\n');
+            let part = &read[..newline.unwrap_or(read.len())];
+            let passed = !self.dropping && line.len() + part.len() > LINE_CAP;
+            if !self.dropping && !passed {
+                line.extend_from_slice(part);
+            }
+            let used = newline.map_or(read.len(), |at| at + 1);
+            self.reader.consume(used);
+            if passed {
+                self.dropping = newline.is_none();
+                return Capped::TooLong;
+            }
+            if newline.is_some() {
+                if std::mem::take(&mut self.dropping) {
+                    continue;
+                }
+                return whole(line);
+            }
+        }
+    }
+}
+
+fn whole(mut line: Vec<u8>) -> Capped {
+    if line.last() == Some(&b'\r') {
+        line.pop();
+    }
+    String::from_utf8(line).map_or(Capped::End, Capped::Line)
+}
 
 fn object(members: Vec<(&str, Value)>) -> Value {
     Value::Object(
@@ -88,6 +150,17 @@ fn unreachable(why: &str) -> Value {
         ("code", text("unavailable")),
         ("retryable", Value::Bool(true)),
         ("remediation", text(&format!("The DeepBuild hub is unreachable ({why}); nothing was recorded. Call again once it is back."))),
+        ("path", text("")),
+        ("actual", text("")),
+        ("evidence", Value::Array(Vec::new())),
+    ])
+}
+
+fn too_large() -> Value {
+    object(vec![
+        ("code", text("too_large")),
+        ("retryable", Value::Bool(false)),
+        ("remediation", text(&format!("The DeepBuild hub's reply ran past {CAP_TEXT} with no end of line, so deep-actions gave up on it and read none of it. The hub may already have acted on the call, so check its effect before making it again."))),
         ("path", text("")),
         ("actual", text("")),
         ("evidence", Value::Array(Vec::new())),
@@ -206,16 +279,26 @@ impl Hub {
                 }
             })
             .ok()?;
+        reader.get_ref().set_read_timeout(None).ok()?;
+        let mut lines = Lines {
+            reader,
+            dropping: false,
+        };
         thread::Builder::new()
             .spawn(move || loop {
-                let line = match read_line(&mut reader, None) {
-                    Got::Line(line) => line,
-                    _ => {
-                        // Closed: every call still waiting on it is told so, and the next call connects again.
+                let line = match lines.next() {
+                    Capped::Line(line) => line,
+                    end => {
+                        let refusal = match end {
+                            Capped::TooLong => {
+                                let _ = lines.reader.get_ref().shutdown(Shutdown::Both);
+                                too_large()
+                            }
+                            _ => unreachable("it closed the connection"),
+                        };
                         let closed = woken.lock().unwrap_or_else(|e| e.into_inner()).take();
                         for (_, wake) in closed.into_iter().flatten() {
-                            let _ =
-                                wake.send(Reply::Refused(unreachable("it closed the connection")));
+                            let _ = wake.send(Reply::Refused(refusal.clone()));
                         }
                         return;
                     }
@@ -320,10 +403,13 @@ pub fn serve() -> ExitCode {
     let data = parse(DATA).expect("actions.json is JSON");
     let tools = list(member(&data, "tools")).to_vec();
     let codes = list(member(&data, "codes")).to_vec();
+    let instructions = member(&data, "instructions")
+        .cloned()
+        .expect("actions.json holds instructions");
     let (pid, start) = parent();
     let folder = std::env::current_dir().unwrap_or_default();
     // A worktree `deep hub use --root` sent to a dev hub reaches that hub, as the session's hooks do.
-    let _ = CWD.set(folder.clone());
+    set_cwd(folder.clone());
     let cwd = folder.to_string_lossy().into_owned();
     let hub = Hub {
         hello: format!(
@@ -354,8 +440,26 @@ pub fn serve() -> ExitCode {
         ])
     };
     thread::scope(|scope| {
-        for raw in io::stdin().lock().lines() {
-            let Ok(raw) = raw else { break };
+        let mut lines = Lines {
+            reader: io::stdin().lock(),
+            dropping: false,
+        };
+        loop {
+            let raw = match lines.next() {
+                Capped::Line(raw) | Capped::Unended(raw) => raw,
+                Capped::TooLong => {
+                    send(
+                        &Value::Null,
+                        "error",
+                        failure(
+                            -32600.0,
+                            format!("A request line ran past {CAP_TEXT}; it was dropped unread. Send each JSON-RPC message as one line of at most 16 MiB."),
+                        ),
+                    );
+                    continue;
+                }
+                Capped::End => break,
+            };
             let Ok(request) = parse(&raw) else {
                 send(
                     &Value::Null,
@@ -380,23 +484,33 @@ pub fn serve() -> ExitCode {
             };
             match method.as_str() {
                 "initialize" => {
-                    let version = match member(params, "protocolVersion") {
-                        Some(Value::String(v)) => v.clone(),
-                        _ => "2025-06-18".into(),
-                    };
+                    // #2854: the client's revision when mcp.handshake@1 holds it, as a whole string; the newest otherwise.
+                    let version = member(params, "protocolVersion")
+                        .and_then(|v| {
+                            McpHandshakeProtocolVersion::from_json(v, "/params/protocolVersion")
+                                .ok()
+                        })
+                        .unwrap_or(
+                            McpHandshakeProtocolVersion::ALL
+                                [McpHandshakeProtocolVersion::ALL.len() - 1],
+                        )
+                        .to_json();
                     let capabilities =
                         object(vec![("tools", empty.clone()), ("resources", empty.clone())]);
                     let info = object(vec![
                         ("name", text("deep-actions")),
-                        ("version", text("0.0.0")),
+                        // #1495: the hook binary's version is its crate's, which a release moves.
+                        ("version", text(env!("CARGO_PKG_VERSION"))),
                     ]);
                     send(
                         &id,
                         "result",
                         object(vec![
-                            ("protocolVersion", Value::String(version)),
+                            ("protocolVersion", version),
                             ("capabilities", capabilities),
                             ("serverInfo", info),
+                            // #2897: what a client that loads tools by search reads at the start.
+                            ("instructions", instructions.clone()),
                         ]),
                     );
                 }

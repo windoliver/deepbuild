@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas_marks::data;
+use deep_canvas_marks::light;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Mark, Planted, Record, Rgb};
@@ -24,15 +25,15 @@ use deep_canvas_marks::scene::{Blend, Drawn, Scope};
 use deep_canvas_marks::story;
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
-    bez, brush, level_name, rasterizer, rect, sampler, settings, shape, solid, stroke, Canvas,
-    Scopes,
+    bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
+    stroke, Canvas, Scopes,
 };
 use serde_json::{json, Map, Value};
-use vello_cpu::kurbo::{Affine, RoundedRect, Shape};
+use vello_cpu::kurbo::{Affine, Cap, RoundedRect, Shape};
 use vello_cpu::peniko::{Fill as FillRule, FontData, ImageAlphaType};
 use vello_cpu::{
-    Image, ImageSource, Level, Pixmap, RasterizerSettings, RenderContext, RenderMode,
-    RenderSettings, Resources,
+    Image, ImageSource, Level, PixelMetadata, Pixmap, RasterizerSettings, RenderContext,
+    RenderMode, RenderSettings, Resources,
 };
 
 use crate::asset;
@@ -72,6 +73,9 @@ pub struct Request {
     pub formulas: crate::formulas::Ctx,
     /// #1485's wrong program on the images' decode and cap.
     pub image_plant: asset::Plant,
+    /// #1215: a page point to hit-test, in document u: the answer names the text item and the
+    /// grapheme whose box holds it, and gives each text's carets.
+    pub hit: Option<[f64; 2]>,
 }
 
 /// What a text's per-glyph layout reads at a frame (#496): the document, its evaluated items,
@@ -137,7 +141,12 @@ impl deep_canvas_marks::animator::Host for Host<'_> {
 /// A glyph's outline in its own frame, as `texts` reports it (#496).
 fn outline_row(g: &deep_text::Glyph) -> Value {
     use deep_text::outlines::Cmd;
-    let cmds: Vec<Value> = deep_text::outlines::outline_of(g)
+    // #1215: in the glyph's own frame, upright; a turned glyph's row turns it by its transform.
+    let upright = deep_text::Glyph {
+        turn: false,
+        ..g.clone()
+    };
+    let cmds: Vec<Value> = deep_text::outlines::outline_of(&upright)
         .unwrap_or_default()
         .into_iter()
         .map(|c| match c {
@@ -204,81 +213,6 @@ impl Config {
             },
             ..rasterizer()
         }
-    }
-}
-
-/// What a painter draws glyphs on: Vello CPU's context with the drawing's resources, or Vello
-/// GPU's scene with its own.
-pub(crate) trait Glyphs: Canvas {
-    /// A glyph at `size`, slanted `skew` degrees (#1964: a faux italic).
-    fn glyph(
-        &mut self,
-        resources: &mut Resources,
-        font: &FontData,
-        size_skew: (f32, f32),
-        coords: &[i16],
-        glyph: vello_cpu::Glyph,
-    );
-
-    /// #496: a glyph's outline stroked `width` px wide in the current paint.
-    fn glyph_stroke(
-        &mut self,
-        resources: &mut Resources,
-        font: &FontData,
-        size_skew: (f32, f32),
-        coords: &[i16],
-        glyph: vello_cpu::Glyph,
-        width: f64,
-    );
-
-    /// #496: opens a layer blurred by `radius` px, closed by `pop_layer`; false where this canvas
-    /// can't blur, and nothing was opened.
-    fn push_blur(&mut self, _radius: f32) -> bool {
-        false
-    }
-}
-
-impl Glyphs for RenderContext {
-    fn glyph(
-        &mut self,
-        resources: &mut Resources,
-        font: &FontData,
-        (size, skew): (f32, f32),
-        coords: &[i16],
-        glyph: vello_cpu::Glyph,
-    ) {
-        let run = self.glyph_run(resources, font);
-        let _ = run
-            .font_size(size)
-            .hint(false)
-            .glyph_transform(deep_text::atlas::slant(skew))
-            .normalized_coords(coords)
-            .fill_glyphs(std::iter::once(glyph));
-    }
-
-    fn glyph_stroke(
-        &mut self,
-        resources: &mut Resources,
-        font: &FontData,
-        (size, skew): (f32, f32),
-        coords: &[i16],
-        glyph: vello_cpu::Glyph,
-        width: f64,
-    ) {
-        self.set_stroke(stroke(width));
-        let run = self.glyph_run(resources, font);
-        let _ = run
-            .font_size(size)
-            .hint(false)
-            .glyph_transform(deep_text::atlas::slant(skew))
-            .normalized_coords(coords)
-            .stroke_glyphs(std::iter::once(glyph));
-    }
-
-    fn push_blur(&mut self, radius: f32) -> bool {
-        use vello_cpu::filter_effects::{Filter, FilterFunction};
-        self.push_filter_layer(Filter::from_function(FilterFunction::Blur { radius }));
-        true
     }
 }
 
@@ -356,6 +290,7 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
         for g in &piece.glyphs {
             out.glyphs.push(deep_text::Glyph {
                 x: g.x + out.width,
+                origin: [g.origin[0] + out.width, g.origin[1]],
                 grapheme: g.grapheme + pair[0],
                 ..g.clone()
             });
@@ -366,15 +301,22 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
 }
 
 /// A glyph of a text's run as `texts` reports it, in document units (#381), with (#417) the
-/// language its run was shaped in; the app's frame reports its runs the same way (#140).
+/// language its run was shaped in; the app's frame reports its runs the same way (#140). Its `x`
+/// and `y` are its origin as the run places it: (#1215) in a vertical run its column's axis at the
+/// top of its place, with how it stands there, `upright` or `turned`.
 pub(crate) fn glyph_row(g: &deep_text::Glyph, role: Option<&str>, lang: Option<&str>) -> Value {
-    let font = g
-        .face()
-        .map(|f| format!("crates/deep-text/fonts/{}", f.file));
-    json!({
-        "font": font, "size": g.size, "id": g.id, "x": g.x, "y": g.y,
+    let font = deep_text::face_of(&g.font).map(|f| format!("crates/deep-text/fonts/{}", f.file));
+    let mut row = json!({
+        "font": font, "size": g.size, "id": g.id, "x": g.origin[0], "y": g.origin[1],
         "grapheme": g.grapheme, "role": role, "lang": lang,
-    })
+    });
+    if let Some(stand) = g.stand {
+        row["orientation"] = json!(match stand {
+            deep_text::Stand::Turned => "turned",
+            deep_text::Stand::Upright | deep_text::Stand::Across => "upright",
+        });
+    }
+    row
 }
 
 impl<C: Glyphs> Painter<'_, C> {
@@ -421,7 +363,9 @@ impl<C: Glyphs> Painter<'_, C> {
         self.glyphs(&shaped, origin, (None, color), (&[], None));
     }
 
-    /// A shaped run's glyphs at `origin`, each in its run's role or the text's.
+    /// A shaped run's glyphs at `origin`, each in its run's role or the text's: one glyph run for
+    /// each stretch of them in one face, size, slant and paint (#468: a drop's copy of the run is
+    /// one more glyph run).
     fn glyphs(
         &mut self,
         shaped: &deep_text::Shaped,
@@ -429,26 +373,49 @@ impl<C: Glyphs> Painter<'_, C> {
         (role, color): (Option<&str>, Rgb),
         (runs, lang): (&[scene::TextRun], Option<&str>),
     ) -> Vec<Value> {
+        let paint = |g: &deep_text::Glyph| {
+            let (_, color) = scene::run_paint(runs, g.grapheme, role, color);
+            (color, scene::run_opacity(runs, g.grapheme))
+        };
+        for stretch in shaped.glyphs.chunk_by(|a, b| {
+            (&a.font, a.size, a.skew, a.turn, &a.coords, paint(a))
+                == (&b.font, b.size, b.skew, b.turn, &b.coords, paint(b))
+        }) {
+            let g = &stretch[0];
+            let (color, opacity) = paint(g);
+            self.ctx.set_paint(solid_at(color, opacity));
+            let placed: Vec<vello_cpu::Glyph> = stretch
+                .iter()
+                .map(|g| vello_cpu::Glyph {
+                    id: g.id,
+                    x: g.x + origin[0] as f32,
+                    y: g.y + origin[1] as f32,
+                })
+                .collect();
+            let size = (g.size, g.skew, g.turn);
+            self.ctx
+                .fill_run(&mut self.resources, &g.font, size, &g.coords, &placed);
+        }
         let mut out = Vec::with_capacity(shaped.glyphs.len());
         for g in &shaped.glyphs {
-            let (role, color) = scene::run_paint(runs, g.grapheme, role, color);
-            self.ctx.set_paint(solid(color));
-            let glyph = vello_cpu::Glyph {
-                id: g.id,
-                x: g.x + origin[0] as f32,
-                y: g.y + origin[1] as f32,
-            };
-            let size = (g.size, g.skew);
-            self.ctx
-                .glyph(&mut self.resources, &g.font, size, &g.coords, glyph);
+            let (role, _) = scene::run_paint(runs, g.grapheme, role, color);
+            let opacity = scene::run_opacity(runs, g.grapheme);
             let mut row = glyph_row(g, role, lang);
             // #496: the glyph's advance, outline and place, upright and unclipped here.
             let e = origin[0] + f64::from(g.x);
             let f = origin[1] + f64::from(g.y);
             row["advance"] = json!(g.advance);
             row["outline"] = outline_row(g);
-            row["transform"] = json!([1.0, 0.0, 0.0, 1.0, e, f]);
+            // #1215: a glyph a vertical run turns is drawn a quarter turn clockwise.
+            row["transform"] = if g.turn {
+                json!([0.0, 1.0, -1.0, 0.0, e, f])
+            } else {
+                json!([1.0, 0.0, 0.0, 1.0, e, f])
+            };
             row["clip"] = Value::Null;
+            if opacity < 1.0 {
+                row["opacity"] = json!(opacity);
+            }
             out.push(row);
         }
         self.decorations(shaped, origin, (role, color), runs);
@@ -465,7 +432,8 @@ impl<C: Glyphs> Painter<'_, C> {
     ) {
         for d in &shaped.decorations {
             let (_, color) = scene::run_paint(runs, d.grapheme, role, color);
-            self.ctx.set_paint(solid(color));
+            let opacity = scene::run_opacity(runs, d.grapheme);
+            self.ctx.set_paint(solid_at(color, opacity));
             let [x, y, w, h] = d.rect.map(f64::from);
             self.ctx
                 .fill_rect(&rect([origin[0] + x, origin[1] + y, w, h]));
@@ -505,10 +473,10 @@ impl<C: Glyphs> Painter<'_, C> {
             if let Some(c) = p.clip {
                 self.ctx.push_clip_rect(&rect(c));
             }
-            let faded = p.opacity < 1.0;
+            let opacity = p.opacity * scene::run_opacity(runs, g.grapheme);
+            let faded = opacity < 1.0;
             if faded {
-                self.ctx
-                    .push_layer(None, None, Some(p.opacity as f32), None);
+                self.ctx.push_layer(None, None, Some(opacity as f32), None);
             }
             let blurred =
                 p.paint.blur > 0.0 && self.ctx.push_blur((p.paint.blur * self.zoom) as f32);
@@ -519,16 +487,47 @@ impl<C: Glyphs> Painter<'_, C> {
                 x: 0.0,
                 y: 0.0,
             };
-            let size = (g.size, g.skew);
-            self.ctx
-                .glyph(&mut self.resources, &g.font, size, &g.coords, glyph);
-            if let Some((name, width)) = &p.paint.stroke {
+            let size = (g.size, g.skew, g.turn);
+            match p.paint.write {
+                None => self
+                    .ctx
+                    .fill_run(&mut self.resources, &g.font, size, &g.coords, &[glyph]),
+                // #1969: a glyph a write is drawing: its fill as far as it has come in, under its
+                // outline drawn from its start, in its own stroke, else a hairline in its fill's
+                // paint that fades as the fill comes in (Text `text@1`: write mode). The outline's
+                // ends are square, as a pen set down on it, so its first stretch draws whole.
+                Some([drawn, filled]) => {
+                    if filled > 0.0 {
+                        self.ctx.push_layer(None, None, Some(filled as f32), None);
+                        self.ctx
+                            .fill_run(&mut self.resources, &g.font, size, &g.coords, &[glyph]);
+                        self.ctx.pop_layer();
+                    }
+                    let own = p.paint.stroke.as_ref().filter(|(_, w)| *w > 0.0);
+                    let (rgb, width, alpha) = match own.and_then(|(n, w)| Some((role_rgb(n)?, *w)))
+                    {
+                        Some((rgb, w)) => (adjust.rgb(rgb), w, 1.0),
+                        None => (color, 1.0, 1.0 - filled),
+                    };
+                    let outline = deep_canvas_marks::animator::drawn_outline(g, drawn);
+                    if alpha > 0.0 && !outline.is_empty() {
+                        self.ctx.push_layer(None, None, Some(alpha as f32), None);
+                        self.ctx.set_paint(solid(rgb));
+                        self.ctx.set_stroke(stroke(width).with_caps(Cap::Square));
+                        self.ctx.stroke_path(&bez(&outline, [0.0, 0.0], self.zoom));
+                        self.ctx.pop_layer();
+                    }
+                }
+            }
+            if let Some((name, width)) =
+                &p.paint.stroke.as_ref().filter(|_| p.paint.write.is_none())
+            {
                 if let (Some(rgb), true) = (role_rgb(name), *width > 0.0) {
                     self.ctx.set_paint(solid(adjust.rgb(rgb)));
                     self.ctx.glyph_stroke(
                         &mut self.resources,
                         &g.font,
-                        (g.size, g.skew),
+                        (g.size, g.skew, g.turn),
                         &g.coords,
                         glyph,
                         *width,
@@ -548,9 +547,18 @@ impl<C: Glyphs> Painter<'_, C> {
             let mut row = glyph_row(g, role, lang);
             row["advance"] = json!(g.advance);
             row["outline"] = outline_row(g);
-            row["transform"] = json!(p.transform);
+            row["transform"] = if g.turn {
+                let turned =
+                    Affine::new(p.transform) * Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]);
+                json!(turned.as_coeffs())
+            } else {
+                json!(p.transform)
+            };
             row["clip"] = json!(p.clip);
-            row["opacity"] = json!(p.opacity);
+            row["opacity"] = json!(opacity);
+            if let Some([drawn, filled]) = p.paint.write {
+                row["write"] = json!({"drawn": drawn, "filled": filled});
+            }
             out.push(row);
         }
         out
@@ -622,9 +630,9 @@ impl<C: Glyphs> Painter<'_, C> {
             } => {
                 let mut label = label_of(spec)
                     .ok_or_else(|| refused("bad_font", &format!("items/{item}/params/font")))?;
-                // #496's planted build: a driven weight drawn on the nearest static face.
+                // #496's planted build: a driven weight drawn at the nearest static face's.
                 if self.anim.as_ref().is_some_and(|a| a.snaps_weight) {
-                    label.family = deep_text::fonts::static_of(label.family);
+                    label.weight = deep_text::fonts::static_weight(label.family, label.weight);
                 }
                 let shaped = if self.spans_apart && !runs.is_empty() {
                     std::sync::Arc::new(shaped_apart(&label, runs))
@@ -699,12 +707,21 @@ impl<C: Glyphs> Painter<'_, C> {
                     (scene::Align::End, Some(w)) => w - f64::from(shaped.width),
                     _ => 0.0,
                 };
-                let bounds = [
-                    origin[0] + at,
-                    origin[1],
-                    f64::from(shaped.width),
-                    f64::from(shaped.height),
-                ];
+                let bounds = match shaped.columns_box() {
+                    // #1215: a vertical run's columns, where its glyphs draw.
+                    Some([x, y, w, h]) => [
+                        origin[0] + f64::from(x),
+                        origin[1] + f64::from(y),
+                        f64::from(w),
+                        f64::from(h),
+                    ],
+                    None => [
+                        origin[0] + at,
+                        origin[1],
+                        f64::from(shaped.width),
+                        f64::from(shaped.height),
+                    ],
+                };
                 if !item.contains('#') || row_of_set {
                     self.texts.insert(
                         item.clone(),
@@ -727,37 +744,32 @@ impl<C: Glyphs> Painter<'_, C> {
                 adjust,
                 tile,
                 turn,
+                grid,
             } => {
+                // #269: a grid image draws its grid, rebuilt where the canvas draws.
+                if let Some(g) = grid {
+                    deep_marks_vello::grid(&mut self.ctx, item, g, *bounds, self.zoom);
+                    return Ok(());
+                }
                 let looks = (*opacity, adjust);
-                let placed = (*bounds, *fit, self.zoom);
                 let mut fresh = asset::Kept::default();
                 let mut kept = self.kept.map(|k| k.borrow_mut());
                 let kept = kept.as_deref_mut().unwrap_or(&mut fresh);
-                let cut = (*crop, tile.as_ref());
-                let (pixmap, [w, h], to) =
-                    kept.pixmap(self.store, hash, cut, looks, placed, item)?;
                 // #535: a turned image draws turned about its box's centre.
                 let unturned = self.ctx.transform();
                 let t = deep_canvas_marks::turn::turn_of(*bounds, *turn);
-                self.ctx.set_transform(unturned * Affine::new(t));
-                self.ctx.set_paint(
-                    Image {
-                        image: ImageSource::Pixmap(pixmap),
-                        sampler: sampler(*sampling),
-                    }
-                    .into(),
-                );
-                self.ctx.set_paint_transform(
-                    Affine::translate((to[0], to[1]))
-                        * Affine::scale_non_uniform(to[2] / f64::from(w), to[3] / f64::from(h)),
-                );
-                // The image inside its box: a cover image is cut at the box's edges.
-                let shown = rect(*bounds).intersect(rect(to));
-                if shown.width() > 0.0 && shown.height() > 0.0 {
-                    self.ctx.fill_rect(&shown);
+                // #2039: a nine-part frame draws each part of its cell; any other image, itself.
+                for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
+                    let placed = (part.to, *fit, self.zoom);
+                    let cut = (*crop, part.cell.as_ref());
+                    let (pixmap, [w, h], to) =
+                        kept.pixmap(self.store, hash, cut, looks, placed, item)?;
+                    self.ctx.set_transform(unturned * Affine::new(t));
+                    // The image inside its box: a cover image is cut at the box's edges.
+                    let (px, by) = ([0.0, 0.0, f64::from(w), f64::from(h)], sampler(*sampling));
+                    image_at(&mut self.ctx, pixmap, by, px, to, part.over, part.repeat);
+                    self.ctx.set_transform(unturned);
                 }
-                self.ctx.reset_paint_transform();
-                self.ctx.set_transform(unturned);
             }
         }
         Ok(())
@@ -794,62 +806,13 @@ impl<C: Glyphs> Painter<'_, C> {
 /// The document's evaluated items at `t`, placed by their relations (#221), each vector item
 /// drawn as marks2d's items (#398), and each graph laid out and drawn as them (#399), with each
 /// graph's view.
-/// #1646: each revealed unit's reveal time, compiled from the document: the first whole flick at
-/// which the reveal's progress reaches the unit's level ([`animator::reveal_levels`]), searched
-/// through the program between the progress's key times (as a reveal's progress is keyed to run
-/// forward), never from the frame drawn. A unit the progress never reaches reveals at no time.
-///
-/// [`animator::reveal_levels`]: deep_canvas_marks::animator::reveal_levels
+/// #1646: each revealed unit's reveal time, compiled from the document (#466: the one rule
+/// motion compiles `<item>.reveal` by).
 fn reveal_times(doc: &Map<String, Value>, id: &str, levels: &[f64]) -> Result<Vec<i64>, Value> {
     let program = Program::compile(doc).map_err(|r| refused(r.code, &r.path))?;
-    let field = ["params", "reveal", "progress"].map(String::from);
-    let Some(slot) = program.slot_of(id, &field) else {
-        // An unkeyed progress is the same at every time: each unit revealed from the start, or
-        // never.
-        let p = doc
-            .get("items")
-            .and_then(|i| i.get(id))
-            .and_then(|i| i.pointer("/params/reveal/progress"))
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        return Ok(levels
-            .iter()
-            .map(|l| if p >= *l { 0 } else { i64::MAX })
-            .collect());
-    };
-    let mut state = program.state();
-    let mut at = |t: i64| {
-        program.evaluate(t, deep_canvas_motion::eval::Validity::Full, &mut state);
-        state.slots[slot]
-    };
-    let mut keys = program.slot_key_times(slot);
-    keys.sort_unstable();
-    keys.dedup();
-    let (Some(&first), Some(&last)) = (keys.first(), keys.last()) else {
-        return Ok(vec![i64::MAX; levels.len()]);
-    };
-    let mut out = Vec::with_capacity(levels.len());
-    for level in levels {
-        if at(first) >= *level {
-            out.push(0);
-            continue;
-        }
-        if at(last) < *level {
-            out.push(i64::MAX);
-            continue;
-        }
-        let (mut lo, mut hi) = (first, last);
-        while hi - lo > 1 {
-            let mid = lo + (hi - lo) / 2;
-            if at(mid) >= *level {
-                hi = mid;
-            } else {
-                lo = mid;
-            }
-        }
-        out.push(hi);
-    }
-    Ok(out)
+    Ok(deep_canvas_motion::emits::reveal_times(
+        &program, doc, id, levels,
+    ))
 }
 
 fn items_at(
@@ -983,7 +946,7 @@ pub(crate) fn preshape(req: &Request) {
             }
             if let Some(mut label) = label_of(&spec) {
                 if req.snaps_weight {
-                    label.family = deep_text::fonts::static_of(label.family);
+                    label.weight = deep_text::fonts::static_weight(label.family, label.weight);
                 }
                 deep_text_gpui::shape(&label);
             }
@@ -999,7 +962,7 @@ thread_local! {
 /// Draws a `raster` request and writes its PNG.
 pub fn answer(req: Request) -> Value {
     KEPT.with(|kept| {
-        kept.borrow_mut().plant = req.image_plant;
+        (kept.borrow_mut()).start(req.image_plant, (&req.doc, req.store.as_deref(), req.t));
         let images = asset::images();
         images.configure(deep_images::BUDGET, deep_images::ENTRIES, req.image_plant);
         images.frame_start();
@@ -1036,8 +999,11 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         board.draw(&mut bare, crate::graphs::Placer::Honest);
         items = bare;
     }
-    let frame = scene::frame_planted(&req.doc, &items, (palette, ty), &record, zoom, req.planted)
-        .map_err(|r| refused(r.code, &r.path))?;
+    let mut frame =
+        scene::frame_planted(&req.doc, &items, (palette, ty), &record, zoom, req.planted)
+            .map_err(|r| refused(r.code, &r.path))?;
+    // #2053: each lit image's normal page, read as stored.
+    asset::pages(&mut frame, req.store.as_deref())?;
     let marks = scene::status_marks(&req.doc, &items, &record, req.look.status.as_ref(), palette)
         .map_err(|r| refused(r.code, &r.path))?;
     let (prims, _) = status::layout(&marks, &status::occupied(&frame), palette, frame.size, zoom);
@@ -1136,6 +1102,22 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         // #1486: the level each picture drew at, the levels live frames draw.
         "levels": kept.borrow().levels,
     });
+    // #1215: the text item and grapheme whose box holds the point, and each text's carets, from
+    // the shaped runs the frame drew (a vertical text's lie across its column).
+    if let Some(c) = req.hit {
+        use deep_canvas_marks::select;
+        let boxes = select::texts(&frame, &mut deep_text::Shaper::new());
+        answer["hit"] = match select::index_at(&boxes, c) {
+            Some((item, index)) => json!({"item": item, "index": index}),
+            None => Value::Null,
+        };
+        for b in &boxes {
+            if let Some(text) = answer["texts"].get_mut(&b.item) {
+                let carets: Vec<[f64; 4]> = (0..=b.len()).map(|k| b.caret_segment(k)).collect();
+                text["carets"] = json!(carets);
+            }
+        }
+    }
     if let Some(dir) = &req.blend_inputs {
         let write = |name: String, pixmap: &Pixmap| -> Result<String, Value> {
             let path = dir.join(name);
@@ -1161,159 +1143,6 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         answer["blend_inputs"] = Value::Array(listed);
     }
     Ok(answer)
-}
-
-/// Each group that names a blend mode and that `marks` draw through, by its item ID, in the order
-/// they first draw.
-fn blended<'a>(marks: impl IntoIterator<Item = &'a Drawn>) -> Vec<(String, Blend)> {
-    let mut out: Vec<(String, Blend)> = Vec::new();
-    for drawn in marks {
-        for s in &drawn.scopes {
-            if let Scope::Opacity {
-                item,
-                blend: Some(blend),
-                ..
-            } = s
-            {
-                if !out.iter().any(|(g, _)| g == item) {
-                    out.push((item.clone(), *blend));
-                }
-            }
-        }
-    }
-    out
-}
-
-/// A blended group's two 8-bit premultiplied inputs, as the layer composited them.
-struct Inputs {
-    group: String,
-    blend: Blend,
-    backdrop: Pixmap,
-    source: Pixmap,
-}
-
-/// `pixmap` over the whole canvas, pixel for pixel.
-fn put(ctx: &mut RenderContext, pixmap: Pixmap) {
-    let at = *ctx.transform();
-    ctx.set_transform(Affine::IDENTITY);
-    ctx.reset_paint_transform();
-    ctx.set_paint(Image {
-        image: ImageSource::Pixmap(Arc::new(pixmap)),
-        sampler: sampler(scene::ImageSampling::Nearest),
-    });
-    ctx.fill_rect(&rect([
-        0.0,
-        0.0,
-        f64::from(ctx.width()),
-        f64::from(ctx.height()),
-    ]));
-    ctx.set_transform(at);
-}
-
-/// One writer layer's `marks` drawn by `p`. A layer that holds a group in a blend mode draws
-/// alone, so the group blends only with what its own layer drew before it, and each such group
-/// is composited from two 8-bit premultiplied pictures, that backdrop and its own content drawn
-/// isolated: the inputs a golden's expected value applies the formula to (Frame and group: blend
-/// modes), which this returns.
-fn composite<'s>(
-    p: &mut Painter<'s, RenderContext>,
-    marks: &[&Drawn],
-    new_ctx: &dyn Fn() -> RenderContext,
-    raster: RasterizerSettings,
-) -> Result<Vec<Inputs>, Value> {
-    if blended(marks.iter().copied()).is_empty() {
-        p.marks(marks.iter().copied())?;
-        return Ok(Vec::new());
-    }
-    let sub = |p: &Painter<'s, RenderContext>| Painter {
-        store: p.store,
-        kept: p.kept,
-        zoom: p.zoom,
-        spans_apart: p.spans_apart,
-        anim: p.anim.clone(),
-        ..Painter::on(new_ctx())
-    };
-    let render = |q: &mut Painter<'s, RenderContext>| {
-        let mut pixmap = Pixmap::new(q.ctx.width(), q.ctx.height());
-        q.ctx.render_with(&mut pixmap, &mut q.resources, raster);
-        pixmap
-    };
-    let mut inputs = Vec::new();
-    let mut layer = sub(p);
-    let mut i = 0;
-    while i < marks.len() {
-        // The next mark inside a group that names a blend, and the group's run of marks.
-        let found = marks[i..].iter().enumerate().find_map(|(k, d)| {
-            d.scopes.iter().enumerate().find_map(|(at, s)| match s {
-                Scope::Opacity {
-                    item,
-                    alpha,
-                    blend: Some(b),
-                    ..
-                } => Some((i + k, at, item.clone(), *alpha, *b)),
-                _ => None,
-            })
-        });
-        let Some((start, at, group, alpha, blend)) = found else {
-            layer.marks(marks[i..].iter().copied())?;
-            break;
-        };
-        let end = marks[start..]
-            .iter()
-            .position(|d| !d.scopes.iter().any(|s| s.item() == group))
-            .map_or(marks.len(), |n| start + n);
-        layer.marks(marks[i..start].iter().copied())?;
-        let backdrop = render(&mut layer);
-        let mut content = sub(p);
-        let inside: Vec<Drawn> = marks[start..end]
-            .iter()
-            .map(|d| Drawn {
-                scopes: d.scopes[at + 1..].to_vec(),
-                ..(*d).clone()
-            })
-            .collect();
-        content.marks(inside.iter())?;
-        p.texts.append(&mut content.texts);
-        let source = render(&mut content);
-        // #467: a part an item's paint builds from its coverage, which `source` holds.
-        let part = match &marks[start].scopes[at] {
-            Scope::Opacity {
-                effect: Some(e), ..
-            } => e.paint.clone(),
-            _ => None,
-        };
-        let source = match part {
-            Some(part) => painted(&source, &part, p.zoom as f32),
-            None => source,
-        };
-        // What the layer drew so far keeps its texts' readings.
-        p.texts.append(&mut layer.texts);
-        layer = sub(p);
-        put(&mut layer.ctx, backdrop.clone());
-        let outer = &marks[start].scopes[..at];
-        layer
-            .scopes
-            .enter(&mut layer.ctx, &mut layer.resources, outer);
-        let mode = (blend != Blend::Normal).then(|| deep_marks_vello::blend_mode(blend));
-        Canvas::push_layer(&mut layer.ctx, None, mode, Some(alpha as f32), None);
-        put(&mut layer.ctx, source.clone());
-        layer.ctx.pop_layer();
-        layer
-            .scopes
-            .enter(&mut layer.ctx, &mut layer.resources, &[]);
-        p.scopes.offscreen += 3;
-        inputs.push(Inputs {
-            group,
-            blend,
-            backdrop,
-            source,
-        });
-        i = end;
-    }
-    p.texts.append(&mut layer.texts);
-    let drawn = render(&mut layer);
-    put(&mut p.ctx, drawn);
-    Ok(inputs)
 }
 
 /// #467: each text's bounds grown by what its paint draws past its run (a drop's copy, an outer
@@ -1470,6 +1299,33 @@ pub(crate) fn picture(marks: &[&scene::Drawn], size: [u32; 2]) -> Result<image::
         .render_with(&mut pixmap, &mut p.resources, rasterizer());
     image::RgbaImage::from_raw(size[0], size[1], pixmap.take_rgba8(ImageAlphaType::Alpha))
         .ok_or_else(|| refused("not_written", "picture"))
+}
+
+/// #506: `marks` over transparent black at `size` px and zoom 1, moved by `shift` px, their
+/// images read from `store` (flat: `<64 hex>`), as the raster draws them: premultiplied alpha.
+pub(crate) fn premultiplied(
+    marks: &[&scene::Drawn],
+    size: [u32; 2],
+    shift: [f64; 2],
+    store: Option<&std::path::Path>,
+) -> Result<image::RgbaImage, Value> {
+    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
+        return Err(refused("out_of_range", "size"));
+    };
+    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
+    p.store = store;
+    p.ctx.set_transform(Affine::translate((shift[0], shift[1])));
+    let new_ctx = || RenderContext::new_with(w, h, settings());
+    composite(&mut p, marks, &new_ctx, rasterizer())?;
+    let mut pixmap = Pixmap::new(w, h);
+    p.ctx
+        .render_with(&mut pixmap, &mut p.resources, rasterizer());
+    image::RgbaImage::from_raw(
+        size[0],
+        size[1],
+        pixmap.take_rgba8(ImageAlphaType::AlphaPremultiplied),
+    )
+    .ok_or_else(|| refused("not_written", "picture"))
 }
 
 /// Every look role a document names, in black: geometry needs the outline, never its colors.
@@ -1657,7 +1513,8 @@ pub fn geometry(
                     answer["domain"] = data::domain_report(item, found, &items).map_err(story)?
                 }
                 Some("axis@1") => {
-                    answer["ticks"] = data::ticks_report(item, found, &items).map_err(story)?
+                    answer["ticks"] = data::ticks_report(item, found, (&items, doc.get("channels")))
+                        .map_err(story)?
                 }
                 _ => {}
             }
@@ -1779,139 +1636,32 @@ pub struct PathRequest {
     pub vectors: crate::Vectors,
 }
 
-/// A `path` line's planted value, or `None` for one the surface doesn't name.
-pub fn planted_path(name: &str) -> Option<Planted> {
-    const OPS: [&str; 7] = [
-        "trim",
-        "round_corners",
-        "offset_path",
-        "zigzag",
-        "pucker",
-        "twist",
-        "repeater",
-    ];
-    match name {
-        "merge_zero_fills" => Some(Planted::MergeZeroFills),
-        "repeater_evaluates_at_t" => Some(Planted::RepeaterEvaluatesAtT),
-        _ => {
-            let op = name.strip_prefix("moved:")?;
-            OPS.iter().find(|o| **o == op).map(|o| Planted::Moved(o))
-        }
-    }
+/// Whether a group of `doc` carries a warp (#223).
+fn has_warp(doc: &Map<String, Value>) -> bool {
+    doc.get("items")
+        .and_then(Value::as_object)
+        .is_some_and(|items| {
+            items
+                .values()
+                .any(|i| i.pointer("/params/warp").is_some_and(|w| !w.is_null()))
+                // #225: a vector field's frame fields are bound at t the same way.
+                || deep_canvas_marks::vector_field::any(items)
+        })
 }
 
-/// Answers a `path` line: one frame per time, in order; `built` holds the digests this process
-/// built so far, so a frame says whether it rebuilt or reused the item's tessellation.
-pub fn path_answer(
-    req: PathRequest,
-    built: &mut std::collections::BTreeSet<deep_canvas_marks::key::ContentKey>,
-) -> Value {
-    let mut run = || -> Result<Value, Value> {
-        let program = Program::compile(&req.doc).map_err(|r| refused(r.code, &r.path))?;
-        let (palette, ty): (scene::Palette, scene::Type) = match &req.look {
-            Some(look) => (
-                palette_of(look, crate::Theme::Light).clone(),
-                crate::type_of(look, crate::Theme::Light).clone(),
-            ),
-            None => {
-                let mut palette = scene::Palette::new();
-                palette.insert("ground".into(), [255, 255, 255]);
-                any_roles(&Value::Object(req.doc.clone()), &mut palette);
-                (palette, scene::Type::default())
-            }
-        };
-        let (palette, ty) = (&palette, &ty);
-        let mut frames = Vec::with_capacity(req.times.len());
-        for &t in &req.times {
-            let placed = crate::place::evaluated(&req.doc, &program, t, &req.vectors)?;
-            let items = deep_canvas_vector::lower_items(
-                &placed,
-                &req.vectors,
-                deep_canvas_vector::Write::Honest,
-            );
-            // #467: a parallax group's frame is its offset at t.
-            if let Some(o) = deep_canvas_marks::fields::group_offset(&req.doc, &items, &req.item, t)
-                .map_err(|r| refused(r.code, &r.path))?
-            {
-                frames.push(json!({"t": t, "parallax": {"offset": o}}));
-                continue;
-            }
-            // The build alone is timed: the item through its ops, its heads and its digest (a
-            // first pass over the frame only when an attachment needs other items' boxes).
-            let started = std::time::Instant::now();
-            let report =
-                scene::path_report(&req.doc, &items, (palette, ty), &req.item, req.planted)
-                    .map_err(|r| refused(r.code, &r.path))?
-                    .ok_or_else(|| refused("ref_unresolved", &format!("items/{}", req.item)))?;
-            let ms = started.elapsed().as_secs_f64() * 1000.0;
-            let rebuilt = built.insert(report.digest);
-            let subpaths: Vec<Value> = report
-                .placed
-                .iter()
-                .flat_map(|v| subpaths_of(v, [0.0, 0.0]))
-                .collect();
-            let mut frame = json!({
-                "t": t,
-                "subpaths": subpaths,
-                "segments": report.segments,
-                "declared": report.declared,
-                "tessellation": report.digest.hex(),
-                "rebuilt": rebuilt,
-            });
-            if let Some(copies) = &report.copies {
-                let lag = report.built.as_ref().map_or(0, |b| b.lag);
-                frame["copies"] = Value::Array(
-                    copies
-                        .iter()
-                        .map(|(m, opacity, k)| {
-                            json!({"transform": m, "opacity": opacity, "t": t - (*k as i64) * lag})
-                        })
-                        .collect(),
-                );
-            }
-            if !report.ends.is_empty() {
-                let mut ends = Map::new();
-                for h in &report.ends {
-                    ends.insert(
-                        h.at.to_string(),
-                        json!({"kind": h.kind, "tip": h.tip, "angle": h.angle, "length": h.length, "width": h.width}),
-                    );
-                }
-                frame["ends"] = Value::Object(ends);
-            }
-            if !req.anchors.is_empty() {
-                let whole: Vec<deep_canvas_marks::path::Verb> =
-                    report.placed.iter().flatten().copied().collect();
-                let mut anchors = Map::new();
-                for name in &req.anchors {
-                    let value = if name == "#length" {
-                        json!(deep_canvas_marks::pathops::length(&whole))
-                    } else if let Some(f) = name
-                        .strip_prefix("#at:")
-                        .and_then(|f| f.parse::<f64>().ok())
-                    {
-                        match deep_canvas_marks::pathops::at(&whole, f) {
-                            Some((p, angle)) => json!({"point": p, "angle": angle}),
-                            None => Value::Null,
-                        }
-                    } else {
-                        Value::Null
-                    };
-                    anchors.insert(name.clone(), value);
-                }
-                frame["anchors"] = Value::Object(anchors);
-            }
-            if !report.columns.is_empty() {
-                frame["columns"] = json!(report.columns);
-            }
-            if req.timing {
-                frame["build_ms"] = json!(if rebuilt { ms } else { 0.0 });
-            }
-            frames.push(frame);
-        }
-        Ok(json!({"ok": true, "frames": frames}))
-    };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
+/// Milliseconds on a monotonic clock, for timing a frame's warps (#223).
+pub(crate) fn clock_ms() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1000.0
 }
+
+mod composite;
+mod glyphs;
+mod path_answer;
+use composite::composite;
+pub(crate) use glyphs::Glyphs;
+pub use path_answer::*;

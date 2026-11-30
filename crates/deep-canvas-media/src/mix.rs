@@ -22,6 +22,9 @@ use crate::emitter::{self, Cone, Distance, Model};
 use crate::eq;
 use crate::reverb::{self, Reverb};
 use crate::ring::Ring;
+use crate::shape::{
+    Crush, CrushSpec, CrushState, Modulate, ModulateSpec, ModulateState, Shaper, ShaperSpec,
+};
 use crate::FLICKS;
 
 /// One audio block (canvas primitives: Blocks).
@@ -154,6 +157,7 @@ pub struct Emit {
     pub place: Arc<dyn Fn(i64) -> Place + Send + Sync>,
 }
 
+#[derive(Clone)]
 pub struct Strip {
     pub id: String,
     pub source: Arc<Source>,
@@ -161,6 +165,8 @@ pub struct Strip {
     pub r#in: i64,
     pub out: i64,
     pub rate: (i64, i64),
+    /// #155: a ramp from `rate` at the strip's start (a tape stop or start).
+    pub ramp: Option<Ramp>,
     pub gain: Gain,
     pub pan: f64,
     pub fade_in: Option<Fade>,
@@ -172,6 +178,69 @@ pub struct Strip {
     /// Spans of t where `enabled` is false.
     pub disabled: Vec<(i64, i64)>,
     pub emitter: Option<Emit>,
+    /// #204: a synth plays in place of the source (its span already holds the synth's tail).
+    pub synth: Option<Arc<crate::synth::play::Spec>>,
+}
+
+/// #155: a strip's rate ramp (Strip and track: generator sources and rate ramps): from the
+/// strip's rate at its start to `to` over `over` flicks, linear or exponential in the rate, and
+/// `to` after. The source time is the exact integral of the rate, so a seek reads what a play
+/// does, and the read resamples per sample, so pitch follows as tape's does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ramp {
+    pub to: (i64, i64),
+    pub over: i64,
+    pub exp: bool,
+}
+
+impl Ramp {
+    /// The source flicks travelled `rel` flicks in from rate `from`: ∫ rate over [0, rel],
+    /// floored. Linear: r₀u + (r₁ − r₀)u² ÷ 2T for u ≤ T, in exact rationals; exp:
+    /// r₀T(k^(u ÷ T) − 1) ÷ ln k with k = r₁ ÷ r₀; then r₁ a flick past T.
+    pub fn travel(&self, from: (i64, i64), rel: i64) -> i128 {
+        let (a, b) = (from.0 as i128, from.1.max(1) as i128);
+        let (c, d) = (self.to.0 as i128, self.to.1.max(1) as i128);
+        let t = self.over.max(1) as i128;
+        let rel = rel as i128;
+        let u = rel.clamp(0, t);
+        let after = (rel - t).max(0);
+        if rel < 0 {
+            return (rel * a).div_euclid(b);
+        }
+        if !self.exp || a * d == c * b {
+            // [2adTu + (cb − ad)u² + 2bcT·after] ÷ 2bdT
+            let num = 2 * a * d * t * u + (c * b - a * d) * u * u + 2 * b * c * t * after;
+            return num.div_euclid(2 * b * d * t);
+        }
+        let (r0, r1) = (a as f64 / b as f64, c as f64 / d as f64);
+        let k = r1 / r0;
+        let ramped = r0 * t as f64 * (ops::pow(k, u as f64 / t as f64) - 1.0) / ops::log(k);
+        (ramped + r1 * after as f64).floor() as i128
+    }
+
+    /// How long a strip of `length` source flicks plays: until the ramp has read it all, or
+    /// to the ramp's end when it stops (rate 0) first.
+    pub fn span(&self, from: (i64, i64), length: i64) -> i64 {
+        let length = length.max(0) as i128;
+        if self.travel(from, self.over) >= length {
+            let (mut lo, mut hi) = (0i64, self.over);
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if self.travel(from, mid) >= length {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+            return lo;
+        }
+        if self.to.0 <= 0 {
+            return self.over;
+        }
+        let left = length - self.travel(from, self.over);
+        let (p, q) = (self.to.0 as i128, self.to.1.max(1) as i128);
+        self.over + (left * q + p - 1).div_euclid(p) as i64
+    }
 }
 
 impl Strip {
@@ -190,11 +259,17 @@ impl Strip {
         ((out - r#in) as i128 * rate.1 as i128 / rate.0.max(1) as i128) as i64
     }
 
+    /// The source flicks the strip has travelled `rel` flicks in, before any loop wraps it.
+    fn travel(&self, rel: i64) -> i128 {
+        match &self.ramp {
+            Some(r) => r.travel(self.rate, rel),
+            None => (rel as i128 * self.rate.0 as i128).div_euclid(self.rate.1.max(1) as i128),
+        }
+    }
+
     /// The source time at `rel` flicks into the strip, wrapped by the loop region.
     pub fn source_at(&self, rel: i64) -> i64 {
-        let src = self.r#in as i128
-            + (rel as i128 * self.rate.0 as i128).div_euclid(self.rate.1.max(1) as i128);
-        let src = src as i64;
+        let src = (self.r#in as i128 + self.travel(rel)) as i64;
         if !self.looped {
             return src;
         }
@@ -211,9 +286,7 @@ impl Strip {
     /// Whether the strip's end is its source's own end, where it needs no fade.
     fn ends_at_source_end(&self) -> bool {
         let dur = self.source.duration();
-        let end = self.r#in as i128
-            + (self.span as i128 * self.rate.0 as i128).div_euclid(self.rate.1.max(1) as i128);
-        let end = end as i64;
+        let end = (self.r#in as i128 + self.travel(self.span)) as i64;
         if !self.looped {
             return end >= dur;
         }
@@ -278,6 +351,10 @@ pub enum ProcKind {
     Limiter(LimiterSpec),
     Delay(DelaySpec),
     Pitch(PitchSpec),
+    /// #155: Processor: shaper, crush and modulate.
+    Shaper(ShaperSpec),
+    Crush(CrushSpec),
+    Modulate(ModulateSpec),
 }
 
 impl ProcKind {
@@ -289,6 +366,9 @@ impl ProcKind {
             ProcKind::Limiter(_) => "limiter",
             ProcKind::Delay(_) => "delay",
             ProcKind::Pitch(_) => "pitch",
+            ProcKind::Shaper(_) => "shaper",
+            ProcKind::Crush(_) => "crush",
+            ProcKind::Modulate(_) => "modulate",
         }
     }
 
@@ -475,6 +555,14 @@ pub struct Planted {
     pub sends_tap_post: bool,
     /// #1818: a delay empties its line when a seek restores it.
     pub delay_empties_at_seek: bool,
+    /// #204: synth strips reach the output after the master's limiter.
+    pub synth_around_master: bool,
+    /// #204: a synth's block grid starts at each seek, not at the graph's sample 0.
+    pub synth_grid_at_seek: bool,
+    /// #204: past its budget a synth's ring drops its oldest checkpoint.
+    pub synth_ring_drops_oldest: bool,
+    /// #204: an export renders its synths on 64-sample blocks.
+    pub synth_block_64: bool,
 }
 
 /// A processor as it runs.
@@ -485,6 +573,9 @@ enum Unit {
     Limiter(Limiter),
     Delay(Delay),
     Pitch(Pitch),
+    Shaper(Shaper),
+    Crush(Crush),
+    Modulate(Modulate),
 }
 
 #[derive(Clone)]
@@ -495,6 +586,10 @@ enum UnitState {
     Limiter(LimiterState),
     Delay(DelayState),
     Pitch(PitchState),
+    /// A shaper keeps nothing.
+    Shaper,
+    Crush(CrushState),
+    Modulate(ModulateState),
 }
 
 impl UnitState {
@@ -506,6 +601,9 @@ impl UnitState {
             UnitState::Limiter(s) => s.bytes(),
             UnitState::Delay(s) => s.bytes(),
             UnitState::Pitch(s) => s.bytes(),
+            UnitState::Shaper => 0,
+            UnitState::Crush(_) => 24,
+            UnitState::Modulate(s) => s.bytes(),
         }
     }
 }
@@ -525,6 +623,9 @@ impl Unit {
             ProcKind::Pitch(spec) => {
                 Unit::Pitch(Pitch::new(*spec, rate, planted.pitch_ignores_semitones))
             }
+            ProcKind::Shaper(spec) => Unit::Shaper(Shaper::new(*spec)),
+            ProcKind::Crush(spec) => Unit::Crush(Crush::new(*spec, rate)),
+            ProcKind::Modulate(spec) => Unit::Modulate(Modulate::new(spec, rate)),
         }
     }
     fn process(&mut self, block: &mut [f32], key: Option<&[f32]>) {
@@ -535,6 +636,9 @@ impl Unit {
             Unit::Limiter(l) => l.process(block),
             Unit::Delay(d) => d.process(block),
             Unit::Pitch(p) => p.process(block),
+            Unit::Shaper(u) => u.process(block),
+            Unit::Crush(u) => u.process(block),
+            Unit::Modulate(u) => u.process(block),
         }
     }
     fn state(&self) -> UnitState {
@@ -545,6 +649,9 @@ impl Unit {
             Unit::Limiter(l) => UnitState::Limiter(l.state.clone()),
             Unit::Delay(d) => UnitState::Delay(d.state.clone()),
             Unit::Pitch(p) => UnitState::Pitch(p.state.clone()),
+            Unit::Shaper(_) => UnitState::Shaper,
+            Unit::Crush(u) => UnitState::Crush(u.state),
+            Unit::Modulate(u) => UnitState::Modulate(u.state.clone()),
         }
     }
     fn set(&mut self, s: &UnitState, planted: &Planted) {
@@ -567,11 +674,14 @@ impl Unit {
                 }
             }
             (Unit::Pitch(p), UnitState::Pitch(s)) => p.state.clone_from(s),
+            (Unit::Crush(u), UnitState::Crush(s)) => u.state = *s,
+            (Unit::Modulate(u), UnitState::Modulate(s)) => u.state.clone_from(s),
             _ => {}
         }
     }
     /// Its tail, in flicks: to −120 dBFS for a reverb and a delay, its line for a limiter and a
-    /// pitch shifter, none for an eq or a compressor.
+    /// pitch shifter, its largest delay for modulate, none for an eq, a compressor, a shaper or
+    /// a crush.
     fn tail(&self, kind: &ProcKind, rate: i64) -> i64 {
         let samples = |n: i64| {
             let f = n as i128 * FLICKS as i128;
@@ -582,6 +692,7 @@ impl Unit {
             (_, ProcKind::Limiter(s)) => samples(s.latency(rate) as i64),
             (_, ProcKind::Delay(s)) => samples(Delay::tail(s, rate)),
             (_, ProcKind::Pitch(s)) => samples(Pitch::samples(s, rate) as i64),
+            (_, ProcKind::Modulate(s)) => samples(Modulate::tail(s, rate)),
             _ => 0,
         }
     }
@@ -658,6 +769,17 @@ pub struct Report {
     /// Its spacing, in flicks, and each checkpoint's t and bytes.
     pub spacing: i64,
     pub checkpoints: Vec<(i64, usize)>,
+}
+
+/// #204: a synth strip's report.
+pub struct SynthReport {
+    pub id: String,
+    pub preset: String,
+    pub voices: usize,
+    pub tail: i64,
+    /// The host clock's units its voices took to render.
+    pub spent: u64,
+    pub ring: Report,
 }
 
 /// Where each edge's delay line is, and how far a bus's strips are delayed.
@@ -751,410 +873,25 @@ pub struct Player {
     pre: Vec<f32>,
     edge: Vec<f32>,
     planted: Planted,
+    /// #204: each synth strip's index and its voice as it plays.
+    synths: Vec<(usize, crate::synth::play::Live)>,
+    /// #204: each synth strip's node taps, `<strip ID>/<node ID>`, by its place in `synths`.
+    synth_taps: Vec<Vec<(String, sha2::Sha256)>>,
+    /// #204: a host's clock, read around each synth block for its report; never for its sound.
+    pub clock: Option<Arc<dyn Fn() -> u64 + Send + Sync>>,
+    /// #204: what the planted synths routed around the master add after its limiter.
+    around: Vec<f32>,
     taps: Vec<sha2::Sha256>,
     /// #502: an export's delivery gain, as an amplitude, on the master ahead of its end limiter.
     pub delivery: f64,
+    /// #509: each bus's power bake, its output after its fader and ducking, then the master's own
+    /// strips; made only by [`Player::tapped`].
+    power: Option<Vec<crate::analysis::loudness::Power>>,
+    /// #525: strips a live play adds as it goes, rendered after the mix's own, in their order.
+    added: Vec<Strip>,
 }
 
-impl Player {
-    pub fn new(mix: Arc<Mix>, planted: Planted) -> Player {
-        let mut units = Vec::new();
-        let mut rings = Vec::new();
-        for (b, p) in mix.processors() {
-            units.push((
-                b,
-                p.id.clone(),
-                p.every.max(1),
-                Unit::new(&p.kind, mix.rate, &planted),
-            ));
-            rings.push(Ring::new(
-                p.budget.unwrap_or(RING_BUDGET),
-                planted.ring_drops_oldest,
-            ));
-        }
-        let n = 2 * BLOCK as usize;
-        let edges = Edges::new(&mix, &planted);
-        let lead = edges.lead;
-        let mut p = Player {
-            outs: vec![vec![0.0; n]; units.len()],
-            taps: units.iter().map(|_| sha2::Sha256::default()).collect(),
-            buses: vec![vec![0.0; n]; mix.buses.len()],
-            lines: edges.lengths.iter().map(|l| Line::new(*l)).collect(),
-            end: Limiter::new(
-                LimiterSpec::default(),
-                mix.rate,
-                planted.limiter_sample_peaks,
-            ),
-            end_spec: LimiterSpec::default(),
-            own: Ring::new(RING_BUDGET, planted.ring_drops_oldest),
-            edges,
-            mix,
-            units,
-            rings,
-            block: 0,
-            buf: vec![0.0; n],
-            pre: vec![0.0; n],
-            edge: vec![0.0; n],
-            read: n,
-            planted,
-            delivery: 1.0,
-        };
-        p.seek_graph(lead);
-        p.take_taps();
-        p.end.cut = false;
-        p
-    }
-
-    /// Fills `out` (interleaved stereo) from the current position, adding each processor's output
-    /// over the same samples to its tap.
-    pub fn read(&mut self, out: &mut [f32]) {
-        use sha2::Digest;
-        let mut at = 0;
-        while at < out.len() {
-            if self.read >= self.buf.len() {
-                self.render_block();
-            }
-            let n = (self.buf.len() - self.read).min(out.len() - at);
-            out[at..at + n].copy_from_slice(&self.buf[self.read..self.read + n]);
-            for (tap, o) in self.taps.iter_mut().zip(&self.outs) {
-                for x in &o[self.read..self.read + n] {
-                    tap.update(x.to_le_bytes());
-                }
-            }
-            self.read += n;
-            at += n;
-        }
-    }
-
-    /// #157: sets the master's end limiter to an export's ceiling, dBTP (a profile's
-    /// `limiter_ceiling`), in place of the limiter's default; like `delivery`, before the export
-    /// seeks.
-    pub fn set_ceiling(&mut self, dbtp: f64) {
-        self.end_spec.ceiling = dbtp;
-        self.end = Limiter::new(
-            self.end_spec,
-            self.mix.rate,
-            self.planted.limiter_sample_peaks,
-        );
-    }
-
-    /// #502: whether the master's end limiter has cut since the last seek.
-    pub fn limited(&self) -> bool {
-        self.end.cut
-    }
-
-    /// Each processor's ID and the SHA-256 of its output read since the last call.
-    pub fn take_taps(&mut self) -> Vec<(String, String)> {
-        use sha2::Digest;
-        let ids = self.units.iter().map(|u| u.1.clone());
-        let taps = self.taps.iter_mut().map(|t| {
-            let d = std::mem::take(t).finalize();
-            d.iter().map(|b| format!("{b:02x}")).collect::<String>()
-        });
-        ids.zip(taps).collect()
-    }
-
-    /// Moves to `sample`: restores the latest checkpoint at or before it that every processor's
-    /// ring holds, renders forward from there and returns what each processor did.
-    pub fn seek(&mut self, sample: i64) -> Vec<(String, Sought)> {
-        let sought = self.seek_graph(sample + self.edges.lead);
-        self.end.cut = false;
-        sought
-    }
-
-    /// Moves the graph, which runs `lead` samples ahead of what is heard, to `sample`.
-    fn seek_graph(&mut self, sample: i64) -> Vec<(String, Sought)> {
-        let target = sample.div_euclid(BLOCK);
-        // Each ring's latest checkpoint at or before the seek; the earliest of those is where
-        // the chain can restore together (the rings' grids nest, so the others hold it too).
-        let own = self.own.at_or_before(target * BLOCK).map(|(slot, _)| slot);
-        let best: Option<Vec<i64>> = self
-            .rings
-            .iter()
-            .zip(&self.units)
-            .map(|(r, u)| r.at_or_before(target * BLOCK).map(|(slot, _)| slot * u.2))
-            .chain(std::iter::once(own))
-            .collect();
-        let second = best.and_then(|b| b.into_iter().min()).filter(|s| {
-            self.own.get(*s).is_some()
-                && self
-                    .rings
-                    .iter()
-                    .zip(&self.units)
-                    .all(|(r, u)| s % u.2 == 0 && r.get(s / u.2).is_some())
-        });
-        let rate = self.mix.rate;
-        let from_block = match second {
-            Some(s) => {
-                for ((_, _, every, unit), ring) in self.units.iter_mut().zip(&self.rings) {
-                    if let Some(st) = ring.get(s / *every) {
-                        unit.set(st, &self.planted);
-                    }
-                }
-                if let Some(o) = self.own.get(s) {
-                    self.lines.clone_from(&o.lines);
-                    self.end.state.clone_from(&o.end);
-                }
-                (s * rate).div_euclid(BLOCK) + i64::from((s * rate).rem_euclid(BLOCK) != 0)
-            }
-            None => {
-                let mix = self.mix.clone();
-                for (u, (_, p)) in self.units.iter_mut().zip(mix.processors()) {
-                    u.3 = Unit::new(&p.kind, rate, &self.planted);
-                }
-                self.lines = self.edges.lengths.iter().map(|l| Line::new(*l)).collect();
-                self.end = Limiter::new(self.end_spec, rate, self.planted.limiter_sample_peaks);
-                0
-            }
-        };
-        self.block = from_block;
-        // #1163: a jump pre-rolls its tails; the planted reverb starts it without its tail, as it
-        // restores a checkpoint without one, at the block where the first sample heard leaves
-        // the reverb (every path is held back `lead` samples after it).
-        let tailless = target > from_block && self.planted.restores_without_tail;
-        let heard = (sample - self.edges.lead).div_euclid(BLOCK).max(from_block);
-        while self.block <= target {
-            if tailless && self.block == heard {
-                for (.., unit) in &mut self.units {
-                    if let Unit::Reverb(r) = unit {
-                        r.state = r.state.without_tail();
-                    }
-                }
-            }
-            self.render_block();
-        }
-        self.read = 2 * (sample - target * BLOCK) as usize;
-        let sought = Sought {
-            restored: second.map(|s| s * FLICKS),
-            rendered_from: second.unwrap_or(0) * FLICKS,
-        };
-        self.units.iter().map(|u| (u.1.clone(), sought)).collect()
-    }
-
-    /// Each processor's report.
-    pub fn reports(&self) -> Vec<Report> {
-        let rate = self.mix.rate;
-        self.units
-            .iter()
-            .zip(&self.rings)
-            .zip(self.mix.processors())
-            .map(|(((_, id, every, unit), ring), (_, p))| Report {
-                id: id.clone(),
-                kind: p.kind.name(),
-                tail: unit.tail(&p.kind, rate),
-                latency: p.kind.latency(rate),
-                budget: ring.budget(),
-                bytes: ring.bytes(),
-                peak: ring.peak(),
-                spacing: ring.every() * every * FLICKS,
-                checkpoints: ring
-                    .kept()
-                    .into_iter()
-                    .map(|(slot, b)| (slot * every * FLICKS, b))
-                    .collect(),
-            })
-            .collect()
-    }
-
-    /// The whole second whose checkpoint block `k` is, if any: the first block boundary at or
-    /// after each whole second.
-    fn second_of(&self, k: i64) -> Option<i64> {
-        let rate = self.mix.rate;
-        let s = (k * BLOCK).div_euclid(rate);
-        (k == 0 || s * rate > (k - 1) * BLOCK).then_some(s)
-    }
-
-    fn render_block(&mut self) {
-        let k = self.block;
-        if let Some(s) = self.second_of(k) {
-            for ((_, _, every, unit), ring) in self.units.iter().zip(self.rings.iter_mut()) {
-                if s % every == 0 && ring.wants(s / every) {
-                    let st = unit.state();
-                    let bytes = st.bytes();
-                    ring.put(s / every, k * BLOCK, st, bytes);
-                }
-            }
-            if self.own.wants(s) {
-                let st = Own {
-                    lines: self.lines.clone(),
-                    end: self.end.state.clone(),
-                };
-                let bytes = st.bytes();
-                self.own.put(s, k * BLOCK, st, bytes);
-            }
-        }
-        let mix = self.mix.clone();
-        let step = mix.step();
-        for b in &mut self.buses {
-            b.iter_mut().for_each(|x| *x = 0.0);
-        }
-        for s in &mix.strips {
-            // A bus's strips arrive as late as its latest input.
-            let t0 = (k * BLOCK - self.edges.strips[s.bus]) * step;
-            if s.start + s.span <= t0 || s.start >= t0 + BLOCK * step {
-                continue;
-            }
-            let fades = s.fade_lengths();
-            let (eg0, eg1, pan) = match &s.emitter {
-                Some(e) => {
-                    let (g0, p0) = self.emit_gain(e, t0);
-                    let (g1, p1) = self.emit_gain(e, t0 + BLOCK * step);
-                    (g0, g1, (p0, p1))
-                }
-                None => (1.0, 1.0, (s.pan, s.pan)),
-            };
-            let mono = s.source.channels == 1;
-            let out = &mut self.buses[s.bus];
-            for i in 0..BLOCK {
-                let t = t0 + i * step;
-                let gain_t = if self.planted.holds_gain_per_block {
-                    t0
-                } else {
-                    t
-                };
-                let env = s.envelope(t, gain_t, fades);
-                if env == 0.0 {
-                    continue;
-                }
-                let x = i as f64 / BLOCK as f64;
-                let g = env * (eg0 + (eg1 - eg0) * x);
-                let p = pan.0 + (pan.1 - pan.0) * x;
-                let (l, r) = s.source.read(s.source_at(t - s.start));
-                let (gl, gr) = if mono || s.emitter.is_some() {
-                    let (pl, pr) = emitter::pan_gains(p);
-                    let m = if mono { l } else { (l + r) * 0.5 };
-                    ((m as f64 * pl * g) as f32, (m as f64 * pr * g) as f32)
-                } else {
-                    let (a, b) = balance(l, r, p);
-                    ((a as f64 * g) as f32, (b as f64 * g) as f32)
-                };
-                out[2 * i as usize] += gl;
-                out[2 * i as usize + 1] += gr;
-            }
-        }
-        for &b in &mix.order {
-            let bus = &mix.buses[b];
-            let mut block = std::mem::take(&mut self.buses[b]);
-            for (u, ((ub, _, _, unit), o)) in
-                self.units.iter_mut().zip(self.outs.iter_mut()).enumerate()
-            {
-                if *ub != b {
-                    continue;
-                }
-                match self.edges.keys[u] {
-                    Some((kb, l)) => {
-                        self.edge.copy_from_slice(&self.buses[kb]);
-                        self.lines[l].pass(&mut self.edge);
-                        unit.process(&mut block, Some(&self.edge));
-                    }
-                    None => unit.process(&mut block, None),
-                }
-                o.copy_from_slice(&block);
-            }
-            if bus.sends.iter().any(|s| s.pre) {
-                self.pre.copy_from_slice(&block);
-            }
-            let g = if bus.mute { 0.0 } else { amp(bus.gain_db) };
-            // A sample's duck is read at the time of the sound it scales: its place in the
-            // graph less the bus's latency.
-            let t0 = (k * BLOCK - mix.latency[b]) * step;
-            for (i, f) in block.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                let (l, r) = balance(f[0], f[1], bus.pan);
-                let g = match &bus.duck {
-                    Some(d) => g * d.at(t0 + i as i64 * step),
-                    None => g,
-                };
-                f[0] = (l as f64 * g) as f32;
-                f[1] = (r as f64 * g) as f32;
-            }
-            if let Some(o) = bus.out {
-                match self.edges.out[b] {
-                    Some(l) => {
-                        self.edge.copy_from_slice(&block);
-                        self.lines[l].pass(&mut self.edge);
-                        for (d, x) in self.buses[o].iter_mut().zip(&self.edge) {
-                            *d += x;
-                        }
-                    }
-                    None => {
-                        for (d, x) in self.buses[o].iter_mut().zip(&block) {
-                            *d += x;
-                        }
-                    }
-                }
-            }
-            for (send, &l) in bus.sends.iter().zip(&self.edges.sends[b]) {
-                let tap = if send.pre && !self.planted.sends_tap_post {
-                    &self.pre
-                } else {
-                    &block
-                };
-                let g = amp(send.gain_db);
-                for (e, x) in self.edge.iter_mut().zip(tap) {
-                    *e = (f64::from(*x) * g) as f32;
-                }
-                self.lines[l].pass(&mut self.edge);
-                for (d, x) in self.buses[send.to].iter_mut().zip(&self.edge) {
-                    *d += x;
-                }
-            }
-            self.buses[b] = block;
-        }
-        // The master ends in its true-peak limiter, after its gain and pan.
-        self.buf.copy_from_slice(&self.buses[mix.master]);
-        if self.delivery != 1.0 {
-            for x in &mut self.buf {
-                *x = (f64::from(*x) * self.delivery) as f32;
-            }
-        }
-        self.end.process(&mut self.buf);
-        self.read = 0;
-        self.block = k + 1;
-    }
-
-    /// An emitter's gain and pan at `t`.
-    fn emit_gain(&self, e: &Emit, t: i64) -> (f64, f64) {
-        let p = (e.place)(t);
-        let d = [
-            p.source[0] - p.listener[0],
-            p.source[1] - p.listener[1],
-            p.source[2] - p.listener[2],
-        ];
-        let dist = ops::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        let model = if self.planted.inverse_only {
-            Model::Inverse
-        } else {
-            e.distance.model
-        };
-        let g = emitter::distance_gain(&e.distance, dist, model)
-            * emitter::cone_gain(
-                &e.cone,
-                p.forward,
-                p.source,
-                p.listener,
-                self.planted.cone_reversed,
-            );
-        // W3C PannerNode's equal-power azimuth: in the listener's horizontal plane, a source behind
-        // pans as its mirror in front, and the pan is azimuth ÷ 90°.
-        let ahead = [p.right[2], 0.0, -p.right[0]];
-        let x = d[0] * p.right[0] + d[2] * p.right[2];
-        let z = d[0] * ahead[0] + d[2] * ahead[2];
-        let pan = if x == 0.0 && z == 0.0 {
-            0.0
-        } else {
-            let az = ops::deg(ops::atan2(x, z));
-            let az = if az > 90.0 {
-                180.0 - az
-            } else if az < -90.0 {
-                -180.0 - az
-            } else {
-                az
-            };
-            az / 90.0
-        };
-        (g, pan)
-    }
-}
+mod player;
 
 /// A stereo pan of a stereo signal (W3C StereoPannerNode).
 fn balance(l: f32, r: f32, pan: f64) -> (f32, f32) {
@@ -1207,6 +944,7 @@ mod tests {
             r#in: 0,
             out: span,
             rate: (1, 1),
+            ramp: None,
             gain: Gain::Db(0.0),
             pan: 0.0,
             fade_in: None,
@@ -1216,6 +954,7 @@ mod tests {
             bus: 0,
             disabled: Vec::new(),
             emitter: None,
+            synth: None,
         };
         let master = Bus {
             id: "master".into(),

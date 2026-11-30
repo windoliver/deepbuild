@@ -232,6 +232,9 @@ impl Default for Startup {
 pub struct Choice {
     pub adapter: Identity,
     pub raw: wgpu::Adapter,
+    /// The instance the adapter came from, which a window's surface is made on (#177).
+    pub instance: wgpu::Instance,
+    pub instance_flags: wgpu::InstanceFlags,
     /// The table's features the adapter reports.
     pub reported: Vec<&'static str>,
     /// Those withheld at device creation by `--withhold` or a quirk row.
@@ -286,13 +289,21 @@ fn memory(a: &wgpu::Adapter) -> u64 {
     0
 }
 
+pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = backends;
+    desc.backend_options.noop.enable = backends == wgpu::Backends::NOOP;
+    desc.flags
+        .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
+    let made = wgpu::wgc::instance::Instance::new("wgpu", desc, None);
+    let flags = made.flags;
+    (unsafe { wgpu::Instance::from_core(made) }, flags)
+}
+
 /// Picks the adapter that grants the most of the tier's features, ties to the highest reported
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::PRIMARY,
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
+    let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
     let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
     let candidates: Vec<(Identity, Vec<&'static str>, wgpu::Adapter)> = match &startup.adapters {
         Some(test) => {
@@ -362,6 +373,8 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
             let choice = Choice {
                 adapter,
                 raw,
+                instance: instance.clone(),
+                instance_flags,
                 reported,
                 withheld,
                 quirks: startup.quirks.digest.clone(),

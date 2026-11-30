@@ -4,12 +4,12 @@
 // to sub-agents on a smaller model, and answers only with findings that cite a handle and the exact quote. Before
 // anything is written, each quote is checked at its handle and each handle against what that job was delivered; a
 // finding that fails either is dropped and logged. The install writes what is kept to the wiki.
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validate } from '@deepbuild/contracts';
+import { isRecord as isObj, validate } from '@deepbuild/contracts';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import type { Agent, JobRecord, Runner } from '@deepbuild/runner';
 import { knownOf, withoutQueries, type Candidate, type Known, type Wiki } from '@deepbuild/wiki';
@@ -18,10 +18,10 @@ import { usedBetween, type WindowReading } from './plan.js';
 import { CAP, NotFound, openSlicer, type Found, type Slice, type Slicer } from './slices.js';
 
 export { CAP, NotFound, claimId, openSlicer };
-export type { Found, Slice, Slicer };
+export type { Slice, Slicer };
 
-export type ReadingKind = 'install' | 'replay' | 'premise' | 'summary';
-export interface ReadingOptions {
+type ReadingKind = 'install' | 'replay' | 'premise' | 'summary';
+interface ReadingOptions {
   record: RecordStore;
   /** Every job of it starts here, of kind `read`. */
   runner: Runner;
@@ -40,8 +40,8 @@ export interface ReadingSpec {
   agent?: Agent;
 }
 /** A citation kept: its handle, its quote, how its source knew it and, for a transcript, its message's role. */
-export interface Cited { at: string; quote: string; known: Known; role?: string }
-export interface Finding { text: string; cites: Cited[] }
+interface Cited { at: string; quote: string; known: Known; role?: string }
+interface Finding { text: string; cites: Cited[] }
 export interface ReadingResult {
   /** `reading:<ULID>`. */
   reading: string;
@@ -88,7 +88,6 @@ const INSTALL = 'What should DeepBuild remember about each project from these se
 /** Text as quotes are compared: NFC, each whitespace run one space (design: Reading by reference). */
 const norm = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ');
 type Obj = { [key: string]: unknown };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function prompt(kind: ReadingKind, question: string, handles: readonly string[]): string {
   return [
@@ -380,25 +379,42 @@ const usage = (command: string): string => command === 'read'
   ? 'Usage: deep read <handle> [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]'
   : 'Usage: deep find [<query>] [--file <path>] [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]';
 
-/** `deep read <handle> --slice [<cursor>]`: one slice; a cut one ends with the command that continues it. */
-export async function readCommand(args: readonly string[]): Promise<number> {
-  return command('read', args, async (slicer, p) => {
+/**
+ * Asks the hub at a root for one slice or one find, for a process that can't read the evidence store itself: a started
+ * session's sandbox closes it (#3229). Undefined when no hub answers there.
+ */
+type AskHub = (root: string, params: { read: string; cursor?: string } | { find: string; cursor?: string; file?: { path: string; cwd: string } }) => Promise<unknown>;
+const readable = (root: string): boolean => { try { accessSync(join(root, 'evidence', 'records.jsonl'), constants.R_OK); return true; } catch { return false; } };
+/** `deep read <handle> --slice [<cursor>]`: one slice; a cut one ends with the command that continues it. `first` asks the hub whatever this process can read: the planted CLI's alone. */
+export async function readCommand(args: readonly string[], hub?: AskHub, first = false): Promise<number> {
+  return command('read', args, hub, first, async (slicer, p) => {
     const slice = await slicer.read(p.what, p.cursor);
     return p.json ? JSON.stringify(slice) : `${slice.text}${slice.next !== undefined ? `\ndeep read ${again(p, `--slice ${slice.next}`)}` : ''}`;
   });
 }
 /** `deep find <query>`: matching handles, a line of context each, capped as a slice is. */
-export async function findCommand(args: readonly string[]): Promise<number> {
-  return command('find', args, async (slicer, p) => {
+export async function findCommand(args: readonly string[], hub?: AskHub): Promise<number> {
+  return command('find', args, hub, false, async (slicer, p) => {
     const found = await slicer.find(p.what, p.cursor, undefined, p.file !== undefined ? { path: p.file, cwd: process.cwd() } : undefined);
-    return p.json ? JSON.stringify(found) : [...found.hits.map((h) => `${h.handle}  ${h.context}`), ...(found.next !== undefined ? [`deep find ${again(p, `--slice ${found.next}`)}`] : [])].join('\n');
+    const none = !found.hits.length && found.next === undefined;
+    const note = none && p.file === undefined && (p.what.match(/[\p{L}\p{M}\p{N}]+/gu)?.length ?? 0) > 1 ? `Nothing in the record holds ${JSON.stringify(p.what)} as one run of characters.` : undefined;
+    if (p.json) return JSON.stringify(note !== undefined ? { ...found, note } : found);
+    if (note !== undefined) return note;
+    // No hit says so in words, not as an empty line (#1812).
+    if (none) return p.file !== undefined ? `No session read or edited ${p.file}${p.what ? ` with ${JSON.stringify(p.what)} in it` : ''}.` : `Nothing in the record holds ${JSON.stringify(p.what)}.`;
+    return [...found.hits.map((h) => `${h.handle}  ${h.context}`), ...(found.next !== undefined ? [`deep find ${again(p, `--slice ${found.next}`)}`] : [])].join('\n');
   });
 }
-async function command(name: string, args: readonly string[], body: (slicer: Slicer, p: Parsed) => Promise<string>): Promise<number> {
+async function command(name: 'read' | 'find', args: readonly string[], hub: AskHub | undefined, first: boolean, body: (slicer: Pick<Slicer, 'read' | 'find' | 'close'>, p: Parsed) => Promise<string>): Promise<number> {
   const p = parse(name, args);
   if (typeof p === 'string') { console.error(p); return 2; }
-  let slicer: Slicer;
-  try { slicer = await openSlicer(p.root); } catch (error) {
+  let slicer: Pick<Slicer, 'read' | 'find' | 'close'>;
+  try {
+    const cursor = p.cursor !== undefined ? { cursor: p.cursor } : {};
+    const answer = hub && (first || !readable(p.root)) ? await hub(p.root, name === 'read' ? { read: p.what, ...cursor } : { find: p.what, ...cursor, ...(p.file !== undefined ? { file: { path: p.file, cwd: process.cwd() } } : {}) }) : undefined;
+    slicer = answer !== undefined ? { read: async () => answer as Slice, find: async () => answer as Found, close: () => undefined } : await openSlicer(p.root);
+  } catch (error) {
+    if (error instanceof NotFound) { console.error(`deep ${name}: ${error.message}`); return 1; }
     console.error(`deep ${name} ${p.what}: no record to read at ${p.root}: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }

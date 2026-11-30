@@ -18,6 +18,15 @@ export interface FoundMessage extends Message { session: string }
  */
 export const foldText = (text: string): string => text.toLowerCase().replace(/ς/g, 'σ');
 
+export const queryWords = (text: string): string[] => text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+export const spaceless = (word: string): boolean => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(word);
+export const holdsWords = (text: string, wanted: readonly string[]): boolean => {
+  const have = new Set(queryWords(text));
+  const lower = text.normalize('NFC').toLowerCase();
+  return wanted.every((w) => (spaceless(w) ? lower.includes(w) : have.has(w)));
+};
+export const indexTerms = (wanted: readonly string[]): string[][] => wanted.map((w) => [...new Set([foldText(w), foldText(w.normalize('NFD'))])]);
+
 const DDL = `
 CREATE VIRTUAL TABLE IF NOT EXISTS archive_text USING fts5(folded, content = '', contentless_delete = 1, tokenize = 'trigram case_sensitive 1');
 CREATE TABLE IF NOT EXISTS archive_messages (id INTEGER PRIMARY KEY, session TEXT NOT NULL, n INTEGER NOT NULL) STRICT;
@@ -33,7 +42,12 @@ const indexed = (db: Db): boolean => db.prepare("SELECT count(*) AS n FROM sqlit
  * so the log's own writes go between them; `stopped` ends it early, as at a close.
  */
 export async function refreshIndex(db: Db, read: (sha: string) => Promise<Message[] | undefined>, commit: (work: () => void) => void, stopped: () => boolean): Promise<void> {
-  commit(() => db.exec(DDL));
+  // No copy has ever landed: do not build an empty trigram index at every fresh hub's first archive pass.
+  // An existing index still needs its deletion pass even when the last transcript has gone.
+  if (!indexed(db)) {
+    if (!db.prepare('SELECT 1 FROM sessions WHERE transcript IS NOT NULL LIMIT 1').get()) return;
+    commit(() => db.exec(DDL));
+  }
   const gone = db.prepare('SELECT a.session FROM archive_sessions a LEFT JOIN sessions s ON s.id = a.session WHERE s.transcript IS NULL').pluck().all() as string[];
   const stale = db.prepare('SELECT s.id, s.transcript FROM sessions s LEFT JOIN archive_sessions a ON a.session = s.id WHERE s.transcript IS NOT NULL AND a.transcript IS NOT s.transcript ORDER BY s.id').all() as { id: string; transcript: string }[];
   const drop = (session: string) => {

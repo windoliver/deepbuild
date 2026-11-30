@@ -11,6 +11,7 @@
 //! times that surface's handoff frame by frame; `vello_gpu` answers the gate.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -37,7 +38,7 @@ use serde_json::{json, Map, Value};
 use crate::drawn::Page;
 use crate::groups::{self, Clock, Groups, Picture};
 use crate::session3::On;
-use crate::view3d::{pair, png, write_named};
+use crate::view3d::{pair, png, write_named, FLICKS_PER_SECOND};
 use crate::{effects, frames, parity, refused, status, App, Planted};
 
 /// One writer layer as the live view sees it.
@@ -65,6 +66,8 @@ struct Evaluated {
     packs: Arc<Vec<Named>>,
     /// #149: where the frame's pixels land on its look's paper.
     page: Option<Arc<Page>>,
+    /// The content-addressed store the call's images and normal pages are read from (#2053).
+    store: Option<PathBuf>,
 }
 
 /// The named operators of the packs a call installs, a folder or `{id, dir}` each.
@@ -84,7 +87,7 @@ pub(crate) fn packs_of(call: &Value) -> Result<Vec<Named>, Value> {
 
 fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     let bad = |what: &str| refused("bad_input", what);
-    let doc = call["doc"]
+    let mut doc = call["doc"]
         .as_object()
         .cloned()
         .ok_or_else(|| bad("doc is an object"))?;
@@ -106,6 +109,9 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
         }
     }
     let t = call["t"].as_i64().unwrap_or(0);
+    // #269: the document's logic items run from the call's assets through t.
+    let frames = [t.max(0) as u64];
+    crate::grids2d::bake(&mut doc, call, (&frames, FLICKS_PER_SECOND), app.planted)?;
     let record = Record {
         pinned: t,
         ..deep_marks_render::record(call.as_object().expect("a call is an object"))
@@ -115,6 +121,7 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     let mut state = program.state();
     program.evaluate(t, eval::Validity::Full, &mut state);
     let mut items = eval::items(&doc, &program, &state);
+    crate::grids2d::fill(&doc, &mut items, t);
     // #149: a 2D film's camera places its items, and no 3D layer comes of it.
     let view = deep_canvas_marks::drawn::view_of(&doc, &mut items);
     if let Some(v) = &view {
@@ -156,7 +163,10 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
         } else {
             deep_canvas_marks::look::Distance::Everywhere
         };
-        (layer::palette_where(&call["look"], "light", at)?, None)
+        (
+            layer::palette_where(&palette_look(app, &call["look"]), "light", at)?,
+            None,
+        )
     } else if role_map {
         let palette = layer::palette(&call["look"], "light")?;
         let look = Look3::from_roles(palette.clone());
@@ -168,10 +178,13 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     };
     let planted = match app.planted {
         Some(Planted::SectorsSourceOver) => scene::Planted::SectorsSourceOver,
-        _ => scene::Planted::None,
+        _ => crate::lightfx::scene_plant(app.composed()).unwrap_or(scene::Planted::None),
     };
-    let frame = scene::frame_planted(&flat_doc, &flat, (&palette, &ty), &record, 1.0, planted)
+    let mut frame = scene::frame_planted(&flat_doc, &flat, (&palette, &ty), &record, 1.0, planted)
         .map_err(|r| refused(r.code, r.path))?;
+    // #2053: each lit image's normal page, read from the call's store as stored.
+    let store = call["store"].as_str().map(PathBuf::from);
+    gpu::pages(&mut frame, store.as_deref())?;
     let layers = frame
         .layers
         .iter()
@@ -188,7 +201,7 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     let gpu = match look3 {
         Some((look, themed)) => {
             let whole = Value::Object(doc.clone());
-            let scene = evaluate3(&whole, t, &look, &mut Labels::sharing(app.memo.clone()))
+            let scene = evaluate3(&whole, t, &look, &mut Labels::new())
                 .map_err(|r| refused(r.code, r.path))?;
             let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
             let settings = effects::settings(
@@ -226,7 +239,24 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
         gpu,
         roles: Arc::new(roles),
         page,
+        store,
     })
+}
+
+/// The look the palette's check reads: whole, or under #1857's planted parser without its line
+/// profiles' breaks, which that check refuses and the palette never reads.
+fn palette_look<'a>(app: &App, look: &'a Value) -> std::borrow::Cow<'a, Value> {
+    if app.planted != Some(Planted::ProfileAdmitsZeroBreaks) {
+        return std::borrow::Cow::Borrowed(look);
+    }
+    let mut look = look.clone();
+    let lines = look.get_mut("lines").and_then(Value::as_object_mut);
+    for line in lines.into_iter().flat_map(|m| m.values_mut()) {
+        if let Some(profile) = line.get_mut("profile").and_then(Value::as_object_mut) {
+            profile.remove("breaks");
+        }
+    }
+    std::borrow::Cow::Owned(look)
 }
 
 /// The bare `Type` of a call's look with its drawn fields, for a document of its size (#149).
@@ -247,8 +277,10 @@ pub(crate) fn drawn_type(app: &App, look: &Value, doc: &Map<String, Value>) -> R
     if def.get("roles").is_none() {
         return Ok(Type::default());
     }
-    let drawn =
-        deep_canvas_marks::drawn::read_look(def, size).map_err(|r| refused(r.code, r.path))?;
+    // A drawn field's refusal names its field as `path`, as a look's own check does (#1857).
+    let unguarded = app.planted == Some(Planted::ProfileAdmitsZeroBreaks);
+    let drawn = deep_canvas_marks::drawn::read_look_in(def, size, unguarded)
+        .map_err(|r| json!({"ok": false, "code": r.code, "path": r.path, "reason": r.path}))?;
     Ok(Type {
         drawn,
         first_rim: app.planted == Some(Planted::RimKeepsFirst),
@@ -296,6 +328,17 @@ fn path_of(app: &App, l: &Layer2) -> Value {
         return missing(&item);
     }
     gpu::refusal(marks()).unwrap_or_else(|| json!("gpu_layer"))
+}
+
+/// The GPU layer's drawing options a planted program sets.
+fn options_of(planted: Option<Planted>) -> Options {
+    Options {
+        shifts_fill: planted == Some(Planted::ShiftsFillTwoCodes),
+        multiply_as_screen: planted == Some(Planted::GpuLayerMultiplyAsScreen),
+        grid_picks_first: planted == Some(Planted::GridRoleBeforeRebuild),
+        grid_keeps_previous: planted == Some(Planted::GridKeepsPreviousStep),
+        ..Options::default()
+    }
 }
 
 /// What a drawing on the app's device asks beyond its marks.
@@ -352,7 +395,7 @@ fn vello_picture(
             canonical: true,
             base: base.as_ref(),
             keep,
-            planted,
+            planted: planted.and_then(Planted::composed),
             guard: guard.as_ref(),
             other: other.as_ref(),
             page: page.as_deref(),
@@ -408,10 +451,7 @@ fn draw2(
         "vello_cpu" => layer::vello(marks, size),
         "gpu_layer" => {
             gate(app, marks)?;
-            let options = Options {
-                shifts_fill: app.planted == Some(Planted::ShiftsFillTwoCodes),
-                ..Options::default()
-            };
+            let options = options_of(app.planted);
             let asks = Asks {
                 options,
                 ..Asks::default()
@@ -422,22 +462,32 @@ fn draw2(
             if let Some(item) = layer::gpui_lacks(marks.iter().map(|m| &**m)) {
                 return Err(missing(&item));
             }
-            gpui2(app, marks, size)
+            gpui2(app, marks, size, ev.store.as_deref())
         }
     }
 }
 
 #[cfg(target_os = "macos")]
-fn gpui2(app: &mut App, marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
+fn gpui2(
+    app: &mut App,
+    marks: &[Arc<Drawn>],
+    size: [u32; 2],
+    store: Option<&std::path::Path>,
+) -> Result<image::RgbaImage, Value> {
     let planted = layer::Planted {
         shifts_glyphs: app.planted == Some(Planted::ShiftsGlyphQuads),
         paths_apart: app.planted == Some(Planted::SectorsSourceOver),
     };
-    layer::gpui(&mut app.cx, marks, size, planted)
+    layer::gpui(&mut app.cx, marks, size, planted, store)
 }
 
 #[cfg(not(target_os = "macos"))]
-fn gpui2(_: &mut App, _: &[Arc<Drawn>], _: [u32; 2]) -> Result<image::RgbaImage, Value> {
+fn gpui2(
+    _: &mut App,
+    _: &[Arc<Drawn>],
+    _: [u32; 2],
+    _: Option<&std::path::Path>,
+) -> Result<image::RgbaImage, Value> {
     Err(refused(
         "unsupported_platform",
         "GPUI draws a 2D writer layer on its Metal renderer, on macOS",
@@ -641,117 +691,7 @@ fn draw3(app: &App, ev: &Evaluated, l: &Layer2, keep: bool) -> Result<Picture, V
     })
 }
 
-/// Compositing in linear light, inside a 3D writer layer (Frame and group: blend modes).
-mod linear {
-    use super::*;
-
-    fn decode(c: u8) -> f64 {
-        deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
-    }
-
-    fn encode(v: f64) -> u8 {
-        (deep_canvas::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0).round() as u8
-    }
-
-    /// A straight sRGB-encoded pixel as linear light, premultiplied.
-    fn lin(p: &image::Rgba<u8>) -> [f64; 4] {
-        let a = f64::from(p[3]) / 255.0;
-        [decode(p[0]) * a, decode(p[1]) * a, decode(p[2]) * a, a]
-    }
-
-    /// `source` (straight sRGB-encoded) composited into `acc` (linear light, premultiplied) at
-    /// `alpha`, in `mode`.
-    fn blend_into(acc: &mut [[f64; 4]], source: &image::RgbaImage, alpha: f64, mode: Blend) {
-        for (d, p) in acc.iter_mut().zip(source.pixels()) {
-            let s = lin(p).map(|v| v * alpha);
-            let (ab, as_) = (d[3], s[3]);
-            if mode == Blend::Add {
-                *d = [0, 1, 2, 3].map(|i| (d[i] + s[i]).min(1.0));
-                continue;
-            }
-            if as_ == 0.0 {
-                continue;
-            }
-            let un = |c: &[f64; 4], a: f64| {
-                [0, 1, 2].map(|i| if a > 0.0 { (c[i] / a).min(1.0) } else { 0.0 })
-            };
-            let number = deep_canvas::blend::index(mode.name()).unwrap_or(0);
-            let b = deep_canvas::blend::mix(number, un(d, ab), un(&s, as_));
-            let mut out = [0.0; 4];
-            for i in 0..3 {
-                out[i] = s[i] * (1.0 - ab) + d[i] * (1.0 - as_) + as_ * ab * b[i];
-            }
-            out[3] = as_ + ab * (1.0 - as_);
-            *d = out;
-        }
-    }
-
-    /// A 3D writer layer's 2D `marks` over its 3D pixels `base`, every composite in linear light:
-    /// each run of marks outside a blended group drawn by Vello CPU and laid over source-over, and
-    /// each blended group's content blended in its mode.
-    pub fn over(
-        base: &image::RgbaImage,
-        marks: &[&Drawn],
-        size: [u32; 2],
-    ) -> Result<image::RgbaImage, Value> {
-        let mut acc: Vec<[f64; 4]> = base.pixels().map(lin).collect();
-        let picture = |run: Vec<Drawn>| {
-            layer::vello(&run.into_iter().map(Arc::new).collect::<Vec<_>>(), size)
-        };
-        let mut i = 0;
-        while i < marks.len() {
-            let found = marks[i..].iter().enumerate().find_map(|(k, d)| {
-                d.scopes.iter().enumerate().find_map(|(at, s)| match s {
-                    Scope::Opacity {
-                        item,
-                        alpha,
-                        blend: Some(b),
-                        ..
-                    } => Some((i + k, at, item.clone(), *alpha, *b)),
-                    _ => None,
-                })
-            });
-            let (start, end) = match &found {
-                Some((start, _, group, ..)) => (
-                    *start,
-                    marks[*start..]
-                        .iter()
-                        .position(|d| !d.scopes.iter().any(|s| s.item() == group))
-                        .map_or(marks.len(), |n| start + n),
-                ),
-                None => (marks.len(), marks.len()),
-            };
-            if start > i {
-                let before = picture(marks[i..start].iter().map(|d| (*d).clone()).collect())?;
-                blend_into(&mut acc, &before, 1.0, Blend::Normal);
-            }
-            if let Some((_, at, _, alpha, blend)) = found {
-                let inside = marks[start..end]
-                    .iter()
-                    .map(|d| Drawn {
-                        scopes: d.scopes[at + 1..].to_vec(),
-                        ..(*d).clone()
-                    })
-                    .collect();
-                blend_into(&mut acc, &picture(inside)?, alpha, blend);
-            }
-            i = end;
-        }
-        let mut out = image::RgbaImage::new(size[0], size[1]);
-        for (o, p) in out.pixels_mut().zip(&acc) {
-            let a = p[3];
-            if a > 0.0 {
-                *o = image::Rgba([
-                    encode(p[0] / a),
-                    encode(p[1] / a),
-                    encode(p[2] / a),
-                    (a * 255.0).round() as u8,
-                ]);
-            }
-        }
-        Ok(out)
-    }
-}
+mod linear;
 
 /// The marks a 2D surface draws, which the film's frames replace (#417).
 pub(crate) type Marks2 = Arc<Mutex<Arc<Frame2>>>;
@@ -769,6 +709,18 @@ pub(crate) struct Frame2 {
     pub print: Option<Arc<crate::print2d::Printing>>,
     /// #464: an indexed look's frame, which the index operator draws in place of Vello GPU.
     pub indexed: Option<Arc<crate::indexed::IndexFrame>>,
+    /// #462: the other looks this frame mixes with its own, through its shot's look regions.
+    pub mix: Option<Arc<Mix2>>,
+    /// #2053: the store its images are read from, if the call names one.
+    pub store: Option<PathBuf>,
+}
+
+/// #462: a 2D frame's look regions: each other look's frame, in the mix's key order after this
+/// frame's own, with (#463) the size of the crop it draws at where it isn't the whole frame, and
+/// the mix the composite pass reads.
+pub(crate) struct Mix2 {
+    pub frames: Vec<(Arc<Frame2>, Option<[u32; 2]>)>,
+    pub mix: crate::regions::Mix,
 }
 
 impl Frame2 {
@@ -780,9 +732,9 @@ impl Frame2 {
 /// A 2D writer layer drawn by Vello GPU into a GPU surface's slot, one pass a frame.
 struct Module2 {
     marks: Marks2,
-    groups: Option<Arc<Mutex<Groups>>>,
-    /// `--planted`: frames this session drew.
-    played: u64,
+    /// What draws the frame's own look, and each other look a frame mixes (#462).
+    painter: Painter,
+    mixed: Vec<Painter>,
     planted: Option<Planted>,
     vello: Option<Arc<Mutex<Vello2d>>>,
     built: Option<u64>,
@@ -791,10 +743,173 @@ struct Module2 {
     error: Arc<Mutex<Option<Value>>>,
     /// When the film's frame finished encoding Vello GPU's passes (#417).
     encoded: Option<crate::film::Encoded>,
-    /// #464: the textures a printed frame draws through, and what the call reads back.
-    stage: Option<Arc<crate::print2d::Stage>>,
+    /// #464: what the call reads back.
     taps: crate::print2d::Taps,
+    /// #462: each mixed look's render target, and the composite that mixes them into the slot.
+    targets: Vec<(wgpu::Texture, wgpu::TextureView)>,
+    composite: Arc<Mutex<crate::regions::Composite>>,
+}
+
+/// What draws one look's frame: its composited groups, its print stage and its index operator,
+/// kept from frame to frame.
+#[derive(Default)]
+struct Painter {
+    groups: Option<Arc<Mutex<Groups>>>,
+    /// `--planted`: frames it drew.
+    played: u64,
+    /// #464: the textures a printed frame draws through.
+    stage: Option<Arc<crate::print2d::Stage>>,
     indexer: Option<Arc<Mutex<crate::indexed::Indexer>>>,
+}
+
+/// One look's draw, recorded into an encoder when the frame's job runs.
+type Draw = Box<dyn FnOnce(&mut wgpu::CommandEncoder) -> Result<(), Value> + Send>;
+
+impl Painter {
+    /// Prepares `frame`'s draw into `target` of `size`, in the slot's format; `taps` reads its
+    /// linear and index targets back.
+    #[allow(clippy::too_many_arguments)]
+    fn draw(
+        &mut self,
+        device: &Device,
+        vello: &Arc<Mutex<Vello2d>>,
+        frame: Arc<Frame2>,
+        target: wgpu::TextureView,
+        size: [u32; 2],
+        options: Options,
+        planted: Option<Planted>,
+        taps: crate::print2d::Taps,
+    ) -> Draw {
+        let vello = vello.clone();
+        // #2053: images read from the call's store; with one, a frame ends once it is drawn.
+        let store = frame.store.clone();
+        let ends = store.is_some();
+        vello
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_store(store);
+        let (dev, queue) = (device.device.clone(), device.queue.clone());
+        // A composited group's passes record ahead of the frame, on their own command buffers.
+        let on_paper = frame
+            .page
+            .as_ref()
+            .is_some_and(|p| p.sheet.is_some() || p.relief.is_some());
+        let groups = (on_paper || groups::composited(frame.marks())).then(|| {
+            let mut clock = frame.clock;
+            if planted == Some(Planted::DissolveReadsPlayback) {
+                clock.t = (self.played * groups::FLICKS as u64 / 60) as i64;
+            }
+            self.played += 1;
+            let layers: Vec<&[Arc<Drawn>]> = frame.layers.iter().map(Vec::as_slice).collect();
+            let layer = groups::Layer {
+                layers: &layers,
+                size,
+                options,
+                clock,
+                roles: &frame.roles,
+                packs: &frame.packs,
+                canonical: false,
+                base: None,
+                keep: false,
+                planted: planted.and_then(Planted::composed),
+                guard: frame.guard.as_ref(),
+                other: None,
+                page: frame.page.as_deref(),
+                ground: true,
+            };
+            let mut v = vello.lock().unwrap_or_else(|e| e.into_inner());
+            let g = self
+                .groups
+                .get_or_insert_with(|| Arc::new(Mutex::new(Groups::new(&device.device))));
+            let done = g
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .compose(device, &mut v, &layer)
+                .map(|(done, ..)| done);
+            (g.clone(), done)
+        });
+        // #464: a printed frame draws its base and each ink's coverage into the stage, and the
+        // finish prints them into the target.
+        let printing = frame.print.clone();
+        let wants_linear = taps.wants_linear();
+        let stage = printing.as_ref().map(|p| {
+            let kept = self.stage.take().and_then(|s| Arc::try_unwrap(s).ok());
+            let s = Arc::new(crate::print2d::Stage::ensure(
+                kept,
+                &device.device,
+                FORMAT,
+                size,
+                p.print.separations.len(),
+                wants_linear,
+            ));
+            self.stage = Some(s.clone());
+            s
+        });
+        let indexer = self
+            .indexer
+            .get_or_insert_with(|| {
+                Arc::new(Mutex::new(crate::indexed::Indexer::new(&device.device)))
+            })
+            .clone();
+        Box::new(move |encoder| {
+            let base = stage.as_ref().map_or(&target, |s| &s.source.1);
+            let inked = printing.as_ref().map(|p| p.inked()).unwrap_or_default();
+            // Each ink's coverage first, each Vello GPU draw on its own encoder and submit, since
+            // its uploads land before any encoder that shares its buffers runs (#430).
+            let mut inks = Ok(());
+            if let (Some(p), Some(s)) = (&printing, &stage) {
+                for (k, items) in p.inks.iter().enumerate() {
+                    let mut own = dev.create_command_encoder(&Default::default());
+                    inks = inks.and(vello.lock().unwrap_or_else(|e| e.into_inner()).draw(
+                        &dev,
+                        &queue,
+                        &mut own,
+                        frame.marks().filter(|d| items.contains(d.mark.item())),
+                        size,
+                        &s.covs[k].1,
+                        options,
+                    ));
+                    queue.submit([own.finish()]);
+                }
+            }
+            let drawn = match (groups, &frame.indexed) {
+                // #464: an indexed look draws its marks through the index operator.
+                (_, Some(f)) => {
+                    let mut ix = indexer.lock().unwrap_or_else(|e| e.into_inner());
+                    ix.record(&dev, encoder, f, base, FORMAT, &taps.indices);
+                    Ok(())
+                }
+                (Some((g, done)), None) => done.map(|done| {
+                    let mut g = g.lock().unwrap_or_else(|e| e.into_inner());
+                    g.finish(&dev, encoder, &done, base, FORMAT, false);
+                }),
+                (None, None) => vello.lock().unwrap_or_else(|e| e.into_inner()).draw(
+                    &dev,
+                    &queue,
+                    encoder,
+                    frame.marks().filter(|d| !inked.contains(d.mark.item())),
+                    size,
+                    base,
+                    options,
+                ),
+            };
+            let drawn = drawn.and(inks);
+            if let (Ok(()), Some(p), Some(s)) = (&drawn, &printing, &stage) {
+                s.record(&dev, encoder, p, &target, FORMAT, wants_linear);
+                if let Some((t, _)) = s.linear.as_ref().filter(|_| wants_linear) {
+                    *taps.linear.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some((t.clone(), size));
+                }
+            }
+            if ends {
+                vello
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .frame_ended();
+            }
+            drawn
+        })
+    }
 }
 
 impl RenderModule for Module2 {
@@ -833,125 +948,124 @@ impl RenderModule for Module2 {
         let Some(vello) = self.vello.clone() else {
             return Vec::new();
         };
-        let (dev, queue) = (device.device.clone(), device.queue.clone());
         let frame = self.marks.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let (options, error, encoded) = (self.options, self.error.clone(), self.encoded.clone());
-        let target = target.clone();
-        // A composited group's passes record ahead of the frame, on their own command buffers.
-        let on_paper = frame
-            .page
-            .as_ref()
-            .is_some_and(|p| p.sheet.is_some() || p.relief.is_some());
-        let groups = (on_paper || groups::composited(frame.marks())).then(|| {
-            let mut clock = frame.clock;
-            if self.planted == Some(Planted::DissolveReadsPlayback) {
-                clock.t = (self.played * groups::FLICKS as u64 / 60) as i64;
-            }
-            self.played += 1;
-            let layers: Vec<&[Arc<Drawn>]> = frame.layers.iter().map(Vec::as_slice).collect();
-            let layer = groups::Layer {
-                layers: &layers,
-                size: target.size,
-                options,
-                clock,
-                roles: &frame.roles,
-                packs: &frame.packs,
-                canonical: false,
-                base: None,
-                keep: false,
-                planted: self.planted,
-                guard: frame.guard.as_ref(),
-                other: None,
-                page: frame.page.as_deref(),
-                ground: true,
-            };
+        let (options, planted) = (self.options, self.planted);
+        let (error, encoded) = (self.error.clone(), self.encoded.clone());
+        // #2742: what the looks' groups submit as they compose is timed on the GPU.
+        let _timed = encoded.as_ref().map(|e| e.spans.arm());
+        let size = target.size;
+        // #468: what the frame's draws encode, a composited group's included, from Vello GPU's
+        // count before them to its count once the job has drawn.
+        let before = vello.lock().unwrap_or_else(|e| e.into_inner()).fills();
+        let fills = {
+            let vello = vello.clone();
+            move || vello.lock().unwrap_or_else(|e| e.into_inner()).fills() - before
+        };
+        // #269: a film's grid images timed as it asks, and what they did handed over.
+        if let Some(enc) = &encoded {
             let mut v = vello.lock().unwrap_or_else(|e| e.into_inner());
-            let g = self
-                .groups
-                .get_or_insert_with(|| Arc::new(Mutex::new(Groups::new(&device.device))));
-            let done = g
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .compose(device, &mut v, &layer)
-                .map(|(done, ..)| done);
-            (g.clone(), done)
-        });
-        // #464: a printed frame draws its base and each ink's coverage into the stage, and the
-        // finish prints them into the slot.
-        let printing = frame.print.clone();
-        let wants_linear = self.taps.wants_linear();
-        let stage = printing.as_ref().map(|p| {
-            let kept = self.stage.take().and_then(|s| Arc::try_unwrap(s).ok());
-            let s = Arc::new(crate::print2d::Stage::ensure(
-                kept,
-                &device.device,
-                FORMAT,
-                target.size,
-                p.print.separations.len(),
-                wants_linear,
+            v.time_grids(&device.device, &device.queue, enc.grid_timings);
+        }
+        let grids = vello.clone();
+        let Some(mix) = frame.mix.clone() else {
+            let draw = self.painter.draw(
+                device,
+                &vello,
+                frame,
+                target.view.clone(),
+                size,
+                options,
+                planted,
+                self.taps.clone(),
+            );
+            let job: Job = Box::new(move |encoder| {
+                let drawn = draw(encoder);
+                if let Some(enc) = &encoded {
+                    *enc.at.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some((Instant::now(), fills()));
+                    let did = grids.lock().unwrap_or_else(|e| e.into_inner()).grid_frame();
+                    *enc.grids.lock().unwrap_or_else(|e| e.into_inner()) = Some(did);
+                }
+                *error.lock().unwrap_or_else(|e| e.into_inner()) = drawn.err();
+            });
+            return vec![("vello2d".into(), job)];
+        };
+        // #462: each look the frame mixes draws whole into its own target, then the composite
+        // mixes them into the slot.
+        let looks = 1 + mix.frames.len();
+        // Each look's target at the size it draws at: the frame's, or (#463) its crop's.
+        let sizes: Vec<[u32; 2]> = std::iter::once(size)
+            .chain(mix.frames.iter().map(|(_, c)| c.unwrap_or(size)))
+            .collect();
+        self.targets.truncate(looks);
+        for (j, at) in sizes.iter().enumerate() {
+            let fits = self
+                .targets
+                .get(j)
+                .is_some_and(|(t, _)| t.width() == at[0] && t.height() == at[1]);
+            if !fits {
+                let t = crate::regions::scratch(&device.device, *at, "look.regions render");
+                let v = t.create_view(&Default::default());
+                if j < self.targets.len() {
+                    self.targets[j] = (t, v);
+                } else {
+                    self.targets.push((t, v));
+                }
+            }
+        }
+        self.mixed.resize_with(mix.frames.len(), Painter::default);
+        let mut draws = vec![self.painter.draw(
+            device,
+            &vello,
+            frame,
+            self.targets[0].1.clone(),
+            size,
+            options,
+            planted,
+            self.taps.clone(),
+        )];
+        for (j, (f, _)) in mix.frames.iter().enumerate() {
+            draws.push(self.mixed[j].draw(
+                device,
+                &vello,
+                f.clone(),
+                self.targets[j + 1].1.clone(),
+                sizes[j + 1],
+                options,
+                planted,
+                crate::print2d::Taps::default(),
             ));
-            self.stage = Some(s.clone());
-            s
-        });
-        let taps = self.taps.clone();
-        let indexer = self
-            .indexer
-            .get_or_insert_with(|| {
-                Arc::new(Mutex::new(crate::indexed::Indexer::new(&device.device)))
-            })
-            .clone();
+        }
+        let views: Vec<wgpu::TextureView> = self.targets[..looks]
+            .iter()
+            .map(|(_, v)| v.clone())
+            .collect();
+        let (dev, queue) = (device.device.clone(), device.queue.clone());
+        let composite = self.composite.clone();
+        let slot = target.view.clone();
         let job: Job = Box::new(move |encoder| {
-            let base = stage.as_ref().map_or(&target.view, |s| &s.source.1);
-            let inked = printing.as_ref().map(|p| p.inked()).unwrap_or_default();
-            // Each ink's coverage first, each Vello GPU draw on its own encoder and submit, since
-            // its uploads land before any encoder that shares its buffers runs (#430).
-            let mut inks = Ok(());
-            if let (Some(p), Some(s)) = (&printing, &stage) {
-                for (k, items) in p.inks.iter().enumerate() {
-                    let mut own = dev.create_command_encoder(&Default::default());
-                    inks = inks.and(vello.lock().unwrap_or_else(|e| e.into_inner()).draw(
-                        &dev,
-                        &queue,
-                        &mut own,
-                        frame.marks().filter(|d| items.contains(d.mark.item())),
-                        target.size,
-                        &s.covs[k].1,
-                        options,
-                    ));
-                    queue.submit([own.finish()]);
-                }
+            // #463: the frame's GPU time runs from its first look's submit, so the looks drawn
+            // and submitted here count in it, not the composite alone.
+            let begun = Instant::now();
+            // Each look on its own encoder and submit: their draws share Vello GPU's buffers.
+            let mut drawn = Ok(());
+            for d in draws {
+                let mut own = dev.create_command_encoder(&Default::default());
+                drawn = drawn.and(d(&mut own));
+                queue.submit([own.finish()]);
             }
-            let drawn = match (groups, &frame.indexed) {
-                // #464: an indexed look draws its marks through the index operator.
-                (_, Some(f)) => {
-                    let mut ix = indexer.lock().unwrap_or_else(|e| e.into_inner());
-                    ix.record(&dev, encoder, f, base, FORMAT, &taps.indices);
-                    Ok(())
-                }
-                (Some((g, done)), None) => done.map(|done| {
-                    let mut g = g.lock().unwrap_or_else(|e| e.into_inner());
-                    g.finish(&dev, encoder, &done, base, FORMAT, false);
-                }),
-                (None, None) => vello.lock().unwrap_or_else(|e| e.into_inner()).draw(
-                    &dev,
-                    &queue,
-                    encoder,
-                    frame.marks().filter(|d| !inked.contains(d.mark.item())),
-                    target.size,
-                    base,
-                    options,
-                ),
-            };
-            let drawn = drawn.and(inks);
-            if let (Ok(()), Some(p), Some(s)) = (&drawn, &printing, &stage) {
-                s.record(&dev, encoder, p, &target.view, FORMAT, wants_linear);
-                if let Some((t, _)) = s.linear.as_ref().filter(|_| wants_linear) {
-                    *taps.linear.lock().unwrap_or_else(|e| e.into_inner()) =
-                        Some((t.clone(), target.size));
-                }
-            }
-            if let Some(at) = &encoded {
-                *at.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            let refs: Vec<&wgpu::TextureView> = views.iter().collect();
+            composite.lock().unwrap_or_else(|e| e.into_inner()).record(
+                &dev,
+                encoder,
+                &mix.mix,
+                &refs,
+                crate::regions::Depth::None,
+                &slot,
+                None,
+            );
+            if let Some(enc) = &encoded {
+                *enc.at.lock().unwrap_or_else(|e| e.into_inner()) = Some((begun, fills()));
             }
             *error.lock().unwrap_or_else(|e| e.into_inner()) = drawn.err();
         });
@@ -974,20 +1088,17 @@ pub(crate) fn open2(
     let error = Arc::new(Mutex::new(None));
     let module = Module2 {
         marks,
-        groups: None,
-        played: 0,
+        painter: Painter::default(),
+        mixed: Vec::new(),
         planted: app.planted,
         vello: None,
         built: None,
-        options: Options {
-            shifts_fill: app.planted == Some(Planted::ShiftsFillTwoCodes),
-            ..Options::default()
-        },
+        options: options_of(app.planted),
         error: error.clone(),
         encoded,
-        stage: None,
         taps,
-        indexer: None,
+        targets: Vec::new(),
+        composite: Default::default(),
     };
     let path = app.decision.path;
     let ui = app
@@ -1085,13 +1196,15 @@ pub fn window2d(app: &mut App, out: &str, call: &Value) -> Value {
             page: ev.page.clone(),
             print: None,
             indexed: None,
+            mix: None,
+            store: ev.store.clone(),
         };
         for l in &ev.layers {
             let path = path_of(app, l);
             paths.push(json!({"layer": l.id, "path": path}));
             match path.as_str() {
                 Some("gpui") => {
-                    let picture = picture_of(&gpui2(app, &l.marks, ev.size)?);
+                    let picture = picture_of(&gpui2(app, &l.marks, ev.size, ev.store.as_deref())?);
                     if surface.is_some() {
                         &mut over
                     } else {
@@ -1114,7 +1227,13 @@ pub fn window2d(app: &mut App, out: &str, call: &Value) -> Value {
                 None => return Err(path),
             }
         }
-        over.push(picture_of(&status_picture(app, call, &ev)?));
+        let mut status = status_picture(app, call, &ev)?;
+        if app.planted == Some(Planted::LightEveryChild) {
+            let marks = layer::status_marks(&ev.doc, &ev.items, &ev.record, &call["look"])?;
+            let palette = layer::palette(&call["look"], "light")?;
+            crate::lightfx::lit_status(&mut status, &marks, &ev.items, &palette);
+        }
+        over.push(picture_of(&status));
         app.window(ev.size)?;
         let opened = match surface {
             Some(marks) => Some(open2(
@@ -1274,6 +1393,8 @@ pub fn spike2d(app: &mut App, out: &str, call: &Value) -> Value {
             page: ev.page.clone(),
             print: None,
             indexed: None,
+            mix: None,
+            store: ev.store.clone(),
         };
         let (ui, error) = open2(
             app,

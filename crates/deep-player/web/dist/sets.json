@@ -1,0 +1,82 @@
+{
+  "compression": "brotli-11",
+  "sets": {
+    "figure": {
+      "modules": [
+        "data",
+        "input",
+        "look",
+        "marks2d",
+        "motion",
+        "text"
+      ],
+      "module_set_digest": "4c4ddb071a29db97fc8b3237cd92d1c3567daa3466bb734bcc536cc860690fda",
+      "wasm": {
+        "path": "crates/deep-player/web/dist/figure/player_bg.wasm",
+        "sha256": "5ce0f45b991d3eddaf3e4e95248da94fd1834903639bef4caf1b5278e68fd464"
+      },
+      "glue": {
+        "path": "crates/deep-player/web/dist/figure/player.js",
+        "sha256": "5e382809dc0fcfa445eb63a8c0688e4eade798a3527a73a08c427b6f39f473a2"
+      },
+      "compressed": 2556890
+    },
+    "game2d": {
+      "modules": [
+        "data",
+        "input",
+        "logic",
+        "look",
+        "marks2d",
+        "motion",
+        "physics",
+        "sandbox",
+        "text"
+      ],
+      "module_set_digest": "8e9c504b75a3a7d064cbec1fd107cb047ed7d92646a8c180a5e3789f31c6ac8b",
+      "wasm": {
+        "path": "crates/deep-player/web/dist/game2d/player_bg.wasm",
+        "sha256": "65bb22e35802f5de9816b66b1fb1b6c3b283f35d941446be18f90c92dfaeeaff"
+      },
+      "glue": {
+        "path": "crates/deep-player/web/dist/game2d/player.js",
+        "sha256": "956a13106e6f8a30665bbb68da6f7578c2ccd2390ddb4480514348b76052ccc8"
+      },
+      "compressed": 4977487
+    },
+    "full": {
+      "modules": [
+        "building",
+        "cells",
+        "data",
+        "effects",
+        "graph",
+        "input",
+        "logic",
+        "look",
+        "loop",
+        "marks2d",
+        "media",
+        "motion",
+        "net",
+        "physics",
+        "record",
+        "sandbox",
+        "scene3d",
+        "sheet",
+        "text",
+        "vector"
+      ],
+      "module_set_digest": "fc78102adbff1f2f8d4deabbe6be2114badc684ba93728939f83b3f5c636d06d",
+      "wasm": {
+        "path": "crates/deep-player/web/dist/full/player_bg.wasm",
+        "sha256": "3a979b1b9824a700b0ada1cf09a52f0d8dcaceb174ba314e6cef85539cd6e77f"
+      },
+      "glue": {
+        "path": "crates/deep-player/web/dist/full/player.js",
+        "sha256": "a3cbc71d1fd2cae1718272056d4c8b7fbbf44e3fd61bae2a991a9139933a79ed"
+      },
+      "compressed": 7973566
+    }
+  }
+}

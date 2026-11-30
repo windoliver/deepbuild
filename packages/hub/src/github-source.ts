@@ -10,6 +10,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Plant } from './plant.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
+import { forgeFetch } from '@deepbuild/github';
 
 type Obj = Record<string, unknown>;
 
@@ -25,6 +26,8 @@ export interface Reading { source_id: string; link: string; title: string; body:
 
 /** An issue's link in a prompt: its owner, repo and number. */
 export const ISSUE_LINK = /https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)(?![\d/])/;
+/** A failed prompt read, recorded once and shown on its session row until the next prompt. */
+export const ISSUE_UNREAD = "The issue couldn't be read:";
 
 /** A recording's answers, or none when the file can't be read. */
 async function recorded(file: string): Promise<Obj[]> {
@@ -45,12 +48,10 @@ export function recordedFetch(file: string): Fetch {
   };
 }
 /** The live API at `api`, the token as a bearer when set; a request that fails to reach it reads as a 599. */
-export function liveFetch(api: string, token: string | undefined): Fetch {
+export function liveFetch(api: string, token: string | undefined, signal?: AbortSignal): Fetch {
   return async (path, page) => {
-    const headers: Record<string, string> = { accept: 'application/vnd.github+json' };
-    if (token) headers.authorization = `Bearer ${token}`;
     try {
-      const res = await fetch(`${api}${path}?per_page=100&page=${page}`, { headers, signal: AbortSignal.timeout(20_000) });
+      const res = await forgeFetch(api, `${path}?per_page=100&page=${page}`, { token, signal: signal ?? AbortSignal.timeout(20_000) });
       const out: Record<string, string> = {};
       res.headers.forEach((v, k) => { out[k.toLowerCase()] = v; });
       return { status: res.status, headers: out, body: await res.json().catch(() => undefined) };
@@ -72,10 +73,8 @@ export function recordedGraphql(file: string): Graphql {
 /** The live GraphQL API at `api`, the token as a bearer when set; a request that fails to reach it reads as a 599. */
 export function liveGraphql(api: string, token: string | undefined): Graphql {
   return async (query, variables) => {
-    const headers: Record<string, string> = { accept: 'application/vnd.github+json', 'content-type': 'application/json' };
-    if (token) headers.authorization = `Bearer ${token}`;
     try {
-      const res = await fetch(`${api}/graphql`, { method: 'POST', headers, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20_000) });
+      const res = await forgeFetch(api, '/graphql', { method: 'POST', token, body: { query, variables }, signal: AbortSignal.timeout(20_000) });
       return { status: res.status, headers: {}, body: await res.json().catch(() => undefined) };
     } catch {
       return { status: 599, headers: {}, body: undefined };

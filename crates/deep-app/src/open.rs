@@ -10,7 +10,7 @@ use gpui_kit::*;
 
 use crate::address::{Address, Place};
 use crate::views::{self, Kind, Shipped, Slot};
-use crate::{record, states};
+use crate::{copy, record, states};
 
 /// How many opened addresses back and forward walk.
 pub const HISTORY: usize = 50;
@@ -35,6 +35,7 @@ pub struct Selection {
     opens: bool,
     /// When the address shown was opened, by the views' clock.
     opened_at: u64,
+    found_lines: std::collections::HashMap<String, String>,
 }
 
 impl Global for Selection {}
@@ -53,6 +54,27 @@ pub fn opened_session(cx: &App) -> Option<String> {
     current(cx)
         .filter(|address| address.place == Place::Session)
         .map(|address| address.id)
+}
+
+/// Whether `window` is the one you're at: the key window, or a replica's, which stands for one (#1461).
+fn key(window: &Window) -> bool {
+    window.is_window_active() || crate::shown::forced().is_some()
+}
+
+/// The session whose page is open in the key window, which the notifier posts nothing for (#326) and the window
+/// says instead (#3232): none when the window isn't key or shows another page.
+pub fn looking_at(cx: &mut App) -> Option<String> {
+    opened_session(cx).filter(|_| is_key(cx))
+}
+
+/// Whether the shell's window is the key one.
+pub fn is_key(cx: &mut App) -> bool {
+    let window = selection(cx).window;
+    window.is_some_and(|window| {
+        window
+            .update(cx, |_, window, _| key(window))
+            .unwrap_or(false)
+    })
 }
 
 /// The shell's window, which the menu bar's items and the table's keys act in (#1462).
@@ -156,19 +178,60 @@ pub struct Page {
     pub notice: Option<String>,
     /// The claim a session's page is at.
     pub claim: Option<String>,
+    pub message: Option<(String, String)>,
+}
+
+pub fn found(handle: &str, line: &str, cx: &mut App) {
+    selection(cx)
+        .found_lines
+        .insert(handle.to_owned(), line.to_owned());
+}
+
+type Label = gpui_kit::base::ObservedElement<Stateful<Div>>;
+
+pub(crate) fn at_labels(
+    claim: Option<Label>,
+    message: Option<(String, String)>,
+) -> impl Iterator<Item = Label> {
+    claim.into_iter().chain(message.map(|(handle, line)| {
+        views::label(ElementId::Name(handle.into()), line)
+            .h_auto()
+            .px(crate::chrome::sizes().space(1))
+    }))
 }
 
 /// What `region` draws as the page region; none while another region is.
 pub fn page_of(region: Region, cx: &App) -> Option<Page> {
-    let shown = &cx.try_global::<Selection>()?.shown;
+    let selection = cx.try_global::<Selection>()?;
+    let shown = &selection.shown;
+    let at = shown
+        .address
+        .as_ref()
+        .filter(|address| address.place == Place::Session)
+        .and_then(|session| Some((session, session.parameter.clone()?)));
+    let (claim, message) = match at {
+        Some((_, claim)) if crate::address::ulid(&claim) => (Some(claim), None),
+        Some((session, message)) => {
+            let letters: String = session
+                .id
+                .chars()
+                .filter(char::is_ascii_alphanumeric)
+                .collect();
+            let handle = format!("session:{letters}#{message}");
+            let line = selection
+                .found_lines
+                .get(&handle)
+                .cloned()
+                .unwrap_or_else(|| copy::fill("open.message", &[&message]));
+            (None, Some((handle, line)))
+        }
+        None => (None, None),
+    };
     (shown.region == Some(region)).then(|| Page {
         address: shown.address.as_ref().map(Address::to_string),
         notice: shown.notice.clone(),
-        claim: shown
-            .address
-            .as_ref()
-            .filter(|address| address.place == Place::Session)
-            .and_then(|address| address.parameter.clone()),
+        claim,
+        message,
     })
 }
 
@@ -189,7 +252,7 @@ enum Target {
 }
 
 fn no_match(text: &str) -> String {
-    format!("No match for \"{text}\"")
+    copy::fill("open.no_match", &[&text])
 }
 
 /// The pages an address can name by a shipped name: every shipped page but the list, its first section, the line and
@@ -272,22 +335,38 @@ fn closed(events: &[serde_json::Value], handle: &str) -> Option<String> {
             use chrono::TimeZone as _;
             chrono::Local.timestamp_millis_opt(ms as i64).single()
         })
-        .map(|at| format!(" at {}", at.format("%H:%M")))
-        .unwrap_or_default();
-    let through = match end["data"]["via"].as_str() {
-        Some("card") => " in the app".to_owned(),
-        Some("inbox") => " from deep inbox".to_owned(),
-        Some(via) => format!(" through {via}"),
-        None => String::new(),
+        .map(|at| copy::fill("open.at", &[&at.format("%H:%M")]))
+        .unwrap_or_default()
+        + &crate::reached::answered_by(events, handle)
+            .map_or_else(String::new, |by| copy::fill("open.by", &[&by]));
+    // A taste call answered where none of the pictures it judges was drawn says so (#3234); #3234's planted page reads it
+    // as an answer from the card.
+    let unseen = end["data"]["pictures"].as_array().is_some_and(|pictures| {
+        !pictures.is_empty() && pictures.iter().all(|picture| picture["shown"] != true)
+    }) && !crate::plain::planted("unseen-reads-as-card");
+    let through = match (end["data"]["via"].as_str(), unseen) {
+        (Some("card"), false) => copy::text("open.in_the_app").to_owned(),
+        (Some("card"), true) => copy::text("open.in_the_app_unseen").to_owned(),
+        (Some("inbox"), false) => copy::text("open.from_inbox").to_owned(),
+        (Some("inbox"), true) => copy::text("open.from_inbox_unseen").to_owned(),
+        (Some(via), false) => copy::fill("open.through", &[&via]),
+        (Some(via), true) => copy::fill("open.through_unseen", &[&via]),
+        (None, _) => String::new(),
     };
     // What the approved step did once it ran, from its call's own records (#2029).
     let receipt = crate::codes::receipt(events, handle)
-        .map(|receipt| format!(" {receipt}."))
+        .map(|receipt| copy::fill("open.receipt", &[&receipt]))
         .unwrap_or_default();
-    Some(format!(
-        "{question} {how}{answer}{at}{through}.{receipt} Nothing is left to answer.",
-        how = crate::codes::outcome(outcome, &capital(how)),
-        answer = answer.unwrap_or_default(),
+    Some(copy::fill(
+        "open.closed",
+        &[
+            &question,
+            &crate::codes::outcome(outcome, &capital(how)),
+            &answer.unwrap_or_default(),
+            &at,
+            &through,
+            &receipt,
+        ],
     ))
 }
 
@@ -305,7 +384,7 @@ fn resolve(address: &Address, window: &mut Window, cx: &mut App) -> (Target, Add
     let mut full = address.clone();
     let target = match address.place {
         Place::Session => match session_of(&address.id) {
-            Some(id) if archived(&id) => Target::Gone(format!("{text} was archived")),
+            Some(id) if archived(&id) => Target::Gone(copy::fill("open.archived", &[&text])),
             Some(id) => {
                 full.id = id;
                 Target::Shipped(Kind::Session)
@@ -320,7 +399,13 @@ fn resolve(address: &Address, window: &mut Window, cx: &mut App) -> (Target, Add
                 .any(|event| event["kind"] == "ask.created" && states::handle(event) == handle);
             if !asked {
                 Target::Gone(no_match(&text))
-            } else if states::is_open(&events, &handle) {
+            } else if states::is_open(&events, &handle)
+                || matches!(
+                    crate::kinds::hold(&events, &handle),
+                    Some(crate::kinds::Hold::Waiting(_))
+                )
+            {
+                // An answered yes the hub still holds shows its card's receipt, counting down with Undo (#1101).
                 Target::Ask(handle)
             } else {
                 closed(&events, &handle)
@@ -439,6 +524,20 @@ fn show(address: &Address, window: &mut Window, cx: &mut App) -> Result<Address,
         }
     }
     let (target, full) = resolve(address, window, cx);
+    // An address the window already shows changes nothing: no page selected again, no refresh (#1482).
+    if let Target::Shipped(kind) = &target {
+        let shown = &selection(cx).shown;
+        if shown.address.as_ref() == Some(&full)
+            && shown.region == Some(Region::Shipped(*kind))
+            && shown.notice.is_none()
+        {
+            // #1482's planted setter notifies what the window shows without comparing it first.
+            if crate::plain::planted("setter-skips-compare") {
+                views::notify_session_page(cx);
+            }
+            return Ok(full);
+        }
+    }
     let (region, notice) = match target {
         Target::Shipped(kind) => {
             select(kind, window, cx);
@@ -475,6 +574,7 @@ fn show(address: &Address, window: &mut Window, cx: &mut App) -> Result<Address,
         notice,
     };
     if changed {
+        crate::find::close(window, cx);
         selection(cx).opened_at = views::now();
     }
     window.refresh();
@@ -489,7 +589,8 @@ fn hand_keys(region: Region, window: &mut Window, cx: &mut App) {
     let Region::Shipped(kind) = region else {
         return;
     };
-    if views::list_has_keys(window) || crate::words::focused(window) {
+    // A narrow window hides the list behind the page it opened, so the list's keys go to the page (#1808).
+    if (views::list_has_keys(window) && !views::narrow()) || crate::words::focused(window) {
         return;
     }
     let Some(dock) = dock(cx) else {
@@ -521,8 +622,12 @@ fn push(address: Address, cx: &mut App) {
 /// Opens `address`: shows its page, and it becomes the last address you opened. What the window shows: the address in
 /// full, or what became of the one asked for.
 pub fn open(address: &Address, window: &mut Window, cx: &mut App) -> Result<String, String> {
-    // Something was opened: the window no longer opens on its own (#1461).
-    selection(cx).opens = false;
+    // Something was opened: the window no longer opens on its own (#1461). What you open shows in a narrow window,
+    // where the list hides behind the page; what the window opens on by itself leaves it showing what it showed (#1808).
+    let yours = !std::mem::replace(&mut selection(cx).opens, false);
+    if yours {
+        views::show_page_region(true, cx);
+    }
     let full = show(address, window, cx)?;
     push(full.clone(), cx);
     Ok(full.to_string())
@@ -580,7 +685,7 @@ pub fn skip_open(session: &str, window: &mut Window, cx: &mut App) {
 /// The planted `open` (#1460): through the app's hub connection it pastes one small PNG, which the hub keeps.
 #[cfg(feature = "plant-open-writes-event")]
 fn plant_write(cx: &mut App) {
-    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="; // copy-exception: a picture's bytes
     cx.background_spawn(async {
         let pasted = crate::hub::HubClient::app().and_then(|mut hub| {
             hub.call(
@@ -631,6 +736,7 @@ pub fn walk(back: bool, window: &mut Window, cx: &mut App) {
     };
     selection.at = to;
     let address = selection.opened[to].clone();
+    views::show_page_region(true, cx);
     let _ = show(&address, window, cx);
 }
 
@@ -721,6 +827,13 @@ pub fn next(cx: &mut App) {
     });
 }
 
+pub fn focus_list(cx: &mut App) {
+    let Some(window) = selection(cx).window else {
+        return;
+    };
+    let _ = window.update(cx, |_, window, cx| views::focus_list(window, cx));
+}
+
 thread_local! {
     /// The unread row whose page is open, by the one unread rule (#1461).
     static READER: std::cell::RefCell<crate::unread::Reader> = std::cell::RefCell::default();
@@ -755,16 +868,14 @@ pub fn tick(now: u64, cx: &mut App) {
                     !crate::plain::planted("read-needs-reopen") || since < opened_at
                 })
             });
-        let present = crate::unread::present(
-            window.is_window_active() || crate::shown::forced().is_some(),
-            crate::shown::seen(window),
-            views::last_input(),
-            now,
-        );
+        let seen = crate::shown::seen(window);
+        crate::card::look(window, seen, cx);
+        let present = crate::unread::present(key(window), seen, views::last_input(), now);
         let due = READER.with(|reader| reader.borrow_mut().due(row.as_deref(), present, now));
         if let Some(row) = due {
             record::mark_read(&row);
         }
+        crate::said::tick(now, key(window), cx);
         // #1461's planted app reads every row drawn in the list a second while you're present.
         if crate::plain::planted("read-when-drawn") {
             let drawn: Vec<String> = record::with_view(|view| {

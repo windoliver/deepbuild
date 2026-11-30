@@ -15,7 +15,7 @@ const run = promisify(execFile);
 export const WORKSPACE_FILE = '.deepbuild/workspace.json';
 /** What a workspace touches: an ID, the state source that reads it and that source's settings. */
 export interface Touch { id: string; source: string; [setting: string]: unknown }
-export interface WorkspaceFile { id: string; name: string; touches: Touch[] }
+interface WorkspaceFile { id: string; name: string; touches: Touch[] }
 type Items = Record<string, JsonValue>;
 type Source = Omit<StateSource, 'fixture'>;
 
@@ -35,7 +35,7 @@ const setBack = (change: StateChange): StateUndo => (change.was === null
 
 /** A reading's identity: the digest of its items, whatever read them, and the bytes the evidence store keeps it as. */
 export function reading(items: readonly StateItem[]): { digest: string; bytes: Uint8Array } {
-  const bytes = canonicalize([...items].sort((a, b) => (a.id < b.id ? -1 : 1)) as unknown as JsonValue);
+  const bytes = canonicalize([...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) as unknown as JsonValue);
   return { digest: sha256Hex(bytes), bytes };
 }
 /** Each item that differs from what was read then, through the source's own compare. */
@@ -68,7 +68,12 @@ export async function changePlan(source: Pick<StateSource, 'undo'>, change: Stat
 const IDENTITY = ['-c', 'user.name=DeepBuild', '-c', 'user.email=workspace@deepbuild.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.autocrlf=false'];
 const gitEnv = (): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_TERMINAL_PROMPT: '0' });
 async function git(folder: string, args: string[]): Promise<string> {
-  return (await run('git', [...IDENTITY, '-C', folder, ...args], { env: gitEnv(), maxBuffer: 64 * 1024 * 1024 })).stdout.trim();
+  try {
+    return (await run('git', [...IDENTITY, '-C', folder, ...args], { env: gitEnv(), maxBuffer: 64 * 1024 * 1024 })).stdout.trim();
+  } catch (error) {
+    // Named by its own call (#1349), so a failure says which git call it was, not the options around it.
+    throw Error(`git ${args[0]} failed: ${String((error as { stderr?: unknown }).stderr || (error as Error).message).trim()}`);
+  }
 }
 /** Commits everything in the folder, when anything changed. Answers whether it did. */
 export async function keepWork(folder: string, message: string): Promise<boolean> {
@@ -193,11 +198,14 @@ function gitFill(): StateSourceFill {
   });
 }
 function hostFill(): StateSourceFill {
+  let dir = '';
   let log = '';
   const append = (item: string, value: JsonValue): void => writeFileSync(log, `${JSON.stringify({ id: `c-${item}`, item, value })}\n`, { flag: 'a' });
   return fill('host', hostSource(() => log), {
     start() {
-      log = join(scratch('state-host'), 'changes.jsonl');
+      if (dir) rmSync(dir, { recursive: true, force: true });
+      dir = scratch('state-host');
+      log = join(dir, 'changes.jsonl');
       writeFileSync(log, '');
       append('port', 80);
       return [{ id: 'set-port', item: 'port', was: 80, to: 8080 }, { id: 'add-flag', item: 'flag', was: null, to: true }];
@@ -223,6 +231,7 @@ function documentFill(): StateSourceFill {
   const versions = (): string => join(dir, 'versions');
   return fill('document', documentSource(path, versions), {
     start() {
+      if (dir) rmSync(dir, { recursive: true, force: true });
       dir = scratch('state-document');
       writeFileSync(path(), 'one\n');
       return [

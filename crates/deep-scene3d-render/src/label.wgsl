@@ -8,8 +8,10 @@
 
 @group(2) @binding(0) var label_atlas: texture_2d_array<f32>;
 
-// A record's flags: its size is in m (those draw in the geometry pass).
+// A record's flags: its size is in m, or the sky's fog applies to it (#1992); those draw in the
+// geometry pass.
 const LABEL_WORLD: u32 = 1u;
+const LABEL_FOG: u32 = 512u;
 
 struct LabelOut {
     @builtin(position) pos: vec4<f32>,
@@ -36,7 +38,7 @@ fn label_vs(
     out.color = color;
     out.page = (flags >> 3u) & 31u;
     let c = line_frame.clip * vec4<f32>(p.xyz, 1.0);
-    if c.w <= 0.0 || (flags & LABEL_WORLD) != 0u {
+    if c.w <= 0.0 || (flags & (LABEL_WORLD | LABEL_FOG)) != 0u {
         out.pos = AWAY;
         return out;
     }
@@ -59,7 +61,7 @@ fn label_vs(
 fn label_fs(in: LabelOut) -> @location(0) vec4<f32> {
     let first = round(in.uv * vec2<f32>(textureDimensions(label_atlas).xy));
     let t = vec2<i32>(first + floor(in.pos.xy - in.corner));
-    let a = textureLoad(label_atlas, t, i32(in.page), 0).r;
+    let a = textureLoad(label_atlas, t, i32(in.page), 0).r * unpack4x8unorm(in.color).a;
     if a <= 0.0 || hidden(in.pos.xy, in.pos.z) {
         discard;
     }

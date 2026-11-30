@@ -11,47 +11,78 @@ mod access;
 mod ask;
 mod audio;
 mod bake;
+mod caption_design;
 mod capture;
+mod clip;
 mod costs;
+mod counting;
+mod data_hash;
+mod defaults;
 mod determinism;
 mod efficiency;
+mod entries;
 mod evidence;
 mod export;
+mod extended;
 mod familiar;
+mod fields;
 mod film;
 mod film_audit;
 mod film_layout;
+mod film_operator;
 mod film_viewer;
+mod films;
+mod forms;
 mod frames;
 mod function;
 mod gate;
 mod generated;
+mod generator;
 mod geometry;
 mod geometry_audit;
+mod golden;
 mod host;
 mod hub;
 mod input;
 mod jobs;
+mod joins;
 mod kept;
 mod kinds;
+mod kinds_word;
 mod kit;
 mod lengths;
 mod logic;
+mod maps;
+mod matched;
+mod math_twins;
 mod media;
 mod mixdown;
 mod modes;
+#[cfg(target_os = "macos")]
+mod momentum;
 mod narration;
+mod net;
+mod net_web;
+mod over3d;
+mod overflow;
 mod packs;
 mod physics;
+mod picks;
+mod pixels;
 mod placement;
 #[cfg(feature = "test-accent")]
 mod planted;
 mod played;
+mod points;
+mod ports;
+mod present;
+mod preview;
 mod print;
 mod probe;
 mod query;
 mod registries;
 mod retired;
+mod review;
 mod ring;
 mod runs;
 mod sandbox;
@@ -60,9 +91,12 @@ mod seams;
 mod serve;
 mod shaper;
 mod shared;
+mod sizes;
 mod snapshot;
 mod spatial;
 mod spawn;
+mod states;
+mod stepped;
 mod terminal;
 mod terrain;
 #[cfg(feature = "test-machines")]
@@ -73,68 +107,25 @@ mod test_sim;
 #[cfg(feature = "test-threads")]
 mod test_threads;
 mod time;
+mod timings;
+mod tour;
+mod track_call;
 #[cfg(any(
     feature = "test-json",
     feature = "test-debug-digest",
     feature = "test-accent",
     feature = "test-threads",
     feature = "test-scene3d-tie-by-order",
-    feature = "test-scene3d-reads-vector"
+    feature = "test-scene3d-reads-vector",
+    feature = "test-data-reads-logic-array"
 ))]
 mod twins;
 mod verdict;
 mod video;
+// #553: a match copy's media module, its voices and its audio thread.
+mod voiced;
+mod warps;
 mod workers;
-
-/// Every heap allocation the process makes while [`count_allocations`] runs, counted so the
-/// `frames` call can read how many the scheduler made in a frame (#387: "the scheduler
-/// allocates nothing per frame after warm-up"). Outside it nothing is counted, so the kit's
-/// threads, which allocate on every core at once, don't all contend for one counter.
-struct Counting;
-
-static COUNTING_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static ALLOCATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-fn count() {
-    if COUNTING_ON.load(std::sync::atomic::Ordering::Relaxed) {
-        ALLOCATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-// SAFETY: every call forwards to the system allocator unchanged; the counter is a relaxed atomic.
-unsafe impl std::alloc::GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-        count();
-        unsafe { std::alloc::System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
-        unsafe { std::alloc::System.dealloc(ptr, layout) }
-    }
-
-    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
-        count();
-        unsafe { std::alloc::System.alloc_zeroed(layout) }
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
-        count();
-        unsafe { std::alloc::System.realloc(ptr, layout, new_size) }
-    }
-}
-
-#[global_allocator]
-static COUNTING: Counting = Counting;
-
-/// What `f` returns and how many heap allocations the process made while it ran.
-pub fn count_allocations<T>(f: impl FnOnce() -> T) -> (T, u64) {
-    use std::sync::atomic::Ordering::Relaxed;
-    let before = ALLOCATIONS.load(Relaxed);
-    COUNTING_ON.store(true, Relaxed);
-    let out = f();
-    COUNTING_ON.store(false, Relaxed);
-    (out, ALLOCATIONS.load(Relaxed) - before)
-}
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
@@ -146,11 +137,14 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+pub use counting::count_allocations;
 use hub::{
     flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
     Planted, PressPhase, Process, RecordObject, Requirement, Scenario, Session, Show, Slot,
     Startup, Via,
 };
+use overflow::tame_overflow;
+pub use overflow::OVERFLOW;
 use shared::{Clock, CommitFault, Quota};
 
 fn bad_input() -> Value {
@@ -193,57 +187,6 @@ fn base64(text: &str) -> Option<Vec<u8>> {
         out.extend_from_slice(&three[..3 - pad]);
     }
     Some(out)
-}
-
-/// The marker a JSON number past f64's range is read as, so the document check can refuse it
-/// with `out_of_range` at its path instead of the whole line failing to parse.
-pub const OVERFLOW: &str = "\u{0}overflow:";
-
-/// A line whose numbers past f64's range (`1e999`) are rewritten as [`OVERFLOW`] strings, or
-/// `None` when it has none.
-fn tame_overflow(line: &str) -> Option<String> {
-    let bytes = line.as_bytes();
-    let mut out = String::with_capacity(line.len());
-    let mut i = 0;
-    let mut changed = false;
-    while i < bytes.len() {
-        let c = bytes[i];
-        if c == b'"' {
-            // A string, its escapes included, copied as it is.
-            let start = i;
-            i += 1;
-            while i < bytes.len() && bytes[i] != b'"' {
-                i += if bytes[i] == b'\\' { 2 } else { 1 };
-            }
-            i = (i + 1).min(bytes.len());
-            out.push_str(&line[start..i]);
-            continue;
-        }
-        if c == b'-' || c.is_ascii_digit() {
-            let start = i;
-            i += 1;
-            while i < bytes.len()
-                && matches!(bytes[i], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
-            {
-                i += 1;
-            }
-            let token = &line[start..i];
-            match token.parse::<f64>() {
-                Ok(n) if n.is_infinite() => {
-                    out.push_str(&format!(
-                        "\"{}{token}\"",
-                        OVERFLOW.replace('\u{0}', "\\u0000")
-                    ));
-                    changed = true;
-                }
-                _ => out.push_str(token),
-            }
-            continue;
-        }
-        out.push(c as char);
-        i += 1;
-    }
-    changed.then_some(out)
 }
 
 /// An optional field as `read` takes it: `Some(None)` when it's absent, `None` when `read` refuses it.
@@ -341,14 +284,24 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         None | Some(Some("rows")) => query::What::Rows,
         Some(Some("summary")) => query::What::Summary,
         Some(Some("why")) => query::What::Why,
+        Some(Some("logic")) => query::What::Logic,
+        Some(Some("refs_to")) => query::What::RefsTo,
+        Some(Some("cost")) => query::What::Cost,
         _ => return None,
+    };
+    // #1801: what `refs_to` names: an asset by its SHA-256, a keyed copy's table row as
+    // `<table>[<key>]`, a pack entry as `name@major`, else an item by its ID.
+    let named = match c.get("target") {
+        None => None,
+        Some(t) => Some(deep_canvas::refs::Name::of_target(t.as_str()?)),
     };
     let items = match c.get("items") {
         None => None,
         v => Some(strings(v)?),
     };
     let at = match c.get("at") {
-        None => Vec::new(),
+        // A number is the call's arrival on the clock (#548), not times it reads.
+        None | Some(Value::Number(_)) => Vec::new(),
         Some(v) => v
             .as_array()?
             .iter()
@@ -383,10 +336,16 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
             Some(p) => Some(p.as_str()?.to_string()),
         },
         track: optional(c.get("track"), |t| t.as_array().cloned())?.unwrap_or_default(),
+        steps: optional(c.get("steps"), |s| {
+            s.as_array()?.iter().map(Value::as_i64).collect()
+        })?
+        .unwrap_or_default(),
         t: match c.get("t") {
             None => 0,
             Some(t) => flicks(t.as_str()?)?,
         },
+        named,
+        by: optional(c.get("by"), |b| Some(b.as_str()?.to_string()))?,
     })
 }
 
@@ -411,6 +370,12 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     if let Some(g) = gate::parse_call(name, c) {
         return Some(Call::Gate(Box::new(g)));
     }
+    if let Some(p) = present::parse_call(name, c) {
+        return Some(Call::Present(p));
+    }
+    if let Some(p) = ports::parse_call(name, c) {
+        return Some(Call::Ports(Box::new(p)));
+    }
     let doc = || Some(c.get("doc")?.as_str()?.to_string());
     let time = |key: &str, default: i64| -> Option<i64> {
         match c.get(key) {
@@ -424,25 +389,36 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     };
     match name {
         "revisions" => return Some(Call::Revisions(doc()?)),
+        "track" => {
+            return Some(Call::Track {
+                doc: doc()?,
+                load: optional(c.get("load"), |l| l.as_array().cloned())?,
+            })
+        }
         "session" => {
             return Some(Call::Session {
                 doc: doc()?,
                 set: c.get("set").cloned().filter(Value::is_object),
             })
         }
-        "frame_hash" => {
+        "close" => return Some(Call::Close(doc()?)),
+        "session_table" => return Some(Call::SessionTable),
+        "encode_qualify" => return Some(Call::EncodeQualify(c.get("tool")?.as_str()?.to_string())),
+        "frame_hash" | "frame_planes" => {
             let frames = c.get("frames")?.as_array()?.iter().map(|f| {
                 let size = f.get("size")?.as_array().filter(|a| a.len() == 2)?;
                 let w = u32::try_from(size[0].as_u64()?).ok()?;
                 let h = u32::try_from(size[1].as_u64()?).ok()?;
                 Some(([w, h], f.get("bytes")?.as_str()?.to_string()))
             });
-            return Some(Call::FrameHash {
-                frames: frames.collect::<Option<_>>()?,
-                software: match c.get("adapter") {
-                    None => false,
-                    Some(a) => a.as_str()? == "software",
-                },
+            let frames = frames.collect::<Option<_>>()?;
+            let software = match c.get("adapter") {
+                None => false,
+                Some(a) => a.as_str()? == "software",
+            };
+            return Some(match name {
+                "frame_hash" => Call::FrameHash { frames, software },
+                _ => Call::FramePlanes { frames, software },
             });
         }
         "pixel_hash" => {
@@ -462,10 +438,26 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 a[1].as_str()?.to_string(),
             ]));
         }
+        // #1250: ⌘⇧C, Save clip's default key, and the player controls as actions.
+        "input" if clip::action_of(c.get("event")?).is_some() => {
+            return Some(Call::Clip {
+                panel: c.get("panel")?.as_str()?.to_string(),
+                action: clip::action_of(c.get("event")?)??,
+            })
+        }
+        "clips" => return Some(Call::Clips(c.get("panel")?.as_str()?.to_string())),
+        "presented" if c.contains_key("indices") => {
+            return Some(Call::PresentedIndices(
+                c.get("panel")?.as_str()?.to_string(),
+                c.get("indices")?.get("from")?.as_i64()?,
+            ))
+        }
         "input" => {
             return Some(Call::Input {
                 panel: c.get("panel")?.as_str()?.to_string(),
                 event: input::event(c.get("event")?)?,
+                t: optional(c.get("event")?.get("t"), Value::as_i64)?,
+                gesture: points::gesture(c.get("event")?),
             })
         }
         "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
@@ -486,38 +478,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 agent: acting(c)?.is_some(),
             })
         }
-        "activate" => {
-            return Some(Call::Activate {
-                window: match c.get("window")? {
-                    Value::Null => None,
-                    w => Some(w.as_str()?.to_string()),
-                },
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "thermal" => {
-            return Some(Call::Thermal {
-                hot: match c.get("state")?.as_str()? {
-                    "nominal" | "fair" => false,
-                    "serious" | "critical" => true,
-                    _ => return None,
-                },
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "hide_window" => {
-            return Some(Call::HideWindow {
-                window: c.get("window")?.as_str()?.to_string(),
-                hidden: c.get("hidden")?.as_bool()?,
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "frontmost" => {
-            return Some(Call::Frontmost {
-                window: c.get("window")?.as_str()?.to_string(),
-                front: c.get("frontmost")?.as_bool()?,
-                agent: acting(c)?.is_some(),
-            })
+        "activate" | "thermal" | "hide_window" | "frontmost" | "tick" => {
+            let report = placement::parse_report(name, c)?;
+            return Some(Call::Report(report, acting(c)?.is_some()));
         }
         "test_window" => {
             c.get("id")?.as_str()?;
@@ -598,7 +561,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
+        "logic" | "open_save" => return picks::parse(c).map(|l| Call::Logic(Box::new(l))),
         "terrain_rays" => return terrain::parse(c).map(|r| Call::TerrainRays(Box::new(r))),
+        "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
+        "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
+        "match" | "play_match" | "lobby" | "sockets" | "replay" => return net::parse(name, c),
         "packs" => return Some(Call::Packs),
         "install_pack" => {
             return Some(Call::InstallPack {
@@ -616,10 +583,26 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "registries" => return Some(Call::Registries),
         // #490: the closed function list's point and interval forms, and their search.
         "fn" => return Some(Call::Fn(Box::new(c.clone()))),
+        // #225: a vector field's integrated streams alone.
+        "streams" => {
+            return Some(Call::Streams {
+                doc: doc()?,
+                item: c.get("item")?.as_str()?.to_string(),
+            })
+        }
+        // #225: a vector field's streams, arrows and flow windows at t.
+        "vector_field" => {
+            return Some(Call::VectorField {
+                doc: doc()?,
+                item: c.get("item")?.as_str()?.to_string(),
+                t: optional(c.get("t"), |t| crate::time::eval_time(Some(t)))?,
+            })
+        }
         "path" => {
             return Some(Call::Path {
                 doc: doc()?,
                 item: c.get("item")?.as_str()?.to_string(),
+                t: optional(c.get("t"), |t| crate::time::eval_time(Some(t)))?,
             })
         }
         // #412: deep_kinds checks its own fields, so each refusal is error@2 at its path. It arrives on
@@ -627,9 +610,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "deep_kinds" => {
             let mut args = c.clone();
             args.remove("arrives");
+            // #548: a number `at` is its arrival, as `arrives` is.
+            if args.get("at").is_some_and(Value::is_number) {
+                args.remove("at");
+            }
             return Some(Call::Kinds(Value::Object(args)));
         }
         "sandbox" => return Some(Call::Sandbox),
+        "piece_checks" | "compiles" => return Some(Call::Count(name.into())),
         "provided" => return Some(Call::Provided(c.get("doc")?.as_str()?.to_string())),
         "validate" => {
             return Some(Call::Validate {
@@ -652,6 +640,13 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "migrate" => return Some(Call::Migrate(hash_named(c.get("to")?.as_str()?)?)),
         // #1901: the fingerprint kept output is keyed by, a kept draw, and the padded key input.
         "fingerprint" => return Some(Call::Fingerprint),
+        "ship" => {
+            return Some(Call::Ship {
+                bundle: c.get("bundle")?.as_str()?.to_string(),
+                chrome: c.get("chrome")?.as_str()?.to_string(),
+            })
+        }
+        "footprint" => return Some(Call::Footprint),
         "draw" => {
             let output = c.get("output")?.as_str()?;
             return Some(Call::Draw {
@@ -677,6 +672,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "seam_suite" => return seams::parse(c),
         "relay_client" => return seams::parse_client(c),
         "schedule" => return Some(Call::Schedule),
+        "golden_record" | "golden_verify" => {
+            return golden::parse(name, c).map(Call::RuntimeGolden)
+        }
         "rate" | "time" | "export" | "play" | "determinism" => {
             return crate::time::parse_call(name, c)
         }
@@ -701,8 +699,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 arrays: optional(c.get("arrays"), query::names)?.unwrap_or_default(),
                 paths: optional(c.get("paths"), query::names)?.unwrap_or_default(),
                 track: optional(c.get("track"), |t| t.as_array().cloned())?,
+                data_hash: flag("data_hash")?,
+                texts: flag("texts")?,
+                shown: flag("shown")?,
+                carried: flag("carried")?,
+                tour_pointer: flag("tour_pointer")?,
             })));
         }
+        "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
         "frames" => {
             // #856: a whole revision arriving at a frame's latch.
             let revise = match c.get("revise") {
@@ -720,6 +724,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 paced: flag("paced")?,
                 revise,
                 pixels: flag("pixels")?,
+                timings: flag("timings")?,
             })));
         }
         "settle" => {
@@ -795,7 +800,17 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
-        "verdict" => return Some(Call::Verdict(c.get("claim")?.as_str()?.to_string())),
+        "verdict" => {
+            // #1938: `against`, a verdict another run made on the claim, is an object or absent.
+            let against = match c.get("against") {
+                None => None,
+                Some(v) => Some(v.as_object().map(|_| v.clone())?),
+            };
+            return Some(Call::Verdict(
+                c.get("claim")?.as_str()?.to_string(),
+                against,
+            ));
+        }
         "verdicts" => return Some(Call::Verdicts(c.get("claim")?.as_str()?.to_string())),
         "answer" => {
             return Some(Call::Answer {
@@ -873,6 +888,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             });
         }
         _ => {}
+    }
+    if let Some(t) = kit::trial::parse_call(name, c) {
+        return Some(Call::Trial(Box::new(t)));
     }
     if let Some(r) = ring::parse_call(name, c) {
         return Some(Call::Ring(Box::new(r)));
@@ -973,6 +991,21 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     }
 }
 
+/// The record's objects by handle, as an input's `record` object gives them.
+fn record_objects(input: &Map<String, Value>) -> Option<BTreeMap<String, RecordObject>> {
+    entries(input, "record", |o| {
+        Some(RecordObject {
+            session: match o.get("session")? {
+                Value::Null => None,
+                v => Some(v.as_str()?.to_string()),
+            },
+            state: optional(o.get("state"), |s| Some(s.as_str()?.to_string()))?,
+            value: optional(o.get("value"), Value::as_f64)?,
+            as_of: optional(o.get("as_of"), Value::as_i64)?,
+        })
+    })
+}
+
 fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     let sessions = entries(input, "sessions", |s| {
         let p = s.get("process")?.as_object()?;
@@ -1029,10 +1062,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     .into_iter()
     .filter_map(|(d, f)| Some((d, f?)))
     .collect();
-    let seeds = entries(input, "docs", |d| Some(d.get("document").cloned()))?
-        .into_iter()
-        .filter_map(|(id, seed)| Some((id, seed?)))
-        .collect();
     let quotas = entries(input, "quotas", |q| {
         let cap = |k: &str| match q.get(k) {
             None => Some(None),
@@ -1112,20 +1141,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 .map(|e| runs::entry(e).map(|_| e.clone()))
                 .collect::<Option<Vec<_>>>()?,
         ),
-        _ => (
-            entries(input, "record", |o| {
-                Some(RecordObject {
-                    session: match o.get("session")? {
-                        Value::Null => None,
-                        v => Some(v.as_str()?.to_string()),
-                    },
-                    state: optional(o.get("state"), |s| Some(s.as_str()?.to_string()))?,
-                    value: optional(o.get("value"), Value::as_f64)?,
-                    as_of: optional(o.get("as_of"), Value::as_i64)?,
-                })
-            })?,
-            Vec::new(),
-        ),
+        _ => (record_objects(input)?, Vec::new()),
     };
     let claims = entries(input, "claims", |c| {
         let session = c.get("session")?.as_str()?.to_string();
@@ -1189,6 +1205,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                     .map(|o| o.get("label")?.as_str().map(str::to_string))
                     .collect::<Option<_>>()?,
                 slot,
+                deadline: c.get("deadline").and_then(Value::as_i64),
             })
         }
     };
@@ -1229,23 +1246,60 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_loop::PLANTED.contains(p)
                 || deep_canvas_media::PLANTED.contains(p)
                 // #1732's wrong programs live in the motion module's arrangement solve.
-                || deep_canvas_motion::arrange::PLANTED.contains(p)
+                || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p)
                 || *p == deep_canvas_motion::module::UNDECLARED_KIND_ACCEPTED
                 || deep_canvas_motion::module::PLANTED.contains(p)
+                || deep_canvas_motion::cues::planted(p)
                 || *p == deep_canvas_motion::lengths::ONE_VALUE
-                || deep_canvas_marks::arrays::PLANTED.contains(p)
-                // #1967's wrong programs live in the cells module's playback and conversion.
-                || deep_canvas_cells::recording::PLANTED.contains(p)
+                || deep_canvas_marks::arrays::PLANTED.contains(p) || deep_canvas_marks::atlas::PLANTED.contains(p) || *p == spatial::HIT_READS_QUADS || deep_canvas_marks::grid_image::PLANTED.contains(p)
+                // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
+                || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
+                || deep_canvas_export::lottie::PLANTED.contains(p)
+                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p)
+                // #540's in the input module's point control and scene3d's pointer math.
+                || deep_canvas_input::point::PLANTED.contains(p)
+                // #542's in the text field and the scroll control's router.
+                || deep_canvas_input::text::PLANTED.contains(p)
+                || deep_canvas_input::scroll::PLANTED.contains(p)
+                || deep_canvas_scene3d::pointer::PLANTED.contains(p)
+                // #538's in the cells, text and motion modules.
+                || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
+                || deep_canvas_marks::copy::PLANTED.contains(p)
+                || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
+                // #223's in the marks2d module's warp.
+                || deep_canvas_marks::warp::PLANTED.contains(p)
+                || deep_net::Planted::named(p).is_some()
+                // #297's in the text module's entry texts and the text control's range.
+                || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
+                || *p == deep_canvas_marks::entries::FIT_SKIPS_ENTRIES
+                || entries::PLANTED.contains(p)
+                || deep_net::PLANTED.contains(p)
+                || *p == deep_canvas_effects::particles::bursts::IGNORES_FOG
+                // #265's trail that keeps the points a copy read from predicted steps.
+                || *p == net::TRAIL_KEEPS_PREDICTED
+                // #225's in the data module's integrator; #2450's in its reading of axis titles.
+                || *p == deep_canvas_marks::vector_field::PLANTED_EULER
+                || *p == deep_canvas_marks::axes3d::TAKES_ANY_KIND
+                // #548's deep_query region map that lays the reads out by name.
+                || *p == logic::MAP_READS_BY_NAME
+                // #466's boil and blur in deep-show's frames.
+                || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
     let pack_planted = input
         .get("planted")
         .and_then(Value::as_str)
-        .filter(|p| familiar::PLANTED.contains(p))
+        .filter(|p| familiar::PLANTED.contains(p) || math_twins::PLANTED.contains(p))
         .map(str::to_string);
+    let logic_planted = crate::logic::planted(input.get("planted"))?;
+    // #551: the planted rate rule is the net kind's own, read at every check this run makes.
+    deep_net::kind::plant_rate_rule(module_planted.as_deref() == Some("net_rate_faster_only"));
     let planted = match input.get("planted").map(Value::as_str) {
         None => None,
+        Some(_) if logic_planted.is_some() => None,
         Some(None) => return None,
         Some(Some(_)) if module_planted.is_some() || pack_planted.is_some() => None,
         Some(Some(p)) => match placement_planted.flag(p) {
@@ -1257,6 +1311,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             None if export_planted(p).is_some() => export_planted(p),
             None if geometry_audit::planted(p).is_some() => geometry_audit::planted(p),
             None if physics::planted(p).is_some() => physics::planted(p),
+            None if stepped::planted(p).is_some() => stepped::planted(p),
+            None if clip::planted(p).is_some() => clip::planted(p),
             None => Some(match p {
                 "presents_unnamed_removal" => Planted::PresentsUnnamedRemoval,
                 "diffs_items_only" => Planted::DiffsItemsOnly,
@@ -1280,6 +1336,19 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "one_fifo_check_queue" => Planted::OneFifoCheckQueue,
                 "newest_layer_file_current" => Planted::NewestLayerFileCurrent,
                 "seeds_noise_from_clock" => Planted::SeedsNoiseFromClock,
+                "pixel_checks_hold_anywhere" => Planted::PixelChecksHoldAnywhere,
+                "light_from_whole_frame" => Planted::LightFromWholeFrame,
+                "reduction_leaves_out_last_rows" => Planted::ReductionLeavesOutLastRows,
+                "regression_asks_every_verdict" => Planted::RegressionAsksEveryVerdict,
+                "loop_checks_cached_by_doc" => Planted::LoopChecksCachedByDoc,
+                "stale_fix_never_rebases" => Planted::StaleFixNeverRebases,
+                "review_passes_on_yes" => Planted::ReviewPassesOnYes,
+                "review_sees_session" => Planted::ReviewSeesSession,
+                "keeps_bad_observation" => Planted::KeepsBadObservation,
+                "id_view_varies_by_run" => Planted::IdViewVariesByRun,
+                "ask_keyed_by_words" => Planted::AskKeyedByWords,
+                "asks_again_after_answer" => Planted::AsksAgainAfterAnswer,
+                "keeps_all_findings" => Planted::KeepsAllFindings,
                 "key_without_locale" => Planted::KeyWithoutLocale,
                 "key_without_reduced_motion" => Planted::KeyWithoutReducedMotion,
                 "key_hashes_positions" => Planted::KeyHashesPositions,
@@ -1297,6 +1366,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "counts_declared_as_reached" => Planted::CountsDeclaredAsReached,
                 "skips_snapshot_comparison" => Planted::SkipsSnapshotComparison,
                 "checks_expected_code_only" => Planted::ChecksExpectedCodeOnly,
+                "trusts_write_index" => Planted::TrustsWriteIndex,
                 "accepts_agent_decisions" => Planted::AcceptsAgentDecisions,
                 "every_digest_positive" => Planted::EveryDigestPositive,
                 "checks_share_only" => Planted::ChecksShareOnly,
@@ -1321,6 +1391,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "resolver_closes_task" => Planted::ResolverClosesTask,
                 "probe_from_depth" => Planted::ProbeFromDepth,
                 "probe_nearest_item" => Planted::ProbeNearestItem,
+                "render_back_2d_only" => Planted::RenderBack2dOnly,
+                "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
                 "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
                 "checks_skip_unknown_kind" => Planted::ChecksSkipUnknownKind,
                 "missing_kind_inconclusive" => Planted::MissingKindInconclusive,
@@ -1347,7 +1419,19 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "recipe_rules_twice" => Planted::RulesEvaluatedTwice,
                 "kit_tests_defaults_only" => Planted::KitDefaultsOnly,
                 "expander_hash_map_order" => Planted::ExpandsInHashOrder,
+                "expansion_drops_stroke" => Planted::ExpansionDropsStroke,
                 "migration_stops_at_first_fault" => Planted::MigrationFirstFault,
+                "migration_one_major_per_document" => Planted::MigrationOneMajor,
+                "migration_zero_as_left_out" => Planted::MigrationZeroAsLeftOut,
+                "migration_renames_params_only" => Planted::MigrationRenamesParamsOnly,
+                "migration_rewrites_channel_targets_only" => {
+                    Planted::MigrationRewritesChannelTargetsOnly
+                }
+                "store_migrated_params_under_saved_major" => {
+                    Planted::StoreMigratedParamsUnderSavedMajor
+                }
+                "loader_drops_moved_instances" => Planted::LoaderDropsMovedInstances,
+                "move_rewrites_kind_only" => Planted::MoveRewritesKindOnly,
                 "checkpoint_nearest_in_distance" => Planted::CheckpointNearestInDistance,
                 "merges_in_finish_order" => Planted::MergesInFinishOrder,
                 "runs_every_node" => Planted::RunsEveryNode,
@@ -1362,6 +1446,12 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "why_names_operator_only" => Planted::WhyNamesOperatorOnly,
                 "why_names_key_only" => Planted::WhyNamesKeyOnly,
                 "cuts_by_row_order" => Planted::CutsByRowOrder,
+                "refusal_names_first_ref" => Planted::RefusalNamesFirstRef,
+                "no_op_commits" => Planted::NoOpCommits,
+                "create_overwrites" => Planted::CreateOverwrites,
+                "refs_parents_only" => Planted::RefsParentsOnly,
+                "refs_read_one_layer" => Planted::RefsReadOneLayer,
+                "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -1405,6 +1495,12 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "assumes_bt601" => Planted::AssumesBt601,
                 "lookup_floors_frame_rate" => Planted::LookupFloorsFrameRate,
                 "seek_reads_proxy" => Planted::SeekReadsProxy,
+                // #210: a port's wrong programs.
+                "port_sends_on_seek" => Planted::PortSendsOnSeek,
+                "mute_leaves_port_sending" => Planted::MuteLeavesPortSending,
+                "gate_trusts_document_sound" => Planted::GateTrustsDocumentSound,
+                "web_export_keeps_port" => Planted::WebExportKeepsPort,
+                "web_export_checks_init_only" => Planted::WebExportChecksInitOnly,
                 "shipped_panels_ungated" => Planted::ShippedPanelsUngated,
                 "comparer_matches_hash" => Planted::ComparerMatchesHash,
                 "keeps_voices_on_switch" => Planted::KeepsVoicesOnSwitch,
@@ -1418,6 +1514,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "checker_fits_surface" => Planted::CheckerFitsSurface,
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
+                "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
                 // #499: the mix's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
@@ -1436,6 +1533,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             }),
         },
     };
+    media::plant_images(planted);
     let u32_field = |k: &str| match input.get(k) {
         None => Some(None),
         Some(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some),
@@ -1507,11 +1605,18 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             } else {
                 "at"
             };
-            (c.get(arrives), &clock)
+            // #548: a call that names no `arrives` may give its arrival as a number `at`.
+            let when = c.get(arrives).or_else(|| {
+                c.get("at")
+                    .filter(|t| t.is_number() && arrives == "arrives")
+            });
+            (when, &clock)
         })
         .map(|(at, clock)| match (at, clock) {
             (Some(t), Some(_)) => t.as_i64().filter(|t| *t >= 0),
+            // With no clock every call arrives at 0, so an arrival of 0 says nothing more.
             (None, None) => Some(0),
+            (Some(t), None) => t.as_i64().filter(|t| *t == 0),
             _ => None,
         })
         .collect::<Option<_>>()?;
@@ -1573,20 +1678,38 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             })
             .collect::<Option<_>>()?,
     };
+    // #210: the hours the shell holds quiet, each `{from, to}` in flicks.
+    let quiet_hours = match input.get("quiet_hours") {
+        None => Vec::new(),
+        Some(list) => list
+            .as_array()?
+            .iter()
+            .map(|h| Some((h.get("from")?.as_i64()?, h.get("to")?.as_i64()?)))
+            .collect::<Option<_>>()?,
+    };
     Some(Scenario {
+        quiet_hours,
         evidence: PathBuf::from(input.get("evidence")?.as_str()?),
         packs,
+        pack_checks: packs::checked::given(input)?,
+        job_tools: export::tools::parse(input.get("job_tools"))?,
         notes,
         installed,
         plugin_entries,
         gallery: optional(input.get("gallery"), |g| Some(PathBuf::from(g.as_str()?)))?,
+        review_model: optional(input.get("review_model"), |m| {
+            m.get("name")?.as_str()?;
+            m.get("replies")?.as_array()?;
+            Some(m.clone())
+        })?,
         corpus_runs,
         sessions,
         processes,
         panels,
         docs,
         docs_for,
-        record,
+        net: net::given(input)?,
+        record: std::sync::Arc::new(record),
         runs,
         claims,
         window,
@@ -1602,10 +1725,16 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         fault,
         planted,
         module_planted,
+        jobs: match input.get("jobs") {
+            None => Vec::new(),
+            Some(v) => v.as_array()?.clone(),
+        },
         pack_planted,
+        logic_planted,
         calls,
         at,
-        seeds,
+        seeds: shared::seeds(input)?,
+        recorded: Default::default(),
         state: optional(input.get("state"), |s| Some(PathBuf::from(s.as_str()?)))?,
         quotas,
         clock,
@@ -1623,6 +1752,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         devices: capture::Devices::parse(input)?,
         decode_caps: media::caps(input)?,
         audio: audio::parse(input.get("audio"))?,
+        delays: stepped::delays(input.get("delays"))?,
     })
 }
 
@@ -1641,160 +1771,9 @@ fn read_line(line: &str) -> Option<(Map<String, Value>, Scenario)> {
     Some((input, scenario))
 }
 
-fn answer(command: &str, startup: &Startup, line: &str) -> Value {
-    let Some((input, mut scenario)) = read_line(line) else {
-        return bad_input();
-    };
-    if scenario.planted.is_none() {
-        scenario.planted = startup.run_planted;
-    }
-    match command {
-        "run" => {
-            let replies = jobs::around(&scenario, startup, |background| {
-                let mut hub = hub::Hub::new(&scenario, startup);
-                hub.background = background;
-                hub.run_calls()
-            });
-            json!({"ok": true, "replies": replies})
-        }
-        "screen" => {
-            let (Some(out), Some(_)) = (input.get("out").and_then(Value::as_str), scenario.window)
-            else {
-                return bad_input();
-            };
-            // The time the window shows (a time or flicks, 0 by default) and its scale (#1162).
-            let t = match input.get("t") {
-                None => 0,
-                Some(Value::String(text)) => match hub::flicks(text) {
-                    Some(t) => t,
-                    None => return bad_input(),
-                },
-                Some(v) => match v.as_i64() {
-                    Some(t) => t,
-                    None => return bad_input(),
-                },
-            };
-            let scale = input.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-            if !(1.0..=4.0).contains(&scale) {
-                return bad_input();
-            }
-            screen(&scenario, startup, out, t, scale)
-        }
-        _ => bad_input(),
-    }
-}
-
-/// The virtual display clock `canvas` plays its calls on (#806): 120 Hz, the latch 2 ms before vsync,
-/// half a millisecond a check, and each call ten frames after the one before, so a patch is current
-/// at a latch before the next call arrives, as on the stand-in's clock (#384, #96).
-const CANVAS_CLOCK: (i64, i64, i64) = (120, 1_411_200, 352_800);
-const CANVAS_SPACING: i64 = 10 * (shared::FLICKS / 120);
-
-/// `deep-show canvas` (#806): the hub's canvas side, long-lived. Its world (a scenario's fields but
-/// `calls`, `clock` and `at`) is the hub's: the sessions it bound, the documents it minted, the
-/// record's objects, the claims, the window and card. Each call is played after every call before
-/// it, on the clock `canvas` keeps, and answered with its reply, so the replies are the stand-in's for
-/// the same calls in the same order. A fault holds only the call that sends it, not the earlier ones
-/// played again before it.
-struct CanvasSide {
-    world: Map<String, Value>,
-    calls: Vec<Value>,
-}
-
-impl CanvasSide {
-    fn scenario(&self, fault: bool) -> Option<Scenario> {
-        let mut input = self.world.clone();
-        if !fault {
-            input.remove("fault");
-        }
-        let (refresh_hz, lead, check) = CANVAS_CLOCK;
-        input.insert(
-            "clock".into(),
-            json!({"refresh_hz": refresh_hz, "lead": lead, "check": check}),
-        );
-        let calls: Vec<Value> = self
-            .calls
-            .iter()
-            .enumerate()
-            .map(|(i, c)| {
-                let mut c = c.clone();
-                let arrives = if ["deep_query", "geometry", "fn", "deep_kinds"]
-                    .iter()
-                    .any(|k| c["call"] == *k)
-                {
-                    "arrives"
-                } else {
-                    "at"
-                };
-                c[arrives] = json!((i as i64 + 1) * CANVAS_SPACING);
-                c
-            })
-            .collect();
-        input.insert("calls".into(), Value::Array(calls));
-        scenario(&input)
-    }
-
-    fn line(&mut self, startup: &Startup, line: &str) -> Value {
-        let Ok(Value::Object(input)) = serde_json::from_str::<Value>(line) else {
-            return bad_input();
-        };
-        if let Some(Value::Object(world)) = input.get("world") {
-            let before = std::mem::replace(&mut self.world, world.clone());
-            if self.scenario(false).is_none() {
-                self.world = before;
-                return bad_input();
-            }
-            return json!({"ok": true});
-        }
-        let Some(Value::Object(call)) = input.get("call") else {
-            return bad_input();
-        };
-        let mut call = call.clone();
-        let out = call.remove("out");
-        let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
-        self.calls.push(Value::Object(call));
-        let Some(scenario) = self.scenario(true) else {
-            self.calls.pop();
-            return bad_input();
-        };
-        match out.as_ref().and_then(Value::as_str) {
-            // The window as the calls leave it, drawn and written to `out`; the reply is the
-            // `screen` call's own, with the picture's size and each item's box beside it.
-            Some(out) if scenario.window.is_some() => {
-                let mut drawn = screen(&scenario, startup, out, 0, 1.0);
-                let Some(Value::Array(mut replies)) = drawn.get_mut("replies").map(Value::take)
-                else {
-                    return drawn;
-                };
-                let mut reply = replies.pop().unwrap_or(Value::Null);
-                for k in ["width", "height", "items"] {
-                    reply[k] = drawn[k].take();
-                }
-                json!({"ok": true, "reply": reply})
-            }
-            _ => {
-                let mut hub = hub::Hub::new(&scenario, startup);
-                let mut replies = hub.run_calls();
-                let reply = replies.pop().unwrap_or(Value::Null);
-                // #412: deep_kinds reads and changes nothing, so it leaves no call to replay.
-                if self.calls.last().and_then(|c| c.get("call")) == Some(&json!("deep_kinds")) {
-                    self.calls.pop();
-                }
-                let presented = match doc.as_deref() {
-                    Some(doc)
-                        if reply.get("rev").is_some()
-                            && reply["outcome"] != "refused"
-                            && reply["outcome"] != "applied" =>
-                    {
-                        hub.presented_revision(doc)
-                    }
-                    _ => None,
-                };
-                json!({"ok": true, "reply": reply, "presented": presented})
-            }
-        }
-    }
-}
+mod answer;
+use answer::*;
+mod canvas_side;
 
 #[cfg(target_os = "macos")]
 fn screen(scenario: &Scenario, startup: &Startup, out: &str, t: i64, scale: f64) -> Value {
@@ -1865,6 +1844,8 @@ fn build_set() -> BuildSet {
 const TEST_BUILD: bool = cfg!(any(
     feature = "test-a",
     feature = "test-preview",
+    feature = "test-preview-removed",
+    feature = "test-preview-removed-bare",
     feature = "test-cue",
     feature = "test-cue-span",
     feature = "test-ring-a",
@@ -1877,6 +1858,7 @@ const TEST_BUILD: bool = cfg!(any(
     feature = "test-sim-b-public-renamed",
     feature = "test-sim-b-false-bit",
     feature = "test-sim-b-off",
+    feature = "test-sim-b-plus-one",
     feature = "test-sim-c",
     feature = "test-sim-a-1-0-1",
     feature = "test-sim-b-1-0-1",
@@ -1900,7 +1882,10 @@ const TEST_BUILD: bool = cfg!(any(
     feature = "test-step-cycle",
     feature = "test-scatter",
     feature = "test-tick",
+    feature = "test-web-lacks",
+    feature = "test-paths",
     feature = "test-held",
+    feature = "test-page-latch",
     feature = "test-frame-cache",
     feature = "test-kit",
     feature = "test-leave-out-look",
@@ -1908,15 +1893,21 @@ const TEST_BUILD: bool = cfg!(any(
     feature = "test-check-kind",
     feature = "test-glyph-label",
     feature = "test-leave-out-logic",
+    feature = "test-data-reads-logic-array",
     feature = "test-leave-out-data",
+    feature = "test-follow-stream-in-motion",
     feature = "test-leave-out-sandbox",
     feature = "test-mesh-item",
     feature = "test-prog-registry",
     feature = "test-sandbox-needs-logic",
     feature = "test-sandbox-alt",
+    feature = "test-logic-patch",
+    feature = "test-leave-out-physics",
+    feature = "test-logic-needs-physics",
     feature = "test-threads",
     feature = "test-json",
     feature = "test-debug-digest",
+    feature = "test-boom",
 ));
 
 /// The canvas modules a build of `set` holds (Registry and seal: `build_set`): `core` is text and
@@ -1941,10 +1932,19 @@ fn modules(set: BuildSet) -> Vec<Module> {
             if cfg!(feature = "test-data-m4-drops-last") {
                 deep_canvas_marks::modules::data_m4_drops_last()
             } else {
-                deep_canvas_marks::modules::data()
+                // #538: `test-data-reads-logic-array` seals the planted data module that reads a
+                // logic array itself.
+                #[cfg(feature = "test-data-reads-logic-array")]
+                let data = twins::data_reads_logic_array();
+                #[cfg(not(feature = "test-data-reads-logic-array"))]
+                let data = deep_canvas_marks::modules::data();
+                data
             },
             if cfg!(feature = "test-graph-tie-by-registration") {
                 deep_canvas_graph::module::tie_by_registration()
+            } else if cfg!(feature = "test-graph-layout-no-cost") {
+                // #1417: the graph@1 whose layout declares no cost.
+                deep_canvas_graph::module::layout_no_cost()
             } else {
                 deep_canvas_graph::module::module()
             },
@@ -1963,9 +1963,21 @@ fn modules(set: BuildSet) -> Vec<Module> {
         // items itself.
         #[cfg(feature = "test-scene3d-reads-vector")]
         out.push(twins::scene3d_reads_vector());
+        // Issue #1781: `test-attrs` holds scene3d with its fixture builder's kind registered.
+        #[cfg(feature = "test-attrs")]
+        out.push({
+            let mut m = deep_canvas_scene3d::module::module();
+            m.register = |r| {
+                let tie = deep_canvas_scene3d::light::Tie::Id;
+                deep_canvas_scene3d::module::register_with(r, tie);
+                deep_canvas_scene3d::attrs::register_fixture(r);
+            };
+            m
+        });
         #[cfg(not(any(
             feature = "test-scene3d-tie-by-order",
-            feature = "test-scene3d-reads-vector"
+            feature = "test-scene3d-reads-vector",
+            feature = "test-attrs"
         )))]
         out.push(deep_canvas_scene3d::module::module());
         // Issue #380: the shipped effects, whose passes go into scene3d's frame; #200's planted
@@ -1986,8 +1998,13 @@ fn modules(set: BuildSet) -> Vec<Module> {
     if set >= BuildSet::Full {
         // Issue #420: walls, openings, slabs, roofs and stairs as trusted builders.
         out.push(deep_canvas_scene3d::building::module());
-        // Issue #453: the loop's check kinds, geometry.shading first.
-        out.push(deep_canvas_loop::module());
+        // Issue #453: the loop's check kinds, geometry.shading first; #1940's planted loop
+        // module registers effects.audit itself.
+        out.push(if cfg!(feature = "test-effects-audit-in-loop") {
+            loop_registers_effects_audit()
+        } else {
+            deep_canvas_loop::module()
+        });
         // Issue #499: the media module, media@1; `test-media-checkpoint-without-tail` seals the
         // planted implementation whose reverb checkpoint leaves out its tail.
         out.push(if cfg!(feature = "test-media-checkpoint-without-tail") {
@@ -1995,9 +2012,12 @@ fn modules(set: BuildSet) -> Vec<Module> {
         } else {
             deep_canvas_media::module::module()
         });
-        // Issue #308: controls and the input track's handling, with control@1; #535: logic's arrays.
-        out.extend([deep_canvas_input::module::module(), deep_logic::module()]);
-        out.extend(physics::module());
+        // Issue #308: controls and the input track's handling, with control@1.
+        out.extend([
+            deep_canvas_input::module::module(),
+            deep_canvas_export::module::module(),
+        ]);
+        out.extend(physics::module().into_iter().chain(net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest
@@ -2014,11 +2034,35 @@ fn modules(set: BuildSet) -> Vec<Module> {
             m.manifest.implementation.equivalence = deep_canvas::registry::Equivalence::Measured;
             m
         } else {
-            deep_canvas_sandbox::module::module()
+            sandbox::shipped(deep_canvas_sandbox::module::module())
         });
     }
+    // Issue #533: the logic module, on sandbox, its arrays column sources (#535); `test-logic-patch` seals a patch release of the
+    // shipped implementation in its place, and `test-logic-needs-physics` plants a manifest that
+    // requires physics.
+    if set >= BuildSet::Full {
+        let logic = if cfg!(feature = "test-logic-patch") {
+            deep_logic::module::implementation(
+                deep_canvas::registry::Semver::parse("1.0.1").expect("a version"),
+            )
+        } else if cfg!(feature = "test-logic-needs-physics") {
+            logic_needs_physics()
+        } else {
+            sandbox::shipped(deep_logic::module::module())
+        };
+        // A build without physics refuses the logic items that need it (#533); one with it binds
+        // physics.cast@1 for the items that ask it between steps (#213).
+        out.push(match physics::module() {
+            Some(_) => {
+                deep_logic::module::bind_services(physics::cast::bound);
+                logic
+            }
+            None => deep_logic::module::without_physics(logic),
+        });
+    }
+    // The logic module runs on sandbox, so a build without sandbox holds no logic either (#533).
     #[cfg(feature = "test-leave-out-sandbox")]
-    out.retain(|m| m.manifest.name != "sandbox");
+    out.retain(|m| m.manifest.name != "sandbox" && m.manifest.name != "logic");
     #[cfg(feature = "test-mesh-item")]
     out.push(deep_canvas_test_modules::sandbox::mesh());
     #[cfg(feature = "test-prog-registry")]
@@ -2113,8 +2157,16 @@ fn modules(set: BuildSet) -> Vec<Module> {
     out.push(deep_canvas_test_modules::scatter());
     #[cfg(feature = "test-tick")]
     out.push(deep_canvas_test_modules::tick());
+    #[cfg(feature = "test-web-lacks")]
+    out.push(deep_canvas_test_modules::native());
+    #[cfg(feature = "test-paths")]
+    out.push(deep_canvas_test_modules::paths(cfg!(
+        feature = "test-paths-no-final"
+    )));
     #[cfg(feature = "test-held")]
     out.push(deep_canvas_test_modules::held());
+    #[cfg(feature = "test-page-latch")]
+    out.push(deep_canvas_test_modules::latch());
     #[cfg(feature = "test-frame-cache")]
     out.push(deep_canvas_test_modules::cache());
     #[cfg(feature = "test-a")]
@@ -2141,10 +2193,13 @@ fn modules(set: BuildSet) -> Vec<Module> {
     out.push(deep_canvas_test_modules::label());
     #[cfg(feature = "test-export-guards")]
     out.push(deep_canvas_test_modules::guards());
+    #[cfg(feature = "test-boom")]
+    out.push(deep_canvas_test_modules::boom());
     // Issues #185 and #1920: test.sim@1's implementations and their variants, and test module c.
     #[cfg(feature = "test-sim")]
     out.extend(test_sim::modules());
     out.extend(kit::modules::built());
+    // #403: a build without the logic module.
     #[cfg(feature = "test-leave-out-logic")]
     out.retain(|m| m.manifest.name != "logic");
     // #443: a build without the vector module, whose scene3d@1 and marks2d@1 digests equal the
@@ -2175,6 +2230,12 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_motion::module::declaring_eases();
         }
     }
+    #[cfg(feature = "test-follow-stream-in-motion")]
+    for m in &mut out {
+        if m.manifest.name == "motion" {
+            *m = test_registries::motion_filling_follow_stream();
+        }
+    }
     #[cfg(feature = "test-ease-renumbered")]
     for m in &mut out {
         if m.manifest.name == "motion" {
@@ -2195,6 +2256,39 @@ pub fn sandbox_needs_logic() -> Module {
             optional: false,
         },
     );
+    m
+}
+
+/// #533: a logic module whose manifest declares physics among its required dependencies, which
+/// the seal refuses in a build without the physics module, naming both.
+pub fn logic_needs_physics() -> Module {
+    let mut m = deep_logic::module::module();
+    m.manifest.depends_on.insert(
+        "physics".into(),
+        deep_canvas::registry::Dependency {
+            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
+            optional: false,
+        },
+    );
+    m
+}
+
+/// #1940: a loop module that registers effects.audit itself, and so declares effects among its
+/// required dependencies, which the seal refuses in a build without the effects module.
+pub fn loop_registers_effects_audit() -> Module {
+    fn register(r: &mut deep_canvas::registry::Registrar) {
+        (deep_canvas_loop::module().register)(r);
+        r.check("effects.audit", "same", &[], |_, _| Vec::new());
+    }
+    let mut m = deep_canvas_loop::module();
+    m.manifest.depends_on.insert(
+        "effects".into(),
+        deep_canvas::registry::Dependency {
+            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
+            optional: false,
+        },
+    );
+    m.register = register;
     m
 }
 
@@ -2227,58 +2321,8 @@ fn seam_backends() -> Vec<Module> {
     out
 }
 
-/// Every canvas interface a build may hold, each with its reference implementation (#185): every
-/// shipped canvas module is its interface's reference, as each seam's shipped backend is; the
-/// test interfaces' references are their own test modules. An implementation of an interface
-/// declared here hashes to its reference's digest or the seal refuses it.
-fn interfaces() -> Vec<deep_canvas::registry::Interface> {
-    let kit = kit::interface_parts();
-    let mut out: Vec<_> = modules(BuildSet::Full)
-        .into_iter()
-        .filter(|m| !m.manifest.name.starts_with("test."))
-        .map(|m| {
-            // #238: sandbox@1's reference is the shipped implementation, whichever a test build
-            // holds, and its kit holds sandbox@1's own part.
-            let interface = m.manifest.implements.clone();
-            let sandbox = interface == deep_canvas_sandbox::module::INTERFACE;
-            let mut parts = kit.clone();
-            if sandbox {
-                parts.push(kit::SANDBOX_PART.to_string());
-            }
-            // #418, #399, #421: look@1's, data@1's, graph@1's, vector@1's and scene3d@1's
-            // references are the shipped modules, whichever a test build holds.
-            let reference = match interface.as_str() {
-                _ if sandbox => deep_canvas_sandbox::module::module(),
-                "look@1" => deep_canvas_marks::modules::look(),
-                "data@1" => deep_canvas_marks::modules::data(),
-                "graph@1" => deep_canvas_graph::module::module(),
-                "vector@1" => deep_canvas_vector::module::module(),
-                "media@1" => deep_canvas_media::module::module(),
-                _ if m.manifest.name == "scene3d" => deep_canvas_scene3d::module::module(),
-                _ => m,
-            };
-            deep_canvas::registry::Interface {
-                name: interface,
-                reference,
-                kit: parts,
-                behavior: None,
-            }
-        })
-        .collect();
-    for m in seam_backends()
-        .into_iter()
-        .filter(|m| m.manifest.name.matches('.').count() == 1)
-    {
-        let seam = m.manifest.name.trim_start_matches("seam.").to_string();
-        out.push(deep_canvas_seams::interface(&seam, m));
-    }
-    #[cfg(feature = "test-sim")]
-    out.push(deep_canvas_test_modules::sim::interface(
-        kit,
-        cfg!(feature = "test-sim-behavior"),
-    ));
-    out
-}
+mod interfaces;
+use interfaces::*;
 
 /// The interfaces a build of `held` seals against: every one `interfaces()` declares, and each
 /// held test module's own, with that module its reference.
@@ -2300,7 +2344,9 @@ fn declared(held: &[Module]) -> Vec<deep_canvas::registry::Interface> {
 /// The registry of a `set` build holding `held`: every interface it seals against, the seams'
 /// backends and its canvas modules.
 fn assemble(set: BuildSet, held: Vec<Module>) -> Registry {
-    let mut registry = Registry::new(set);
+    // #2777: the lists of words the fields the listing holds past kinds' params offer.
+    let lists = forms::lists(|m| held.iter().any(|h| h.manifest.name == m));
+    let mut registry = Registry::new(set).word_lists(lists);
     for interface in declared(&held) {
         registry = registry.declare(interface);
     }
@@ -2371,6 +2417,11 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     if planted == Some(StartPlanted::Run(Planted::TargetReaderIsWriter)) {
         for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
             *m = deep_canvas_media::module::png_reads_itself();
+        }
+    }
+    if planted == Some(StartPlanted::Run(Planted::TrustsWriteIndex)) {
+        for m in held.iter_mut().filter(|m| m.manifest.name == "effects") {
+            *m = deep_canvas_effects::module::trusts_write_index();
         }
     }
     if let Some(StartPlanted::ControlKind(p)) = planted {
@@ -2446,7 +2497,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
                 name: "kind@1".into(),
                 entries: entries.into_iter().map(Value::from).collect(),
                 rules: vec!["sheet_cap".into()],
-                passes: Vec::new(),
+                ..Default::default()
             })),
             overrun_bytes: Some(over),
             ..SealError::default()
@@ -2523,432 +2574,7 @@ enum StartPlanted {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The core alone, sealed with no faults. `seal()` is not called: the seal-count test counts its runs.
-    fn startup() -> Startup {
-        startup_of(deep_canvas::registry::core())
-    }
-
-    /// A startup holding `sealed`, with no faults; for a test in another module, without `seal()`.
-    pub(crate) fn startup_of(sealed: deep_canvas::registry::Sealed) -> Startup {
-        Startup {
-            sealed,
-            seal_ms: 0.0,
-            steps_by_name: false,
-            admits_frame_json: false,
-            test_build: false,
-            shapes_on_ui_thread: false,
-            run_per_document: false,
-            network: None,
-            ignores_unknown_occlusion: false,
-            listing: None,
-            kinds: None,
-            layouts: Default::default(),
-            cache: None,
-            run_planted: None,
-        }
-    }
-
-    #[test]
-    fn every_seal_in_the_process_counts() {
-        use std::sync::atomic::Ordering;
-        let before = hub::SEAL_RUNS.load(Ordering::Relaxed);
-        for _ in 0..2 {
-            seal(
-                None,
-                Coefficients::read(cost::REFERENCE).expect("the build's own"),
-            )
-            .expect("the shipped set seals");
-        }
-        assert_eq!(hub::SEAL_RUNS.load(Ordering::Relaxed) - before, 2);
-    }
-
-    #[test]
-    fn a_batch_column_whose_length_overflows_is_no_call() {
-        let c = json!({"call": "batch", "doc": "d", "source": "s",
-            "columns": {"x": {"dtype": "f64", "data": "", "len": 1u64 << 61}}});
-        assert!(call(c.as_object().expect("an object")).is_none());
-    }
-
-    /// #138: a golden store that can't be read, or can't be written back, takes no record and no
-    /// decision: each is refused, and a store that can't be read stays as it was.
-    #[test]
-    fn a_golden_store_that_cant_be_read_or_written_refuses_a_record_and_a_decision() {
-        use std::os::unix::fs::PermissionsExt;
-        let startup = startup();
-        let dir = std::env::temp_dir().join(format!("deep-138-store-{}", std::process::id()));
-        let goldens = dir.join("goldens");
-        let store = goldens.join("store.json");
-        std::fs::create_dir_all(&goldens).expect("a folder");
-        let reply = |call: &Value| {
-            let line = json!({"evidence": dir.join("evidence"), "goldens": goldens,
-                "commit": "0123456789abcdef0123456789abcdef01234567", "calls": [call]});
-            answer("run", &startup, &line.to_string())["replies"][0].clone()
-        };
-        // The first fixture this build records on the CPU, and a decision that needs none.
-        let manifest = reply(&json!({"call": "manifest"}));
-        let record = (manifest["fixtures"].as_array().expect("fixtures").iter())
-            .map(|f| json!({"call": "record", "fixture": f["name"], "backend": "vello_cpu"}))
-            .find(|c| reply(c)["outcome"] == "recorded")
-            .expect("a fixture records");
-        let waive =
-            json!({"call": "decide", "decision": {"waive": {"fixture": "f", "reason": "r"}}});
-        let outcomes = || {
-            [&record, &waive].map(|call| {
-                let r = reply(call);
-                let text = |k: &str| r[k].as_str().unwrap_or("").to_string();
-                format!("{} {}", text("outcome"), text("code"))
-            })
-        };
-        std::fs::write(&store, "{").expect("written");
-        let unreadable = outcomes();
-        let kept = std::fs::read_to_string(&store).expect("the store");
-        std::fs::remove_file(&store).expect("removed");
-        let mode = |m| std::fs::set_permissions(&goldens, std::fs::Permissions::from_mode(m));
-        mode(0o555).expect("read-only");
-        let unwritable = outcomes();
-        mode(0o755).expect("writable");
-        let _ = std::fs::remove_dir_all(&dir);
-        let refused = |code: &str| [(); 2].map(|()| format!("refused {code}"));
-        assert_eq!(
-            (unreadable, kept.as_str(), unwritable),
-            (
-                refused("store_unreadable"),
-                "{",
-                refused("store_unwritable")
-            )
-        );
-    }
-
-    /// #138: a kit call that runs nothing passes nothing. A call that matches no module is
-    /// INVALID and leaves the ledger as it was; a module none of whose parts ran is INVALID; and
-    /// a run over some parts only writes no ledger.
-    #[test]
-    fn a_kit_call_that_runs_nothing_is_invalid_and_a_partial_run_writes_no_ledger() {
-        let startup = startup();
-        let dir = std::env::temp_dir().join(format!("deep-138-unrun-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a folder");
-        let kit = |call: Value| {
-            let line = json!({"evidence": dir.join("evidence"), "calls": [call]});
-            answer("run", &startup, &line.to_string())["replies"][0].clone()
-        };
-        let kept = dir.join("kept.json");
-        std::fs::write(&kept, "{\"kept\": true}\n").expect("written");
-        let unmatched = kit(json!({"call": "kit", "modules": ["marks2D"], "ledger": kept}));
-        let kept = std::fs::read_to_string(&kept).expect("the ledger");
-        assert_eq!(
-            (unmatched["verdict"].as_str(), kept.as_str()),
-            (Some("INVALID"), "{\"kept\": true}\n"),
-            "no module matched"
-        );
-        for parts in [json!([]), json!(["sandbox"])] {
-            let r = kit(json!({"call": "kit", "modules": ["core"], "parts": parts}));
-            assert_eq!(
-                [&r["verdict"], &r["modules"][0]["verdict"]],
-                ["INVALID"; 2],
-                "core over the parts {parts}"
-            );
-        }
-        let partial = dir.join("partial.json");
-        let one = json!(["schedule"]);
-        let r = kit(json!({"call": "kit", "modules": ["core"], "parts": one, "ledger": partial}));
-        let written = partial.exists();
-        let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(r["modules"][0]["parts"][0]["part"], "schedule", "{r}");
-        assert!(!written, "a run of one part wrote a ledger");
-    }
-
-    #[test]
-    fn every_shared_document_reply_is_stamped_on_the_clock_too() {
-        // The clocked check queue builds a patch's reply itself, not through `Hub::call`.
-        // `seal()` is not called here: the seal-count test counts its runs.
-        let startup = startup();
-        let evidence = std::env::temp_dir().join(format!("deep-305-stamp-{}", std::process::id()));
-        let doc = "01JB7D00000000000000000001";
-        let seed = json!({
-            "format": 1, "profile": "board", "title": "Stamps", "size": [640, 360],
-            "description": "A shared board whose every reply must carry the core and the set digest.",
-            "layers": {"alpha-main": {"writer": "agent:t", "title": "Alpha", "order": "a1"}},
-            "items": {},
-        });
-        let patch = |id: &str| {
-            json!({"call": "deep_show", "session": "s", "doc": doc, "patch": {
-                "patch": id, "doc": doc, "base": 0, "reason": "a stamp test",
-                "ops": [{"op": "create", "item": {"id": "~1", "kind": "rect@1", "name": "N",
-                    "order": "a5", "params": {"box": [0, 0, 10, 10]}}}],
-            }})
-        };
-        let scenario = |clock: bool, planted: Option<&str>| {
-            let mut calls = vec![
-                patch("01JB7D0000000000000000P001"),
-                patch("01JB7D0000000000000000P002"),
-                json!({"call": "read", "doc": doc}),
-            ];
-            let mut s = json!({
-                "evidence": evidence.to_string_lossy(),
-                "sessions": {"s": {"thread": "t", "name": "Claude Code: t",
-                    "process": {"pid": 4100, "start": 1000}}},
-                "processes": [{"pid": 1, "ppid": 0, "start": 0}],
-                "panels": {"main": {"rect": [0, 0, 800, 600]}},
-                "docs": {doc: {"panel": "main", "document": seed}},
-            });
-            if clock {
-                for (i, c) in calls.iter_mut().enumerate() {
-                    c["at"] = json!(i * 10);
-                }
-                s["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 5});
-            }
-            if let Some(twin) = planted {
-                s["planted"] = json!(twin);
-            }
-            s["calls"] = json!(calls);
-            s.to_string()
-        };
-        for (clock, planted) in [
-            (false, None),
-            (true, None),
-            (true, Some("reply_without_digest")),
-        ] {
-            let out = answer("run", &startup, &scenario(clock, planted));
-            let replies = out["replies"].as_array().expect("a run's replies");
-            assert_eq!(replies.len(), 3, "{out}");
-            assert_eq!(replies[0]["outcome"], "applied", "{out}");
-            for r in replies {
-                assert_eq!(
-                    r["core"],
-                    json!(deep_canvas::registry::core_name()),
-                    "clock {clock}: {r}"
-                );
-                let digest = r.get("set_digest");
-                match planted {
-                    None => assert_eq!(digest, Some(&json!(startup.sealed.set_digest)), "{r}"),
-                    Some(_) => assert!(digest.is_none(), "{r}"),
-                }
-            }
-        }
-        let _ = std::fs::remove_dir_all(&evidence);
-    }
-
-    /// #387: the sealed plan published at `deep://schedule/<core version>` equals its committed
-    /// snapshot for every build set, so a change to the plan is a reviewed change to a file.
-    #[test]
-    fn the_published_schedule_matches_its_committed_snapshot() {
-        let snapshots = [
-            (BuildSet::Core, include_str!("../schedule/core.json")),
-            (BuildSet::R1, include_str!("../schedule/r1.json")),
-            (BuildSet::R2, include_str!("../schedule/r2.json")),
-            (BuildSet::Full, include_str!("../schedule/full.json")),
-        ];
-        for (set, snapshot) in snapshots {
-            let published = assemble(set, modules(set))
-                .seal()
-                .expect("the shipped set seals")
-                .schedule();
-            let committed: Value = serde_json::from_str(snapshot).expect("the snapshot is JSON");
-            assert_eq!(
-                published,
-                committed,
-                "the {} schedule drifted from crates/deep-show/schedule/{}.json:\n{}",
-                set.name(),
-                set.name(),
-                serde_json::to_string_pretty(&published).unwrap_or_default()
-            );
-        }
-    }
-
-    #[test]
-    fn run_takes_planted_and_costs_once_each_and_nothing_else() {
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert!(matches!(
-            start_args(&args(&["run"])),
-            Ok((None, None, None))
-        ));
-        assert!(matches!(
-            start_args(&args(&[
-                "run",
-                "--planted",
-                "treats_every_dependency_required"
-            ])),
-            Ok((
-                Some(StartPlanted::Seal(Fault::EveryDependencyRequired)),
-                None,
-                None
-            ))
-        ));
-        assert!(matches!(
-            start_args(&args(&[
-                "run",
-                "--costs",
-                "c.json",
-                "--planted",
-                "admits_frame_json"
-            ])),
-            Ok((
-                Some(StartPlanted::Seal(Fault::AdmitsFrameJson)),
-                Some(_),
-                None
-            ))
-        ));
-        let twin = "treats_every_dependency_required";
-        for stray in [
-            &["run", "extra"][..],
-            &["run", "--planted"],
-            &["run", "--planted", "nonsense"],
-            &["run", "--planted", twin, "extra"],
-            &["run", "--planted", twin, "--planted", twin],
-            &["run", "--costs", "a", "--costs", "b"],
-            &["run", "--cache", "a", "--cache", "b"],
-        ] {
-            assert!(start_args(&args(stray)).is_err(), "{stray:?}");
-        }
-    }
-
-    #[test]
-    fn core_version_is_the_canvas_crates_version() {
-        let manifest = include_str!("../../deep-canvas/Cargo.toml");
-        let line = format!("version = \"{}\"", deep_canvas::registry::CORE_VERSION);
-        assert!(manifest.lines().any(|l| l.trim() == line), "{line}");
-        // The seal parses it at startup; a pre-release tag would need `Semver` to carry one.
-        assert!(
-            deep_canvas::registry::Semver::parse(deep_canvas::registry::CORE_VERSION).is_some()
-        );
-    }
-
-    /// #383's view controls on a shared board an agent adds to: scrubbing the record's time back
-    /// shows the revision current then, picked and drawn as it was; compare against revision 0
-    /// names what changed, the changed lens colors by it, and no control writes a revision.
-    #[test]
-    fn a_scrubbed_view_shows_the_revision_current_then_and_compare_names_what_changed() {
-        let startup = startup();
-        let evidence = std::env::temp_dir().join(format!("deep-383-view-{}", std::process::id()));
-        let doc = "01JB383V00000000000000000A";
-        let rect = |id: &str, x: u32| {
-            json!({"id": id, "kind": "rect@1", "layer": "alpha-main", "name": id, "order": "a1",
-                "params": {"box": [x, 100, 40, 40]}})
-        };
-        let seed = json!({
-            "format": 1, "profile": "board", "title": "View", "size": [640, 360],
-            "description": "A shared board an agent adds boxes to, scrubbed and compared.",
-            "layers": {"alpha-main": {"writer": "agent:t", "title": "Alpha", "order": "a1"}},
-            "items": {"a": rect("a", 20)},
-        });
-        let add = |id: &str, n: u32, x: u32, base: u32| {
-            json!({"call": "deep_show", "session": "s", "doc": doc, "patch": {
-                "patch": format!("01JB383V0000000000000000P{n}"), "doc": doc, "base": base,
-                "reason": "add a box", "ops": [{"op": "create", "item": rect(id, x)}],
-            }})
-        };
-        // A 60 Hz clock with no lead: frame k presents at k × 11,760,000 flicks.
-        const FRAME: i64 = 11_760_000;
-        let event =
-            |t: i64, e: Value| json!({"call": "input", "panel": "main", "at": t, "event": e});
-        let control = |t: i64, c: &str, v: Value| {
-            event(t, json!({"type": "control", "control": c, "value": v}))
-        };
-        // Box c, which only revision 2 holds, sits at page (200, 100) to (240, 140); the default
-        // camera shows the 640 u page across the 800 px panel, so its centre (220, 120) is at
-        // panel px (275, 225).
-        let on_c = [275.0, 225.0];
-        let click = |t: i64| {
-            [
-                event(t, json!({"type": "down", "pos": on_c})),
-                event(t + 1, json!({"type": "up", "pos": on_c})),
-            ]
-        };
-        let mut calls = vec![
-            json!({"call": "scope", "panel": "main", "at": 0}),
-            add("b", 1, 100, 0),
-            add("c", 2, 200, 1),
-        ];
-        calls[1]["at"] = json!(10 * FRAME);
-        calls[2]["at"] = json!(20 * FRAME);
-        calls.push(control(30 * FRAME, "time", json!(15 * FRAME)));
-        calls.extend(click(31 * FRAME));
-        calls.push(control(40 * FRAME, "time", Value::Null));
-        calls.extend(click(41 * FRAME));
-        calls.push(control(50 * FRAME, "compare", json!(0)));
-        calls.push(control(51 * FRAME, "lens", json!("changed")));
-        calls.push(json!({"call": "presented", "panel": "main", "at": 60 * FRAME}));
-        calls.push(json!({"call": "revisions", "doc": doc, "at": 61 * FRAME}));
-        calls.push(json!({"call": "view", "panel": "main", "at": 62 * FRAME}));
-        calls.push(control(
-            63 * FRAME,
-            "filter",
-            json!({"writers": ["agent:t"]}),
-        ));
-        calls.push(json!({"call": "view", "panel": "main", "at": 64 * FRAME}));
-        calls.push(json!({"call": "revisions", "doc": doc, "at": 65 * FRAME}));
-        let scenario = json!({
-            "evidence": evidence.to_string_lossy(),
-            "sessions": {"s": {"thread": "t", "name": "Claude Code: t", "process": {"pid": 4100, "start": 1000}}},
-            "processes": [{"pid": 1, "ppid": 0, "start": 0}],
-            "panels": {"main": {"rect": [0, 0, 800, 600]}},
-            "docs": {doc: {"panel": "main", "document": seed}},
-            "clock": {"refresh_hz": 60, "lead": 0, "check": 5},
-            "calls": calls,
-        });
-        let out = answer("run", &startup, &scenario.to_string());
-        let _ = std::fs::remove_dir_all(&evidence);
-        let r = &out["replies"];
-        assert_eq!(out["ok"], json!(true), "{out}");
-        // Scrubbed to between the two patches, the view shows revision 1, which has no c, so a
-        // click where c is selects nothing; live again, the same click selects c. Each control
-        // committed once.
-        assert_eq!(r[3]["state"]["view"]["time"], json!(15 * FRAME));
-        assert_eq!(r[3]["commits"].as_array().map(Vec::len), Some(1));
-        assert_eq!(r[5]["state"]["selection"], json!([]));
-        assert_eq!(r[8]["state"]["selection"], json!(["c"]));
-        // Live again, then compared with revision 0: b and c were added, a is the same.
-        assert_eq!(
-            r[9]["state"]["changed"],
-            json!({"b": "added", "c": "added"})
-        );
-        let key = &r[10]["state"]["lens"]["key"];
-        assert_eq!(key["a"], json!("same"));
-        assert_eq!(key["c"], json!("added"));
-        // The frames drew revision 2 live, went back to revision 1 while scrubbed, and returned.
-        let revs: Vec<u64> = r[11]["frames"]
-            .as_array()
-            .expect("frames")
-            .iter()
-            .filter_map(|f| f["rev"].as_u64())
-            .collect();
-        let back = revs
-            .iter()
-            .position(|&v| v == 2)
-            .expect("revision 2 is drawn");
-        assert!(
-            revs[back..].contains(&1),
-            "the scrubbed view draws revision 1 again: {revs:?}"
-        );
-        assert_eq!(revs.last(), Some(&2), "and the live one after: {revs:?}");
-        let before: Vec<&Value> = r[11]["frames"]
-            .as_array()
-            .expect("frames")
-            .iter()
-            .filter_map(|f| f.get("before"))
-            .collect();
-        assert_eq!(
-            before.last(),
-            Some(&&json!(0)),
-            "a comparing frame names its before"
-        );
-        // No view control wrote a revision: the board still has its three.
-        assert_eq!(r[12]["revisions"].as_array().map(Vec::len), Some(3));
-        // The view drawn: under the changed lens, then with the agent's boxes filtered out, a
-        // different picture of the same three revisions.
-        let snap = |i: usize| r[i]["snapshot"]["sha256"].as_str().map(str::to_string);
-        assert!(snap(13).is_some(), "the view is drawn: {}", r[13]);
-        assert_ne!(
-            snap(13),
-            snap(15),
-            "hiding the agent's boxes changes the picture"
-        );
-        assert_eq!(r[16]["revisions"].as_array().map(Vec::len), Some(3));
-    }
-}
+mod tests;
 
 /// The arguments after the command: `--planted <name>` and `--costs <path>`, each at most once,
 /// in either order; an unknown name or a stray argument is bad input.
@@ -2959,7 +2585,10 @@ fn start_args(args: &[String]) -> Result<StartArgs, ()> {
     let mut rest = args.get(1..).unwrap_or_default();
     while let [flag, value, more @ ..] = rest {
         match flag.as_str() {
-            "--planted" if planted.is_none() => planted = Some(planted_named(value)?),
+            "--planted" if planted.is_none() => {
+                planted = Some(planted_named(value)?);
+                packs::checked::started(value);
+            }
             "--costs" if costs.is_none() => costs = Some(value.clone()),
             // #1901: the folder kept output lives in across processes.
             "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),
@@ -2983,6 +2612,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "admits_frame_json" => Ok(StartPlanted::Seal(Fault::AdmitsFrameJson)),
         "digest_hashes_private" => Ok(StartPlanted::Seal(Fault::DigestHashesPrivate)),
         "digest_covers_pins" => Ok(StartPlanted::Seal(Fault::DigestCoversPins)),
+        "digest_covers_version" => Ok(StartPlanted::Seal(Fault::DigestCoversVersion)),
         "runtime_digest_omits_physics" => Ok(StartPlanted::Seal(Fault::RuntimeOmitsPhysics)),
         "runtime_digest_hashes_only_shapes" => Ok(StartPlanted::Seal(Fault::RuntimeOnlyShapes)),
         "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
@@ -3018,6 +2648,10 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "slot_fill_as_entry" => Ok(StartPlanted::Listing(registries::Listing::FillAsEntry)),
         "validator_without_close" => Ok(StartPlanted::Seal(Fault::NoCloseNames)),
         "close_by_spelling" => Ok(StartPlanted::Seal(Fault::CloseBySpelling)),
+        "census_accepts" => Ok(StartPlanted::Seal(Fault::CensusAccepted)),
+        "census_skipped" => Ok(StartPlanted::Seal(Fault::CensusSkipped)),
+        "census_pack_first" => Ok(StartPlanted::Seal(Fault::CensusPackFirst)),
+        "refusal_bad_value_only" => Ok(StartPlanted::Seal(Fault::RefusalBadValueOnly)),
         "pages_capped_at_64mib" => Ok(StartPlanted::Layouts(
             deep_canvas_sandbox::layouts::Planted {
                 pages_pack_cap: true,
@@ -3039,10 +2673,17 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
                 name.to_string().into_boxed_str(),
             )))
         }
+        _ if joins::planted(twin).is_some() => {
+            joins::planted(twin).map(StartPlanted::Run).ok_or(())
+        }
         _ if export_planted(twin).is_some() => {
             export_planted(twin).map(StartPlanted::Run).ok_or(())
         }
         "fingerprint_without_sources" => Ok(StartPlanted::Run(Planted::FingerprintWithoutSources)),
+        "patch_fix_path_without_id" => Ok(StartPlanted::Run(Planted::PatchFixPathWithoutId)),
+        "patch_fix_envelope_without_reason" => {
+            Ok(StartPlanted::Run(Planted::PatchFixEnvelopeWithoutReason))
+        }
         "key_hashes_raw_bytes" => Ok(StartPlanted::Run(Planted::KeyHashesRawBytes)),
         _ => seams::NetFault::named(twin)
             .map(StartPlanted::Network)
@@ -3072,7 +2713,19 @@ fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
     Coefficients::read(&text)
 }
 
+/// Milliseconds on a monotonic clock, which times a vector field's integration (#225).
+fn clock_ms() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1000.0
+}
+
 fn main() {
+    // #225: the check times each vector field's integration by this host's clock.
+    deep_canvas_marks::vector_field::time_with(Some(clock_ms));
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().cloned().unwrap_or_default();
     // #402: the terminal side on the wall clock, and a terminal's panel host; neither seals.
@@ -3096,11 +2749,17 @@ fn main() {
         "encode-tool" => {
             std::process::exit(deep_codecs::serve(deep_codecs::ENCODE_TOOL, &args[1..]))
         }
+        // #518: this binary's copy as a native test encode tool.
+        #[cfg(feature = "test-encode-tools")]
+        "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
+        // #162: this binary's copy as the Lottie export's reference reader.
+        "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    // #412: `deep-show kinds --dump <dir>` and `--diff <a> <b>`, what `deep kinds` runs.
+    // #412: `deep-show kinds --dump <dir>` and `--diff <a> <b>`, what `deep kinds` runs; #1974:
+    // `--defaults`, the run that builds each printed default against the field left out.
     if command == "kinds" {
         let (line, code) = kinds::command(&args, |planted| {
             let start = planted.map(StartPlanted::Kinds);
@@ -3152,6 +2811,9 @@ fn main() {
                 line["registry"] = json!(r.name);
                 line["entries"] = json!(r.entries);
                 line["rules"] = json!(r.rules);
+                for (k, v) in &r.report {
+                    line[k.as_str()] = v.clone();
+                }
                 if !r.passes.is_empty() {
                     line["passes"] = json!(r.passes);
                 }
@@ -3162,19 +2824,34 @@ fn main() {
             }
             let _ = writeln!(out, "{line}");
             let _ = out.flush();
+            // #3356: stderr names the refusal too, so a caller that shows only stderr reads why.
+            eprintln!(
+                "deep-show: seal_refused ({}): modules [{}]: {}",
+                err.code,
+                err.modules.join(", "),
+                err.what
+            );
             std::process::exit(2);
         }
     };
     let stdin = io::stdin();
-    let mut canvas = CanvasSide {
-        world: Map::new(),
-        calls: Vec::new(),
-    };
-    canvas.world.insert("evidence".into(), json!(""));
-    for line in stdin.lock().lines() {
+    let mut lines = stdin.lock().lines();
+    if command == "canvas" {
+        // A line that is not UTF-8 was read to its end: it is one that can't be read.
+        let next = || match lines.next()? {
+            Ok(line) => Some(Some(line)),
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(None),
+            Err(_) => None,
+        };
+        canvas_side::serve(startup, next, |reply| {
+            let _ = writeln!(out, "{reply}");
+            let _ = out.flush();
+        });
+        return;
+    }
+    for line in lines {
         let reply = match line {
             Ok(line) => match command.as_str() {
-                "canvas" => canvas.line(startup, &line),
                 "live" => live(startup, &line),
                 _ => answer(&command, startup, &line),
             },

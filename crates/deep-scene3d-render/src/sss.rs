@@ -29,7 +29,7 @@ const SIZE: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 /// The taps.
 const TAPS: usize = 16;
 
-const SHADER: &str = "
+pub(crate) const SHADER: &str = "
 struct Spread {
     // x: 1 for the planted pass that takes every tap; y: its scale in mm and z its pixel's size
     // in mm, where a pixel holds no subsurface part.
@@ -180,12 +180,14 @@ fn taps() -> ([f32; TAPS], [f32; TAPS + 4]) {
     (radii, edges)
 }
 
+deep_gpu::paired! { spread_uniform: "sss.rs", Spread;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct SpreadUniform {
     opts: [f32; 4],
     radii: [f32; TAPS],
     edges: [f32; TAPS + 4],
+}
 }
 
 /// One share-pass draw: a solid set's mesh, its records and their count, its maps' bind group.
@@ -282,6 +284,8 @@ pub struct Subsurface {
     spread_pipeline: wgpu::RenderPipeline,
     spread: wgpu::BindGroup,
     uniform: wgpu::Buffer,
+    /// What was last written to it; a clone shares the buffer, so this too.
+    written: std::sync::Arc<deep_gpu::counted::Written>,
 }
 
 /// What the share pass reads of the geometry's targets, and the scene shader and its layout.
@@ -410,6 +414,7 @@ impl Subsurface {
             spread_pipeline,
             spread,
             uniform,
+            written: Default::default(),
         }
     }
 
@@ -423,7 +428,9 @@ impl Subsurface {
             radii,
             edges,
         };
-        deep_gpu::alloc::outside(|| queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&u)));
+        deep_gpu::alloc::outside(|| {
+            queue.write_changed(&self.uniform, &self.written, bytemuck::bytes_of(&u))
+        });
     }
 
     /// The share pass over `draws` (with the scene's groups 0 to 2 bound), then the spread into

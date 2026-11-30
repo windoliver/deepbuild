@@ -6,10 +6,11 @@
 //! (Registries and closed lists).
 
 pub mod check;
+pub mod interfaces;
 pub mod kit;
 pub mod layouts;
+pub mod link;
 pub mod module;
-mod operators;
 pub mod rewrite;
 pub mod trap;
 

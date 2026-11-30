@@ -2,11 +2,14 @@
 //! read from its header alone, and its pixels decoded inside the decode caps (Image `image@1`,
 //! Asset).
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Cursor, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use image::{ImageError, ImageReader, RgbaImage};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, RgbaImage};
 use sha2::{Digest, Sha256};
 
 /// The most one decode may hold, B: a picture whose full size passes it is refused by its header.
@@ -15,11 +18,48 @@ pub const DECODE_CAP: u64 = 64 << 20;
 /// The longest side a decode takes, px: Vello's pixmaps and GPUI's sprites take a 16-bit side.
 pub const SIDE: u32 = u16::MAX as u32;
 
-/// A content store: files named by their sha256, flat (`<sha>`) or split (`<aa>/<62 hex>`).
+/// A content store: files named by their sha256, flat (`<sha>`) or split (`<aa>/<62 hex>`), or
+/// held in memory (the web player's bundle, #172), where nothing reaches a file system.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Store {
     pub root: PathBuf,
     pub split: bool,
+    held: Option<Held>,
+}
+
+/// A store held in memory: its files by hash and its text files (a source's proxy rows) by path.
+#[derive(Default)]
+struct Memory {
+    files: Mutex<HashMap<[u8; 32], Arc<[u8]>>>,
+    text: Mutex<HashMap<String, String>>,
+}
+
+/// One memory store, the same store wherever it is cloned.
+#[derive(Clone)]
+struct Held(Arc<Memory>);
+
+impl PartialEq for Held {
+    fn eq(&self, other: &Held) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Held {}
+
+impl std::hash::Hash for Held {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        (Arc::as_ptr(&self.0) as usize).hash(h);
+    }
+}
+
+impl std::fmt::Debug for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Held")
+    }
+}
+
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// Why a picture can't be drawn: the code a refusal carries, and whether it names the crop rather
@@ -58,6 +98,7 @@ impl Store {
         Store {
             root: root.to_path_buf(),
             split: false,
+            held: None,
         }
     }
 
@@ -65,7 +106,59 @@ impl Store {
         Store {
             root: root.to_path_buf(),
             split: true,
+            held: None,
         }
+    }
+
+    /// An empty store held in memory (#172: the web player's, filled from its bundle).
+    pub fn memory() -> Store {
+        Store {
+            root: PathBuf::new(),
+            split: false,
+            held: Some(Held(Arc::default())),
+        }
+    }
+
+    /// Puts `bytes` in a memory store under the hash they have; its hash. A file store takes none.
+    pub fn hold(&self, bytes: Vec<u8>) -> [u8; 32] {
+        let hash = <[u8; 32]>::from(Sha256::digest(&bytes));
+        if let Some(h) = &self.held {
+            locked(&h.0.files).insert(hash, Arc::from(bytes));
+        }
+        hash
+    }
+
+    /// Puts the text file at `rel` (a source's proxy rows) in a memory store.
+    pub fn hold_text(&self, rel: &str, text: &str) {
+        if let Some(h) = &self.held {
+            locked(&h.0.text).insert(rel.to_string(), text.to_string());
+        }
+    }
+
+    /// The text file at `rel` (a source's proxy rows), if any.
+    pub fn text(&self, rel: &str) -> Option<String> {
+        match &self.held {
+            Some(h) => locked(&h.0.text).get(rel).cloned(),
+            None => std::fs::read_to_string(self.file(rel)).ok(),
+        }
+    }
+
+    /// Writes the text file at `rel` whole or not at all.
+    pub(crate) fn put_text(&self, rel: &str, text: &str) -> std::io::Result<()> {
+        match &self.held {
+            Some(h) => {
+                locked(&h.0.text).insert(rel.to_string(), text.to_string());
+                Ok(())
+            }
+            None => Self::put(&self.file(rel), text.as_bytes()),
+        }
+    }
+
+    /// The bytes held under `hash` in a memory store, unchecked; `None` for a file store.
+    fn held_bytes(&self, hash: &[u8; 32]) -> Option<Option<Arc<[u8]>>> {
+        self.held
+            .as_ref()
+            .map(|h| locked(&h.0.files).get(hash).cloned())
     }
 
     fn path(&self, hash: &[u8; 32]) -> PathBuf {
@@ -80,17 +173,40 @@ impl Store {
     /// The bytes named `hash`, checked against it: `asset_missing` when the store hasn't them,
     /// `asset_mismatch` when they don't hash to their name.
     pub fn read(&self, hash: &[u8; 32]) -> Result<Vec<u8>, Refused> {
-        let bytes = std::fs::read(self.path(hash)).map_err(|_| refused("asset_missing"))?;
+        let bytes = match self.held_bytes(hash) {
+            Some(held) => held.ok_or(refused("asset_missing"))?.to_vec(),
+            None => std::fs::read(self.path(hash)).map_err(|_| refused("asset_missing"))?,
+        };
         if <[u8; 32]>::from(Sha256::digest(&bytes)) != *hash {
             return Err(refused("asset_mismatch"));
         }
         Ok(bytes)
     }
 
+    /// #1489: the first `n` bytes of the file named `hash`, unchecked, if it is there: enough to
+    /// tell a format by, never enough to refuse it by.
+    pub(crate) fn head(&self, hash: &[u8; 32], n: usize) -> Option<Vec<u8>> {
+        use std::io::Read;
+        if let Some(held) = self.held_bytes(hash) {
+            return held.map(|b| b[..n.min(b.len())].to_vec());
+        }
+        let mut head = Vec::with_capacity(n);
+        let file = File::open(self.path(hash)).ok()?;
+        file.take(n as u64).read_to_end(&mut head).ok()?;
+        Some(head)
+    }
+
     /// Whether the file named `hash` is there and hashes to its name, read in pieces so nothing
     /// as large as the file is allocated.
     fn verify(&self, hash: &[u8; 32]) -> Result<(), Refused> {
         use std::io::Read;
+        if let Some(held) = self.held_bytes(hash) {
+            let bytes = held.ok_or(refused("asset_missing"))?;
+            return match <[u8; 32]>::from(Sha256::digest(&bytes)) == *hash {
+                true => Ok(()),
+                false => Err(refused("asset_mismatch")),
+            };
+        }
         let mut file = File::open(self.path(hash)).map_err(|_| refused("asset_missing"))?;
         let mut digest = Sha256::new();
         let mut piece = [0u8; 16 << 10];
@@ -109,6 +225,12 @@ impl Store {
 
     /// Writes `bytes` under `hash` whole or not at all; a file already there is left alone.
     pub(crate) fn write(&self, hash: &[u8; 32], bytes: &[u8]) -> std::io::Result<()> {
+        if let Some(h) = &self.held {
+            locked(&h.0.files)
+                .entry(*hash)
+                .or_insert_with(|| Arc::from(bytes));
+            return Ok(());
+        }
         let path = self.path(hash);
         if path.exists() {
             return Ok(());
@@ -147,7 +269,39 @@ pub(crate) fn fits(size: [u32; 2]) -> bool {
     size[0] <= SIDE && size[1] <= SIDE && u64::from(size[0]) * u64::from(size[1]) * 4 <= DECODE_CAP
 }
 
-/// The size `hash`'s header gives, read without decoding (PNG and JPEG): `over_budget` when the
+/// #1488: whether `o` turns the picture a quarter, so its shown size is its stored size swapped.
+fn quarter_turn(o: Orientation) -> bool {
+    use Orientation::*;
+    matches!(o, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH)
+}
+
+/// #1488: a decoder's size as shown, its EXIF orientation applied (none with `ignores`, the
+/// wrong program that draws a phone photo sideways).
+fn shown_size(decoder: &mut impl ImageDecoder, ignores: bool) -> [u32; 2] {
+    let (w, h) = decoder.dimensions();
+    let turned = !ignores && decoder.orientation().is_ok_and(quarter_turn);
+    if turned {
+        [h, w]
+    } else {
+        [w, h]
+    }
+}
+
+/// The shown size of the picture `reader` reads, from its header alone.
+fn header_size<R: std::io::BufRead + std::io::Seek>(
+    reader: ImageReader<R>,
+    ignores: bool,
+) -> Result<[u32; 2], Refused> {
+    let mut decoder = reader
+        .with_guessed_format()
+        .map_err(|e| undecodable(ImageError::IoError(e)))?
+        .into_decoder()
+        .map_err(undecodable)?;
+    Ok(shown_size(&mut decoder, ignores))
+}
+
+/// The size `hash`'s header gives, read without decoding (PNG and JPEG), as shown: a quarter turn
+/// its EXIF orientation names swaps it (#1488). `over_budget` when the
 /// picture couldn't be decoded within the caps. The header is read before the bytes are checked,
 /// so no refusal rests on it alone: one is made only after the checked read, which names a missing
 /// or mismatched file first, and pixels only ever come from checked bytes (Asset). With
@@ -156,6 +310,7 @@ pub(crate) fn header(
     store: &Store,
     hash: &[u8; 32],
     decodes_first: bool,
+    ignores_orientation: bool,
 ) -> Result<[u32; 2], Refused> {
     let size = if decodes_first {
         let bytes = store.read(hash)?;
@@ -163,18 +318,26 @@ pub(crate) fn header(
             .map_err(undecodable)?
             .to_rgba8();
         [rgba.width(), rgba.height()]
+    } else if let Some(held) = store.held_bytes(hash) {
+        let bytes = held.ok_or(refused("asset_missing"))?;
+        match header_size(
+            ImageReader::new(Cursor::new(&bytes[..])),
+            ignores_orientation,
+        ) {
+            Ok(size) => size,
+            Err(r) => {
+                store.verify(hash)?;
+                return Err(r);
+            }
+        }
     } else {
         let read = File::open(store.path(hash))
             .map_err(|_| refused("asset_missing"))
             .and_then(|file| {
-                ImageReader::new(BufReader::new(file))
-                    .with_guessed_format()
-                    .map_err(|e| undecodable(ImageError::IoError(e)))?
-                    .into_dimensions()
-                    .map_err(undecodable)
+                header_size(ImageReader::new(BufReader::new(file)), ignores_orientation)
             });
         match read {
-            Ok((w, h)) => [w, h],
+            Ok(size) => size,
             Err(r) => {
                 store.verify(hash)?;
                 return Err(r);
@@ -188,8 +351,9 @@ pub(crate) fn header(
     Ok(size)
 }
 
-/// `bytes` decoded to straight RGBA within the caps.
-pub(crate) fn decode(bytes: &[u8]) -> Result<RgbaImage, Refused> {
+/// `bytes` decoded to straight RGBA within the caps, its EXIF orientation applied (#1488), so the
+/// picture's top row draws where the camera's top was; with `ignores_orientation` as stored.
+pub(crate) fn decode(bytes: &[u8], ignores_orientation: bool) -> Result<RgbaImage, Refused> {
     let reader = || ImageReader::new(Cursor::new(bytes)).with_guessed_format();
     let (w, h) = reader()
         .map_err(|e| undecodable(ImageError::IoError(e)))?
@@ -202,12 +366,21 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<RgbaImage, Refused> {
     limits.max_image_width = Some(SIDE);
     limits.max_image_height = Some(SIDE);
     limits.max_alloc = Some(DECODE_CAP);
-    let mut decoder = reader().map_err(|e| undecodable(ImageError::IoError(e)))?;
-    decoder.limits(limits);
-    let decoded = decoder.decode().map_err(|e| match e {
+    let mut reader = reader().map_err(|e| undecodable(ImageError::IoError(e)))?;
+    reader.limits(limits.clone());
+    let over = |e| match e {
         ImageError::Limits(_) => refused("over_budget"),
         e => undecodable(e),
-    })?;
+    };
+    let mut decoder = reader.into_decoder().map_err(over)?;
+    // What it decodes to is held to the cap, as `ImageReader::decode` holds it.
+    limits.reserve(decoder.total_bytes()).map_err(over)?;
+    let orientation = match ignores_orientation {
+        true => Orientation::NoTransforms,
+        false => decoder.orientation().unwrap_or(Orientation::NoTransforms),
+    };
+    let mut decoded = DynamicImage::from_decoder(decoder).map_err(over)?;
+    decoded.apply_orientation(orientation);
     Ok(decoded.into_rgba8())
 }
 

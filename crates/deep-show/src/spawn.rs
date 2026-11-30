@@ -177,6 +177,8 @@ struct Template {
     r#in: i64,
     out: i64,
     rate: (i64, i64),
+    /// #204: a synth template: its `src.synth`, its span (the gate) and its preset's tail.
+    synth: Option<(Value, i64, i64)>,
 }
 
 /// A time remap's map (parent flick → child flick), as keys.
@@ -227,6 +229,13 @@ impl Remap {
     }
 }
 
+/// #204's planted spawns: a synth voice started at the next block, and a stolen voice's filters kept.
+pub(crate) const LATE_VOICE: &str = "spawn_synth_starts_next_block";
+pub(crate) const STEAL_KEEPS_FILTERS: &str = "steal_keeps_filter_state";
+/// #155's planted round robin: a take picked by hash alone, never checked against the level's
+/// previous take.
+pub(crate) const ROUND_ROBIN_HASH_ONLY: &str = "round_robin_by_hash_alone";
+
 /// One planned voice: its spawn, occurrence and index among the spawn's voices, the spawn-local
 /// index of the voice that stole it, its strip and its line in the reply.
 struct Planned {
@@ -238,6 +247,9 @@ struct Planned {
     report: Value,
 }
 
+/// A live play's decoded assets, by SHA-256, as [`Hub::voices`] reads them (#525).
+pub(crate) type Sources<'s> = &'s mut dyn FnMut(&str) -> Result<Arc<Source>, Value>;
+
 impl Hub<'_> {
     /// Every spawn's voices as strips, and the reply's `voices`: in start order, ties by spawn
     /// ID, then occurrence index.
@@ -246,11 +258,22 @@ impl Hub<'_> {
         d: &Value,
         master: usize,
     ) -> Result<(Vec<Strip>, Vec<Value>), Value> {
+        let planted = self.scenario.module_planted.clone();
+        Hub::voices(d, master, planted.as_deref(), &mut |sha| self.source(sha))
+    }
+
+    /// [`Hub::spawned`] with the module's wrong program `planted` and the assets from `source`,
+    /// which a live play holds decoded (#525).
+    pub(crate) fn voices(
+        d: &Value,
+        master: usize,
+        planted: Option<&str>,
+        source: Sources,
+    ) -> Result<(Vec<Strip>, Vec<Value>), Value> {
         let bad = |what: String| json!({"code": "bad_media", "what": what});
         let empty = Map::new();
         let obj = |k: &str| d.get(k).and_then(Value::as_object).unwrap_or(&empty);
-        let planted = self.scenario.module_planted.clone();
-        let planted = |p: &str| planted.as_deref() == Some(p);
+        let planted = |p: &str| planted == Some(p);
         let ms = FLICKS / 1000;
         let three_d = d.get("scene").is_some_and(Value::is_object);
         let (ear, right) = listener(d);
@@ -285,6 +308,21 @@ impl Hub<'_> {
                     .ok_or_else(|| bad(format!("spawn {sid}: {k} is a number or an expression"))),
             };
             let (gain, pan, pitch) = (num("gain")?, num("pan")?, num("pitch")?);
+            // #155: the level an occurrence picks, and its voice's length in flicks: a time, or an
+            // expression over the occurrence's fields (such as `end - t`, a stroke's length).
+            let variant = num("variant")?;
+            let voice_span = match sp.get("span") {
+                None => None,
+                Some(v @ Value::String(text)) => match doc::time(d, Some(v)) {
+                    Some(f) => Some(Num::Fixed(f as f64)),
+                    None => Some(Num::Expr(Expr::compile(text, &Nothing, 64).map_err(
+                        |r| bad(format!("spawn {sid}: span `{text}`: {}", r.why)),
+                    )?)),
+                },
+                Some(v) => Some(Num::Fixed(v.as_f64().ok_or_else(|| {
+                    bad(format!("spawn {sid}: span is a time or an expression"))
+                })?)),
+            };
             // A field a row lacks reads as NaN; the planted twin reads an undeclared one as 0.
             let missing = if planted("undeclared_field_reads_zero") {
                 0.0
@@ -330,30 +368,69 @@ impl Hub<'_> {
                         .iter()
                         .all(|k| on.get(*k).is_none_or(|v| r.get(*k) == Some(v)))
             };
-            // Templates and their weights.
-            let entries: Vec<(&Value, f64)> = match sp.get("play") {
+            // Templates, their weights and (#155) the level each is a take of, 1 by default, and
+            // the job and output a generator's take plays (resolved before the plan).
+            let entries: Vec<(&Value, f64, usize)> = match sp.get("play") {
                 Some(Value::Array(a)) => a
                     .iter()
                     .map(|e| {
                         Some((
                             e.get("template")?,
                             e.get("weight").map_or(Some(1.0), Value::as_f64)?,
+                            e.get("level")
+                                .map_or(Some(1), Value::as_u64)
+                                .filter(|l| *l >= 1)? as usize,
                         ))
                     })
                     .collect::<Option<_>>()
                     .ok_or_else(|| bad(format!("spawn {sid}: play")))?,
-                Some(t) => vec![(t, 1.0)],
+                Some(t) => vec![(t, 1.0, 1)],
                 None => return Err(bad(format!("spawn {sid}: play"))),
             };
+            let played: Vec<Option<(Value, Value)>> = match sp.get("play") {
+                Some(Value::Array(a)) => a
+                    .iter()
+                    .map(|e| Some((e.get("job")?.clone(), e.get("output")?.clone())))
+                    .collect(),
+                _ => vec![None],
+            };
             let mut templates = Vec::new();
-            for (t, _) in &entries {
-                let sha = doc::strip_asset(t)
-                    .ok_or_else(|| bad(format!("spawn {sid}: a template's src.asset")))?;
-                let source = self.source(sha)?;
+            let plants = crate::mixdown::synth::Plants::now();
+            for (t, ..) in &entries {
                 let time = |k: &str| {
                     doc::time(d, t.get(k))
                         .ok_or_else(|| bad(format!("spawn {sid}: a template's {k}")))
                 };
+                // #204: a synth template plays its preset for its span (1 s unless it names one), then its tail.
+                if let Some(sy) = t.pointer("/src/synth") {
+                    let gate = if t.get("span").is_some() {
+                        time("span")?
+                    } else {
+                        FLICKS
+                    };
+                    let name = sy.get("preset").and_then(Value::as_str).unwrap_or_default();
+                    let (preset, _) = crate::mixdown::synth::preset_of(d, name)?;
+                    let tail = (deep_canvas_media::synth::check::tail(&preset, plants.half_tail)
+                        * FLICKS as f64)
+                        .ceil() as i64;
+                    let source = Arc::new(Source {
+                        rate: 48_000,
+                        channels: 1,
+                        samples: Vec::new(),
+                        loop_region: None,
+                    });
+                    templates.push(Template {
+                        source,
+                        r#in: 0,
+                        out: gate + tail,
+                        rate: (1, 1),
+                        synth: Some((sy.clone(), gate, tail)),
+                    });
+                    continue;
+                }
+                let sha = doc::strip_asset(t)
+                    .ok_or_else(|| bad(format!("spawn {sid}: a template's src.asset")))?;
+                let source = source(sha)?;
                 let r#in = time("in")?;
                 let out = if t.get("out").is_some() {
                     time("out")?
@@ -367,17 +444,31 @@ impl Hub<'_> {
                     r#in,
                     out,
                     rate,
+                    synth: None,
                 });
             }
             let pick = match sp.get("pick").and_then(Value::as_str).unwrap_or("weighted") {
                 "weighted" => Pick::Weighted,
                 "no_repeat" => Pick::NoRepeat,
-                p => {
-                    return Err(bad(format!(
-                        "spawn {sid}: pick {p} (by_variant lands with foley@1)"
-                    )))
-                }
+                "by_variant" => Pick::ByVariant,
+                p => return Err(bad(format!("spawn {sid}: pick {p}"))),
             };
+            let round_robin = match sp.get("round_robin").and_then(Value::as_str) {
+                None | Some("hash") => !planted(ROUND_ROBIN_HASH_ONLY),
+                Some("none") => false,
+                Some(r) => return Err(bad(format!("spawn {sid}: round_robin {r}"))),
+            };
+            // Each level's takes, in list order.
+            let mut levels: Vec<Vec<usize>> = Vec::new();
+            for (k, (.., level)) in entries.iter().enumerate() {
+                if levels.len() < *level {
+                    levels.resize(*level, Vec::new());
+                }
+                levels[level - 1].push(k);
+            }
+            if let Some(l) = levels.iter().position(Vec::is_empty) {
+                return Err(bad(format!("spawn {sid}: level {} has no take", l + 1)));
+            }
             let steal = match sp.get("steal").and_then(Value::as_str).unwrap_or("oldest") {
                 "oldest" => Steal::Oldest,
                 "furthest" => Steal::Furthest,
@@ -495,12 +586,27 @@ impl Hub<'_> {
                 let gain = gain
                     .as_ref()
                     .map_or(1.0, |g| 10f64.powf(g.at(r, missing) / 20.0));
+                let level = variant.as_ref().map_or(1, |v| {
+                    let l = v.at(r, missing).round();
+                    if l.is_finite() {
+                        l.max(1.0) as usize
+                    } else {
+                        1
+                    }
+                });
+                let span = voice_span
+                    .as_ref()
+                    .map(|s| s.at(r, missing))
+                    .filter(|s| s.is_finite())
+                    .map(|s| s.round() as i64);
                 occs.push(Occ {
                     t,
                     start,
                     pair: (id("a"), id("b")),
                     gain,
                     distance,
+                    level,
+                    span,
                 });
             }
             let plan = Plan {
@@ -515,6 +621,8 @@ impl Hub<'_> {
                 },
                 max_voices,
                 steal,
+                levels,
+                round_robin,
             };
             let rate_of = |t: &Template| match rate_of_remap {
                 Some(Some((p, q))) if follow => {
@@ -530,7 +638,7 @@ impl Hub<'_> {
             for (n, v) in voices.iter().enumerate() {
                 let t = &templates[v.template];
                 let row = &rows[index[v.occurrence]];
-                let span = v.stop.map_or(length(t), |s| s - v.start);
+                let span = v.stop.map_or(v.length, |s| s - v.start);
                 let emitter = heard(row).map(|source| Emit {
                     id: format!("{sid}.{n}"),
                     distance: distance.unwrap_or(Distance {
@@ -546,13 +654,44 @@ impl Hub<'_> {
                     }),
                 });
                 let rate = rate_of(t);
+                // The planted spawn starts each voice at the first block after its occurrence.
+                let sample = FLICKS
+                    / d.pointer("/transport/sample_rate")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(48_000)
+                        .max(1);
+                let start = if planted(LATE_VOICE) && t.synth.is_some() {
+                    let block = deep_canvas_media::mix::BLOCK * sample;
+                    (v.start + block - 1).div_euclid(block) * block
+                } else {
+                    // #466: a voice starts on the exact sample, the first at or after its
+                    // occurrence's flick (Spawn), never between two.
+                    (v.start + sample - 1).div_euclid(sample) * sample
+                };
+                let synth = match &t.synth {
+                    Some((sy, gate, _)) => {
+                        let gate = (*gate).min(span);
+                        let spec = crate::mixdown::synth::spec_of(
+                            d,
+                            sid,
+                            sy,
+                            gate,
+                            index[v.occurrence] as u32,
+                            Some(row),
+                            plants,
+                        )?;
+                        Some(Arc::new(spec))
+                    }
+                    None => None,
+                };
                 let strip = Strip {
                     id: format!("{sid}.{n}"),
                     source: t.source.clone(),
-                    start: v.start,
+                    start,
                     r#in: t.r#in,
                     out: t.out,
                     rate,
+                    ramp: None,
                     gain: Gain::Db(gain.as_ref().map_or(0.0, |g| g.at(row, missing))),
                     pan: pan.as_ref().map_or(0.0, |p| p.at(row, missing)),
                     fade_in: None,
@@ -567,10 +706,20 @@ impl Hub<'_> {
                         Vec::new()
                     },
                     emitter,
+                    synth,
                 };
                 let report = json!({"spawn": sid, "occurrence": index[v.occurrence],
                     "pair": [row.get("a").cloned().unwrap_or(Value::Null), row.get("b").cloned().unwrap_or(Value::Null)],
                     "template": v.template, "start": v.start, "end": v.start + span, "rate": [rate.0, rate.1]});
+                let mut report = report;
+                if let Some(Some((job, output))) = played.get(v.template) {
+                    report["job"] = job.clone();
+                    report["output"] = output.clone();
+                }
+                if pick == Pick::ByVariant {
+                    report["level"] = json!(v.level);
+                    report["take"] = json!(v.take + 1);
+                }
                 all.push(Planned {
                     spawn: sid.clone(),
                     occurrence: index[v.occurrence],
@@ -593,6 +742,14 @@ impl Hub<'_> {
             .iter()
             .map(|v| v.stolen_by.map(|k| global[&(v.spawn.as_str(), k)]))
             .collect();
+        // The planted steal: a synth voice takes on the filters of the voice it stole from.
+        if planted(STEAL_KEEPS_FILTERS) {
+            for (victim, by) in stolen.iter().enumerate() {
+                if let Some(Some(sp)) = by.map(|g| all[g].strip.synth.as_mut()) {
+                    Arc::make_mut(sp).inherits = Some(victim);
+                }
+            }
+        }
         let mut strips = Vec::new();
         let mut reports = Vec::new();
         for (mut v, stolen_by) in all.into_iter().zip(stolen) {
