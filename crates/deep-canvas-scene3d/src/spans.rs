@@ -436,7 +436,9 @@ impl Ruler {
             return Some(Ruler { len, px: None });
         }
         let (pa, pb) = (cam.project(a)?, cam.project(b)?);
-        let across = deep_canvas::ops::sqrt((pb[0] - pa[0]).powi(2) + (pb[1] - pa[1]).powi(2));
+        let across = deep_canvas::ops::sqrt(
+            deep_canvas::ops::powi(pb[0] - pa[0], 2) + deep_canvas::ops::powi(pb[1] - pa[1], 2),
+        );
         let (wa, wb) = if cam.perspective {
             (pa[2], pb[2])
         } else {

@@ -32,7 +32,11 @@ pub fn has(root: &Path, sha: &str) -> bool {
 
 /// The bytes kept under `sha`, if they are there and still match it.
 pub fn read(root: &Path, sha: &str) -> Option<Vec<u8>> {
-    deep_canvas::stored::read(root, sha).ok()
+    checked(root, sha).ok()
+}
+
+pub(crate) fn checked(root: &Path, sha: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+    deep_canvas::stored::read(sha, |name| fs::read(file_of(root, name)).ok())
 }
 
 pub const CHECK_REFUSES_INDEXED_DRIVER_TARGETS: &str = "check_refuses_indexed_driver_targets";
@@ -51,7 +55,7 @@ impl crate::hub::Hub<'_> {
         if self.planted_as(READ_REFUSES_EVERY_NAME) {
             return Err(deep_canvas::stored::Unread::Missing);
         }
-        deep_canvas::stored::read(&self.scenario.evidence, sha)
+        checked(&self.scenario.evidence, sha)
     }
 
     pub(crate) fn tables_store(&self) -> Option<&Path> {

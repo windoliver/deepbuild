@@ -2,9 +2,6 @@
 //! defects; …: quad ratio; issue #453): its positions welded within `weld`, then each defect
 //! counted per face or edge, and its triangles paired back into quads, best first.
 
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
-
 use deep_canvas::ops::{acos, cos, deg, sqrt};
 
 pub type V3 = [f64; 3];
@@ -132,8 +129,7 @@ pub fn weld(points: &[V3], weld: f64) -> (Vec<u32>, usize) {
     let cells: Vec<[i64; 3]> = points.iter().map(|p| cell(*p)).collect();
     // The grid holds blocks of four cells a side, so a cell's 27 neighbours lie in one to eight
     // blocks; each block lists its positions through `next`, newest first.
-    let mut grid: HashMap<(i64, i64, i64), usize, BuildHasherDefault<CellHash>> =
-        HashMap::default();
+    let mut grid = Blocks::for_positions(points.len());
     let mut next: Vec<Option<usize>> = vec![None; points.len()];
     for (i, p) in points.iter().enumerate() {
         let c = cells[i];
@@ -143,7 +139,7 @@ pub fn weld(points: &[V3], weld: f64) -> (Vec<u32>, usize) {
         for bx in lo[0]..=hi[0] {
             for by in lo[1]..=hi[1] {
                 for bz in lo[2]..=hi[2] {
-                    let mut at = grid.get(&(bx, by, bz)).copied();
+                    let mut at = grid.newest([bx, by, bz]);
                     while let Some(j) = at {
                         let near = (0..3).all(|k| cells[j][k].abs_diff(c[k]) <= 1);
                         if near && len(sub(*p, points[j])) <= weld {
@@ -155,8 +151,7 @@ pub fn weld(points: &[V3], weld: f64) -> (Vec<u32>, usize) {
                 }
             }
         }
-        let block = c.map(|x| x.div_euclid(4));
-        next[i] = grid.insert((block[0], block[1], block[2]), i);
+        next[i] = grid.put(c.map(|x| x.div_euclid(4)), i);
     }
     let mut number: Vec<Option<u32>> = vec![None; points.len()];
     let mut n = 0u32;
@@ -173,23 +168,38 @@ pub fn weld(points: &[V3], weld: f64) -> (Vec<u32>, usize) {
 
 /// FxHash's rotate and multiply, for the weld grid's blocks: the grid is only looked up, never
 /// iterated, so no order of it shows.
-#[derive(Default)]
-struct CellHash(u64);
+struct Blocks {
+    newest: Vec<Option<([i64; 3], usize)>>,
+}
 
-impl Hasher for CellHash {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.write_u64(u64::from(*b));
+impl Blocks {
+    fn for_positions(count: usize) -> Blocks {
+        Blocks {
+            newest: vec![None; (2 * count).next_power_of_two().max(2)],
         }
     }
-    fn write_u64(&mut self, x: u64) {
-        self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x517c_c1b7_2722_0a95);
+
+    fn slot(&self, block: [i64; 3]) -> usize {
+        let hash = block.iter().fold(0u64, |h, x| {
+            (h.rotate_left(5) ^ *x as u64).wrapping_mul(0x517c_c1b7_2722_0a95)
+        });
+        let mask = self.newest.len() - 1;
+        let mut at = (hash >> 32) as usize & mask;
+        while self.newest[at].is_some_and(|(held, _)| held != block) {
+            at = (at + 1) & mask;
+        }
+        at
     }
-    fn write_i64(&mut self, x: i64) {
-        self.write_u64(x as u64);
+
+    fn newest(&self, block: [i64; 3]) -> Option<usize> {
+        self.newest[self.slot(block)].map(|(_, position)| position)
+    }
+
+    fn put(&mut self, block: [i64; 3], position: usize) -> Option<usize> {
+        let at = self.slot(block);
+        self.newest[at]
+            .replace((block, position))
+            .map(|(_, before)| before)
     }
 }
 

@@ -339,7 +339,7 @@ impl Hub<'_> {
             }
         }
         // A vector item's parts, each at its box where the item is placed at t.
-        let bytes = |sha: &str| deep_canvas::stored::read(&self.scenario.evidence, sha);
+        let bytes = |sha: &str| crate::evidence::checked(&self.scenario.evidence, sha);
         let whole = doc.as_object().cloned().unwrap_or_default();
         let (_, imported) =
             deep_canvas_vector::check(&whole, bytes, deep_canvas_vector::svg::Twin::Honest);
