@@ -1,0 +1,1 @@
+PASS closures: 20 lists in 3 canvas schemas each carry a closure

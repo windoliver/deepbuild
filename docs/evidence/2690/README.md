@@ -1,0 +1,89 @@
+# Evidence for #2690
+
+- `guard-a6a183c45.txt`: the proof guard at a6a183c45, the first fix: PASS (2 commits).
+- `mac-a6a183c45-blocked/` (Mac): BLOCKED at base setup, because the base b4c099e2e didn't build (main's `footprint_unknown`, #2858, fixed by #2868). Nothing was tested. Main was merged in (53ef834e8).
+- `mac-53ef834e8/` (Mac, 2026-11-19): the base (main a0d3713a7 + the blind tests) and the first fix, merged.
+  - `#2690.50174a03` failed at both. At the fix, each ask row's name read `<question> · Approval` (or `· How it looks`, `· Pick one`), because the first fix named `row.word`, and in the app's list an ask row's `row.word` is its kind, not the hub's word. Fixed in the next commit, which names `needs you` in the language shown.
+  - #1461 AC27 and #1172 AC3 (`rows.test.ts`) passed at the fix, so #1172's earlier failure (at e4dea91f3) didn't recur.
+  - #1810's redraft failed only on the same word line.
+  - #1459 AC6 failed before and after the retake, on the same structural difference: the "Needs you" heading has 1 child in the replica and 2 in the live tree (its count and the `needs-you-pop-out` button, on main since #1592). The stored captures already hold both, so this doesn't come from #2690; a run at main checks it.
+  - `git-status-after-fix.txt` lists 15 staged `tests/acceptance/1810` files the Mac script's restore left behind. They didn't affect steps e–g.
+- Linux affected runs at 53ef834e8: INCONCLUSIVE. The first was stopped for the main merge, the second by the Spark reboot (2026-11-19 20:24), the third was OOM-killed at its 24G cap, and the fourth was stopped when the fix changed. None was read.
+- Review of 26e4f2a4f (2026-11-20): naming the word in the row's own name breaks every locator that finds an ask row by its exact name, its bare question: #1546's blind journeys (`tests/acceptance/1546/helpers.ts`, a strict hover) and the shipped `needs-you` motion journey (`crates/deep-replica/src/drive/motion.rs`). Neither ran in the rounds above. The owner chose the mark slot instead: the row's name is its question again, and an ask's `<id>:mark` slot is named `needs you` in the language shown, where it was named by its glyph. The captures in `mac-53ef834e8/live/` are of the superseded first fix and are not the ones to commit.
+- Nothing above proves the fix now at the head. The Mac round for it is pending.
+- `guard-f41786d98.txt`: the proof guard at f41786d98: PASS (6 commits).
+- `mac-f41786d98/` (MacBook Pro Mac18,1, 2026-11-20): the base (main 703ea8e49 + the blind tests) and the head f41786d98, the mark-slot fix.
+  - `#2690.50174a03` fails at the base (`lacks its word "needs you"`) and passes at the head; both `#2690.9af6aab5` tests pass at both. 3 of 3 at the head.
+  - #1461 AC27 passes (2 passed, 6 skipped by `-t`). #1810's `redraft-replica` passes 6 of 6.
+  - #1459 AC6 fails at the base and at the head the same way, before and after the retake: the "Needs you" heading has 1 child in the replica and 2 in the live tree (the replica's snapshot has no `needs-you-pop-out` button). Its parity file also lists 22 rows with no id, as the 53ef834e8 round did. The retake changes each ask's mark name from `!` to `needs you` and six bounds lines per view; the retaken captures aren't committed.
+  - #1172 AC3 (`rows.test.ts`) fails 2 of 2: `no reply to canvas.user within 10000 ms`. #1546 AC1 fails 5 of 6 and #1427 AC7 4 of 4, on panics in `vendor/gpui-pre/src/app/entity_map.rs` (`cannot update deep_app::views::Shell while it is already being updated`, `used a entity with the wrong context`). None of the three ran at the base in this round, so whether main fails them is not known from it.
+  - The run's live captures and the replica's snapshots aren't committed (about 700 KB); the captures of the first fix under `mac-53ef834e8/live/` are removed.
+- `mac-base-703ea8e49/` (MacBook Pro, 2026-11-20): the base alone, main 703ea8e49. #1172 AC3 (`rows.test.ts`) fails 2 of 2, #1546 AC1 5 of 6 and #1427 AC7 4 of 4, each with the head's own errors (`no reply to canvas.user within 10000 ms`; the two `entity_map.rs` panics). So main fails all three and this change doesn't cause them. The screen locked during this run (unlocked at its start, locked by #1172's result); the head's round ran unlocked and failed the same way.
+- Main a1ef97760 merged in (35e3fc545). Main had moved the row code from `views.rs` to `crates/deep-app/src/rows.rs`, so the fix now sits in `row_element`'s mark slot there. `guard-35e3fc545.txt`: PASS (10 commits).
+- `mac-35e3fc545/` (MacBook Pro, 2026-11-24): base main a1ef97760 (with #3214's and #3027's fixes for #1459 AC6 and #1172 AC3) and head 35e3fc545.
+  - #2690 3 of 3 at the head; the base fails `#2690.50174a03` as expected. #1461 AC27 passes; #1810's redraft passes 6 of 6.
+  - #1459 AC6 before the retake: the only difference is each ask's mark name (`needs you` vs `!`), as expected. The retake ran deep-live without `TZ=UTC`, so its captures are off by 8 h and unusable. At the base, AC6 failed on a "Go ahead" button's value (`presented` vs none). The captures predate #3234's option values.
+  - #1172 AC3: BLOCKED at the head (no window, load near 200) and timed out at the base. #1546 AC1 (5 of 6) and #1427 AC7 (4 of 4) fail on main's `entity_map.rs` panics, as at 703ea8e49.
+- Independent review of 35e3fc545: the mark said `needs you` for every ask row, including an ask that was folded, held, set for later, or leaving answered, whose row isn't open. Fixed in d0f2eaecd: `mark_name` names the state word only when the row's value is `needs_you`. `mark-test-before.txt` (the unit test failing on `answered` with `needs you`, expected `!`) and `mark-test-after.txt` (1 passed).
+- `mac-d0f2eaecd/` (MacBook Pro, 2026-11-25): #2690 3 of 3, #1461 AC27, #1810's redraft 6 of 6. #1459 AC6 before the retake: only the mark names differ. After the `TZ=UTC` retake, it fails twice on one difference only: `needs-you: the focus differs: Some("card-option:yes") vs None`. deep-live captured before its window was key (load 99–236), and AppKit reports no focused element for a window that isn't key. Fixed in deep-live by #3488. `parity.test.ts` fails 2 of 3: the cargo test above, and the 22 folded or held asks below. #1172 AC3 was not run (Mac disk).
+- `mac-r3-cd2f6f8b3/` (MacBook Pro, 2026-11-25, load 41–108):
+  - #3488's proof: under a loop pulling Finder to the front, main's deep-live wrote focus `null`, and #3488's wrote `card-option:yes`.
+  - The captures were retaken at 9d86e80d5 with #3488's deep-live applied, uncommitted, `TZ=UTC`. They are committed in a8af93238: 63 ask marks from `!` to `needs you`, and four option values `presented`; focus matches the stored trees.
+  - **#1459 AC6 (`replica_equals_live_tree`) passes twice.**
+  - `parity.test.ts`: 2 of 3 pass. Its third test fails on 22 lines for asks 24 and 33–42: folded and held asks that the Needs you list doesn't show, which #1459's test still expects as rows. The same 22 lines appear at 53ef834e8 and f41786d98, so they predate this change.
+  - The proof guard doesn't guard `docs/spikes/338/out/live/` (it isn't under the test paths), so the guard asks for no tag. The issue still asks for the fixture change to be approved, and #1459 AC6 compares against these files, so a8af93238 waits on the owner's explicit approval.
+- Review of a8af93238: `cargo fmt --check` failed on the mark slot's builder chain in `rows.rs`. Reformatted (whitespace, and one assert wrapped), with no change in behaviour. `mark-test-after-fmt.txt`: the unit test still passes (1 passed).
+- `mac-r3-cd2f6f8b3/fix-1172-rows.txt`: BLOCKED, not a result. Both tests say "deep-app showed no window in 180000 ms": the Mac's screen was locked with the owner away.
+- `mac-r4-1172/` (MacBook Pro, 2026-11-25, fresh clone at the head 4c3d87aaa, screen unlocked, load 12–30): **#1172 AC3 (`rows.test.ts`) passes 2 of 2**, the real program and its wrong-program plant.
+- `guard-4c3d87aaa.txt`: the proof guard at 4c3d87aaa: PASS (14 commits).
+- The owner approved a8af93238 (the three captures): tag `deep/approved/a8af93238c37-sk`, signed on the MacBook Pro. It names all three files, and `git verify-tag` against the merge base's `.deepbuild/approvers` reads `Good "git" signature for JingW6` (SHA256:MZiEdemq6cH5Vx+5ZRdBEnHEW4G+PKJ/7PpXQwkkcho).
+- `mac-r5-b48b97b9d/` (MacBook Pro, 2026-11-26, the head after merging main 4c81c192f):
+  - Passing: #2690 3 of 3; #1172 AC3 2 of 2 (on the rerun, with no other window over the app); #1461 AC27; #1810's redraft 6 of 6.
+  - #1459 AC6 fails on one bounds difference: a folded ask's title, "Taste ask 3 in folding: go ahead?", is 152 wide in the replica and 242 in the stored trees.
+  - The same failure appears at plain main 4c81c192f (the Mac's A/B). It comes from main's #3282, which fits row titles to their room, and main didn't retake the captures. #2880 retakes them at its head (round r6), so they're signed once.
+- `mac-r6-521e87775/` (MacBook Pro Mac18,1, 2026-11-27 21:59 to 11-28 01:19 PST): round r6 at 521e87775, with #3488's `crates/deep-replica/src/live.rs` from c249def30 applied, uncommitted (`r6-applied.txt`, `live-rs-from-3488.patch`).
+  - `deep-live` retook `needs-you`, `sidebar` and `session` with `TZ=UTC`. Each exited 0 at settle frame 8, with focus `card-option:yes`, `card-option:yes` and none (`exits.txt`, `focus.txt`).
+  - The stored folded-ask title node goes from 242 wide to 152 (`live-diff.txt`). These captures are committed in 91cea8a76.
+  - #1459 AC6 (`replica_equals_live_tree`) passes twice (`fix-1459-ac6.txt`, `fix-1459-ac6-again.txt`).
+  - #2690 passes 3 of 3 (`fix-2690.txt`). That step ran by hand, outside the round script, with its screen-lock gate skipped: the script was waiting on a locked screen, and the suite is headless.
+  - The captures come from a deep-live that main doesn't have yet, so #3488 merges before this PR.
+- `mac-r6m-2ce984222/` (MacBook Pro, 2026-11-28 01:19 to 01:32 PST): the head after merging main b1fee208c, without retaking the captures.
+  - #1459 AC6 passes and #2690 passes 3 of 3 (`ac6.txt`, `fix-2690.txt`).
+  - The proof guard passes on 29 commits (`guard.txt`), and the git status is clean.
+- `lanes-7d390d0a5/` (MacBook Pro, 2026-11-28 02:26 to 02:37 PST): `proof.mjs` guard, before and trace at 7d390d0a5.
+  - Guard: PASS (30 commits). Before: 3 of 3. `#2690.50174a03` fails on the merge base, and `#2690.9af6aab5`'s two tests fail on the twins `ask-words-alike` and `plant-draws-kind` (added in 7d390d0a5, each one change to `crates/deep-app/src/list.rs`). Trace: PASS on both criteria.
+  - The lane output gives no failure messages. The failure reason for `#2690.50174a03` is in `mac-35e3fc545/base-2690.txt`.
+  - The disk stop in `status.txt` came after the lanes ended.
+- After r6 and r6m, #1810's redraft, #1461 AC27 and #1172 AC3 were owed again at the final head. r7 to r9 below read them.
+- The owner approved 91cea8a76, the captures retaken in r6: tag `deep/approved/91cea8a76a99-sk` is a good signature against `.deepbuild/approvers`. The guard passes on it.
+- `guard-122d07fa9.txt`: the proof guard after the history squash: PASS (22 commits). `reissue-tokens.txt`: the blind suite was reissued with its comments removed, with code tokens identical (1368 before and after).
+- `mac-r7-fe8e7a676/` (MacBook Pro, 2026-11-28):
+  - #1461 AC27 passes: 2 passed, 6 skipped.
+  - #1810's redraft passes 6 of 6.
+  - #1172 AC3 is BLOCKED in `r7b/`: no window in 180 s, and the screen was found locked at the end. Not a pass.
+- `mac-r7f-259fc5e44/` (`r7e/`, `r7f/`): #1172 AC3 at 259fc5e44, INVALID by cover. A Claude window was on screen within a minute, so each run was stopped by PID before any test app launched. No verdict.
+- `mac-r8-259fc5e44/` (2026-11-29, on the owner's own word):
+  - #1172 AC3 passes 2 of 2.
+  - All 44 screen samples are clean under the rule fixed before the run (`RULE.txt`, `samples.txt`).
+  - The merger ruled that r8 stands. Main was merged afterwards (c90c47d72), so the final head needed a further round.
+- `mac-r9-9c345d6ae/` (MacBook Pro, 2026-11-29): the head 9c345d6ae, where the twins became lines.json. Merge base 2d588ffee; origin/main c1527ce75 and 9d4fd09b0 (`RESULT.txt`).
+  - Passing:
+    - #1810's redraft: 6 of 6.
+    - #1461 AC27: 2 passed, 6 skipped.
+    - #1459 AC6: 1 passed.
+    - Guard: PASS (39 commits).
+    - Before: 3 of 3. `#2690.50174a03` fails on the merge base; `#2690.9af6aab5` fails on `ask-words-alike`, and its wrong-program test on `plant-draws-kind`.
+    - Trace: PASS on both criteria.
+  - #1172 AC3 passes 2 of 2 in the owner's window, with all 28 samples clean under the fixed rule.
+  - Gap: "away 25 min" was the Mac session's reading of the owner's "Y", not the owner's own words. The merger ruled the run stands.
+- `linux-landing-9c345d6ae/` (the Spark, at 9c345d6ae, merge base 2d588ffee). It proves no pass for #2690: its suites build deep-replica, which renders on macOS only.
+  - `p2880c/`: affected.mjs on 190 paths under its own 60 min bound, at load 78.
+    - Result: FAIL, with 87 new, 78 failing on main, 505 inconclusive or blocked, and 948 passed.
+    - The lint lane: 34 of 40 steps pass, and every failing line names main's files.
+  - `q2880/` part a: the 11 lines that need a control, each run alone. `CONTROL.md`: the 7 that fail at the head fail the same way at the merge base, so they are main's.
+  - `q2880/` part b: the 33 unrun files that can reach `rows.rs`. 7 files pass and 26 fail. 69 of the 70 failing tests are BLOCKED on macOS only. The 70th is #1455 AC4 doctor, a `<tree>` vs `<tmp>` path in a redacted line that `rows.rs` can't reach; it had no control at the merge base.
+  - None of this is a pass for #2690's criteria. Those are r9's.
+- `landing-b8d94e44f/lint/`: the lint lane at the landing merge b8d94e44f (origin/main 84146ee88), without its three building steps.
+  - 32 of 39 steps pass.
+  - Every failing line names a file outside this PR's diff. `rows.rs` passes rustfmt.
+- Between r9's head 9c345d6ae and b8d94e44f, the merge with main changed nothing under `crates/deep-app`, `crates/deep-replica` or `vendor`: `git diff --stat 2d588ffee 84146ee88 -- crates/deep-app crates/deep-replica vendor` is empty. Main did change `crates/deep-hook` (`deep-hook match` moved to `matching.rs`, and #1813's agent lines in `default-rules.json`) and `packages/hub` (answers, questions, server and others). `packages/hub/src/rows.ts` and `packages/contracts` are unchanged.

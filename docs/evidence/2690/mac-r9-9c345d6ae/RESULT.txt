@@ -1,0 +1,21 @@
+git rev-parse origin/main: c1527ce7555f915b80f79cd4c0dfbcc5e22064ed (rebuild clone, 07:51:47 PST)
+git merge-base HEAD origin/main: 2d588ffee549bd782e8a271638d2069678293bbe
+#2880 r9 at 9c345d6ae3247463ecb4cb7d98e3a6520e442115, Mac18,1, on AC, 2026-11-29 PST. Base c1527ce75 / merge base 2d588ffee (the same base as the Spark's current main).
+Slot A (03:07-03:10, clone at 02:59, origin/main in that clone not recorded; it was deleted before the fresh-base rule), screen locked, headless:
+ a #1810 redraft-replica: 6 passed (6), exit 0, load 23.
+ b #1461 AC27: 2 passed, 6 skipped (8), exit 0, load 18.
+ c #1459 AC6 replica_equals_live_tree: 1 passed, exit 0, load 17.
+ Hub smoke PASS before the readings.
+Slot B (rebuild 07:51-08:00, lanes 08:00-08:15), origin/main c1527ce75, merge base 2d588ffee:
+ d guard 4 PASS (39 commits); before+trace 3 PASS before, 1 PASS trace, exit 0, no BLOCKED before.
+   #2690.9af6aab5 failed on ask-words-alike at its assertion; its wrong-program test failed on plant-draws-kind at its assertion; #2690.50174a03 failed on the merge base at its assertion.
+Owner's window, 13:00:30-13:09:23 PST, clone rebuilt at 07:51 and fetched at 13:00:31:
+git rev-parse origin/main: 9d4fd09b0ef7447f32c46bd1962fb09f93f4c68a (main's tip at that time, checked by the merger)
+git merge-base HEAD origin/main: 2d588ffee549bd782e8a271638d2069678293bbe
+ 1 #1172 AC3 (tests/acceptance/1172/rows.test.ts): 2 passed (2), exit 0. Vitest 13:01:28, 363.8 s; load 20 then 8.
+   28 samples every 15 s, 13:00:32-13:07:23: no lock, no Claude window in any. Frontmost Terminal (23, no test app running), deep-app-plain (3), deep-app-plant-handle-rows (2).
+   HID idle: 102 s rising to 300 s at 13:03:50; 0 s at 13:04:05 (one input event); then rising without a reset to 195 s at 13:07:23, through both test apps (first launched 13:06:22).
+   The owner confirmed in my session ("Yes, I did") that they touched the Mac at about 13:04.
+   Rule (fixed 2026-11-28 before the run): "non-test app frontmost" counts only when a deep-app test app is running in that sample and the one before; a lock or a Claude window on screen counts in every sample, test app or not. Any counting sample makes the run INVALID whatever its exit, a pass included.
+   RULING (merger, 2026-11-29): STANDS. All 28 samples clean under the fixed rule; the one idle reset came before the first test app launched, and idle rose without a reset through both app runs; main since 2d588ffee changed nothing in crates/deep-app, vendor or crates/deep-replica.
+   GAP: the arm's window came from the owner's "Mac is unlocked, Claude is hidden" and then "Y" in answer to "How long will you be away from the Mac, for example \"away 25 min\", or are you not away yet?". "Away 25 min" (UNTIL 13:25:30) was my reading of "Y", not the owner's own words.
