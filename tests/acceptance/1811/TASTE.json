@@ -10,5 +10,6 @@
     "opened.png": "99c0e582fc5cd6eefe92c66186a110083e78f93ac799c38c3aa756430cea8274",
     "run.json": "58c00016d69ba3d6dbd04c383c96ca5b677913cb1feb6958f7a68d10611a4706"
   },
-  "note": "Pictures in docs/evidence/1811. Folded: the review of ~/.claude.json shows its first 8 changed lines and a last row \"32 more lines\". Opened: after a press on it every line shows, the page scrolling below the box. Cut line: the 3,001-character line keeps its start, ends in an ellipsis and says \"cut · 3001 characters\" on the row under it, inside the panel. One cost: the cut line wraps after its key, so its value starts at the panel's left edge, not its indent."
+  "note": "Pictures in docs/evidence/1811. Folded: the review of ~/.claude.json shows its first 8 changed lines and a last row \"32 more lines\". Opened: after a press on it every line shows, the page scrolling below the box. Cut line: the 3,001-character line keeps its start, ends in an ellipsis and says \"cut · 3001 characters\" on the row under it, inside the panel. One cost: the cut line wraps after its key, so its value starts at the panel's left edge, not its indent.",
+  "maker": {"agent":{"model":null,"session":null}}
 }

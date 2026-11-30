@@ -4,7 +4,7 @@
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { scrubText } from '@deepbuild/evidence';
-import { adapterOf, coveredBy, registry } from './adapter-facts.js';
+import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
 export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './forge.js';
@@ -220,7 +220,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   }
   const request = value as unknown as HookRequestLine;
   // A table's own entries only: a name every object has, such as constructor, is no agent and no event (#2043).
-  const name = Object.hasOwn(ADAPTERS, request.agent) ? ADAPTERS[request.agent] : undefined;
+  const name = adapterName(request.agent);
   if (!name) return { kind: 'refused', id, error: refusal('enum', '/agent', `No adapter maps ${request.agent}; send one of ${Object.keys(ADAPTERS).join(', ')}.`, request.agent) };
   if (!isObj(request.payload)) return { kind: 'refused', id, error: refusal('type', '/payload', "Send the agent's hook JSON object as the payload.", request.payload) };
   const payload = request.payload;
@@ -574,7 +574,7 @@ function payloadCaller(payload: Record<string, unknown>): string | undefined {
 }
 
 export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
-  if (meta.agent === 'pi' || meta.agent === 'paseo') return undefined;
+  if (isObj((adapterOf(meta.agent)?.facts as JsonObject | undefined)?.install)) return undefined;
   const name = ADAPTERS[meta.agent] ?? 'claude';
   const adapter = registry().get(name);
   const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;
