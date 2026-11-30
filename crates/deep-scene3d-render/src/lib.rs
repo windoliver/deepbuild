@@ -8107,7 +8107,7 @@ impl Renderer {
         size: [u32; 2],
         finished: bool,
     ) -> Option<PrintStage> {
-        let (print, frame, ground) = self.print.clone()?;
+        let (print, frame, ground) = self.print.clone().filter(|_| !self.planted.draws_black)?;
         let format = if finished { status::FINISHED } else { FORMAT };
         if self
             .print_source
