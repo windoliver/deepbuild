@@ -2481,7 +2481,7 @@ pub(crate) fn evaluate_compiled(
     }
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
-    let mut fed = crate::cycle::rest(map, &items, assets, &instancers, &mut protos)?;
+    let mut fed = crate::cycle::rest(map, &items, (assets, outlines), &instancers, &mut protos)?;
     for (id, item) in doc_items {
         if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
             continue;

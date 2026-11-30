@@ -1,5 +1,6 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 use deep_canvas::camera::{Vec3, FLICKS_PER_SECOND};
 use deep_canvas::columns;
@@ -8,7 +9,7 @@ use deep_canvas::schedule::Hasher;
 use serde_json::{Map, Value};
 
 use crate::arrays::{self, Reader};
-use crate::contributed::Fills;
+use crate::contributed::{Fills, Memo};
 use crate::geom::{Mesh, V3};
 use crate::scene::{apply, Affine3, Assets, Items, Layer3, Refused, Shape, Solid};
 use crate::trail::frame_interval;
@@ -52,10 +53,14 @@ impl Cycle {
     }
 }
 
-type Made = Vec<([u8; 16], Arc<Mesh>, u64)>;
+pub(crate) type Kept = ([u8; 16], Arc<Mesh>, u64);
 
-fn sequence(params: &Value, path: &str, read: Assets<'_>) -> Result<(Arc<Mesh>, u64), Refused> {
-    static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
+fn sequence(
+    params: &Value,
+    path: &str,
+    read: Assets<'_>,
+    memo: Option<&RefCell<Memo>>,
+) -> Result<(Arc<Mesh>, u64), Refused> {
     let refused = |code, at: String| Refused {
         code,
         path: format!("{path}/{at}"),
@@ -77,12 +82,9 @@ fn sequence(params: &Value, path: &str, read: Assets<'_>) -> Result<(Arc<Mesh>, 
     }
     h.bytes(&rate.to_le_bytes()).int(i64::from(mixes));
     let key = h.finish().0;
-    let made = MADE.get_or_init(Default::default);
-    if let Some((_, mesh, shape)) = (made.lock().ok())
-        .as_ref()
-        .and_then(|m| m.iter().find(|(k, ..)| *k == key))
-    {
-        return Ok((mesh.clone(), *shape));
+    let kept = |m: &RefCell<Memo>| m.borrow().sequences.iter().find(|k| k.0 == key).cloned();
+    if let Some((_, mesh, shape)) = memo.and_then(kept) {
+        return Ok((mesh, shape));
     }
     let mut first: Option<Mesh> = None;
     let mut frames = Frames {
@@ -123,11 +125,12 @@ fn sequence(params: &Value, path: &str, read: Assets<'_>) -> Result<(Arc<Mesh>, 
     let shape = u64::from_le_bytes([
         key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
     ]);
-    if let Ok(mut m) = made.lock() {
-        if m.len() >= MOST_SEQUENCES {
-            m.remove(0);
+    if let Some(memo) = memo {
+        let kept = &mut memo.borrow_mut().sequences;
+        if kept.len() >= MOST_SEQUENCES {
+            kept.remove(0);
         }
-        m.push((key, mesh.clone(), shape));
+        kept.push((key, mesh.clone(), shape));
     }
     Ok((mesh, shape))
 }
@@ -135,7 +138,7 @@ fn sequence(params: &Value, path: &str, read: Assets<'_>) -> Result<(Arc<Mesh>, 
 pub(crate) fn rest(
     doc: &Map<String, Value>,
     items: &Items<'_>,
-    assets: Option<Assets<'_>>,
+    (assets, fills): (Option<Assets<'_>>, Fills<'_>),
     instancers: &[(usize, String)],
     protos: &mut BTreeMap<String, Vec<Solid>>,
 ) -> Result<BTreeSet<String>, Refused> {
@@ -155,7 +158,7 @@ pub(crate) fn rest(
             };
             cycled.insert(id.clone());
             let path = format!("items/{proto}/params");
-            let (mesh, shape) = sequence(&item["params"], &path, read)?;
+            let (mesh, shape) = sequence(&item["params"], &path, read, fills.memo)?;
             let lod = crate::scene::lod_of(item, &path, mesh.reach(), Some((&mesh, shape)), doc)?;
             for s in solids.iter_mut() {
                 s.mesh = Some(mesh.clone());
@@ -269,6 +272,8 @@ fn steps(array: &Value) -> impl Iterator<Item = (i64, usize, &Value)> {
     })
 }
 
+type Write = (i64, usize, Option<bool>, Option<f64>);
+
 pub(crate) fn excursions(
     arrays: &Value,
     item: &Value,
@@ -282,9 +287,9 @@ pub(crate) fn excursions(
     }
     let on = |v: &Value| v == &Value::Bool(true) || v.as_f64() == Some(1.0);
     let lives = steps(live).map(|(step, row, v)| (step, row, Some(on(v)), None));
-    let values = steps(array).map(|(step, row, v)| (step, row, None, Some(v.as_f64())));
-    let mut writes: Vec<(i64, usize, Option<bool>, Option<Option<f64>>)> =
-        lives.chain(values).collect();
+    let number = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+    let values = steps(array).map(|(step, row, v)| (step, row, None, Some(number(v))));
+    let mut writes: Vec<Write> = lives.chain(values).collect();
     writes.sort_by_key(|w| (w.0, w.1));
     let rows = array["count"].as_u64().unwrap_or(0) as usize;
     let mut held = vec![(false, 0.0, false); rows];
@@ -293,7 +298,7 @@ pub(crate) fn excursions(
         for (_, row, live, value) in step {
             if let Some(slot) = held.get_mut(*row) {
                 slot.0 = live.unwrap_or(slot.0);
-                slot.1 = value.map_or(slot.1, |v| v.unwrap_or(f64::NAN));
+                slot.1 = value.unwrap_or(slot.1);
             }
         }
         for (at, row, ..) in step {

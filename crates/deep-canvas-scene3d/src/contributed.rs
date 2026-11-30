@@ -47,6 +47,7 @@ pub struct Memo {
     /// before left it, a share of the depth a vertex.
     pub tracks: BTreeMap<String, Vec<f64>>,
     pub(crate) cycled: Option<(i64, i64, i64)>,
+    pub(crate) sequences: Vec<crate::cycle::Kept>,
 }
 
 impl Memo {
