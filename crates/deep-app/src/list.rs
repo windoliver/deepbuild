@@ -976,6 +976,25 @@ mod tests {
         assert_eq!(folded.address.to_string(), "project/shop");
     }
 
+    /// #1843: the answer closes the first ask's inbox row before the hub takes its row off the list, and the window
+    /// opens the next ask then, not the answered one again (which shows no card).
+    #[test]
+    fn an_ask_closed_while_its_list_row_stays_is_not_the_one_the_window_opens_on() {
+        let mut view = crate::record::View::default();
+        for n in [1, 2] {
+            let id = format!("ask:01ASK{n:021}");
+            view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data":
+                {"id": id, "listed": true, "order": format!("{n}"), "title": format!("Question {n}?")}}));
+        }
+        view.inbox.push(serde_json::json!({"ask": "ask:01ASK000000000000000000001", "status": "closed"}));
+        view.inbox.push(serde_json::json!({"ask": "ask:01ASK000000000000000000002", "status": "open"}));
+        let (asks, sessions) = read(&view, 0);
+        assert_eq!(
+            opens_on(&asks, &sessions).map(|a| a.to_string()).as_deref(),
+            Some("ask/01ASK000000000000000000002")
+        );
+    }
+
     #[test]
     fn a_session_on_a_host_is_listed_under_the_hosts_name() {
         let mut view = crate::record::View::default();
