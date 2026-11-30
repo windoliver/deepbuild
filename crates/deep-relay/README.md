@@ -10,7 +10,7 @@ Run the shipped relay on your host, behind your certificate:
 deep-relay --listen 0.0.0.0:443 --cert fullchain.pem --key privkey.pem
 ```
 
-Its runner's settings (#281): `--frames-per-s` (240) and `--frame-bytes` (65,536) are the limits its hello names and it enforces on each connection, every message counted as a frame is; `--connections` (1,024) is how many connections it holds at most, one past that closed as it arrives, and no more than the process may open files. It closes a connection that hasn't joined within 10 s, and a seat whose unsent messages pass 1 MiB as one that left. These numbers are estimates: `benchmarks/net-join.mjs` records the readings beside them.
+Its runner's settings (#281): `--frames-per-s` (240) and `--frame-bytes` (65,536) are the limits its hello names and it enforces on each connection, counting every message as it counts a frame; `--connections` (1,024) is how many connections it holds at most, one past that closed as it arrives, and no more than the process may open files. It closes a connection that hasn't joined within 10 s, and a seat whose unsent messages pass 1 MiB as one that left. These numbers are estimates: `benchmarks/net-join.mjs` records the readings beside them.
 
 ## Where new code goes
 

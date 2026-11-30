@@ -2,7 +2,7 @@
   "issue": 281,
   "criterion": "#281.7762b8b7",
   "verdict": "looks_right",
-  "who": "Devin (the implementing session), on the owner's delegation: AGENTS.md, Delivery, \"A taste criterion (\\\"Shown to you\\\") is delegated: judge the run's pictures, record the call as the owner's delegation\"",
+  "who": "The implementing agent's session (Claude Fable 5.2 XHigh), on the owner's delegation: AGENTS.md, Delivery, \"A taste criterion (\\\"Shown to you\\\") is delegated: judge the run's pictures, record the call as the owner's delegation\"",
   "when": "2026-11-30T17:54:43Z",
   "screenshots": {
     "join-refused.png": "1fe5272165a7031b7ecde1a181bde4b8f7762071b0a50b6ab0a834bf9f4f00c0",
