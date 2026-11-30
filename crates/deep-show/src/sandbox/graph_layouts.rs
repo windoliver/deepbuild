@@ -76,7 +76,7 @@ impl Host {
                     &spec,
                     &Map::new(),
                     KIT_SEED,
-                    &[kit.clone()],
+                    std::slice::from_ref(&kit),
                 );
                 let rows = made.out.get("rows").cloned();
                 rows.unwrap_or_else(|| json!({"trap": made.trap}))
