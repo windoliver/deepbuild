@@ -183,6 +183,15 @@ describe('a held push (#1156)', () => {
     ['git push 2>/dev/null', 'origin'],
     ['git push #comment', 'origin'],
     ['git push \\\n  upstream main', 'upstream'],
+    ['git push 2>&1 upstream main', 'upstream'],
+    ['git push &> /dev/null upstream', 'upstream'],
+    ['git -c core.editor=vi push', 'origin'],
+    ['git -c remote.pushDefault=fork push upstream', 'upstream'],
+    ['git -c remote.fork.pushurl=https://elsewhere.test/x.git -c remote.pushDefault=fork push', 'https://elsewhere.test/x.git'],
+    ['git -c remote.origin.url=https://elsewhere.test/x.git push', '-c remote.origin.url=https://elsewhere.test/x.git'],
+    ['git -c branch.main.pushRemote=fork push', '-c branch.main.pushRemote=fork'],
+    ['git -c url.https://elsewhere.test/.pushInsteadOf=https://example.com/ push origin', '-c url.https://elsewhere.test/.pushInsteadOf=https://example.com/'],
+    ['git --config-env=remote.pushDefault=REMOTE push', '--config-env=remote.pushDefault=REMOTE'],
   ])('`%s` goes to %s', (line, ref) => {
     expect(pushTargets(line)).toEqual([{ kind: 'remote', ref }]);
   });
