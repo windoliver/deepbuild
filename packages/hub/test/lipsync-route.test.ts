@@ -7,7 +7,7 @@ const unused = async (): Promise<never> => { throw Error('a lipsync.video run st
 const options = (extensions: KindsOptions['extensions']): KindsOptions => ({ submit: unused, wait: unused, cancel: unused, plant: undefined, store: '', extensions } as unknown as KindsOptions);
 const spec = { kind: 'lipsync.video', runner: 'deepbuild/lipsync', inputs: [], depth: 'unit', oracle: 'code', contract: null, lipsync: { doc: 'film@1', subject: 'presenter', words: ['l1'], track: { model: 'm@1.0.0', weights: '0'.repeat(64) } } } as unknown as CheckSpec;
 const ctx = { checkout: '', deadline: 60_000, now: Date.now };
-const of = { claim: 'claim:01', task: 'task:01', agent: 'an agent', transcript: undefined };
+const of = { claim: 'claim:01', task: 'task:01', agent: 'an agent', transcript: undefined, route: null };
 
 it('a definition reaches lipsync.video, which runs in the extension host as deepbuild/lipsync\'s, and is BLOCKED naming it while it is off', async () => {
   const asked: [string, CheckSpec][] = [];
