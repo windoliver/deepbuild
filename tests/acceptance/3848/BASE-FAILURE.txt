@@ -1,0 +1,207 @@
+$ node --test tests/acceptance/3848/ac1-lane.test.mjs
+✖ AC1 #3848.2d40be3f node scripts/design-links.mjs exits 0 with the open issues read (8374.468213ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8451.395736
+
+✖ failing tests:
+
+test at tests/acceptance/3848/ac1-lane.test.mjs:5:1
+✖ AC1 #3848.2d40be3f node scripts/design-links.mjs exits 0 with the open issues read (8374.468213ms)
+  AssertionError [ERR_ASSERTION]: node scripts/design-links.mjs exited 1:
+  FAIL 0 links into docs/*.md land on no heading, 2 names are not in the design, 1 planned names are stale, 0 principles findings, 12 places where the design is behind main
+    #2200 names `deep session`, which neither design doc holds in code nor scripts/planned-names.txt plans
+    #2133 names `deep export`, which neither design doc holds in code nor scripts/planned-names.txt plans
+    scripts/planned-names.txt:4 deep waiter (#1814 is not an open issue that names it)
+    docs/technical-design.md:515 the CLI row doesn't name `deep explain`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep run`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep hub`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep mcp`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep env`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep lease`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep show`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep export`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep kinds`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep mcp-exec`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep read`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep find`, which `deep --help` lists (packages/cli/src/main.ts)
+    Fix: state in the design what main holds at each line named above, in the change that moves main.
+  an issue's first read (design-section.mjs --issue): 1,113 issues read; median 10,347 tokens, 90th percentile 27,781, largest 113,899 (#89); 146 pass 25,000
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/t3848/blind/tests/acceptance/3848/ac1-lane.test.mjs:7:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1
+
+$ node --test tests/acceptance/3848/ac2-cli-row.test.mjs
+✖ AC2 #3848.84329c3b the CLI row names every command deep --help --all lists, with the command cell as scripts/command-lint.mjs requires (114.624639ms)
+✔ AC2 #3848.84329c3b the CLI row names no command that deep --help --all does not list (80.018014ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 270.786523
+
+✖ failing tests:
+
+test at tests/acceptance/3848/ac2-cli-row.test.mjs:5:1
+✖ AC2 #3848.84329c3b the CLI row names every command deep --help --all lists, with the command cell as scripts/command-lint.mjs requires (114.624639ms)
+  AssertionError [ERR_ASSERTION]: the CLI row (docs/technical-design.md:515) names 31 commands and leaves out 12 of the 43 that deep --help --all lists: explain, run, hub, mcp, env, lease, show, export, kinds, mcp-exec, read, find
+  + actual - expected
+  
+  + [
+  +   'explain',
+  +   'run',
+  +   'hub',
+  +   'mcp',
+  +   'env',
+  +   'lease',
+  +   'show',
+  +   'export',
+  +   'kinds',
+  +   'mcp-exec',
+  +   'read',
+  +   'find'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/t3848/blind/tests/acceptance/3848/ac2-cli-row.test.mjs:9:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [
+      'explain', 'run',
+      'hub',     'mcp',
+      'env',     'lease',
+      'show',    'export',
+      'kinds',   'mcp-exec',
+      'read',    'find'
+    ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit 1
+
+$ node --test tests/acceptance/3848/ac3-names.test.mjs
+✖ AC3 #3848.a2536d51 the design links lane reports no name that is not in the design: neither deep session nor deep export (7831.742556ms)
+✖ AC3 #3848.a2536d51 the design links lane reports no stale planned name: not deep waiter (8355.863933ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16250.052269
+
+✖ failing tests:
+
+test at tests/acceptance/3848/ac3-names.test.mjs:5:1
+✖ AC3 #3848.a2536d51 the design links lane reports no name that is not in the design: neither deep session nor deep export (7831.742556ms)
+  AssertionError [ERR_ASSERTION]: node scripts/design-links.mjs exited 1:
+  FAIL 0 links into docs/*.md land on no heading, 2 names are not in the design, 1 planned names are stale, 0 principles findings, 12 places where the design is behind main
+    #2200 names `deep session`, which neither design doc holds in code nor scripts/planned-names.txt plans
+    #2133 names `deep export`, which neither design doc holds in code nor scripts/planned-names.txt plans
+    scripts/planned-names.txt:4 deep waiter (#1814 is not an open issue that names it)
+    docs/technical-design.md:515 the CLI row doesn't name `deep explain`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep run`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep hub`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep mcp`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep env`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep lease`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep show`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep export`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep kinds`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep mcp-exec`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep read`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep find`, which `deep --help` lists (packages/cli/src/main.ts)
+    Fix: state in the design what main holds at each line named above, in the change that moves main.
+  an issue's first read (design-section.mjs --issue): 1,113 issues read; median 10,347 tokens, 90th percentile 27,781, largest 113,899 (#89); 146 pass 25,000
+  + actual - expected
+  
+  + [
+  +   '#2200 names `deep session`, which neither design doc holds in code nor scripts/planned-names.txt plans',
+  +   '#2133 names `deep export`, which neither design doc holds in code nor scripts/planned-names.txt plans'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/t3848/blind/tests/acceptance/3848/ac3-names.test.mjs:8:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ '#2200 names `deep session`, which neither design doc holds in code nor scripts/planned-names.txt plans', '#2133 names `deep export`, which neither design doc holds in code nor scripts/planned-names.txt plans' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3848/ac3-names.test.mjs:12:1
+✖ AC3 #3848.a2536d51 the design links lane reports no stale planned name: not deep waiter (8355.863933ms)
+  AssertionError [ERR_ASSERTION]: node scripts/design-links.mjs exited 1:
+  FAIL 0 links into docs/*.md land on no heading, 2 names are not in the design, 1 planned names are stale, 0 principles findings, 12 places where the design is behind main
+    #2200 names `deep session`, which neither design doc holds in code nor scripts/planned-names.txt plans
+    #2133 names `deep export`, which neither design doc holds in code nor scripts/planned-names.txt plans
+    scripts/planned-names.txt:4 deep waiter (#1814 is not an open issue that names it)
+    docs/technical-design.md:515 the CLI row doesn't name `deep explain`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep run`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep hub`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep mcp`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep env`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep lease`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep show`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep export`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep kinds`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep mcp-exec`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep read`, which `deep --help` lists (packages/cli/src/main.ts)
+    docs/technical-design.md:515 the CLI row doesn't name `deep find`, which `deep --help` lists (packages/cli/src/main.ts)
+    Fix: state in the design what main holds at each line named above, in the change that moves main.
+  an issue's first read (design-section.mjs --issue): 1,113 issues read; median 10,347 tokens, 90th percentile 27,781, largest 113,899 (#89); 146 pass 25,000
+  + actual - expected
+  
+  + [
+  +   'scripts/planned-names.txt:4 deep waiter (#1814 is not an open issue that names it)'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/t3848/blind/tests/acceptance/3848/ac3-names.test.mjs:15:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'scripts/planned-names.txt:4 deep waiter (#1814 is not an open issue that names it)' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit 1
+
