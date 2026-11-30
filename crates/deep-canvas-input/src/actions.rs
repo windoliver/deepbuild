@@ -530,12 +530,13 @@ pub fn check(doc: &Value) -> Vec<Issue> {
                 && between(s.get("outer"), f64::EPSILON + dead_zone, 1.0)
                 && between(s.get("curve"), 1.0, f64::MAX)
         });
-        let pulled = named("triggers").into_iter().flatten();
+        let mut triggers = named("triggers").into_iter().flatten();
+        let pull_fits = triggers.all(|(_, t)| between(t.get("dead_zone"), 0.0, 1.0));
         let repeated = named("actions").into_iter().flatten().all(|(_, a)| {
             between(a.pointer("/key_repeat/delay"), 0.0, f64::MAX)
                 && between(a.pointer("/key_repeat/rate"), f64::MIN_POSITIVE, f64::MAX)
         });
-        if !shaped || !repeated || !{ pulled }.all(|(_, t)| between(t.get("dead_zone"), 0.0, 1.0)) {
+        if !shaped || !repeated || !pull_fits {
             let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1 and a curve of 1 or more; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
             out.push(Issue::error(
                 "out_of_range",
@@ -696,8 +697,8 @@ impl Live {
             ..
         } = self;
         for (c, spec) in specs.iter().enumerate() {
-            for stick in 0..STICKS.len() {
-                if let Some((at, pair, serial)) = sticks[c][stick].due(t, spec.step) {
+            for (stick, axis) in sticks[c].iter_mut().enumerate() {
+                if let Some((at, pair, serial)) = axis.due(t, spec.step) {
                     pending.push(Wrote {
                         t: at,
                         control: spec.id.clone(),
@@ -706,8 +707,8 @@ impl Live {
                     });
                 }
             }
-            for trigger in 0..TRIGGERS.len() {
-                if let Some((at, value, serial)) = triggers[c][trigger].due(t, spec.step) {
+            for (trigger, axis) in triggers[c].iter_mut().enumerate() {
+                if let Some((at, value, serial)) = axis.due(t, spec.step) {
                     pending.push(Wrote {
                         t: at,
                         control: spec.id.clone(),
