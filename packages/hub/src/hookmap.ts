@@ -4,8 +4,8 @@
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { scrubText } from '@deepbuild/evidence';
-import { adapterOf, coveredBy, registry } from './adapter-facts.js';
-export { adapterOf, hubAdapters, registry } from './adapter-facts.js';
+import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
+export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './forge.js';
 import { countMcp } from './mcp-servers.js';
@@ -164,7 +164,7 @@ function modeRead(provider: string, entry: JsonObject, mode: string, shown: stri
   return { code: 'mode_unknown', reading: `This session runs ${provider} through paseo in ${mode ? `the mode ${shown}` : 'a mode its snapshot does not name'}: mode not known. Its facts don't list it, so it isn't read as one that asks, and a call may run with no check before it. Its turn's end is still checked.` };
 }
 /** A model call as the agent's own transcript records it (#2019): a retry, with its attempt, most and cause, or the reply that ends the retries. */
-export interface ModelCall { outcome: 'retry' | 'reply'; attempt?: number; max?: number; cause?: string; at: number; record: string }
+interface ModelCall { outcome: 'retry' | 'reply'; attempt?: number; max?: number; cause?: string; at: number; record: string }
 /**
  * A transcript entry the agent's facts (`retries`) mark as its retry of a model call, or as the model's reply that
  * ends retries; read by the facts alone, never the agent's name or text. Undefined for any other entry.
@@ -220,7 +220,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   }
   const request = value as unknown as HookRequestLine;
   // A table's own entries only: a name every object has, such as constructor, is no agent and no event (#2043).
-  const name = Object.hasOwn(ADAPTERS, request.agent) ? ADAPTERS[request.agent] : undefined;
+  const name = adapterName(request.agent);
   if (!name) return { kind: 'refused', id, error: refusal('enum', '/agent', `No adapter maps ${request.agent}; send one of ${Object.keys(ADAPTERS).join(', ')}.`, request.agent) };
   if (!isObj(request.payload)) return { kind: 'refused', id, error: refusal('type', '/payload', "Send the agent's hook JSON object as the payload.", request.payload) };
   const payload = request.payload;
@@ -316,6 +316,10 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       data = { agent, worktree: meta.cwd || '-', branch: null, thread: meta.session || '-', loads: [] };
       // Which billing keys the agent had set, never their values.
       if (request.billing) data.billing = request.billing;
+      if (request.route) {
+        const route = routeAt(name, request.route, request.billing ?? {}, meta.transcript);
+        if (route) data.route = route;
+      }
       if (meta.inbox) data.inbox = meta.inbox;
       fill = 'loads';
       v = 3;
@@ -528,6 +532,16 @@ function errorLine(error: string): string {
   return own.find((l) => /^(!|error\b|fatal\b|\w*(Error|Exception)\b)/i.test(l)) ?? own[0] ?? '';
 }
 
+function routeAt(name: string, route: Record<string, boolean>, billing: Record<string, boolean>, transcript: string): Record<string, boolean> | undefined {
+  const read = registry().get(name).routeAtStart;
+  if (!read) return undefined;
+  const env: Record<string, string | undefined> = {};
+  for (const [key, set] of Object.entries({ ...billing, ...route })) env[key] = set ? '1' : undefined;
+  const at = transcript.lastIndexOf('/sessions/');
+  env.CODEX_HOME = at > 0 ? transcript.slice(0, at) : undefined;
+  return read(env);
+}
+
 /** The loop fact a tool hook carries, by the agent's loop facts: wake-ups and crons once they ran, background subagents and commands, and monitors' watches. */
 export function loopFact(name: string, tool: string, event: string, payload: JsonObject, what: string): HookMeta['loop'] {
   if (event !== 'PostToolUse') return undefined;
@@ -574,7 +588,7 @@ function payloadCaller(payload: Record<string, unknown>): string | undefined {
 }
 
 export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
-  if (meta.agent === 'pi' || meta.agent === 'paseo') return undefined;
+  if (isObj((adapterOf(meta.agent)?.facts as JsonObject | undefined)?.install)) return undefined;
   const name = ADAPTERS[meta.agent] ?? 'claude';
   const adapter = registry().get(name);
   const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;

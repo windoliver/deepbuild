@@ -16,7 +16,10 @@ const fixes = {
   secret: `Remove or redact it (use ~/ or <name>); for a deliberate fixture, add an allowedFindings entry to ${config}.`,
   stale: `Remove the allowedFindings entry, or correct its path, kind or sha256.`,
   dep: `Remove it, or add it to ${config} with why the task needs it.`,
-  config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why.`,
+  config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why, and licenses its allow and dev_allow lists of names and its exceptions rows of package, version, license and why.`,
+  license: `Drop the dependency that pulls it in, or give it a licenses.exceptions row in ${config} naming the package, this version, its license and why; a license on dev_allow passes alone only where nothing but a dev-dependency, or npm's dev mark, reaches the package. Remove a stale row.`,
+  locks: 'Run cargo fetch --locked and npm ci once with the network, so every locked crate and installed package can be read offline.',
+  flags: 'Remove the call: Node takes a V8 flag only when the process launches, so whoever launches Node passes it, as `deep hub start` passes --expose-gc.',
   read: 'Make the file readable, or remove it.',
   git: 'Install git and run this from a git checkout.',
   cargo: 'Install Rust with Cargo, which preflight already needs.',
@@ -388,6 +391,25 @@ function checkSecurity(files) {
     report('PASS', 'security', `${securityFiles.security} names the private report form, ${securityFiles.chooser} links it, and ${securityFiles.contributing} and ${securityFiles.security} state the rule in the same words`);
 }
 
+function checkFlags(files) {
+  const before = results.length;
+  for (const path of files) {
+    if (!path.startsWith('packages/') || !/\.[cm]?[jt]sx?$/.test(path)) continue;
+    let text;
+    try {
+      text = readText(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT') report('BLOCKED', 'v8-flags', `${path} cannot be read (${error.code ?? error.message})`, fixes.read);
+      continue;
+    }
+    if (!text?.includes('setFlagsFromString')) continue;
+    text.split('\n').forEach((line, index) => {
+      if (line.includes('setFlagsFromString') && !/^\s*(\/\/|\/?\*)/.test(line)) report('FAIL', 'v8-flags', `${path}:${index + 1}: setFlagsFromString, which sets a V8 flag after the process has started`, fixes.flags);
+    });
+  }
+  if (results.length === before) report('PASS', 'v8-flags', 'no file under packages/ calls setFlagsFromString');
+}
+
 function checkLeftovers() {
   const leftovers = git('ls-files', '-z', '--cached').split('\0').filter((path) => /\.(?:orig|rej)$/.test(path) && !path.startsWith('vendor/'));
   for (const path of leftovers) report('FAIL', 'leftovers', `${path} is a tracked .orig or .rej file`, fixes.leftover);
@@ -446,6 +468,18 @@ function checkBodyFixtures() {
   if (!lines.length) report('BLOCKED', 'body-fixtures', `it didn't run: ${run.error?.message ?? /^\w*Error.*$/m.exec(run.stderr)?.[0] ?? `exit ${run.status}`}`, 'Run this from a git checkout that holds scripts/body-fixtures.mjs.');
 }
 
+async function checkLicenses(licenses) {
+  const problems = ['allow', 'dev_allow'].filter((list) => !Array.isArray(licenses?.[list]) || licenses[list].some((name) => typeof name !== 'string' || !name.trim())).map((list) => `licenses.${list} is not a list of license names`);
+  if (!Array.isArray(licenses?.exceptions)) problems.push('licenses.exceptions is not a list');
+  else licenses.exceptions.forEach((row, index) => {
+    for (const field of ['package', 'version', 'license', 'why']) if (typeof row?.[field] !== 'string' || !row[field].trim()) problems.push(`licenses.exceptions[${index}] has no ${field}`);
+  });
+  if (problems.length) return report('INVALID', 'licenses', `${config}: ${problems[0]}`, fixes.config);
+  const reader = await import('./licenses.mjs').catch((error) => error);
+  if (reader instanceof Error) return report('BLOCKED', 'licenses', `scripts/licenses.mjs could not be loaded (${reader.code ?? reader.message})`, 'Run this from a checkout that holds scripts/licenses.mjs.');
+  for (const [state, message] of reader.licenseFindings(root, licenses)) report(state, 'licenses', message, { FAIL: fixes.license, BLOCKED: fixes.locks }[state]);
+}
+
 function readConfig() {
   let rules;
   try {
@@ -463,7 +497,7 @@ function readConfig() {
     for (const [section, names] of Object.entries(sections ?? {}))
       for (const [name, entry] of Object.entries(names ?? {}))
         for (const field of ['spec', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) problems.push(`${manifest} ${section} ${name} has no ${field}`);
-  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {} };
+  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {}, licenses: rules.licenses };
 }
 
 checkWorkflows();
@@ -477,17 +511,20 @@ try {
   report('BLOCKED', 'deps', error.message, fixes.git);
   report('BLOCKED', 'security', error.message, fixes.git);
 }
+const rules = readConfig();
 if (files) {
-  const rules = readConfig();
   if (rules.error && !rules.error.endsWith('is missing')) report('INVALID', 'secrets', rules.error, fixes.config);
   else checkSecrets(files, rules.allowed ?? []);
   if (rules.error) report('INVALID', 'deps', rules.error, fixes.config);
   else checkDeps(files, rules.listed);
   checkCards(files);
   checkSecurity(files);
+  checkFlags(files);
   checkLeftovers();
   noteSize();
 }
+if (rules.error) report('INVALID', 'licenses', rules.error, fixes.config);
+else await checkLicenses(rules.licenses);
 checkPhysicsBuild();
 checkDisplayText();
 checkBodyFixtures();

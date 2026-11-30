@@ -4,14 +4,14 @@ import type { Ask, AsksPlant } from './model.js';
 import { isObj } from './model.js';
 
 const git = promisify(execFile);
-export const OWNERS_FILE = '.deepbuild/owners.json';
+const OWNERS_FILE = '.deepbuild/owners.json';
 export const APPROVAL_SOURCE = 'approval.needed';
 const APPROVERS_FILE = '.deepbuild/approvers';
 const PERSON = /^[a-z0-9][a-z0-9-]{0,38}$/;
 
-export interface FirstRoute { to: string; next: string | null; because: 'owners' | 'approver' | 'approvers' }
+interface FirstRoute { to: string; next: string | null; because: 'owners' | 'approver' | 'approvers' }
 interface OwnerRule { paths: string[]; labels: string[]; people: string[] }
-export interface RouteSource { worktree: string | undefined; labels: () => Promise<string[]>; approval: boolean }
+interface RouteSource { worktree: string | undefined; labels: () => Promise<string[]>; approval: boolean }
 
 async function said(worktree: string, ...args: string[]): Promise<string> {
   return (await git('git', ['-C', worktree, ...args], { maxBuffer: 1 << 24 })).stdout;
@@ -33,7 +33,7 @@ async function changedPaths(worktree: string): Promise<string[]> {
   return [...new Set([...open, ...pushed.split('\n').filter(Boolean)])];
 }
 
-export async function mergeBase(worktree: string): Promise<string | null> {
+async function mergeBase(worktree: string): Promise<string | null> {
   for (const ref of ['@{upstream}', 'origin/HEAD']) {
     const base = (await said(worktree, 'merge-base', 'HEAD', ref).catch(() => '')).trim();
     if (base) return base;
@@ -45,6 +45,7 @@ async function approversAtBase(worktree: string): Promise<string[]> {
   const base = await mergeBase(worktree);
   const text = base ? await said(worktree, 'show', `${base}:${APPROVERS_FILE}`).catch(() => '') : '';
   const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  if (lines.join('\n') === 'merge') return [];
   return [...new Set(lines.flatMap((line) => line.split(/\s+/)[0]!.split(',')).filter((p) => PERSON.test(p)))];
 }
 
@@ -77,10 +78,6 @@ export function secondRouteDue(ask: Ask, now: number): boolean {
 
 export function nextRoute(ask: Ask): { to: string; at: number } | null {
   return ask.next && ask.routes.length === 1 && !ask.closed ? { to: ask.next, at: ask.created + Math.ceil(((ask.data.deadline as number) - ask.created) / 2) } : null;
-}
-
-export function reaches(ask: Pick<Ask, 'routes'>, person: string): boolean {
-  return ask.routes.includes(person);
 }
 
 export function answeredBy(ask: Ask, origin: (handle: string) => Ask | undefined, decisionAsk: (decision: string) => string | undefined): string | null {

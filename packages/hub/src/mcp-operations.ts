@@ -22,7 +22,7 @@ import { codexRelations } from './codex-settings.js';
 
 import { revives } from './memory.js';
 
-import { Holds } from './holds.js';
+import { address, Holds } from './holds.js';
 import type { Hosts } from './hosts.js';
 
 import { couldDo, struck } from './could-do.js';
@@ -75,7 +75,7 @@ function answersAsRefusal(value: Obj): boolean {
   return value.outcome === 'refused' || value.outcome === 'conflict' || value.status === 'refused' || coded;
 }
 
-export interface McpOperationsOptions {
+interface McpOperationsOptions {
   settings: CoreOptions;
   doneSpec(cwd: string): unknown;
   services: {
@@ -388,7 +388,7 @@ export class McpOperations {
         return this.callPluginAction(session, args);
       }
       if (stands === 'deny') return { status: 'declined', ask };
-      if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: it waits for your answer to ${stands}; once you say yes, call it again with the same request ID.` };
+      if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: call it again with the same request ID once the person says yes at ${address(stands)}.` };
     }
     const result = await this.options.services.extensions!.callAction({
       action: name, target, input, caller: this.agentConnection(session), request,
@@ -654,7 +654,7 @@ export class McpOperations {
         if (this.options.kernel.stopping && this.options.settings.plant !== 'stop-answers-waiting') throw refuse('unavailable', '', 'The hub is stopping, and nothing was answered; wait on the ask again once it is back.', handle, true);
         if (this.options.kernel.stopping || Date.now() >= until) {
           if (places) this.options.delivery().askWaits.delete(handle.slice(4));
-          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for your answer; wait on it again with deep_wait.' } : {}), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
+          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for the person\'s answer; wait again with deep_wait.' } : {}), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
         }
         await wait.woken;
       } finally {
@@ -686,16 +686,27 @@ export class McpOperations {
     const target = scrubText(String(args.target), { held: this.options.settings.held }).slice(0, 1000);
     const change = scrubText(String(args.change), { held: this.options.settings.held }).slice(0, 4000);
     // A direction you rejected isn't asked about again: the agent hears your decision, and you hear nothing (#111).
-    const revived = await revives(this.options.services.raw, change, repoOf(this.options.state().sessions.get(session)!.cwd), session);
+    const cwd = this.options.state().sessions.get(session)!.cwd;
+    const revived = await revives(this.options.services.raw, change, repoOf(cwd), session);
     if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}). Take another direction; only they can overrule that decision.`, revived.decision);
+    return this.raiseProposal(session, cwd, target, change, (args.evidence as { at: string; quote: string }[] | null) ?? []);
+  }
+
+  async proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj> {
+    if (this.options.settings.plant === 'hold-raise-fails') throw Error('DEEP_HUB_PLANT=hold-raise-fails: the planted raise failed');
+    const scrub = (text: string, max: number) => scrubText(text, { held: this.options.settings.held }).slice(0, max);
+    return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), []);
+  }
+
+  private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
     const question = `Apply this change an agent proposed to ${target}? ${change}`;
-    const pinned = await this.pinOf(this.options.state().sessions.get(session)!.cwd, question);
+    const pinned = await this.pinOf(cwd, question);
     const options = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
     const raised = { kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: pinned };
     const ask = await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', raised);
     const ts = this.options.services.now();
     const id = ulid(ts);
-    const evidence = [...((args.evidence as { at: string; quote: string }[] | null) ?? []), { at: ask, quote: change }];
+    const evidence = [...cited, { at: ask, quote: change }];
     try {
       await this.options.events.append(this.agentConnection(session), {
         v: 1, id, kind: 'learn.proposed', ts,
@@ -750,7 +761,7 @@ export class McpOperations {
     const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
     if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim);
     if (!await this.options.judging().projectTrusted(cwd)) {
-      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project you trust, so ${String(args.check)} didn't run: its spec checks run only once you trust it, by your answer in the app or by Claude Code's or Codex's own trust of it.`, args.check);
+      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${String(args.check)} didn't run: its spec checks run only once they trust it, in the app or by Claude Code's or Codex's own trust of it.`, args.check);
     }
     const commit = String((JSON.parse(claim.data) as Obj).commit);
     // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942).

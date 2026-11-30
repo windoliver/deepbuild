@@ -110,3 +110,61 @@ pub(super) fn fill_lights(frame: &mut Map<String, Value>, drawn: &Drawn) {
         frame.insert("estimate".into(), estimate);
     }
 }
+
+pub(super) fn ground_reports(
+    frame: &mut Map<String, Value>,
+    args: &Args,
+    scene: &Scene,
+    app: &App,
+    drawn: &Drawn,
+    tiles: Option<&crate::lod::Tiles>,
+    choices: &[Choice],
+) {
+    if let Some((item, at)) = &args.cover_points {
+        frame.insert(
+            "cover_points".into(),
+            cover_points(scene, item, at, app.planted),
+        );
+    }
+    if let (Some((item, at)), Some(tiles)) = (&args.ground_points, tiles) {
+        let light = crate::lod::Light {
+            scene,
+            last_split: drawn.counts.cascade_splits.last().copied(),
+            unbaked: app.planted == Some(Planted::TerrainNoHorizonBake),
+            by_slope: app.planted == Some(Planted::TerrainOcclusionFromSlope),
+        };
+        frame.insert(
+            "ground_points".into(),
+            crate::lod::ground_points(item, at, tiles, choices, &light),
+        );
+    }
+}
+
+fn cover_points(scene: &Scene, item: &str, at: &[[f64; 2]], planted: Option<Planted>) -> Value {
+    use deep_canvas_scene3d::cover::Plant;
+    let plant = match planted {
+        Some(Planted::CoverKeepsPlanarUv) => Plant::PlanarUv,
+        Some(Planted::TriplanarByShadedNormal) => Plant::ShadedNormal,
+        _ => Plant::None,
+    };
+    let cover = scene.covers.iter().find(|c| c.plate == item);
+    let rows = at.iter().map(|&[x, z]| {
+        let Some(c) = cover else { return Value::Null };
+        let m = deep_canvas_scene3d::cut::inverse(&c.model);
+        let local = |r: usize| m[r][0] * x + m[r][2] * z + m[r][3];
+        let Some(r) = c.reading(local(0), local(2), plant) else {
+            return Value::Null;
+        };
+        let entry = |e: &deep_canvas_scene3d::cover::EntryAt| {
+            json!({"weight": e.weight, "triplanar": e.triplanar})
+        };
+        json!({
+            "at": [x, z],
+            "curvature": r.curvature,
+            "entries": r.entries.iter().map(entry).collect::<Vec<_>>(),
+            "base_color": r.shading.base,
+            "roughness": r.shading.roughness,
+        })
+    });
+    Value::Array(rows.collect())
+}

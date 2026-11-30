@@ -48,6 +48,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0006](0006-web-export-set-ceilings.md): the web-export task's set ceilings
 - [0007](0007-kept-pack-checks.md): a pack check's result kept in the store, what a taken row gives a core, and its counts
 - [0008](0008-scene-relations.md): the `scene.relations` check kind
+- [0009](0009-panel-import-check.md): the panel import check, what it reads and how it lexes a script
 - [0010](0010-lane-lists-reasons.md): the lane lists in `scripts/lanes-lists.mjs`: why each entry runs alone, slow, timed or by hand
 - [0011](0011-circuit-2-pack.md): the circuit@2 pack, its reference library and the script that writes it
 - [0012](0012-replica-shell-replay-and-spike-3031.md): a shell's replay in the replica, and spike #3031's readers
@@ -58,11 +59,19 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0017](0017-logic-circuit-and-shell.md): the logic module's circuit judge and its course shell
 - [0018](0018-moved-for-size-canvas.md): what the canvas code moved for size said in comments: deep-show, deep-canvas, deep-gpu-layer and deep-scene3d-render
 - [0019](0019-store-marks-its-page-inline.md): a store's page mark with no call where the bitmap is one word, and its planted rewrite
+- [0020](0020-mcp-without-handshake.md): deep's MCP servers and the hub's lister on the revision without a handshake
 - [0021](0021-a-budgets-work.md): the work a budget's run reports
 - [0022](0022-drawn-passes-moved.md): what the drawn passes said in comments, moved to deep-effects-render for the app's 3D view
 - [0023](0023-app-3d-view.md): what the app's 3D view draws, what the hub hands it, and the count of what it refuses
 - [0024](0024-line-cap-empty-search-and-fetch-moves.md): the hook's line cap, an empty search's note, and where the asset fetch moved
-- [0027](0027-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
+- [0025](0025-gpui-paths-are-outlines.md): how the app's crates hand a mesh, a stroke and a large glyph to GPUI's outline paths
+- [0026](0026-moved-for-size-hub.md): what the hub code moved for size said in comments
+- [0027](0027-a-hubs-collector-is-given-at-launch.md): who gives a hub its collector's flag, and what setup records for Codex
+- [0028](0028-commandk-lookup.md): ⌘K's lookup, what a reference names and words find, and a replica's copy of it
+- [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
+- [0030](0030-a-sandboxed-packages-process.md): how a sandboxed package's process starts and stops, when it sleeps and how it starts again
+- [0031](0031-the-hosts-tally.md): what the extension host's tally counts for each loaded package, and what it leaves to #1788
+- [0032](0032-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
 
 ## Open
 

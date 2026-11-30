@@ -23,12 +23,13 @@ import { reachOf, type Reach, type ReachTool } from './could-do.js';
 import { coveredBy } from './adapter-facts.js';
 import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
+import { priceIn } from './price-table.js';
 import { plantedKeeps } from './plant.js';
 import { checksIn, docChecksIn, outsideOf } from './spec-entries.js';
 import { approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { repoOf } from './shared-runs.js';
 import { GateRecord, type GateAsk } from './gate-record.js';
-import { headOf } from './session-facts.js';
+import { headOf, routeOf } from './session-facts.js';
 import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
 import { partOfIssue, prUrlIn } from './forge.js';
 import { gatePrBodies } from './pr-commands.js';
@@ -212,14 +213,7 @@ export class StopJudging {
    * knows, without one.
    */
   priceOf(check: string, of: 'prices' | 'costs' = 'prices'): number | null {
-    if (!this.options.settings.prices) return null;
-    try {
-      const table = (JSON.parse(readFileSync(this.options.settings.prices, 'utf8')) as Obj)[of];
-      const usd = isObj(table) ? table[check] : undefined;
-      return typeof usd === 'number' && Number.isFinite(usd) && usd >= 0 ? usd : null;
-    } catch {
-      return null;
-    }
+    return priceIn(this.options.settings.prices, check, of);
   }
 
   /**
@@ -529,7 +523,7 @@ export class StopJudging {
       const n = named.get(q.req);
       if (!n) return [];
       const on = standing.filter((c) => c.covers.includes(q.req) && c.result !== 'PASS');
-      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'your answer'}`];
+      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'the person\'s answer'}`];
     });
   }
 
@@ -1117,7 +1111,7 @@ export class StopJudging {
       // The checks of the other kinds the hub holds (#1537), each run through its kind: a drafted check whose bytes name
       // a work kind; the review on every claim that opens or updates a PR, its second model through the runner under
       // your reserve (#87); the numbers check on every claim whose words state a number or a speed with the check behind it (#1863).
-      const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session) };
+      const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session), route: await routeOf(this.options.services.record, r.session) };
       const kinded = new Map<string, { spec: CheckSpec; of: ReviewOf }>();
       const docs = docChecksIn(approved?.spec);
       for (const c of checks) {
@@ -1325,7 +1319,7 @@ export class StopJudging {
     // Nor while what its task left open stays open (#323): an item closes on evidence, your answer or a rule, never the agent's word.
     if (v.outcome === 'PASS') {
       const open = (await this.options.services.record.raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = (SELECT subject_ref FROM claims WHERE id = ?)`, [claim.slice(6)])) as { text: string }[];
-      const left = `open items: ${open.length} still open, each closed only by evidence, your answer or a rule: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
+      const left = `open items: ${open.length} still open, each closed only by evidence, a rule or the person: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
       if (open.length) v = { ...v, outcome: 'BLOCKED', reasons: [...v.reasons, left], why: [...(v.why ?? []), ...coded('open_items', [left])] };
     }
     // You chose another option after the agent went on with one (#84): the claim can't pass until a check of yours runs.

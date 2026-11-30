@@ -132,7 +132,7 @@ export function replay({ root, change }, approvals, say) {
   });
   if (!moved.length) return say('PASS', 'replay', `${cases.length} cases replayed: no verdict differs from the merge base`);
   const digest = createHash('sha256').update(moved.join('\n')).digest('hex');
-  const yes = (approvals.get(change.head) ?? []).includes(`replay sha256:${digest}`);
+  const yes = approvals.byMerge || (approvals.get(change.head) ?? []).includes(`replay sha256:${digest}`);
   for (const line of moved) say(yes ? 'PASS' : 'FAIL', 'replay', line, fix);
   say(yes ? 'PASS' : 'FAIL', 'replay', `${moved.length} difference${moved.length === 1 ? '' : 's'} ${yes ? 'approved by the maintainer' : "need the maintainer's yes"} (list sha256:${digest})`, fix);
 }
@@ -206,7 +206,7 @@ export function reviewReplay({ root, change }, approvals, say) {
   ].sort();
   if (!moved.length) return say('PASS', 'replay', `${sides.change.length} review cases replayed: no finding differs from the merge base`);
   const digest = createHash('sha256').update(moved.join('\n')).digest('hex');
-  const yes = (approvals.get(change.head) ?? []).includes(`replay sha256:${digest}`);
+  const yes = approvals.byMerge || (approvals.get(change.head) ?? []).includes(`replay sha256:${digest}`);
   for (const line of moved) say(yes ? 'PASS' : 'FAIL', 'replay', line, fix);
   say(yes ? 'PASS' : 'FAIL', 'replay', `${moved.length} difference${moved.length === 1 ? '' : 's'} ${yes ? 'approved by the maintainer' : "need the maintainer's yes"} (list sha256:${digest})`, fix);
 }

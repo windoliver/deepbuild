@@ -9,7 +9,7 @@ import type { Server } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validate } from '@deepbuild/contracts';
+import { isRecord as isObj, validate } from '@deepbuild/contracts';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import type { Agent, JobRecord, Runner } from '@deepbuild/runner';
 import { knownOf, withoutQueries, type Candidate, type Known, type Wiki } from '@deepbuild/wiki';
@@ -18,10 +18,10 @@ import { usedBetween, type WindowReading } from './plan.js';
 import { CAP, NotFound, openSlicer, type Found, type Slice, type Slicer } from './slices.js';
 
 export { CAP, NotFound, claimId, openSlicer };
-export type { Found, Slice, Slicer };
+export type { Slice, Slicer };
 
-export type ReadingKind = 'install' | 'replay' | 'premise' | 'summary';
-export interface ReadingOptions {
+type ReadingKind = 'install' | 'replay' | 'premise' | 'summary';
+interface ReadingOptions {
   record: RecordStore;
   /** Every job of it starts here, of kind `read`. */
   runner: Runner;
@@ -40,8 +40,8 @@ export interface ReadingSpec {
   agent?: Agent;
 }
 /** A citation kept: its handle, its quote, how its source knew it and, for a transcript, its message's role. */
-export interface Cited { at: string; quote: string; known: Known; role?: string }
-export interface Finding { text: string; cites: Cited[] }
+interface Cited { at: string; quote: string; known: Known; role?: string }
+interface Finding { text: string; cites: Cited[] }
 export interface ReadingResult {
   /** `reading:<ULID>`. */
   reading: string;
@@ -77,18 +77,18 @@ const TOOLS = fileURLToPath(new URL('../dist/tools.mjs', import.meta.url));
 /** Where the node that runs the job's tools reads itself from: its binary's folder, and the folders of the libraries
  *  it loaded besides the system's and its addons, which a Homebrew node links from its own prefix. */
 let reads: string[] | undefined;
+const own = (p: string): boolean => !/^\/(usr\/lib|System)\/|\.node$/.test(p);
 const nodeReads = (): string[] => {
   // Read once: a report takes milliseconds on the hub's loop, and the libraries node loaded at its start don't change.
   if (reads) return reads;
   const loaded = (process.report.getReport() as { sharedObjects?: string[] }).sharedObjects ?? [];
-  return (reads = [...new Set([process.execPath, ...loaded].filter((p) => !/^\/(usr\/lib|System)\/|\.node$/.test(p)).map((p) => dirname(realpathSync(p))))]);
+  return (reads = [...new Set([process.execPath, ...loaded].filter((p) => p.startsWith('/') && own(p)).map((p) => realpathSync(p)).filter(own).map((p) => dirname(p)))]);
 };
 const INSTALL = 'What should DeepBuild remember about each project from these sessions: how it starts, builds and is set up, and what you said to remember? Quote what to remember.';
 
 /** Text as quotes are compared: NFC, each whitespace run one space (design: Reading by reference). */
 const norm = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ');
 type Obj = { [key: string]: unknown };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function prompt(kind: ReadingKind, question: string, handles: readonly string[]): string {
   return [
@@ -257,6 +257,15 @@ export async function openReading(o: ReadingOptions): Promise<Reading> {
   return {
     async run(spec) {
       const reading = `reading:${ulid(now())}`;
+      const agent = spec.agent ?? 'claude-code';
+      if (!runner.takesSubagents(agent)) {
+        await append('reading.finished', {
+          reading, kind: spec.kind, runs: [], state: 'BLOCKED', findings: 0, dropped: 0, undelivered: 0, plan: null,
+          models: { final: 'unknown', subreads: [] }, written: 0,
+          invalid: `${agent} takes no sub-agents, and a reading hands its sub-reads to its reader sub-agent`,
+        });
+        return { reading, runs: [], findings: [], dropped: [], undelivered: 0, plan: 'not captured', models: { final: 'unknown', subreads: [] }, written: [] };
+      }
       // A reading that fails still ends on record: its job, if one started, what it dropped, and why.
       const at = { job: undefined as string | undefined, dropped: 0, finished: false };
       try {
@@ -273,7 +282,7 @@ export async function openReading(o: ReadingOptions): Promise<Reading> {
             // Before submit, which may launch the job: a reading taken after it could already hold the job's use.
             const before = runner.planWindows();
             const submitted = await runner.submit({
-              kind: 'read', agent: spec.agent ?? 'claude-code', model: STRONGEST, deadline_ms: DEADLINE,
+              kind: 'read', agent, model: STRONGEST, deadline_ms: DEADLINE,
               prompt: prompt(spec.kind, spec.question ?? INSTALL, handles),
               // The tools make no TLS call; a node built on a shared OpenSSL would otherwise read its config outside the grant.
               mcp: { reading: { command: process.execPath, args: ['--openssl-config=/dev/null', TOOLS, tools.socket] } },
@@ -384,7 +393,7 @@ const usage = (command: string): string => command === 'read'
  * Asks the hub at a root for one slice or one find, for a process that can't read the evidence store itself: a started
  * session's sandbox closes it (#3229). Undefined when no hub answers there.
  */
-export type AskHub = (root: string, params: { read: string; cursor?: string } | { find: string; cursor?: string; file?: { path: string; cwd: string } }) => Promise<unknown>;
+type AskHub = (root: string, params: { read: string; cursor?: string } | { find: string; cursor?: string; file?: { path: string; cwd: string } }) => Promise<unknown>;
 const readable = (root: string): boolean => { try { accessSync(join(root, 'evidence', 'records.jsonl'), constants.R_OK); return true; } catch { return false; } };
 /** `deep read <handle> --slice [<cursor>]`: one slice; a cut one ends with the command that continues it. `first` asks the hub whatever this process can read: the planted CLI's alone. */
 export async function readCommand(args: readonly string[], hub?: AskHub, first = false): Promise<number> {

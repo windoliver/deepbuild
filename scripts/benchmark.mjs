@@ -205,9 +205,9 @@ function qosApart(current, base) {
   return `the change ran ${(now[top(now)] * 100).toFixed(0)}% at ${QOS_CLASSES[top(now)]} QoS and the merge base ${(then[top(then)] * 100).toFixed(0)}% at ${QOS_CLASSES[top(then)]}`;
 }
 
-// stream shows the command's output as it runs instead of capturing it; a captured run is stopped after
-// timeoutMs. Every child is counted, which costs the run and each child a few ms to start, so a run judged
-// on time passes follow = false: it runs as it would alone, and its count is parseInstructions's.
+// stream shows the command's output as it runs instead of capturing it; either run is stopped after timeoutMs.
+// Every child is counted, which costs the run and each child a few ms to start, so a run judged on time passes
+// follow = false: it runs as it would alone, and its count is parseInstructions's.
 export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, follow = true) {
   if (!['darwin', 'linux'].includes(process.platform)) throw Error('BLOCKED: native peak RSS requires macOS or Linux');
   const flags = process.platform === 'darwin' ? ['-l'] : ['-f', 'peak_rss_kb=%M\ncpu_s=%U %S'];
@@ -225,17 +225,17 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
     const env = build ? { ...bare(), DEEP_COUNT_LOG: counted } : bare();
     const loadStart = loadavg()[0];
     const started = performance.now();
-    // A captured run leads its own process group: spawnSync stops only /usr/bin/time at the timeout or
-    // maxBuffer, so the group is stopped with it, or the measured command and its children run on (#1322).
+    // The run leads its own process group: spawnSync stops only /usr/bin/time at the timeout or maxBuffer, so the
+    // group is stopped with it, or the measured command and its children, a streamed run's too, run on (#1322).
     const result = spawnSync('/usr/bin/time', [...flags, '-o', timing, ...argv], stream
-      ? { cwd, env, stdio: ['ignore', 'inherit', 'inherit'] }
+      ? { cwd, env, stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs, detached: true }
       : { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, detached: true });
     const elapsedMs = performance.now() - started;
     const loadEnd = loadavg()[0];
     if (result.error) {
       const stopped = watch && result.pid > 0 ? watch.stop(result.pid) : null;
       try {
-        if (!stream && result.pid > 0) process.kill(-result.pid, 'SIGKILL');
+        if (result.pid > 0) process.kill(-result.pid, 'SIGKILL');
       } catch (error) {
         if (error.code !== 'ESRCH') throw error;
       }
@@ -360,12 +360,13 @@ export function prepareCopy(directory) {
 }
 
 // A timing or memory budget counts only on a reference Mac, on mains power, with Low Power Mode
-// off and the thermal state nominal (design: The reference Mac). There are three, and a budget holds
+// off and the thermal state nominal (design: The reference Mac). There are four, and a budget holds
 // on each. The agent harness and the canvas cost writer import this list, and deep-show's copy is held to it (#1831).
 export const references = [
   { name: 'Mac15,7 (M3 Pro, 36 GB)', model: 'Mac15,7', chip: 'Apple M3 Pro', memoryBytes: 36 * 2 ** 30, cores: 12 },
   { name: 'Mac15,12 (M3, 16 GB)', model: 'Mac15,12', chip: 'Apple M3', memoryBytes: 16 * 2 ** 30, cores: 8 },
   { name: 'Mac17,10 (M5 Max, 64 GB)', model: 'Mac17,10', chip: 'Apple M5 Max', memoryBytes: 64 * 2 ** 30, cores: 18 },
+  { name: 'Mac18,1 (M6, 32 GB)', model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, cores: 12 },
 ];
 const hardware = ['model', 'chip', 'memoryBytes'];
 const conditions = [
@@ -536,7 +537,8 @@ export function validateBudgets(current, base, approved = []) {
 /** The items of the approvals on the commits from `base` to `head` (#1326), which may hold a budget's proposal. */
 export function approvedItems(root, base, head) {
   const commits = execFileSync('git', ['rev-list', `${base}..${head}`], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean).map((sha) => ({ sha }));
-  return approvals ? [...approvals.readApprovals(root, { base, commits }, null).values()].flat() : [];
+  const read = approvals?.readApprovals(root, { base, commits }, null);
+  return read?.byMerge ? { includes: () => true } : [...read?.values() ?? []].flat();
 }
 
 // p95 has only absolute caps: between identical binaries on a shared machine, the tail of 20

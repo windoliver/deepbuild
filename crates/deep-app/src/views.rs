@@ -1315,7 +1315,7 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
         .flex()
         .flex_col()
         .children(notice)
-        .children(claim)
+        .children(crate::open::at_labels(claim, page.message))
         .child(div().flex_1().min_h_0().w_full().child(drawn));
     match page.address {
         Some(address) => observed(ElementId::Name(address.into()))
@@ -2289,8 +2289,8 @@ impl Render for Shipped {
                                     .min_h_0()
                                     .w_full()
                                     .overflow_hidden()
-                                    .on_scroll_wheel(cx.listener(
-                                        |this, event: &ScrollWheelEvent, window, cx| {
+                                    .on_scroll(cx.listener(
+                                        |this, event: &ScrollEvent, window, cx| {
                                             let delta =
                                                 event.delta.pixel_delta(window.line_height());
                                             if delta.y != px(0.) {

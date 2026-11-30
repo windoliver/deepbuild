@@ -1324,7 +1324,7 @@ mod tests {
         let dx = pos[0].abs() - 0.7;
         let dz = pos[2].abs() - 0.7;
         if dx > 0.0 && dz > 0.0 {
-            (dx * dx + dz * dz).sqrt()
+            deep_canvas::ops::sqrt(dx * dx + dz * dz)
         } else {
             dx.max(dz)
         }

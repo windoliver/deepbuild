@@ -1,0 +1,1 @@
+all 182 entries of known-failures.json: each listed failure names an open issue, added within the last 14 days, and each lint file and skipped test is in the tree
