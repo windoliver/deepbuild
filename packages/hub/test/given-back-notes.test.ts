@@ -8,7 +8,7 @@ function delivery() {
     settings: { held: [] },
     services: { now: () => Date.UTC(2026, 10, 23, 12), record: { raw: async () => [] } },
     events: { append: async () => undefined, connection: () => ({}) },
-    state: () => ({ live, sessions: new Map(), acks: new Map(), midTurn: new Map(), turnsStarted: new Map(), onScreen: new Map() }),
+    state: () => ({ live, sessions: new Map(), sessionPeople: new Map(), projects: new Map(), acks: new Map(), midTurn: new Map(), turnsStarted: new Map(), onScreen: new Map() }),
     schedule: { queue: async () => undefined, askingSoon: () => undefined },
   };
   return new AnswerDelivery(options as unknown as AnswerDeliveryOptions);
