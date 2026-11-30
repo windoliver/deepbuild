@@ -40,11 +40,11 @@ const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const skillDir = (): string => join(dirname(claudeSettings()), 'skills', 'deepbuild');
 // #1002: setup's first step writes the second, and keeps in it why it stopped and the fix; its last step writes the
 // first, with its version, and takes the second away. The app and the first `deep` command offer Set up while setup
-// hasn't finished: no folder yet, or one a setup started in and didn't finish. A folder with neither file is a home set
-// up before these records, or a hub run on its own, and is left as it is.
+// hasn't finished: one a setup started in and didn't finish, or one with neither file nor claude-hooks.json (#3596), as
+// a hub start or a lease makes. A folder with neither file but claude-hooks.json was set up before these, and is kept.
 const finishedFile = (root: string) => join(root, 'setup-finished.json');
 const stoppedFile = (root: string) => join(root, 'setup-stopped.json');
-const unfinished = (root: string) => !existsSync(finishedFile(root)) && (!existsSync(root) || existsSync(stoppedFile(root)));
+const unfinished = (root: string) => !existsSync(finishedFile(root)) && (existsSync(stoppedFile(root)) || plant() === 'first-command-sets-up-over-hooks' || !existsSync(installedRecord(root)));
 
 
 /** `deep setup [--undo]`. `cli` is the deep command's script. */

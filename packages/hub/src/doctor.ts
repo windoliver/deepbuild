@@ -208,7 +208,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   const [claude, codex, paseo] = await Promise.all(['claude-code', 'codex', 'paseo'].map((agent) => which(facts(agent).process.binary, path)));
   await Promise.all([claudeItems(claude, loginPath, env, options.prompt, add), codexItems(codex, env, add), paseo ? paseoItems(paseo, add) : undefined]);
   // The canvas: its GPU adapter and tier, a fixture rendered headless against its golden, and its verdict (#140).
-  items.push(...(await canvasItems(env)));
+  items.push(...(await canvasItems(env, root)));
   // The app's footprint beside the gauges for what it owns (#1431).
   items.push(await appFootprintItem(env));
   return items;
@@ -252,9 +252,14 @@ function serviceItem(root: string): Item {
     }
     return underTemp(program) ? 'a temp folder' : undefined;
   };
+  const promoted = existsSync(join(root, 'versions', 'current'));
   for (const program of programs) {
     const found = where(program);
-    if (found) return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${program}, in ${found}, which can move or vanish under the run`, 'Promote a build main watch passed with `deep hub promote <build folder>`, so the service runs ~/.deepbuild/versions/current.');
+    if (found && promoted && plant() !== 'service-never-fails') return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${program}, in ${found}, though a promoted build is at ${join(root, 'versions', 'current')}; a move or a delete there stops the hub`, 'Run `deep setup`, which points the login service at the promoted build, ~/.deepbuild/versions/current.');
+    if (found) {
+      const folder = found === 'a temp folder' ? 'the hub runs from a temp folder; a reboot or a cleanup that deletes it stops it' : 'the hub runs from this checkout; moving or deleting the folder stops it';
+      return item('service_unpromoted', 'warn', `${folder}: its login service (${file}) runs ${program}, in ${found}`, 'Keep the folder where it is; if it moves, run `deep setup` from its new place, which points the login service there.');
+    }
   }
   if (programs.some((p) => p.startsWith(versions))) return item('healthy', 'ok', `the hub's login service runs a promoted build: ${programs.join(' ')}`, 'Nothing to do.');
   return item('service_unpromoted', 'warn', `the hub's login service runs ${programs.join(' ') || 'no program'}, not a promoted build under ${versions}`, 'Promote a build main watch passed with `deep hub promote <build folder>`.');

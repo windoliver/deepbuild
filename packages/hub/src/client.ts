@@ -33,7 +33,7 @@ export const notAnsweringSince = (since: number | undefined): string => `The hub
 export async function notAnswering(socket?: string): Promise<string> {
   const root = rootOf(installedRoot());
   // Set up as the first command reads it (packages/cli/src/main.ts): finished, or a folder no stopped setup left.
-  const setUp = existsSync(join(root.dir, 'setup-finished.json')) || (existsSync(root.dir) && !existsSync(join(root.dir, 'setup-stopped.json')));
+  const setUp = existsSync(join(root.dir, 'setup-finished.json')) || (existsSync(join(root.dir, 'claude-hooks.json')) && !existsSync(join(root.dir, 'setup-stopped.json')));
   if (!setUp) return "The hub isn't answering; set this home up with deep setup.";
   let since: number | undefined;
   const ledger = [...(socket ? [join(dirname(socket), 'ledger.db')] : []), root.ledger].find((p) => existsSync(p));
