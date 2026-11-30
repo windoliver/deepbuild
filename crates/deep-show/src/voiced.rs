@@ -588,7 +588,7 @@ mod tests {
             Arc::new(Source {
                 rate,
                 channels: 1,
-                samples: (0..12 * rate).map(sample).collect(),
+                samples: (0..12 * rate).map(sample).collect::<Vec<f32>>().into(),
                 loop_region: None,
             })
         };

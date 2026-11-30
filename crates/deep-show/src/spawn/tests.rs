@@ -28,7 +28,7 @@ fn a_voice_heard_from_a_body_follows_its_items_position_keys() {
     let tone = Arc::new(Source {
         rate: 48_000,
         channels: 1,
-        samples: vec![0.0; 96_000],
+        samples: vec![0.0; 96_000].into(),
         loop_region: None,
     });
     let (strips, _) =
