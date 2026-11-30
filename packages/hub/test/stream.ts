@@ -6,8 +6,8 @@ import { createInterface } from 'node:readline';
 
 type Obj = Record<string, any>;
 
-/** The first event of `kind` on the hub's stream, from the log's start: one already there or the next to come within 30 s, or it throws `late`. */
-export async function first(root: string, kind: string, late = `the hub streamed no ${kind} event in 30 s`): Promise<Obj> {
+/** The first event of `kind` that `match` takes on the hub's stream, from the log's start: one already there or the next to come within 30 s, or it throws `late`. */
+export async function first(root: string, kind: string, late = `the hub streamed no ${kind} event in 30 s`, match: (event: Obj) => boolean = () => true): Promise<Obj> {
   const sock = net.connect(join(root, 'hub.sock'));
   const lines: Obj[] = [];
   let look = () => {};
@@ -25,7 +25,7 @@ export async function first(root: string, kind: string, late = `the hub streamed
     sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'control.token'), 'utf8').trim() })}\n`);
     await next((l) => 'role' in l);
     sock.write(`${JSON.stringify({ v: 1, id: 'all', method: 'stream.subscribe', params: { after: 0 } })}\n`);
-    return (await next((l) => l.id === 'all' && l.event?.kind === kind)).event as Obj;
+    return (await next((l) => l.id === 'all' && l.event?.kind === kind && match(l.event as Obj))).event as Obj;
   } finally {
     clearTimeout(bound);
     sock.removeAllListeners('close');
