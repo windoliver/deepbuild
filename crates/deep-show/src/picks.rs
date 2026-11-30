@@ -164,13 +164,14 @@ pub struct LogicCall {
     pub open: Option<i64>,
     /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
     pub web: Option<Option<Value>>,
+    pub prompts: Map<String, Value>,
 }
 
 pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
     let check = match c.get("check") {
         None => None,
         Some(v) => Some(
-            ["logic.determinism", "logic.tuning"]
+            ["logic.determinism", "logic.tuning", "prompt.agree"]
                 .into_iter()
                 .find(|k| v.as_str() == Some(*k))?,
         ),
@@ -219,6 +220,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
             _ => None,
         },
         web,
+        prompts: crate::optional(c.get("prompts"), |p| p.as_object().cloned())?.unwrap_or_default(),
     })
 }
 
@@ -398,7 +400,7 @@ pub(crate) fn arrays_of(world: &World, piece: &Piece) -> Map<String, Value> {
 }
 
 /// Whether a logic item of `form` reads control `c`.
-fn read_by_logic(form: &Value, c: &str) -> bool {
+pub(crate) fn read_by_logic(form: &Value, c: &str) -> bool {
     let items = form.get("items").and_then(Value::as_object);
     items.into_iter().flatten().any(|(_, i)| {
         i.pointer("/params/reads")
@@ -949,6 +951,10 @@ impl Hub<'_> {
         if let Some(dir) = &l.saves_dir {
             let kept = world.held.take().unwrap_or_default();
             out["saves"] = self.write_saves(dir, &l.doc, &piece, kept, &baked, &readings, &read);
+            out["profiles"] = crate::input::actions::profiles(dir, &mut world);
+        }
+        if l.check == Some("prompt.agree") {
+            out["check"] = self.prompts_agree(&l.doc, &form, &held, &l.prompts, (l.steps, len));
         }
         if !l.seeks.is_empty() {
             let mut seeks = Vec::new();
