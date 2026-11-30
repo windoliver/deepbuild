@@ -799,6 +799,7 @@ pub(super) fn edge_line(
     seconds: f64,
     outlines: Outlines<'_>,
     assets: Option<Assets<'_>>,
+    memo: &crate::memo::Memo,
 ) -> Result<Line, Refused> {
     let path = format!("items/{id}/params");
     let edges = &params["edges"];
@@ -871,7 +872,7 @@ pub(super) fn edge_line(
     }
     let (list, derived) = match kind {
         crate::geom::EdgeKind::Crease { angle, border, .. } => {
-            mesh.crease_set(angle, border, materials.as_deref(), None)
+            mesh.crease_set(angle, border, materials.as_deref(), None, memo)
         }
         _ => (Arc::new(mesh.edge_list(kind, None, None)), true),
     };

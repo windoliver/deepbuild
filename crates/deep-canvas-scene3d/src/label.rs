@@ -11,6 +11,8 @@ use std::sync::Arc;
 use deep_text::{face_of, raster_size, Atlas, Page, Placed, Role, Shaped, Shaper, Spec, PHASES};
 pub use deep_text::{PAGE, PAGES};
 
+use crate::memo::Memo;
+
 /// The em a world-size label's run is shaped at: its size is in meters, so its glyphs scale.
 pub const WORLD_EM_PX: f32 = 64.0;
 /// The em the planted `fixed_em` labels are shaped at, as the base's masks were.
@@ -51,7 +53,9 @@ impl PartialEq for AtlasPage {
     }
 }
 
-/// The labels' shaper, their runs (shaped once per text, role and size) and the core's atlas.
+/// The labels' shaper, their runs (shaped once per text, role and size) and the core's atlas; and
+/// the memo of what evaluation derives once per content key, which the host owns and may share
+/// between its labels.
 pub struct Labels {
     shaper: Shaper,
     atlas: Atlas,
@@ -70,6 +74,7 @@ pub struct Labels {
     pub(crate) trails: crate::trail::Held,
     /// #265: the places trails and wakes read at earlier times, kept by their document.
     pub(crate) places: crate::trail::Memo,
+    memo: Arc<Memo>,
 }
 
 impl Default for Labels {
@@ -80,6 +85,13 @@ impl Default for Labels {
 
 impl Labels {
     pub fn new() -> Self {
+        Self::sharing(Arc::default())
+    }
+
+    /// Labels whose evaluations keep what they derive in `memo`, which the host shares with
+    /// its other labels, so a crease set, an IES table, a shore field or a plate's tiles derived
+    /// for one is read by every other.
+    pub fn sharing(memo: Arc<Memo>) -> Self {
         Labels {
             shaper: Shaper::new(),
             atlas: Atlas::new(),
@@ -89,7 +101,13 @@ impl Labels {
             fixed_em: false,
             trails: BTreeMap::new(),
             places: Default::default(),
+            memo,
         }
+    }
+
+    /// The memo evaluations keep what they derive in.
+    pub fn memo(&self) -> &Arc<Memo> {
+        &self.memo
     }
 
     /// The atlas pages, as the frame's glyphs sample them.

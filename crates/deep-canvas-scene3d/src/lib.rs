@@ -41,6 +41,7 @@ pub mod lod;
 pub mod look;
 pub mod measure;
 pub mod measures;
+pub mod memo;
 pub mod mirror;
 pub mod modifiers;
 pub mod module;

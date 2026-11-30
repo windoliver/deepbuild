@@ -422,7 +422,7 @@ impl Hub<'_> {
             let sealed = &self.startup.sealed;
             match crate::scene3d::scene_at(&doc, t, &self.look.light, sealed, planted.as_deref()) {
                 Ok(mut scene) => {
-                    scene.plant_edges(false, false, planted.as_deref());
+                    scene.plant_edges(false, false, planted.as_deref(), &Default::default());
                     Some(scene)
                 }
                 Err(u) => return json!({"code": u.code, "path": u.path}),
