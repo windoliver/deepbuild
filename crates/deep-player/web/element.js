@@ -198,7 +198,7 @@ class DeepPlayer extends HTMLElement {
   #start = null;
   #socket = null;
   #waiting = null;
-  #overlay = null;
+  #lagging = null;
   // #2856: where a failure the player can't recover from stopped the play, `{step, message}`, or null.
   #stopped = null;
   // #1042: the piece's public sources, each with where the page shows it and the value it last gave.
@@ -1018,7 +1018,7 @@ class DeepPlayer extends HTMLElement {
       if (frame.length && ws.readyState === WebSocket.OPEN) ws.send(frame);
       sends();
       this.#notify(this.#player.net_waiting(now));
-      if (now >= lagsDue) { lagsDue = now + 1000; this.#lags(JSON.parse(this.#player.net_overlay(now))); }
+      if (now >= lagsDue && this.#player.net_overlay) { lagsDue = now + 1000; this.#lags(JSON.parse(this.#player.net_overlay(now))); }
       // #278: a room's match that finished leaves the connection open, and the first player's Start shows again.
       if (this.#start === null && this.#player.start_prompt && this.#player.start_prompt() !== 'null') this.#prompt();
       if (this.#player.net_ended()) { clearInterval(timer); ws.close(); this.#notify(0); this.#lags([]); this.#prompt(); }
@@ -1051,15 +1051,15 @@ class DeepPlayer extends HTMLElement {
   }
 
   #lags(rows) {
-    if (!rows.length) { this.#overlay?.remove(); this.#overlay = null; return; }
-    if (!this.#overlay) {
-      this.#overlay = document.createElement('p');
-      this.#overlay.setAttribute('data-deep-overlay', '');
-      this.#overlay.setAttribute('role', 'status');
-      this.#overlay.setAttribute('style', 'position:fixed;right:12px;top:12px;margin:0;padding:6px 10px;white-space:pre;background:#1b1b20;color:#e8e8ec;border:1px solid #55555f;border-radius:6px');
-      this.appendChild(this.#overlay);
+    if (!rows.length) { this.#lagging?.remove(); this.#lagging = null; return; }
+    if (!this.#lagging) {
+      this.#lagging = document.createElement('p');
+      this.#lagging.setAttribute('data-deep-overlay', '');
+      this.#lagging.setAttribute('role', 'status');
+      this.#lagging.setAttribute('style', 'position:fixed;right:12px;top:12px;margin:0;padding:6px 10px;white-space:pre;background:#1b1b20;color:#e8e8ec;border:1px solid #55555f;border-radius:6px');
+      this.appendChild(this.#lagging);
     }
-    this.#overlay.textContent = rows.map((r) => `Player ${r.player}  ${Math.round(r.lag)} ms`).join('\n');
+    this.#lagging.textContent = rows.map((r) => `Player ${r.player}  ${Math.round(r.lag)} ms`).join('\n');
   }
 
   /** The waiting notice, the player's own: shown once this copy has waited 0.25 s for a player's message. */

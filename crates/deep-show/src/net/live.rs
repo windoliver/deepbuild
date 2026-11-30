@@ -45,6 +45,7 @@ pub struct Room {
     /// A copy left before a match started.
     closed: bool,
     limits: wire::Limits,
+    signals: Vec<Value>,
 }
 
 impl Room {
@@ -58,9 +59,12 @@ impl Room {
         } else if let Some(start) = m.get("start") {
             // Frames before a start are the last match's.
             self.early.clear();
+            self.signals.clear();
             self.start = Some(start.clone());
         } else if m.get("closed").is_some() {
             self.closed = true;
+        } else if m.get("signal").is_some() {
+            self.signals.push(m.clone());
         }
     }
 
@@ -218,6 +222,7 @@ impl Hub<'_> {
             played: 0,
             closed: false,
             limits,
+            signals: Vec::new(),
         };
         let seating = Instant::now() + SEATING;
         while room.me == 0 {
@@ -539,13 +544,18 @@ impl Hub<'_> {
         };
         let patience = Instant::now() + DIRECT;
         let mut ended: Option<Value> = None;
+        let mut signalled = std::mem::take(&mut room.signals).into_iter();
         while direct.len() < wanted && Instant::now() < patience && ended.is_none() {
             if let Some((player, peer)) = listener.as_mut().and_then(|l| l.accept(&room.game)) {
                 self.opened(&p.panel, "direct", &peer.host, &room.game);
                 direct.insert(player, peer);
                 continue;
             }
-            match conn.next(Duration::from_millis(5)) {
+            let arrived = match signalled.next() {
+                Some(signal) => Ok(Some(Arrived::Control(signal))),
+                None => conn.next(Duration::from_millis(5)),
+            };
+            match arrived {
                 Ok(Some(Arrived::Frame(f))) => {
                     // A copy that gave up on a direct path already plays through the relay.
                     room.early.push(f);
