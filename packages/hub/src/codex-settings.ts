@@ -12,6 +12,7 @@ import { strictObject, target, writeThrough } from './agent-files.js';
 import { HOLD_MARGIN_MS, readJson, words } from './claude-settings.js';
 import { shellQuote as q } from './shell.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
+import { readFacts } from '@deepbuild/adapters';
 
 type Obj = Record<string, unknown>;
 
@@ -401,8 +402,7 @@ export function stopTimeoutS(root: string): number | undefined {
   if (!stop) return undefined;
   const found = entriesFor(hooksIn(join(homeIn(record), 'hooks.json')), 'Stop').find((h) => h.command === stop.command);
   if (!found) return undefined;
-  // Codex's own default where an entry sets none.
-  return typeof found.timeout === 'number' ? found.timeout : 600;
+  return typeof found.timeout === 'number' ? found.timeout : readFacts<{ hookTimeouts: { perHook: { Stop: number } } }>('codex.facts.json').hookTimeouts.perHook.Stop / 1000;
 }
 const slowLaneMs = (root: string): number => {
   const lanes = readJson(join(root, 'config.json'))?.lanes;
