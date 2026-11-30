@@ -29,6 +29,7 @@
 mod bytes;
 pub mod core_ops;
 mod perturb;
+mod report;
 mod steps;
 mod tree;
 mod view;
@@ -45,9 +46,10 @@ use crate::registry::{Per, Sealed, TableValue};
 
 pub use bytes::Canonical;
 use perturb::{perturb_token, perturb_view};
+pub use report::NodeReport;
 pub use steps::CarriedState;
 pub use tree::KeyTree;
-pub use view::View;
+pub use view::{fixed_blocks, View};
 
 /// What a node's operator call left: its writes, its error, what a step noted and the tails it
 /// wrote.
@@ -879,6 +881,7 @@ struct Node {
     held: Option<Key>,
     /// The thread its operator last ran on: 0 the scheduler's own, else one of the pool's.
     thread: usize,
+    split: Option<usize>,
 }
 
 impl Node {
@@ -1017,23 +1020,6 @@ pub struct Access {
     pub operator: String,
     pub item: Option<String>,
     pub read: String,
-}
-
-/// One node as an `eval` reply lists it.
-#[derive(Clone, Debug)]
-pub struct NodeReport {
-    pub operator: String,
-    pub module: String,
-    pub phase: String,
-    pub item: Option<String>,
-    pub key: String,
-    pub result: String,
-    pub run: Run,
-    /// The thread it ran on, when it ran.
-    pub thread: Option<usize>,
-    /// What it wrote, for a diagnostic of its values; never what `result` reads beyond its
-    /// canonical bytes.
-    pub values: Vec<Val>,
 }
 
 /// An input a perturbed clean evaluation changes (`eval`: `perturb`).
@@ -2350,7 +2336,7 @@ impl Session {
                 node.visited = frame;
             }
             Fate::Hit(key, out, err) => self.settle(s, n, key, out, err, Run::Hit, frame, report),
-            Fate::Ran(key, (out, err, _, tails), access, json, thread) => {
+            Fate::Ran(key, (out, err, split, tails), access, json, thread) => {
                 if s.options.access_log {
                     report.access.extend(access);
                 }
@@ -2361,7 +2347,8 @@ impl Session {
                     s.insert(key, out.clone(), err.clone());
                 }
                 self.settle(s, n, key, out, err, Run::Ran, frame, report);
-                self.loaded.as_mut().expect("loaded").nodes[n].thread = thread;
+                let node = &mut self.loaded.as_mut().expect("loaded").nodes[n];
+                (node.thread, node.split) = (thread, split.map(|(n, _)| n as usize));
             }
         }
     }
@@ -2730,6 +2717,7 @@ impl Session {
                     result: result_digest(self.hash, &node.out, node.err.as_ref()),
                     run,
                     thread: (run == Run::Ran).then_some(node.thread),
+                    blocks: node.split.and_then(|n| sop.op.block_ranges(n)),
                     values: node.out.clone(),
                 });
             }
@@ -3184,6 +3172,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                 visited: 0,
                 held: None,
                 thread: 0,
+                split: None,
             });
         }
         groups.push(group);

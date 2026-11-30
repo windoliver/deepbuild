@@ -17,6 +17,8 @@ const TESTS = {
   'tests/acceptance/269-redraft-ac6/ac6-budgets.test.ts': '#269.6ad7e180',
   'tests/acceptance/3530/ac3-writes.test.ts': '#3530.9355f915',
   'tests/acceptance/3530/ac4-metering.test.ts': '#3530.80a29246',
+  'tests/acceptance/212/ac9-merge.test.ts': '#212.bc3751ef',
+  'tests/acceptance/212/ac9-copy-on-write.test.ts': '#212.bc3751ef',
 };
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url));
 

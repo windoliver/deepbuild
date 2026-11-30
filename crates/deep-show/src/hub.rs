@@ -937,7 +937,7 @@ fn schedule_options(scenario: &Scenario, startup: &Startup) -> Options {
         admits_frame_json: startup.admits_frame_json,
         runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
         forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
-        module: scenario.module_planted.clone(),
+        module: crate::logic::planted_module(scenario.module_planted.clone()),
     };
     Options {
         access_log: startup.test_build,
