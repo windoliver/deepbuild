@@ -1,5 +1,5 @@
 // Adapter registration and facts shared by the core and parser, without the payload scrubber.
-import { ADAPTERS, registry as emptyRegistry, shipped, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters';
+import { ADAPTERS, FOREIGN, registry as emptyRegistry, shipped, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters';
 import { adapterIn, widened } from './socket-adapters.js';
 
 let adapters: AdapterRegistry | undefined;
@@ -16,3 +16,7 @@ export const coverage = (agent: string): string[] => (registry().get(ADAPTERS[ag
  * which makes a session watch-only, and the doctor's `version_uncovered`.
  */
 export const coveredBy = (agent: string, version: string): boolean => coverage(agent).includes(version);
+export const ownProcess = (agent: string): RegExp[] => {
+  const lines = FOREIGN.has(agent) ? undefined : ((adapterOf(agent)?.facts as JsonObject | undefined)?.process as JsonObject | undefined)?.commandLines;
+  return Array.isArray(lines) ? lines.map((line) => new RegExp(String(line))) : [];
+};
