@@ -13,7 +13,7 @@
 // answer says how much is left. A budget the ledger refuses is named back, so the ask reaches you showing it.
 import type { BudgetLeft, Resolver, ResolverAnswer, ResolverAsk } from '@deepbuild/asks';
 import { BudgetRefused, type Ledger } from '@deepbuild/budget';
-import type { Connection, RecordStore } from '@deepbuild/record';
+import { boundFor, letters, type Connection, type RecordStore } from '@deepbuild/record';
 
 export { evidence, judge, type Evidence } from './rules.js';
 
@@ -25,8 +25,6 @@ const ENDED_KEPT = 64;
 const PAGE = 1000;
 /** How the ledger knows the one extension that answers a paid run's request for you. */
 const WRITER = 'ext:resolver-decisions';
-/** A session or project ID as a scope names it: letters and digits only. */
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Narrower first: a session's decision before its repo's, before all your repos'. */
 const width = (scope: string): number => (scope.startsWith('session:') ? 0 : scope.startsWith('repo:') ? 1 : 2);
@@ -64,7 +62,6 @@ export function resolverDecisions(options: { record: RecordStore; ledger?: Ledge
     const change = isObj(d) && isObj(d.subject) && isObj(d.subject.change) ? d.subject.change : undefined;
     return { lines: typeof change?.lines === 'number' ? change.lines : undefined, who: { actor: row.actor, scope: row.scope } };
   };
-  const bound = (lines: number | undefined): number | null => (lines === undefined ? null : Math.max(2 * lines, 50));
   /** Holds a decision once: one already held, read back or folded, stays as it is. */
   const hold = (saved: Saved): void => {
     if (byHandle.has(saved.handle)) return;
@@ -74,7 +71,7 @@ export function resolverDecisions(options: { record: RecordStore; ledger?: Ledge
   /** A decision held from the record's table row: one that left memory with its session (#824). */
   const readBack = async (row: { id: string; key: string; scope: string; answer: string; ask_id: string; state: string; log_pos: number | bigint }): Promise<Saved> => {
     const from = await askOf(`ask:${row.ask_id}`);
-    const saved: Saved = { handle: `decision:${row.id}`, key: row.key, scope: String(JSON.parse(row.scope)), answer: String(JSON.parse(row.answer)), bound: bound(from?.lines), revoked: row.state === 'revoked', overruled: new Set(), pos: Number(row.log_pos) };
+    const saved: Saved = { handle: `decision:${row.id}`, key: row.key, scope: String(JSON.parse(row.scope)), answer: String(JSON.parse(row.answer)), bound: boundFor(from?.lines), revoked: row.state === 'revoked', overruled: new Set(), pos: Number(row.log_pos) };
     hold(saved);
     return byHandle.get(saved.handle)!;
   };
@@ -122,7 +119,7 @@ export function resolverDecisions(options: { record: RecordStore; ledger?: Ledge
           }
         } else if (e.kind === 'decision.created') {
           // The bound comes from the ask it was saved from, read from the record: nothing here keeps every ask.
-          hold({ handle: `decision:${e.id}`, key: String(d.key), scope: String(d.scope), answer: String(d.answer), bound: bound((await askOf(String(d.ask)))?.lines), revoked: false, overruled: new Set(), pos: e.log_pos });
+          hold({ handle: `decision:${e.id}`, key: String(d.key), scope: String(d.scope), answer: String(d.answer), bound: boundFor((await askOf(String(d.ask)))?.lines), revoked: false, overruled: new Set(), pos: e.log_pos });
         } else {
           // Revoked, overruled everywhere or at one scope, or judged: a frozen rule keeps deciding at its scope. One that
           // left memory is read back for it, and an overrule at a scope then keeps it, since the table has no scopes.

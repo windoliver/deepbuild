@@ -13,6 +13,11 @@
     "conformance": "codex/continuation/stop-hook-active",
     "field": "stop_hook_active"
   },
+  "process": {
+    "readBy": "the agent's own process: the program found on PATH, and the command lines a session's start or resume is checked against; npm's Codex runs as node with its bin script, its native build as codex itself",
+    "binary": "codex",
+    "commandLines": ["^(?:\\S*/)?codex(?:-[^\\s/]+)?(?:\\s|$)", "@openai/codex/bin/codex\\.js(?:\\s|$)"]
+  },
   "signIn": {
     "readBy": "a run is BLOCKED until the agent is signed in",
     "conformance": "codex/signIn/login-status",

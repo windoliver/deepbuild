@@ -780,6 +780,8 @@ class Host implements ExtensionHost {
     }
     const replaces = m.replaces ?? [];
     for (const piece of RING) if (replaces.includes(piece)) throw Error(`${id} declares it replaces ${piece}, a piece of the trusted ring, which no package replaces`);
+    const own = `ext.${id.slice(id.indexOf('/') + 1)}.`;
+    for (const list of ['events', 'stores', 'notices', 'actions'] as const) for (const name of m[list] ?? []) if (name.startsWith('ext.') && !name.startsWith(own)) throw Error(`${id} lists ${name} in its ${list}, but a package adds names only under its own ${own}, and replaces never hands it another's, so it isn't installed`);
     const gate = replaces.includes('done-gate') || (m.provides ?? []).some((p) => p.interface === GATE);
     if (gate && this.options.plant !== 'refuses-only-the-ring' && !hubSlots().some((row) => row.interface === GATE)) {
       throw Error(`${id} declares it replaces the done gate, or provides a second one beside it (${GATE}); no package does until a second gate exists and ${GATE} opens with its kit`);
