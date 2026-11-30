@@ -499,7 +499,7 @@ fn unary(op: &str, x: Lane) -> Lane {
 }
 
 fn down_recip_sqrt(x: f64) -> f64 {
-    iv::down(1.0 / iv::up(x.sqrt(), 2), 2)
+    iv::down(1.0 / iv::up(deep_canvas::ops::sqrt(x), 2), 2)
 }
 
 fn binary(op: &str, x: Lane, y: Lane, options: CheckOptions) -> Lane {

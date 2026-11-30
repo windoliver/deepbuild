@@ -397,6 +397,7 @@ impl Gpu3 {
             module: &self.fills,
             planted: self.planted.as_deref(),
             memo: None,
+            clock_ms: None,
         };
         deep_play::scene::evaluate_in(doc, t, look, size, &mut self.labels, assets, fills).map_err(
             |r| Unfit {

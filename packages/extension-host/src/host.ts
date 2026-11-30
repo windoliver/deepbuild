@@ -30,24 +30,25 @@
 import { createPublicKey, randomUUID, verify as verifySignature } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createServer, type AddressInfo, type Socket } from 'node:net';
-import { homedir } from 'node:os';
+import type { AddressInfo } from 'node:net';
 import { stripTypeScriptTypes } from 'node:module';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { basename, isAbsolute, join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
-import type { Delivery, ResolverAnswer } from '@deepbuild/asks';
+import type { Asks, Delivery, ResolverAnswer } from '@deepbuild/asks';
+import type { EvidenceStore } from '@deepbuild/evidence';
 import type { StateSource, StateSourceFill } from '@deepbuild/conformance';
 import type { ChannelCtx, ChannelDelivered, ChannelFill, ChannelItem, ChannelReceived, CheckResult, CheckRunnerFill, CheckSpec, EnvironmentFill, EnvironmentHandle, EnvironmentLease, EnvironmentSpec, SlotFill, SlotKit } from '@deepbuild/conformance';
 import { canonicalize, checkManifest, extensionApi, frozenDigests, hubSlots, registry, sha256Hex, validate, type ApiEntry, type HookContribution, type JsonValue, type Schema } from '@deepbuild/contracts';
-import { contentFree, toJson, ulid, type Connection, type Event, type EventInput, type Receipt } from '@deepbuild/record';
-import type { LeaseKind, LeaseResult } from '@deepbuild/leases';
-import { badDeadline, checkHost, type Host as RunHost, type Used } from '@deepbuild/supervisor';
-import { API, extensionSide, peer } from '../runtime/deep.mjs';
+import { contentFree, toJson, ulid, type Connection, type Event, type EventInput, type Receipt, type RecordStore } from '@deepbuild/record';
+import type { LeaseKind, LeaseResult, LeaseTable } from '@deepbuild/leases';
+import type { Runner } from '@deepbuild/runner';
+import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
+import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleThrough, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
 import { botOf, canonical, lackOf, playInput, runSeed, startedAt, unpaired, type PlayInput, type Played } from './plays.js';
-import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
+import type { BuildPlant, HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
 export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
@@ -58,29 +59,114 @@ import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
 import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
-import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
-import { checkReply, join as joinReplies } from './replies.js';
+import { LOAD_MS, PackageProcesses } from './package-process.js';
+import { tally, type Tally } from './tally.js';
+import { checkReply, join as joinReplies, type JoinPlant } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
 import { Schedules, HostSchedules, type Ended, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
 import { SeriesStore, type BoundValue, type Rollup, type Span } from './series.js';
 import { Sends, Notices, type SendRow, type SendRule, type NoticeRow } from './sends.js';
 export type { NoticeRow } from './sends.js';
 import { WorkSources, type Added, type DeliveryRow, type WorkEvent, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';
-import { AnswerTooLarge, declareSource, handleOf, nodeFetch, nodeHttp, osSecrets, Sources, HostSources, type KeyTest, type Polled, type Reading, type Recording, type SourceRead, type StreamRead } from './sources.js';
+import { AnswerTooLarge, declareSource, handleOf, nodeFetch, nodeHttp, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
 import { TERMINAL_PLANTS, TERMINAL_PROTOCOL, Terminals, type OpenSpec, type TerminalPlant, type TerminalTab } from './terminals.js';
 import { levelTracks, shellRefusal, type ShellInput } from './shell-plays.js';
+import type { ProjectTrust } from './trust.js';
 import type { ActionCall, ActionListing, ActionResult, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
 export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
 
-import type { ExtensionHostOptions } from './host-options.js';
-export type { ExtensionHostOptions, Plant, ReleaseEntry } from './host-options.js';
+/** A package inside DeepBuild's signed release, as the release's signed manifest lists it. */
+export interface ReleaseEntry { id: string; version: string; digest: string }
+/** The planted wrong programs the criteria name, selected per host; tests only. */
+export type Plant = 'hub-unless-agent-built' | 'grants-only-in-record-query' | 'first-party-appends-every-kind'
+  | 'context-as-text' | 'writer-from-arguments' | JoinPlant | 'stop-provider-first'
+  | 'both-adapters-deliver' | 'first-to-bind-owns' | 'refuses-only-the-ring' | 'trusts-envelope-digest'
+  | 'skips-kind-declare' | 'drops-mode' | 'holder-from-arguments' | 'declares-kind-on-first-lease'
+  | 'close-stops-every-host' | 'narrower-grant-implies-run-as-you' | 'revoke-keeps-running' | 'revoke-stops-programs-only'
+  | 'input-from-any-writer' | 'piece-writes-input' | 'unwired-method' | BuildPlant
+  // #139's: a host that lets a stable package call a preview method, and an installer that wires a use to the newest
+  // interface its provider has.
+  | 'stable-may-call-preview' | 'rewires-to-newest'
+  // #363's: a record read filtered by the grant's words alone, and an action.reported that takes `changed` or a
+  // malformed `verified` from the handler's report.
+  | 'record-by-grant-words' | 'copies-report-changed' | 'keeps-malformed-verified'
+  // #103's: a hub that wires a use by its interface's name alone, serves a use the provider's newest shape, keeps a use
+  // wired to the piece it prefers once that piece is gone, removes a required use's provider with no ask, reads an
+  // optional use with no provider as empty, and runs a call through an edge under the provider's own grant.
+  | 'compares-names-alone' | 'serves-newest-minor' | 'wires-by-name' | 'detaches-silently' | 'optional-reads-empty' | 'call-under-provider-grant'
+  // #989's hosted terminals: hosts that keep the start size, drop the bottom rows, keep every byte, read a FIFO or
+  // block their output on input; hubs that leave a closed terminal's files, throw once input is full, or stop or
+  // read as ended a host of another protocol version.
+  | TerminalPlant
+  // #184's: a host that plays any seed a check runner passes to deep.canvas.play.
+  | 'plays-any-seed'
+  // #2650's: a host that keeps every source call's answer, one that keeps every action call's result, a series store
+  // that keeps every set of names, and a host that forgets a request ID and runs its call again.
+  | 'churn-keeps-every-answer' | 'churn-keeps-every-result' | 'churn-keeps-every-name-set' | 'forgets-request-runs-again'
+  // #2402's: a host that counts a handler's failures and never clears them.
+  | 'failures-never-cleared'
+  // #2651's: a host that hands every package one value of an event, which any of them can write.
+  | 'hands-one-writable-event'
+  // #2648's: a host that reads notices.json once, at its start.
+  | 'reads-files-at-start-only';
 
-const RUNTIME = fileURLToPath(new URL('../runtime/', import.meta.url));
-const RUNNER = join(RUNTIME, 'runner.mjs');
+export interface ExtensionHostOptions {
+  record: RecordStore;
+  /** Every out-of-process package starts through it, in the platform sandbox. */
+  supervisor: Supervisor;
+  trust: ProjectTrust;
+  /** Your ~/.deepbuild: packages install under extensions/, pinned to a version. */
+  home: string;
+  release: ReleaseEntry[];
+  now: () => number;
+  /** Safe mode: the hub loads no extension at all. */
+  safe?: boolean;
+  /** The asks core resolvers are forwarded to; without one, a package can't register a resolver. */
+  asks?: Asks;
+  /** The kernel's one lease table (#237): a manifest's lease kinds are declared in it, and `deep.lease` leases from it. */
+  leases?: LeaseTable;
+  /** The published extension API installs are held to (#139): each method's stability. Default: extensionApi(). */
+  api?: readonly ApiEntry[];
+  /** Methods this host answers `unsupported` to, as a shim that dropped them would: the contract step's planted twin (#139). */
+  unsupported?: readonly string[];
+  plant?: Plant;
+  /** The hosted-terminal host protocol this hub speaks, and the hosts it starts state (#989). Default: TERMINAL_PROTOCOL. */
+  terminalProtocol?: number;
+  /** The OS secret store a source's secret is read from (#364). Default: the Keychain on macOS, and none elsewhere. */
+  secrets?: SecretStore;
+  /** Opens your browser at a sign-in page. Default: macOS's open. */
+  browse?: (url: string) => Promise<void>;
+  /** The HTTP client every source call goes through; it never follows a redirect. Default: Node's fetch. */
+  http?: HttpClient;
+  /** Replay: each source call is answered from this recording, never through the client, and no secret is read. */
+  replay?: Recording;
+  /** False: this host keeps no source call's answer, so `recording()` stays empty, as the hub opens it (#2650). */
+  recording?: boolean;
+  /** The evidence store a series' batch and rollup files go to and are read back from, through their hash (#262). Without one, a series call makes no reading. */
+  evidence?: EvidenceStore;
+  /** The runner R1 built (#366): every plug-in's model job goes through it, on your own agent. Without one, deep.runner.run refuses. */
+  runner?: Runner;
+  /**
+   * The canvas core `deep.canvas.read` reads through (#411): the hub's own, which takes a deep_query call and answers
+   * its reply. Without one, a read is refused.
+   */
+  canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  /**
+   * The replica `deep.canvas.play` plays through (#184): the hub's own, which takes a play call naming the piece by
+   * `<doc>@<rev>` and answers the replica's reply. Without one, a play is refused.
+   */
+  replica?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  /**
+   * The first-party pieces the hub runs itself, env-local among them (#103): each a provider in the composition graph,
+   * whose users are the pieces whose runs used what it provides. A version the host last saw otherwise is a new one.
+   */
+  firstParty?: { id: string; version: string; provides: string[] }[];
+  /** Marks each write of the hosted terminals index as a durable write point, as the hub's test disk numbers them (#996). */
+  point?: () => void;
+}
+
 /** The kit every view's panel passes (#326, #1454), which the app's replica runs. */
 const PANEL_KIT = 'panel@1';
-/** How long a package gets to start and register, at its conformance run and at its load. */
-const LOAD_MS = 10_000;
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
 /** How long one run of a work source has (#66). */
@@ -189,32 +275,6 @@ const UNWIRED = 'deep.planted.unwired';
 const ANSWERED = ['answer', 'outcome'] as const;
 /** Whether the manifest asks for the grant: an access word, or `notices` for a declared notice kind. */
 const granted = (m: Manifest, needs: string): boolean => (needs === 'notices' ? (m.notices ?? []).length > 0 : (m.access?.words ?? []).includes(needs));
-/** The interpreters a `main` may name, each only as the program of that name on the hub's own PATH. */
-const INTERPRETERS = ['python3', 'python', 'node', 'ruby', 'perl'];
-/** Where Apple's `/usr/bin/python3` finds the real Python: the stub runs the one in the developer folder it is told. */
-const COMMAND_LINE_TOOLS = '/Library/Developer/CommandLineTools';
-/**
- * What lets the interpreter a `main` names on its first line run in the sandbox: its install to read (the folder
- * above its program's own; on macOS a framework's `Versions/<v>`), and for Apple's `/usr/bin/python3` the command
- * line tools, named as its developer folder too, since the selected one may be an Xcode outside the grant. Only an
- * interpreter the hub itself would run by name, and only an install of its own, never one holding your home or the
- * package. A system program (`#!/bin/sh`) needs no grant, and any other adds none.
- */
-function interpreter(folder: string): { read: string[]; env: Record<string, string> } {
-  const none = { read: [], env: {} };
-  const first = readFileSync(join(folder, 'main'), 'utf8').split('\n', 1)[0] ?? '';
-  const program = first.startsWith('#!') ? first.slice(2).trim().split(/\s+/)[0] ?? '' : '';
-  if (!program.startsWith('/') || !existsSync(program)) return none;
-  const real = realpathSync(program);
-  const known = (process.env.PATH ?? '').split(':').filter((dir) => dir.startsWith('/'))
-    .some((dir) => INTERPRETERS.some((name) => existsSync(join(dir, name)) && realpathSync(join(dir, name)) === real));
-  if (!known) return none;
-  const mac = process.platform === 'darwin';
-  if (mac && real === '/usr/bin/python3') return existsSync(COMMAND_LINE_TOOLS) ? { read: [COMMAND_LINE_TOOLS], env: { DEVELOPER_DIR: COMMAND_LINE_TOOLS } } : none;
-  const install = (mac ? /^(.+\.framework\/Versions\/[^/]+)\//.exec(real)?.[1] : undefined) ?? dirname(dirname(real));
-  const holds = (path: string): boolean => path === install || path.startsWith(`${install}/`);
-  return install.split('/').filter(Boolean).length >= 3 && !holds(realpathSync(homedir())) && !holds(folder) ? { read: [install], env: {} } : none;
-}
 
 class Host implements ExtensionHost {
   private readonly entries: Record<string, Entry>;
@@ -268,6 +328,7 @@ class Host implements ExtensionHost {
   /** Each store's items as the record holds them, and their bytes in all, kept as they are put (#365): only this host writes them. */
   private readonly storeItems = new Map<string, { items: Map<string, { value: unknown; generation: number; bytes: number }>; bytes: number }>();
   private timer: NodeJS.Timeout | undefined;
+  private readonly processes: PackageProcesses;
   /** The hub's series, once it has an evidence store (#262). */
   private readonly series: SeriesStore | undefined;
   private readonly files: HostFiles;
@@ -275,6 +336,10 @@ class Host implements ExtensionHost {
   private readonly misses: HandlerMisses;
   constructor(private readonly options: ExtensionHostOptions) {
     this.misses = new HandlerMisses(options.plant === 'failures-never-cleared');
+    this.processes = new PackageProcesses({
+      supervisor: options.supervisor, home: options.home, now: options.now, dispatch: (ext, method, params, scope) => this.dispatch(ext, method, params, scope),
+      gone: (ext) => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); },
+    });
     this.files = new HostFiles(options.home);
     this.entries = this.read('installed.json');
     // An install recorded before #351 holds the check kinds its manifest declares.
@@ -1081,6 +1146,7 @@ class Host implements ExtensionHost {
     await this.scheduler.tick();
     await this.work.tick();
     await this.series?.tick();
+    await this.processes.rest(this.exts.values());
   }
   /**
    * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
@@ -1427,7 +1493,7 @@ class Host implements ExtensionHost {
         return await code.default(deep);
       }, (file: string) => import(pathToFileURL(join(ext.folder, file)).href)).serve;
     } else {
-      await this.sandboxed(ext);
+      await this.processes.start(ext);
     }
     const returned = await within(LOAD_MS, `${ext.entry.id}'s registering`, ext.ask!('load', params));
     if (ext.mode === 'loaded' && isPlain(returned)) this.loadResults.set(ext.entry.id, structuredClone(returned));
@@ -1437,49 +1503,6 @@ class Host implements ExtensionHost {
       this.routes.clear();
       // A schedule BLOCKED on a source it registers checks again (#365).
       this.scheduler.supplied();
-    }
-  }
-  private async sandboxed(ext: Ext): Promise<void> {
-    const { supervisor } = this.options;
-    const folder = ext.folder;
-    const run = ext.run!;
-    const entry = existsSync(join(folder, 'index.ts')) ? 'index.ts' : 'main';
-    // One socket per load, taken by its one connection and gone before the package's code runs.
-    const dir = mkdtempSync(join(this.options.home, 'ext-'));
-    const path = join(dir, 's');
-    const server = createServer();
-    try {
-      await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(path, resolve); });
-      const connected = new Promise<Socket>((resolve) => server.once('connection', resolve));
-      const runs = entry === 'main' ? interpreter(folder) : { read: [], env: {} };
-      const started = await supervisor.start({
-        run, argv: [process.execPath, RUNNER, path, folder, entry], cwd: folder, inherit: false, env: { PATH: '/usr/bin:/bin', HOME: folder, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}), ...runs.env },
-        grant: { read: [NODE_HOME, ...NODE_LIBS, RUNTIME, ...runs.read], sockets: [path] },
-      });
-      if (started.status !== 'started') throw Error(`the sandbox held it: BLOCKED on ${started.kind}`);
-      // Stoppable from here on: an unload while it connects, at close or a revoke, ends its process.
-      ext.stop = async () => { ext.cleaned = await supervisor.cleanup(run).catch(() => undefined); };
-      // What it printed is the package's own words, and only a release package's reach a refusal: none loads here as one.
-      const early = supervisor.wait(run).then((exit) => Promise.reject(Error(`it exited (${exit.code ?? exit.signal}) before it connected`)));
-      early.catch(() => undefined);
-      let socket: Socket;
-      try {
-        socket = await within(LOAD_MS, `${ext.entry.id}'s start`, Promise.race([connected, early]));
-      } catch (e) {
-        await supervisor.cleanup(run).catch(() => undefined);
-        throw e;
-      }
-      const wire = peer(socket, (method, params, scope) => this.dispatch(ext, method, params, scope));
-      // Its connection gone, it is gone: a load still running is unloaded.
-      socket.once('close', () => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); });
-      ext.ask = (method, params) => wire.call(method, params);
-      ext.stop = async () => { socket.end(); ext.cleaned = await supervisor.cleanup(run).catch(() => undefined); };
-      // On Linux the package's process is the launcher's child: a scan, within the load's time, tracks it before the load answers.
-      if (process.platform === 'linux') await within(LOAD_MS, `${ext.entry.id}'s start`, supervisor.lives(run));
-      if (!ext.ask) throw Error('it exited before it could load');
-    } finally {
-      server.close();
-      rmSync(dir, { recursive: true, force: true });
     }
   }
   /** Asks the running package, within `ms`; a package that overruns is unloaded, and a sandboxed one's process stopped. */
@@ -1611,7 +1634,7 @@ class Host implements ExtensionHost {
 
   /** A package's call, checked here against its grant before anything else of it. */
   private dispatch(ext: Ext, method: string, params: unknown, scope?: string): Promise<unknown> {
-    const call = method.startsWith('test.') ? this.testCall(ext, method, params) : this.dispatchNow(ext, method, params, scope);
+    const call = method.startsWith('test.') ? this.testCall(ext, method, params) : this.processes.calling(ext, method, params, () => this.dispatchNow(ext, method, params, scope));
     const settled = call.then(() => undefined, () => undefined);
     this.calls.add(settled);
     void settled.then(() => this.calls.delete(settled));
@@ -2804,6 +2827,7 @@ class Host implements ExtensionHost {
   async loaded(): Promise<Loaded[]> {
     return [...this.exts.values()].map((ext) => this.loadedOf(ext));
   }
+  tally(): Promise<Tally[]> { return tally([...this.exts.values()], this.scheduler.decls(), this.options.record); }
   loadProgress(): { loaded: number; total: number } | undefined {
     const loaded = [...this.exts.values()].filter((ext) => ext.live).length;
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);

@@ -10,7 +10,7 @@ The effects canvas module (issue #380): GPU operators as data, a typed graph of 
 - WGSL text is written only in `src/emit.rs`, from a checked graph; the matching CPU meaning of each step goes in `src/interp.rs`.
 - A new shipped effect is a graph built from public steps in `src/shipped.rs`, never shader text and never ported code.
 - The manifest and the passes the module adds to the frame go in `src/module.rs`.
-- Unit tests sit in a `#[cfg(test)]` module in the file; the acceptance tests are in `tests/acceptance/380`.
+- Unit tests sit in a `#[cfg(test)]` module in the file; the acceptance tests are in `tests/acceptance/380`. A blind suite's Rust files are test targets of deep-effects-render, never of this crate: the canvas lint reads only files inside it.
 - Anything that touches the GPU (naga, wgpu) goes in deep-effects-render, not here.
 
 ## What it may import
