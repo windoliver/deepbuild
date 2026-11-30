@@ -39,7 +39,7 @@
     "canvas-lint: crates/deep-canvas/src/document/packs.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 1,
     "canvas-lint: crates/deep-canvas/src/gauge.rs a static item, state a check could carry between runs": 3,
     "canvas-lint: crates/deep-canvas/src/schedule/tests.rs the thread module, ambient input a check never reads": 1,
-    "canvas-lint: crates/deep-text/src/cache.rs a static item, state a check could carry between runs": 4,
+    "canvas-lint: crates/deep-text/src/cache.rs a static item, state a check could carry between runs": 2,
     "canvas-lint: crates/deep-text/src/fonts.rs a macro definition, whose expansion the scan never reads": 2,
     "canvas-lint: crates/deep-text/src/fonts.rs a raw pointer (ptr::), an address that differs per process and target": 1,
     "canvas-lint: crates/deep-text/src/fonts.rs a static item, state a check could carry between runs": 2,

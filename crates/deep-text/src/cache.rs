@@ -151,6 +151,7 @@ impl Key {
 /// language it is shaped in.
 fn font_hash(family: &str, fallback: &[&str], lang: Option<&str>) -> u64 {
     // Each face's bytes hashed once per process: the CJK face alone is megabytes.
+    // cache: entries FACES.len(), bytes 8 * FACES.len()
     static FACE_HASHES: LazyLock<Vec<u64>> = LazyLock::new(|| {
         FACES
             .iter()
@@ -342,6 +343,7 @@ impl Cache {
     }
 }
 
+// cache: entries 2 * ENTRIES, bytes 2 * BOUND
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Mutex::default);
 
 thread_local! {

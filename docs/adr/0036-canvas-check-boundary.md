@@ -47,6 +47,12 @@ Status: accepted (#2381). The canvas lint refuses state a check could carry betw
 ## deep-text
 
 - **A run counts the same bytes on every target.** `crates/deep-text/src/cache.rs`, `run_bytes` and `BYTES_PER_KEY`, `BYTES_PER_RUN`, `BYTES_PER_GLYPH`, `BYTES_PER_DECORATION`. The run cache's bound (#856) counts a key as 104 bytes, a run as 112, a glyph as 96 and a decoration as 24: their sizes on the 64-bit reference Macs when this was written, as #1430 fixed a paragraph's. They are a reading for the bound, not the layout, so a run counts alike wherever it is shaped.
+- **The run cache stays one static, and declares its bounds.** `crates/deep-text/src/cache.rs`, `CACHE` and `FACE_HASHES`. The owner chose the lint's rule over moving the cache to its host (#2381, group 1): about 35 places make a shaper and share the one cache, and #856's "shaped once, shared by every document" rests on that.
+  - `CACHE` holds the run cache and the shape cache, each held to `ENTRIES` entries and `BOUND` bytes by `Lru::put`, so it declares `entries 2 * ENTRIES, bytes 2 * BOUND`. A run or a paragraph is a pure function of its key, so a check reads the same from a cold cache as from a warm one.
+  - The shaping log a host turns on with `record` is not in that bound: the host drains it with `take_log`.
+  - `FACE_HASHES` is each bundled face's hash, built once: `entries FACES.len(), bytes 8 * FACES.len()`.
+  - `SCOPE`, the thread's scope under #856's planted cache per document, is no cache and declares nothing, so the lint still names it.
+- **The lint's rule for a declared cache is a proposal until the owner approves it.** `scripts/canvas-lint.mjs`, `boundedCache`. A static is let through when it declares both bounds as the cache lint reads them (`cache: entries <bound>, bytes <bound>`), on its line or in the comment and attribute lines just above. A `static mut` is refused whatever it declares. The lint reads the declaration and does not check that the code holds the cache to it; `scripts/cache-lint.mjs` counts the declared caches.
 
 ## The hosts
 
