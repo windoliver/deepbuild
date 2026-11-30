@@ -789,8 +789,8 @@ class Hub {
     const gate = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
     await this.lateReply(hold);
     if (!conn.sock.writable) return;
-    const why = 'late' in gate ? `DeepBuild held this: it couldn't check whether \`${call.label}\` needs your authority in time. Run it again.`
-      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs your authority failed (${gate.failed}). Run it again.` : gate.held ?? gate.deny;
+    const why = 'late' in gate ? `DeepBuild held this: couldn't check whether \`${call.label}\` needs the person's authority in time. Run it again.`
+      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs the person's authority failed (${gate.failed}). Run again.` : gate.held ?? gate.deny;
     if (why) {
       this.waits.drop(meta.session, meta.toolUse);
       // The deny that reached the agent, late and failed checks included, is kept for a PostToolUse that shows it ran anyway (#1033).
@@ -1406,7 +1406,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   // A restore cut off midway may have put back the record without its evidence and wiki, or the reverse (#572).
   if (existsSync(root.restoring)) {
     lock.release();
-    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').trim()} again, then start the hub\n`);
+    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').split('\n')[0]!.trim()} again, then start the hub\n`);
     return 1;
   }
   // A hangup isn't a stop: closing the terminal or SSH session that started the hub leaves it running.
