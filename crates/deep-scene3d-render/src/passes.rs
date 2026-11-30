@@ -64,7 +64,12 @@ pub(super) fn geometry_pass<'a>(
     timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     crop: Option<[u32; 4]>,
 ) {
-    let (color, resolve_target) = &drawn.color;
+    let color = &drawn.color.0;
+    let resolve_target = drawn
+        .color
+        .1
+        .as_ref()
+        .filter(|_| drawn.first_sample.is_none());
     // A resolved color is all that's kept of the multisampled one.
     let color_store = match resolve_target {
         Some(_) => wgpu::StoreOp::Discard,
@@ -76,7 +81,7 @@ pub(super) fn geometry_pass<'a>(
             color_attachments: &[
                 Some(wgpu::RenderPassColorAttachment {
                     view: color,
-                    resolve_target: resolve_target.as_ref(),
+                    resolve_target,
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
@@ -126,6 +131,24 @@ pub(super) fn geometry_pass<'a>(
             pass.draw(0..6, 0..*count);
         }
         drop(pass);
+        if let (Some((pipeline, bind)), Some(linear)) = (&drawn.first_sample, &drawn.color.1) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(RESOLVE_PASS),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: linear,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
         resolve_ids(encoder, drawn, clear_depth, None, None);
         if let Some((pipeline, bind, previous, drew)) = &drawn.accumulates {
             let linear = drawn.color.1.as_ref().unwrap_or(&drawn.color.0);
