@@ -7253,6 +7253,36 @@ impl Contract for AdapterFactsV11TurnWithoutPrompt {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV11Process {
+    pub readBy: AdapterFactsV11Text,
+    pub binary: AdapterFactsV11Text,
+    pub commandLines: Option<AdapterFactsV11Texts>,
+}
+
+impl Contract for AdapterFactsV11Process {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "binary", "commandLines"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "binary", &RULE_3)?;
+        deep_contracts::check_member(members, at, "commandLines", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            binary: deep_contracts::required(members, at, "binary")?,
+            commandLines: deep_contracts::optional(members, at, "commandLines")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("binary".to_string(), self.binary.to_json()));
+        if let Some(value) = &self.commandLines {
+            members.push(("commandLines".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV11SignIn {
     pub readBy: AdapterFactsV11Text,
     pub conformance: AdapterFactsV11Text,
@@ -7856,6 +7886,7 @@ pub struct AdapterFactsV11 {
     pub toolDetail: Option<AdapterFactsV11ToolDetail>,
     pub patch: Option<AdapterFactsV11Patch>,
     pub turnWithoutPrompt: Option<AdapterFactsV11TurnWithoutPrompt>,
+    pub process: Option<AdapterFactsV11Process>,
     pub signIn: Option<AdapterFactsV11SignIn>,
     pub stop: Option<AdapterFactsV11Stop>,
     pub readUsage: Option<AdapterFactsV11Operation>,
@@ -7867,7 +7898,7 @@ pub struct AdapterFactsV11 {
 
 impl Contract for AdapterFactsV11 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "continuation", "launch", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "signIn", "stop", "readUsage", "classifyStop", "skills", "install", "providers"])?;
+        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "continuation", "launch", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "process", "signIn", "stop", "readUsage", "classifyStop", "skills", "install", "providers"])?;
         deep_contracts::check_member(members, at, "versions", &RULE_36)?;
         deep_contracts::check_member(members, at, "agent", &RULE_18)?;
         deep_contracts::check_member(members, at, "providers", &RULE_67)?;
@@ -7891,6 +7922,7 @@ impl Contract for AdapterFactsV11 {
             toolDetail: deep_contracts::optional(members, at, "toolDetail")?,
             patch: deep_contracts::optional(members, at, "patch")?,
             turnWithoutPrompt: deep_contracts::optional(members, at, "turnWithoutPrompt")?,
+            process: deep_contracts::optional(members, at, "process")?,
             signIn: deep_contracts::optional(members, at, "signIn")?,
             stop: deep_contracts::optional(members, at, "stop")?,
             readUsage: deep_contracts::optional(members, at, "readUsage")?,
@@ -7926,6 +7958,9 @@ impl Contract for AdapterFactsV11 {
         }
         if let Some(value) = &self.turnWithoutPrompt {
             members.push(("turnWithoutPrompt".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.process {
+            members.push(("process".to_string(), value.to_json()));
         }
         if let Some(value) = &self.signIn {
             members.push(("signIn".to_string(), value.to_json()));
@@ -30327,6 +30362,36 @@ impl Contract for AdapterFactsV9TurnWithoutPrompt {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV9Process {
+    pub readBy: AdapterFactsV9Text,
+    pub binary: AdapterFactsV9Text,
+    pub commandLines: Option<AdapterFactsV9Texts>,
+}
+
+impl Contract for AdapterFactsV9Process {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "binary", "commandLines"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "binary", &RULE_3)?;
+        deep_contracts::check_member(members, at, "commandLines", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            binary: deep_contracts::required(members, at, "binary")?,
+            commandLines: deep_contracts::optional(members, at, "commandLines")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("binary".to_string(), self.binary.to_json()));
+        if let Some(value) = &self.commandLines {
+            members.push(("commandLines".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV9SignIn {
     pub readBy: AdapterFactsV9Text,
     pub conformance: AdapterFactsV9Text,
@@ -31821,6 +31886,7 @@ pub struct AdapterFactsV9 {
     pub toolDetail: Option<AdapterFactsV9ToolDetail>,
     pub patch: Option<AdapterFactsV9Patch>,
     pub turnWithoutPrompt: Option<AdapterFactsV9TurnWithoutPrompt>,
+    pub process: Option<AdapterFactsV9Process>,
     pub signIn: Option<AdapterFactsV9SignIn>,
     pub stop: Option<AdapterFactsV9Stop>,
     pub readUsage: Option<AdapterFactsV9Operation>,
@@ -31841,7 +31907,7 @@ pub struct AdapterFactsV9 {
 
 impl Contract for AdapterFactsV9 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "routes", "continuation", "launch", "sandbox", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "signIn", "stop", "readUsage", "taskList", "tokenizer", "mods", "contextOutput", "classifyStop", "skills", "entries", "daemon", "retries", "ruleLoad", "toolResult", "toolLoading", "mcpHandshake"])?;
+        let members = deep_contracts::members(value, at, &["schema", "versions", "agent", "hookTimeouts", "routes", "continuation", "launch", "sandbox", "modelFamily", "billing", "usage", "questionTools", "transcripts", "appLinks", "errorTexts", "events", "mapping", "toolKinds", "toolDetail", "patch", "turnWithoutPrompt", "process", "signIn", "stop", "readUsage", "taskList", "tokenizer", "mods", "contextOutput", "classifyStop", "skills", "entries", "daemon", "retries", "ruleLoad", "toolResult", "toolLoading", "mcpHandshake"])?;
         deep_contracts::check_member(members, at, "versions", &RULE_36)?;
         deep_contracts::check_member(members, at, "agent", &RULE_18)?;
         Ok(Self {
@@ -31866,6 +31932,7 @@ impl Contract for AdapterFactsV9 {
             toolDetail: deep_contracts::optional(members, at, "toolDetail")?,
             patch: deep_contracts::optional(members, at, "patch")?,
             turnWithoutPrompt: deep_contracts::optional(members, at, "turnWithoutPrompt")?,
+            process: deep_contracts::optional(members, at, "process")?,
             signIn: deep_contracts::optional(members, at, "signIn")?,
             stop: deep_contracts::optional(members, at, "stop")?,
             readUsage: deep_contracts::optional(members, at, "readUsage")?,
@@ -31916,6 +31983,9 @@ impl Contract for AdapterFactsV9 {
         }
         if let Some(value) = &self.turnWithoutPrompt {
             members.push(("turnWithoutPrompt".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.process {
+            members.push(("process".to_string(), value.to_json()));
         }
         if let Some(value) = &self.signIn {
             members.push(("signIn".to_string(), value.to_json()));

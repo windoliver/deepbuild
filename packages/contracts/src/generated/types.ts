@@ -1025,6 +1025,11 @@ export interface AdapterFactsV11 {
     values: AdapterFactsV11MarkerMap;
     otherwise: AdapterFactsV11Text;
   };
+  process?: {
+    readBy: AdapterFactsV11Text;
+    binary: AdapterFactsV11Text;
+    commandLines?: AdapterFactsV11Texts;
+  };
   signIn?: {
     readBy: AdapterFactsV11Text;
     conformance: AdapterFactsV11Text;
@@ -4398,6 +4403,11 @@ export interface AdapterFactsV9 {
     messageText: AdapterFactsV9Text;
     values: AdapterFactsV9MarkerMap;
     otherwise: AdapterFactsV9Text;
+  };
+  process?: {
+    readBy: AdapterFactsV9Text;
+    binary: AdapterFactsV9Text;
+    commandLines?: AdapterFactsV9Texts;
   };
   signIn?: {
     readBy: AdapterFactsV9Text;
