@@ -243,7 +243,9 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 (Some("vector@1"), Some(Value::String(src))) => src.clone(),
                 _ => continue,
             };
-            let Ok(bytes) = deep_canvas::stored::read(store, &src) else {
+            let Ok(bytes) = deep_canvas::stored::read(&src, |name| {
+                std::fs::read(store.join(&name[..2]).join(&name[2..])).ok()
+            }) else {
                 continue;
             };
             if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
