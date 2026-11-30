@@ -14,7 +14,7 @@ use deep_net::prompt::{self, State};
 use deep_net::{Config, Copy, End, Planted, FLICKS};
 use deep_play::net::Logic;
 use deep_relay::direct::{random16, Listener, Peer};
-use deep_relay::macos::{check_hello_as, Connection, Event as Arrived};
+use deep_relay::macos::{Connection, Event as Arrived};
 use deep_relay::wire;
 use serde_json::{json, Map, Value};
 
@@ -44,6 +44,7 @@ pub struct Room {
     played: u32,
     /// A copy left before a match started.
     closed: bool,
+    limits: wire::Limits,
 }
 
 impl Room {
@@ -138,7 +139,7 @@ impl Hub<'_> {
         panel: &str,
         cfg: &Config,
         game: &wire::MatchId,
-    ) -> Result<Connection, Value> {
+    ) -> Result<(Connection, wire::Limits), Value> {
         let ca = match &self.scenario.net.relay_ca {
             None => Vec::new(),
             Some(path) => std::fs::read(path).map_err(
@@ -155,22 +156,13 @@ impl Hub<'_> {
         };
         let (conn, hello) = Connection::open_for_join(&cfg.relay, &ca, two.then_some(protocol))
             .map_err(|why| self.refuse(panel, json!("unreachable"), why))?;
-        let limits = match check_hello_as(&cfg.host, &hello, protocol) {
-            Ok(l) => l,
+        match prompt::carried_by(cfg, &hello, protocol) {
+            Ok(limits) => Ok((conn, limits)),
             Err(why) => {
                 conn.close();
-                return Err(self.refuse(panel, json!("relay"), why));
+                Err(self.refuse(panel, json!("relay"), why))
             }
-        };
-        if (limits.frames_per_s as i64) < cfg.step_rate {
-            conn.close();
-            let why = format!(
-                "refused the relay {}: its hello allows {} frames a second, and this match needs {}, one a match step",
-                cfg.host, limits.frames_per_s, cfg.step_rate
-            );
-            return Err(self.refuse(panel, json!("relay"), why));
         }
-        Ok(conn)
     }
 
     /// The Join, played out to this copy's seat: the connection, the join, the relay's answer
@@ -202,7 +194,7 @@ impl Hub<'_> {
             (None, Ok(game)) => (game, true),
             (None, Err(why)) => return Err(json!({"code": "no_random", "why": why})),
         };
-        let mut conn = self.relay_conn(panel, cfg, &game)?;
+        let (mut conn, limits) = self.relay_conn(panel, cfg, &game)?;
         let hex = wire::hex(&game);
         let mut join = json!({"match": hex, "players": cfg.players, "open": open});
         // #278: a room's join names the copies its match needs before it starts.
@@ -225,6 +217,7 @@ impl Hub<'_> {
             pressed: false,
             played: 0,
             closed: false,
+            limits,
         };
         let seating = Instant::now() + SEATING;
         while room.me == 0 {
@@ -354,10 +347,23 @@ impl Hub<'_> {
             true => (start, "Start"),
             false => (self.join_prompt(panel), "Join"),
         };
-        let text = shown["text"]
-            .as_str()
-            .filter(|_| shown["state"] == "open")?;
+        let word = match shown["state"].as_str()? {
+            "open" => word,
+            "refused" | "ended" => "",
+            _ => return None,
+        };
+        let text = shown["text"].as_str()?;
         Some((text.to_string(), word, self.join_button(panel)))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn window_overlay(&self, panel: &str) -> Vec<String> {
+        let join = self.scopes.get(panel).map(|s| &s.join);
+        let playing = join.filter(|j| j.state == Some(State::Joined));
+        let lags = playing.map(|j| j.overlay.as_slice()).unwrap_or_default();
+        lags.iter()
+            .map(|(player, lag)| format!("Player {player}  {lag:.0} ms"))
+            .collect()
     }
 
     /// An input over the open Start's button is the Start's, never the piece's. Only a person's
@@ -532,7 +538,7 @@ impl Hub<'_> {
             false => cfg.players as usize - 1,
         };
         let patience = Instant::now() + DIRECT;
-        let mut ended = None;
+        let mut ended: Option<Value> = None;
         while direct.len() < wanted && Instant::now() < patience && ended.is_none() {
             if let Some((player, peer)) = listener.as_mut().and_then(|l| l.accept(&room.game)) {
                 self.opened(&p.panel, "direct", &peer.host, &room.game);
@@ -558,11 +564,11 @@ impl Hub<'_> {
                             }
                         }
                     } else if m.get("closed").is_some() {
-                        ended = Some("left");
+                        ended = Some(m);
                     }
                 }
                 Ok(None) => {}
-                Err(_) => ended = Some("left"),
+                Err(_) => ended = Some(Value::Null),
             }
         }
         drop(listener);
@@ -586,6 +592,7 @@ impl Hub<'_> {
             0,
         );
         copy.limit(p.steps);
+        copy.keep_to(room.limits);
         // #552: a draw's bits come from the platform's secure random source.
         copy.draw_source(
             Box::new(|| {
@@ -607,8 +614,10 @@ impl Hub<'_> {
         if late {
             copy.join(0, start["at"].as_i64().unwrap_or(0));
         }
-        if ended.is_some() {
-            copy.closed(0, "left");
+        match ended {
+            Some(Value::Null) => copy.closed(0, "left"),
+            Some(closed) => copy.relay(&closed, 0),
+            None => {}
         }
         for frame in std::mem::take(&mut room.early) {
             copy.receive(&frame, since(started));
@@ -702,9 +711,9 @@ impl Hub<'_> {
             copy.leave();
         }
         drop(direct);
-        let how = copy.end().map_or("left", End::name);
+        let how = copy.ended().unwrap_or(State::Ended("left".into()));
         if let (false, Some(join)) = (again, self.join_mut(&p.panel)) {
-            join.state = Some(State::Ended(how.to_string()));
+            join.state = Some(how);
         }
         room.played += 1;
         (room.pressed, room.down) = (false, false);

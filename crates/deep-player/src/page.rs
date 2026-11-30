@@ -734,6 +734,11 @@ impl Player {
         }
     }
 
+    pub fn net_overlay(&self, now_ms: f64) -> String {
+        let rows = self.net.as_ref().map_or(json!([]), |n| n.overlay(now_ms));
+        rows.to_string()
+    }
+
     /// The player this copy waits for, once it has waited 0.25 s; 0 when none.
     pub fn net_waiting(&self, now_ms: f64) -> u8 {
         self.net.as_ref().map_or(0, |n| n.waiting(now_ms))

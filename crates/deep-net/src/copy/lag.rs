@@ -40,27 +40,31 @@ impl Lags {
     }
 }
 
-pub fn ms(flicks: i64) -> f64 {
+fn ms(flicks: i64) -> f64 {
     (flicks as f64 * 10_000.0 / FLICKS as f64).round() / 10.0
 }
 
 impl<S: Stepper> Copy<S> {
-    pub fn lags(&self, now: i64) -> Vec<(u8, i64)> {
+    pub fn lags_ms(&self, now: i64) -> Vec<(u8, f64)> {
         (0..self.players)
             .filter(|p| *p + 1 != self.me)
             .filter_map(|p| {
                 let lag = self
                     .lags
                     .median(p as usize, now, self.cfg.delay, &self.ran_at)?;
-                Some((p + 1, lag))
+                Some((p + 1, ms(lag)))
             })
             .collect()
     }
 
+    pub fn last_lags_ms(&self) -> Vec<(u8, f64)> {
+        self.lags_ms(self.now)
+    }
+
     pub fn overlay(&self, now: i64) -> Value {
-        let rows = self.lags(now).into_iter();
+        let rows = self.lags_ms(now).into_iter();
         json!(rows
-            .map(|(player, lag)| json!({"player": player, "lag": ms(lag)}))
+            .map(|(player, lag)| json!({"player": player, "lag": lag}))
             .collect::<Vec<_>>())
     }
 }
@@ -97,11 +101,12 @@ mod tests {
             }
         }
         let now = 60 * step;
-        assert_eq!(b.lags(now), vec![(1, late)]);
-        assert_eq!(a.lags(now), vec![(2, 0)]);
+        assert_eq!(b.lags_ms(now), vec![(1, 30.0)]);
+        assert_eq!(a.lags_ms(now), vec![(2, 0.0)]);
+        assert_eq!(b.last_lags_ms(), vec![(1, 30.0)]);
         assert_eq!(b.overlay(now), json!([{"player": 1, "lag": 30.0}]));
         assert_eq!(b.report()["overlay"], json!([{"player": 1, "lag": 30.0}]));
-        assert_eq!(b.lags(now + 2 * FLICKS), Vec::new());
+        assert_eq!(b.lags_ms(now + 2 * FLICKS), Vec::new());
         assert!(!b.record().to_string().contains("lag"));
     }
 

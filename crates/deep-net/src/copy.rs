@@ -34,7 +34,6 @@ mod seats;
 pub use seats::{Seat, NET_SEATS, SEAT};
 
 pub use feel::{percentile, Positions};
-pub use lag::ms as lag_ms;
 
 /// What a copy steps: the piece's canvas modules with carried state.
 pub trait Stepper {
