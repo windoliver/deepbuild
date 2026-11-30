@@ -2359,8 +2359,7 @@ impl Session {
                     s.insert(key, out.clone(), err.clone());
                 }
                 self.settle(s, n, key, out, err, Run::Ran, frame, report);
-                let node = &mut self.loaded.as_mut().expect("loaded").nodes[n];
-                (node.thread, node.split) = (thread, split.map(|(n, _)| n as usize));
+                self.loaded.as_mut().expect("loaded").nodes[n].ran_on(thread, split);
             }
         }
     }

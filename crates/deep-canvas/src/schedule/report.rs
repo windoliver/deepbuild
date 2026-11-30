@@ -1,4 +1,4 @@
-use super::{Run, Val};
+use super::{Node, Run, Val};
 
 #[derive(Clone, Debug)]
 pub struct NodeReport {
@@ -12,4 +12,11 @@ pub struct NodeReport {
     pub thread: Option<usize>,
     pub values: Vec<Val>,
     pub blocks: Option<Vec<(usize, usize)>>,
+}
+
+impl Node {
+    pub(super) fn ran_on(&mut self, thread: usize, split: Option<(i64, i64)>) {
+        self.thread = thread;
+        self.split = split.map(|(elements, _)| elements as usize);
+    }
 }
