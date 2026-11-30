@@ -139,7 +139,8 @@
       ],
       "margin": 0.5,
       "criteria": [
-        "#3440.e9dfc29b"
+        "#3440.e9dfc29b",
+        "#3545.e9dfc29b"
       ],
       "limits": {},
       "initialReason": "Issue #14 first measurement: the merge base has no record package. One process opens a record in a temp folder and appends 20,000 stream events fired 200 at a time, so p50 includes Node's start and the per-call limits (5,000 events a second, 2 ms p95) stay in tests/acceptance/14/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
@@ -154,7 +155,8 @@
       "margin": 0.5,
       "criteria": [
         "#3440.e9dfc29b",
-        "#3544.37bd1895"
+        "#3544.37bd1895",
+        "#3545.e9dfc29b"
       ],
       "limits": {},
       "initialReason": "Issue #14 first measurement: the merge base has no record package. One process appends a 100,000-event log, then drops every projection and rebuilds it by replay, so p50 includes the appends and Node's start and the replay's own limits (60 s per million events, 100 MB of working memory) stay in tests/acceptance/14/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
@@ -2610,6 +2612,21 @@
       "initialReason": "Issue #3530 first measurement (#3530.80a29246): the merge base has no such task. The metering benchmark, whose program stores once in the 40 instructions of an iteration, rewritten with the store's page marked without a call; the vitest file runs the blind acceptance test itself, which runs node benchmarks/logic.mjs once (a release deep-logic's five readings in the app and five in headless Chrome) and judges each host's five as multiples of the record, crates/deep-logic/metering.json, against 1.5 by scripts/benchmark.mjs's judgeLimit (PASS only on the record's reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#3530.80a29246"
+      ]
+    },
+    {
+      "id": "package-processes",
+      "command": [
+        "node",
+        "benchmarks/package-processes.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {
+        "report.footprintBytes": 100000000
+      },
+      "initialReason": "Issue #3827 first measurement: the merge base ends no idle package's process. One process opens a record, the asks core, the supervisor and project trust in a temp folder and an extension host on them, installs, checks and loads this repo's 14 packages (4 channels, 8 jobs, 2 sources), each sandboxed in a process of its own, with the model hosts of bakes and speech stood in by a server on 127.0.0.1 and encode's canvas qualification answered in place, then moves the host's clock ten minutes with no call, one tick a minute, and reads each package's process with benchmarks/process-reader.mjs. Its report lists every package with its process's footprint or as asleep, and footprintBytes is the sum over the processes that run. Read once on each side on a Mac17,10 on 2026-11-29 at a 1-minute load of 89 to 98 on 18 cores: 88,927,080 bytes over 6 processes with 8 asleep on the change, and 224,145,056 bytes over 14 processes on the merge base; the ceiling of 100,000,000 bytes is drafted from the first. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#3827.7ed4f5d1"
       ]
     }
   ]

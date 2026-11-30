@@ -42,6 +42,7 @@ pub(super) struct Args {
     /// `ground_points: {item, at: [[x, z]]}`: each frame reports the height a terrain plate draws
     /// at each point, with its tile and level (#2017).
     pub(super) ground_points: Option<(String, Vec<[f64; 2]>)>,
+    pub(super) cover_points: Option<Points>,
     /// The glTF files `mesh.asset@1` items name, by sha256 (#420), and the images a material's
     /// maps or a glTF name (#423).
     pub(super) assets: std::collections::BTreeMap<String, std::path::PathBuf>,
@@ -243,7 +244,9 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 (Some("vector@1"), Some(Value::String(src))) => src.clone(),
                 _ => continue,
             };
-            let Ok(bytes) = deep_canvas::stored::read(store, &src) else {
+            let Ok(bytes) = deep_canvas::stored::read(&src, |name| {
+                std::fs::read(store.join(&name[..2]).join(&name[2..])).ok()
+            }) else {
                 continue;
             };
             if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
@@ -461,21 +464,8 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         window,
         latency,
         counts: call["counts"].as_bool().unwrap_or(false),
-        ground_points: match &call["ground_points"] {
-            Value::Null => None,
-            g => {
-                let item = g["item"].as_str();
-                let at: Option<Vec<[f64; 2]>> = g["at"].as_array().and_then(|a| {
-                    a.iter()
-                        .map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
-                        .collect()
-                });
-                match (item, at) {
-                    (Some(item), Some(at)) => Some((item.to_string(), at)),
-                    _ => return Err(bad("ground_points is {item, at: [[x, z]]}")),
-                }
-            }
-        },
+        ground_points: points_of(call, "ground_points")?,
+        cover_points: points_of(call, "cover_points")?,
         assets: call["assets"]
             .as_object()
             .into_iter()
@@ -1010,4 +1000,25 @@ pub(super) fn crop_share(b: [u32; 4], size: [u32; 2]) -> [f64; 4] {
         (hi(b[2]) / w).min(1.0),
         (hi(b[3]) / h).min(1.0),
     ]
+}
+
+type Points = (String, Vec<[f64; 2]>);
+
+fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
+    let asked = &call[name];
+    if asked.is_null() {
+        return Ok(None);
+    }
+    let at: Option<Vec<[f64; 2]>> = asked["at"].as_array().and_then(|a| {
+        a.iter()
+            .map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
+            .collect()
+    });
+    match (asked["item"].as_str(), at) {
+        (Some(item), Some(at)) => Ok(Some((item.to_string(), at))),
+        _ => Err(refused(
+            "bad_input",
+            format!("{name} is {{item, at: [[x, z]]}}"),
+        )),
+    }
 }

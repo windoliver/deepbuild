@@ -1,6 +1,6 @@
 // Adapter registration and facts shared by the core and parser, without the payload scrubber.
 import { ADAPTERS, FOREIGN, registry as emptyRegistry, shipped, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters';
-import { adapterIn, widened } from './socket-adapters.js';
+import { adapterIn, nameIn, widened } from './socket-adapters.js';
 
 let adapters: AdapterRegistry | undefined;
 /** The shipped adapters, or the test-only widened facts used by the live smoke tests. */
@@ -9,6 +9,7 @@ export const hubAdapters = (): AdapterRegistry => widened(shipped(), emptyRegist
 export const registry = (): AdapterRegistry => (adapters ??= hubAdapters());
 /** The adapter an agent's hooks map through, whose caps and facts answer for it. */
 export const adapterOf = adapterIn(registry);
+export const adapterName = nameIn(registry);
 /** The versions the facts of the adapter an agent's hooks map through list. */
 export const coverage = (agent: string): string[] => (registry().get(ADAPTERS[agent] ?? agent).facts as JsonObject).versions as string[];
 /**
