@@ -1,0 +1,810 @@
+# Base run of tests/acceptance/1891 at 84146ee88 (npm ci, workspaces built, no deep-hook built), 15:40  up 5 days,  9:29, 2 users, load averages: 90.65 112.56 101.44
+# node --test --test-concurrency=1 'tests/acceptance/1891/*.test.mjs'
+✖ #1891.dcb2ba58 AC1: the ratchet fails on a planted hub file holding a set of agent names, naming the file and the form (1595.323ms)
+ℹ exit 1
+  +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+  +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+  +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    ]
+  
+      at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-2LoLtT/tests/agent-name-branches.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1891.dcb2ba58 AC1: the ratchet fails on a planted hub file holding SQL text that names an agent, naming the file and the form (1798.632875ms)
+ℹ exit 1
+  +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+  +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+  +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    ]
+  
+      at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-0bUo92/tests/agent-name-branches.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1891.dcb2ba58 AC1: the ratchet fails on a planted hub file holding a registry literal, registry().get('codex'), naming the file and the form (2296.371041ms)
+ℹ exit 1
+  +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+  +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+  +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    ]
+  
+      at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-XS1T4A/tests/agent-name-branches.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1891.1b1f7f81 AC2: the set form's recorded count fails the ratchet when the code drops below it, and when the code goes above it (5574.233791ms)
+ℹ packages/hub/src/core.ts:89 now reads: const PROMPTED = new Set(['zorvanthic', 'zorvanthic', 'zorvanthic', 'zorvanthic']);
+exit 1
+  +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+  +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+  +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    ]
+  
+      at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-q3r9EZ/tests/agent-name-branches.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1891.1b1f7f81 AC2: the sql form's recorded count fails the ratchet when the code drops below it, and when the code goes above it (5224.323083ms)
+ℹ packages/hub/src/stop-judging.ts:1485 now reads: const [prompt] = session ? await this.options.services.record.raw(`SELECT json_extract(data, '$.from') AS f, json_extract(data, '$.tasks[0]') AS task, log_pos FROM events WHERE session_id = ? AND kind = 'user.ask' AND NOT (agent = 'zorvanthic' AND json_extract(data, '$.from') = 'subagent') ORDER BY log_pos DESC LIMIT 1`, [session]).catch(() => []) as { f: string | null; task: string | null; log_pos: number }[] : [];
+exit 1
+  +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+  +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+  +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    ]
+  
+      at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-rW9rWh/tests/agent-name-branches.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1891.1b1f7f81 AC2: the registry form's recorded count fails the ratchet when the code drops below it, and when the code goes above it (6063.0245ms)
+ℹ packages/hub/src/answer-delivery.ts:560 now reads: const continuation = (registry().get('zorvanthic').facts as Obj).continuation;
+exit 1
+  +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+  +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+  +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    ]
+  
+      at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-KM9yhI/tests/agent-name-branches.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1891.ff2a39a0 AC3: the hub's comparisons against an agent's name number at most 98 (796.977ms)
+✖ #1891.6f3b1f79 AC4: the hub's hook suites for each agent, and those over the touched files, pass as the merge base has them (112139.619375ms)
+ℹ  FAIL  packages/hub/test/codex-hub.test.ts [ packages/hub/test/codex-hub.test.ts ]
+ FAIL  packages/hub/test/codex-loop-verdict.test.ts [ packages/hub/test/codex-loop-verdict.test.ts ]
+ FAIL  packages/hub/test/callers.test.ts > a caller name the payload contradicts > is recorded under the tool that isn't Claude Code, with one reading per session naming both
+ FAIL  packages/hub/test/pi-takeover.test.ts > takes over no Claude Code session whose process has gone
+ FAIL  packages/hub/test/start-version.test.ts > refuses a start on a version between two listed and one above them all, naming the version and the listed ones
+ FAIL  packages/hub/test/verdict-stop.test.ts > a Codex session that opens a pull request > records the PR from the gh pr create call's PostToolUse, so its receipt can name it
+ FAIL  packages/hub/test/verdict-stop.test.ts > a turn interrupted by a hub restart > is judged at its stop: the Stop reply carries the line, as the turn's edit stands in the record
+ FAIL  packages/hub/test/version-reading.test.ts > reads a version between two listed, and one above them all, as not a version its facts cover
+ FAIL  packages/hub/test/codex-files.test.ts > a slow check that can't start > is BLOCKED, never pending, and the next one still runs
+ FAIL  packages/hub/test/codex-files.test.ts > a stale slow check > neither keeps its claim pending nor hides its sibling's FAIL
+ FAIL  packages/hub/test/onboarding.test.ts > deep setup > says in one line what it added, with no line for a timing relation that holds
+ Test Files  9 failed | 5 passed (14)
+      Tests  9 failed | 62 passed | 4 skipped (75)
+✔ #1891.6f3b1f79 AC4: each package's type-check passes (280715.750292ms)
+ℹ type-checked 37 packages: adapters, archive, asks, briefs, budget, buying, checks-command, checks-host, checks-journey, checks-numbers, checks-review, checks-work, cli, config-eval, conformance, contracts, env-local, evidence, extension-host, gate, github, hub, leases, otlp, paseo, pi, proof, reading, readings, record, resolver-decisions, routing-replay, runner, supervisor, verdicts, wiki, workspaces
+ℹ tests 9
+ℹ suites 0
+ℹ pass 1
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 417002.720959
+
+✖ failing tests:
+
+test at tests/acceptance/1891/ac1-planted.test.mjs:13:3
+✖ #1891.dcb2ba58 AC1: the ratchet fails on a planted hub file holding a set of agent names, naming the file and the form (1595.323ms)
+  AssertionError [ERR_ASSERTION]: the ratchet's failure does not name packages/hub/src/zorvanthic-members.ts, where a set of agent names was planted
+  exit 1
+  test at tests/agent-name-branches.test.mjs:53:1
+  ✖ the hub's branches on an agent's name are only those agent-name-branches.json lists (356.71525ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    + ]
+    - []
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-2LoLtT/tests/agent-name-branches.test.mjs:54:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.start (node:internal/test_runner/test:1262:17)
+        at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  test at tests/agent-name-branches.test.mjs:57:1
+  ✖ a planted branch on an agent's name fails, naming its file and line (883.735458ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-2LoLtT/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac1-planted.test.mjs:19:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1891/ac1-planted.test.mjs:13:3
+✖ #1891.dcb2ba58 AC1: the ratchet fails on a planted hub file holding SQL text that names an agent, naming the file and the form (1798.632875ms)
+  AssertionError [ERR_ASSERTION]: the ratchet's failure does not name packages/hub/src/zorvanthic-query.ts, where SQL text that names an agent was planted
+  exit 1
+  test at tests/agent-name-branches.test.mjs:53:1
+  ✖ the hub's branches on an agent's name are only those agent-name-branches.json lists (149.074459ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    + ]
+    - []
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-0bUo92/tests/agent-name-branches.test.mjs:54:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.start (node:internal/test_runner/test:1262:17)
+        at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  test at tests/agent-name-branches.test.mjs:57:1
+  ✖ a planted branch on an agent's name fails, naming its file and line (1066.402833ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-0bUo92/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac1-planted.test.mjs:19:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1891/ac1-planted.test.mjs:13:3
+✖ #1891.dcb2ba58 AC1: the ratchet fails on a planted hub file holding a registry literal, registry().get('codex'), naming the file and the form (2296.371041ms)
+  AssertionError [ERR_ASSERTION]: the ratchet's failure does not name packages/hub/src/zorvanthic-facts.ts, where a registry literal, registry().get('codex') was planted
+  exit 1
+  test at tests/agent-name-branches.test.mjs:53:1
+  ✖ the hub's branches on an agent's name are only those agent-name-branches.json lists (734.465833ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    + ]
+    - []
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-XS1T4A/tests/agent-name-branches.test.mjs:54:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.start (node:internal/test_runner/test:1262:17)
+        at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  test at tests/agent-name-branches.test.mjs:57:1
+  ✖ a planted branch on an agent's name fails, naming its file and line (985.943125ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-XS1T4A/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac1-planted.test.mjs:19:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1891/ac2-shrinks.test.mjs:13:3
+✖ #1891.1b1f7f81 AC2: the set form's recorded count fails the ratchet when the code drops below it, and when the code goes above it (5574.233791ms)
+  AssertionError [ERR_ASSERTION]: the ratchet says nothing new, naming packages/hub/src/core.ts or the set form, after packages/hub/src/core.ts:89, a set of agent names, stopped naming an agent: its count is not recorded, or a recorded count above the code passes
+  before:
+  exit 1
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-q3r9EZ/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  after:
+  exit 1
+  test at tests/agent-name-branches.test.mjs:53:1
+  ✖ the hub's branches on an agent's name are only those agent-name-branches.json lists (520.483291ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    + ]
+    - []
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-q3r9EZ/tests/agent-name-branches.test.mjs:54:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.start (node:internal/test_runner/test:1262:17)
+        at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  test at tests/agent-name-branches.test.mjs:57:1
+  ✖ a planted branch on an agent's name fails, naming its file and line (796.73225ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-q3r9EZ/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac2-shrinks.test.mjs:22:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1891/ac2-shrinks.test.mjs:13:3
+✖ #1891.1b1f7f81 AC2: the sql form's recorded count fails the ratchet when the code drops below it, and when the code goes above it (5224.323083ms)
+  AssertionError [ERR_ASSERTION]: the ratchet says nothing new, naming packages/hub/src/stop-judging.ts or the sql form, after packages/hub/src/stop-judging.ts:1485, SQL text that names an agent, stopped naming an agent: its count is not recorded, or a recorded count above the code passes
+  before:
+  exit 1
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-rW9rWh/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  after:
+  exit 1
+  test at tests/agent-name-branches.test.mjs:53:1
+  ✖ the hub's branches on an agent's name are only those agent-name-branches.json lists (710.978917ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    + ]
+    - []
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-rW9rWh/tests/agent-name-branches.test.mjs:54:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.start (node:internal/test_runner/test:1262:17)
+        at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  test at tests/agent-name-branches.test.mjs:57:1
+  ✖ a planted branch on an agent's name fails, naming its file and line (997.668625ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-rW9rWh/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac2-shrinks.test.mjs:22:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1891/ac2-shrinks.test.mjs:13:3
+✖ #1891.1b1f7f81 AC2: the registry form's recorded count fails the ratchet when the code drops below it, and when the code goes above it (6063.0245ms)
+  AssertionError [ERR_ASSERTION]: the ratchet says nothing new, naming packages/hub/src/answer-delivery.ts or the registry form, after packages/hub/src/answer-delivery.ts:560, a registry literal that names an agent, stopped naming an agent: its count is not recorded, or a recorded count above the code passes
+  before:
+  exit 1
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-KM9yhI/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  after:
+  exit 1
+  test at tests/agent-name-branches.test.mjs:53:1
+  ✖ the hub's branches on an agent's name are only those agent-name-branches.json lists (1143.455ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+    + ]
+    - []
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-KM9yhI/tests/agent-name-branches.test.mjs:54:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.start (node:internal/test_runner/test:1262:17)
+        at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+  test at tests/agent-name-branches.test.mjs:57:1
+  ✖ a planted branch on an agent's name fails, naming its file and line (907.947375ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead",
+    +   `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`,
+    +   `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it`
+      ]
+    
+        at TestContext.<anonymous> (file:///private/var/folders/76/l4bh9ngs72s0jbpybj1ckhzh0000gn/T/deep-1891-KM9yhI/tests/agent-name-branches.test.mjs:64:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/core.ts:2125 branches on an agent's name (meta.agent === 'claude-code'); read a cap or a fact its adapter declares instead", "packages/hub/src/entries-watch.ts:203 branches on an agent's name (agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'pi'); read a cap or a fact its adapter declares instead", "packages/hub/src/hookmap.ts:577 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", "packages/hub/src/server.ts:1012,1036 branches on an agent's name (meta.agent === 'paseo'); read a cap or a fact its adapter declares instead", `agent-name-branches.json allows 1 of "packages/hub/src/core.ts meta.agent === 'paseo'" and the code has 0: lower it`, `agent-name-branches.json allows 2 of "packages/hub/src/core.ts meta.agent === 'pi'" and the code has 1: lower it` ],
+      expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+      operator: 'deepStrictEqual',
+      diff: 'simple'
+    }
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac2-shrinks.test.mjs:22:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1891/ac3-count.test.mjs:8:1
+✖ #1891.ff2a39a0 AC3: the hub's comparisons against an agent's name number at most 98 (796.977ms)
+  AssertionError [ERR_ASSERTION]: packages/hub/src holds 112 comparisons against an agent's name, as tests/agent-name-branches.test.mjs counts them at the base; the criterion is at most 98
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac3-count.test.mjs:10:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1891/ac4-hook-suites.test.mjs:16:1
+✖ #1891.6f3b1f79 AC4: the hub's hook suites for each agent, and those over the touched files, pass as the merge base has them (112139.619375ms)
+  AssertionError [ERR_ASSERTION]: the hub suites fail:
+   FAIL  packages/hub/test/codex-hub.test.ts [ packages/hub/test/codex-hub.test.ts ]
+   FAIL  packages/hub/test/codex-loop-verdict.test.ts [ packages/hub/test/codex-loop-verdict.test.ts ]
+   FAIL  packages/hub/test/callers.test.ts > a caller name the payload contradicts > is recorded under the tool that isn't Claude Code, with one reading per session naming both
+   FAIL  packages/hub/test/pi-takeover.test.ts > takes over no Claude Code session whose process has gone
+   FAIL  packages/hub/test/start-version.test.ts > refuses a start on a version between two listed and one above them all, naming the version and the listed ones
+   FAIL  packages/hub/test/verdict-stop.test.ts > a Codex session that opens a pull request > records the PR from the gh pr create call's PostToolUse, so its receipt can name it
+   FAIL  packages/hub/test/verdict-stop.test.ts > a turn interrupted by a hub restart > is judged at its stop: the Stop reply carries the line, as the turn's edit stands in the record
+   FAIL  packages/hub/test/version-reading.test.ts > reads a version between two listed, and one above them all, as not a version its facts cover
+   FAIL  packages/hub/test/codex-files.test.ts > a slow check that can't start > is BLOCKED, never pending, and the next one still runs
+   FAIL  packages/hub/test/codex-files.test.ts > a stale slow check > neither keeps its claim pending nor hides its sibling's FAIL
+   FAIL  packages/hub/test/onboarding.test.ts > deep setup > says in one line what it added, with no line for a timing relation that holds
+   Test Files  9 failed | 5 passed (14)
+        Tests  9 failed | 62 passed | 4 skipped (75)
+       79|       hub.once('exit', () => reject(Error('the hub exited before it wa…
+         |                                     ^
+       80|       timer = setTimeout(() => reject(Error("the hub wasn't ready with…
+       81|     }).finally(() => clearTimeout(timer));
+  
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+  
+   FAIL  packages/hub/test/codex-files.test.ts > a slow check that can't start > is BLOCKED, never pending, and the next one still runs
+  Error: Test timed out in 5000ms.
+  If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+   ❯ packages/hub/test/codex-files.test.ts:194:3
+      192|
+      193| describe('a slow check that can\'t start', () => {
+      194|   it('is BLOCKED, never pending, and the next one still runs', async (…
+         |   ^
+      195|     const repo = temp();
+      196|     const git = (...a: string[]) => execFileSync('git', ['-c', 'core.h…
+  
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+  
+   FAIL  packages/hub/test/codex-files.test.ts > a stale slow check > neither keeps its claim pending nor hides its sibling's FAIL
+  Error: Test timed out in 5000ms.
+  If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+   ❯ packages/hub/test/codex-files.test.ts:217:3
+      215|
+      216| describe('a stale slow check', () => {
+      217|   it('neither keeps its claim pending nor hides its sibling\'s FAIL', …
+         |   ^
+      218|     const repo = temp();
+      219|     const git = (...a: string[]) => execFileSync('git', ['-c', 'core.h…
+  
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+  
+   FAIL  packages/hub/test/onboarding.test.ts > deep setup > says in one line what it added, with no line for a timing relation that holds
+  AssertionError: deep setup: deep-hook isn't built and cargo isn't installed: install Rust with rustup (https://rustup.rs), then run cargo build --locked -p deep-hook in the checkout, or npm run build
+  : expected 1 to be +0 // Object.is equality
+  
+  - Expected
+  + Received
+  
+  - 0
+  + 1
+  
+   ❯ packages/hub/test/onboarding.test.ts:64:36
+       62|     const ran = deep({ ...env, DEEP_HUB_LAUNCHER: launcher }, 'setup');
+       63|     if (existsSync(join(tmp, 'pids'))) started.push(...readFileSync(jo…
+       64|     expect(ran.status, ran.stderr).toBe(0);
+         |                                    ^
+       65|     const lines = ran.stdout.split('\n').filter((l) => l && !l.startsW…
+       66|     expect(lines, ran.stdout).toHaveLength(1);
+  
+  ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+  
+  
+   Test Files  9 failed | 5 passed (14)
+        Tests  9 failed | 62 passed | 4 skipped (75)
+     Start at  15:40:46
+     Duration  103.73s (tests 95%, import 2%, transform 2%)
+  
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1891/ac4-hook-suites.test.mjs:24:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1
