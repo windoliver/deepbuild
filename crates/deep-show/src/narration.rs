@@ -897,7 +897,12 @@ fn time_by_marks(line: &mut Line, marked: &Marked) {
 }
 
 /// The records an audio asset may list beside its words record (#509).
-const OTHER_RECORDS: [&str; 3] = ["narration.transcript", "bake.activity", "speech"];
+const OTHER_RECORDS: [&str; 4] = [
+    "narration.transcript",
+    "bake.activity",
+    "speech",
+    "face.track",
+];
 
 /// Each of a line's text words as (start, end), from the words record's words: one for one, or
 /// through `say` when the record is of its words.

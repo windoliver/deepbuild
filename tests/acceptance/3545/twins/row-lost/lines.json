@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/rows.ts": [
+    {
+      "find": [
+        "  if (!(await query(\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rows'\")).length) return [];",
+        "  return ((await query('SELECT ord, row FROM rows ORDER BY ord, id')) as { ord: string; row: string }[]).map((r) => ({ order: r.ord, row: JSON.parse(r.row) as Row }));"
+      ],
+      "wrong": [
+        "  if (!(await query(\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rows'\")).length) return [];",
+        "  return ((await query('SELECT ord, row FROM rows ORDER BY ord, id')) as { ord: string; row: string }[]).slice(1).map((r) => ({ order: r.ord, row: JSON.parse(r.row) as Row }));"
+      ]
+    }
+  ]
+}

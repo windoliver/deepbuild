@@ -179,9 +179,9 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
   const db = new Database(ledger, { readonly: true, fileMustExist: true });
   try {
     const query = async (sql: string) => db.prepare(sql).all();
-    const { listRows, whyOf } = await import('./rows.js');
+    const { listRows, listedSessions, whyOf } = await import('./rows.js');
     const rows = (await listRows(query)).map((p) => p.row);
-    const [last] = (await query('SELECT MAX(ts) AS ts, MAX(log_pos) AS log_pos FROM events')) as { ts: number | null; log_pos: number | null }[];
+    const [last] = (await query('SELECT (SELECT MAX(ts) FROM events) AS ts, (SELECT MAX(log_pos) FROM events) AS log_pos')) as { ts: number | null; log_pos: number | null }[];
     if (why !== undefined) {
       const found = await whyOf(query, Date.now(), why, rows);
       return 'refused' in found ? found : { log_pos: last?.log_pos ?? 0, rows, explained: found, down: last?.ts ?? Date.now() };
@@ -189,7 +189,7 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
     let details: Record<string, Detail> | undefined;
     if (detail) {
       const { statusRows } = await import('./status.js');
-      details = Object.fromEntries((await statusRows(query, Date.now())).map((r) => [`session:${r.id}`, r]));
+      details = Object.fromEntries((await statusRows(query, Date.now(), listedSessions(rows))).map((r) => [`session:${r.id}`, r]));
     }
     return { log_pos: last?.log_pos ?? 0, rows, ...(details ? { detail: details } : {}), down: last?.ts ?? Date.now() };
   } finally {

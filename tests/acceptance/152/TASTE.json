@@ -1,0 +1,43 @@
+{
+ "issue": 152,
+ "criterion": "#152.1eee3285",
+ "verdict": "looks_right",
+ "when": "2026-11-30T10:15:13Z",
+ "screenshots": {
+  "relief_cut-2d.png": "aafedb25bd904c43d60ad54825f65d3da9e887c25cc9794d6580bf107025bde5",
+  "relief_cut-3d.png": "6fe7c0379b86fb3b0aa0de6b891584a16148da606ccaf2355e2d8b6ad4c763f2",
+  "engraving-2d.png": "12c88f3213530754ac85369a4cc36c6fe1ab3fba5669cdb9974761aae3b1cd3c",
+  "engraving-3d.png": "2139092dff5d71116cfad9e017e83022dbfd395947ec1d89d469f3ade322a73e",
+  "litho-2d.png": "7a6a60030ba643c14776f1e1ec107cd50778da48f19bd5d74c2a5a6d41573169",
+  "litho-3d.png": "e91b2215d3d96a1529e8a0e48fb7d39db05b0617abd57b032961ffd252f4902c",
+  "screen_print-2d.png": "5404e80f86b63b29d84d834e6c57bd69685584a67311dda7c2a266ebb019ebca",
+  "screen_print-3d.png": "e90c1e8e4c66d391dd3c82d1d10991de44c837b3f865e15d9c3de20e6b1bdaf6",
+  "duplicator-2d.png": "1c57bae4e5331754a42bf46bc074fdc936018dc6142c9804ec5013890d7f5b4f",
+  "duplicator-3d.png": "3e773f3643911a5e7d14fd6f45e2dd03012200c720455236dfdff9918d0d5cf8",
+  "letterpress-2d.png": "734d3912e0b64fcc998967b2f8cbec5c7a357c05b72fb3b28e4246eb3c3b4bd8",
+  "letterpress-3d.png": "3568cdaf5038e01a803ea2b2ac434fb9fb78c8b0aad3e1d155b5382d7cb29702",
+  "block-2d.png": "aa1cc7b1a492e6c87d03a69ec56a341b139b2bbb7a8bdb791d3e04eddb33d6fd",
+  "block-3d.png": "2963840f8aa42b7fa57f2eda31e096bd35b490484471a7c171c01cc9dde4ebce",
+  "spray_stencil-2d.png": "8c7e944d0aa26425a18d215323c1f406c48f0abf487c242af229a655ddbc0df3",
+  "spray_stencil-3d.png": "6f0eaecdd17babb6934ccb9b45d989bb966dd240b0fbd2d15e5b836090fc5927",
+  "linen_card-2d.png": "142ba5428a2797989d6ea91335a6bdd33b7d020e8a81042e2280e41dc322a3bb",
+  "linen_card-3d.png": "263db751d97bf76008fd35376895a3d72d1c18beb14590d0bd8ed0f848677090",
+  "albumen-2d.png": "b650146461d04b276fe745f90ca73dae6b46411e2f4f180ff409909c55e4049a",
+  "albumen-3d.png": "860d559cf4badc952d33d5a395d99a75d2717bfc89aeb1aaeb8d1f269819a0b4",
+  "daguerreotype-2d.png": "c8fb0c1119bbc91a5b5388e66b0e1bb410d91cdd83a07a10c8cb760d562543db",
+  "daguerreotype-3d.png": "1d848dbe6ca3054e002522b584887ecb5529f757587bc926796407531c74ab59",
+  "silver_gelatin-2d.png": "31fd5bae9fbf4380e7dfa9a1f0ed9e05dbedb878c9b38c3582c815485775b403",
+  "silver_gelatin-3d.png": "c3052fa1202d07e07d3de785763399bba26bb3cf0a14896304fd9cbcbea381f4",
+  "instant-2d.png": "dab90a0f82eef564d78a3383d520d203f6c056726056457b74771271a7ec4a7c",
+  "instant-3d.png": "55e304d8a9640d10703738835a08a0cc68caada51037cbbf6f0136d1d074e4df",
+  "silent_film-2d.png": "8c6d203cd29cddc52b1670fd593014bafb416f596fd546bf418af2968ee537a2",
+  "silent_film-3d.png": "1b797c95b619b629f5dadef745d914bc0e98fea8d629708b2cae174ea7072c21"
+ },
+ "note": "Judged by the implementing agent under the owner's delegation (AGENTS.md, Delivery), on the 28 screenshots of one run of ac6-taste.test.mjs, each seen at full size in contact sheets. Each look reads as its technique and no two read alike: the relief cut by its wood grain under three blocks, the screen print, duplicator and block print by their flat inks, overprints and registration, the letterpress, linen card and spray stencil by their stock, and the five photographic looks by tone, grain, border, tarnish and wear. Reservations: the engraving reads as a tinted one-ink print, since its line screens show only below full coverage and this scene's shapes are solid; in 2D the barge's cabin and the mill's foot take the ink of the shape behind them, since an ink lays its whole shape; in 3D every ink lies flat on its surface, so the photographic looks carry no shading.",
+ "maker": {
+  "agent": {
+   "model": "claude-fable-5-2",
+   "session": null
+  }
+ }
+}
