@@ -780,7 +780,7 @@
   "crates/deep-codecs/src/chunks.rs": 10,
   "crates/deep-codecs/src/color.rs": 39,
   "crates/deep-codecs/src/export.rs": 101,
-  "crates/deep-codecs/src/flac.rs": 38,
+  "crates/deep-codecs/src/flac.rs": 37,
   "crates/deep-codecs/src/lib.rs": 91,
   "crates/deep-codecs/src/live.rs": 33,
   "crates/deep-codecs/src/maps.rs": 49,
