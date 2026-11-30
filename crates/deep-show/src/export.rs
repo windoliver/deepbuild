@@ -406,7 +406,7 @@ impl Hub<'_> {
         let shown = crate::played::at(doc, t);
         let doc = shown.as_ref();
         #[allow(unused_mut)]
-        let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
+        let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
             self.rgba3d(doc, t, &drawing, size)?
         } else {
             let sides = crate::film::program_of(sched, session)

@@ -17,6 +17,10 @@ pub(crate) fn has_spreads(doc: &Value) -> bool {
         .is_some_and(|items| items.values().any(|i| kind_of(i) == SPREAD))
 }
 
+pub(crate) fn draws_3d(doc: &Value) -> bool {
+    deep_canvas_scene3d::scene::has_3d(doc) || has_spreads(doc)
+}
+
 pub(crate) fn book_at(doc: &Value, t: i64) -> Book {
     let mut read = book(doc);
     let placed = deep_canvas_scene3d::scene::placed_at(doc, t).unwrap_or_default();
@@ -257,7 +261,7 @@ fn turns([across, normal, along]: [[f64; 3]; 3]) -> [f64; 3] {
     ]
 }
 
-fn sheet(flat: &[[f64; 2]], stood: &[[f64; 3]], thick: f64, under: bool) -> Option<(Value, Value)> {
+fn sheet(flat: &[[f64; 2]], stood: &[[f64; 3]], thick: f64, lift: f64) -> Option<(Value, Value)> {
     let n = flat.len() as f64;
     let middle = [
         flat.iter().map(|q| q[0]).sum::<f64>() / n,
@@ -283,7 +287,6 @@ fn sheet(flat: &[[f64; 2]], stood: &[[f64; 3]], thick: f64, under: bool) -> Opti
         turned[2] * first[k] + turned[3] * second[k]
     }))?;
     let normal = cross(along, across);
-    let lift = if under { -thick } else { 0.0 };
     let pos: [f64; 3] = std::array::from_fn(|k| at_middle[k] * METRES + normal[k] * lift);
     let plan: Vec<[f64; 2]> = flat
         .iter()
@@ -295,13 +298,18 @@ fn sheet(flat: &[[f64; 2]], stood: &[[f64; 3]], thick: f64, under: bool) -> Opti
     ))
 }
 
-fn printed(front: &str, outline: &[[f64; 2]], middle: [f64; 2]) -> Value {
+fn printed(art: &str, outline: &[[f64; 2]], middle: [f64; 2], mirrored: bool) -> Value {
     let [x0, y0, x1, y1] = deep_canvas_popup::dieline::bounds(outline);
     let (wide, high) = (x1 - x0, y1 - y0);
+    let (across, from) = if mirrored {
+        (-1000.0 / wide, 1.0 - (middle[0] - x0) / wide)
+    } else {
+        (1000.0 / wide, (middle[0] - x0) / wide)
+    };
     json!({"base_color": [1, 1, 1, 1], "roughness": 0.9, "double_sided": true, "alpha_mode": "mask",
-        "maps": {"base_color": {"sha256": front, "wrap": "clamp", "transform": {
-            "rotation": 90, "scale": [-1000.0 / high, 1000.0 / wide],
-            "offset": [(middle[0] - x0) / wide, (middle[1] - y0) / high]}}}})
+        "maps": {"base_color": {"sha256": art, "wrap": "clamp", "transform": {
+            "rotation": 90, "scale": [-1000.0 / high, across],
+            "offset": [from, (middle[1] - y0) / high]}}}})
 }
 
 pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
@@ -323,7 +331,7 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
     let mut made: Vec<(String, Value)> = Vec::new();
     let mut put = |from: &str,
                    id: String,
-                   paper: Result<[f64; 4], (&str, &[[f64; 2]])>,
+                   paper: Result<[f64; 4], (&str, &[[f64; 2]], bool)>,
                    shape: Option<(Value, Value)>| {
         let Some((params, mut at)) = shape else {
             return;
@@ -337,7 +345,10 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
                 format!("{from}.paper"),
                 json!({"base_color": plain, "roughness": 0.9, "double_sided": true}),
             ),
-            Err((front, outline)) => (format!("{id}.paper"), printed(front, outline, middle)),
+            Err((art, outline, mirrored)) => (
+                format!("{id}.paper"),
+                printed(art, outline, middle, mirrored),
+            ),
         };
         if !made.iter().any(|(m, _)| *m == material) {
             made.push((material.clone(), like(from, &material, "material@1", look)));
@@ -364,21 +375,28 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
                 &spread.id,
                 format!("{}.page{k}", spread.id),
                 Ok(PAGE_PAPER),
-                sheet(&flat_pages[k], &corners, PAGE_BOARD_M, true),
+                sheet(&flat_pages[k], &corners, PAGE_BOARD_M, -PAGE_BOARD_M),
             );
         }
         let sheets = folded.sheets(angle);
         for ((card, parts), stood) in folded.cards.iter().zip(&folded.parts).zip(&sheets) {
             for (k, (flat, stood)) in parts.iter().zip(stood).enumerate() {
                 let corners: Vec<[f64; 3]> = stood.iter().map(|p| centred(*p)).collect();
-                put(
-                    &card.flat.id,
-                    format!("{}.sheet{k}", card.flat.id),
-                    card.front
-                        .as_deref()
-                        .map_or(Ok(CARD_PAPER), |f| Err((f, &card.flat.outline[..]))),
-                    sheet(flat, &corners, card.caliper * METRES, false),
-                );
+                let half = card.caliper * METRES / 2.0;
+                let faces = [
+                    ("front", card.front.as_deref(), half, false),
+                    ("back", card.back.as_deref(), 0.0, true),
+                ];
+                for (face, art, lift, mirrored) in faces {
+                    put(
+                        &card.flat.id,
+                        format!("{}.sheet{k}.{face}", card.flat.id),
+                        art.map_or(Ok(CARD_PAPER), |sha| {
+                            Err((sha, &card.flat.outline[..], mirrored))
+                        }),
+                        sheet(flat, &corners, half, lift),
+                    );
+                }
             }
         }
     }

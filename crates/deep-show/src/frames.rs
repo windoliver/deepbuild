@@ -561,7 +561,7 @@ impl<'a> Hub<'a> {
         if let Some(drawing) = drawing {
             let folded = document
                 .as_ref()
-                .and_then(|doc| crate::geometry::popup::lowered(doc, t));
+                .filter(|doc| crate::geometry::popup::has_spreads(doc));
             let drawn = match (&folded, &sides, &document) {
                 (Some(stood), _, _) => self
                     .rgba3d(stood, t, &drawing, e.size)
