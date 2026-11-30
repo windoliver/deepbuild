@@ -1,11 +1,13 @@
 // Each thread's start-up leaves garbage V8 keeps while the thread idles: one collection once the thread is
 // warm returns it, so an idle hub holds only what it uses.
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
+
+export const COLLECTOR = '--expose-gc';
+
+type Collect = (options: { type: 'major'; execution: 'sync'; flavor: 'last-resort' }) => void;
+export const collects = (): boolean => typeof (globalThis as { gc?: unknown }).gc === 'function';
 
 export function shedStartup(): void {
-  setFlagsFromString('--expose-gc');
-  (runInNewContext('gc') as (options: { type: 'major'; execution: 'sync'; flavor: 'last-resort' }) => void)({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+  if (collects()) (globalThis as unknown as { gc: Collect }).gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
 }
 
 /**

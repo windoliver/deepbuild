@@ -26,8 +26,8 @@ use deep_canvas::schedule::{
     Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
 };
 use deep_canvas::show::{
-    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Band, Diff,
-    Scope, Writer, WriterKind,
+    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Diff, Scope,
+    Writer, WriterKind,
 };
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -716,14 +716,16 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
+mod bands;
 mod call;
+mod pack_order;
 mod planted;
-mod presented;
+pub(crate) mod presented;
 mod revise;
 pub use call::*;
+use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
-pub(crate) use presented::only_layer;
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
@@ -1260,9 +1262,7 @@ impl<'a> Hub<'a> {
         form: &mut Value,
     ) -> Result<(), deep_marks_vello::tables::Refused> {
         match form {
-            Value::Object(map) => {
-                deep_marks_vello::tables::tables(map, Some(&self.scenario.evidence))
-            }
+            Value::Object(map) => deep_marks_vello::tables::tables(map, self.tables_store()),
             _ => Ok(()),
         }
     }
@@ -1272,9 +1272,7 @@ impl<'a> Hub<'a> {
     pub(crate) fn inline_programs(&self, form: &mut Value) {
         self.sandbox.fill(&self.startup.sealed, form);
         let root = &self.scenario.evidence;
-        deep_play::logic::inline_programs(form, &|sha| {
-            std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok()
-        });
+        deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
     }
 
     /// Each `vector@1` item's imported outline, inlined from the evidence store as
@@ -1284,14 +1282,9 @@ impl<'a> Hub<'a> {
         let Value::Object(map) = form else {
             return Vec::new();
         };
-        let root = &self.scenario.evidence;
         let (issues, imported) = deep_canvas_vector::check(
             map,
-            |sha| {
-                (sha.len() == 64)
-                    .then(|| std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok())
-                    .flatten()
-            },
+            |sha| self.stored(sha),
             deep_canvas_vector::svg::Twin::Honest,
         );
         let Some(Value::Object(items)) = map.get_mut("items") else {
@@ -1306,10 +1299,7 @@ impl<'a> Hub<'a> {
                     .pointer("/params/src")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                if let Some(bytes) = (src.len() == 64)
-                    .then(|| std::fs::read(root.join(&src[..2]).join(&src[2..])).ok())
-                    .flatten()
-                {
+                if let Ok(bytes) = self.stored(src) {
                     outline["svg"] = Value::String(String::from_utf8_lossy(&bytes).into_owned());
                 }
                 if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
@@ -1551,7 +1541,7 @@ impl<'a> Hub<'a> {
                 "checks": self.sandbox.checks, "links": self.sandbox.links,
                 "rewrites": self.sandbox.rewrites, "runs": self.sandbox.runs,
             }),
-            Call::PieceChecks => json!({"piece_checks": deep_logic::piece::piece_checks()}),
+            Call::Count(name) => json!({name.as_str(): count(name)}),
             Call::Validate { layout, path } => {
                 self.sandbox.validate(&self.startup.sealed, layout, path)
             }
@@ -1681,24 +1671,9 @@ impl<'a> Hub<'a> {
                 rect,
                 agent,
             } => self.move_window(window, *rect, *agent),
-            Call::Activate { window, agent } => {
-                self.placement.activate(self.now, window.as_deref(), *agent)
-            }
-            Call::Thermal { hot, agent } => self.placement.thermal(self.now, *hot, *agent),
-            Call::Frontmost {
-                window,
-                front,
-                agent,
-            } => self.placement.frontmost(self.now, window, *front, *agent),
+            Call::Report(report, agent) => self.placement.take(self.now, report, *agent),
             Call::TestWindow => json!({}),
             Call::WindowCaps => crate::placement::caps_json(),
-            Call::HideWindow {
-                window,
-                hidden,
-                agent,
-            } => self
-                .placement
-                .hide_window(self.now, window, *hidden, *agent),
             Call::Windows => self.placement.windows_json(),
             Call::Layout => self.placement.layout_json(),
             Call::CardState => json!({"card": self.card_reply()}),
@@ -1783,51 +1758,6 @@ impl<'a> Hub<'a> {
                 map.insert("set_digest".into(), json!(self.startup.sealed.set_digest));
             }
         }
-    }
-
-    /// Every layer on screen, back to front, and the card last.
-    pub fn bands(&self) -> Vec<BandRow> {
-        let mut rows = Vec::new();
-        for (doc, panel) in &self.scenario.docs {
-            if !self.panel_visible(panel) {
-                continue;
-            }
-            // Each writer's layer in its band.
-            let shown = match self.shown(doc) {
-                Some(k) => Some(self.shared[doc].at(k).0),
-                None => self.current(doc).map(|r| Cow::Borrowed(&r.doc)),
-            };
-            let layers = shown.as_ref().and_then(|d| d["layers"].as_object());
-            for (layer, entry) in layers.into_iter().flatten() {
-                let Some(owner) = entry["writer"].as_str().and_then(shared::writer_of_text) else {
-                    continue;
-                };
-                rows.push(BandRow {
-                    doc: Some(doc.clone()),
-                    band: owner.band(),
-                    layer: layer.clone(),
-                    outline: owner.outlined(),
-                    name: self.agent_name(&owner),
-                    owner,
-                });
-            }
-        }
-        rows.sort_by(|a, b| a.band.cmp(&b.band).then_with(|| a.doc.cmp(&b.doc)));
-        // A card the shell places counts as shown only once presented (#400).
-        if self.card_slot().is_some() {
-            rows.push(BandRow {
-                doc: None,
-                band: Band::Card,
-                layer: "card".into(),
-                owner: Writer {
-                    kind: WriterKind::Shell,
-                    id: "shell".into(),
-                },
-                outline: false,
-                name: None,
-            });
-        }
-        rows
     }
 
     /// The name an agent's outline shows.
@@ -1941,6 +1871,7 @@ impl<'a> Hub<'a> {
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
                 issues.append(&mut probe_issues);
+                self.plant_indexed_targets(&doc, &mut issues);
                 self.plant_axis_titles(&doc, &mut issues);
                 blocked.extend(self.missing_in_claim(show, &mut issues, &mut skipped));
                 // #488's planted check takes every sample rate from 8 to 192 kHz and refuses
@@ -2268,6 +2199,7 @@ impl<'a> Hub<'a> {
         let mut snapshot_taken = !wants_pixels;
         let drawn3d = self.pending3d.take();
         let light = self.pending_light.take();
+        let finite = self.take_settled();
         let three = drawn3d.is_some();
         if !visible {
             reply.insert("outcome".into(), json!("not_presented"));
@@ -2304,6 +2236,9 @@ impl<'a> Hub<'a> {
                             }
                             return Value::Object(reply);
                         }
+                    }
+                    if let (true, Some(Err(issue))) = (three, &finite) {
+                        return self.refused_frame(issue, show, reply);
                     }
                     let pixels = match drawn3d {
                         Some(drawn3d) => drawn3d.ok().map(|(mut rgba, size, mut shown)| {
@@ -2351,6 +2286,9 @@ impl<'a> Hub<'a> {
                                     let mut e = json!({"sha256": sha, "w": size[0], "h": size[1]});
                                     if let Some(l) = light {
                                         e["light"] = l;
+                                    }
+                                    if let Some(Ok(f)) = finite {
+                                        e["finite"] = f;
                                     }
                                     e
                                 }
@@ -2455,7 +2393,7 @@ impl<'a> Hub<'a> {
     /// passes a claim only when the claim's definition names the document among its deliverables,
     /// since a picture explains and never proves; a snapshot it asked for and couldn't take is
     /// BLOCKED.
-    fn verdict(&self, show: &Show, snapshot_taken: bool) -> &'static str {
+    pub(crate) fn verdict(&self, show: &Show, snapshot_taken: bool) -> &'static str {
         if !snapshot_taken {
             return "BLOCKED";
         }
@@ -2470,71 +2408,5 @@ impl<'a> Hub<'a> {
     }
 }
 
-/// One layer on screen (Band), or the card.
-pub struct BandRow {
-    pub doc: Option<String>,
-    pub band: Band,
-    pub layer: String,
-    pub owner: Writer,
-    pub outline: bool,
-    pub name: Option<String>,
-}
-
-impl BandRow {
-    pub fn to_json(&self) -> Value {
-        let owner = match self.band {
-            Band::Card => json!({"kind": "shell"}),
-            _ => self.owner.to_json(),
-        };
-        json!({
-            "layer": self.layer,
-            "owner": owner,
-            "band": self.band.name(),
-            "outline": self.outline,
-            "name": self.name,
-        })
-    }
-}
-
 /// A revision's check time and its `kind_rules` check's own time, when asked for (#202), in ms.
 type CheckTimes = (f64, Option<Map<String, Value>>);
-
-/// The store's packs with each one a pack requires (`requires.packs`, by its name) before it, in
-/// the order offered otherwise (#142).
-fn required_first(packs: &[(String, PathBuf)]) -> Vec<&(String, PathBuf)> {
-    let read = |dir: &PathBuf| -> (String, Vec<String>) {
-        let manifest: Value = std::fs::read(dir.join("pack.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or(Value::Null);
-        let name = manifest["name"].as_str().unwrap_or("").to_string();
-        let needs = manifest["requires"]["packs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter_map(|t| t.rsplit_once('@'))
-            .map(|(n, _)| n.rsplit_once('/').map_or(n, |(_, n)| n).to_string())
-            .collect();
-        (name, needs)
-    };
-    let read: Vec<(String, Vec<String>)> = packs.iter().map(|(_, dir)| read(dir)).collect();
-    let mut out: Vec<usize> = Vec::new();
-    fn visit(i: usize, read: &[(String, Vec<String>)], out: &mut Vec<usize>, depth: usize) {
-        if out.contains(&i) || depth > read.len() {
-            return;
-        }
-        for need in &read[i].1 {
-            if let Some(j) = read.iter().position(|(n, _)| n == need) {
-                visit(j, read, out, depth + 1);
-            }
-        }
-        if !out.contains(&i) {
-            out.push(i);
-        }
-    }
-    for i in 0..packs.len() {
-        visit(i, &read, &mut out, 0);
-    }
-    out.into_iter().map(|i| &packs[i]).collect()
-}

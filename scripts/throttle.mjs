@@ -1,5 +1,5 @@
 // The per-machine throttle table (docs/parallel-proof.md, section 6): a host-local lock table under the user's
-// ~/.deepbuild/throttle/, whatever HOME says, that grants build, bay pair, test and timed by class, so a neighbour's build never runs
+// ~/.deepbuild/throttle/, whatever HOME says, that grants build, bay pair, test, timed and watch by class, so a neighbour's build never runs
 // while a budget is timed. `throttle.mjs <class> [--wait <min> | --stall <min>] -- <command>` acquires, runs, releases and exits
 // with the child's status, or ends a command held past its `--hold` bound while another request waits; acquire and release serve the scripts that hold a grant themselves. `throttle.mjs window`
 // asks for a budget window (section 12a): once one is due, a timed grant that waits for every slot to empty, around budget-window.mjs.
@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 // the admitted builds and runs run at once (#3221, #3549).
 const LIMITS = process.platform === 'darwin' ? { build: 4, 'bay-pair': 1, test: 2, timed: 1 } : { build: 6, 'bay-pair': 3, test: 6, timed: 1 };
 const CLASSES = Object.keys(LIMITS);
+const SLOTS = { ...LIMITS, watch: 1 };
 const POLL_MS = 200;
 // A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours.
 const HOLD = 720;
@@ -48,19 +49,19 @@ export function roomForTest(held, readings, now = Date.now(), run = false, ceili
 }
 
 /**
- * Every process, by pid: its parent and its start time, which tells a holder from a later process given its number.
+ * Every process, by pid: its parent, whether it exited unreaped, and its start, which tells a holder from a later process.
  * ps prints the start in its own zone and language, so every reader asks for the same ones. ps reads every process,
  * so a listing serves two seconds unless a fresh one is asked for.
  */
 let listed = null;
 function processes({ fresh = false } = {}) {
   if (!fresh && listed && performance.now() - listed.at < 2_000) return listed.procs;
-  const listing = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,lstart='], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
+  const listing = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,lstart='], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
   if (listing.status !== 0) throw Error(`ps failed: ${listing.stderr.trim()}`);
   const table = new Map();
   for (const line of listing.stdout.split('\n')) {
-    const [, pid, ppid, start] = line.match(/^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/) ?? [];
-    if (pid) table.set(Number(pid), { ppid: Number(ppid), start });
+    const [, pid, ppid, stat, start] = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/) ?? [];
+    if (pid) table.set(Number(pid), { ppid: Number(ppid), start, exited: stat.startsWith('Z') });
   }
   listed = { procs: table, at: performance.now() };
   return table;
@@ -79,9 +80,9 @@ const gone = (pid) => {
     return error.code === 'ESRCH';
   }
 };
-// A process ps listed is alive while its start is the one recorded; one it missed started since, and is alive while
-// its number is.
-const alive = (procs, { pid, start }) => (procs.has(pid) ? procs.get(pid).start === start : !gone(pid));
+// A process ps listed is alive while its start is the one recorded and it hasn't exited, reaped or not; one it missed
+// started since, and is alive while its number is.
+const alive = (procs, { pid, start }) => (procs.has(pid) ? procs.get(pid).start === start && !procs.get(pid).exited : !gone(pid));
 // Gone only by a fresh listing: in an older one, a number since taken by a new process reads as another's.
 const ended = (entry) => !alive(processes(), entry) && !alive(processes({ fresh: true }), entry);
 /** This process and its ancestors, nearest first: what a DEEP_THROTTLE or DEEP_PERF_LOCK holder is verified against. */
@@ -117,14 +118,27 @@ const testRunner = (args) => {
 /**
  * The table's folder (#2744): the machine's, under the user's home from the password database, so a HOME of a run's
  * own never splits it. Only inside a test run, read from the process table, does a request keep a table of its own:
- * DEEP_THROTTLE_TABLE's folder, or else its HOME's. Outside a test run, DEEP_THROTTLE_TABLE is refused, never read.
+ * DEEP_THROTTLE_TABLE's folder, or else its HOME's, which lists each requester's processes below the runner; outside one, only a request with a listed ancestor alive, a test's orphan, keeps it.
  */
 let chosen;
 function folder() {
   if (chosen) return chosen;
-  const inTest = [...commands(ancestors()).values()].some(testRunner);
-  if (!inTest && process.env.DEEP_THROTTLE_TABLE) throw Error('DEEP_THROTTLE_TABLE is read only inside a test run (node --test or vitest); unset it to use the machine\'s table');
-  return (chosen = inTest ? process.env.DEEP_THROTTLE_TABLE || join(homedir(), '.deepbuild', 'throttle') : join(userInfo().homedir, '.deepbuild', 'throttle'));
+  const procs = processes({ fresh: true }), mine = chain(procs, process.pid), lines = commands(mine);
+  const runner = mine.findIndex((pid) => lines.has(pid) && testRunner(lines.get(pid)));
+  const machine = join(userInfo().homedir, '.deepbuild', 'throttle'), home = join(homedir(), '.deepbuild', 'throttle'), tree = join(home, 'test-tree');
+  const named = (pid) => `${pid} ${procs.get(pid).start}`;
+  if (runner < 0 && !process.env.DEEP_THROTTLE_TABLE && existsSync(tree)) {
+    const listed = new Set(readFileSync(tree, 'utf8').split('\n'));
+    if (mine.some((pid) => listed.has(named(pid)))) return (chosen = home);
+  }
+  if (runner < 0 && process.env.DEEP_THROTTLE_TABLE) throw Error('DEEP_THROTTLE_TABLE is read only inside a test run (node --test or vitest); unset it to use the machine\'s table');
+  if (runner < 0) return (chosen = machine);
+  const real = (path) => (existsSync(path) ? realpathSync(path) : path);
+  if (!process.env.DEEP_THROTTLE_TABLE && real(homedir()) !== real(userInfo().homedir)) {
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    appendFileSync(tree, `${mine.slice(0, runner).map(named).join('\n')}\n`);
+  }
+  return (chosen = process.env.DEEP_THROTTLE_TABLE || home);
 }
 
 /**
@@ -203,7 +217,8 @@ function locked(act) {
       throw error;
     }
   };
-  write(mine, JSON.stringify({ pid: process.pid, start: processes().get(process.pid).start }));
+  const held = JSON.stringify({ pid: process.pid, start: processes().get(process.pid).start });
+  write(mine, held);
   const { ino } = statSync(mine);
   for (;;) {
     try {
@@ -212,17 +227,18 @@ function locked(act) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
-    let seen, holder;
+    let seen, holder, text;
     try {
       seen = statSync(mark);
-      holder = JSON.parse(readFileSync(mark, 'utf8'));
+      holder = JSON.parse((text = readFileSync(mark, 'utf8')));
     } catch (error) {
       if (error.code === 'ENOENT') continue;
       throw error;
     }
-    if (ended(holder)) {
+    if (holder.pid === process.pid || ended(holder)) {
       const aside = `${mark}.gone.${process.pid}`;
       try {
+        if (readFileSync(mark, 'utf8') !== text) continue;
         renameSync(mark, aside);
         // A live lock taken aside by mistake goes back.
         if (statSync(aside).ino !== seen.ino) linkSync(aside, mark);
@@ -234,7 +250,9 @@ function locked(act) {
     }
     sleep(2 + Math.random() * 8);
   }
+  let own;
   try {
+    own = openSync(mine, 'r+');
     rmSync(mine, { force: true });
     // A run killed before it took the lock leaves its file to link from, and one killed in a write its new table.
     for (const name of readdirSync(folder())) {
@@ -270,6 +288,13 @@ function locked(act) {
       if (statSync(mark).ino === ino) rmSync(mark, { force: true });
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
+    } finally {
+      if (own !== undefined) {
+        try {
+          writeSync(own, JSON.stringify({ pid: process.pid, start: '' }).padEnd(held.length), 0);
+        } catch {}
+        closeSync(own);
+      }
     }
   }
 }
@@ -342,6 +367,7 @@ function grantable(table, procs, request, seen) {
   if (request.class !== 'timed') {
     if (!request.nested && draining) return false;
     if (request.class === 'bay-pair') return held < LIMITS['bay-pair'];
+    if (request.class === 'watch') return held < SLOTS.watch;
     // A build under no grant is admitted as a run is, without the load (#3549). Only the request first in line under
     // its ceiling comes this far, so a line of builds, each looking five times a second, doesn't read the machine.
     if (request.class === 'build') return roomForTest(slots, readings(), Date.now(), true, LIMITS.build);
@@ -369,7 +395,7 @@ let blocked = [];
  * limit, as a run of one job (#3549, #3694): its grant names that turn as `turn`, and release gives both back.
  */
 export function acquire(cls, { wait = 30, stall, window = false, run, turns = true } = {}) {
-  if (!LIMITS[cls]) throw Error(`no throttle class ${cls}; the classes are ${CLASSES.join(', ')}`);
+  if (!SLOTS[cls]) throw Error(`no throttle class ${cls}; the classes are ${Object.keys(SLOTS).join(', ')}`);
   const pid = process.pid;
   // A readings variable the table can't take is refused before anything is asked.
   readings();
@@ -397,7 +423,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       table.requests.push(entry);
       return entry;
     }
-    const entry = { id, class: cls, pid, start, nested: held.length > 0, window, limit: LIMITS[cls], seq: seq(), ...cls === 'test' && run !== undefined && { run: true, disk: run } };
+    const entry = { id, class: cls, pid, start, nested: held.length > 0, window, limit: SLOTS[cls], seq: seq(), ...cls === 'test' && run !== undefined && { run: true, disk: run } };
     table.requests.push(entry);
     return entry;
   });
@@ -422,8 +448,12 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
   };
   for (;;) {
     const grant = look((table, procs) => {
-      const pending = table.requests.find((other) => other.id === request.id);
-      if (!pending) return 'timeout';
+      let pending = table.requests.find((other) => other.id === request.id);
+      if (!pending) {
+        if (request.class === 'turn') return 'timeout';
+        table.requests.push((pending = request));
+        log({ event: 'asked again', class: cls, id: request.id, pid });
+      }
       const now = Date.now();
       if ([...table.grants, ...table.requests].some((other) => other.window && other.id !== request.id)) deadline += now - polled;
       polled = now;
@@ -456,7 +486,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
         return entry;
       }
       const taken = new Set(table.grants.filter((other) => other.class === cls).map((other) => other.index));
-      const index = Array.from({ length: LIMITS[cls] }, (_, k) => k + 1).find((k) => !taken.has(k));
+      const index = Array.from({ length: SLOTS[cls] }, (_, k) => k + 1).find((k) => !taken.has(k));
       // A build or test in the table was asked under no grant: an admission, a plain one a run of one job (#3549, #3694).
       const one = cls === 'build' || (cls === 'test' && !pending.run);
       const entry = { id: request.id, class: cls, pid, start: request.start, nested: request.nested, window, index, at: now, ...(pending.run || one) && { run: true, used: 0 }, ...one && { one } };
@@ -585,9 +615,9 @@ export function release(grant) {
 /**
  * A turn's compiles (#3221): a jobserver of the job's own, GNU make's named pipe through CARGO_MAKEFLAGS, empty at first,
  * since cargo runs its first compile on no token, the turn's. Each look takes back what the pipe holds unread and lends
- * it the pool's free tokens up to an even share, the pool over the turns held less the turn's own, or none while a job
- * waits for a turn. A token a killed build held stays lent until the turn goes back. `look` says false once the turn,
- * named by its ID, is gone. An admitted build's turn lends its command a pipe the same way (#3549).
+ * it the pool's free tokens up to an even share, the pool over the turns less its own, then one left to a least-lent turn
+ * (#3698), or none while a job waits for a turn. A token a killed build held stays lent until the turn goes back. `look`
+ * says false once the turn, named by its ID, is gone. An admitted build's turn lends its command a pipe likewise (#3549).
  */
 function lender(turn) {
   const dir = mkdtempSync(join(tmpdir(), 'deep-turn-')), fifo = join(dir, 'tokens');
@@ -614,10 +644,14 @@ function lender(turn) {
           if (!me) return null;
           const turns = table.grants.filter((grant) => grant.class === 'turn');
           me.lent = Math.max(0, me.lent - free);
-          const share = table.requests.some((other) => other.class === 'turn') ? 0 : Math.floor(pool() / turns.length) - 1;
-          const lend = Math.max(0, Math.min(share - me.lent, pool() - turns.reduce((sum, grant) => sum + 1 + grant.lent, 0)));
+          const waiting = table.requests.some((other) => other.class === 'turn');
+          const left = () => pool() - turns.reduce((sum, grant) => sum + 1 + grant.lent, 0);
+          const share = waiting ? 0 : Math.floor(pool() / turns.length) - 1;
+          const lend = Math.max(0, Math.min(share - me.lent, left()));
           me.lent += lend;
-          return lend;
+          const spare = !waiting && left() > 0 && me.lent === Math.min(...turns.map((grant) => grant.lent)) ? 1 : 0;
+          me.lent += spare;
+          return lend + spare;
         });
       } catch (error) {
         // The table still counts them lent, so they go back in the pipe.
@@ -905,7 +939,7 @@ function loadReport(samples, torn) {
     const high = listed.filter((entry) => entry.load > entry.cores);
     const runnable = new Map([...CLASSES.map((cls) => [cls, 0]), ['outside', 0]]);
     for (const entry of high) {
-      for (const grant of entry.grants) runnable.set(grant.class, runnable.get(grant.class) + grant.runnable);
+      for (const grant of entry.grants) runnable.set(grant.class, (runnable.get(grant.class) ?? 0) + grant.runnable);
       runnable.set('outside', runnable.get('outside') + entry.outside.runnable);
     }
     const all = [...runnable.values()].reduce((sum, n) => sum + n, 0);
@@ -917,7 +951,7 @@ function loadReport(samples, torn) {
     // The load by what was held in the minute, above the cores or not: the most minutes first.
     const held = new Map();
     for (const entry of listed) {
-      const what = CLASSES.filter((cls) => entry.grants.some((grant) => grant.class === cls)).join(' and ') || 'nothing';
+      const what = Object.keys(SLOTS).filter((cls) => entry.grants.some((grant) => grant.class === cls)).join(' and ') || 'nothing';
       held.set(what, [...held.get(what) ?? [], entry]);
     }
     const of = apportion(new Map([...held].map(([what, minutes]) => [what, minutes.length])), listed.length);
@@ -1025,8 +1059,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] !== 'l
   const stall = given.get('--stall'), hold = given.get('--hold') ?? HOLD;
   let wait = given.get('--wait') ?? 30;
   const flags = window ? ['--wait'] : ['--wait', '--stall', '--hold', '--turns'];
-  if (!LIMITS[cls] || !command.length || options.length !== 2 * given.size || (given.has('--wait') && given.has('--stall')) || ![...given].every(([flag, value]) => flags.includes(flag) && value >= 0)) {
-    console.log(`BLOCKED throttle: usage: throttle.mjs <${CLASSES.join('|')}> [--wait <min> | --stall <min>] [--hold <min>] [--turns 0] -- <command>, throttle.mjs window [--wait <min>], or throttle.mjs load [--report]`);
+  if (!SLOTS[cls] || !command.length || options.length !== 2 * given.size || (given.has('--wait') && given.has('--stall')) || ![...given].every(([flag, value]) => flags.includes(flag) && value >= 0)) {
+    console.log(`BLOCKED throttle: usage: throttle.mjs <${Object.keys(SLOTS).join('|')}> [--wait <min> | --stall <min>] [--hold <min>] [--turns 0] -- <command>, throttle.mjs window [--wait <min>], or throttle.mjs load [--report]`);
     process.exit(2);
   }
   // A run's admission names the free disk its shards need (#3221); its command doesn't inherit the mark.
