@@ -115,7 +115,7 @@ pub(crate) struct Ctx<'a> {
     pub doc: &'a Map<String, Value>,
     pub get: &'a dyn Fn(&str) -> Option<&'a Value>,
     pub world: &'a dyn Fn(&str) -> Affine3,
-    pub bounds: &'a [Vec3],
+    pub bounds: crate::scene::Reach<'a>,
     pub camera: &'a Camera,
     pub planted: Option<&'a str>,
 }
