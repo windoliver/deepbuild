@@ -17,6 +17,7 @@ const fixes = {
   stale: `Remove the allowedFindings entry, or correct its path, kind or sha256.`,
   dep: `Remove it, or add it to ${config} with why the task needs it.`,
   config: `Repair ${config}: each dependency needs its spec and why, each allowedFindings entry its path, kind, sha256 and why.`,
+  flags: 'Remove the call: Node takes a V8 flag only when the process launches, so whoever launches Node passes it, as `deep hub start` passes --expose-gc.',
   read: 'Make the file readable, or remove it.',
   git: 'Install git and run this from a git checkout.',
   cargo: 'Install Rust with Cargo, which preflight already needs.',
@@ -24,6 +25,7 @@ const fixes = {
   card: 'Give the folder a README.md with the headings What it is for, Where new code goes, What it may import and Deviations.',
   deviation: 'Correct the deviation to the file it is about, or remove it if the file is gone.',
   body: "Put <file>.statement.json beside it: drawn, with the script that drew it, or agreed, with a maintainer's signed agreement (scripts/body-fixtures.mjs).",
+  leftover: "Remove it: a merge or patch tool's leftover, which nothing reads. Only a vendored crate's own files under vendor/ keep one.",
   security: 'Keep SECURITY.md linking this repository\'s private report form, keep that link in .github/ISSUE_TEMPLATE/config.yml\'s contact_links with a name and an about, each key on one line, and keep the one line ending <!-- security rule --> the same in CONTRIBUTING.md and SECURITY.md, editing both together.',
 };
 const cardHeadings = 'What it is for|Where new code goes|What it may import|Deviations'.split('|');
@@ -387,6 +389,31 @@ function checkSecurity(files) {
     report('PASS', 'security', `${securityFiles.security} names the private report form, ${securityFiles.chooser} links it, and ${securityFiles.contributing} and ${securityFiles.security} state the rule in the same words`);
 }
 
+function checkFlags(files) {
+  const before = results.length;
+  for (const path of files) {
+    if (!path.startsWith('packages/') || !/\.[cm]?[jt]sx?$/.test(path)) continue;
+    let text;
+    try {
+      text = readText(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT') report('BLOCKED', 'v8-flags', `${path} cannot be read (${error.code ?? error.message})`, fixes.read);
+      continue;
+    }
+    if (!text?.includes('setFlagsFromString')) continue;
+    text.split('\n').forEach((line, index) => {
+      if (line.includes('setFlagsFromString') && !/^\s*(\/\/|\/?\*)/.test(line)) report('FAIL', 'v8-flags', `${path}:${index + 1}: setFlagsFromString, which sets a V8 flag after the process has started`, fixes.flags);
+    });
+  }
+  if (results.length === before) report('PASS', 'v8-flags', 'no file under packages/ calls setFlagsFromString');
+}
+
+function checkLeftovers() {
+  const leftovers = git('ls-files', '-z', '--cached').split('\0').filter((path) => /\.(?:orig|rej)$/.test(path) && !path.startsWith('vendor/'));
+  for (const path of leftovers) report('FAIL', 'leftovers', `${path} is a tracked .orig or .rej file`, fixes.leftover);
+  if (!leftovers.length) report('PASS', 'leftovers', 'no tracked .orig or .rej file outside vendor/');
+}
+
 // Report only: lines added and removed against the merge base perf uses, never the exit status.
 function noteSize() {
   let base;
@@ -478,6 +505,8 @@ if (files) {
   else checkDeps(files, rules.listed);
   checkCards(files);
   checkSecurity(files);
+  checkFlags(files);
+  checkLeftovers();
   noteSize();
 }
 checkPhysicsBuild();

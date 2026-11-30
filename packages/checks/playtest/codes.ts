@@ -1,7 +1,7 @@
 // The playtest's codes in the check catalog, under the plug-in (Check input: playtest), each with its meaning and fix.
 // playtest.not_live's subject and planted twin are #1046's; it is catalogued here so the kind's codes are whole.
 // The bands, expectations and the play interface's codes are #555's; the soak's, rules.legal's and logic.edges' #1048's;
-// grid.reach's #556's, with grid.same #3265's.
+// grid.reach's #556's, with grid.same #3265's and grid.skipped #3263's.
 
 export const CODES = {
   'playtest.not_live': {
@@ -36,6 +36,14 @@ export const CODES = {
     meaning: 'A run of a bot that must miss a goal reached it.',
     fix: 'Open the run at the step named: the game must not hand that goal to a player who plays that way.',
   },
+  'playtest.always': {
+    meaning: 'A rule the brief says holds at every step was false at a step of a run.',
+    fix: 'Open the run at the step named, with the values named, and keep the rule true there.',
+  },
+  'playtest.order': {
+    meaning: 'In a run, what an order rule puts second was true at a step before what it puts first had ever been.',
+    fix: 'Open the run at the step named, and let the second happen only once the first has.',
+  },
   'play.missing': {
     meaning: 'The piece publishes no array, or one of the wrong type, for a name the play interface declares.',
     fix: 'Publish the named array as the interface locked in the brief declares it; the interface itself doesn\'t change.',
@@ -67,6 +75,10 @@ export const CODES = {
   'grid.unreached': {
     meaning: 'On a floor a run generated, a goal or a cell of a class the brief lists can\'t be reached from the start, through doors and through locks whose keys are reached first.',
     fix: 'Open the floor of the run, seed and depth named, and join the cell named to the reached cell nearest it, or move a lock\'s key in front of it.',
+  },
+  'grid.skipped': {
+    meaning: 'On a floor a run generated, a goal is still reached with every cell its need names closed: a route goes round the key, the bridge or the room the brief says the goal needs.',
+    fix: 'Open the floor of the run, seed and depth named, and close the route named where it leaves the way the need names, so the goal is reached only through it.',
   },
   'grid.same': {
     meaning: 'Fewer of the floors the runs generated at a depth were distinct by hash than the share the brief gives differ: the generator repeats its floors from run to run.',
