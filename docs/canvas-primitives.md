@@ -1688,6 +1688,8 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
+| `plate@1.cover.modify.kind` | `wet`, `dust` | closed: determinism | ground needs a change to a cover's material, as a closed form of t, that neither wet nor dust gives | a cover entry of its own, whose material and `where` say the change |
+| `plate@1.cover.projection` | `uv`, `triplanar`, `auto` | closed: determinism | a cover's map needs a projection none of the three gives | the `transform` of the map on the entry's material |
 | `plate@1.overlays.roles` | `none` | closed: determinism | never: none leaves a cell of the overlay unpainted | a role |
 | `plate@1.overlays[].roles` | `none` | closed: determinism | never: none leaves a cell of the overlay unpainted | a role |
 | `plate@1.shade` | `smooth`, `flat`, `by_angle` | closed: determinism | a surface needs normals none of smooth, flat or by-angle gives | a `mod.normals@1` step on the item's modifier stack |
