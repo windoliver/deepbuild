@@ -1,43 +1,25 @@
-//! #1383: a terrain plate's cover (canvas primitives: Builder plate: terrain). Up to four entries
-//! lie in order over the plate's own material, each a `material@1` mixed over what lies under it
-//! by its weight. `where` holds an entry by ranges of the ground's slope (degrees), height (m, the
-//! plate's own), aspect (the compass facing of its down-slope direction, 0° north along −Z and 90°
-//! east along +X, read as cos(aspect − direction)) and curvature (minus the Laplacian of the
-//! heights, per m, so a ridge is positive); within `blend` m of ground of a range's edge the
-//! weight crosses from 0 to 1. Each sample holds its signed distance to the edge of where its
-//! entry holds (m, inside positive, the nearest edge of all its terms), evaluated from the params
-//! at t, so a threshold or an amount a channel keys is a closed form of t and nothing accumulates
-//! over frames; the fragment stage mixes the distances of the three samples of the triangle under
-//! a pixel, as the drawn surface splits its cell, and only then crosses `blend`, so an edge runs
-//! smooth between samples. `projection` samples an entry's base color map by uv0, by three
-//! projections in metres weighted |n|^(1.5 × sharpness) from the geometric normal, or (`auto`)
-//! triplanar above 35° of slope. `modify` changes an entry's material where its own `where`
-//! holds: wet multiplies base color by 1 − 0.3a and roughness by 1 − 0.5a, dust lays a pale
-//! dust color over base color and raises roughness, each by half of a. [`Cover::reading`] is the
-//! fragment stage's function on the CPU, which view3d's `cover_points` reports.
-
 use std::sync::Arc;
 
 use deep_canvas::ops;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::geom::Mesh;
 use crate::light::MapSlot;
 use crate::look::Look3;
-use crate::scene::{Affine3, Refused};
+use crate::scene::{Affine3, Items, Refused, Solid};
 
-/// The most entries a plate's cover holds.
+pub const ROLE: &str = "cover";
+
+pub fn texels(sha: &str) -> String {
+    format!("{sha}:{ROLE}")
+}
+
 pub const MAX_ENTRIES: usize = 4;
-/// The most modifies an entry holds: wet and dust.
 pub const MAX_MODIFY: usize = 2;
-/// Above this slope, degrees, `auto` samples triplanar.
 pub const AUTO_SLOPE_DEG: f64 = 35.0;
-/// Triplanar weights are |n|^(1.5 × SHARPNESS), normalized.
 pub const SHARPNESS: f64 = 2.0;
-/// Dust's color, linear, which amount 1 takes base color halfway to.
 pub const DUST: [f64; 3] = [0.6, 0.53, 0.43];
 
-/// How an entry samples its base color map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Projection {
     Uv,
@@ -45,15 +27,12 @@ pub enum Projection {
     Auto,
 }
 
-/// What a modify does to an entry's material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Wet,
     Dust,
 }
 
-/// One modify of an entry: its kind, its amount at t (0 to 1), and the byte of a sample's run
-/// that holds its own `where` weight, none where it has no `where`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Modify {
     pub kind: Kind,
@@ -61,8 +40,6 @@ pub struct Modify {
     pub slot: Option<usize>,
 }
 
-/// One cover entry: its material's values, its base color map, its projection, its modifies,
-/// its blend (m) and the distance its samples' bytes span each side of an edge (m).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub material: String,
@@ -74,7 +51,6 @@ pub struct Entry {
     pub span: f64,
 }
 
-/// What a point shades with before any light: base color (linear), roughness and metallic.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shading {
     pub base: [f64; 3],
@@ -82,49 +58,35 @@ pub struct Shading {
     pub metallic: f64,
 }
 
-/// The wrong programs a cover reading follows, as the fragment stage does (#1383's plants).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Plant {
     #[default]
     None,
-    /// Every projection samples by the ground's (x, z) in metres at every slope.
     PlanarUv,
-    /// Triplanar weights from the interpolated shading normal.
     ShadedNormal,
 }
 
-/// A terrain plate's cover at t.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cover {
-    /// The plate's item ID.
     pub plate: String,
-    /// Its extent along X and Z, m, centred on its own origin, and its samples.
     pub size: [f64; 2],
     pub cols: usize,
     pub rows: usize,
-    /// What lies under the entries: the plate's own material.
     pub under: Shading,
     pub entries: Vec<Entry>,
-    /// Bytes a sample takes: one per entry, then one per modify with a `where`.
     pub stride: usize,
-    /// Each sample's distances, row by row, [`encode`]d over their entry's span.
     pub bytes: Vec<u8>,
-    /// Each sample's curvature, per m.
     pub curvature: Vec<f64>,
-    /// Its full-detail mesh, a vertex per sample, in its own space, and where it stands.
     pub mesh: Arc<Mesh>,
     pub model: Affine3,
 }
 
-/// One cover entry at a ground point: its weight, and the projections' weights along X, Y and Z
-/// where it samples triplanar.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EntryAt {
     pub weight: f64,
     pub triplanar: Option<[f64; 3]>,
 }
 
-/// The cover at a ground point, as the fragment stage takes it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reading {
     pub curvature: f64,
@@ -139,17 +101,14 @@ fn bad(path: String) -> Refused {
     }
 }
 
-/// A ground measure a `where` term reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Term {
     Slope,
     Height,
-    /// cos(aspect − direction), the direction in degrees.
     Aspect(f64),
     Curvature,
 }
 
-/// One term: its measure and its open or closed range.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Range {
     term: Term,
@@ -168,7 +127,6 @@ fn number(v: Option<&Value>, path: &str) -> Result<Option<f64>, Refused> {
     }
 }
 
-/// A `where`: an object of terms, each optional; `{}` or none holds everywhere.
 fn ranges(v: Option<&Value>, at: &str) -> Result<Vec<Range>, Refused> {
     let Some(v) = v.filter(|v| !v.is_null()) else {
         return Ok(Vec::new());
@@ -204,12 +162,10 @@ fn ranges(v: Option<&Value>, at: &str) -> Result<Vec<Range>, Refused> {
     Ok(out)
 }
 
-/// A plate's heights on its grid, and the measures `where` reads, per sample.
 struct Ground<'a> {
     h: &'a [f64],
     cols: usize,
     rows: usize,
-    /// Spacing along X and Z, m.
     d: [f64; 2],
 }
 
@@ -218,7 +174,6 @@ impl Ground<'_> {
         v[r * self.cols + c]
     }
 
-    /// The gradient of `v` at sample (c, r), per m: central differences, one-sided at an edge.
     fn grad(&self, v: &[f64], c: usize, r: usize) -> [f64; 2] {
         let (c0, c1) = (c.saturating_sub(1), (c + 1).min(self.cols - 1));
         let (r0, r1) = (r.saturating_sub(1), (r + 1).min(self.rows - 1));
@@ -228,8 +183,6 @@ impl Ground<'_> {
         ]
     }
 
-    /// Minus the five-point Laplacian of the heights at (c, r), per m; at an edge, the next
-    /// sample in's.
     fn curvature(&self, c: usize, r: usize) -> f64 {
         let second = |lo: f64, mid: f64, hi: f64, d: f64| (lo - 2.0 * mid + hi) / (d * d);
         let h = |c: usize, r: usize| self.at(self.h, c, r);
@@ -248,7 +201,6 @@ impl Ground<'_> {
         -(xx + zz)
     }
 
-    /// The value a term reads at every sample.
     fn values(&self, term: Term) -> Vec<f64> {
         let n = self.cols * self.rows;
         let mut out = Vec::with_capacity(n);
@@ -262,7 +214,6 @@ impl Ground<'_> {
                         ops::deg(ops::atan(ops::hypot(g[0], g[1])))
                     }
                     Term::Aspect(direction) => {
-                        // The down-slope direction, (−∂h/∂x, −∂h/∂z); north is −Z, east +X.
                         let g = self.grad(self.h, c, r);
                         let (dx, dz) = (-g[0], -g[1]);
                         let l = ops::hypot(dx, dz);
@@ -279,8 +230,6 @@ impl Ground<'_> {
         out
     }
 
-    /// Each sample's signed distance to the nearest edge of `ranges`, m, inside positive (a
-    /// range's edge read as the value's offset over its gradient); +∞ where there are none.
     fn distances(&self, ranges: &[Range]) -> Vec<f64> {
         let mut d = vec![f64::INFINITY; self.cols * self.rows];
         for range in ranges {
@@ -301,18 +250,14 @@ impl Ground<'_> {
     }
 }
 
-/// A distance as a sample's byte: `d` over `span`, from −1 at 0 to +1 at 255.
 pub fn encode(d: f64, span: f64) -> u8 {
     ((d / span).clamp(-1.0, 1.0) * 127.5 + 127.5).round() as u8
 }
 
-/// A sample's byte as a distance, m.
 pub fn decode(b: f64, span: f64) -> f64 {
     (b - 127.5) / 127.5 * span
 }
 
-/// An entry's weight at signed distance `d` from its edge: crossing from 0 to 1 over `blend` m
-/// centred on the edge, a hard edge at 0.
 pub fn weight(d: f64, blend: f64) -> f64 {
     if blend > 0.0 {
         smoothstep(0.5 + d / blend)
@@ -328,7 +273,6 @@ fn smoothstep(x: f64) -> f64 {
     x * x * (3.0 - 2.0 * x)
 }
 
-/// The triplanar weights for normal `n`: |n_i|^(1.5 × SHARPNESS), summing to 1.
 pub fn triplanar(n: [f64; 3]) -> [f64; 3] {
     let p = 1.5 * SHARPNESS;
     let a = n.map(|x| ops::pow(x.abs(), p));
@@ -339,7 +283,6 @@ pub fn triplanar(n: [f64; 3]) -> [f64; 3] {
     a.map(|x| x / sum)
 }
 
-/// Whether an entry samples triplanar where the ground's geometric normal is `geometric`.
 pub fn samples_triplanar(projection: Projection, geometric: [f64; 3]) -> bool {
     match projection {
         Projection::Uv => false,
@@ -352,7 +295,6 @@ pub fn samples_triplanar(projection: Projection, geometric: [f64; 3]) -> bool {
     }
 }
 
-/// An entry's material after its modifies, each by its amount times its own `where` weight.
 pub fn modified(s: Shading, modify: &[(Kind, f64)]) -> Shading {
     let mut s = s;
     for &(kind, a) in modify {
@@ -372,7 +314,6 @@ pub fn modified(s: Shading, modify: &[(Kind, f64)]) -> Shading {
     s
 }
 
-/// `over` laid over `under` by weight `w`.
 pub fn mixed(under: Shading, over: Shading, w: f64) -> Shading {
     let m = |a: f64, b: f64| a + (b - a) * w;
     Shading {
@@ -382,30 +323,63 @@ pub fn mixed(under: Shading, over: Shading, w: f64) -> Shading {
     }
 }
 
-/// The cover of the plate `id` from its evaluated `params` at t, its full-detail `mesh` and its
-/// `model`, over `under`; `None` where it has none. Materials resolve through `named`.
-pub fn of<'a>(
+impl Solid {
+    pub(crate) fn cover(
+        &self,
+        kind: &str,
+        params: &Value,
+        whole: &Option<Arc<Mesh>>,
+        items: &Items<'_>,
+        look: &Look3,
+    ) -> Result<Option<Cover>, Refused> {
+        let list = match params.get("cover").filter(|_| kind == "plate@1") {
+            None | Some(Value::Null) => return Ok(None),
+            Some(Value::Array(list)) if list.is_empty() => return Ok(None),
+            Some(Value::Array(list)) => list,
+            Some(_) => return Err(bad(format!("items/{}/params/cover", self.id))),
+        };
+        let under = match &self.material {
+            Some(m) => Shading {
+                base: [m.base[0], m.base[1], m.base[2]],
+                roughness: m.roughness,
+                metallic: m.metallic,
+            },
+            None => Shading {
+                base: (self.color).map(|c| deep_canvas::color::srgb_decode(f64::from(c) / 255.0)),
+                roughness: 0.5,
+                metallic: 0.0,
+            },
+        };
+        let mesh = whole.as_ref().or(self.mesh.as_ref()).expect("a built mesh");
+        of(
+            &self.id,
+            params,
+            list,
+            |m| items.get(m),
+            look,
+            mesh,
+            self.model,
+            under,
+        )
+        .map(Some)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn of<'a>(
     id: &str,
     params: &Value,
+    list: &[Value],
     named: impl Fn(&str) -> Option<&'a Value> + Copy,
     look: &Look3,
     mesh: &Arc<Mesh>,
     model: Affine3,
     under: Shading,
-) -> Result<Option<Cover>, Refused> {
+) -> Result<Cover, Refused> {
     let at = format!("items/{id}/params/cover");
-    let list = match params.get("cover") {
-        None | Some(Value::Null) => return Ok(None),
-        Some(Value::Array(list)) => list,
-        Some(_) => return Err(bad(at)),
-    };
-    if list.is_empty() {
-        return Ok(None);
-    }
     if list.len() > MAX_ENTRIES {
         return Err(bad(format!("{at}/{MAX_ENTRIES}")));
     }
-    // A cover lies on a terrain plate alone.
     let t = crate::terrain::of_params(params).ok_or_else(|| bad(at.clone()))?;
     let (size, [cols, rows]) = crate::terrain::grid(t, false).map_err(|_| bad(at.clone()))?;
     let built;
@@ -421,7 +395,6 @@ pub fn of<'a>(
         rows,
         d: [size[0] / (cols - 1) as f64, size[1] / (rows - 1) as f64],
     };
-    // Each entry, and its weights and its modifies' own weights per sample.
     let mut entries = Vec::new();
     let mut layers: Vec<Vec<u8>> = Vec::new();
     let mut own: Vec<Vec<u8>> = Vec::new();
@@ -446,7 +419,8 @@ pub fn of<'a>(
                 code: "ref_unresolved",
                 path: format!("{p}/material"),
             })?;
-        let map = crate::light::maps(&holder, named)?.and_then(|m| m.base_color.clone());
+        let map = crate::light::maps(&holder, named, &Map::new(), &None)?
+            .and_then(|m| m.base_color.clone());
         let projection = match o.get("projection").map(Value::as_str) {
             None | Some(Some("auto")) => Projection::Auto,
             Some(Some("uv")) => Projection::Uv,
@@ -521,7 +495,6 @@ pub fn of<'a>(
             span,
         });
     }
-    // A modify's byte follows the entries'.
     let first = entries.len();
     for e in &mut entries {
         for m in &mut e.modify {
@@ -542,7 +515,7 @@ pub fn of<'a>(
             curvature.push(ground.curvature(c, r));
         }
     }
-    Ok(Some(Cover {
+    Ok(Cover {
         plate: id.to_string(),
         size,
         cols,
@@ -554,13 +527,10 @@ pub fn of<'a>(
         curvature,
         mesh: mesh.clone(),
         model,
-    }))
+    })
 }
 
 impl Cover {
-    /// The samples of the triangle under (x, z) of the plate's own space and their shares, as
-    /// the drawn surface splits a cell (from its (c, r + 1) corner to its (c + 1, r) one);
-    /// `None` off the plate.
     pub fn corners(&self, x: f64, z: f64) -> Option<[(usize, f64); 3]> {
         let (nc, nr) = ((self.cols - 1) as f64, (self.rows - 1) as f64);
         let u = (x / self.size[0] + 0.5) * nc;
@@ -587,21 +557,17 @@ impl Cover {
         })
     }
 
-    /// Byte `b` of the samples `at`, mixed by their shares.
     fn byte(&self, at: &[(usize, f64); 3], b: usize) -> f64 {
         at.iter()
             .map(|&(s, k)| k * f64::from(self.bytes[s * self.stride + b]))
             .sum()
     }
 
-    /// The cover at (x, z) of the plate's own space, as the fragment stage shades it there:
-    /// each entry's weight and triplanar weights, and what the point shades with before any
-    /// light (each entry's material factors; a map's texels aren't read here). `None` off the
-    /// plate.
     pub fn reading(&self, x: f64, z: f64, plant: Plant) -> Option<Reading> {
-        let at = self.corners(x, z)?;
+        let at = self
+            .corners(x, z)
+            .filter(|_| self.mesh.positions.len() == self.cols * self.rows)?;
         let p = at.map(|(s, _)| self.mesh.positions[s]);
-        // The triangle's own normal, facing +Y.
         let (a, b) = (sub(p[1], p[0]), sub(p[2], p[0]));
         let mut geometric = cross(a, b);
         if geometric[1] < 0.0 {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
+import { transcriptReaders } from '@deepbuild/adapters';
 import { foldText, openRecord, openRecordReader, ulid, type Connection } from '../src/index.js';
 
 const T0 = 1_760_013_451_000;
@@ -15,7 +16,7 @@ it('searches a session at its newest archived copy, before and after the index c
   const root = mkdtempSync(join(tmpdir(), 'deep-archive-index-'));
   roots.push(root);
   const store = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
-  const record = await openRecord({ path: join(root, 'ledger.db'), now: () => T0, evidence: store });
+  const record = await openRecord({ path: join(root, 'ledger.db'), now: () => T0, evidence: store, readers: transcriptReaders });
   const S = 'sa1';
   const core: Connection = { writer: 'core', actor: 'you', scope: 'you', session: S };
   await record.append({ ...core, writer: 'hook' }, { v: 1, id: ulid(T0), kind: 'session.start', ts: T0, data: { agent: 'claude-code', worktree: '/tmp/shop', branch: 'main', thread: S } });
@@ -26,7 +27,7 @@ it('searches a session at its newest archived copy, before and after the index c
     await record.append(core, { v: 1, id: ulid(at), kind: 'transcript.archived', ts: at, data: { session: `session:${S}`, evidence: put.evidence.sha256 } });
   };
   const found = async (word: string) => {
-    const reader = openRecordReader({ path: join(root, 'ledger.db'), evidence: store });
+    const reader = openRecordReader({ path: join(root, 'ledger.db'), evidence: store, readers: transcriptReaders });
     try {
       return { store: (await record.findMessages([[foldText(word)]])).map((m) => `${m.session}#${m.id}`), reader: (await reader.findMessages([[foldText(word)]])).map((m) => `${m.session}#${m.id}`) };
     } finally { reader.close(); }
@@ -41,4 +42,23 @@ it('searches a session at its newest archived copy, before and after the index c
   expect(await found('rewritten'), 'and once indexed, from the index').toEqual({ store: [`${S}#m1`], reader: [`${S}#m1`] });
   expect(await found('BackoffJit')).toEqual({ store: [], reader: [] });
   await record.close();
+});
+
+it('findable excludes transcript-copy evidence', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deep-findable-'));
+  roots.push(root);
+  const record = await openRecord({ path: join(root, 'ledger.db'), now: () => T0 });
+  const core: Connection = { writer: 'core', actor: 'you', scope: 'you' };
+  const put = (n: string, kind: string, type: string) => record.append(core, {
+    v: 1, id: ulid(T0 + Number(n)), kind: 'evidence.stored', ts: T0 + Number(n),
+    data: { sha256: n.repeat(64), kind, type, size: 10, origin: 'deepbuild', redaction: 'complete', license: 'own', derived_from: [], step_times: [] },
+  });
+  await put('1', 'note', 'text');
+  await put('2', 'transcript', 'text');
+  await put('3', 'transcript-copy', 'text');
+  await record.sync();
+  const reader = openRecordReader({ path: join(root, 'ledger.db') });
+  try {
+    expect(await reader.findable()).toEqual([`ev:${'1'.repeat(64)}`]);
+  } finally { reader.close(); await record.close(); }
 });

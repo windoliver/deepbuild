@@ -6,14 +6,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFacts } from '@deepbuild/adapters';
+import { onPath } from './paths.js';
 import { activePlant as plant } from './plant.js';
+export { onPath } from './paths.js';
 
 /**
  * Where a row's agent is found: always, a home folder (an env variable naming it first), a program on PATH (with its
  * home folder, where the row names one), or, for the install row (#1349), none of these programs on PATH and none
  * where an agent's own installer puts its program.
  */
-export type Found = 'always' | { env: string; folder: string } | { program: string; folder?: string } | { none: string[] };
+type Found = 'always' | { env: string; folder: string } | { program: string; folder?: string } | { none: string[] };
 export interface Row {
   step: 'install' | 'hooks' | 'plugin' | 'package' | 'history';
   /** The agent whose settings the step changes, or whose history it reads. */
@@ -28,9 +30,8 @@ export interface Row {
 const LIST = JSON.parse(readFileSync(new URL('../../../contracts/setup-steps.json', import.meta.url), 'utf8')) as { steps: Row[] };
 /** A row's key, `<step>:<agent>`, as setup's runners, its stop record and the screen's nodes name it. */
 export const key = (row: Row): string => (row.agent ? `${row.step}:${row.agent}` : row.step);
-export const onPath = (name: string): string | undefined => (process.env.PATH ?? '').split(':').map((dir) => join(dir, name)).find((file) => file.startsWith('/') && existsSync(file));
 /** Each agent's own installer and its plan, by agent (adapters/install.json). */
-export interface Installer { name: string; plan: { paid: boolean; page: string; price?: string; read?: string }; [platform: string]: unknown }
+interface Installer { name: string; plan: { paid: boolean; page: string; price?: string; read?: string }; [platform: string]: unknown }
 export const installers = (): Record<string, Installer> => readFacts<{ agents: Record<string, Installer> }>('install.json').agents;
 /** Where an agent's installer puts its program on this platform, under your home, or undefined when it has none here. */
 export const lands = (agent: string): string | undefined => {

@@ -72,10 +72,10 @@ function checkEnvironments(environments: unknown, field = 'environments'): Contr
 /**
  * The secrets a package names and the sources it registers (#364): each secret its name and what it's for, each
  * source its ext.<plugin>.<name> and its variant, as `deep.registerSource` fills it, and for a stream the reading
- * type each of its events is held to.
+ * type each of its events is held to. A `model` source (#1048) is one the package asks through `deep.source.ask`.
  */
 const SECRET_NAME = /^[a-z][a-z0-9_]*$/;
-const VARIANTS = ['stream', 'polled', 'mcp', 'library'];
+const VARIANTS = ['stream', 'polled', 'mcp', 'library', 'model'];
 /** A library source's host (#1731), which the install shows and grants: a name or address, and a port. */
 const LIBRARY_HOST = /^[a-z0-9.-]+(:\d{1,5})?$/;
 const READINGS = ['work.item@1', 'work.item@2', 'push.record@1'];
@@ -216,9 +216,10 @@ export function checkManifest(value: unknown, release = false): Validation {
   // check (#1922): the kind's one slot keeps the name the package's own.
   const kinds = Array.isArray(jobs) ? jobs.filter((k): k is string => typeof k === 'string') : [];
   const kindCheck = (name: string): boolean => kinds.some((k) => name.length > k.length + 1 && name.startsWith(k) && '_.'.includes(name[k.length]!) && OWN_NAME.test(name.slice(k.length + 1)));
+  const outputCheck = (name: string): boolean => kinds.length > 0 && /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(name);
   for (const list of NAME_LISTS) {
     const firstParty = (name: string): boolean => release && (list === 'checks' || list === 'codes') && /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/.test(name);
-    (m[list] ?? []).forEach((name, i) => { if (!replaces.has(name) && !own(name, plugin, false) && !(list === 'checks' && kindCheck(name)) && !firstParty(name)) issues.push(issue('pattern', `/${list}/${i}`, name)); });
+    (m[list] ?? []).forEach((name, i) => { if (!replaces.has(name) && !own(name, plugin, false) && !(list === 'checks' && (kindCheck(name) || outputCheck(name))) && !firstParty(name)) issues.push(issue('pattern', `/${list}/${i}`, name)); });
   }
   (m.provides ?? []).forEach((provided, i) => {
     if (!replaces.has(provided.interface) && !own(provided.interface, plugin, true)) issues.push(issue('pattern', `/provides/${i}/interface`, provided.interface));

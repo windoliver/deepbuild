@@ -9,10 +9,12 @@
 //! its file as the encoder gives them, so the tool holds one frame. A join reads each part's
 //! `moov` alone and copies its samples across, never holding a part.
 
+#[cfg(target_os = "macos")]
 use std::cell::RefCell;
 use std::fs::File;
 use std::io::{BufRead, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::rc::Rc;
 
 use serde_json::{json, Value};
@@ -108,6 +110,7 @@ impl Feed {
 /// look with grain. Spike 1, 1080p60, H.264 and HEVC alike: frames with ±12 grain clear each
 /// floor from 0.70, 0.80 and 0.90 (least PSNR 36.2, 41.5, 49.2 dB); clean gradients clear 43 dB
 /// at 0.30 and 46 at 0.50, so the plain tiers keep a margin for detail.
+#[cfg(target_os = "macos")]
 fn quality(tier: &str, grain: bool) -> Result<f64, Value> {
     let tiers = [
         ("draft", 0.50, 0.70),
@@ -123,6 +126,7 @@ fn quality(tier: &str, grain: bool) -> Result<f64, Value> {
 /// #157: the planted starved encoder's bit rate, asked for whatever the look, size or quality.
 /// Spike 1: from 1 Mb/s down the encoder gives about 3.8 Mb/s (H.264) or 1.6 (HEVC) at 1080p60,
 /// 29 to 30 dB of luma PSNR with grain and 32 to 34 without.
+#[cfg(target_os = "macos")]
 const STARVED: u32 = 64_000;
 
 /// A part being written under its temporary name: `ftyp` and a 64-bit `mdat` header, then each
@@ -433,6 +437,7 @@ impl Drop for Part {
 }
 
 /// A file's SHA-256, read a megabyte at a time.
+#[cfg(target_os = "macos")]
 fn hash_file(path: &Path) -> std::io::Result<String> {
     let mut sha = Hashed(std::io::sink(), Sha256::new());
     std::io::copy(
@@ -492,6 +497,8 @@ struct Pngs {
     feed: Feed,
     planted: Planted,
     keys: Vec<u64>,
+    /// #518, planted: every frame handed over, kept until the last is in.
+    kept: Vec<(u64, Vec<u8>)>,
     done: bool,
 }
 
@@ -507,19 +514,28 @@ impl Pngs {
             feed: Feed::default(),
             planted: planted.clone(),
             keys: Vec::new(),
+            kept: Vec::new(),
             done: false,
         })
     }
 
     fn push(&mut self, k: u64, frame: &[u8]) -> Result<(), Value> {
         if let Some(frame) = self.feed.frame(k, frame, &self.planted) {
-            png_frame(&self.tmp, k, frame, self.size, &self.planted)?;
+            // Planted: the job reads every frame into memory before it codes the first.
+            if self.planted.is("encode_reads_all_frames_first") {
+                self.kept.push((k, frame.to_vec()));
+            } else {
+                png_frame(&self.tmp, k, frame, self.size, &self.planted)?;
+            }
             self.keys.push(k);
         }
         Ok(())
     }
 
     fn finish(mut self) -> Result<Value, Value> {
+        for (k, frame) in std::mem::take(&mut self.kept) {
+            png_frame(&self.tmp, k, &frame, self.size, &self.planted)?;
+        }
         std::fs::rename(&self.tmp, &self.out).map_err(error)?;
         self.done = true;
         Ok(
@@ -571,6 +587,12 @@ fn streamed<R: BufRead, W: Write>(
 ) -> Result<Value, Option<Value>> {
     let n = job.v.get("frames").and_then(Value::as_u64).unwrap_or(0);
     let first = job.v.get("first").and_then(Value::as_u64).unwrap_or(0);
+    // #518: the open is timed here, where it happens, since the export hears of it only once its
+    // own preparing is over. A test tool's stub open (`stub_open_ms`) answers that much later.
+    let asked = std::time::Instant::now();
+    if let Some(ms) = job.v.get("stub_open_ms").and_then(Value::as_u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
     let mut sink = match op {
         #[cfg(target_os = "macos")]
         "export.part" => Sink::Part(Box::new(Part::open(job, planted, first).map_err(Some)?)),
@@ -585,15 +607,25 @@ fn streamed<R: BufRead, W: Write>(
     if job.s("format") != Some(format) {
         return Err(Some(error(format!("this export takes {format} frames"))));
     }
-    pipe.reply(&json!({"ready": {"format": format, "bytes": bytes}}), None);
-    let mut buf = Vec::new();
+    let open = asked.elapsed().as_secs_f64();
+    pipe.reply(
+        &json!({"ready": {"format": format, "bytes": bytes, "open_seconds": open}}),
+        None,
+    );
+    // #231: the frame last taken, which a repeat (a frame with no bytes) is taken as again; each
+    // answer says how long the frame took here.
+    let (mut buf, mut last) = (Vec::new(), Vec::new());
     for k in first..first + n {
         let head = pipe.next(&mut buf).ok_or(None)?;
+        let taken = std::time::Instant::now();
         if head["frame"].as_u64() != Some(k) {
             return Err(Some(error(format!(
                 "frame {k} is next, not {}",
                 head["frame"]
             ))));
+        }
+        if head["repeat"].as_bool() == Some(true) {
+            std::mem::swap(&mut buf, &mut last);
         }
         if buf.len() != bytes {
             return Err(Some(error(format!(
@@ -601,14 +633,15 @@ fn streamed<R: BufRead, W: Write>(
                 buf.len()
             ))));
         }
-        let key = head["key"].as_bool() == Some(true);
         match &mut sink {
             #[cfg(target_os = "macos")]
-            Sink::Part(p) => p.push(k, &buf, key),
+            Sink::Part(p) => p.push(k, &buf, head["key"].as_bool() == Some(true)),
             Sink::Pngs(p) => p.push(k, &buf),
         }
         .map_err(Some)?;
-        pipe.reply(&json!({"frame": k}), None);
+        std::mem::swap(&mut buf, &mut last);
+        let seconds = taken.elapsed().as_secs_f64();
+        pipe.reply(&json!({"frame": k, "seconds": seconds}), None);
     }
     if pipe.next(&mut buf).ok_or(None)?["end"] != true {
         return Err(Some(error(format!("{n} frames, then the end"))));
@@ -884,6 +917,7 @@ fn png(job: &Job, planted: &Planted) -> Result<Value, Value> {
 }
 /// The planted starved encoder's loss: each `n` × `n` block of each of the plane's `parts`
 /// interleaved components (a `w` × `h` plane) set to the block's rounded mean.
+#[cfg(target_os = "macos")]
 fn flatten(plane: &mut [u8], w: usize, h: usize, parts: usize, n: usize) {
     for by in (0..h).step_by(n) {
         for bx in (0..w).step_by(n) {
@@ -926,6 +960,7 @@ fn png_frame(
 }
 /// An AVC sample's NAL units with its SEI units (type 6) left out; `length` is the size of each
 /// unit's length prefix.
+#[cfg(target_os = "macos")]
 fn without_sei(sample: &[u8], length: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(sample.len());
     let mut o = 0;
@@ -1202,6 +1237,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    #[cfg(target_os = "macos")]
     use crate::pipe::tests::piped_job;
 
     #[cfg(target_os = "macos")]
@@ -1286,11 +1322,14 @@ mod tests {
         let frames: Vec<(Vec<u8>, bool)> = (0..4u8).map(|k| (nv12_drawn(k), k == 0)).collect();
         let fed = path(&dir, "piped.mp4");
         let replies = piped(&piped_job("h264", &fed, 64, 0, 4), &frames, true, "none");
+        // #518: the ready reply also carries the encoder's open, timed where it happens.
+        let mut said = replies[0].0.clone();
+        let open = said["ready"]
+            .as_object_mut()
+            .and_then(|r| r.remove("open_seconds"));
+        assert!(open.and_then(|s| s.as_f64()).is_some_and(|s| s >= 0.0));
         let ready = json!({"ready": {"format": "nv12", "bytes": 64 * 64 * 3 / 2}});
-        assert_eq!(
-            [&replies[0].0, &replies[1].0],
-            [&ready, &json!({"frame": 0})]
-        );
+        assert_eq!([&said, &replies[1].0], [&ready, &json!({"frame": 0})]);
         assert!(std::fs::read(&out).unwrap() == std::fs::read(&fed).unwrap());
         // Stdin closes after two frames of four: nothing more is said, and no file is left.
         let cut = path(&dir, "cut.mp4");

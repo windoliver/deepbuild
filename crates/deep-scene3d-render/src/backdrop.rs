@@ -78,6 +78,7 @@ fn behind(
     )
 }
 
+deep_gpu::paired! { uniform: "backdrop.wgsl", Backdrop;
 /// backdrop.wgsl's `Backdrop`.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -86,6 +87,7 @@ struct Uniform {
     eye: [f32; 4],
     forward: [f32; 4],
     k: [f32; 4],
+}
 }
 
 /// The video background's pipeline, its group's layout and its uniform, made the first frame one
@@ -272,7 +274,7 @@ impl Backdrop {
             k: [
                 size[0] as f32,
                 size[1] as f32,
-                env.map_or(1.0, |e| e.intensity) as f32,
+                (env.map_or(1.0, |e| e.intensity) * sky.background_intensity) as f32,
                 env.map_or(0.0, |e| e.rotation.to_radians()) as f32,
             ],
         };

@@ -5,7 +5,7 @@
 import { basename } from 'node:path';
 import { SECTION } from './sections.js';
 import { ISSUE_UNREAD } from './github-source.js';
-import { repoOf, sessionStates, WORDS, type Fact, type Flag, type Reading } from './status.js';
+import { listed, repoOf, sessionStates, WORDS, type Fact, type Flag, type Query, type Reading } from './status.js';
 
 /** A row as every reader shows it (row.set's data, less `listed` and `order`): @1 for a session or an ask, @2 for a running job (#1925). */
 export interface Row {
@@ -31,23 +31,25 @@ export interface Row {
   doing?: Doing;
   /** A session row's one flag beside its word (#2019): row.set@4. */
   flag?: RowFlag;
+  /** The host a session on another machine runs on, as your SSH config names it (#999): row.set@5. Every reader lists it under that name. */
+  host?: string;
 }
 /** A flag as a row carries it: the reading's, less the facts it read. */
-export type RowFlag = Omit<Flag, 'facts'>;
-/** The row.set version a session's or an ask's row needs: @4 with a flag, @3 with what its turn is doing, else @1. */
-export const rowVersion = (row: Row): number => (row.flag ? 4 : row.doing ? 3 : 1);
+type RowFlag = Omit<Flag, 'facts'>;
+/** The row.set version a session's or an ask's row needs: @5 on a host, @4 with a flag, @3 with what its turn is doing, else @1. */
+export const rowVersion = (row: Row): number => (row.host ? 5 : row.flag ? 4 : row.doing ? 3 : 1);
 /** A row with its place in the list: every reader sorts by `order`'s bytes. */
 export interface Placed { order: string; row: Row }
 
 /**
  * Where a row sits: the sessions first, by section, then by project, then by state, then by since; then the running
  * jobs, oldest first; then the asks, oldest first, as the app's window draws its sidebar and then Needs you. The one
- * order every reader has.
+ * order every reader has. A host's sessions (#999) sit under the host's name, where this machine's sit under their project's.
  */
 export function orderOf(row: Row): string {
   const state = row.word as Reading['state'];
   if (row.id.startsWith('job:')) return `0|4|${pad(row.since)}|${row.id}`;
-  return row.id.startsWith('ask:') ? `1|${pad(row.since)}|${row.id}` : `0|${SECTION[row.word] ?? 1}|${row.project ?? '~'}|${RANK[state] ?? 9}|${pad(row.since)}|${row.id}`;
+  return row.id.startsWith('ask:') ? `1|${pad(row.since)}|${row.id}` : `0|${SECTION[row.word] ?? 1}|${row.host ?? row.project ?? '~'}|${RANK[state] ?? 9}|${pad(row.since)}|${row.id}`;
 }
 
 /** A running job (#1925): what runs it, since when, and its tool's newest counter with when it came. */
@@ -88,7 +90,7 @@ export function jobRow(job: RunningJob): Row {
 }
 
 /** Each state of the one reading, with the states table's word and status-map entry (crates/deep-app/src/states.rs: TABLE). */
-const ENTRY: Record<Reading['state'], string> = {
+export const ENTRY: Record<Reading['state'], string> = {
   'needs you': 'needs_you', stuck: 'blocked', flagged: 'fail', 'sent back': 'fail', BLOCKED: 'blocked', INVALID: 'invalid', INCONCLUSIVE: 'inconclusive', stale: 'stale',
   'says done': 'running', working: 'running', queued: 'idle', PASS: 'pass', finished: 'idle', quiet: 'idle',
 };
@@ -114,13 +116,13 @@ const PROMPT_NAME = 60;
 async function sessionNames(query: Query, ids: readonly string[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   if (!ids.length) return names;
-  const of = ids.map(quote).join(', ');
+  const of = listed(query, ids);
   const yours = new Map<string, string>();
   const agents = new Map<string, string>();
-  for (const n of (await query(`SELECT session_id, json_extract(data, '$.name') AS name, json_extract(data, '$.by') AS by FROM events WHERE kind = 'session.named' AND session_id IN (${of}) ORDER BY log_pos`)) as { session_id: string; name: string; by: string }[]) (n.by === 'you' ? yours : agents).set(n.session_id, n.name);
+  for (const n of (await query(`SELECT session_id, json_extract(data, '$.name') AS name, json_extract(data, '$.by') AS by FROM events WHERE kind = 'session.named' AND session_id IN ${of.sql} ORDER BY log_pos`, of.values)) as { session_id: string; name: string; by: string }[]) (n.by === 'you' ? yours : agents).set(n.session_id, n.name);
   // A session's task is the first task.created that names it, as the app reads it.
   const tasks = new Map<string, string>();
-  for (const t of (await query(`SELECT thread, title FROM tasks WHERE thread IN (${of}) AND title IS NOT NULL ORDER BY created DESC`)) as { thread: string; title: string }[]) tasks.set(t.thread, t.title);
+  for (const t of (await query(`SELECT thread, title FROM tasks WHERE thread IN ${of.sql} AND title IS NOT NULL ORDER BY created DESC`, of.values)) as { thread: string; title: string }[]) tasks.set(t.thread, t.title);
   const unnamed: string[] = [];
   for (const id of ids) {
     const named = yours.get(id) ?? tasks.get(id) ?? agents.get(id);
@@ -129,7 +131,8 @@ async function sessionNames(query: Query, ids: readonly string[]): Promise<Map<s
   }
   // Its first prompt of its own, read through the session index, which stops at the first one: in one statement for
   // them all, since a statement a session is a text of its own each, which the record compiles and keeps.
-  const firsts = (!unnamed.length ? [] : await query(`SELECT s.value AS id, (SELECT json_extract(e.data, '$.text') FROM events e INDEXED BY events_session WHERE e.session_id = s.value AND e.kind = 'user.ask' AND json_extract(e.data, '$.from') <> 'subagent' AND trim(json_extract(e.data, '$.text')) <> '' ORDER BY e.log_pos LIMIT 1) AS text FROM json_each(${quote(JSON.stringify(unnamed))}) s`)) as { id: string; text: string | null }[];
+  const those = listed(query, unnamed);
+  const firsts = (!unnamed.length ? [] : await query(`SELECT s.value AS id, (SELECT json_extract(e.data, '$.text') FROM events e INDEXED BY events_session WHERE e.session_id = s.value AND e.kind = 'user.ask' AND json_extract(e.data, '$.from') <> 'subagent' AND trim(json_extract(e.data, '$.text')) <> '' ORDER BY e.log_pos LIMIT 1) AS text FROM ${those.sql} s`, those.values)) as { id: string; text: string | null }[];
   for (const first of firsts) {
     const line = first.text?.split(/\r?\n/).map((l) => l.trim()).find((l) => l);
     // By code point, so an emoji is never cut in half.
@@ -138,6 +141,11 @@ async function sessionNames(query: Query, ids: readonly string[]): Promise<Map<s
   return names;
 }
 
+/** What comes before a session's short ID in its row's title. */
+export const SHORT = ' · ';
+const shortId = (id: string): string => id.slice('session:'.length, 'session:'.length + 8);
+/** A session row's name, less the short ID its title may end in. */
+export const nameIn = (row: Row): string => (row.title.endsWith(`${SHORT}${shortId(row.id)}`) ? row.title.slice(0, -(SHORT.length + shortId(row.id).length)) : row.title);
 /**
  * Each session row's title as it's shown, by row ID, from every session row's name: the name, with the session's
  * short ID after it only where another session's row would otherwise read the same (#2018).
@@ -145,10 +153,9 @@ async function sessionNames(query: Query, ids: readonly string[]): Promise<Map<s
 export function distinctTitles(names: ReadonlyMap<string, string>): Map<string, string> {
   const count = new Map<string, number>();
   for (const name of names.values()) count.set(name, (count.get(name) ?? 0) + 1);
-  return new Map([...names].map(([id, name]) => [id, count.get(name)! > 1 ? `${name} · ${id.slice('session:'.length, 'session:'.length + 8)}` : name]));
+  return new Map([...names].map(([id, name]) => [id, count.get(name)! > 1 ? `${name}${SHORT}${shortId(id)}` : name]));
 }
 
-type Query = (sql: string) => Promise<unknown[]>;
 const quote = (v: string): string => `'${v.replace(/'/g, "''")}'`;
 const pad = (n: number | null): string => String(Math.max(0, n ?? 0)).padStart(16, '0');
 const parsed = <T>(v: unknown, fallback: T): T => {
@@ -162,14 +169,15 @@ const parsed = <T>(v: unknown, fallback: T): T => {
  * the record's table gives each one's words, never whether it is open.
  */
 export async function buildRows(query: Query, readings: readonly Reading[], open: readonly string[]): Promise<Row[]> {
+  const ids = listed(query, readings.map((r) => r.id));
   const titles = await sessionNames(query, readings.map((r) => r.id));
   const doing = await doings(query, readings);
   // A failed issue read opens a words-only task, never a silent fallback. Keep its warning through the turn.
   const unread = new Map((readings.length ? await query(`SELECT r.session_id, json_extract(r.data, '$.reading') AS text FROM events r
-    WHERE r.kind = 'session.reading' AND r.session_id IN (${readings.map((r) => quote(r.id)).join(', ')})
+    WHERE r.kind = 'session.reading' AND r.session_id IN ${ids.sql}
     AND json_extract(r.data, '$.reading') LIKE ${quote(`${ISSUE_UNREAD}%`)}
     AND NOT EXISTS (SELECT 1 FROM events p WHERE p.session_id = r.session_id AND p.log_pos > r.log_pos
-      AND p.kind = 'user.ask' AND json_extract(p.data, '$.from') IN ('person', 'app')) ORDER BY r.log_pos`) : [])
+      AND p.kind = 'user.ask' AND json_extract(p.data, '$.from') IN ('person', 'app')) ORDER BY r.log_pos`, ids.values) : [])
     .map((r) => { const row = r as { session_id: string; text: string }; return [row.session_id, row.text]; }));
   const projects = new Map<string, string | null>();
   const projectOf = (worktree: string | null, project: string | null): string | null => {
@@ -183,7 +191,7 @@ export async function buildRows(query: Query, readings: readonly Reading[], open
       id: `session:${r.id}`, address: `session/${r.id}`, title: titles.get(r.id) ?? AGENTS[r.agent ?? ''] ?? r.agent ?? 'agent', project, session: r.id, agent: r.agent,
       entry: ENTRY[r.state], word: r.state, why: [r.plain, unread.get(r.id)].filter(Boolean).join(' · '), waits_on: r.waits_on,
       since: r.since, actions: [], unread: FIRST_UNREAD.has(r.cause) || FIRST_UNREAD.has(r.state),
-      ...(doing.has(r.id) ? { doing: doing.get(r.id)! } : {}),
+      ...(doing.has(r.id) ? { doing: doing.get(r.id)! } : {}), ...(r.host ? { host: r.host } : {}),
     };
     if (r.flag) { const { facts: _facts, ...flag } = r.flag; row.flag = flag; }
     return row;
@@ -236,7 +244,7 @@ export async function whyOf(query: Query, now: number, session: string, rows: re
  * step's tense and its object, and when that event came. `ago` says the step is over, so a reader writes "2 min ago"
  * after it rather than how long it has run.
  */
-export interface Doing { words: string; at: number; ago: boolean }
+interface Doing { words: string; at: number; ago: boolean }
 /** Each tool kind's verb: running, done, failed, and as a permission prompt names it. */
 const VERBS: Record<string, readonly [string, string, string, string]> = {
   shell: ['Running', 'Ran', "Couldn't run", 'run'],

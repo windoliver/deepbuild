@@ -15,6 +15,7 @@ import { type Connection, type EventInput, type Receipt, type RecordStore } from
 
 import { readJson } from './claude-settings.js';
 import { statKey } from './agent-files.js';
+import { claudeOnPath, loginPlan } from './mods.js';
 
 import { ownHome } from './keychain.js';
 
@@ -78,8 +79,6 @@ export const REACHED = 10_000;
 /** The reading a session gets for a turn with tool calls none of whose hooks reached the hub. */
 export const HOOKS_MISSING = 'hooks not reaching DeepBuild';
 
-export const TRANSCRIPT_STEP = 64 * 1024 * 1024;
-
 /** How long after the hub reads a turn's end it judges whether any of the turn's hooks reached it. */
 export const TURN_GRACE = 100;
 
@@ -113,8 +112,7 @@ export const SLEPT = 10_000;
 /** How soon after a hook's reply the transcript is read for the answers it carried (#906). */
 export const SHOWN_SOON = 2_000;
 
-/** What only an answer's own text says, as the transcript shows it in a turn (#906). */
-export const said = (ask: string) => `Your answer to ask:${ask}`;
+export { said } from './answers.js';
 
 /** The most transcript entries of one turn the core keeps for its stop's records. */
 export const TURN_ENTRIES = 5_000;
@@ -124,6 +122,8 @@ export const PROMPT_PLACE_MS = 3000;
 
 /** The cores the check slots are half of: this machine's, or DEEP_HUB_TEST_CORES's, which only tests set (#965). */
 export const CORES = Number(process.env.DEEP_HUB_TEST_CORES) > 0 ? Math.floor(Number(process.env.DEEP_HUB_TEST_CORES)) : availableParallelism();
+/** The `mem` pool's size in MB, DEEP_HUB_TEST_MEM_MB's, which only tests set (#3220); this machine's memory less what it keeps without it. */
+export const TEST_MEM_MB = Number(process.env.DEEP_HUB_TEST_MEM_MB) > 0 ? Math.floor(Number(process.env.DEEP_HUB_TEST_MEM_MB)) : undefined;
 
 /**
  * The machine's 1-minute load against those cores, for a timing check's failed run (#352): DEEP_HUB_TEST_LOAD names a
@@ -223,14 +223,14 @@ export const backgrounded = (what: string[]): string => what.map((w) => `\`${w.l
 /** The tool kinds that only read: a turn of them alone, begun by your question, is an answer. */
 export const READS = new Set(['read', 'search', 'fetch']);
 
-/** What Claude Code queues for another session's message, a subagent's report or a task's notice: never typed. */
-export const AUTOMATIC_QUEUED = /<task-notification>|^\s*<(?:cross-session-message|agent-message)\b/;
+/** What Claude Code queues for another session's message, a subagent's report, a task's notice or a channel's event (#3405): never typed. */
+export const AUTOMATIC_QUEUED = /<task-notification>|^\s*<(?:cross-session-message|agent-message|channel)\b/;
 
 /**
  * What `<dir>/rules.json` says calls do: the effect classes each `effect:` guard entry stands for, by the entry's
  * name, and the class its `classes` give a tool, as deep-hook reads them.
  */
-export let rulesSeen: { key: string; value: ReturnType<typeof readEffects> } | undefined;
+let rulesSeen: { key: string; value: ReturnType<typeof readEffects> } | undefined;
 
 export function effectEntries(dir: string): ReturnType<typeof readEffects> {
   const file = join(dir, 'rules.json');
@@ -239,7 +239,7 @@ export function effectEntries(dir: string): ReturnType<typeof readEffects> {
   return rulesSeen.value;
 }
 
-export function readEffects(dir: string): { effects: Map<string, string[]>; tools: Map<string, string> } {
+function readEffects(dir: string): { effects: Map<string, string[]>; tools: Map<string, string> } {
   const effects = new Map<string, string[]>();
   const rules = readJson(join(dir, 'rules.json'));
   const entries = isObj(rules) && isObj(rules.entries) ? rules.entries : rules;
@@ -301,12 +301,40 @@ export function continueText(because: string, task: string | null): string {
       : 'DeepBuild: this turn stopped on a dropped connection or an overloaded service. Continue where you left off; this is its one automatic continue.';
 }
 
-export function withAppend(record: RecordStore, append: RecordStore['append']): RecordStore {
+function withAppend(record: RecordStore, append: RecordStore['append']): RecordStore {
   return new Proxy(record, {
     get: (target, key) => {
       if (key === 'append') return append;
       const value = Reflect.get(target, key, target) as unknown;
       return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
+
+/** The record's methods that read it, each counted as one query. */
+const RECORD_READS = ['raw', 'read', 'table', 'session', 'resolve', 'startSlice', 'loadLearned'];
+
+/** The queries one call runs (#1576): each read of the record made inside `counting`, its work's own and no other's. */
+const queries = new AsyncLocalStorage<{ n: number }>();
+export async function counting(call: () => Promise<Record<string, unknown>>): Promise<Record<string, unknown>> {
+  const count = { n: 0 };
+  const result = await queries.run(count, call);
+  return { ...result, queries: count.n };
+}
+/** The record, each read counted against the call it runs for, if one counts (#1576). */
+export function counted(record: RecordStore): RecordStore {
+  const reads = new Set([...RECORD_READS, 'rows']);
+  return new Proxy(record, {
+    get: (target, key) => {
+      const value = Reflect.get(target, key, target) as unknown;
+      if (typeof value !== 'function') return value;
+      const bound = (value as (...a: unknown[]) => unknown).bind(target);
+      if (typeof key !== 'string' || !reads.has(key)) return bound;
+      return (...args: unknown[]) => {
+        const count = queries.getStore();
+        if (count) count.n++;
+        return bound(...args);
+      };
     },
   });
 }
@@ -317,7 +345,7 @@ export function withAppend(record: RecordStore, append: RecordStore['append']): 
  */
 export function readsLogged(record: RecordStore, file: string): RecordStore {
   writeFileSync(file, '');
-  const reads = new Set(['raw', 'read', 'table', 'session', 'resolve', 'startSlice', 'loadLearned']);
+  const reads = new Set(RECORD_READS);
   return new Proxy(record, {
     get: (target, key) => {
       const value = Reflect.get(target, key, target) as unknown;
@@ -382,4 +410,74 @@ export function crashing(record: RecordStore, point: string): RecordStore {
     return event;
   };
   return withAppend(record, append);
+}
+/**
+ * A wait on `key`, woken by whoever wakes `waits` for it, by the hub stopping or after `ms`. It counts from the
+ * call, so a wake that comes while the caller still reads what it waits on isn't missed; `cancel` ends it.
+ */
+export function wakeable(waits: Map<string, Set<() => void>>, key: string, ms: number): { woken: Promise<void>; cancel: () => void } {
+  const set = waits.get(key) ?? new Set();
+  waits.set(key, set);
+  let wake = (): void => undefined;
+  const woken = new Promise<void>((done) => {
+    wake = () => {
+      clearTimeout(timer);
+      set.delete(wake);
+      if (!set.size && waits.get(key) === set) waits.delete(key);
+      done();
+    };
+  });
+  const timer = setTimeout(wake, Math.max(0, ms));
+  set.add(wake);
+  return { woken, cancel: wake };
+}
+/**
+ * The login plan of a Claude Code home (#1033), read again only after MODS_MS or once a file a sign-in rewrites
+ * changes: each read starts claude, about 175 ms of CPU, on every Claude Code session's start.
+ */
+export function planOf(plansSeen: Map<string, { key: string; at: number; plan: Promise<unknown> }>, now: () => number, home: string): Promise<unknown> {
+  const claude = claudeOnPath(process.env);
+  if (!claude) return Promise.resolve(undefined);
+  const files = [join(home, '.credentials.json'), join(home, '..', '.claude.json'), join(home, '.claude.json')];
+  const key = JSON.stringify([claude, ...files.map(statKey)]);
+  const seen = plansSeen.get(home);
+  if (seen && seen.key === key && now() - seen.at < MODS_MS) return seen.plan;
+  const plan = loginPlan(claude, { ...process.env, ...(home ? { CLAUDE_CONFIG_DIR: home } : {}) });
+  plansSeen.set(home, { key, at: now(), plan });
+  return plan;
+}
+/** What setup wrote to <root>/config.json for the runner: the login shell's PATH and the plan's reserve. */
+export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null } } {
+  let c: Obj = {};
+  try { c = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Obj; } catch { /* none yet: no binary resolves, so every job is refused saying so */ }
+  const runner = isObj(c.runner) ? c.runner : {};
+  const plan = isObj(c.plan) ? c.plan : {};
+  // Standing rules are judged at this margin over this window (#23): the design's 1.5 and 30 days unless you set them.
+  const rules = isObj(c.rules) ? c.rules : {};
+  return {
+    loginPath: typeof runner.login_path === 'string' ? runner.login_path : '',
+    reservePct: typeof plan.reserve_pct === 'number' ? plan.reserve_pct : 10,
+    rules: { margin: typeof rules.margin === 'number' ? rules.margin : 1.5, windowMs: (typeof rules.window_days === 'number' ? rules.window_days : 30) * DAY },
+    // The issues that run at once, and the gate identity's key (#1325): with none, a swap goes to you.
+    acceptance: { slots: isObj(c.acceptance) && typeof c.acceptance.slots === 'number' ? c.acceptance.slots : 1, gateKey: isObj(c.gate) && typeof c.gate.key === 'string' ? c.gate.key : null },
+  };
+}
+
+/**
+ * The pictures a taste call's evidence lists (#3234), by SHA-256 in its order: the manifest `{pictures: [{sha256, size}]}`
+ * the ask is pinned to, in the evidence store. Undefined when the pin is no such manifest.
+ */
+export function picturesListed(store: string, evidence: string): string[] | undefined {
+  try {
+    const listed = (JSON.parse(readFileSync(join(store, evidence.slice(0, 2), evidence.slice(2)), 'utf8')) as { pictures?: unknown }).pictures;
+    if (!Array.isArray(listed)) return undefined;
+    const shas = listed.map((p) => (p && typeof p === 'object' ? (p as { sha256?: unknown }).sha256 : undefined));
+    return shas.every((sha) => typeof sha === 'string' && /^[0-9a-f]{64}$/.test(sha)) ? (shas as string[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function lazyServices<T extends Record<string, () => unknown>>(read: T): { [K in keyof T]: ReturnType<T[K]> } {
+  return Object.defineProperties({}, Object.fromEntries(Object.entries(read).map(([key, get]) => [key, { get }]))) as { [K in keyof T]: ReturnType<T[K]> };
 }

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::geometry_audit::{Change, Config, Fault, Seat, Shape, Solid, V3};
+use deep_canvas::geometry_audit::{Change, Config, Fault, PartOf, Seat, Shape, Solid, V3};
 use deep_canvas::interval::Iv;
 use deep_canvas_motion::program::{Program, TRANSFORM};
 use deep_canvas_scene3d::scene::{self, Affine3};
@@ -200,6 +200,7 @@ pub(crate) fn solids_at(
                         ends: Vec::new(),
                         moved: moved.contains(id),
                         seat: None,
+                        part_of: None,
                     });
                 }
             }
@@ -243,6 +244,7 @@ pub(crate) fn solids_at(
                         ends: Vec::new(),
                         moved: true,
                         seat: None,
+                        part_of: None,
                     });
                 }
                 continue;
@@ -254,6 +256,23 @@ pub(crate) fn solids_at(
                 let Some(mesh) = built.mesh.filter(|m| m.triangles() > 0) else {
                     continue;
                 };
+                // #1636: a builder whose pieces name its branches (a tree's capsule chains) enters
+                // as one solid per branch, `<item>#<branch>`, with the joints at its forks.
+                let pieces = deep_canvas_scene3d::shapes::pieces(id, &mesh, m);
+                if !pieces.is_empty() {
+                    out.extend(pieces.into_iter().map(|(piece, shapes, joints)| Solid {
+                        id: piece,
+                        shapes,
+                        ends: Vec::new(),
+                        moved: moved.contains(id),
+                        seat: None,
+                        part_of: Some(PartOf {
+                            item: id.clone(),
+                            joints,
+                        }),
+                    }));
+                    continue;
+                }
                 let numbers = mesh
                     .positions
                     .iter()
@@ -267,7 +286,27 @@ pub(crate) fn solids_at(
                     seat_of(item, numbers, m, mesh.bounds(), boundary_edges(&mesh, m)),
                 )
             }
-            _ => continue,
+            // #1219: a timber hall's items enter with their true shapes: a bay frame and a
+            // bracket set each one solid, a roof on a frame one solid per part,
+            // `<item>#<part>`, so a rafter in a purlin or a tile in a ridge is an overlap.
+            _ => {
+                let timber = deep_canvas_scene3d::building::timber::solids(doc, item);
+                for (part, shapes) in timber.into_iter().flatten() {
+                    let place = |s: &Shape| deep_canvas_scene3d::shapes::placed(s, m);
+                    out.push(Solid {
+                        id: part.map_or_else(|| id.clone(), |p| format!("{id}#{p}")),
+                        shapes: shapes.iter().map(place).collect(),
+                        ends: Vec::new(),
+                        moved: moved.contains(id),
+                        seat: None,
+                        part_of: part.map(|_| PartOf {
+                            item: id.clone(),
+                            joints: Vec::new(),
+                        }),
+                    });
+                }
+                continue;
+            }
         };
         out.push(Solid {
             id: id.clone(),
@@ -275,6 +314,7 @@ pub(crate) fn solids_at(
             ends,
             moved: moved.contains(id),
             seat: Some(seat),
+            part_of: None,
         });
     }
     Ok(out)

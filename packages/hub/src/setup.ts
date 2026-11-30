@@ -17,24 +17,26 @@ import { promisify } from 'node:util';
 import { readFacts } from '@deepbuild/adapters';
 import { draftAskSettings } from '@deepbuild/asks';
 import { keepOriginal, noteWritten, putBack, saveRecord, setupRecord, strictObject, target, writeThrough } from './agent-files.js';
-import { confirmed } from './authority.js';
+import { stopAsYou } from './authority.js';
 import { Confirmer } from './confirm.js';
-import { claudeCommand, claudeSettings, installedRecord, longestDeadline, ourGroups, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
+import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDeadline, ourGroups, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
 import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, recordedHome, recordedServer, recordEntries, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call } from './client.js';
 import { installShipped } from './installer.js';
-import { deepHook, hubAddress, installedPrograms, installedRoot, lastingNode, rootOf } from './paths.js';
+import { deepHook, hubControl, installedPrograms, installedRoot, lastingNode, rootOf } from './paths.js';
+import { COLLECTOR } from './settle.js';
 import { activePlant as plant } from './plant.js';
-import { removeService, startHub, stopIfRunning } from './service.js';
+import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
+import { removeService, startHub } from './service.js';
 import { changes, doing, installers, key, lands, onPath, planned as plannedRows, saying, setUpLine, type Row } from './setup-steps.js';
+import { restoreShipped, shippedRules } from './guards.js';
 import { Devices } from './trusted.js';
 import { shellQuote as q } from './shell.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
+import type { DoctorItem } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-/** Claude Code's user-scope state, where its user MCP servers live. */
-const claudeJson = (): string => join(homedir(), '.claude.json');
 const skillDir = (): string => join(dirname(claudeSettings()), 'skills', 'deepbuild');
 // #1002: setup's first step writes the second, and keeps in it why it stopped and the fix; its last step writes the
 // first, with its version, and takes the second away. The app and the first `deep` command offer Set up while setup
@@ -75,7 +77,7 @@ interface Said { code: number; line: string | undefined; later: string[] }
 
 /**
  * Runs the rows of the one list (setup-steps.ts) that apply here. Exit 0 once everything is in place; 1 when a file of
- * yours refused it, with nothing written; 3 when the hub didn't start; 4 when the wiki wasn't built. `quiet` keeps
+ * yours refused it, with nothing written; 3 when the hub didn't start or the wiki wasn't built (#1812). `quiet` keeps
  * stdout empty and holds every failure after the hooks for the caller to say after its one line.
  */
 async function install(cli: string, quiet = false): Promise<Said> {
@@ -128,17 +130,17 @@ async function install(cli: string, quiet = false): Promise<Said> {
     // Each row's step. Codex's or paseo's failing leaves that agent out, and Claude Code's goes on.
     const steps: Record<string, () => Promise<void> | void> = {
       'hooks:claude-code': () => {
+        // deep-actions is the second server entry (#363): the plug-ins' actions, apart from the deep_* tools. deep-hook
+        // serves it, so a session runs one Node server, not two (#824's memory per session).
+        const servers = { deepbuild: { type: 'stdio', ...mcpServer(root, cli) }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };
         // Each file is read again just before its write, so what a running session wrote since the read above stays.
-        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups), `${q(hook)} statusline`);
+        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${q(hook)} statusline`);
         writeJson(settingsFile, settings);
         noteWritten(record, settingsFile);
         // The planted wrong program writes its entries into the repo it runs in too.
-        if (plant() === 'setup-writes-project-settings') writeJson(join(process.cwd(), '.claude', 'settings.json'), withHooks(root, {}, groups));
+        if (plant() === 'setup-writes-project-settings') writeJson(join(process.cwd(), '.claude', 'settings.json'), withHooks(root, {}, groups, servers));
         const user = current(userFile);
-        const servers = isObj(user.mcpServers) ? user.mcpServers : {};
-        // deep-actions is the second server entry (#363): the plug-ins' actions, apart from the deep_* tools. deep-hook
-        // serves it, so a session runs one Node server, not two (#824's memory per session).
-        writeJson(userFile, { ...user, mcpServers: { ...servers, deepbuild: { type: 'stdio', ...mcpServer(root, cli) }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } } });
+        writeJson(userFile, { ...user, mcpServers: { ...(isObj(user.mcpServers) ? user.mcpServers : {}), ...servers } });
         noteWritten(record, userFile);
         const skill = skillDir();
         if (!existsSync(skill) || record.created.includes(skill)) {
@@ -151,7 +153,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
       // pi loads DeepBuild's package in-process (#40), so its sessions reach the hub (#2019).
       'package:pi': () => installPi(root, onPath('pi')!, quiet),
     };
-    const left: Record<string, string> = { 'hooks:codex': 'Fix the file and run deep setup again.', 'plugin:paseo': "Run deep setup again once paseo's daemon runs.", 'package:pi': 'Run deep setup again.' };
+    const left: Record<string, string> = { 'hooks:codex': 'Fix the file and run deep setup again.', 'plugin:paseo': 'Run deep setup again once that is fixed.', 'package:pi': 'Run deep setup again.' };
     for (const row of rows.filter((r) => r.step !== 'history')) {
       const step = row.step === 'install' ? () => installAgent(root, row.agent!) : steps[key(row)];
       if (!step) throw Error(`the list of steps names ${key(row)}, which setup has no step for`);
@@ -172,10 +174,10 @@ async function install(cli: string, quiet = false): Promise<Said> {
     tell(`deep setup: ${why}\n`);
     return said(stopped(root, 1, why, 'Set up again once that is fixed.', done));
   }
-  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its safety rules at ${join(root, 'rules.json')}.`);
+  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its guard entries at ${join(root, 'rules.json')}.`);
   // Only a relation that doesn't hold needs you; deep doctor lists them all.
   if (!quiet) for (const r of relations(root)) if (!r.holds) console.log(`BROKEN ${r.text}`);
-  const started = await startHub({ cli });
+  const started = await startHub({ cli, quiet: true });
   if (started !== 0) {
     tell('deep setup: the hub didn\'t start through its login service; deep doctor names what is missing.\n');
     return said(stopped(root, 3, 'the hub didn\'t start through its login service', 'Run deep doctor, which names what is missing, then Set up again.', done));
@@ -200,7 +202,8 @@ export function buildFailure(error: unknown): string {
 /** The record's `setup.step` events (#1100): one per step setup took, through the hub, which appends them. */
 async function report(done: readonly Row[], tell: (text: string) => void): Promise<void> {
   try {
-    const reply = await call(hubAddress().path, readFileSync(rootOf(installedRoot()).token, 'utf8').trim(), 'setup.report', { steps: done.map((r) => ({ step: r.step, agent: r.agent ?? null })) });
+    const { path: socket, token } = hubControl();
+    const reply = await call(socket, token, 'setup.report', { steps: done.map((r) => ({ step: r.step, agent: r.agent ?? null })) });
     if ('error' in reply) tell(`deep setup: the record didn't keep setup's steps: ${reply.error.remediation}\n`);
   } catch (error) {
     tell(`deep setup: the record didn't keep setup's steps: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -220,21 +223,21 @@ const version = (cli: string): string => (JSON.parse(readFileSync(join(dirname(c
  * Once the hub is up, it reads your Claude Code and Codex history into the wiki (#356): pattern matching written first,
  * then each reading job finished or waiting on the plan reserve. Each wiki page that changed gets a line, unless quiet.
  * The reading is the hub's; the agent's own session and settings are already in place, so a failure here is told and
- * setup still stands: 4 only when the hub couldn't be asked.
+ * setup still stands: 3, not checked, when it wasn't read.
  */
 async function readHistory(quiet: boolean, tell: (text: string) => void): Promise<number> {
   try {
-    const root = installedRoot();
-    const reply = await call(hubAddress().path, readFileSync(rootOf(root).token, 'utf8').trim(), 'wiki.build', {});
+    const { path: socket, token } = hubControl();
+    const reply = await call(socket, token, 'wiki.build', {});
     if ('error' in reply) {
       tell(`deep setup: the wiki wasn't built: ${reply.error.remediation}\n`);
-      return 4;
+      return 3;
     }
     if (!quiet) for (const page of (reply.result.changed as string[] | undefined) ?? []) console.log(`Wiki: ${page}`);
     return 0;
   } catch (error) {
     tell(`deep setup: the wiki wasn't built: ${error instanceof Error ? error.message : String(error)}\n`);
-    return 4;
+    return 3;
   }
 }
 /**
@@ -244,7 +247,7 @@ async function readHistory(quiet: boolean, tell: (text: string) => void): Promis
 /** DeepBuild's MCP server's program: the installed version's fixed deep, or Node with this checkout's CLI. */
 function mcpServer(root: string, cli: string): { command: string; args: string[] } {
   const installed = installedPrograms(root);
-  return installed ? { command: installed.deep, args: ['mcp'] } : { command: lastingNode(), args: [cli, 'mcp'] };
+  return installed ? { command: installed.deep, args: ['mcp'] } : { command: lastingNode(), args: [COLLECTOR, cli, 'mcp'] };
 }
 async function builtHook(): Promise<string> {
   // Whether a build lists deep-actions; undefined when its --help can't be read, which is no reason to rebuild.
@@ -298,7 +301,7 @@ function installCodex(root: string, record: ReturnType<typeof setupRecord>, cli:
   const [hooksText, configText] = [read(hooksFile), read(configFile)];
   const server = mcpServer(root, cli);
   const [hooks, config] = [withEntries(hooksText, hook), withServer(configText, server)];
-  recordEntries(root, hook, server);
+  recordEntries(root, hook, config === configText ? recordedServer(root) ?? server : server);
   for (const [file, before, after] of [[hooksFile, hooksText, hooks], [configFile, configText, config]] as const) {
     if (after === before) continue;
     keepOriginal(root, record, file);
@@ -360,27 +363,33 @@ function recordLoginPath(root: string, also: readonly string[] = []): void {
  */
 function installRules(root: string): number {
   const file = join(root, 'rules.json');
-  const shipped = JSON.parse(readFileSync(join(REPO, 'crates', 'deep-hook', 'default-rules.json'), 'utf8')) as { v: number; entries: Obj };
+  const shipped = shippedRules();
+  delete shipped.proofs;
   const blocking = Object.values(shipped.entries).filter((entry) => isObj(entry) && entry.mode === 'block').length;
   if (!existsSync(file)) {
+    // The entries' planted calls and twins go in a file of their own, which only the hub reads (#2695), written first.
+    restoreShipped(root, {}, writeJson);
     writeJson(file, shipped);
     return blocking;
   }
   let current: unknown;
   try { current = JSON.parse(readFileSync(file, 'utf8')); } catch { return blocking; /* unreadable: deep-hook names it */ }
   if (!isObj(current) || !isObj(current.entries)) return blocking;
+  // Every shipped entry gets its proof back where none is held (#2695), as after proofs.json was removed.
+  restoreShipped(root, current, writeJson);
   const missing = Object.keys(shipped.entries).filter((name) => !(name in (current.entries as Obj)));
   if (missing.length) writeJson(file, { ...current, entries: { ...current.entries, ...Object.fromEntries(missing.map((n) => [n, shipped.entries[n]])) } });
   return blocking;
 }
 
 /**
- * `deep setup --undo`, once the OS confirms you: the login service and the hub stop first, so no watch puts an entry
+ * `deep setup --undo`, once the OS confirms you: the hub and the login service stop first, so no watch puts an entry
  * back; then each file setup wrote gets its original bytes back where you haven't edited it since, and only our parts
  * taken out where you have; the skill goes. ~/.deepbuild stays, with the record, evidence and wiki.
  */
 async function undo(): Promise<number> {
-  const why = await confirmed('deep setup --undo');
+  // The hub's stop is the confirmation (#1865): it asks the OS inside the hub, once, and stops only then.
+  const why = await stopAsYou('deep setup --undo');
   if (why) {
     process.stderr.write(`${why}\n`);
     return 3;
@@ -388,7 +397,6 @@ async function undo(): Promise<number> {
   const root = installedRoot();
   const record = setupRecord(root);
   if (plant() !== 'undo-keeps-login-service') removeService();
-  await stopIfRunning(root);
   const settingsFile = claudeSettings();
   const userFile = claudeJson();
   let yours: string | undefined;
@@ -532,19 +540,38 @@ const paseoConfig = (): string => join(homedir(), '.paseo', 'config.json');
  * config.json as it installs, so the bytes before are kept for undo. Awaited, so a slow install says what it's doing.
  */
 async function installPaseo(root: string, record: ReturnType<typeof setupRecord>, paseo: string, cli: string, quiet: boolean): Promise<void> {
-  const facts = readFacts<{ install: { source: string } }>('paseo.facts.json');
-  const source = facts.install.source;
+  const source = pluginSource();
+  const untouched = `so setup installed nothing and left ${paseoConfig()} as it is`;
+  const read = await paseoVersion(paseo, 60_000);
+  if ('unread' in read) throw Error(`${read.unread}, ${untouched}`);
+  if (!paseoCovered(read.version)) throw Error(`paseo ${read.version} runs here, and DeepBuild's plugin covers paseo ${covered()} only, ${untouched}; install a covered paseo, or a DeepBuild that covers ${read.version}`);
+  const listed = await listedPlugin(paseo, 60_000);
+  if ('unread' in listed) throw Error(`${listed.unread}, ${untouched}; run deep setup again once paseo's daemon runs`);
+  if (listed.plugin) {
+    const problem = pluginProblem(listed.plugin);
+    if (problem) throw Error(`${problem}; setup left ${paseoConfig()} as it is`);
+    return;
+  }
+  const unresolved = await sourceProblem(60_000);
+  if (unresolved) throw Error(`${unresolved}, ${untouched}`);
   const run = promisify(execFile);
-  const { stdout: listed } = await run(paseo, ['plugin', 'ls', '--json'], { encoding: 'utf8', timeout: 60_000 });
-  if (listed.includes('"deepbuild"')) return;
   if (!quiet) console.log(`paseo: + plugin deepbuild from ${source}, through paseo plugin install; ${paseoConfig()} is kept as it is now, and deep setup --undo puts it back.`);
   keepOriginal(root, record, paseoConfig());
   saveRecord(root, record);
   // The plugin runs DeepBuild's MCP server with this deep, whatever PATH paseo's agents get: your deep command, or this CLI.
   const deep = onPath('deep');
   editConfig(root, (c) => { c.paseo = { deep: deep ? [deep] : [process.execPath, cli], plugin: 'deepbuild' }; });
-  await run(paseo, ['plugin', 'install', source], { timeout: 300_000 });
-  noteWritten(record, paseoConfig());
+  try {
+    await run(paseo, ['plugin', 'install', source], { timeout: 300_000 });
+  } catch (e) {
+    const said = String((e as { stderr?: unknown }).stderr ?? '').trim() || (e instanceof Error ? e.message : String(e));
+    throw Error(`paseo plugin install ${source} failed: ${said.split('\n').at(-1)}; deep setup --undo puts ${paseoConfig()} back`);
+  } finally {
+    noteWritten(record, paseoConfig());
+  }
+  const after = await listedPlugin(paseo, 60_000);
+  const problem = 'unread' in after ? after.unread : after.plugin ? pluginProblem(after.plugin) : `paseo doesn't list its plugin deepbuild after paseo plugin install`;
+  if (problem) throw Error(`${problem}; deep setup --undo puts ${paseoConfig()} back`);
 }
 /** The plugin taken out through paseo's own manager, and paseo's config.json put back as it was before setup. */
 function undoPaseo(root: string, record: ReturnType<typeof setupRecord>): string | undefined {
@@ -574,11 +601,11 @@ function editedCodex(file: string, without: (text: string) => string, what: stri
 }
 
 /** deep doctor's item for each timing relation our entries keep, with both values: broken is a failed item. */
-export function relationItems(): { item: string; agent: string; code: string; level: 'ok' | 'fail'; evidence: string; fix: string }[] {
+export function relationItems(): { item: string; agent: string; code: DoctorItem['code']; level: 'ok' | 'fail'; evidence: string; fix: string }[] {
   const codex = codexRelations(installedRoot()).map((r) => ({
     item: `timing.codex_${r.name.replaceAll(' ', '_')}`,
     agent: 'codex',
-    code: r.holds ? 'healthy' : 'timing_relation_broken',
+    code: r.holds ? 'healthy' as const : 'timing_relation_broken' as const,
     level: r.holds ? 'ok' as const : 'fail' as const,
     evidence: r.text,
     fix: r.holds ? 'Nothing to do.' : `Put the value back as the reading says; setup never changes it, since Codex asks for trust again when an entry's timeout changes.`,
@@ -586,7 +613,7 @@ export function relationItems(): { item: string; agent: string; code: string; le
   return [...codex, ...relations(installedRoot()).map((r) => ({
     item: `timing.${r.name.replaceAll(' ', '_')}`,
     agent: 'claude-code',
-    code: r.holds ? 'healthy' : 'timing_relation_broken',
+    code: r.holds ? 'healthy' as const : 'timing_relation_broken' as const,
     level: r.holds ? 'ok' as const : 'fail' as const,
     evidence: r.text,
     fix: r.holds ? 'Nothing to do.' : `Run deep setup, which writes the entry's timeout again, or raise it in ${claudeSettings()}.`,
@@ -605,8 +632,8 @@ export async function waiterCommand(): Promise<number> {
   for (;;) {
     try { process.kill(parent, 0); } catch { return 0; }
     try {
-      const token = readFileSync(rootOf(installedRoot()).token, 'utf8').trim();
-      const reply = await call(hubAddress().path, token, 'session.wait', { session, poll: true });
+      const { path: socket, token } = hubControl();
+      const reply = await call(socket, token, 'session.wait', { session, poll: true });
       if ('result' in reply && typeof reply.result.text === 'string') {
         process.stderr.write(`${reply.result.text}\n`);
         return 2;

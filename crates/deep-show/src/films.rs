@@ -69,9 +69,35 @@ impl Hub<'_> {
         lists
     }
 
-    /// `form` with its revealed texts' lists baked into `occurrences`, as Spawn reads a list.
+    /// #155: the `markers.<kind>` lists `doc`'s markers compile, when a spawn reads one; none
+    /// when it has no motion to compile.
+    fn marker_lists(&self, doc: &Value) -> serde_json::Map<String, Value> {
+        let Some(map) = doc.as_object() else {
+            return serde_json::Map::new();
+        };
+        let read = map
+            .get("spawns")
+            .and_then(Value::as_object)
+            .is_some_and(|s| {
+                s.values().any(|sp| {
+                    sp.pointer("/on/list")
+                        .and_then(Value::as_str)
+                        .is_some_and(|l| l.starts_with("markers."))
+                })
+            });
+        if !read {
+            return serde_json::Map::new();
+        }
+        deep_canvas_motion::program::Program::compile(map)
+            .map(|p| deep_canvas_motion::emits::marker_lists(&p))
+            .unwrap_or_default()
+    }
+
+    /// `form` with its revealed texts' lists and its markers' lists baked into `occurrences`, as
+    /// Spawn reads a list.
     pub(crate) fn inline_reveals(&self, form: &mut Value) {
-        let lists = self.reveal_lists(form);
+        let mut lists = self.reveal_lists(form);
+        lists.extend(self.marker_lists(form));
         if lists.is_empty() {
             return;
         }
@@ -194,6 +220,14 @@ impl Hub<'_> {
             .filter(|b| b.samples > 1)
             .map(|b| (shutter::shutter(b.shutter_angle, rate), b.samples));
         (quantize.is_some() || blur.is_some()).then_some(Exposure { quantize, blur })
+    }
+
+    /// #231: whether an export frame of `doc` is its look's exposure of several drawn frames
+    /// ([`Hub::exposed_frame`]), which is drawn whole and never held.
+    pub(crate) fn exposes(&self, sched: &Scheduler<'_>, session: &DocSession, doc: &Value) -> bool {
+        let rate = crate::film::program_of(sched, session).map(|p| p.motion.frame_rate);
+        !deep_canvas_scene3d::scene::has_3d(doc)
+            && rate.and_then(|r| self.exposure_of(doc, r)).is_some()
     }
 
     /// The export frame at `t` under the look's exposure (Motion blur): its samples at the frame's

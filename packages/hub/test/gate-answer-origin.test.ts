@@ -23,7 +23,7 @@ it.each(['accept', 'split'])('typing %s without choosing an option does not sett
     await record.append(core, { v: 1, id: ulid(now()), kind: 'definition.locked', ts: now(), data: { ...locked.data, task_ref: task } as EventInput['data'] });
     const asks = await openAsks({ record, now, deliver: () => undefined });
     const ask = await asks.raise(core, 'claim.stalled', {
-      action: { kind: 'claim.stalled', task }, kind: 'exception', question: 'Split, fund, or accept what is proven?',
+      action: { kind: 'claim.stalled', task }, kind: 'exception', may_answer: 'trusted_path', question: 'Split, fund, or accept what is proven?',
       options: ['split', 'fund', 'accept'].map((id) => ({ id, label: id, decision: 'none' })),
       recommended: 'split', default: 'split', deadline: now() + 86_400_000, fallback: 'you', provisional: false, owner: 'you',
       key: 'a'.repeat(64), pinned_to: { kind: 'evidence', ref: 'a'.repeat(64) },
@@ -38,6 +38,6 @@ it.each(['accept', 'split'])('typing %s without choosing an option does not sett
     const judging = new StopJudging({ settings: {}, services: { record, now, tasks, openItems }, state: () => ({ live: new Map() }), events: { append, connection: () => core } } as unknown as StopJudgingOptions);
     await judging.recoverGateAnswers();
     expect(await record.read({ after: 0, kinds: ['issue.drafted'] }), `words alone cannot split ${task}`).toHaveLength(0);
-    expect(await judging.closesGate('S1', 'gh pr create --body "Closes #42"'), `words alone cannot accept ${task}`).toContain('unproven');
+    expect(await judging.closesGate('S1', 'gh pr create --body "Closes #42"', dir), `words alone cannot accept ${task}`).toContain('unproven');
   } finally { await record.close(); rmSync(dir, { recursive: true, force: true }); }
 });

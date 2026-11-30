@@ -2,8 +2,10 @@
 // test, golden or fixture carrying a criterion tag, or of your decisions, passes only as its own
 // proposal you approved, and a tolerance in a tagged fixture only tightens.
 import { spawnSync } from 'node:child_process';
-import { basename, dirname, posix } from 'node:path';
-import { APPROVERS, blobId, git, isTestFile, keyedStrings, listFiles, literals, named, outsideTests, relativeImports, removedLines, resolveModule, RUNNER_CONFIG, show, signersIn, sourceOf, spans, tagsIn, tagsWithImports, testImports, underTestPaths } from './proof-change.mjs';
+import { lstatSync } from 'node:fs';
+import { basename, dirname, join, posix } from 'node:path';
+import { LANE_FILE } from './lanes.mjs';
+import { APPROVERS, blobId, git, isTestFile, keyedStrings, listFiles, literals, named, outsideTests, readAll, relativeImports, removedLines, resolveModule, RUNNER_CONFIG, show, signersIn, sourceOf, spans, tagsIn, tagsWithImports, testImports, underTestPaths } from './proof-change.mjs';
 
 const FIX = 'Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.';
 // Your decisions: the four invariants in AGENTS.md, and each row of the tables under Decisions.
@@ -11,14 +13,16 @@ const DECISIONS = {
   'AGENTS.md': { heading: '## The four invariants', what: 'one of the four invariants', row: () => true },
   'docs/technical-design.md': { heading: '## Decisions', what: 'a row under Decisions', row: (line) => line.startsWith('|') },
 };
-// The proof lanes' own code, lanes.mjs, which names the test paths and the timed tests, the throttle, perf, the
+// The proof lanes' own code, lanes.mjs and its lists in lanes-lists.mjs, which name the test paths and the timed tests, the throttle, perf, the
 // budget window and benchmark.mjs's judges, which decide when a budget counts, affected.mjs, which decides which tests a change runs, the bays and the shards, which decide what
 // a proof's build reuses: once main holds the lanes, the change runs its own copy of them, so an edit of them is an
 // edit of the checks. So is an edit of a test runner's config (RUNNER_CONFIG), which can stub the code under test
 // only where it finds the change. The x86_64 lane and its image pin decide which replay counts as another machine.
-const LANES_CODE = /^scripts\/(?:(?:proof[^/]*|lanes|throttle|perf|budget-window|benchmark|affected|bays|shards|lane-x86)\.mjs|lane-x86\.json)$/;
-// The skips the lanes let stand are a decision of the same weight, so that key is guarded. Only that key: affected.mjs
-// --record rewrites the rest of the file on main.
+// lane-remote.mjs decides which tree another machine runs and which tests the Mac must run beside it.
+// main-watch.mjs decides whether landings pause and which landing broke main, and known-failures-check.mjs whether a
+// listed failure may stand.
+const LANES_CODE = /^scripts\/(?:(?:proof[^/]*|lanes|lanes-lists|throttle|perf|budget-window|benchmark|affected|bays|shards|lane-x86|lane-remote|main-watch|known-failures-check)\.mjs|lane-x86\.json)$/;
+// The skips the lanes let stand are a decision of the same weight, so that key is guarded: any change to it.
 const SKIPS_FILE = 'scripts/known-failures.json';
 const skipsIn = (text) => {
   try {
@@ -26,6 +30,59 @@ const skipsIn = (text) => {
   } catch {
     return text;
   }
+};
+// Every other key lists what reads as failing on main already (#1872), so an entry added, or changed in any way but a
+// lint count that falls, is guarded, and the approval names it as `<file> › <entry>`; a removed entry or a lowered
+// count isn't. A key's entries are an object's by name and a list's by value, each told by its kind, since a reader of
+// one breaks on the other; a file that doesn't parse is one entry.
+const entriesOf = (text) => {
+  try {
+    const json = JSON.parse(text ?? '{}') ?? {};
+    return Object.entries(json).filter(([key]) => key !== 'skips').flatMap(([key, value]) => (Array.isArray(value) ? value.map((item) => [key, typeof item === 'string' ? item : JSON.stringify(item), true, 'list'])
+      : value && typeof value === 'object' ? Object.entries(value).map(([id, item]) => [key, id, item, 'object']) : [[key, key, value, 'value']]));
+  } catch {
+    return [[null, 'the whole file, which does not parse as JSON', text, 'text']];
+  }
+};
+const valuesOf = (text) => new Map(entriesOf(text).map(([key, id, value, kind]) => [`${key}\0${kind}\0${id}`, { key, id, value: JSON.stringify(value) }]));
+// How an entry stands against an older copy of it: null when the same or tighter.
+const looser = (old, now) => {
+  if (!old) return 'added';
+  const [was, is] = [old.value, now.value].map((value) => JSON.parse(value));
+  return old.value === now.value || (now.key === 'lint' && typeof was === 'number' && typeof is === 'number' && is < was) ? null : 'changed';
+};
+const loosened = (before, after) => {
+  const was = valuesOf(before);
+  return [...valuesOf(after)].flatMap(([at, now]) => (looser(was.get(at), now) ? [{ ...now, how: looser(was.get(at), now) }] : []));
+};
+// A merge's result, judged three ways: each entry stands as no looser than every side that changed it from the merge
+// base, removal included, or than the base when neither did, so a stale copy of an entry main took out or tightened
+// stays out, even where the other side tightened it less, which needed no approval. A lint count is bounded by the
+// base, both sides' raises and the larger fall, a missing one counting 0 as the lanes read it: one side's fix and the
+// other's new findings both stand. The same change on both sides counts once, as git merges it.
+const resolvedLooser = (base, ours, theirs, result) => {
+  const [was, one, other] = [base, ours, theirs].map(valuesOf);
+  return [...valuesOf(result)].flatMap(([at, now]) => {
+    const counts = [was, one, other, new Map([[at, now]])].map((side) => (side.get(at) ? JSON.parse(side.get(at).value) : 0));
+    if (now.key === 'lint' && counts.every((count) => typeof count === 'number')) {
+      const [start, ...deltas] = [counts[0], ...new Set([counts[1] - counts[0], counts[2] - counts[0]])];
+      return counts[3] <= start + Math.min(0, ...deltas) + deltas.reduce((sum, delta) => sum + Math.max(0, delta), 0) ? [] : [{ ...now, how: 'changed' }];
+    }
+    const changed = [one, other].filter((side) => side.get(at)?.value !== was.get(at)?.value);
+    const how = (changed.length ? changed : [was]).map((side) => looser(side.get(at), now)).find(Boolean);
+    return how ? [{ ...now, how }] : [];
+  });
+};
+// A path no file is at, as one under a folder made a file, is no link.
+const isLink = (path) => {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+const judgeKnown = (judge, entries, extra = '') => {
+  for (const { key, id, how } of entries) judge({ detail: `${SKIPS_FILE}: ${key === null ? id : `the ${key} key's entry ${id}`} ${how}${extra}` }, key === null ? SKIPS_FILE : `${SKIPS_FILE} › ${id}`);
 };
 // A row of the carried-patch table may hold hunks over budget (#1426). The numbers it allows, in the table's order, are
 // guarded, so the count over budget falls or rises only by a signature; a README with no table yet guards none.
@@ -84,9 +141,34 @@ const listEdit = (before, after) => {
   return [added.length && `adds ${added.join(', ')}`, removed.length && `removes ${removed.join(', ')}`].filter(Boolean).join(' and ') || 'changes it';
 };
 
+/** Why a suite's lane file isn't `{ "alone": true, "why": "<reason>" }`, with `timed` and `slow` name lists at most, or null. */
+function laneFileProblem(text) {
+  let lane;
+  try {
+    lane = JSON.parse(text);
+  } catch {
+    return 'it is not JSON';
+  }
+  if (!lane || typeof lane !== 'object' || Array.isArray(lane)) return 'it is not a JSON object';
+  const others = Object.keys(lane).filter((key) => !['alone', 'why', 'timed', 'slow'].includes(key));
+  if (others.length) return `it says ${others.map((key) => JSON.stringify(key)).join(', ')}, and a lane file may say only "alone", "why", "timed" and "slow"`;
+  if (lane.alone !== true) return 'its "alone" is not true';
+  if (typeof lane.why !== 'string' || !lane.why.trim()) return 'it gives no "why"';
+  for (const key of ['timed', 'slow']) if (key in lane && !(Array.isArray(lane[key]) && lane[key].every((name) => typeof name === 'string' && name))) return `its "${key}" is not a list of file names`;
+  return null;
+}
+
+function namedFileProblem(name, folder, holds, added) {
+  const path = posix.normalize(`${folder}${name}`);
+  if (name.startsWith('/') || !path.startsWith(folder) || !/\.test\.(?:ts|mjs|js)$/.test(name)) return `it names ${JSON.stringify(name)}, which is no test file of ${folder}`;
+  if (!holds(path)) return `it names ${path}, which the tree doesn't hold`;
+  if (!added(path)) return `it names ${path}, which an earlier commit added; a lane file names only the files the commit that adds it adds`;
+  return null;
+}
+
 export function guard({ root, change, issue }, approvals, say) {
-  // With an issue, the guard keeps its tags; with none, every tag.
-  const relevant = (text) => tagsIn(text).filter((tag) => !issue?.number || tag.startsWith(`#${issue.number}.`));
+  // Every tag, whatever issue the change names (#2487): another issue's tagged test is as guarded as its own.
+  const relevant = tagsIn;
   let refused = 0;
   // A key that signs with no person there approves nothing, and the list the change leaves holds none.
   for (const why of approvals.refused ?? []) {
@@ -113,6 +195,11 @@ export function guard({ root, change, issue }, approvals, say) {
     const folder = path.split('/').slice(0, at).join('/');
     return scripts.some((script) => folder === '' || script.startsWith(`${folder}/`));
   };
+  // A suite's lane file (#1327): a new one lands with its own issue's suite, in the shape lanes.mjs reads, with no
+  // approval, since it can only make a run stricter; a landed one is a check, guarded as a test is.
+  // Folded as a disk that ignores case folds it, which reads tests/Acceptance/1/lane.jſon as tests/acceptance/1/lane.json.
+  const fold = (path) => path.normalize('NFKC').toUpperCase().toLowerCase();
+  const isLaneFile = (path) => /^tests\/acceptance\/(?:.*\/)?lane\.json$/.test(fold(path));
   const isCheck = (path) => LANES_CODE.test(path) || RUNNER_CONFIG.test(path) || configNamed.has(path);
   const checkEdit = (path, how) => ({ detail: `${path}: ${LANES_CODE.test(path) ? "the proof lanes' own code" : RUNNER_CONFIG.test(path) ? "the test runner's config" : "a file the test runner's config names"} changed${how}` });
   for (const commit of change.commits) {
@@ -122,7 +209,8 @@ export function guard({ root, change, issue }, approvals, say) {
     const own = items.length > 0 && commit.files.every(({ path }) => items.some((item) => itemPath(item) === path));
     const at = commit.sha ? `commit ${commit.sha.slice(0, 12)}` : 'uncommitted changes';
     const judge = (edit, ...keys) => {
-      if (!edit.hard && own && keys.some((key) => items.includes(key))) say('PASS', 'guard', `${edit.detail}, by approved proposal (${at})`);
+      if (!edit.hard && approvals.byMerge) say('PASS', 'guard', `${edit.detail}, for review at merge (${at})`);
+      else if (!edit.hard && own && keys.some((key) => items.includes(key))) say('PASS', 'guard', `${edit.detail}, by approved proposal (${at})`);
       else {
         refused += 1;
         say('FAIL', 'guard', `${edit.detail} (${at}${edit.hard ? '; refused even as an approved proposal' : own ? '; the approval names no such item' : items.length ? '; the approved commit carries more than the files it names' : ''})`, FIX);
@@ -130,14 +218,51 @@ export function guard({ root, change, issue }, approvals, say) {
     };
     for (const path of commit.merge?.conflicts ?? []) for (const edit of conflictEdits(root, commit, path, relevant)) judge(edit, path, ...edit.test ? [named(path, edit.test)] : []);
     if (lanesOnMain) for (const path of (commit.merge?.conflicts ?? []).filter(isCheck)) judge(checkEdit(path, ' in resolving a merge conflict'), path);
+    // A suite's lane file: one landed on main is a check, as a test is; one the change adds or edits must have the one
+    // shape lanes.mjs reads, which no approval changes, and a new one lands only in the folder of the issue the change names.
+    const laneEdits = (path, edited, how) => {
+      const landed = show(root, change.base, path) !== null, text = show(root, commit.sha, path);
+      if (landed && edited) judge({ detail: `${path}: a landed suite's lane file ${text === null ? 'removed' : 'changed'}${how}` }, path);
+      if (text === null) return;
+      // A name a disk that folds case reads as tests/acceptance/<issue>/lane.json is refused even approved, as is a wrong
+      // shape there; anywhere else lanes.mjs never reads it.
+      const problem = laneFileProblem(text), place = LANE_FILE.exec(path), read = LANE_FILE.test(fold(path));
+      const folder = path.slice(0, -'lane.json'.length), own = place && !place[2] && !place[3];
+      if (read && !place) return judge({ detail: `${path}: a lane file named other than exactly ${fold(path)}, which a disk that folds case reads in its place${how}`, hard: true }, path);
+      if (problem && read) return judge({ detail: `${path}: a suite's lane file refused${how}, since ${problem}`, hard: true }, path);
+      if (landed) return;
+      if (place) {
+        const adding = change.commits.find((at) => show(root, at.parent, path) === null && show(root, at.sha, path) !== null) ?? commit, head = change.commits.at(-1) ?? commit;
+        const lane = JSON.parse(text);
+        for (const name of [...lane.timed ?? [], ...lane.slow ?? []]) {
+          const why = namedFileProblem(name, folder, (file) => show(root, commit.sha, file) !== null && show(root, head.sha, file) !== null, (file) => show(root, adding.parent, file) === null && show(root, adding.sha, file) !== null);
+          if (why) judge({ detail: `${path}: a suite's lane file refused${how}, since ${why}`, hard: true }, path);
+        }
+      }
+      if (!place) judge({ detail: `${path}: a lane file lanes.mjs never reads, since it reads only a numbered suite's tests/acceptance/<issue>/lane.json, a redraft or oracle folder's tests/acceptance/<issue>-<suffix>/lane.json, or a redraft or oracle subfolder's` }, path);
+      else if (own && place[1] !== String(issue?.number)) judge({ detail: `${path}: a lane file in #${place[1]}'s folder, added by a change ${issue?.number ? `that names #${issue.number}` : 'that names no issue'}; a new one lands only with its own issue's suite` }, path);
+      // A landed folder's tests run where they ran: alone, a test that fails only beside the parallel block would pass.
+      else if (git(root, ['ls-tree', '--name-only', change.base, '--', folder]).trim()) judge({ detail: `${path}: a lane file added to ${folder}, whose files landed before it; a new one lands only with its folder's files` }, path);
+    };
+    for (const path of (commit.merge?.conflicts ?? []).filter(isLaneFile)) laneEdits(path, true, ' in resolving a merge conflict');
     if (commit.merge?.conflicts.includes(APPROVERS)) judge({ detail: `${APPROVERS}: changed in resolving a merge conflict` }, APPROVERS);
     // A conflict's resolution keeps either side's list, or it is an edit of its own.
     if (lanesOnMain && commit.merge?.conflicts.includes(SKIPS_FILE) && !commit.merge.parents.some((parent) => skipsIn(show(root, parent, SKIPS_FILE)) === skipsIn(show(root, commit.sha, SKIPS_FILE)))) judge({ detail: `${SKIPS_FILE}: the skips key changed in resolving a merge conflict` }, SKIPS_FILE);
+    // Every merge, clean or not: a clean one may keep a stale entry too, in a second copy of its key that parses last.
+    // Against each merge base, as a criss-cross history has more than one.
+    if (lanesOnMain && commit.merge) {
+      const [ours, theirs, result] = [...commit.merge.parents, commit.sha].map((rev) => show(root, rev, SKIPS_FILE));
+      const found = git(root, ['merge-base', '--all', ...commit.merge.parents]).split('\n').filter(Boolean).flatMap((base) => resolvedLooser(show(root, base, SKIPS_FILE), ours, theirs, result));
+      judgeKnown(judge, found.filter((edit, at) => found.findIndex(({ key, id }) => key === edit.key && id === edit.id) === at), ' in merging');
+    }
     if (lanesOnMain && commit.merge?.conflicts.includes(CARRIED_TABLE) && !commit.merge.parents.some((parent) => budgetsIn(show(root, parent, CARRIED_TABLE)) === budgetsIn(show(root, commit.sha, CARRIED_TABLE)))) judge({ detail: `${CARRIED_TABLE}: a budget number changed in resolving a merge conflict` }, CARRIED_TABLE);
     for (const file of commit.files) {
+      // The lanes read the file through a link, where the guard reads the link's own text, a conflict's resolution too.
+      if (lanesOnMain && file.path === SKIPS_FILE && (commit.sha ? /^1[26]0000 /.test(git(root, ['ls-tree', commit.sha, '--', file.path])) : isLink(join(root, file.path)))) judge({ hard: true, detail: `${file.path}: no longer a plain file, so the lanes read other text than the guard does` }, file.path);
       if (commit.merge?.conflicts.includes(file.path)) continue;
       if (lanesOnMain && isCheck(file.path) && file.hunks.length) judge(checkEdit(file.path, ''), file.path);
       if (lanesOnMain && file.path === SKIPS_FILE && skipsIn(show(root, commit.parent, file.path)) !== skipsIn(show(root, commit.sha, file.path))) judge({ detail: `${file.path}: the skips key changed` }, file.path);
+      if (lanesOnMain && file.path === SKIPS_FILE && !commit.merge) judgeKnown(judge, loosened(show(root, commit.parent, file.path), show(root, commit.sha, file.path)));
       // Node resolves a bare import through each node_modules folder above the importing file, so a
       // package committed in one may stand in for the one installed.
       if (lanesOnMain && file.hunks.length && underTests(file.path)) judge({ detail: `${file.path}: a package committed under node_modules, which a test's import may resolve to in place of the one installed` }, file.path);
@@ -155,7 +280,9 @@ export function guard({ root, change, issue }, approvals, say) {
           for (const edit of fixtureEdits(root, commit, { path: shadowed, status: 'D', hunks: [] }, show(root, commit.parent, shadowed), relevant)) judge({ ...edit, detail: edit.detail.replace(`${shadowed}: deleted`, `${shadowed}: ${how.slice(2)}`) }, file.path, shadowed);
         }
       }
+      if (isLaneFile(file.path)) laneEdits(file.path, file.status === 'D' || file.hunks.length > 0, '');
       if (before === null) continue; // an added file removes nothing
+      if (isTestFile(file.path) && relevant(before).length && (commit.sha ? /^1[26]0000 /.test(git(root, ['ls-tree', commit.sha, '--', file.path])) : isLink(join(root, file.path)))) judge({ hard: true, detail: `${file.path}: no longer a plain file, so the runner reads other text than the guard does` }, file.path);
       if (isTestFile(file.path)) for (const edit of testEdits(root, commit, file, before, relevant)) judge(edit, file.path, ...edit.test ? [named(file.path, edit.test)] : []);
       else if (underTestPaths(file.path)) for (const edit of fixtureEdits(root, commit, file, before, relevant)) judge(edit, file.path);
       if (file.path === CARRIED_TABLE && budgetsIn(before) !== null && budgetsIn(before) !== budgetsIn(show(root, commit.sha, file.path))) judge({ detail: `${file.path}: a budget number in the carried-patch table changed` }, file.path);
@@ -436,7 +563,9 @@ function winnable(root, rev, held) {
   const names = [basename(stem), ...(/\.[cm]?tsx?$/.test(held) ? ['.js', '.mjs', '.cjs', '.jsx'].map((extension) => basename(stem) + extension) : []), ...(basename(stem) === 'index' ? [basename(dirname(stem))] : [])];
   const grep = spawnSync('git', ['grep', '-l', '-F', ...names.flatMap((name) => ['-e', name]), rev, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
   const specifier = RegExp(`['"\`/](?:${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})['"\`]`);
-  return grep.stdout.split('\n').filter(Boolean).some((hit) => specifier.test(show(root, rev, hit.slice(rev.length + 1)) ?? ''));
+  const hits = grep.stdout.split('\n').filter(Boolean).map((hit) => hit.slice(rev.length + 1));
+  readAll(root, rev, hits);
+  return hits.some((file) => specifier.test(show(root, rev, file) ?? ''));
 }
 
 // The tagged tests whose span, or whose file, names the fixture's path, from the repo root or the
@@ -447,8 +576,9 @@ function readersOf(root, rev, path, relevant, seen = new Set([path])) {
   const stem = SCRIPT.test(path) ? path.replace(SCRIPT, '') : null;
   const grep = spawnSync('git', ['grep', '-l', '-F', '-e', basename(stem ?? path), '-e', basename(dirname(path)), rev, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
   const readers = [];
-  for (const hit of grep.stdout.split('\n').filter(Boolean)) {
-    const file = hit.slice(rev.length + 1);
+  const hits = grep.stdout.split('\n').filter(Boolean).map((hit) => hit.slice(rev.length + 1));
+  readAll(root, rev, hits.filter((file) => !seen.has(file) && underTestPaths(file)));
+  for (const file of hits) {
     if (seen.has(file) || !underTestPaths(file)) continue;
     const source = show(root, rev, file);
     const relative = posix.relative(dirname(file), path);
@@ -548,7 +678,9 @@ function caseEdits(commit, path, before, after, atBase, by) {
 }
 
 // A removed or changed line among your decisions or their heading, one inserted between them, or a
-// heading added inside their section, named by its line in the file before the commit. A second copy
+// `## ` heading added inside their section, named by its line in the file before the commit. A hunk
+// those pass that adds a row or a heading of any level inside the section is an edit too, whatever
+// line it follows (#3403), each named by its own line in the file after the commit. A second copy
 // of the heading would let a later commit move the section the guard reads, so it is refused outright.
 function decisionEdits(file, before, after) {
   const { heading, what, row } = DECISIONS[file.path];
@@ -560,10 +692,14 @@ function decisionEdits(file, before, after) {
   for (let index = start; index < (end < 0 ? lines.length : end); index += 1) if (row(lines[index])) guarded.add(index + 1);
   const inSection = (line) => line > start && line <= (end < 0 ? lines.length : end);
   const edits = [];
-  for (const { oldStart, removed, added } of file.hunks) {
+  for (const { oldStart, newStart, removed, added } of file.hunks) {
     const touched = removed.length ? removed.map((_, index) => oldStart + index) : [oldStart];
     const hit = touched.filter((number) => guarded.has(number) || (inSection(number) && added.some((line) => line.startsWith('## '))));
     for (const line of hit) edits.push({ line, detail: `${file.path}:${line}: ${what} ${removed.length ? 'changed' : 'added to'}` });
+    if (hit.length || !touched.some(inSection)) continue;
+    added.forEach((text, index) => {
+      if (row(text) || /^#+ /.test(text)) edits.push({ line: newStart + index, detail: `${file.path}:${newStart + index}: ${row(text) ? what : `a heading under ${heading.slice(3)}`} added` });
+    });
   }
   if (after.split('\n').filter((line) => line === heading).length > 1) edits.push({ hard: true, line: start + 1, detail: `${file.path}: a second "${heading}" heading, which would move the section the guard reads` });
   return edits;

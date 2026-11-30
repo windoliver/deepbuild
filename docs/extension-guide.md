@@ -4,7 +4,7 @@
 
 A package is a folder: `deepbuild.json`, its manifest in the one package envelope (an `owner/name` ID, a version, the digest of its files and, when signed, its publisher's key and signature), and its code: `index.ts` for TypeScript, or an executable `main` that speaks JSON-RPC 2.0 on stdio in any language. Every package outside DeepBuild's signed release runs sandboxed, out of process, whoever wrote it. Each method below is marked with the release it arrives in; a preview method can still change before a shipped piece of its release calls it.
 
-The installer refuses a package whose digest isn't its files', whose signature doesn't verify, or whose key isn't the one trusted for it; one that replaces a piece of the trusted ring (`app-shell`, `canvas-core`, `supervisor`, `installer`) or the done gate; one that conflicts with an installed package (`conflicts`); one that registers a check kind an installed package holds without declaring it `replaces` it; and one that runs on a kernel contract version (`kernel`) the kernel doesn't publish.
+The installer refuses a package whose digest isn't its files', whose signature doesn't verify, or whose key isn't the one trusted for it; one that replaces a piece of the trusted ring (`app-shell`, `canvas-core`, `supervisor`, `installer`) or the done gate; one that conflicts with an installed package (`conflicts`); one that registers a check kind an installed package holds without declaring it `replaces` it; and one that runs on a contract version (`kernel`) the core doesn't publish.
 
 ## Two worked examples
 
@@ -13,7 +13,7 @@ The same check twice, `ext.<plugin>.relative`: it passes when every input a chec
 - [`extension-guide/typescript`](extension-guide/typescript/): `index.ts`, calling `deep.registerCheck` in-process style through the `deep` object the host hands it.
 - [`extension-guide/json-rpc`](extension-guide/json-rpc/): `main`, a Python program that answers the host's `load` by calling `deep.registerCheck` over JSON-RPC, then answers each `run`.
 
-And a plug-in, [`extension-guide/plugin`](extension-guide/plugin/): a weather panel with a source behind a secret, a store, two actions, a schedule that sends a notice, a view with a page per city and a ⌘K command, its panel in `panel/main.js`, and its own tests in `tests/`.
+And an extension, [`extension-guide/plugin`](extension-guide/plugin/): a weather panel with a source behind a secret, a store, two actions, a schedule that sends a notice, a view with a page per city and a ⌘K command, its panel in `panel/main.js`, and its own tests in `tests/`.
 
 ## The manifest
 
@@ -27,7 +27,7 @@ Put them in `tests/`, each file named `*.test.ts` or `*.test.mjs`. A file's defa
 
 ## A panel's module
 
-A panel imports only `@deepbuild/panel`, DeepBuild's own module, by name: `import { View, div, v_flex } from "@deepbuild/panel"`, as `panel/main.js` does. It never names the toolkit under it, so a change of toolkit breaks no plug-in. A panel that imports the toolkit, or a name off the list below, is refused at install and again at load, naming the file and line, and for a name off the list the closest name on it. The list is checked in at `crates/deep-app/panel-catalog.json`, with every component the toolkit has that isn't offered and why.
+A panel imports only `@deepbuild/panel`, DeepBuild's own module, by name: `import { View, div, v_flex } from "@deepbuild/panel"`, as `panel/main.js` does. It never names the toolkit under it, so a change of toolkit breaks no extension. A panel that imports the toolkit, or a name off the list below, is refused at install and again at load, naming the file and line, and for a name off the list the closest name on it. The list is checked in at `crates/deep-app/panel-catalog.json`, with every component the toolkit has that isn't offered and why.
 
 - `View`: The class a panel's views extend: init(props, cx), render(cx).
 - `div`: A box element, styled by chained calls such as .p(8), .bg(color) and .child(x).
@@ -52,9 +52,11 @@ Its components, each with its props:
 
 A component whose script runs per frame, such as a table drawing each cell or a list drawing each row through a callback, is never offered: a panel's rows are data.
 
-## A first plug-in
+## A first extension
 
-Most plug-ins need few methods. Start with these 13, in this order.
+<a id="a-first-plug-in"></a>
+
+Most extensions need few methods. Start with these 13, in this order.
 
 ### `deep.on`
 
@@ -83,7 +85,7 @@ A JavaScript panel in the app, in the sidebar, the home screen, a tab or the lin
 
 In R1 · preview · `d1:b91a9a6d1bfbe5bfd0808335a7b1f6780a6b9282d48581ebfa3c5edbb58b9f10` · variants: `stream`, `polled`, `mcp`, `library`
 
-A source of readings, each with its unit, source and as-of time: polled from a host with a secret, a quota and a timeout, a stream read from a cursor, or an MCP tool counted as read. A polled source is one path on its host, query included, and its `parse(answer)` gets `{ status, headers, body }` and returns `{ value, unit }`: one finite number and its unit, such as `{ value: 187.25, unit: 'USD' }`. A list or a record is no reading, unless the source declares `shape: 'series'`: then `parse` returns `{ values, unit }`, up to 10,000 named numbers a call, which the hub keeps as one batch, each bound as `reading:<source>#<name>`. `while_shown: { every }`, at least 10 s, is a cadence the hub runs only while a view that binds the source is shown; one its quota can't serve is refused at install. A source's readings over time are its history, which the hub keeps: a chart draws from them, so a plug-in needs no source per point. A library source (`variant: 'library'`, asset.library@1, #1731) names its one host in the manifest, which the install grants, and gives `search(ctx, {words, kind, size_m, license, limit})` and `fetch(ctx, {id})`: they read the library's API through `ctx.fetch`, the hub's call to that host, and the hub downloads every file a fetch names, so a library's rows and licenses reach `deep_kinds` and the evidence store with no byte through the plug-in.
+A source of readings, each with its unit, source and as-of time: polled from a host with a secret, a quota and a timeout, a stream read from a cursor, or an MCP tool counted as read. A polled source is one path on its host, query included, and its `parse(answer)` gets `{ status, headers, body }` and returns `{ value, unit }`: one finite number and its unit, such as `{ value: 187.25, unit: 'USD' }`. A list or a record is no reading, unless the source declares `shape: 'series'`: then `parse` returns `{ values, unit }`, up to 10,000 named numbers a call, which the hub keeps as one batch, each bound as `reading:<source>#<name>`. `while_shown: { every }`, at least 10 s, is a cadence the hub runs only while a view that binds the source is shown; one its quota can't serve is refused at install. A source's readings over time are its history, which the hub keeps: a chart draws from them, so an extension needs no source per point. A library source (`variant: 'library'`, asset.library@1, #1731) names its one host in the manifest, which the install grants, and gives `search(ctx, {words, kind, size_m, license, limit})` and `fetch(ctx, {id})`: they read the library's API through `ctx.fetch`, the hub's call to that host, and the hub downloads every file a fetch names, so a library's rows reach the search of `deep_kinds`, and its licenses the fetch of `deep_job` and the evidence store with no byte through the extension.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -92,9 +94,9 @@ A source of readings, each with its unit, source and as-of time: polled from a h
 
 ### `deep.store`
 
-In R1 · preview · `d1:7b959c929cca7fc80f98820934c9c93e767a8866fadad5a3db367ccfe61e0900`
+In R1 · preview · `d1:9946e48b8044cc7dcc6d0076c43087700863408c89340785262481a5b21f4cde`
 
-The plug-in's own data, kept in the record under a kind and a schema that only moves forward.
+The extension's own data, kept in the record under a kind and a schema that only moves forward.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -116,7 +118,7 @@ Runs a job on a cadence: never overlapping, with a deadline per run and one catc
 
 Arrives in R2 · preview · `d1:5a52fe18cc22318cd0ccc42e606723a61abef05b0cd255a25489008cba588bb8`
 
-What panels, your words and agents' MCP tools can do to the plug-in's data. It declares read, change or send, and a change or send returns its report.
+What panels, your words and agents' MCP tools can do to the extension's data. It declares read, change or send, and a change or send returns its report.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -127,7 +129,7 @@ What panels, your words and agents' MCP tools can do to the plug-in's data. It d
 
 In R1 · preview · `d1:9d5f56c1393c2dc10d5439a7b123f1c677a1dce2c5b57c3efc307d4689a1ce43`
 
-A handle to a secret: the hub adds its value to the request, and the plug-in never sees it.
+A handle to a secret: the hub adds its value to the request, and the extension never sees it.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -200,19 +202,31 @@ Reads every source a view binds again now, each through its own quota.
 
 ### `deep.registerCheck`
 
-In R1 · stable · `d1:ef964cca49b77fd02010af414d06151d4e00e842b9714db30b16a99a920e797c`
+In R1 · stable · `d1:46c3dbcfad559c34095cc9d7c8428aaa48fd71662faa42a1e7aa6a186d629cc3`
 
 A check kind: its runner gets a spec and the checkout and returns the run's outcome, the tests it ran, each failure from the tool's own report and the evidence. The verdict is the core's, never the runner's.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `type` | string, `^[a-z][a-z0-9_.-]*$` | yes |
+| `options` | object | no |
 
 ### `deep.registerResolver`
 
 In R1 · preview · `d1:d746974fa9afd5e951f76f9af38954b0ad7f436f2120dc974da65e5ee39f856f`
 
 Answers an ask with an option and the decision that covers it. The core applies the answer only when that decision is active and of the ask's kind and scope; otherwise the ask reaches you.
+
+### `deep.registerPort`
+
+In R1 · preview · `d1:c1a0515e41f2a3869341f5cb779d2ce7e1098964f8aa4a1f1645968f95b4538c`
+
+An extension's side of a piece's port: `entries` and `rows`, the entries and occurrence rows it takes, and `sources`, the sources it gives for readings in, each one the extension registers. The piece must list each of them, and the port carries what the piece lists, which may be more. `sound` says whether its gear makes sound, which makes the extension a device gate owner whatever the document says. Registering opens nothing: a port opens only after a person clicks Connect on the app's prompt, and sends only while the piece plays live and forward, never on a seek, a replay or an export.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `name` | string, `^[a-z][a-z0-9_.-]*$` | yes |
+| `port` | object | yes |
 
 ### `deep.registerEnvironment`
 
@@ -301,13 +315,14 @@ An HTTP route served on 127.0.0.1, which reaches the package only once you turn 
 
 ### `deep.registerIndex`
 
-In R1 · preview · `d1:1e34ef8a97474d44b1cbff77e9b435e5e6b18ac4123956b0d29066f1a990dd5a`
+In R1 · preview · `d1:f7dfd566080cd23b59004326061db5bc647edea3ab65f8cf520f8773cb7cfe67`
 
 An index over the wiki: upsert claims, search with hits that name their sources, drop a source and rebuild from pages. The hub re-attaches each hit's provenance from the claim records, never from the index.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `name` | string, `^[a-z][a-z0-9_.-]*$` | yes |
+| `index` | object | yes |
 
 ### `deep.record.append`
 
@@ -353,7 +368,7 @@ Reads one of the package's settings.
 
 In R1 · preview · `d1:ac1335306776e0ed3ee5cdeba7b615c6f0dfde8fcd5c367f3f6f513bf15ec830`
 
-Writes one item of the plug-in's own store under its key, checked against the store's schema and tied to the action call that wrote it.
+Writes one item of the extension's own store under its key, checked against the store's schema and tied to the action call that wrote it.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -365,7 +380,7 @@ Writes one item of the plug-in's own store under its key, checked against the st
 
 In R1 · preview · `d1:c730609691c50bf822922c5ed1f8c3f9a1b0e16003aaf842b0905856483fc6cf`
 
-Reads the latest item of the plug-in's own store under a key, or nothing when there is none.
+Reads the latest item of the extension's own store under a key, or nothing when there is none.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -376,17 +391,27 @@ Reads the latest item of the plug-in's own store under a key, or nothing when th
 
 In R1 · preview · `d1:3a6e7074261baae03245f92663edcc20c0c3c888edcd18c537680339239048b9`
 
-Reads the latest item under every key of the plug-in's own store.
+Reads the latest item under every key of the extension's own store.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `kind` | string, `^ext\.[a-z0-9_-]+\.[a-z][a-z0-9_]*$` | yes |
 
+### `deep.schedule.read`
+
+In R1 · preview · `d1:05a2343b28cd68859192ba8971bcbac01e101886005a29242a5fd1c2cc72e493`
+
+Reads a source the job declared among its readings, for the run under way: a job calls it as its context's `read`, and outside a run it is refused. Listing `deep.schedule` in `requires.preview` covers it.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `source` | string, `^[a-z][a-z0-9_.-]*$` | yes |
+
 ### `deep.runner.run`
 
 In R1 · preview · `d1:867ba9b60a91e097afdb8ecb28794259d5f1bfa59f66065c0ede01b825b56ea0`
 
-A model job on your own agent, headless on your plan, with its inputs by handle, a budget in USD and a deadline in ms. Each handle is checked against the plug-in's grant before the job starts. The job answers one JSON object, `{ value, cites }`; the plug-in gets a reading, `{ handle, value, cites, as_of, stale_at }`, as old as the oldest reading it cites, citing only handles its grant reaches. A job that fails rejects with its stop cause, never with text.
+A model job on your own agent, headless on your plan, with its inputs by handle, a budget in USD and a deadline in ms. Each handle is checked against the extension's grant before the job starts. The job answers one JSON object, `{ value, cites }`; the extension gets a reading, `{ handle, value, cites, as_of, stale_at }`, as old as the oldest reading it cites, citing only handles its grant reaches. A job that fails rejects with its stop cause, never with text.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -507,6 +532,17 @@ For a check runner: a piece played headless in a replica on its virtual clock, a
 | `doc` | string | yes |
 | `run` | object | yes |
 
+### `deep.source.ask`
+
+Arrives in R6 · preview · `d1:d0835533deaa7af647e1972af79858f1e2f367ea8118be8b50466f1db38390cb`
+
+An extension asks a model source its manifest lists for a reply to a prompt. The hub makes the call, from a recording when replaying, and the extension gets the answer's status and body, or no answer and why; it never reaches the network itself.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `name` | string | yes |
+| `request` | object | yes |
+
 ## Slots
 
 Each kind of thing a package registers fills a slot: its interface with a frozen digest, how many pieces may fill it, its kit in the conformance package and the planted wrong fills that kit must fail. A second fill of a slot that takes one is refused at install unless its manifest says it replaces the first.
@@ -520,7 +556,7 @@ Each kind of thing a package registers fills a slot: its interface with a frozen
 | `deep.registerSource` | `mcp` | `reading.source@1` | many | `reading.source@1` | `stale-mcp-digest` | R2 |
 | `deep.registerSource` | `library` | `asset.library@1` | many | `asset.library@1` | `measures-by-download`, `reports-cc0`, `keeps-unsized`, `drops-sidecars` | R6 |
 | `deep.registerEnvironment` | - | `environment@1` | one | `environment@1` | `ready-before-health`, `unleased-port`, `leaves-grandchild`, `starts-in-worktree` | R1 |
-| `deep.registerView` | - | `panel@1` | many | `panel@1` | `reaches-network`, `runs-a-program`, `moves-focus-unasked`, `draws-outside`, `covers-the-card` | R1 |
+| `deep.registerView` | - | `panel@1` | many | `panel@1` | `reaches-network`, `runs-a-program`, `moves-focus-unasked`, `draws-outside`, `covers-the-card`, `presses-with-no-name`, `draws-faint-text`, `presses-by-pointer-only` | R1 |
 | `deep.registerAdapter` | - | `adapter@1` | one per agent | `adapter@1` | `duplicate-event-id`, `event-after-stop`, `answer-to-other-session`, `steer-outlives-interrupt`, `acknowledged-without-sign` | R1 |
 | `deep.registerRoute` | - | `route@1` | many | `route@1` | `no-status`, `answers-any-method`, `get-changes-state` | R1 |
 | `deep.registerIndex` | - | `index@1` | one | `index@1` | `keeps-dropped-source`, `sourceless-hit`, `stale-after-upsert`, `rebuild-is-a-no-op` | R1 |
@@ -529,3 +565,4 @@ Each kind of thing a package registers fills a slot: its interface with a frozen
 | `deep.registerJobTool` | - | `job.kind@1` | many per kind | `job.kind@1` | `lowercases-last-letter` | R6 |
 | `deep.registerChannel` | - | `channel@1` | many | `channel@1` | `delivered-without-ack`, `signed-without-signature` | R2 |
 | `deep.registerStateSource` | - | `state-source@1` | many | `state-source@1` | `undo-fails`, `first-read-kept`, `compare-sees-nothing` | R2 |
+| `deep.registerPort` | - | `port@1` | many, at most 8 on a document | `port@1` | `sends-on-seek` | R6 |

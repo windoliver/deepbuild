@@ -2,7 +2,9 @@
 // A claim's checks as the receipt reads them from the record, a check proven on a stand-in marked so (#874).
 import { fixtures, type JsonValue } from '@deepbuild/contracts';
 import { openRecord, testStorage, type Connection } from '@deepbuild/record';
+import type { LineState } from '@deepbuild/verdicts';
 import { describe, expect, it } from 'vitest';
+import { SLOT_WAIT } from '@deepbuild/readings';
 import { claimState, isStatusQuestion, statusAnswer } from '../src/verdict-chat.js';
 
 describe('isStatusQuestion', () => {
@@ -35,6 +37,20 @@ describe('statusAnswer', () => {
     expect(statusAnswer({ ...claim, verdictAt: 0 }, { ...facts, now: 7_200_000 })).toContain('(for 2h)');
     expect(statusAnswer({ ...claim, verdictAt: 0 }, { ...facts, now: 2 * 86_400_000 })).toContain('(for 2d)');
   });
+  it("a line too wide for the room the count leaves gives its reasons way, never its outcome, and ends in the count (#1810)", () => {
+    const answer = (state: LineState) =>
+      statusAnswer({ task: 'task:T', session: facts.session, created: 10_000, checks: [], verdictAt: 40_000, state }, { ...facts, needsYou: 3 }).split('\n')[0]!;
+    const held = answer({ outcome: null, requirements: [], running: [], held: [{ check: 'e2e', reason: 'the pool is full, its lease is held by another run' }, { check: 'unit', reason: 'the pool is full, its lease is held by another run' }] });
+    expect(held).toBe('says done · 2 checks wait for the loop · next: DeepBuild (for 1m) · needs you: 3');
+    const four = [1, 2, 3, 4].map((n) => ({ req: `req:D#R${n}`, outcome: 'PASS' as const, smallest: null, points_to: null }));
+    const watch = answer({ outcome: 'PASS', requirements: four, running: [], tests: 12, watch: { why: "hooks don't reach DeepBuild", unsent: false } });
+    expect(watch).toBe('watch-only · PASS 4/4 · 12 tests · next: you (for 1m) · needs you: 3');
+    // Narrower than what it never drops, the line keeps it whole, as #83's does, with its reasons, since dropping them
+    // wouldn't make it fit, and still ends in the count.
+    const twelve = Array.from({ length: 12 }, (_, n) => ({ req: `req:D#R${n + 1}`, outcome: 'INCONCLUSIVE' as const, smallest: null, points_to: null }));
+    const inconclusive = answer({ outcome: 'INCONCLUSIVE', requirements: twelve, running: [], watch: { why: "hooks don't reach DeepBuild", unsent: false } });
+    expect(inconclusive).toBe(`watch-only: hooks don't reach DeepBuild · not verified: ${twelve.map((_, n) => `R${n + 1}`).join(', ')} · INCONCLUSIVE 0/12 (for 1m) · needs you: 3`);
+  });
 });
 
 describe('claimState', () => {
@@ -63,6 +79,34 @@ describe('claimState', () => {
         { check: '.deepbuild/checks/seq-number.sh', outcome: 'passed' },
         { check: '.deepbuild/checks/health.sh', outcome: 'passed', stand_in: true },
       ]);
+    } finally {
+      await r.close();
+    }
+  });
+
+  it('a place that waits for a slot reads queued, with its requirement\'s drafted time, never held for a loop; a check about to start reads running (#3562)', async () => {
+    const T = 1_760_013_451_123;
+    const r = await openRecord({ path: 'record.db', now: () => T, storage: testStorage() });
+    try {
+      const core: Connection = { writer: 'core', actor: 'you', scope: 'you' };
+      const fixture = (name: string) => fixtures(name)[0] as { v: number; id: string; kind: string; ts: number; data: Record<string, JsonValue> };
+      const at = (e: ReturnType<typeof fixture>, id: string, data: Record<string, JsonValue> = {}) => ({ v: e.v, id, kind: e.kind, ts: T, data: { ...e.data, ...data } });
+      await r.append(core, at(fixture('definition.locked@4'), '01K74FKZVK8Q2X5R7M3N9P4T60'));
+      const claim = '01K74FKZVK8Q2X5R7M3N9P4T62';
+      await r.append(core, at(fixture('claim.made@3'), claim));
+      // seq-number.sh, drafted at 1.2 s, waits for a slot; health.sh waits for a wake-up; a place a newer snapshot took waits for nothing.
+      const held = fixture('check.held@1');
+      const place = (id: string, data: Record<string, JsonValue>) => r.append(core, { ...at(held, `01K74FKZVK8Q2X5R7M3N9P4T${id}`, { claim: `claim:${claim}`, ...data }), subject: `claim:${claim}` });
+      await place('63', { check: '.deepbuild/checks/seq-number.sh', reason: SLOT_WAIT });
+      await place('64', { check: '.deepbuild/checks/health.sh' });
+      await place('65', { check: '.deepbuild/checks/old.sh', snapshot: 'older', reason: SLOT_WAIT, replaced_by: held.data.snapshot! });
+      const state = await claimState((q) => r.raw(q), claim, new Map(), ['.deepbuild/checks/e2e.sh']);
+      expect(state?.state.queued).toEqual([{ check: '.deepbuild/checks/seq-number.sh', about_s: 1.2 }]);
+      expect(state?.state.held).toEqual([{ check: '.deepbuild/checks/health.sh', reason: 'wake-up' }]);
+      expect(state?.state.running).toEqual([{ check: '.deepbuild/checks/e2e.sh', about_s: null }]);
+      // Once the place has its slot it is queued no more.
+      await place('66', { check: '.deepbuild/checks/seq-number.sh', reason: SLOT_WAIT, started_at: T, started_by: 'slot' });
+      expect((await claimState((q) => r.raw(q), claim, new Map()))?.state.queued).toBeUndefined();
     } finally {
       await r.close();
     }

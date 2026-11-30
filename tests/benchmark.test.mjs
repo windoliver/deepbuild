@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { compare, judgeLimit, judgeTask, measure, measureOnce, parseCpuMs, parsePeakRss, summarize, validateBudgets } from '../scripts/benchmark.mjs';
+import { judgeWork } from '../scripts/benchmark.mjs';
 
 const budget = { id: 'startup', command: ['binary'], margin: 0.5, limits: { peakBytes: 10_000_000 }, initialReason: 'First measured executable in issue #12.' };
 const config = { tasks: [budget] };
@@ -149,6 +150,28 @@ test('the measured preflight workload has its own frozen time and peak-memory bu
   assert.throws(() => compare(workload, { elapsedMs: 300_000, peakBytes: 1000 }, null, ['elapsedMs', 'peakBytes']), /elapsedMs/);
 });
 
+test('a preflight budget that already moved once moves again only by an approved proposal that records a measured full run (#3137)', () => {
+  const preflight = { margin: 0.5, limits: { elapsedMs: 900_000 }, initialReason: 'First complete local workload measurement.', changeReason: 'Raised from 300 s once.' };
+  const base = { ...config, preflight };
+  const run = { date: '2026-11-23', machine: 'Mac17,10', load: 3.5, elapsedMs: 1_620_000 };
+  const moved = { ...config, preflight: { ...preflight, limits: { elapsedMs: 1_800_000 }, changeReason: 'Raised to 1,800 s by the full run measured on 2026-11-23.', measured: run } };
+  const approval = 'benchmarks/budgets.json › preflight › elapsedMs 900000 → 1800000';
+  validateBudgets(moved, base, [approval]);
+  // With no approval, or one for another move, the move is refused, naming the item that would approve it.
+  assert.throws(() => validateBudgets(moved, base), new RegExp(`preflight.*Approves: ${approval}`));
+  assert.throws(() => validateBudgets(moved, base, ['benchmarks/budgets.json › preflight › elapsedMs 900000 → 1700000']), /Approves: benchmarks\/budgets\.json › preflight › elapsedMs 900000 → 1800000/);
+  // An approved move that doesn't record a measured full run on a reference Mac at a load below its cores is refused.
+  const unmeasured = [undefined, {}, { ...run, machine: 'Mac14,2' }, { ...run, load: 18 }, { ...run, load: undefined }, { ...run, date: 'yesterday' }, { ...run, elapsedMs: 0 }];
+  for (const measured of unmeasured) assert.throws(() => validateBudgets({ ...moved, preflight: { ...moved.preflight, measured } }, base, [approval]), /preflight.*measured/, JSON.stringify(measured));
+  // The run of an earlier move, or its reason, isn't this move's.
+  const twice = { ...base, preflight: { ...moved.preflight } };
+  const again = { ...config, preflight: { ...moved.preflight, limits: { elapsedMs: 2_400_000 }, changeReason: 'Raised again.' } };
+  assert.throws(() => validateBudgets(again, twice, ['benchmarks/budgets.json › preflight › elapsedMs 1800000 → 2400000']), /preflight.*measured/);
+  assert.throws(() => validateBudgets({ ...moved, preflight: { ...moved.preflight, changeReason: preflight.changeReason } }, base, [approval]), /preflight.*reason/);
+  // Only the limits move: a wider margin or a new first reason is refused, approved or not.
+  for (const change of [{ margin: 0.75 }, { initialReason: 'Reset' }]) assert.throws(() => validateBudgets({ ...moved, preflight: { ...moved.preflight, ...change } }, base, [approval]), /preflight/);
+});
+
 test('a CPU reading of 0 is a run shorter than time\'s 10 ms resolution, not a missing one (#1421)', () => {
   const workload = { id: 'preflight', margin: 0.5, limits: {} };
   const keys = ['cpuMs', 'peakBytes'];
@@ -242,4 +265,26 @@ test('a budget whose sides ran at different QoS reads INCONCLUSIVE, never PASS',
   const { instructions } = judgeTask(task, { ...task, command: ['/usr/sbin/taskpolicy', '-t', '0', '-l', '0', ...awk] }, process.cwd(), process.cwd());
   assert.equal(instructions.status, 'INCONCLUSIVE', JSON.stringify(instructions));
   assert.match(instructions.reason, /utility QoS and the merge base \d+% at legacy.*the counts alone read PASS/, instructions.reason);
+});
+
+test('a benchmark\'s first report is compared as before, and one that stops reporting, or reports a count on one side only, reads INCONCLUSIVE (#3537)', () => {
+  assert.equal(judgeWork('first', { records: 3000 }, undefined), null);
+  const stopped = judgeWork('stopped', undefined, { records: 3000 });
+  assert.equal(stopped?.status, 'INCONCLUSIVE', JSON.stringify(stopped));
+  assert.match(stopped.reason, /the change's runs report no work and the merge base's records 3000/);
+  const added = judgeWork('added', { records: 3000, bytes: 5 }, { records: 3000 });
+  assert.equal(added?.status, 'INCONCLUSIVE', JSON.stringify(added));
+  assert.match(added.reason, /bytes is 5 on the change and none on the merge base/);
+  assert.equal(judgeWork('added', { records: 3000, bytes: 5 }, { records: 3000 }, ['benchmarks/budgets.json › added › work.bytes none → 5'])?.status, 'PASS');
+});
+
+test('sides that report unlike work are not compared, a rise included (#3537)', () => {
+  const counting = (rounds, records) => ['/bin/sh', '-c', `i=0; while [ $i -lt ${rounds} ]; do i=$((i+1)); done; echo '{"work":{"records":${records}}}'`];
+  const task = (command) => ({ id: 'grown', command, margin: 0.5, limits: {}, initialReason: 'A test.' });
+  const base = task(counting(2_000, 3));
+  const like = judgeTask(task(counting(30_000, 3)), base, process.cwd(), process.cwd());
+  assert.match(String(like.regression), /regressed beyond base/, JSON.stringify(like.work));
+  const unlike = judgeTask(task(counting(30_000, 45)), base, process.cwd(), process.cwd());
+  assert.equal(unlike.work?.status, 'INCONCLUSIVE', JSON.stringify(unlike.work));
+  assert.deepEqual([unlike.regression, unlike.instructions, unlike.outcome?.status], [null, null, 'INCONCLUSIVE']);
 });

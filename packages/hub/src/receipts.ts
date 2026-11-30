@@ -15,7 +15,7 @@ type Obj = Record<string, unknown>;
 
 /** The writes with an effect, each with the event kinds that carry it out: the first of them carries its receipt. */
 const WRITES: ReadonlyMap<string, readonly string[]> = new Map([
-  ['ask.answer', ['ask.answered']], ['ask.undo', ['default.undone']], ['decision.overrule', ['decision.overruled']],
+  ['ask.answer', ['ask.answered']], ['ask.undo', ['default.undone', 'approval.withdrawn']], ['decision.overrule', ['decision.overruled']],
   ['offer.save', ['ask.answered']], ['run.start', ['run.started']], ['staged.undo', ['staged.undone']], ['session.note', ['session.note']],
 ]);
 
@@ -95,7 +95,7 @@ export class Writes {
 }
 
 /** What a write made from a view names: the newest change to its target after that view. */
-export interface Change { kind: string; log_pos: number; ts: number; data: Obj }
+interface Change { kind: string; log_pos: number; ts: number; data: Obj }
 
 /**
  * A write made from a view (#1577): an undo, an overrule or a staged undo carries `view`, the log position of what you

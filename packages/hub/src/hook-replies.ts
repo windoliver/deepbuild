@@ -1,8 +1,8 @@
 // Hook replies formatted for the agent: the hub's settled reply, with the core's or an extension's words.
-import { isRecord as isObj } from '@deepbuild/contracts/runtime';
+import { isRecord as isObj } from '@deepbuild/contracts/json';
 import type { Part } from './context-fit.js';
 import { heavyDenial } from './heavy.js';
-import { adapterOf } from './adapter-facts.js';
+import { adapterOf } from './socket-adapters.js';
 import type { Reply as WaitReply } from './waits.js';
 import { line, type ExtensionReply, type HookMeta, type Plant } from './wire.js';
 
@@ -29,7 +29,7 @@ export function heavyReply(meta: HookMeta, ruled: string, rewrites: boolean, pla
 }
 
 /** A warn entry's words in the guard entries' reply to a call no entry blocks, or none. */
-export const warnings = (ruled: string): string[] => {
+const warnings = (ruled: string): string[] => {
   const stdout = String((JSON.parse(ruled) as Obj).stdout ?? '');
   const said = stdout ? (JSON.parse(stdout) as { hookSpecificOutput?: { additionalContext?: unknown } }).hookSpecificOutput?.additionalContext : undefined;
   return typeof said === 'string' ? [said] : [];

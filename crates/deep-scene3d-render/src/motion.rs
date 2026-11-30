@@ -16,8 +16,8 @@ const SHADER: &str = include_str!("motion.wgsl");
 pub const MOTION_PASS: &str = "scene3d.motion";
 const VELOCITY: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const TILES: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-const RESOLVED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
+deep_gpu::paired! { uniform: "motion.wgsl", U;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Uniform {
@@ -30,11 +30,15 @@ struct Uniform {
     size: [f32; 4],
     tile: [u32; 4],
 }
+}
 
+deep_gpu::paired! { instance:
+    INSTANCE => "motion.wgsl", vs { rows: [t0, t1, t2, o0, o1, o2, c0, c1, c2] };
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Instance {
     rows: [[f32; 4]; 9],
+}
 }
 
 const INSTANCE: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
@@ -55,9 +59,26 @@ struct Pipes {
 #[derive(Clone)]
 struct Draw {
     at: wgpu::Buffer,
-    sides: Option<(Mesh, Mesh)>,
+    sides: Option<(wgpu::Buffer, wgpu::Buffer)>,
     indices: wgpu::Buffer,
     count: u32,
+}
+
+/// A pre-skin's vertices as the velocity passes read them (#2657): its positions alone, each at a
+/// whole vertex's stride so its draw shares the mesh at t's pipelines and indices. Those passes
+/// read nothing else, so it derives no tangent and makes no index buffer.
+fn side(device: &Device, m: &deep_canvas_scene3d::geom::Mesh) -> wgpu::Buffer {
+    let mut v = vec![0f32; m.positions.len() * FLOATS];
+    for (out, p) in v.as_chunks_mut::<FLOATS>().0.iter_mut().zip(&m.positions) {
+        out[..3].copy_from_slice(&p.map(|x| x as f32));
+    }
+    device
+        .device
+        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d.motion side"),
+            contents: bytemuck::cast_slice(&v),
+            usage: wgpu::BufferUsages::VERTEX,
+        })
 }
 
 /// A frame's velocity pass and resolve, ready to record.
@@ -83,8 +104,6 @@ struct Targets {
     depth: wgpu::TextureView,
     tile_max: wgpu::TextureView,
     near: wgpu::TextureView,
-    resolved: wgpu::Texture,
-    resolved_view: wgpu::TextureView,
 }
 
 /// The core's velocity target's format (#431): each pixel's travel in px, two half floats.
@@ -170,7 +189,7 @@ pub struct MotionPass {
     /// with the velocity and linear targets they bind.
     blur: Option<Held>,
     binds: Option<(
-        [wgpu::TextureView; 2],
+        [wgpu::TextureView; 3],
         wgpu::BindGroup,
         [wgpu::BindGroup; 3],
     )>,
@@ -272,21 +291,23 @@ fn draw_list(
     device: &Device,
     scene: &Scene,
     motion: &Motion,
-    meshes: &std::collections::BTreeMap<Shape, Mesh>,
+    meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
+    skip_elements: bool,
 ) -> (Vec<Draw>, Vec<Instance>) {
     let mut draws = Vec::new();
     let mut instances: Vec<Instance> = Vec::new();
     for s in scene.layers.iter().flat_map(|l| &l.solids) {
-        if s.cast_only || s.alpha <= 0.0 {
+        // #458's planted path: an instancer's elements, `<instancer>#<id>`, are left out.
+        if s.cast_only || s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
             continue;
         }
-        let (Some(m), Some(at)) = (meshes.get(&s.shape), motion.solids.get(&s.id)) else {
+        let (Some(m), Some(at)) = (meshes.peek(&s.shape), motion.solids.get(&s.id)) else {
             continue;
         };
         let sides = at
             .meshes
             .as_ref()
-            .map(|(o, c)| (Mesh::of(device, o), Mesh::of(device, c)));
+            .map(|(o, c)| (side(device, o), side(device, c)));
         let (t, o, c) = (rows(&s.model), rows(&at.open), rows(&at.close));
         instances.push(Instance {
             rows: [t[0], t[1], t[2], o[0], o[1], o[2], c[0], c[1], c[2]],
@@ -433,8 +454,9 @@ impl MotionPass {
         device: &Device,
         scene: &Scene,
         wanted: bool,
-        meshes: &std::collections::BTreeMap<Shape, Mesh>,
+        meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
         size: [u32; 2],
+        skip_elements: bool,
     ) -> Option<TargetFrame> {
         if !wanted {
             self.travel = None;
@@ -513,7 +535,7 @@ impl MotionPass {
             self.compiled.push("scene3d.velocity");
         }
         let pipe = self.target.clone().expect("built above");
-        let (draws, instances) = draw_list(device, scene, motion, meshes);
+        let (draws, instances) = draw_list(device, scene, motion, meshes, skip_elements);
         let uniform = uniform_of(scene, motion, size, 1, size);
         let (held, bind) = self.travel.get_or_insert_with(|| {
             let held = Held::new(d, "scene3d.velocity uniform");
@@ -542,8 +564,9 @@ impl MotionPass {
         &mut self,
         device: &Device,
         scene: &Scene,
-        meshes: &std::collections::BTreeMap<Shape, Mesh>,
+        meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
         linear: &wgpu::TextureView,
+        resolved: &(wgpu::Texture, wgpu::TextureView),
         size: [u32; 2],
     ) -> Option<Frame> {
         // A frame that doesn't blur lets go of the blur's buffers and of the targets its bind
@@ -559,7 +582,7 @@ impl MotionPass {
             pipes.draw.clone(),
             [pipes.tile.clone(), pipes.near.clone(), pipes.gather.clone()],
         );
-        let (draws, instances) = draw_list(device, scene, motion, meshes);
+        let (draws, instances) = draw_list(device, scene, motion, meshes, false);
         let tile = motion.tile_px.max(1);
         let tiles = [size[0].div_ceil(tile), size[1].div_ceil(tile)];
         let uniform = uniform_of(scene, motion, size, tile, tiles);
@@ -575,13 +598,6 @@ impl MotionPass {
         {
             use wgpu::TextureUsages as T;
             let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-            let resolved = texture(
-                d,
-                "scene3d.motion resolved",
-                size,
-                RESOLVED,
-                T::STORAGE_BINDING | T::COPY_SRC,
-            );
             self.targets = Some(Targets {
                 size,
                 tiles,
@@ -613,16 +629,14 @@ impl MotionPass {
                     TILES,
                     T::STORAGE_BINDING | T::TEXTURE_BINDING,
                 )),
-                resolved_view: view(&resolved),
-                resolved,
             });
         }
         let tg = self.targets.as_ref().expect("made above");
         let (velocity_view, tile_view, near_view, resolved_view) =
-            (&tg.velocity, &tg.tile_max, &tg.near, &tg.resolved_view);
-        // The targets are made together, so a frame whose velocity and linear targets hold
-        // binds as the last one did.
-        let bound = [velocity_view, linear];
+            (&tg.velocity, &tg.tile_max, &tg.near, &resolved.1);
+        // The targets are made together, so a frame whose velocity, linear and resolved targets
+        // hold binds as the last one did.
+        let bound = [velocity_view, linear, resolved_view];
         let (draw_bind, binds) = match &self.binds {
             Some((held, draw, binds)) if held.iter().eq(bound) => (draw.clone(), binds.clone()),
             _ => {
@@ -683,7 +697,7 @@ impl MotionPass {
             binds,
             velocity: velocity_view.clone(),
             depth: tg.depth.clone(),
-            resolved: tg.resolved.clone(),
+            resolved: resolved.0.clone(),
             tiles,
             size,
         })
@@ -724,7 +738,7 @@ impl TargetFrame {
         pass.set_vertex_buffer(3, self.instances.slice(..));
         for (k, dr) in self.draws.iter().enumerate() {
             let (o, c) = match &dr.sides {
-                Some((o, c)) => (&o.vertices, &c.vertices),
+                Some((o, c)) => (o, c),
                 None => (&dr.at, &dr.at),
             };
             pass.set_vertex_buffer(0, dr.at.slice(..));
@@ -785,7 +799,7 @@ impl Frame {
             pass.set_vertex_buffer(3, self.instances.slice(..));
             for (k, dr) in self.draws.iter().enumerate() {
                 let (o, c) = match &dr.sides {
-                    Some((o, c)) => (&o.vertices, &c.vertices),
+                    Some((o, c)) => (o, c),
                     None => (&dr.at, &dr.at),
                 };
                 pass.set_vertex_buffer(0, dr.at.slice(..));
@@ -798,6 +812,7 @@ impl Frame {
         end(encoder, q);
         let q = query(encoder);
         {
+            deep_gpu::counted::compute_pass();
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("scene3d.motion resolve"),
                 timestamp_writes: q.as_ref().and_then(|q| q.compute_pass_timestamp_writes()),

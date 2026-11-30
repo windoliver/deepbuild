@@ -1,17 +1,17 @@
 // A plug-in's model jobs (#366): `deep.runner.run` goes to the runner R1 built, on your own agent, headless on your
 // plan. Here are the job's shape as the plug-in gives it, the prompt the agent reads and what its run answered. The
 // host checks each handle against the plug-in's grant before any of this, and filters what the answer cites after.
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Event, type RecordStore } from '@deepbuild/record';
 import type { JobRecord, Runner } from '@deepbuild/runner';
-import type { Supervisor } from '@deepbuild/supervisor';
+import type { Supervisor, Used } from '@deepbuild/supervisor';
 import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
-import { buildOf, counterOf, encodedInputs, fixtureInputs, kindOf, paramsOf, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Weight } from './job-kinds.js';
+import { buildOf, counterOf, encodedInputs, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
   record: RecordStore; now(): number; runner: Runner | undefined;
@@ -124,11 +124,41 @@ const JOB_MS = 120_000;
 const JOB_OUT = 64 * 1024 * 1024; // #154: a 60 s stereo 24-bit stem, as base64, passes 16 MiB
 /** The longest stderr line read for a counter (#1925); a counter's line is far shorter. */
 const COUNTER_LINE = 4096;
-/** A tool's answer, `{outputs}` with each output's bytes in base64, as bytes by name. */
+/**
+ * A tool's answer, `{outputs}` with each output's bytes in base64, as bytes by name. A tool refuses an input by
+ * answering `{refused}` instead (#3035), naming what in it, as a tool's host does with a 422.
+ */
 function outputsOf(tool: string, answer: unknown): Record<string, Uint8Array> {
-  const outputs = (typeof answer === 'object' && answer !== null ? answer as { outputs?: unknown } : {}).outputs;
+  const { outputs, refused } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown };
+  if (typeof refused === 'string') throw Object.assign(Error(refused), { name: 'JobRefused' });
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
   return Object.fromEntries(Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))]));
+}
+/**
+ * Where a tool's output and a fixture's expected one first differ, when both are a JSON object or list (#3035): the
+ * path, and what each holds there, so a refusal names the thing the tool got wrong. Undefined for any other bytes.
+ */
+function firstDifference(wrote: string, expected: string): string | undefined {
+  const nested = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+  let a: unknown;
+  let b: unknown;
+  try { [a, b] = [JSON.parse(wrote), JSON.parse(expected)]; } catch { return undefined; }
+  if (!nested(a) || !nested(b)) return undefined;
+  const show = (v: unknown): string => (JSON.stringify(v) ?? 'nothing').slice(0, 200);
+  const walk = (x: unknown, y: unknown, path: string): string | undefined => {
+    const lists = Array.isArray(x) && Array.isArray(y);
+    // Lists of two lengths differ at the first place their entries do, each entry whole.
+    if (nested(x) && nested(y) && Array.isArray(x) === Array.isArray(y) && !(lists && x.length !== y.length)) {
+      for (const k of new Set([...Object.keys(y), ...Object.keys(x)])) {
+        const found = walk(x[k], y[k], `${path}/${k}`);
+        if (found) return found;
+      }
+      return undefined;
+    }
+    if (lists) return (y as unknown[]).concat(x).map((_, i) => i).filter((i) => show(x[i]) !== show(y[i])).map((i) => `${path}/${i}: it wrote ${show(x[i])}, where the fixture expects ${show(y[i])}`)[0];
+    return show(x) === show(y) ? undefined : `${path}: it wrote ${show(x)}, where the fixture expects ${show(y)}`;
+  };
+  return walk(a, b, '');
 }
 /** A run its tool's host holds BLOCKED (#509), such as a word an engine has no pronunciation for: the host's cause. */
 class JobBlocked extends Error {
@@ -144,6 +174,8 @@ export interface JobListing { kind: string; plugin: string; descriptor: JobKind;
 
 interface JobToolsOptions {
   entries: Readonly<Record<string, Entry>>; supervisor: Supervisor; home: string; now(): number; files: HostFiles; plant: string | undefined;
+  /** The hub's canvas core (#518): a kind whose qualification names a core call is qualified there. */
+  canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
 /** Qualified tool builds and their bounded process/host calls. */
 export class JobTools {
@@ -167,10 +199,10 @@ export class JobTools {
     return paramsOf(held.descriptor.schema.params, value);
   }
 
-  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void): Promise<Record<string, Uint8Array>> {
+  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
     const { folder, held } = this.jobTool(tool, kind);
     if (held.provider && !call) throw Error(`${tool} calls ${held.provider}, so its run needs its submission key and call journal`);
-    return this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call } : undefined, stop, watch);
+    return this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call } : undefined, stop, watch, usage);
   }
 
   async jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }> {
@@ -224,12 +256,16 @@ export class JobTools {
    * that calls a provider is also given `call` (#1923), and may reach that one host and write its call journal's folder.
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
-  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void): Promise<Record<string, Uint8Array>> {
+  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
     const input = Buffer.from(JSON.stringify({ params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) }));
     // A tool off the machine (#1924): one POST of the same object to its URL, answered the same way.
     if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', input.toString('utf8')));
+    // A tool of the canvas core (#518) takes its input while an export draws: only an export runs it.
+    if ('core' in tool.run) throw Error(`${tool.tool} runs in the canvas core while an export draws, so no job runs it on its own`);
     const { supervisor } = this.options;
-    const dir = join(folder, tool.run.dir);
+    // By its real path (#3005): node gives a tool its own real path as import.meta.url but argv[1] as spelled, so a
+    // tool under a symlinked hub home that checks it is the main module would see two paths and never run.
+    const dir = realpathSync(join(folder, tool.run.dir));
     const run = `run:${ulid(this.options.now())}`;
     const out: Buffer[] = [];
     let size = 0;
@@ -261,6 +297,8 @@ export class JobTools {
       if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
       if (exit.code !== 0) throw Error(`${tool.tool} exited ${exit.code ?? exit.signal}`);
     } finally {
+      const used = usage && supervisor.used(run);
+      if (used) usage(used);
       stop?.removeEventListener('abort', end);
       await supervisor.cleanup(run).catch(() => undefined);
     }
@@ -269,12 +307,33 @@ export class JobTools {
     try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
     return outputsOf(tool.tool, answer);
   }
+  /**
+   * A tool's qualification by the canvas core (#518): the core's `call` on the tool by name, with a plug-in's program
+   * handed over as the host runs it. Nothing the tool says counts: the core reads its delivery back. Undefined when it
+   * qualifies, else why it doesn't.
+   */
+  private async coreQualifies(call: string, kind: string, tool: string, descriptor: JobTool, folder: string): Promise<string | undefined> {
+    if (!this.options.canvas) return 'this hub has no canvas core to qualify it on';
+    const d = descriptor as JobTool & { codecs?: unknown; containers?: unknown; hardware?: unknown; input?: unknown; frame_delay?: unknown };
+    const dir = 'dir' in d.run ? realpathSync(join(folder, d.run.dir)) : ''; // as runTool spawns it (#3005)
+    const program = 'dir' in d.run ? [{ kind, tool, codecs: d.codecs, containers: d.containers, hardware: d.hardware, input: d.input, frame_delay: d.frame_delay, argv: [process.execPath, join(dir, d.run.entry)], cwd: dir }] : [];
+    let reply: Record<string, unknown>;
+    try { reply = await this.options.canvas({ call, tool, job_tools: program }); } catch (e) { return message(e); }
+    if (reply.outcome === 'qualified') return undefined;
+    return `the canvas core answers ${JSON.stringify(reply).slice(0, 600)}`;
+  }
   async qualify(entry: Entry, manifest: Manifest, ext: Ext): Promise<HeldJobs> {
     const refuse = (why: string): never => { throw Error(`${why}, so ${entry.id}@${entry.version} isn't installed`); };
     const kinds: HeldJobs['kinds'] = {};
     for (const kind of manifest.jobs ?? []) {
       if (!ext.jobKinds.has(kind)) refuse(`${entry.id}'s manifest declares the job kind ${kind}, which its code doesn't register`);
       try { kinds[kind] = kindOf(kind, ext.jobKinds.get(kind)); } catch (e) { refuse(message(e)); }
+    }
+    const plugin = entry.id.slice(entry.id.indexOf('/') + 1);
+    const listed = new Set(Object.values(kinds).flatMap((k) => k.output_checks));
+    for (const check of manifest.checks ?? []) {
+      const own = check.startsWith(`ext.${plugin}.`) || (manifest.replaces ?? []).includes(check) || Object.keys(kinds).some((k) => check.startsWith(k) && '_.'.includes(check[k.length] ?? ''));
+      if (!own && !listed.has(check) && !ext.released) refuse(`${entry.id}'s manifest names the check ${check}, which is neither its own name nor an output check of a job kind it registers`);
     }
     const tools: HeldJobs['tools'] = [];
     for (const { kind, tool, host, provider } of manifest.job_tools ?? []) {
@@ -288,7 +347,18 @@ export class JobTools {
       const build = 'dir' in descriptor.run ? buildOf(join(entry.folder, descriptor.run.dir), descriptor.run.entry, this.options.plant) : null;
       const before = this.builds[`${tool} ${TRIPLE}`];
       if (build !== null && before !== undefined && before !== build) refuse(`${entry.id}'s tool ${tool} qualified on ${TRIPLE} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
-      for (const f of held.qualification.fixtures) {
+      // #518: a kind whose input arrives while it runs is qualified by the canvas core, on the kind's fixture film.
+      if (held.qualification.core) {
+        const why = await this.coreQualifies(held.qualification.core, kind, tool, descriptor, entry.folder);
+        if (why) return refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification: ${why}, and it doesn't join ${kind}`);
+      }
+      const unknown = (descriptor.outputs ?? []).filter((o) => !Object.hasOwn(held.outputs, o));
+      if (unknown.length) refuse(`${entry.id}'s tool ${tool} names the outputs ${unknown.join(', ')}, which ${kind} doesn't declare`);
+      // A fixture runs on the tools whose own params take it (#3035), so a kind of several formats qualifies each
+      // tool on its format's fixtures; a tool that takes none of them has nothing to qualify on.
+      const fixtures = held.qualification.fixtures.filter((f) => takes(descriptor.params, paramsOf(held.schema.params, f.params)));
+      if (held.qualification.fixtures.length && !fixtures.length) refuse(`${entry.id}'s tool ${tool} takes the params of none of ${kind}'s qualification fixtures, so nothing qualifies it, and it doesn't join ${kind}`);
+      for (const f of fixtures) {
         let wrote: Record<string, Uint8Array>;
         // A tool that calls a provider calls it here too (#1923), with a journal of its own that outlives nothing.
         const scratch = provider ? join(this.options.home, 'jobs', 'qualify', ulid(this.options.now())) : undefined;
@@ -302,7 +372,10 @@ export class JobTools {
         }
         for (const [name, text] of Object.entries(f.expect)) {
           const got = wrote[name];
-          if (!got || !Buffer.from(got).equals(Buffer.from(text, 'utf8'))) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification at the fixture ${f.name}: it wrote ${got ? JSON.stringify(Buffer.from(got).toString('utf8')) : 'nothing'} for ${name}, where the fixture expects ${JSON.stringify(text)}, and it doesn't join ${kind}`);
+          if (got && Buffer.from(got).equals(Buffer.from(text, 'utf8'))) continue;
+          const where = got && firstDifference(Buffer.from(got).toString('utf8'), text);
+          if (where) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification at the fixture ${f.name}: its ${name} differs from the fixture's at ${where}, and it doesn't join ${kind}`);
+          refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification at the fixture ${f.name}: it wrote ${got ? JSON.stringify(Buffer.from(got).toString('utf8')) : 'nothing'} for ${name}, where the fixture expects ${JSON.stringify(text)}, and it doesn't join ${kind}`);
         }
       }
       tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}) });
@@ -319,7 +392,7 @@ export interface Answer { handle: string; value: unknown; cites: string[]; as_of
 const HANDLE = /^[a-z]+:.+$/;
 
 /** The plug-in's request, held to deep.runner.run's shape; a call that isn't refuses naming what is wrong. */
-export function jobRequest(given: unknown): JobRequest {
+function jobRequest(given: unknown): JobRequest {
   const r = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>;
   const refuse = (why: string): never => { throw Error(`deep.runner.run: ${why}`); };
   if (typeof r.prompt !== 'string' || !r.prompt) refuse('a job has a prompt');
@@ -331,7 +404,7 @@ export function jobRequest(given: unknown): JobRequest {
 }
 
 /** What the agent reads: what DeepBuild asks of every job, each input's content by its handle, then the plug-in's prompt as given. */
-export function jobPrompt(piece: string, inputs: { handle: string; content: unknown }[], prompt: string): string {
+function jobPrompt(piece: string, inputs: { handle: string; content: unknown }[], prompt: string): string {
   return [
     `DeepBuild runs this job for the plug-in ${piece}. Use only the inputs below; read no file and call no tool.`,
     'Answer with one JSON object and nothing else: {"value": <your answer>, "cites": [<the handles below your answer rests on>]}.',

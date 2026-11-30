@@ -10,7 +10,9 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_scene3d::scene::{Scene, Shape};
-use deep_canvas_scene3d::water::{Water, MAX_WAKE, MAX_WAVES};
+use deep_canvas_scene3d::water::{
+    Swell, Water, MAX_RINGS, MAX_WAKE, MAX_WAVES, RING_GRID, SEA_DRAWN, SEA_WAVES,
+};
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -18,6 +20,34 @@ use deep_gpu::encode::Job;
 use crate::{DEPTH, IDS_MS, LINEAR, WATER_PASS};
 
 const SOURCE: &str = include_str!("water.wgsl");
+/// #3033: a sea's waves, compiled after water.wgsl for water that has a sea.
+const SEA: &str = include_str!("sea.wgsl");
+
+/// #3033: water.wgsl as water with a sea compiles it: the list's `waves_scaled` gives way to
+/// sea.wgsl's, which draws the waves the vertex stage sums, and the pixel's normal reads the
+/// whole table, which water.wgsl's uniform ends with. Water without a sea compiles water.wgsl as
+/// it is and reads none of the table.
+fn sea_source() -> String {
+    let swaps = [
+        ("fn waves_scaled(", "fn waves_listed("),
+        (
+            "    let w = waves_scaled(rest, t, scale);",
+            "    let w = sea_shaded(rest, scale, xy, z, size, p, v, facing);",
+        ),
+        // The pixel's waves carry no height, so the plate's level reads the drawn ones'.
+        (
+            "        let level = p.y - w.offset.y;",
+            "        let level = p.y - waves_scaled(rest, t, scale).offset.y;",
+        ),
+    ];
+    let mut source = SOURCE.to_string();
+    for (from, to) in swaps {
+        assert_eq!(source.matches(from).count(), 1, "water.wgsl holds {from}");
+        source = source.replace(from, to);
+    }
+    source + SEA
+}
+
 /// The most water parts one view shades.
 pub const MAX_PARTS: usize = 8;
 /// The `reflection` target's format: the mirror's lookup, linear, f32 RGBA.
@@ -36,8 +66,15 @@ pub struct Planted {
     pub calm_ignores_shore: bool,
     /// #968: a flow in one phase, its offset jumping back at every wrap.
     pub flow_single_phase: bool,
+    /// #3034: the surface from below drawn with an index of 1, whatever the water's: no cone, so
+    /// it shows what is above it at every angle and mirrors nothing.
+    pub no_cone: bool,
+    /// #3034: under water, a color dims by its point's depth below the surface in place of the
+    /// distance seen.
+    pub tint_by_depth: bool,
 }
 
+deep_gpu::paired! { params: "water.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Params {
@@ -65,7 +102,31 @@ struct Params {
     // none); its cells along x and z, whether the water flows, and the planted single phase.
     flow: [[f32; 4]; 2],
     flow_dims: [u32; 4],
+    // #2760: how many rings touches keep alive, then their speed, span and strength; and the
+    // grid over them: its origin and its cells per m.
+    touch: [f32; 4],
+    touch_grid: [f32; 4],
+    // #3034: whether the frame is under water, the index of refraction and the planted tint; and
+    // what a ray shows above the water where nothing stands and no sky's pass draws, w 1 when so.
+    under: [f32; 4],
+    above: [f32; 4],
+    // #3033: a sea's table, longest first, four waves a lane (sea.wgsl draws its first
+    // SEA_DRAWN in the vertex stage). x: its shortest wave's wavenumber. Then, a lane each:
+    // the waves' wavenumbers along their headings (x, then z), their phases at t, their
+    // wavenumbers, their amplitudes, their slopes along their headings (x, then z) and their
+    // steepness's share of those slopes.
+    sea: [f32; 4],
+    sea_kx: [[f32; 4]; SEA_WAVES / 4],
+    sea_kz: [[f32; 4]; SEA_WAVES / 4],
+    sea_at: [[f32; 4]; SEA_WAVES / 4],
+    sea_k: [[f32; 4]; SEA_WAVES / 4],
+    sea_a: [[f32; 4]; SEA_WAVES / 4],
+    sea_sx: [[f32; 4]; SEA_WAVES / 4],
+    sea_sz: [[f32; 4]; SEA_WAVES / 4],
+    sea_steep: [[f32; 4]; SEA_WAVES / 4],
 }
+}
+const _: () = assert!(SEA_WAVES == 64 && SEA_DRAWN == 16);
 
 /// The light the water's foam and its fill read.
 #[derive(Clone, Copy, Debug, Default)]
@@ -75,6 +136,47 @@ pub struct Lighting {
     pub sun: f64,
     /// The sky's ambient radiance, linear.
     pub ambient: [f64; 3],
+}
+
+impl Lighting {
+    /// The scene's: its key sun's, and its sky's ambient light.
+    pub(crate) fn of(scene: &Scene) -> Lighting {
+        let sun = scene.sun.as_ref();
+        Lighting {
+            toward: sun.map_or([0.0, 1.0, 0.0], |s| s.toward),
+            sun: sun.map_or(0.0, |s| s.illuminance / std::f64::consts::PI),
+            ambient: scene.sky.as_ref().map_or([0.3; 3], |s| s.ambient[0]),
+        }
+    }
+}
+
+/// #3034: the color deep water takes: its absorption color under the sky's ambient light, as
+/// the shading pass fills with it.
+fn deep(scene: &Scene, water: &Water) -> [f64; 3] {
+    let lit = Lighting::of(scene).ambient;
+    std::array::from_fn(|k| water.absorption[k] * lit[k])
+}
+
+/// #3034: what scene3d.wgsl's `Env` holds of a frame under water: the eye (w 1 in perspective);
+/// the surface at rest, 1 ÷ the absorption's depth, and 1 where a ray is in the water up to the
+/// surface or 2 where all of it is, as in the view the water's mirror draws; and the color deep
+/// water takes, w 1 for the planted tint by the depth below the surface.
+pub(crate) fn under(scene: &Scene, planted: Planted) -> Option<[[f32; 4]; 3]> {
+    let (top, w) = (scene.under?, scene.water.as_ref()?);
+    let cam = &scene.camera;
+    let whole = if top.is_finite() { 1.0 } else { 2.0 };
+    Some([
+        crate::v4(cam.eye, f64::from(u8::from(cam.perspective))),
+        [w.level as f32, (1.0 / w.depth) as f32, whole, 0.0],
+        crate::v4(deep(scene, w), f64::from(u8::from(planted.tint_by_depth))),
+    ])
+}
+
+/// #3034: under water, where a ray that meets nothing ends when the sky's pass draws no
+/// background (`sky`): the color deep water takes.
+pub(crate) fn far(scene: &Scene, sky: bool) -> Option<[f64; 3]> {
+    let under = scene.under.is_some() && !sky;
+    Some(deep(scene, scene.water.as_ref().filter(|_| under)?))
 }
 
 /// What a frame's water reads from the frame around it.
@@ -89,6 +191,9 @@ pub struct Frame<'a> {
     pub picks: &'a BTreeMap<String, u32>,
     pub lighting: Lighting,
     pub planted: Planted,
+    /// #3034: what a ray shows above the water where nothing stands, linear, in a frame whose
+    /// sky draws no background: the ground.
+    pub above: Option<[f64; 3]>,
 }
 
 /// The geometry pass's object IDs and depth resolved again, with the pass's timestamps.
@@ -109,6 +214,8 @@ pub struct Targets {
 }
 
 pub struct Waterer {
+    /// #3033: whether its pipelines draw a sea's table or a list's waves.
+    pub(crate) sea: bool,
     layout: wgpu::BindGroupLayout,
     ids: wgpu::RenderPipeline,
     /// The shading pass by which of the `reflection` (1) and `foam` (2) targets it writes.
@@ -140,6 +247,12 @@ pub struct Waterer {
     /// The wake's path, written where a frame's differs from the last one's.
     path: wgpu::Buffer,
     path_written: Written,
+    /// #2760: the rings touches keep alive and the grid's cells over them, each written where a
+    /// frame's differ from the last one's.
+    touches: wgpu::Buffer,
+    touches_written: Written,
+    cells: wgpu::Buffer,
+    cells_written: Written,
     /// Each part's uniform and bind group, in the order the parts draw.
     parts: Vec<Part>,
     /// This frame's parts: each one's bind group and rest mesh.
@@ -228,8 +341,12 @@ pub fn inverse(m: &[f64; 16]) -> [f64; 16] {
 }
 
 impl Waterer {
-    pub fn new(device: &Device, reversed: bool, samples: u32) -> Self {
+    pub fn new(device: &Device, reversed: bool, samples: u32, sea: bool) -> Self {
         let d = &device.device;
+        let source: std::borrow::Cow<'static, str> = match sea {
+            true => sea_source().into(),
+            false => SOURCE.into(),
+        };
         let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let frag = wgpu::ShaderStages::FRAGMENT;
         let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
@@ -285,6 +402,16 @@ impl Waterer {
                 entry(8, frag, tex(wgpu::TextureSampleType::Depth)),
                 entry(9, both, tex(wgpu::TextureSampleType::Uint)),
                 entry(10, frag, tex(unfiltered)),
+                entry(
+                    11,
+                    frag,
+                    buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+                ),
+                entry(
+                    12,
+                    frag,
+                    buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+                ),
             ],
         });
         // Group 2, the shading pass's alone: the mesh pass writes these targets.
@@ -298,12 +425,12 @@ impl Waterer {
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(WATER_PASS),
             source: wgpu::ShaderSource::Wgsl(if samples == 1 {
-                SOURCE
+                source
                     .replace("multisampled_2d", "2d")
                     .replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1")
                     .into()
             } else {
-                SOURCE.into()
+                source
             }),
         });
         let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -472,7 +599,19 @@ impl Waterer {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let ring_buffer = |size: usize| {
+            d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(WATER_PASS),
+                size: size as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let touches = ring_buffer(MAX_PARTS * MAX_RINGS * std::mem::size_of::<[f32; 4]>());
+        // A bit a ring for each cell, 32 a word.
+        let cells = ring_buffer(RING_GRID * RING_GRID * MAX_PARTS * MAX_RINGS / 8);
         Waterer {
+            sea,
             layout,
             ids,
             shade,
@@ -492,6 +631,10 @@ impl Waterer {
             kept,
             path,
             path_written: Written::default(),
+            touches,
+            touches_written: Written::default(),
+            cells,
+            cells_written: Written::default(),
             parts: Vec::new(),
             draws: Vec::new(),
             rect: [0; 4],
@@ -580,6 +723,35 @@ impl Waterer {
             ];
             amps[i] = [w.amplitude as f32, w.steepness as f32, 0.0, 0.0];
         }
+        // #3033: a sea's table, longest first.
+        let rows: &[Swell] = match &water.sea {
+            Some(sea) => &sea.rows,
+            None => &[],
+        };
+        let mut sea_waves = [[[0f32; 4]; SEA_WAVES / 4]; 8];
+        let mut shortest = 0f64;
+        for (i, r) in rows.iter().take(SEA_WAVES).enumerate() {
+            let w = &r.wave;
+            let (k, a) = (w.k(), w.amplitude);
+            // Its phase at the frame's t, wrapped here in f64 so a long film keeps it.
+            let at = (r.phase - k * r.speed * water.t).rem_euclid(std::f64::consts::TAU);
+            let lane = [
+                k * w.dir[0],
+                k * w.dir[1],
+                at,
+                k,
+                a,
+                k * a * w.dir[0],
+                k * a * w.dir[1],
+                w.steepness * k * a,
+            ];
+            for (field, v) in lane.into_iter().enumerate() {
+                sea_waves[field][i / 4][i % 4] = v as f32;
+            }
+            shortest = shortest.max(k);
+        }
+        let sea = [shortest as f32, 0.0, 0.0, 0.0];
+        let [sea_kx, sea_kz, sea_at, sea_k, sea_a, sea_sx, sea_sz, sea_steep] = sea_waves;
         let wake = water.wake.as_ref().filter(|w| w.path.len() >= 2);
         let path: Vec<[f32; 2]> = match wake {
             Some(w) => w
@@ -594,6 +766,41 @@ impl Waterer {
             device
                 .queue
                 .write_changed(&self.path, &self.path_written, bytemuck::cast_slice(&path))
+        });
+        // #2760: each ring a touch keeps alive: its centre and its age.
+        let touches: Vec<[f32; 4]> = water
+            .rings
+            .iter()
+            .flat_map(|r| r.alive())
+            .take(MAX_PARTS * MAX_RINGS)
+            .map(|(c, age)| [c.at[0] as f32, c.at[1] as f32, age as f32, 0.0])
+            .collect();
+        let mut touch_grid = [0f32; 4];
+        if let Some(r) = water.rings.as_ref().filter(|_| !touches.is_empty()) {
+            let cells = r.cells(MAX_PARTS * MAX_RINGS);
+            touch_grid = [
+                cells.origin[0] as f32,
+                cells.origin[1] as f32,
+                cells.per_m[0] as f32,
+                cells.per_m[1] as f32,
+            ];
+            deep_gpu::alloc::outside(|| {
+                let (queue, masks) = (&device.queue, bytemuck::cast_slice(&cells.masks));
+                queue.write_changed(&self.cells, &self.cells_written, masks);
+                queue.write_changed(
+                    &self.touches,
+                    &self.touches_written,
+                    bytemuck::cast_slice(&touches),
+                )
+            });
+        }
+        let touch = water.rings.as_ref().map_or([0f32; 4], |r| {
+            [
+                touches.len() as f32,
+                r.speed as f32,
+                r.span as f32,
+                r.strength as f32,
+            ]
         });
         let (cell, slot, back) = water.rain_grid();
         let flip = 2.0 * scene.camera.centre[0] / f64::from(scene.size[0]);
@@ -713,8 +920,9 @@ impl Waterer {
         });
         self.draws.clear();
         // The parts' world box at rest, grown by the waves' summed amplitude: no vertex moves
-        // further.
-        let reach: f64 = water.waves.iter().map(|w| w.amplitude).sum();
+        // further. A sea moves its vertices by the waves the vertex stage draws.
+        let drawn = rows.iter().take(SEA_DRAWN).map(|r| &r.wave);
+        let reach: f64 = water.waves.iter().chain(drawn).map(|w| w.amplitude).sum();
         let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
         for solid in scene.layers.iter().flat_map(|l| &l.solids) {
             if !water.parts.contains(&solid.id) {
@@ -826,6 +1034,29 @@ impl Waterer {
                 shore_dims,
                 flow: flow_params,
                 flow_dims,
+                touch,
+                touch_grid,
+                under: [
+                    f32::from(u8::from(scene.under.is_some())),
+                    if frame.planted.no_cone {
+                        1.0
+                    } else {
+                        water.ior as f32
+                    },
+                    f32::from(u8::from(frame.planted.tint_by_depth)),
+                    0.0,
+                ],
+                above: (frame.above)
+                    .map_or([0.0; 4], |c| [c[0] as f32, c[1] as f32, c[2] as f32, 1.0]),
+                sea,
+                sea_kx,
+                sea_kz,
+                sea_at,
+                sea_k,
+                sea_a,
+                sea_sx,
+                sea_sz,
+                sea_steep,
             };
             if self.parts.len() == self.draws.len() {
                 self.parts.push(Part {
@@ -885,6 +1116,14 @@ impl Waterer {
                         wgpu::BindGroupEntry {
                             binding: 6,
                             resource: self.kept.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 11,
+                            resource: self.touches.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 12,
+                            resource: self.cells.as_entire_binding(),
                         },
                     ]);
                     let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {

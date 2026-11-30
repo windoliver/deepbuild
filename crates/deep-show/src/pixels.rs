@@ -20,6 +20,7 @@ pub(crate) enum Drawn {
     Blocked(Value),
     /// Pixels that hold on no machine a check can name: the row is INCONCLUSIVE.
     Elsewhere(Value),
+    Refused(Value),
 }
 
 /// The times a check input's `at_times` names, in flicks, else the start.
@@ -28,7 +29,11 @@ pub(crate) fn times(input: &Value) -> Vec<i64> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|t| t.as_str().and_then(crate::hub::flicks).or_else(|| t.as_i64()))
+        .filter_map(|t| {
+            t.as_str()
+                .and_then(crate::hub::flicks)
+                .or_else(|| t.as_i64())
+        })
         .collect();
     if named.is_empty() {
         vec![0]
@@ -42,8 +47,17 @@ fn linear(rgba: &[u8]) -> Vec<f32> {
     let lut: Vec<f32> = (0..256)
         .map(|c| deep_canvas::color::srgb_decode(f64::from(c) / 255.0) as f32)
         .collect();
-    rgba.chunks_exact(4)
-        .flat_map(|p| [lut[p[0] as usize], lut[p[1] as usize], lut[p[2] as usize], 1.0])
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| {
+            [
+                lut[p[0] as usize],
+                lut[p[1] as usize],
+                lut[p[2] as usize],
+                1.0,
+            ]
+        })
         .collect()
 }
 
@@ -65,7 +79,8 @@ impl Hub<'_> {
     pub(crate) fn light3d(&mut self, doc: &Value, t: i64) -> Option<Value> {
         let posed = crate::film::posed(doc, t);
         let doc = posed.as_ref().unwrap_or(doc);
-        let exposure = crate::scene3d::look_of(doc, &self.look.light).exposure;
+        let look = self.look3(doc).ok()?.look;
+        let exposure = deep_play::scene::exposed(doc, look).exposure;
         let whole = self.scenario.planted == Some(Planted::LightFromWholeFrame);
         let short = self.planted(Planted::ReductionLeavesOutLastRows);
         let gpu = self.gpu3()?;
@@ -82,23 +97,31 @@ impl Hub<'_> {
         let mut out = BTreeMap::new();
         for r in &c.requirements {
             let kind = r.check["kind"].as_str().unwrap_or_default();
-            let Some(draws) = self
+            let draws = self
                 .startup
                 .sealed
                 .check_kind(kind)
-                .and_then(|(_, check)| check.frames.map(|(d, _)| d))
-            else {
+                .and_then(|(_, check)| check.frames.map(|(d, _)| d));
+            let reads_view = self.startup.sealed.module_of_check(kind).as_deref() == Some("loop");
+            if draws.is_none() && !reads_view {
                 continue;
-            };
+            }
             let ts = times(&r.check);
             let mut by_doc = BTreeMap::new();
             for d in &c.deliverables {
                 let Some(document) = self.current_of(d).map(|cur| cur.doc.clone()) else {
                     continue;
                 };
+                let draws = match draws {
+                    Some(n) => n,
+                    None if !crate::scene3d::finite::ledgered(&document).is_empty() => 1,
+                    None => continue,
+                };
                 by_doc.insert(d.clone(), self.frames_of(&document, &ts, draws));
             }
-            out.insert(r.id.clone(), by_doc);
+            if !by_doc.is_empty() {
+                out.insert(r.id.clone(), by_doc);
+            }
         }
         out
     }
@@ -123,8 +146,7 @@ impl Hub<'_> {
 
     fn frames_3d(&mut self, document: &Value, at: &[i64]) -> Drawn {
         let (_, fingerprint) = crate::kit::goldens::environment(self, "gpu");
-        let size =
-            crate::snapshot::px([0, 1].map(|i| document["size"][i].as_f64().unwrap_or(1.0)));
+        let size = crate::snapshot::px([0, 1].map(|i| document["size"][i].as_f64().unwrap_or(1.0)));
         let short = self.planted(Planted::ReductionLeavesOutLastRows);
         let Some(gpu) = self.gpu3() else {
             return Drawn::Blocked(json!({"code": "gpu_unavailable",
@@ -139,11 +161,14 @@ impl Hub<'_> {
             return Drawn::Elsewhere(json!({"code": "software_adapter", "drew": fingerprint}));
         }
         let mut frames = Vec::new();
+        let cost = self.light_cost.clone();
+        let expanded = self.expanded3d(document);
+        let document = expanded.as_ref().unwrap_or(document);
         for &t in at {
             // #493: a shot writes the camera's pose the frame is drawn through.
             let doc = crate::film::posed(document, t).unwrap_or_else(|| document.clone());
             // #1729: its assets and maps from the evidence store, as render-back reads them.
-            let (scene, look) = match self.evaluate3d(&doc, t, size) {
+            let frame = match self.evaluate3d(&doc, t, size) {
                 Ok(s) => s,
                 Err(u) => {
                     return Drawn::Blocked(
@@ -155,23 +180,27 @@ impl Hub<'_> {
                 return Drawn::Blocked(json!({"code": "gpu_unavailable", "t": t}));
             };
             // #2513: the frame's light stays on the GPU, reduced there when the check reads it.
-            let drawn = gpu
-                .draw_scene(&scene, &look, false)
-                .and_then(|(rgba, targets)| Some((rgba, targets, gpu.kept_light(short)?)));
+            let drawn = gpu.draw_scene(&frame, false).and_then(|(rgba, targets)| {
+                Some((rgba, targets, gpu.kept_light(short, cost.clone())?))
+            });
             let Some((rgba, targets, reduce)) = drawn else {
                 return Drawn::Blocked(
                     json!({"code": "not_presented", "reason": "unsupported_platform", "t": t}),
                 );
             };
+            if let crate::scene3d::finite::Settled::Refused(mut issue) = self.settle_count(&doc) {
+                issue["t"] = json!(t);
+                return Drawn::Refused(issue);
+            }
             frames.push(Frame {
                 t,
                 size: targets.size,
                 linear: Vec::new(),
-                exposure: look.exposure,
+                exposure: frame.staged.look.exposure,
                 rgba,
                 ids: ids_of(&targets.ids),
                 picks: targets.picks,
-                roles: self.look.light.clone(),
+                roles: frame.staged.look.roles,
                 reduce: Some(reduce),
             });
         }
@@ -260,10 +289,18 @@ impl Hub<'_> {
                 let mut hidden = shown.clone();
                 hidden["items"][text]["visible"] = json!(false);
                 let Some((without, ..)) = draw(self, &hidden) else {
-                    return Drawn::Blocked(json!({"code": "not_presented", "t": t, "path": format!("items/{text}")}));
+                    return Drawn::Blocked(
+                        json!({"code": "not_presented", "t": t, "path": format!("items/{text}")}),
+                    );
                 };
                 let mut drew = false;
-                for (i, (a, b)) in rgba.chunks_exact(4).zip(without.chunks_exact(4)).enumerate() {
+                for (i, (a, b)) in rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(without.as_chunks::<4>().0)
+                    .enumerate()
+                {
                     if a != b {
                         ids[i] = pick;
                         drew = true;
@@ -313,7 +350,8 @@ impl Hub<'_> {
             if drew == own || anywhere {
                 continue;
             }
-            row["against"] = json!({"fingerprint": drew, "result": was.map(|r| r["result"].clone())});
+            row["against"] =
+                json!({"fingerprint": drew, "result": was.map(|r| r["result"].clone())});
             let elsewhere = json!({"code": "environment_changed", "drew": drew, "run": own});
             match row.get_mut("inconclusive").and_then(Value::as_array_mut) {
                 Some(list) => list.push(elsewhere),

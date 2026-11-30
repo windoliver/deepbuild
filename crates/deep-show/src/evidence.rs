@@ -25,12 +25,61 @@ pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     Ok(sha)
 }
 
+/// Whether bytes are kept under `sha` (#1172), unread.
+pub fn has(root: &Path, sha: &str) -> bool {
+    deep_canvas::stored::is_name(sha) && file_of(root, sha).exists()
+}
+
 /// The bytes kept under `sha`, if they are there and still match it.
 pub fn read(root: &Path, sha: &str) -> Option<Vec<u8>> {
-    let valid = sha.len() == 64 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    if !valid {
-        return None;
+    deep_canvas::stored::read(root, sha).ok()
+}
+
+pub const CHECK_REFUSES_INDEXED_DRIVER_TARGETS: &str = "check_refuses_indexed_driver_targets";
+pub const READ_REFUSES_EVERY_NAME: &str = "read_refuses_every_name";
+pub const PLANTED: [&str; 2] = [
+    CHECK_REFUSES_INDEXED_DRIVER_TARGETS,
+    READ_REFUSES_EVERY_NAME,
+];
+
+impl crate::hub::Hub<'_> {
+    fn planted_as(&self, name: &str) -> bool {
+        self.scenario.module_planted.as_deref() == Some(name)
     }
-    let bytes = fs::read(file_of(root, sha)).ok()?;
-    (sha256_hex(&bytes) == sha).then_some(bytes)
+
+    pub(crate) fn stored(&self, sha: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+        if self.planted_as(READ_REFUSES_EVERY_NAME) {
+            return Err(deep_canvas::stored::Unread::Missing);
+        }
+        deep_canvas::stored::read(&self.scenario.evidence, sha)
+    }
+
+    pub(crate) fn tables_store(&self) -> Option<&Path> {
+        (!self.planted_as(READ_REFUSES_EVERY_NAME)).then_some(self.scenario.evidence.as_path())
+    }
+
+    pub(crate) fn plant_indexed_targets(
+        &self,
+        doc: &serde_json::Value,
+        issues: &mut Vec<deep_canvas::document::Issue>,
+    ) {
+        if !self.planted_as(CHECK_REFUSES_INDEXED_DRIVER_TARGETS) {
+            return;
+        }
+        let drivers = doc.get("drivers").and_then(serde_json::Value::as_object);
+        for (id, driver) in drivers.into_iter().flatten() {
+            let Some(target) = driver.get("target").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            if target.split('/').any(|step| step.parse::<usize>().is_ok()) {
+                issues.push(deep_canvas::document::Issue::error(
+                    "ref_unresolved",
+                    id,
+                    format!("drivers/{id}/target"),
+                    serde_json::json!(target),
+                    "an indexed driver target",
+                ));
+            }
+        }
+    }
 }

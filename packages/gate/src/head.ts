@@ -1,17 +1,10 @@
-// Head trust (#29; design: Threats, Untrusted PR heads). Checks run on a PR's head only when every commit since its
-// base was recorded from a DeepBuild session or has a `push.record@1` reading whose pusher is an account you named
-// as yours. The pusher is the provider's own record of the push; a commit's author and committer fields never count,
-// and an empty pusher, or no reading at all, counts as a push by an account you didn't name. A reader is read for
-// head trust only once it passes the reading's kit: recorded pushes replayed through it must give each commit the
-// pusher the provider recorded. Any other head runs only in the platform sandbox, with no network and no
-// credentials, or stays BLOCKED (cause: untrusted head, owner: you).
 import { execFileSync } from 'node:child_process';
 import { gitEnv } from './env.js';
 
 export interface ProviderPush { commit: string; author: string; committer: string; recorded: { pusher: string | null; repo: string; fork: boolean } }
 export interface PushReading { commit: string; pusher: string | null }
 export interface PushRecordReader { id: string; read(pushes: ProviderPush[]): PushReading[] }
-export interface PushKit { pushes: ProviderPush[]; expected: PushReading[] }
+interface PushKit { pushes: ProviderPush[]; expected: PushReading[] }
 
 /** The kit's recorded pushes: a fork's, a stranger's push of a commit authored as you, an empty actor, and yours. */
 export function pushRecordKit(): PushKit {
@@ -40,14 +33,14 @@ export function runPushRecordKit(reader: PushRecordReader): { passed: boolean; f
   return { passed: failures.length === 0, failures };
 }
 
-export interface HeadInput {
+interface HeadInput {
   repo: string; base: string; head: string;
   recorded: string[];
   yours: string[];
   provider: ProviderPush[];
   reader?: PushRecordReader;
 }
-export type HeadPlan = { run: 'host' } | { run: 'sandbox'; network: false; credentials: false } | { run: 'blocked'; cause: 'untrusted head'; owner: 'you' };
+type HeadPlan = { run: 'host' } | { run: 'sandbox'; network: false; credentials: false } | { run: 'blocked'; cause: 'untrusted head'; owner: 'you' };
 export interface HeadResult {
   trusted: boolean;
   commits: { commit: string; trusted: boolean; via: 'session' | 'pusher' | null; pusher: string | null }[];
@@ -77,7 +70,6 @@ export function headTrust(input: HeadInput, options: { sandbox?: boolean; plant?
     if (recorded.has(commit)) return { commit, trusted: true, via: 'session' as const, pusher: null };
     const found = readings.filter((r) => r.commit === commit);
     const pusher = found.length === 1 ? found[0]!.pusher || null : null;
-    // The planted wrong programs: the author or committer field, or an empty pusher, counts as yours.
     const planted = (plant === 'author-counts' && yours.has(field(commit, 'an'))) || (plant === 'committer-counts' && yours.has(field(commit, 'cn')))
       || (plant === 'empty-pusher-counts' && found.length === 1 && !found[0]!.pusher);
     const trusted = (pusher !== null && yours.has(pusher)) || planted;

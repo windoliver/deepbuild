@@ -1,5 +1,6 @@
 // Shared ask data and public types; leaf module so the core and its seams have no type-only back-edges.
 import type { JsonValue } from '@deepbuild/contracts';
+import type { Connection } from '@deepbuild/record';
 import type { CardTarget, Target } from './targets.js';
 
 export type AskKind = 'authority' | 'unblock' | 'taste' | 'exception' | 'choice' | 'definition';
@@ -13,6 +14,16 @@ export interface PlanStep {
 }
 /** What the core marks a step with no undo, in the plan it records and shows (#69). */
 export const CANT_UNDO = "can't undo";
+/** How long an approved step that can't be undone waits before it starts, in the hub, with Undo on its receipt (#1101). */
+export const HOLD_MS = 10_000;
+/**
+ * A step that can't be undone, by its plan's own words, as its card reads them: no undo, or one that says there is none
+ * ("can't…", "cannot…", "not…", "none", "no", "irreversible…").
+ */
+export function cantUndo(step: Pick<PlanStep, 'undo'>): boolean {
+  const undo = (step.undo ?? '').trim().toLowerCase();
+  return !undo || undo === 'none' || undo === 'no' || /^(can't|cannot|not |irreversible)/.test(undo);
+}
 /** A batch as its card shows it: every step of every plan in it, each with its switch as it starts. */
 export interface BatchCard { batch: string; steps: { ask: string; step: number; does: string; undo: string; on: boolean }[] }
 /** A budget you approved, and what's left in it, counting runs reserved and not yet charged. */
@@ -41,7 +52,7 @@ export interface ResolverAnswer {
   budget?: BudgetLeft;
 }
 /** A resolver's read of an ask: the card less what it says it saves and its receipt, which a resolver never sees. */
-export type ResolverAsk = Omit<Card, 'saves' | 'receipt'> & { session: string; key: string; repo: string | null; subject: Subject | null };
+export type ResolverAsk = Omit<Card, 'saves' | 'receipt' | 'routes' | 'next' | 'answered_by'> & { session: string; key: string; repo: string | null; subject: Subject | null };
 export type Resolver = (ask: ResolverAsk) => ResolverAnswer | undefined | Promise<ResolverAnswer | undefined>;
 /** One refusal the core made of a resolver's answer. */
 export interface Refusal { ask: string; resolver: string; decision: string | null; reason: string }
@@ -49,10 +60,19 @@ export interface Refusal { ask: string; resolver: string; decision: string | nul
  * The planted wrong cores the criteria name; tests only. decision-exists-only applies any answer naming a decision
  * that exists. #1098's: a target's origin from the agent's messages, every target of a step at its first one's
  * origin, a decision covering whatever its targets' origins, every remote read as the repo's, and a card with a
- * target only the agent read saving your answer as wide as any other.
+ * target only the agent read saving your answer as wide as any other. #2646's: a core whose reads of the log leave
+ * tool.before out of their kinds.
  */
 export type AsksPlant = 'decision-exists-only'
-  | 'origin-from-agent-message' | 'first-recipient-origin' | 'rule-by-recipient-kind' | 'push-target-as-repo' | 'wider-scope-offered';
+  | 'origin-from-agent-message' | 'first-recipient-origin' | 'rule-by-recipient-kind' | 'push-target-as-repo' | 'wider-scope-offered'
+  | 'asks-without-tool-before' | 'route-by-words' | HoldPlant;
+/**
+ * #1101's planted wrong programs of the hold, which the hub passes on: a yes that starts its step at the click, an Undo
+ * that lets the step run anyway or closes the ask as declined, a hub that runs held steps when it starts again, a batch
+ * that holds every step, and an Undo that withdraws a step that already ran.
+ */
+export const HOLD_PLANTS = ['hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran'] as const;
+type HoldPlant = typeof HOLD_PLANTS[number];
 
 /** What the question card shows for one ask. */
 export interface Card {
@@ -89,6 +109,9 @@ export interface Card {
    * record (#1098). [] for an ask whose plan names none.
    */
   targets: CardTarget[];
+  routes: string[];
+  next: { to: string; at: number } | null;
+  answered_by: string | null;
 }
 /** What a task's check still finds missing (#85). */
 export interface Missing { check: string; reasons: string[]; link: string | null }
@@ -113,10 +136,10 @@ export type InboxStatus = 'queued' | 'shown' | 'later' | 'folded' | 'held' | 'cl
 
 export type Obj = { [key: string]: JsonValue };
 export type Option = { id: string; label: string; decision: Decision };
-export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+export { isObject as isObj } from '@deepbuild/contracts';
 export const bare = (handle: string): string => handle.replace(/^ask:/, '');
-/** A session or project ID as a scope names it: letters and digits only, as the hub's handles hold them. */
-export const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
+/** A question's text as it compares: NFC, case folded, white space collapsed, trailing punctuation dropped. */
+export const normalize = (text: string): string => text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s.,;:!?]+$/u, '');
 
 export interface Ask {
   id: string;
@@ -133,6 +156,8 @@ export interface Ask {
   folded?: string;
   /** A block someone else owns: it never reaches your inbox, and the core drafts them a request in its place. */
   theirs: boolean;
+  /** An agent's sign-in task the core filed (#1349): it shows at once, never folds, and isn't held for your message (#22). */
+  signIn?: true;
   /** On a drafted request: who it's for and the block it asks them to clear. */
   request?: { to: string; block: string };
   plan?: { hash: string; steps: PlanStep[] };
@@ -145,6 +170,12 @@ export interface Ask {
   budget?: BudgetLeft;
   /** Your answer: the plan it bound, its click, its decision, and the steps of the plan it approved (null: all of them). */
   approval?: { hash: string | null; token: string | null; decision: string; steps: number[] | null };
+  /**
+   * Your yes to steps that can't be undone, answered, whose steps the hub holds until `until` before they start (#1101):
+   * the steps, and, for a hold this process started, how they start (the answer handed on, the decision it saves). One
+   * read back from the log after the hub started again has no `run`, and is withdrawn.
+   */
+  held?: { until: number; steps: string[]; run?: { give: () => void; connection: Connection; save: string | null } };
   words: string[];
   /** What its card said it saves, fixed when the card was first presented (#327). */
   saves?: Card['saves'];
@@ -177,6 +208,10 @@ export interface Ask {
   missing?: Missing;
   /** A stop's task (#85): the block's signature, and the stop it covers in each session it unblocks. */
   block?: { signature: string; stops: Map<string, string> };
+  routes: string[];
+  next?: string | null;
+  by?: string;
+  consulting?: true;
 }
 
 /**
@@ -186,5 +221,5 @@ export interface Ask {
  */
 export interface HeldDecision {
   handle: string; key: string; scope: string; answer: string; ask: string; state: RuleState;
-  kind: string; subject: Obj | null; bound: number | null; overruled: Set<string>;
+  kind: string; subject: Obj | null; bound: number | null; overruled: Set<string>; pos: number;
 }

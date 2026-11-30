@@ -21,6 +21,7 @@ import { gitEnv } from '@deepbuild/gate';
 import type { StatePin } from './gate-runner.js';
 import { nameWorkspace, repoOf } from './paths.js';
 import type { SpaceTask, WorkspaceDeps } from './workspaces-port.js';
+import { forgeFetch } from '@deepbuild/github';
 
 type Obj = Record<string, unknown>;
 type Source = Omit<StateSource, 'fixture'>;
@@ -42,6 +43,7 @@ export class Workspaces {
   private readonly tasks = new Map<string, string>();
   /** The workspace a session outside any repo landed in, so its next task lands there too. */
   private readonly sessions = new Map<string, string>();
+  private readonly placing = new Map<string, Promise<Space>>();
   private readonly kept = new Set<string>();
   /** Each checkout's workspace, by the git it shares, or null for one that is no workspace's. */
   private readonly checkouts = new Map<string, string | null>();
@@ -241,10 +243,7 @@ export class Workspaces {
       if (t.step !== 'entered') continue;
       const depends = t.blocked_by.filter((b) => issues.has(b)).map((b) => `- #${issues.get(b)!}`);
       const body = [...t.criteria.map((c) => `- [ ] ${c}`), ...(depends.length ? ['', '### Depends on', ...depends] : [])].join('\n');
-      const res = await fetch(`${this.o.forge}/repos/${repo}/issues`, {
-        method: 'POST', signal: AbortSignal.timeout(30_000), body: JSON.stringify({ title: t.title, body }),
-        headers: { accept: 'application/vnd.github+json', 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      });
+      const res = await forgeFetch(this.o.forge, `/repos/${repo}/issues`, { method: 'POST', token, body: { title: t.title, body }, signal: AbortSignal.timeout(30_000) });
       const made = await res.json().catch(() => undefined) as Obj | undefined;
       if (res.status !== 201 || typeof made?.number !== 'number') throw Error(`the forge answered ${res.status} for task #${t.task}'s issue; ${filed.length} filed before it`);
       issues.set(t.task, made.number);
@@ -261,11 +260,16 @@ export class Workspaces {
   async land(t: { session: string; cwd: string; task_ref: string; text: string; item?: { title?: string } }): Promise<string | undefined> {
     if (repoOf(t.cwd) || !existsSync(t.cwd) || !statSync(t.cwd).isDirectory()) return undefined;
     const known = this.sessions.get(t.session);
-    const topic = t.item?.title ?? t.text;
-    const at = known ? this.named(known).folder : this.ownFolder(topic);
-    // Said before any git runs, so the prompt's own reply carries it: the session isn't in the folder its work belongs in.
-    if (!known) this.o.told(t.session, t.cwd, `DeepBuild: this session is outside any repo, so this task's home is the workspace at ${at}. Keep what you build there, as code where you can; your work there is committed for you at each stop.`);
-    const space = known ? this.named(known) : await this.make(topic, undefined, t.task_ref, at);
+    let placing = known ? undefined : this.placing.get(t.session);
+    if (!known && !placing) {
+      const topic = t.item?.title ?? t.text;
+      const at = this.ownFolder(topic);
+      // Said before any git runs, so the prompt's own reply carries it, or if the task lands after that reply the next prompt that reaches the model (#2669): the session isn't in the folder its work belongs in.
+      this.o.told(t.session, t.cwd, `DeepBuild: this session is outside any repo, so this task's home is the workspace at ${at}. Keep what you build there, as code where you can; your work there is committed for you at each stop.`);
+      placing = this.make(topic, undefined, t.task_ref, at);
+      this.placing.set(t.session, placing);
+    }
+    const space = known ? this.named(known) : await placing!.finally(() => this.placing.delete(t.session));
     this.sessions.set(t.session, space.id);
     this.tasks.set(t.task_ref, space.id);
     this.o.adopted(t.session, space.id);

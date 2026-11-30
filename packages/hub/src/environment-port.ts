@@ -1,9 +1,10 @@
 // Stack/resource contracts used by the hub's lease and execution policies. Implementations live outside Core.
 import type { ResourceKind, Host } from '@deepbuild/supervisor';
+import type { ExtensionHost } from '@deepbuild/extension-host';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { RunFacts } from '@deepbuild/gate';
 
-export interface SeedRecord { source: string; copied_at: string; migration: string; template: string; cloned_at: number }
+interface SeedRecord { source: string; copied_at: string; migration: string; template: string; cloned_at: number }
 export interface Stack {
   run: string; pid: number; ports: Record<string, number>; url: string;
   project?: string;
@@ -22,8 +23,8 @@ export interface UpOptions {
   take?: Take;
   scrub?: (values: string[]) => void;
 }
-export interface Keys { services: string; install: string; migrate: string; seed: string }
-export interface WarmProducts {
+interface Keys { services: string; install: string; migrate: string; seed: string }
+interface WarmProducts {
   declared(folder: string, paths: readonly string[]): Promise<{ name: string; path: string; key: string }[]>;
   holds(worktree: string, name: string, key: string): Promise<boolean>;
   place(worktree: string, name: string, key: string, dst: string): Promise<string | undefined>;
@@ -64,6 +65,8 @@ export interface StackEnvironment {
   warm(options: { take: Take; scrub: (values: string[]) => void }): WarmStack;
   wanted(folder: string): boolean;
   keys(folder: string): Promise<Keys>;
+  /** Whether an extension's environment@1 provider started the run, outside the supervisor (#2315). */
+  foreign?(run: string): boolean;
 }
 export type ComposeResource = ResourceKind & { dir: string; guarded: string[]; docker?: string };
 export interface EnvironmentProvider {
@@ -71,6 +74,6 @@ export interface EnvironmentProvider {
   readonly leaseKinds: Parameters<LeaseTable['declare']>[1][];
   readonly sessionKinds: readonly string[];
   newRun(at?: number): string;
-  stacks(options: { host(): Host; compose(): ComposeResource | undefined; products: WarmProducts; plant: string | undefined }): StackEnvironment;
+  stacks(options: { host(): Host; compose(): ComposeResource | undefined; products: WarmProducts; plant: string | undefined; extensions(): ExtensionHost | undefined }): StackEnvironment;
   host(local: Host, module: string): Promise<Host>;
 }

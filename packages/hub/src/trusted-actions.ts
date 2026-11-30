@@ -36,7 +36,7 @@ import type { CallContext } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
 import { AUTHORITY, type Obj, isObj, writing } from "./hub-shared.js";
 import type { HumanControlPort } from './human-control-port.js';
-export interface TrustedActionsOptions {
+interface TrustedActionsOptions {
  settings: CoreOptions;
  services: {
 readonly devices: Devices;
@@ -89,7 +89,7 @@ export class TrustedActions {
       const signed = (params.signature as { signed?: Obj }).signed;
       throw new Refused(refusal('credential', why.field === 'signature' ? '/params/signature/sig' : `/params/signature/signed/${why.field}`, `${handle} stays open: the signature's ${why.field} doesn't hold (${why.reason}). Sign it again with a device you paired, for ${method} on this hub, over exactly the params it sends.`, signed?.[why.field] ?? why.field));
     }
-    if (context.role !== 'cli') throw new Refused(refusal('unconfirmed', '/params/signature', `${handle} stays open: an answer from the app counts only when a device you paired signs it.`, handle));
+    if (context.role !== 'cli' && !context.role.startsWith('person:')) throw new Refused(refusal('unconfirmed', '/params/signature', `${handle} stays open: an answer from the app counts only when a device you paired signs it.`, handle));
     const plant = this.options.settings.plant;
     if (plant === 'answer-on-token' || plant === 'answer-on-peer-check') return;
     const why = await this.options.services.confirmer.you(what, { handle, revision, process: context.peer });
@@ -306,12 +306,35 @@ export class TrustedActions {
     }
   }
 
+  /**
+   * An extension restarted from your own terminal (#2402): its code stops and loads again, which gives a hook handler
+   * set aside a fresh try. A deep command inside an agent's process tree acts as that session, and no agent restarts one.
+   */
+  async restartExtension(params: Obj, context: CallContext): Promise<Obj> {
+    const { id } = params;
+    if (typeof id !== 'string' || !id) throw new Refused(refusal('type', '/params/id', 'Name the extension by its ID, owner/name.', id));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing was restarted: this deep command runs inside agent session ${agent}'s process tree, and no agent restarts an extension. Restart it from your own terminal.`, 'extension.restart'));
+    const extensions = this.options.services.extensions;
+    if (!extensions) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', id, true));
+    if (!(await extensions.loaded()).some((l) => l.id === id)) throw new Refused(refusal('not_found', '/params/id', `No extension ${id} is loaded, so there is nothing to restart.`, id));
+    // A load its restart refuses (an untrusted project, bytes changed since checked) leaves it stopped, and says why.
+    const load = await extensions.restart(id);
+    return load.status === 'refused' ? { status: 'refused', reason: load.reason } : { status: 'restarted', id, version: load.version };
+  }
+
   /** Each view's panel held to panel@1 (#1454), its verdict kept for the app: what failed, in words, or undefined. */
   async panelKits(id: string, unrun = false): Promise<string | undefined> {
     const failed: string[] = [];
-    for (const view of this.options.services.extensions!.installedViews().filter((v) => v.extension === id && (!unrun || v.kit === null))) {
-      const { verdict, why } = await panelKit(view.folder);
-      this.options.services.extensions!.keepKit(id, { slot: 'panel@1', fill: view.name, verdict });
+    // On a start, beside a view whose kit never ran, one that passed before the kit's revision was kept is read once,
+    // held to revision 1, for what the current revision would refuse in it: its listing shows that (#3233).
+    const due = (v: { kit: string | null; revision?: number }): boolean => !unrun || v.kit === null || (v.kit === 'PASS' && v.revision === undefined);
+    for (const view of this.options.services.extensions!.installedViews().filter((v) => v.extension === id && due(v))) {
+      const earlier = unrun && view.kit === 'PASS';
+      const { verdict, why, revision, reading } = await panelKit(view.folder, earlier ? 1 : undefined);
+      // A kit that can't run now takes nothing from a panel that passed.
+      if (earlier && verdict !== 'PASS') continue;
+      this.options.services.extensions!.keepKit(id, { slot: 'panel@1', fill: view.name, verdict, ...(revision !== undefined ? { revision } : {}), ...(reading !== undefined ? { reading } : {}) });
       if (verdict !== 'PASS') failed.push(`${view.name} reads ${verdict} on panel@1: ${why}`);
     }
     return failed.length ? failed.join('; ') : undefined;
@@ -368,9 +391,9 @@ export class TrustedActions {
   async addGuard(params: Obj, context: CallContext): Promise<Obj> {
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'A guard is added from the CLI, once the OS confirms you.', 'guard.add'));
     const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing was added: this deep command runs inside agent session ${agent}'s process tree, and no agent changes your rules. Add it from your own terminal.`, 'guard.add'));
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing was added: this deep command runs inside agent session ${agent}'s process tree, and no agent changes your guard entries. Add it from your own terminal.`, 'guard.add'));
     const names = isObj(params.guards) && isObj(params.guards.entries) ? Object.keys(params.guards.entries) : [];
-    const why = await this.options.services.confirmer.you(`add the guard ${names.length === 1 ? 'entry' : 'entries'} ${names.join(', ')} to your rules`, { handle: 'command:guard add', revision: names.join(','), process: context.peer });
+    const why = await this.options.services.confirmer.you(`add the guard ${names.length === 1 ? 'entry' : 'entries'} ${names.join(', ')} to your guard entries`, { handle: 'command:guard add', revision: names.join(','), process: context.peer });
     if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was added: the OS didn't confirm you (${why}).`, names.join(', '), true));
     return addGuards(this.options.services.root.dir, params.guards, { deepHook: deepHook(), classes: toolClasses(), plant: this.options.settings.plant });
   }

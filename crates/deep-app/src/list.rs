@@ -9,6 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::address::{Address, Place};
+use crate::copy;
 
 /// How long a row that left its state keeps its slot once you've left the list, in ms.
 pub const HOLD: u64 = 2_000;
@@ -23,7 +24,6 @@ pub struct Ask {
     pub question: String,
     /// Its kind in a plain word, such as Approval or Pick one.
     pub kind: String,
-    /// How it waits: `open`, `folded`, `later` or `held`.
     pub status: String,
     /// When its default applies, in ms.
     pub applies: Option<u64>,
@@ -34,6 +34,7 @@ pub struct Ask {
 pub struct Session {
     pub id: String,
     pub title: String,
+    /// The name its heading carries: its project's, or its host's for a session on another machine (#999).
     pub project: Option<String>,
     /// The state word, and the status-map entry its mark draws.
     pub word: String,
@@ -77,8 +78,12 @@ impl Doing {
     pub fn line(&self, now: u64) -> String {
         let age = now.saturating_sub(self.at);
         crate::states::changes_after(crate::states::changes_in(age));
-        let ago = if self.ago { " ago" } else { "" };
-        format!("{} · {}{ago}", self.words, crate::states::span(age))
+        let span = crate::states::span(age);
+        if self.ago {
+            copy::fill("list.doing_ago", &[&self.words, &span])
+        } else {
+            format!("{} · {span}", self.words)
+        }
     }
 }
 
@@ -110,12 +115,12 @@ pub fn doing_of(
     }
     if crate::plain::planted("line-keeps-running") {
         if let Some(object) = doing.words.strip_prefix("Couldn't run ") {
-            (doing.words, doing.ago) = (format!("Running {object}"), false);
+            (doing.words, doing.ago) = (format!("Running {object}"), false); // copy-exception: planted wrong program
         }
     }
     if crate::plain::planted("line-whole-command") {
         if let Some(command) = newest("tool.before").and_then(|e| e["data"]["command"].as_str()) {
-            doing.words = format!("Running {command}");
+            doing.words = format!("Running {command}"); // copy-exception: planted wrong program
         }
     }
     if crate::plain::planted("line-stalls-on-timer") && stalled(view, session, now) {
@@ -151,6 +156,7 @@ pub enum Time {
     Since(u64),
     /// When an ask's default applies.
     At(u64),
+    Left(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -210,8 +216,8 @@ impl Item {
 
 /// The heading Needs you's id; a project's is `heading:<project>`.
 pub const HEADING: &str = "heading:needs-you";
-/// What a project with no name is listed under.
-pub const NO_PROJECT: &str = "No project";
+/// The key of what a project with no name is listed under.
+pub const NO_PROJECT: &str = "list.no_project";
 
 /// A project's id in an address: its name, with anything an address can't hold made a dash.
 pub fn project_id(project: Option<&str>) -> String {
@@ -242,21 +248,39 @@ pub fn build(asks: &[Ask], sessions: &[Session]) -> Vec<Item> {
     }
     items.push(Item::Heading {
         id: HEADING.to_owned(),
-        title: "Needs you".to_owned(),
-        count: Some(asks.len()),
+        title: copy::text("list.needs_you").to_owned(),
+        count: Some(waiting(asks)),
     });
     for ask in asks {
+        if ask.status == "answered" {
+            items.push(Item::Row(Box::new(Row {
+                id: ask.handle.clone(),
+                address: Address::ask(&ask.handle),
+                title: ask.question.clone(),
+                word: ask.kind.clone(),
+                value: "answered".to_owned(),
+                entry: "needs_you",
+                time: ask.applies.map(Time::Left),
+                loud: false,
+                left: true,
+                why: String::new(),
+                doing: None,
+                hooks: (0, None),
+                flag: None,
+            })));
+            continue;
+        }
         let waits = match ask.status.as_str() {
             // #1461's planted list tells them apart by ink alone, as the base drew them.
             _ if crate::plain::planted("wait-by-ink") => None,
-            "folded" => Some("folded"),
-            "later" => Some("set for later"),
-            "held" => Some("held"),
+            "folded" => Some(copy::text("list.folded")),
+            "later" => Some(copy::text("list.set_for_later")),
+            "held" => Some(copy::text("list.held")),
             _ => None,
         };
         // #1461's planted list draws every ask's word alike.
         let kind = if crate::plain::planted("ask-words-alike") {
-            "needs you".to_owned()
+            "needs you".to_owned() // copy-exception: planted wrong program
         } else {
             ask.kind.clone()
         };
@@ -281,6 +305,23 @@ pub fn build(asks: &[Ask], sessions: &[Session]) -> Vec<Item> {
             flag: None,
         })));
     }
+    if crate::plain::planted("decided-row-in-list") {
+        items.push(Item::Row(Box::new(Row {
+            id: "page:decided".to_owned(),
+            address: Address::page("decided"),
+            title: "Decided".to_owned(), // copy-exception: planted wrong program
+            word: String::new(),
+            value: "idle".to_owned(),
+            entry: "idle",
+            time: None,
+            loud: false,
+            left: false,
+            why: String::new(),
+            doing: None,
+            hooks: (0, None),
+            flag: None,
+        })));
+    }
     let mut projects: Vec<Option<&str>> = Vec::new();
     for s in sessions {
         if !projects.contains(&s.project.as_deref()) {
@@ -293,7 +334,7 @@ pub fn build(asks: &[Ask], sessions: &[Session]) -> Vec<Item> {
         let id = project_id(project);
         items.push(Item::Heading {
             id: format!("heading:{}", project.unwrap_or("none")),
-            title: project.unwrap_or(NO_PROJECT).to_owned(),
+            title: project.unwrap_or(copy::text(NO_PROJECT)).to_owned(),
             count: None,
         });
         let mine = sessions.iter().filter(|s| s.project.as_deref() == project);
@@ -320,10 +361,7 @@ pub fn build(asks: &[Ask], sessions: &[Session]) -> Vec<Item> {
             items.push(Item::Row(Box::new(Row {
                 id: format!("quiet:{id}"),
                 address: Address::new(Place::Project, &id),
-                title: match quiet.len() {
-                    1 => "1 quiet session".to_owned(),
-                    n => format!("{n} quiet sessions"),
-                },
+                title: copy::count("list.quiet_sessions", quiet.len() as u64, &[]),
                 word: "quiet".to_owned(),
                 value: "idle".to_owned(),
                 entry: "idle",
@@ -340,9 +378,13 @@ pub fn build(asks: &[Ask], sessions: &[Session]) -> Vec<Item> {
     items
 }
 
+pub fn waiting(asks: &[Ask]) -> usize {
+    asks.iter().filter(|ask| ask.status != "answered").count()
+}
+
 /// What the window opens on: the first open ask, else the project whose sessions changed last.
 pub fn opens_on(asks: &[Ask], sessions: &[Session]) -> Option<Address> {
-    if let Some(ask) = asks.first() {
+    if let Some(ask) = asks.iter().find(|ask| ask.status != "answered") {
         return Some(Address::ask(&ask.handle));
     }
     sessions
@@ -351,12 +393,18 @@ pub fn opens_on(asks: &[Ask], sessions: &[Session]) -> Option<Address> {
         .map(|s| Address::new(Place::Project, &project_id(s.project.as_deref())))
 }
 
+/// A reading, the key it was read at, and when what it wrote from the clock next reads differently (#1482).
+type ReadAt = (
+    (u64, u64, bool),
+    std::rc::Rc<(Vec<Ask>, Vec<Session>)>,
+    Option<u64>,
+);
+
 thread_local! {
     /// The last reading of the record, by its `log_pos`, the second it was read at and whether the record before the
     /// reads was folded (#2026): a frame reads it once.
     #[allow(clippy::type_complexity)]
-    static READ: std::cell::RefCell<Option<((u64, u64, bool), std::rc::Rc<(Vec<Ask>, Vec<Session>)>)>> =
-        const { std::cell::RefCell::new(None) };
+    static READ: std::cell::RefCell<Option<ReadAt>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The asks and sessions the list reads from the one record reader at `now` (#1461), read once per change of the
@@ -368,16 +416,29 @@ pub fn read_now(now: u64) -> std::rc::Rc<(Vec<Ask>, Vec<Session>)> {
         READ.with(|cell| {
             let mut cell = cell.borrow_mut();
             match cell.as_ref() {
-                Some((at, read)) if *at == key => read.clone(),
+                Some((at, read, until)) if *at == key => {
+                    // A reading kept past the frame that made it still says when its ages change.
+                    if let Some(until) = until {
+                        crate::states::changes_after(until.saturating_sub(now));
+                    }
+                    read.clone()
+                }
                 _ => {
-                    let fresh = std::rc::Rc::new(read(view, now));
-                    *cell = Some((key, fresh.clone()));
+                    let (fresh, changes) = crate::states::written_in(|| read(view, now));
+                    let fresh = std::rc::Rc::new(fresh);
+                    *cell = Some((key, fresh.clone(), changes.map(|wait| now + wait)));
                     fresh
                 }
             }
         })
     })
     .unwrap_or_default()
+}
+
+/// Forgets the last reading: a record installed since is read afresh, though it stands at the `log_pos` and second the
+/// last reading was keyed by (#3100).
+pub(crate) fn forget_reading() {
+    READ.with(|cell| cell.borrow_mut().take());
 }
 
 /// How many of the list's rows are unread: what #2028's planted counts add to the asks.
@@ -442,6 +503,7 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
             .collect();
         // An ask put off with Later goes below the others until it comes back (#1462).
         asks.sort_by_key(|ask| ask.status == "later");
+        with_receipts(view, &mut asks, now);
         // A running job's row (#1925) is drawn under the sessions, not as one.
         let sessions = rows
             .iter()
@@ -480,7 +542,10 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
                     hooks: table.hooks(&session),
                     id: text(row, "session"),
                     title: crate::question::visible(&text(row, "title")),
-                    project: row["project"].as_str().map(str::to_owned),
+                    project: row["host"]
+                        .as_str()
+                        .or(row["project"].as_str())
+                        .map(str::to_owned),
                     word,
                     entry,
                     since: row["since"].as_u64(),
@@ -503,6 +568,7 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
         .map(|row| ask(text(row, "ask"), &text(row, "question")))
         .collect();
     asks.sort_by_key(|ask| ask.status == "later");
+    with_receipts(view, &mut asks, now);
     let sessions = table
         .every_session()
         .into_iter()
@@ -526,6 +592,80 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
     (asks, sessions)
 }
 
+fn with_receipts(view: &crate::record::View, asks: &mut Vec<Ask>, now: u64) {
+    if crate::plain::planted("settled-row-under-needs-you") {
+        let events: Vec<serde_json::Value> = view.events.iter().cloned().collect();
+        if let Some(settled) = crate::decided::read(&events).into_iter().next() {
+            asks.push(Ask {
+                handle: settled.handle,
+                question: settled.question,
+                kind: String::new(),
+                status: "open".to_owned(),
+                applies: None,
+            });
+        }
+    }
+    let mut holds: Vec<(&str, Option<u64>)> = Vec::new();
+    for event in view.events.iter().filter(|e| e["writer"] == "core") {
+        let Some(handle) = event["subject"].as_str() else {
+            continue;
+        };
+        let until = match event["kind"].as_str() {
+            Some("approval.held") => event["data"]["until"].as_u64(),
+            Some("approval.started" | "approval.withdrawn") => None,
+            _ => continue,
+        };
+        holds.retain(|(held, _)| *held != handle);
+        holds.push((handle, until));
+    }
+    let table = view.table();
+    let order = |handle: &str| {
+        view.inbox
+            .iter()
+            .position(|row| row["ask"] == handle)
+            .unwrap_or(usize::MAX)
+    };
+    for (handle, until) in holds {
+        let Some(until) = until.filter(|_| !table.is_open(handle)) else {
+            continue;
+        };
+        let left = until.saturating_sub(now);
+        let dropped = crate::plain::planted("answered-row-leaves-at-2s")
+            && left + 2_000 <= crate::kinds::HOLD_MS;
+        if dropped || asks.iter().any(|a| a.handle == handle) {
+            continue;
+        }
+        crate::states::changes_after(left % 1000 + 1);
+        let question = view
+            .inbox
+            .iter()
+            .find(|row| row["ask"] == handle)
+            .and_then(|row| row["question"].as_str())
+            .or_else(|| {
+                view.events
+                    .iter()
+                    .find(|e| e["kind"] == "ask.created" && crate::states::handle(e) == handle)
+                    .and_then(|e| e["data"]["question"].as_str())
+            })
+            .unwrap_or_default();
+        let at = order(handle);
+        let place = asks
+            .iter()
+            .position(|ask| ask.status == "later" || order(&ask.handle) > at)
+            .unwrap_or(asks.len());
+        asks.insert(
+            place,
+            Ask {
+                handle: handle.to_owned(),
+                question: crate::question::visible(question),
+                kind: copy::count("question.starts_in", left.div_ceil(1000), &[]),
+                status: "answered".to_owned(),
+                applies: Some(until),
+            },
+        );
+    }
+}
+
 /// The list as it's drawn, and what the one rule for when rows move remembers.
 #[derive(Clone, Debug, Default)]
 pub struct Kept {
@@ -544,6 +684,11 @@ impl Kept {
     pub fn release(&mut self, id: &str) {
         self.drawn.retain(|item| item.id() != id);
         self.left_at.remove(id);
+    }
+
+    /// You're in the list at `now`, and the list as drawn stands (#1482): a row that left waits for you to leave.
+    pub fn attended(&mut self, now: u64) {
+        self.attended_until = Some(now);
     }
 
     /// The list as drawn after the record gave `fresh` at `now`, with `attended` saying whether you're in the list.
@@ -613,7 +758,7 @@ impl Kept {
                         row.loud = false;
                         // An ask's row that left is drawn answered, in its slot, until it goes.
                         if row.id.starts_with("ask:") {
-                            row.word = "answered".to_owned();
+                            row.word = copy::text("list.answered").to_owned();
                             row.value = "answered".to_owned();
                         }
                     }
@@ -691,6 +836,77 @@ fn offsets(items: &[Item]) -> HashMap<String, u32> {
         .collect()
 }
 
+/// Where the list's items sit as it scrolls (#1808): each item's top in the list's content, from the items' heights, in
+/// points. Only the items in view are drawn, so a frame over 700 rows costs what it shows.
+pub struct Scroll {
+    tops: Vec<f32>,
+    end: f32,
+}
+
+impl Scroll {
+    pub fn new(heights: impl IntoIterator<Item = f32>) -> Self {
+        let mut tops = Vec::new();
+        let mut end = 0.;
+        for height in heights {
+            tops.push(end);
+            end += height;
+        }
+        Scroll { tops, end }
+    }
+
+    /// Where the items end.
+    pub fn end(&self) -> f32 {
+        self.end
+    }
+
+    /// Where item `at` starts, or where the items end past the last.
+    pub fn top_of(&self, at: usize) -> f32 {
+        self.tops.get(at).copied().unwrap_or(self.end)
+    }
+
+    /// Item `at`'s top and bottom.
+    pub fn span(&self, at: usize) -> (f32, f32) {
+        (self.top_of(at), self.top_of(at + 1))
+    }
+
+    /// Whether item `at` shows whole in a view `room` tall scrolled to `top`.
+    pub fn shows(&self, at: usize, top: f32, room: f32) -> bool {
+        let (from, to) = self.span(at);
+        from >= top && to <= top + room
+    }
+
+    /// Where the view scrolls to show item `at` whole, with the items either side of it when the three fit, so the
+    /// next item an arrow goes to is in view too (#2021); where it is, when it shows them already.
+    pub fn reveal(&self, at: usize, top: f32, room: f32) -> f32 {
+        let (from, to) = self.span(at);
+        let before = at.checked_sub(1).map_or(from, |before| self.span(before).0);
+        let after = if at + 1 < self.tops.len() {
+            self.span(at + 1).1
+        } else {
+            to
+        };
+        let (from, to) = if after - before <= room {
+            (before, after)
+        } else {
+            (from, to)
+        };
+        if from < top {
+            from
+        } else if to > top + room {
+            to - room
+        } else {
+            top
+        }
+    }
+
+    /// The items any part of which shows in a view `room` tall scrolled to `top`.
+    pub fn drawn(&self, top: f32, room: f32) -> std::ops::Range<usize> {
+        let first = self.tops.partition_point(|at| *at <= top).saturating_sub(1);
+        let last = self.tops.partition_point(|at| *at < top + room);
+        first..last.max(first)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -758,6 +974,31 @@ mod tests {
         };
         assert_eq!(folded.title, "2 quiet sessions");
         assert_eq!(folded.address.to_string(), "project/shop");
+    }
+
+    #[test]
+    fn a_session_on_a_host_is_listed_under_the_hosts_name() {
+        let mut view = crate::record::View::default();
+        for (id, host) in [("a", None), ("b", Some("gpu-box"))] {
+            let mut row = serde_json::json!({"id": format!("session:{id}"), "listed": true, "order": id, "session": id,
+                "title": format!("Task {id}"), "project": "shop", "word": "working", "entry": "running"});
+            if let Some(host) = host {
+                row["host"] = host.into();
+            }
+            view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data": row}));
+        }
+        let (asks, sessions) = read(&view, 0);
+        let items = build(&asks, &sessions);
+        assert_eq!(
+            ids(&items),
+            [
+                "heading:needs-you",
+                "heading:gpu-box",
+                "session:b",
+                "heading:shop",
+                "session:a"
+            ]
+        );
     }
 
     #[test]

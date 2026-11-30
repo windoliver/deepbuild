@@ -26,7 +26,7 @@ export const SNAPSHOT = '4901b0250363cba72ec8ddc553f547904af03a85d0fc0c121781dc9
 const DAY = 86_400_000;
 /** Every ask waits 14 days (#1980). */
 const WAIT = 14 * DAY;
-/** The ask.sources@1 row the router raises under. */
+/** The ask.sources@2 row the router raises under. */
 const SOURCE = 'replay.routing';
 /** Who a routed ask falls back to past its deadline: the jobset's queue, never a person. */
 const FALLBACK = 'queue:nixpkgs-unstable';
@@ -40,9 +40,9 @@ const OPTIONS = [
 /** Past its deadline nothing changes: the jobs stay failing. */
 const DEFAULT = 'leave';
 
-export interface VirtualClock { now(): number; set(ms: number): void }
-export type Plant = 'router-asks-per-job' | 'snapshot-keeps-handle';
-export interface ReplayOptions {
+interface VirtualClock { now(): number; set(ms: number): void }
+type Plant = 'router-asks-per-job' | 'snapshot-keeps-handle';
+interface ReplayOptions {
   /** The replay's own record, opened by the caller on `clock.now` with `evidence`. */
   record: RecordStore;
   /** Where the replay keeps the snapshot, by its hash. */
@@ -51,16 +51,16 @@ export interface ReplayOptions {
   /** A planted wrong program, for the acceptance tests only. */
   plant?: Plant;
 }
-export interface Count { count: number; sample: string }
-export interface Week { week: string; evaluations: number[]; asks: Count; per_job: Count }
-export interface Report {
+interface Count { count: number; sample: string }
+interface Week { week: string; evaluations: number[]; asks: Count; per_job: Count }
+interface Report {
   /** The SHA-256 of the snapshot replayed. */
   snapshot: string;
   /** Asks per week across the window's evaluations, against what routing per job would send. */
   weeks: Week[];
   owned: { reached: Count; sat_past_14_days: Count };
 }
-export interface Replay { report: Report; asks: Asks }
+interface Replay { report: Report; asks: Asks }
 
 interface Merge { commit: string; owner: string }
 interface Failure { build: number; job: string; status: string; maintainers: string[]; merge: Merge | null; inherited_from: number | null }
@@ -147,7 +147,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       // Each cause is a thread of its own, so one owner's asks never fold into another's.
       const thread = `routing${key.slice(0, 20)}`;
       const handle = await asks.raise(as(thread), SOURCE, {
-        kind: 'choice',
+        kind: 'choice', may_answer: 'verified_channel',
         question: `Evaluation ${evaluation.id}: ${named} newly fail with merge ${merge.commit.slice(0, 12)}. Fix them, revert the merge, or leave them failing?`,
         options: OPTIONS.map((o) => ({ ...o })),
         recommended: 'fix',

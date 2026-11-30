@@ -5,6 +5,7 @@
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Statement } from 'better-sqlite3';
 import { CHECKED, judge, parseClaimLine, ROLLERS, YOURS, type LearnedChange } from './learned.js';
+import { isAgent, letters } from './rules.js';
 import { gate, type Refusal } from './lifecycle.js';
 import type { Db } from './storage.js';
 
@@ -19,6 +20,7 @@ export interface Projected {
   session: string | null;
   project: string | null;
   agent: string | null;
+  host: string | null;
   writer: string;
   actor: string;
   scope: string;
@@ -34,12 +36,14 @@ type Obj = { [key: string]: JsonValue };
 const T = (name: string, pk: string[], columns: string, indexes?: string[]): TableDef => ({ name, pk, columns, ...(indexes ? { indexes } : {}) });
 /** Every projection, with the columns the design's data model names (and the ones the record adds). */
 const TABLES: readonly TableDef[] = [
-  T('sessions', ['id'], 'id TEXT, thread_id TEXT, parent_id TEXT, agent TEXT, project_id TEXT, worktree TEXT, branch TEXT, pid INTEGER, status TEXT NOT NULL DEFAULT \'running\', last_seen INTEGER, ended_log_pos INTEGER, transcript TEXT, cause TEXT, status_at INTEGER, seen_at INTEGER'),
-  T('claims', ['id'], 'id TEXT, session_id TEXT, kind TEXT, subject_ref TEXT, text TEXT, created INTEGER, verdict_id TEXT, attempt INTEGER, commit_sha TEXT, round INTEGER, stalled_rule TEXT, state TEXT'),
+  T('sessions', ['id'], 'id TEXT, thread_id TEXT, parent_id TEXT, agent TEXT, project_id TEXT, worktree TEXT, branch TEXT, pid INTEGER, status TEXT NOT NULL DEFAULT \'running\', last_seen INTEGER, ended_log_pos INTEGER, transcript TEXT, cause TEXT, status_at INTEGER, seen_at INTEGER, host TEXT'),
+  // Indexed by task: deep_claim reads the sessions that claimed its task (#1868).
+  T('claims', ['id'], 'id TEXT, session_id TEXT, kind TEXT, subject_ref TEXT, text TEXT, created INTEGER, verdict_id TEXT, attempt INTEGER, commit_sha TEXT, round INTEGER, stalled_rule TEXT, state TEXT', ['subject_ref']),
   T('definitions', ['task_ref'], 'task_ref TEXT, id TEXT, thread_id TEXT, issue_rev TEXT, base_commit TEXT, requirements TEXT, deliverables TEXT, budget TEXT, hash TEXT, locked_at INTEGER, state TEXT, dispute_ask TEXT'),
   T('attempts', ['task_ref', 'attempt'], 'task_ref TEXT, attempt INTEGER, session_id TEXT, child_id TEXT, worktree TEXT, base TEXT'),
   T('checks', ['id'], 'id TEXT, project_id TEXT, name TEXT, type TEXT, spec_hash TEXT, lane TEXT, min_runs INTEGER, owner TEXT, protected INTEGER'),
-  T('runs', ['id'], 'id TEXT, check_id TEXT, claim_id TEXT, host TEXT, needs TEXT, commit_sha TEXT, env_fingerprint TEXT, started INTEGER, ended INTEGER, outcome TEXT, tests_run INTEGER, passed INTEGER, evidence TEXT, assertion TEXT, expected TEXT, actual TEXT, step TEXT, points_to TEXT'),
+  // Indexed by claim: deep_status reads each claim's runs (#1868).
+  T('runs', ['id'], 'id TEXT, check_id TEXT, claim_id TEXT, host TEXT, needs TEXT, commit_sha TEXT, env_fingerprint TEXT, started INTEGER, ended INTEGER, outcome TEXT, tests_run INTEGER, passed INTEGER, evidence TEXT, assertion TEXT, expected TEXT, actual TEXT, step TEXT, points_to TEXT', ['claim_id']),
   T('verdicts', ['id'], 'id TEXT, handle TEXT, claim_id TEXT, outcome TEXT, reasons TEXT, requirements TEXT, smallest TEXT, points_to TEXT, commit_sha TEXT, key TEXT, created INTEGER, stale INTEGER NOT NULL DEFAULT 0, because TEXT'),
   T('asks', ['id'], 'id TEXT, kind TEXT, key TEXT, question TEXT, options TEXT, recommended TEXT, default_option TEXT, provisional INTEGER, session_id TEXT, owner TEXT, fallback TEXT, deadline INTEGER, later_until INTEGER, pinned_to TEXT, status TEXT NOT NULL DEFAULT \'open\', outcome TEXT NOT NULL DEFAULT \'unanswered\', batch_id TEXT, created INTEGER, answered INTEGER, answer TEXT, decision TEXT'),
   // Indexed by scope: a session starting reads its own decisions back (#824).
@@ -71,7 +75,7 @@ const TABLES: readonly TableDef[] = [
   T('turn_events', ['event_id'], 'event_id TEXT, session_id TEXT, turn_idx INTEGER, eff_seq INTEGER, eff_id TEXT, log_pos INTEGER'),
   T('session_readings', ['session_id', 'reading'], 'session_id TEXT, reading TEXT, since INTEGER'),
   // The list every reader shows (#1463): each row the core built, as its newest row.set gives it, in the list's order.
-  T('rows', ['id'], 'id TEXT, ord TEXT, row TEXT, log_pos INTEGER'),
+  T('rows', ['id'], 'id TEXT, ord TEXT, row TEXT, log_pos INTEGER', ["json_extract(row, '$.title')"]),
   // The wiki's claims in force (#355), each from its newest change in force, with its sources and its links, and
   // their text in SQLite FTS5: the default index deep_search reads, rebuilt like every table here.
   T('wiki_claims', ['handle'], 'handle TEXT, page TEXT, claim TEXT, text TEXT, known TEXT, proof INTEGER, scope TEXT, change TEXT, state TEXT, log_pos INTEGER'),
@@ -118,15 +122,15 @@ export class Projector {
 
   /**
    * Creates each table that is missing. A table an older version made with other columns is left as it is, and
-   * it returns true: the record then rebuilds, which drops and remakes every table and replays the log in one
-   * commit, so a stop before that commit finds the old table again.
+   * the first such is returned by name: the record then rebuilds, which drops and remakes every table and replays
+   * the log in one commit, so a stop before that commit finds the old table again.
    */
-  ensure(): boolean {
-    let stale = false;
+  ensure(): string | undefined {
+    let stale: string | undefined;
     for (const t of TABLES) {
       const have = (this.db.prepare('SELECT name FROM pragma_table_info(?)').all(t.name) as { name: string }[]).map((c) => c.name).join(',');
       if (have && have !== t.columns.split(',').map((c) => c.trim().split(' ')[0]).join(',')) {
-        stale = true;
+        stale ??= t.name;
         continue;
       }
       if (t.fts) this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ${t.name} USING fts5(${t.columns}, tokenize = 'unicode61')`);
@@ -237,6 +241,8 @@ export class Projector {
       // The newest stamp seen: a late or spooled event never moves a session back. `seen_at` is that event's place in
       // the log, and `status_at` below the place of the event that set its status: the facts its state is read from (#2018).
       this.stmt('INSERT INTO sessions (id, last_seen, seen_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET seen_at = CASE WHEN excluded.last_seen >= COALESCE(sessions.last_seen, excluded.last_seen) THEN excluded.seen_at ELSE sessions.seen_at END, last_seen = MAX(COALESCE(sessions.last_seen, excluded.last_seen), excluded.last_seen)').run(e.session, e.ts, e.log_pos);
+      // A session is on the host its first event named (#999).
+      if (e.host) this.fill('sessions', { id: e.session, host: e.host });
       // What its own hooks say of a session's attention (#18): a prompt starts work, a permission prompt waits on you,
       // a call is work again unless its turn already stopped, and a stop ends the turn finished, failed, or stuck on a
       // block only you or a service can clear. The core and the app say the rest with session.attention.
@@ -270,7 +276,7 @@ export class Projector {
         // A hook speaks only for its own session; the app and the core may name another.
         // A subject naming the event's own session by its handle (letters and digits) is that session's row.
         const named = sessionOf(e.subject);
-        const id = e.writer === 'hook' || (e.session && named === e.session.replace(/[^0-9A-Za-z]/g, '')) ? e.session : named ?? e.session;
+        const id = e.writer === 'hook' || (e.session && named === letters(e.session)) ? e.session : named ?? e.session;
         const state = str(d.state);
         // A hook's idle prompt after a stop that failed or got stuck leaves the stop's state (#992).
         const stopped = e.writer === 'hook' && state === 'finished' && id ? (this.stmt('SELECT status FROM sessions WHERE id = ?').get(id) as { status: string | null } | undefined)?.status : undefined;
@@ -362,6 +368,13 @@ export class Projector {
         if (e.kind === 'ask.answered' && typeof d.plan_hash === 'string') this.up('plans', { ask, answered_hash: d.plan_hash });
         break;
       }
+      case 'approval.withdrawn':
+        // Your Undo inside the hold, or the hub starting again during it (#1101): an answered ask whose held steps never
+        // started is open again, unanswered, its deadline as it was.
+        if (e.writer !== 'core') break;
+        this.stmt("UPDATE asks SET status = 'open', outcome = 'unanswered', answered = NULL, answer = NULL, decision = NULL WHERE id = ? AND status = 'answered'").run(bare(e.subject));
+        this.stmt('UPDATE plans SET answered_hash = NULL WHERE ask = ?').run(bare(e.subject));
+        break;
       case 'default.undone':
         // Your undo, on the trusted path: a defaulted ask is open again, unanswered, until its new deadline.
         if (e.writer !== 'core') break;
@@ -379,7 +392,7 @@ export class Projector {
       case 'ask.superseded': {
         // An ask closed without an answer is never asked again; one already decided keeps its answer. No
         // agent closes an ask: a hook's or an MCP server's close leaves it as it was.
-        if (e.writer === 'hook' || e.writer.startsWith('mcp:')) break;
+        if (isAgent(e.writer)) break;
         const status = e.kind.slice(4);
         this.stmt("UPDATE asks SET status = ?, outcome = ? WHERE id = ? AND status NOT IN ('answered', 'defaulted', 'decided')").run(status, status, bare(e.subject));
         break;

@@ -1,6 +1,7 @@
 // The verdict in the chat (#83; design: The verdict in the chat). One line a stop reply carries, no wider than the
 // narrowest chat it goes to, in this order: what wasn't verified, if anything; the outcome and its count; the one
-// cause, with file and line; the tests its checks ran (#669); the next step's owner; the receipt. A line that would
+// cause, with file and line; a taste call answered where none of its pictures was drawn (#3234); the call that spent a
+// held-out variant (#3229); the tests its checks ran (#669); the next step's owner; the receipt. A line that would
 // pass the width shortens the cause first; "not verified", the outcome with its count and the tests run are never dropped.
 import type { Outcome, Result } from './types.js';
 
@@ -28,6 +29,8 @@ export interface LineState {
   round?: number;
   /** Checks still running, each with the time it is expected to take, in seconds, where known. */
   running: { check: string; about_s: number | null }[];
+  /** Checks queued for a slot, each with the time it is expected to take, in seconds, where known (#3562). */
+  queued?: { check: string; about_s: number | null }[];
   /** Checks held in their places for a loop, each with what it waits for (#965). */
   held?: { check: string; reason: string }[];
   /** The tests the claim's checks ran on its commit, as their reports counted them (#669); none shown when none were counted. */
@@ -41,6 +44,10 @@ export interface LineState {
    * send-back reached, since no stop was held: the line reads FAIL with its count, and the next step is yours.
    */
   watch?: { why: string; unsent: boolean };
+  /** Its requirements whose taste call was answered where no picture it judges was drawn (#3234), by handle. */
+  unseen?: string[];
+  /** The calls that spent held-out variants of its task's checks (#3229): named whole, however narrow the chat. */
+  spent?: string[];
 }
 /** Who takes the next step: the agent (a send-back), you (a PASS or something only you can clear) or DeepBuild (checks still to run). */
 type Owner = 'agent' | 'you' | 'DeepBuild';
@@ -59,9 +66,9 @@ function about(seconds: number): string {
 }
 
 /** The parts of the line, in order, before any shortening. */
-interface Parts { watch: string; unverified: string; outcome: string; cause: string; points: string; tests: string; running: string[]; owner: string; receipt: string }
+interface Parts { watch: string; unverified: string; outcome: string; unseen: string; spent: string; cause: string; points: string; tests: string; running: string[]; owner: string; receipt: string }
 function parts(s: LineState): Parts {
-  const watch = s.watch ? `watch-only: ${s.watch.why}` : '';
+  const watch = s.watch ? (s.watch.why ? `watch-only: ${s.watch.why}` : 'watch-only') : '';
   const unverified = s.requirements.filter((r) => UNVERIFIED.has(r.outcome)).map((r) => name(r.req));
   const passed = s.requirements.filter((r) => r.outcome === 'PASS').length;
   const total = s.requirements.length;
@@ -77,6 +84,11 @@ function parts(s: LineState): Parts {
     }
   } else if (s.outcome === 'FAIL' && !s.watch?.unsent) outcome = `sent back ${Math.max(1, s.round ?? 1)}/${ROUNDS}`;
   else outcome = `${s.outcome} ${count}`;
+  if (s.queued?.length) {
+    running.push(`${s.queued.length} check${s.queued.length === 1 ? '' : 's'} queued`);
+    const longest = Math.max(...s.queued.map((q) => q.about_s ?? -1));
+    if (longest >= 0) running.push(about(longest));
+  }
   if (s.held?.length) running.push(`${s.held.length} check${s.held.length === 1 ? ' waits' : 's wait'} for the loop`, [...new Set(s.held.map((h) => h.reason))].join(', '));
   let cause = '';
   let points = '';
@@ -86,7 +98,9 @@ function parts(s: LineState): Parts {
     points = failing?.points_to ?? '';
   }
   const tests = s.tests ? `${s.tests} test${s.tests === 1 ? '' : 's'}` : '';
-  return { watch, unverified: unverified.length ? `not verified: ${unverified.join(', ')}` : '', outcome, cause, points, tests, running, owner: `next: ${s.watch?.unsent && s.outcome === 'FAIL' ? 'you' : ownerOf(s.outcome)}`, receipt: s.receipt ?? '' };
+  const unseen = s.unseen?.length ? `${s.unseen.map(name).join(', ')} answered unseen` : '';
+  const spent = s.spent?.length ? `spent by ${s.spent[0]}${s.spent.length > 1 ? ` +${s.spent.length - 1}` : ''}` : '';
+  return { watch, unverified: unverified.length ? `not verified: ${unverified.join(', ')}` : '', outcome, unseen, spent, cause, points, tests, running, owner: `next: ${s.watch?.unsent && s.outcome === 'FAIL' ? 'you' : ownerOf(s.outcome)}`, receipt: s.receipt ?? '' };
 }
 
 /**
@@ -97,7 +111,7 @@ function parts(s: LineState): Parts {
 export function verdictLine(s: LineState, width = LINE_WIDTH): string {
   const p = parts(s);
   const join = (cause: string, keep: { points: boolean; owner: boolean; receipt: boolean }): string =>
-    [p.watch, p.unverified, `${p.outcome}${cause ? `${CAUSE_SEP}${cause}` : ''}`, keep.points ? p.points : '', ...p.running, p.tests, keep.owner ? p.owner : '', keep.receipt ? p.receipt : ''].filter(Boolean).join(DOT);
+    [p.watch, p.unverified, `${p.outcome}${cause ? `${CAUSE_SEP}${cause}` : ''}`, p.unseen, p.spent, keep.points ? p.points : '', ...p.running, p.tests, keep.owner ? p.owner : '', keep.receipt ? p.receipt : ''].filter(Boolean).join(DOT);
   const all = { points: true, owner: true, receipt: true };
   let line = join(p.cause, all);
   if (columns(line) <= width) return line;

@@ -21,6 +21,7 @@ import type { AppKey } from './forge-port.js';
 import type { Plant } from './plant.js';
 import { globMatches } from './rules.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
+import { forgeFetch } from '@deepbuild/github';
 
 type Obj = Record<string, unknown>;
 const letters = (s: string): string => s.replace(/[^0-9A-Za-z]/g, '');
@@ -41,9 +42,9 @@ interface Requirement { req: string; text: string; settled_by: string | null; ou
  * One judgement of a change: its claim's verdict on the merge of its head with main, and what that merge was. One that
  * waits only on calls (#1345) names what its landing would reach that a revert can't take back, and the calls it raised.
  */
-export interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
+interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
 /** A call a change waits on (#1345): one requirement whose oracle is you, still pending on the change's merge with main. */
-export interface Call { issue: number; pr: number; head: string; main: string; commit: string; claim: string; req: string; text: string; reaches: string | null }
+interface Call { issue: number; pr: number; head: string; main: string; commit: string; claim: string; req: string; text: string; reaches: string | null }
 /** Raises the call for a requirement, or finds the one raised for it already: its handle. Given only where calls are on. */
 export type RaiseCall = (call: Call) => Promise<string>;
 /** A change as the lander keeps it: its pull request, its issue and the newest judgement of it. */
@@ -53,7 +54,7 @@ interface State { repo: string; changes: Record<string, Change>; judgements: num
 /** Why landings stopped: the commit main was read back at, or went red at, and the files that differ. */
 interface Stop { commit: string; files: string[] }
 /** One round's report, as `deep land --json` prints it. */
-export interface Round {
+interface Round {
   landed: { pr: number; issue: number; commit: string }[];
   /** Each change held, why, and the calls it waits on where calls are on (#1345). */
   held: { pr: number; issue: number; reason: string; calls?: string[] }[];
@@ -61,7 +62,7 @@ export interface Round {
   stopped: Stop | null;
 }
 
-export interface LandingOptions {
+interface LandingOptions {
   root: string;
   repoOf(remote: string): string | undefined;
   /** The forge's REST root, and the token its reads and merges go with. */
@@ -115,11 +116,7 @@ export class Landing {
   /** A call to the forge with your login, or with `as`, the gate's landing token, where the gate acts. */
   private async call(method: string, path: string, body?: Obj, as?: string): Promise<{ status: number; body: unknown }> {
     const token = as ?? await this.o.token();
-    const res = await fetch(`${this.o.api}${path}`, {
-      method, signal: AbortSignal.timeout(30_000),
-      headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    const res = await forgeFetch(this.o.api, path, { method, token, body, signal: AbortSignal.timeout(30_000) });
     const text = await res.text();
     let parsed: unknown;
     try { parsed = text ? JSON.parse(text) : undefined; } catch { parsed = text; }
@@ -298,10 +295,9 @@ export class Landing {
     await must(checkout, ['push', '-q', '--no-verify', 'origin', `+${commit}:refs/deep/land/${commit}`], authEnv(token));
     const gate = this.o.gateApp() ? await this.o.gateToken(repo) : undefined;
     const by = gate ?? token;
-    const res = await fetch(`${this.o.api}/repos/${repo}/statuses/${commit}`, {
-      method: 'POST', signal: AbortSignal.timeout(30_000),
-      headers: { accept: 'application/vnd.github+json', 'content-type': 'application/json', ...(by ? { authorization: `Bearer ${by}` } : {}) },
-      body: JSON.stringify({ context: CONTEXT, state: 'success', description: `${judged.outcome}${onlyWindow(judged) ? '; the budget window settles the rest' : onlyCalls(judged) ? '; your calls settle the rest' : ''}`.slice(0, 140) }),
+    const res = await forgeFetch(this.o.api, `/repos/${repo}/statuses/${commit}`, {
+      method: 'POST', token: by, signal: AbortSignal.timeout(30_000),
+      body: { context: CONTEXT, state: 'success', description: `${judged.outcome}${onlyWindow(judged) ? '; the budget window settles the rest' : onlyCalls(judged) ? '; your calls settle the rest' : ''}`.slice(0, 140) },
     });
     if (!res.ok) throw Error(`the forge refused the verdict's status on ${commit}: ${res.status}`);
   }
@@ -494,7 +490,7 @@ export function onlyWindow(j: Pick<Judged, 'outcome' | 'requirements'>): boolean
 /** A requirement whose oracle is you, still waiting on your answer: a call (#1345). */
 const waitsOnYou = (q: Requirement): boolean => q.oracle === 'person' && q.outcome === 'pending';
 /** Whether a verdict's only open requirements wait on your answers (#1345): every other one passed. */
-export function onlyCalls(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {
+function onlyCalls(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {
   const open = j.requirements.filter((q) => q.outcome !== 'PASS');
   return j.outcome !== 'PASS' && open.length > 0 && open.every(waitsOnYou);
 }

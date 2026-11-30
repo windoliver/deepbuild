@@ -24,6 +24,7 @@ pub struct Planted {
     pub ignores_occlusion: bool,
 }
 
+deep_gpu::paired! { params: "flare.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Params {
@@ -33,6 +34,7 @@ struct Params {
     emissive: [f32; 4],
     tint: [f32; 4],
     sources: [[f32; 8]; MAX_SOURCES],
+}
 }
 
 pub struct Flarer {
@@ -409,6 +411,7 @@ impl Flarer {
         Some(Box::new(move |encoder| {
             encoder.clear_buffer(&shares, 0, None);
             {
+                deep_gpu::counted::compute_pass();
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some(FLARE_PASS),
                     timestamp_writes: None,

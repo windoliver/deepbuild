@@ -12,6 +12,7 @@ import { basename, join, relative } from 'node:path';
 import { cwdOf } from '@deepbuild/archive';
 import { scrubText } from '@deepbuild/evidence';
 import { claimId, openReading } from '@deepbuild/reading';
+import { transcriptReaders } from '@deepbuild/adapters';
 import { openRecordReader, parseClaimLine, ulid, type Message } from '@deepbuild/record';
 import type { Agent } from '@deepbuild/runner';
 import { openWiki, type Candidate, type Wiki } from '@deepbuild/wiki';
@@ -322,7 +323,7 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
           if (((await record.raw("SELECT 1 FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.key') = ? LIMIT 1", [key])) as unknown[]).length) continue;
           const ts = now();
           await o.asks.raise(o.core, 'wiki.merge', {
-            kind: 'exception',
+            kind: 'exception', may_answer: 'trusted_path',
             question: `Setup found two folders named ${basename(g.cwd)}: ${g.cwd}, which is no longer on disk, and ${x.cwd}. Are they one repo? Until you say, their pages stay apart.`,
             options: [{ id: 'apart', label: 'Keep them apart', decision: 'none' }, { id: 'same', label: 'Same repo', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
             recommended: 'apart', deadline: ts + 2 * 86_400_000, fallback: 'you', default: 'later', provisional: false, owner: o.core.actor,
@@ -407,7 +408,7 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
       for (const name of pagesOf().keys()) if (!/^(index|log)\.md$/.test(name)) rmSync(join(folder, name));
       await wiki.write();
     } else await wiki.keepEdits(o.cli);
-    const reader = openRecordReader({ path: root.ledger, evidence: o.store });
+    const reader = openRecordReader({ path: root.ledger, evidence: o.store, readers: transcriptReaders });
     try {
       const rows = (await record.raw("SELECT s.id AS id, s.project_id AS project, s.transcript AS transcript, (SELECT agent FROM events WHERE kind = 'transcript.archived' AND replace(replace(json_extract(data, '$.session'), 'session:', ''), '-', '') = s.id ORDER BY log_pos DESC LIMIT 1) AS agent FROM sessions s WHERE s.transcript IS NOT NULL ORDER BY s.id")) as Row[];
       // The folder each repo's sessions worked in, by agent, read from the first of its transcripts.
@@ -507,7 +508,7 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
         // A job's clean-up that can't read or write the wiki ends the reading there; the next build reads what is left.
         void chain.catch((error: unknown) => process.stderr.write(`deep hub: a wiki reading's changed pages weren't recorded: ${error instanceof Error ? error.message : String(error)}\n`)).finally(() => { settled = true; });
         while (!settled) {
-          if ((await o.runner.list()).some((j) => j.kind === 'read' && j.state === 'waiting' && j.blocked)) { built.reading.waiting = true; break; }
+          if ((await o.runner.recent()).some((j) => j.kind === 'read' && j.state === 'waiting' && j.blocked)) { built.reading.waiting = true; break; }
           await new Promise((r) => setTimeout(r, 100));
         }
       }

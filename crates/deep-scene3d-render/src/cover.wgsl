@@ -1,29 +1,16 @@
 
-// ---- #1383: the terrain plates' cover (canvas primitives: Builder plate: terrain),
-// concatenated after scene3d.wgsl. `covers` (cover.rs) holds the plates' count and the maps'
-// count, a table of COVER_PLATE words a plate (its pick, cols, rows, a sample's bytes, the word
-// its weights start at, its size along X and Z, its entries' count, then COVER_ENTRY words an
-// entry), a table of COVER_MAP words a map, each plate's signed distances to where an entry holds
-// (a byte per entry and per modify with a `where` of its own, over the entry's span, each sample's
-// run padded to whole words) and each map's RGBA8 sRGB texels with their mips. The distances of the
-// triangle under a pixel are mixed before its blend crosses them, so an edge runs smooth between
-// samples. Everything is read as the CPU's `Cover::reading` reads it.
 @group(1) @binding(22) var<storage, read> covers: array<u32>;
 
-const COVER_HEAD: u32 = 2u;
+const COVER_HEAD: u32 = 3u;
 const COVER_ENTRY: u32 = 21u;
 const COVER_PLATE: u32 = 92u;
 const COVER_MAP: u32 = 4u;
-// Above 35° of slope `auto` samples triplanar; triplanar weights are |n|^(1.5 × sharpness 2).
 const COVER_AUTO_COS: f32 = 0.81915204;
 const COVER_POWER: f32 = 3.0;
 const COVER_DUST: vec3<f32> = vec3<f32>(0.6, 0.53, 0.43);
-// #1383's planted wrong programs, bits of the lights' planted word: an auto or triplanar entry
-// sampled by the ground's (x, z) at every slope; triplanar weights from the shading normal.
-const P_COVER_PLANAR: u32 = 33554432u;
-const P_COVER_SHADED: u32 = 67108864u;
+const COVER_PLANTED_PLANAR_UV: u32 = 1u;
+const COVER_PLANTED_SHADED_NORMAL: u32 = 2u;
 
-// The plate whose solid is `pick`: the word its table entry starts at, or none.
 fn cover_plate(pick: u32) -> u32 {
     for (var p = 0u; p < covers[0]; p = p + 1u) {
         let e = COVER_HEAD + p * COVER_PLATE;
@@ -34,8 +21,6 @@ fn cover_plate(pick: u32) -> u32 {
     return 0xffffffffu;
 }
 
-// The three samples of the triangle under `local` and their shares, as the drawn surface splits a
-// cell (from its (c, r + 1) corner to its (c + 1, r) one).
 struct CoverAt {
     s: vec3<u32>,
     k: vec3<f32>,
@@ -56,15 +41,12 @@ fn cover_at(e: u32, local: vec3<f32>) -> CoverAt {
     return CoverAt(vec3<u32>(s + cols + 1u, s + cols, s + 1u), vec3<f32>(f.x + f.y - 1.0, 1.0 - f.x, 1.0 - f.y));
 }
 
-// Byte `b` of sample `s`.
 fn cover_byte(e: u32, s: u32, b: u32) -> f32 {
     let wps = (covers[e + 3u] + 3u) / 4u;
     let w = covers[covers[e + 4u] + s * wps + b / 4u];
     return f32((w >> (8u * (b % 4u))) & 255u);
 }
 
-// The weight byte `b` gives under the pixel: its samples' distances mixed over the triangle, then
-// crossing from 0 to 1 over `blend` m (the entry at word q), a hard edge at 0.
 fn cover_weight(e: u32, at: CoverAt, b: u32, q: u32) -> f32 {
     let byte = at.k.x * cover_byte(e, at.s.x, b) + at.k.y * cover_byte(e, at.s.y, b) + at.k.z * cover_byte(e, at.s.z, b);
     let d = (byte - 127.5) / 127.5 * bitcast<f32>(covers[q + 20u]);
@@ -75,7 +57,6 @@ fn cover_weight(e: u32, at: CoverAt, b: u32, q: u32) -> f32 {
     return select(0.0, 1.0, d >= 0.0);
 }
 
-// A map's mip `level`: its width, height and the word its texels start at.
 fn cover_level(m: u32, level: u32) -> vec3<u32> {
     var w = covers[m];
     var h = covers[m + 1u];
@@ -92,7 +73,6 @@ fn cover_linear(c: vec3<f32>) -> vec3<f32> {
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
-// A texel of a mip, the map repeating.
 fn cover_fetch(l: vec3<u32>, p: vec2<i32>) -> vec4<f32> {
     let size = vec2<i32>(l.xy);
     let q = vec2<u32>(((p % size) + size) % size);
@@ -100,7 +80,6 @@ fn cover_fetch(l: vec3<u32>, p: vec2<i32>) -> vec4<f32> {
     return vec4<f32>(cover_linear(c.rgb), c.a);
 }
 
-// A mip at `uv`, bilinear.
 fn cover_bilinear(l: vec3<u32>, uv: vec2<f32>) -> vec4<f32> {
     let t = uv * vec2<f32>(l.xy) - 0.5;
     let i = vec2<i32>(floor(t));
@@ -110,7 +89,6 @@ fn cover_bilinear(l: vec3<u32>, uv: vec2<f32>) -> vec4<f32> {
     return mix(a, b, f.y);
 }
 
-// Map `m` at `uv`, between the two mips about `lod`.
 fn cover_sample(m: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
     let top = f32(max(covers[m + 2u], 1u) - 1u);
     let l = clamp(lod, 0.0, top);
@@ -119,23 +97,17 @@ fn cover_sample(m: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
     return mix(cover_bilinear(cover_level(m, l0), uv), cover_bilinear(cover_level(m, l1), uv), l - f32(l0));
 }
 
-// `uv` through an entry's map transform (two rows at word q).
 fn cover_uv(q: u32, uv: vec2<f32>) -> vec2<f32> {
     let u = vec3<f32>(bitcast<f32>(covers[q]), bitcast<f32>(covers[q + 1u]), bitcast<f32>(covers[q + 2u]));
     let v = vec3<f32>(bitcast<f32>(covers[q + 3u]), bitcast<f32>(covers[q + 4u]), bitcast<f32>(covers[q + 5u]));
     return vec2<f32>(dot(u, vec3<f32>(uv, 1.0)), dot(v, vec3<f32>(uv, 1.0)));
 }
 
-// The triplanar weights for `n`: |n|^p, summing to 1.
 fn cover_triplanar(n: vec3<f32>) -> vec3<f32> {
     let a = pow(abs(n), vec3<f32>(COVER_POWER));
     return a / max(a.x + a.y + a.z, 1e-30);
 }
 
-// `s` under the cover of the solid `pick` at `local` (its own space, m): each entry's material
-// (its map's texels times its factors, after its modifies) mixed over what lies under it by its
-// weight there, before any light. `geometric` is the face's normal in its own space, `shaded`
-// the interpolated one, `uv0` its first texture coordinate and `world` where it is.
 fn covered(s0: Surface, pick: u32, local: vec3<f32>, world: vec3<f32>, uv0: vec2<f32>, geometric: vec3<f32>, shaded: vec3<f32>) -> Surface {
     var s = s0;
     if covers[0] == 0u {
@@ -147,10 +119,8 @@ fn covered(s0: Surface, pick: u32, local: vec3<f32>, world: vec3<f32>, uv0: vec2
     }
     let at = cover_at(e, local);
     let gn = normalize(geometric);
-    let weigh = select(gn, normalize(shaded), planted(P_COVER_SHADED));
+    let weigh = select(gn, normalize(shaded), (covers[2] & COVER_PLANTED_SHADED_NORMAL) != 0u);
     let tw = cover_triplanar(weigh);
-    // A pixel's footprint on the ground, m: the eye's distance over the focal length in px (or
-    // one over px per m), widened as the ground turns from the view.
     let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - world), lights.view.w > 0.5);
     let px = select(1.0, distance(lights.view.xyz, world), frame.viewport.w > 0.5) / max(frame.viewport.z, 1e-6);
     let footprint = px / max(abs(dot(v, gn)), 0.25);
@@ -172,7 +142,7 @@ fn covered(s0: Surface, pick: u32, local: vec3<f32>, world: vec3<f32>, uv0: vec2
             let projection = covers[q + 5u];
             let tri = projection == 1u || (projection == 2u && abs(gn.y) < COVER_AUTO_COS);
             var t: vec4<f32>;
-            if tri && planted(P_COVER_PLANAR) {
+            if tri && (covers[2] & COVER_PLANTED_PLANAR_UV) != 0u {
                 t = cover_sample(m, cover_uv(q + 7u, local.xz), lod);
             } else if tri {
                 t = tw.x * cover_sample(m, cover_uv(q + 7u, vec2<f32>(local.z, -local.y)), lod)
@@ -206,4 +176,15 @@ fn covered(s0: Surface, pick: u32, local: vec3<f32>, world: vec3<f32>, uv0: vec2
         s.metallic = mix(s.metallic, metal, w);
     }
     return s;
+}
+
+fn overlaid(s0: Surface, in: MeshOut, local_n: vec3<f32>, n: vec3<f32>) -> Surface {
+    var s = covered(s0, in.pick, in.local, in.world, in.uv.xy, local_n, in.object_n);
+    s.base = projected(tinted(s.base, in.pick, in.local), in.pick, in.world, n);
+    return s;
+}
+
+fn overlaid_paint(base: vec3<f32>, in: MeshOut, local_n: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let painted = Surface(base, 0.0, 0.5, 0.5, vec3<f32>(1.0), 0.0, 0.0, 0u, vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0);
+    return overlaid(painted, in, local_n, n).base;
 }

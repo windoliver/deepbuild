@@ -11,14 +11,20 @@
       "development": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./lookup": {
+      "types": "./src/lookup.ts",
+      "development": "./src/lookup.ts",
+      "default": "./dist/lookup.js"
+    },
     "./slices": {
       "types": "./src/slices.ts",
       "development": "./src/slices.ts",
       "default": "./dist/slices.js"
     }
   },
-  "scripts": { "build": "tsc -p tsconfig.json" },
+  "scripts": { "build": "tsc -p tsconfig.json && node ../../scripts/built-escapes.mjs dist" },
   "dependencies": {
+    "@deepbuild/adapters": "0.0.0",
     "@deepbuild/contracts": "0.0.0",
     "@deepbuild/evidence": "0.0.0",
     "@deepbuild/record": "0.0.0",

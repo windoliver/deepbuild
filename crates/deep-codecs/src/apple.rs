@@ -180,6 +180,8 @@ extern "C" {
 
 #[link(name = "VideoToolbox", kind = "framework")]
 extern "C" {
+    fn VTRegisterSupplementalVideoDecoderIfAvailable(codec: u32);
+    fn VTIsHardwareDecodeSupported(codec: u32) -> u8;
     static kVTCompressionPropertyKey_AllowFrameReordering: CFTypeRef;
     static kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder: CFTypeRef;
     static kVTCompressionPropertyKey_MaxKeyFrameInterval: CFTypeRef;
@@ -276,6 +278,15 @@ extern "C" {
     ) -> OSStatus;
 }
 
+/// #518: whether VideoToolbox decodes AV1 on this machine, its supplemental decoder registered.
+pub fn decodes_av1() -> bool {
+    // SAFETY: both take a codec type by value and keep nothing.
+    unsafe {
+        VTRegisterSupplementalVideoDecoderIfAvailable(fourcc(b"av01"));
+        VTIsHardwareDecodeSupported(fourcc(b"av01")) != 0
+    }
+}
+
 const fn fourcc(s: &[u8; 4]) -> u32 {
     u32::from_be_bytes(*s)
 }
@@ -355,6 +366,8 @@ pub struct Picture {
 struct Decoded {
     pictures: Vec<Picture>,
     error: Option<String>,
+    /// #3467: a live decode's picture nobody will show, released as it came and never copied.
+    unkept: bool,
 }
 
 extern "C" fn on_picture(
@@ -370,6 +383,9 @@ extern "C" fn on_picture(
     if status != 0 || image.is_null() {
         out.error
             .get_or_insert(format!("the decoder answered {status}"));
+        return;
+    }
+    if out.unkept {
         return;
     }
     unsafe {
@@ -431,6 +447,7 @@ pub fn decode_video(
     let codec = match &fourcc_ {
         b"avc1" | b"avc3" => fourcc(b"avc1"),
         b"hvc1" | b"hev1" => fourcc(b"hvc1"),
+        b"av01" if decodes_av1() => fourcc(b"av01"),
         b"mp4v" => fourcc(b"mp4v"),
         b"ap4h" => fourcc(b"ap4h"),
         other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
@@ -470,6 +487,7 @@ pub fn decode_video(
         let mut out = Box::new(Decoded {
             pictures: Vec::new(),
             error: None,
+            unkept: false,
         });
         let cb = DecodeCallback {
             callback: on_picture,
@@ -533,6 +551,7 @@ impl LiveDecoder {
         let codec = match &fourcc_ {
             b"avc1" | b"avc3" => fourcc(b"avc1"),
             b"hvc1" | b"hev1" => fourcc(b"hvc1"),
+            b"av01" if decodes_av1() => fourcc(b"av01"),
             other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
         };
         unsafe {
@@ -570,6 +589,7 @@ impl LiveDecoder {
             let mut out = Box::new(Decoded {
                 pictures: Vec::new(),
                 error: None,
+                unkept: false,
             });
             let cb = DecodeCallback {
                 callback: on_picture,
@@ -588,8 +608,15 @@ impl LiveDecoder {
         }
     }
 
-    /// Decodes one sample (index, bytes), in decode order; the pictures it gave.
-    pub fn decode(&mut self, index: usize, bytes: &[u8]) -> Result<Vec<Picture>, String> {
+    /// Decodes one sample (index, bytes), in decode order; the pictures it gave, or none when
+    /// `keep` is false (#3467): a picture nobody will show is released without being copied.
+    pub fn decode(
+        &mut self,
+        index: usize,
+        bytes: &[u8],
+        keep: bool,
+    ) -> Result<Vec<Picture>, String> {
+        self.out.unkept = !keep;
         unsafe {
             let b = block(bytes)?;
             let mut sample: CFTypeRef = null();
@@ -792,6 +819,7 @@ pub struct Coded {
 // its bindings.
 mod decoder;
 mod encoder;
+pub mod still;
 pub use decoder::{Decoder, Image, Output};
 pub use encoder::{encode_h264, Codec, Encoder, Settings};
 

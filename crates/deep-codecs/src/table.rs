@@ -3,65 +3,19 @@
 //! cell keeps its raw bytes and their range in the file, untouched by line ends or Unicode
 //! normalization. A label draws a cell's display form, NFC, which its reader makes.
 
+// The rows of a CSV, each a list of cells: the one CSV reader the catalog probe uses too (#194).
+use deep_catalog::cells::{rows, Cell};
 use serde_json::{json, Value};
 
 /// The largest table a probe reads (Asset: tables: `≤ 16 MB*`).
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
-/// One cell: its byte range in the file, without its delimiter, quotes or row end.
-struct Cell {
-    start: usize,
-    end: usize,
-}
-
-/// The rows of a CSV, each a list of cells. A row ends at LF, a CR before it outside the cell; a
-/// quoted cell's range is inside its quotes.
-fn rows(data: &[u8]) -> Vec<Vec<Cell>> {
-    let mut out = Vec::new();
-    let (mut row, mut i) = (Vec::new(), 0);
-    while i <= data.len() {
-        let quoted = data.get(i) == Some(&b'"');
-        let start = if quoted { i + 1 } else { i };
-        let mut j = start;
-        if quoted {
-            while j < data.len() && !(data[j] == b'"' && data.get(j + 1) != Some(&b'"')) {
-                j += if data[j] == b'"' { 2 } else { 1 };
-            }
-        } else {
-            while j < data.len() && !matches!(data[j], b',' | b'\n') {
-                j += 1;
-            }
-        }
-        let mut end = j;
-        let mut next = if quoted { j + 1 } else { j };
-        while next < data.len() && !matches!(data[next], b',' | b'\n') {
-            next += 1;
-        }
-        let row_end = next >= data.len() || data[next] == b'\n';
-        if !quoted && row_end && end > start && data[end - 1] == b'\r' {
-            end -= 1;
-        }
-        row.push(Cell { start, end });
-        i = next + 1;
-        if row_end {
-            let blank = row.len() == 1 && row[0].start == row[0].end;
-            if !blank {
-                out.push(std::mem::take(&mut row));
-            }
-            row.clear();
-        }
-    }
-    out
-}
-
 /// The narrowest type every cell of a column reads as: `i64`, `f64` or `str`.
 fn dtype(texts: &[String]) -> &'static str {
-    if texts.iter().all(|t| t.parse::<i64>().is_ok()) {
+    let held = || texts.iter().filter(|t| !t.is_empty());
+    if held().all(|t| t.parse::<i64>().is_ok()) {
         "i64"
-    } else if texts
-        .iter()
-        .all(|t| t.parse::<f64>().is_ok_and(f64::is_finite))
-    {
+    } else if held().all(|t| t.parse::<f64>().is_ok_and(f64::is_finite)) {
         "f64"
     } else {
         "str"
@@ -167,5 +121,12 @@ mod tests {
         assert_eq!(unique.unwrap()["table"]["rows"], 100_000);
         let refusal = probe(table(7).as_bytes(), "key").unwrap_err();
         assert_eq!(refusal["refused"]["code"], "key_not_unique");
+    }
+
+    #[test]
+    fn an_empty_cell_in_a_number_column_keeps_its_numeric_type() {
+        let p = probe(b"key,workers,share\n1,120,0.5\n2,,1.25\n3,40,\n", "key").unwrap();
+        assert_eq!(p["table"]["columns"][1]["dtype"], "i64");
+        assert_eq!(p["table"]["columns"][2]["dtype"], "f64");
     }
 }

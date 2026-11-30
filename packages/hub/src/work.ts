@@ -20,7 +20,7 @@ import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { hostname } from 'node:os';
 import type { Asks } from '@deepbuild/asks';
-import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
+import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { gitEnv } from '@deepbuild/gate';
 import type { WorkItem } from './ask-tasks.js';
 import { mergeOf, onlyWindow, type Landing, type Outcome, type RaiseCall } from './landing.js';
@@ -29,9 +29,9 @@ import type { Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { refusal, Refused } from './wire.js';
 import { authored, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
+import { forgeFetch } from '@deepbuild/github';
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const DAY = 86_400_000;
 /** How often a run looks again: an issue waiting on a person gives up its slot well within 10 s. */
 const PASS_MS = 2_000;
@@ -68,7 +68,8 @@ const MACHINES: Record<string, () => boolean> = {
 };
 
 /** One issue's row: its state word, on every surface the same, and what it waits for. */
-export interface Row { issue: number; word: string; waits_on: string | null; why: string }
+interface Row { issue: number; word: string; waits_on: string | null; why: string }
+const labelNames = (v: unknown): string[] => (Array.isArray(v) ? v.map((l) => (isObj(l) ? String(l.name ?? '') : String(l))).filter(Boolean) : []);
 interface Issue { n: number; open: boolean; title: string; body: string; blockers: number[] | { unread: string } }
 interface Pull { pr: number; issue: number; login: string; open: boolean; merged: boolean; branch: string; head: string }
 interface Attempt { attempt: number; run: string; agent: string; model: string | null; worktree: string; branch: string; reason: string; ended: { cause: string; verdict: string | null; model: string | null } | null }
@@ -83,7 +84,7 @@ interface Revert { pr: number; landing: string; at: number }
 interface Read { issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[]; set: number[]; out: Map<number, string>; milestones: Map<number, Listed['milestone']> }
 type Approval = NonNullable<Awaited<ReturnType<Starts['approvalOf']>>>;
 
-export interface WorkOptions {
+interface WorkOptions {
   api: string;
   token(): Promise<string | undefined>;
   repoOf(remote: string): string | undefined;
@@ -163,10 +164,11 @@ export class Work {
     await this.o.appendCore('work.run', { ask, step: 'asked', scope: words.slice(0, 2000) }, { subject: ask });
   }
   /** `deep work pause`: no new starts, and running turns finish. */
-  async pause(params: Obj): Promise<{ paused: string[] }> {
+  async pause(params: Obj, actor = 'you'): Promise<{ paused: string[] }> {
     const runs = (await this.runs(params.repo)).filter((r) => !r.paused);
     for (const r of runs) await this.o.appendCore('work.run', { ask: r.ask, step: 'paused', scope: r.scope }, { subject: r.ask });
-    return { paused: runs.map((r) => r.ask) };
+    const starts = typeof params.repo === 'string' && params.repo ? await this.o.starts().pause(params.repo, actor) : [];
+    return { paused: [...new Set([...runs.map((r) => r.ask), ...starts])] };
   }
   /**
    * `deep work show`: each issue's state word and what it waits for, as the record's `work.state` holds them. A standing
@@ -286,7 +288,7 @@ export class Work {
       const screen = `${repo}#${c.issue}`;
       const session = `calls${repo.replace(/[^0-9A-Za-z]/g, '')}x${c.issue}`;
       const handle = had?.handle ?? await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you', session }, 'work.call', {
-        kind: 'taste',
+        kind: 'taste', may_answer: 'verified_channel',
         question: `Is "${c.text}" true of #${c.issue}'s change? Before: main at ${c.main.slice(0, 12)}; after: PR #${c.pr} at ${c.head.slice(0, 12)}${c.reaches ? `, which reaches ${c.reaches}, so it waits for your answer` : ', which lands now and Send back reverts'}.`.slice(0, 8192),
         options: [{ id: YES, label: 'Yes', decision: 'none' }, { id: SEND_BACK, label: 'Send back', decision: 'none' }],
         recommended: YES, fallback: 'you', provisional: false, owner: 'you', key: key({ kind: 'work.call', screen, element: c.text }),
@@ -327,7 +329,7 @@ export class Work {
 
   private async get(path: string): Promise<{ status: number; body: unknown }> {
     const token = await this.o.token();
-    const res = await fetch(`${this.o.api}${path}`, { signal: AbortSignal.timeout(30_000), headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+    const res = await forgeFetch(this.o.api, path, { token, signal: AbortSignal.timeout(30_000) });
     const text = await res.text();
     let body: unknown;
     try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
@@ -343,6 +345,13 @@ export class Work {
     const repo = this.o.repoOf(origin.replace(/^https?:\/\/[^/]+\/(?=github\.com\/)/, 'https://'));
     if (!repo) throw Error(`${checkout}'s origin (${origin}) names no forge repository`);
     return repo;
+  }
+  async labelsOf(session: string): Promise<string[]> {
+    const [run] = (await this.o.raw(`SELECT json_extract(t.data, '$.repo') AS repo, json_extract(t.data, '$.issue') AS issue FROM events s JOIN events t ON t.kind = 'start.started' AND t.subject = json_extract(s.data, '$.run')
+      WHERE s.kind = 'start.session' AND json_extract(s.data, '$.session') = ? LIMIT 1`, [session])) as { repo: string; issue: number }[];
+    if (!run) return [];
+    const r = await this.get(`/repos/${await this.slugOf(run.repo)}/issues/${run.issue}`);
+    return r.status === 200 && isObj(r.body) ? labelNames(r.body.labels) : [];
   }
   /**
    * The set's issues, with the issues they're blocked by (the forge's blocked-by links and the body's Depends on list),
@@ -456,7 +465,7 @@ export class Work {
         const m = isObj(x.milestone) ? x.milestone : null;
         open.set(Number(x.number), {
           n: Number(x.number), title: String(x.title ?? ''), body: String(x.body ?? ''), updated: String(x.updated_at ?? ''),
-          labels: Array.isArray(x.labels) ? x.labels.map((l) => (isObj(l) ? String(l.name ?? '') : String(l))).filter(Boolean) : [],
+          labels: labelNames(x.labels),
           milestone: m ? { number: Number(m.number), title: String(m.title ?? ''), due: typeof m.due_on === 'string' ? Date.parse(m.due_on) : null } : null,
           author: String(user.login ?? ''), role: String(x.author_association ?? 'NONE'),
           // An app's or a bot's issue is what an agent writes.
@@ -975,7 +984,7 @@ export class Work {
       : `${reverted.length} of its landings were reverted within a day: ${reverted.map((r) => `${r.landing.slice(0, 10)} by #${r.pr}`).join(', ')}`;
     const pin = this.runBreakerKey(ask, state.level);
     const handle = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.run_breaker', {
-      kind: 'exception', question: `The standing run ${ask} is paused: ${why}. Go on, or keep it paused?`.slice(0, 2000),
+      kind: 'exception', may_answer: 'trusted_path', question: `The standing run ${ask} is paused: ${why}. Go on, or keep it paused?`.slice(0, 2000),
       options: [{ id: 'resume', label: 'Go on', decision: 'none' }, { id: 'stay', label: 'Keep it paused', decision: 'none' }],
       recommended: 'stay', deadline: this.o.now() + DAY, fallback: 'you', default: 'stay', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'evidence', ref: pin },
     });
@@ -1001,7 +1010,7 @@ export class Work {
     const lines = list.map((x) => `attempt ${x.attempt}: ${agentName(x.agent)} on ${x.model ?? 'a model it did not name'}, ${x.ended && !KEPT.has(x.ended.cause) ? `replaced (${x.ended.cause})` : x.ended?.cause ?? 'live'}${x.ended?.verdict ? `: ${x.ended.verdict}` : ''}`);
     const pin = this.breakerKey(ask, issue, level);
     await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.breaker', {
-      kind: 'exception', question: `Issue #${issue}'s last ${BREAKER} attempts were replaced. ${lines.join('; ')}. Start another attempt, or leave it waiting?`.slice(0, 2000),
+      kind: 'exception', may_answer: 'trusted_path', question: `Issue #${issue}'s last ${BREAKER} attempts were replaced. ${lines.join('; ')}. Start another attempt, or leave it waiting?`.slice(0, 2000),
       options: [{ id: 'again', label: 'Start another attempt', decision: 'none' }, { id: 'leave', label: 'Leave it waiting', decision: 'none' }],
       recommended: 'leave', deadline: this.o.now() + DAY, fallback: 'you', default: 'leave', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'evidence', ref: pin },
     });
@@ -1037,7 +1046,7 @@ function unserved(body: string): string | undefined {
  * whole plan window, no end. Words that name a rule instead of numbers (#1335: labels, a milestone, an epic, the
  * author's role) make a standing run, with no set and no end. A string says what's missing or refused.
  */
-export function scopeOf(words: string, now: number): Obj | string {
+function scopeOf(words: string, now: number): Obj | string {
   const rule = ruleOf(words);
   if (typeof rule === 'string') return rule;
   const issues = new Set<number>();

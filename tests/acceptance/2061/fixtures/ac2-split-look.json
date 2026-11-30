@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "profile": "board",
+  "title": "A look whose name splits a character",
+  "description": "A look whose name splits a character: a board for the acceptance tests of #2061.",
+  "size": [
+    320,
+    200
+  ],
+  "requires": {
+    "modules": {
+      "marks2d": "^1",
+      "vector": "^1",
+      "motion": "^1"
+    }
+  },
+  "look": {
+    "asset": "board-look@1",
+    "theme": "light"
+  },
+  "assets": {
+    "board-look": {
+      "sha256": "véxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Test fixture."
+      }
+    }
+  },
+  "items": {
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Backdrop",
+      "order": "a0",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          200
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      }
+    }
+  }
+}

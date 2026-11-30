@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { strictObject, target, writeThrough } from './agent-files.js';
 import { HOLD_MARGIN_MS, readJson, words } from './claude-settings.js';
 import { shellQuote as q } from './shell.js';
-import { isRecord as isObj } from '@deepbuild/contracts/runtime';
+import { isRecord as isObj } from '@deepbuild/contracts/json';
 
 type Obj = Record<string, unknown>;
 
@@ -26,11 +26,10 @@ const MCP_SERVER = 'deep';
 const HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PreCompact', 'PostCompact', 'SubagentStart', 'SubagentStop', 'Stop', 'Interrupt', 'SessionEnd'];
 
 const home = (): string => process.env.CODEX_HOME || join(homedir(), '.codex');
-/** Whether Codex has a home here: setup leaves a machine without one alone. */
-export const hasCodex = (): boolean => existsSync(home());
 export const codexHooks = (): string => join(home(), 'hooks.json');
 export const codexConfig = (): string => join(home(), 'config.toml');
 const recordFile = (root: string): string => join(root, 'codex-hooks.json');
+const intactFile = (root: string): string => join(root, 'codex-hooks.intact.json');
 
 /** The path our entries name, which every update keeps: a link in the root that setup points at the built deep-hook. */
 export function fixedHook(root: string, built: string): string {
@@ -81,7 +80,7 @@ export function recordEntries(root: string, hook: string, server: Server): void 
 }
 /** What setup kept for Codex, gone at undo. */
 export function forgetEntries(root: string): void {
-  for (const file of [recordFile(root), trustFile(root), join(root, 'bin', 'deep-hook')]) rmSync(file, { force: true });
+  for (const file of [recordFile(root), intactFile(root), trustFile(root), join(root, 'bin', 'deep-hook')]) rmSync(file, { force: true });
 }
 /** Where a session's rollouts may sit: the default home, and the one setup wrote in. */
 export function sessionHomes(root: string): string[] {
@@ -106,11 +105,12 @@ export function withoutEntries(root: string, text: string): string {
   return `${JSON.stringify({ ...parsed.value, hooks }, null, 2)}\n`;
 }
 interface Ours { event: string; command: string; entry: Obj }
-function recorded(root: string): Ours[] {
-  const record = readJson(recordFile(root));
+/** The entries setup recorded, from the record as read once by the caller. */
+function recordedIn(record: Obj | undefined): Ours[] {
   if (!record || !isObj(record.hooks)) return [];
   return Object.entries(record.hooks).flatMap(([event, g]) => ((g as Group).hooks ?? []).map((entry) => ({ event, command: String(entry.command), entry })));
 }
+const recorded = (root: string): Ours[] => recordedIn(readJson(recordFile(root)));
 /** The entries setup wrote for Codex, each by its event and command. */
 export const recordedEntries = (root: string): { event: string; command: string }[] => recorded(root).map(({ event, command }) => ({ event, command }));
 
@@ -258,6 +258,11 @@ const configTables = (file: string): Tables | undefined => {
     return 'tables' in read ? read.tables : undefined;
   } catch { return undefined; }
 };
+/** A config file's value at a key's parts (its tables, then its name), as written: a string unquoted, else the raw text. */
+export function tomlValue(file: string, parts: readonly string[]): string | undefined {
+  const raw = configTables(file)?.get(parts.slice(0, -1).join('.'))?.get(parts.at(-1)!);
+  return raw === undefined ? undefined : /^(["']).*\1$/s.test(raw) ? raw.slice(1, -1) : raw;
+}
 /** `text` with our MCP server added at its end, or the same bytes once a server of that name is there. */
 /** DeepBuild's MCP server as setup writes it into Codex's config.toml: the program and its arguments. */
 interface Server { command: string; args: string[] }
@@ -307,10 +312,11 @@ export function toolTimeoutS(file = codexConfig()): number {
 // ---- Health: what the file holds against what setup wrote, and the timing relations (design: Numbers, timing relations).
 
 /** The home setup wrote in, whatever this process's environment says; before setup, this environment's. */
-export const recordedHome = (root: string): string => { const set = readJson(recordFile(root))?.home; return typeof set === 'string' && set ? set : home(); };
-const entriesFor = (root: string, event: string): Obj[] => {
-  const file = join(recordedHome(root), 'hooks.json');
-  const hooks = existsSync(file) ? readJson(file)?.hooks : undefined;
+const homeIn = (record: Obj | undefined): string => { const set = record?.home; return typeof set === 'string' && set ? set : home(); };
+export const recordedHome = (root: string): string => homeIn(readJson(recordFile(root)));
+/** Codex's hooks file as it holds them, read once for every entry looked up in it (#2647). */
+const hooksIn = (file: string): unknown => (existsSync(file) ? readJson(file)?.hooks : undefined);
+const entriesFor = (hooks: unknown, event: string): Obj[] => {
   const groups = isObj(hooks) && Array.isArray(hooks[event]) ? hooks[event] as unknown[] : [];
   return groups.flatMap((g) => (isObj(g) && Array.isArray(g.hooks) ? g.hooks.filter(isObj) : []));
 };
@@ -318,18 +324,82 @@ const entriesFor = (root: string, event: string): Obj[] => {
 export const installedCodex = (root: string): boolean => recorded(root).length > 0;
 /** Each entry of ours the file no longer holds as setup wrote it: named, with `removed` or `modified`. */
 export function modified(root: string): string[] {
-  const file = join(recordedHome(root), 'hooks.json');
-  return recorded(root).flatMap(({ event, command, entry }) => {
-    const found = entriesFor(root, event).find((h) => h.command === command);
+  const record = readJson(recordFile(root));
+  const ours = recordedIn(record);
+  if (!ours.length) return [];
+  const file = join(homeIn(record), 'hooks.json');
+  const hooks = hooksIn(file);
+  return ours.flatMap(({ event, command, entry }) => {
+    const found = entriesFor(hooks, event).find((h) => h.command === command);
     if (!found) return [`Codex's ${event} entry was removed from ${file}, so that hook doesn't reach the hub`];
     return JSON.stringify(found) === JSON.stringify(entry) ? [] : [`Codex's ${event} entry was modified in ${file}: it isn't what setup wrote, so Codex asks for trust again and holds may not fit`];
   });
 }
+/** Codex's hooks file in the home setup wrote in, as Codex names it (a link stays one); undefined before setup wrote entries there. */
+export function recordedHooks(root: string): string | undefined {
+  const record = readJson(recordFile(root));
+  return recordedIn(record).length ? join(homeIn(record), 'hooks.json') : undefined;
+}
+/** The hooks file's object: empty for a file that isn't there; undefined for text that is no JSON object, as a file reads while it is written. */
+const hooksOf = (text: string | undefined): Obj | undefined => { const parsed = text === undefined ? { value: {} } : strictObject(text); return 'refused' in parsed ? undefined : parsed.value; };
+/** Each entry of ours `text`, the hooks file's, doesn't hold as setup wrote it, by its event and command; undefined when `text` is no JSON object. */
+export function brokenIn(root: string, text: string | undefined): string[] | undefined {
+  const value = hooksOf(text);
+  return value && recorded(root).filter(({ event, command, entry }) => !entriesFor(value.hooks, event).some((h) => h.command === command && JSON.stringify(h) === JSON.stringify(entry))).map(({ event, command }) => `${event} ${command}`);
+}
+/** What the hub kept of `file`: its bytes when it last held every entry of ours, and the bytes it was left as since, if a change to ours was left in it. */
+const intactOf = (root: string, file: string): { bytes: string; left?: unknown } | undefined => {
+  const kept = readJson(intactFile(root));
+  return kept?.file === file && typeof kept.bytes === 'string' ? { bytes: kept.bytes, left: kept.left } : undefined;
+};
+const base64 = (bytes: Buffer | undefined): string => bytes?.toString('base64') ?? '';
+/**
+ * Keeps the hooks file's bytes while it holds every entry of ours as setup wrote it. Codex keeps trust per entry, by
+ * its place in the file and a hash of it, so what goes back is the file whole, as it was: byte for byte, with Codex
+ * asking for nothing again; and a hub that starts on a changed file still has it.
+ */
+export function keepIntact(root: string, file: string, bytes: Buffer): void {
+  const kept = intactOf(root, file);
+  if (kept?.bytes !== base64(bytes) || kept.left !== undefined) writeThrough(intactFile(root), `${JSON.stringify({ file, bytes: base64(bytes) })}\n`);
+}
+/** A change to ours was left in the file, as yours: what was kept is the file before `left`, its bytes at the first such change, and before nothing you change after. */
+export function leftAs(root: string, file: string, left: Buffer | undefined): void {
+  const kept = intactOf(root, file);
+  if (kept && kept.left === undefined) writeThrough(intactFile(root), `${JSON.stringify({ file, bytes: kept.bytes, left: base64(left) })}\n`);
+}
+/**
+ * The kept bytes, to put back over the file as it is `now`: while they hold every entry of ours as setup's record has
+ * them, and the file is the one they were kept of, changed only by what is being put back.
+ */
+export function keptIntact(root: string, file: string, now: Buffer | undefined): Buffer | undefined {
+  const kept = intactOf(root, file);
+  if (!kept || (kept.left !== undefined && kept.left !== base64(now))) return undefined;
+  const bytes = Buffer.from(kept.bytes, 'base64');
+  return brokenIn(root, bytes.toString())?.length === 0 ? bytes : undefined;
+}
+/**
+ * `text` with each entry of ours as setup wrote it, for a file no hub has seen whole: one it holds by its command, in
+ * its place; one it doesn't, after yours, as setup adds it. Undefined when `text` is no JSON object, which nothing is
+ * put back into.
+ */
+export function withRecorded(root: string, text: string | undefined): string | undefined {
+  const value = hooksOf(text);
+  if (!value) return undefined;
+  const hooks: Obj = isObj(value.hooks) ? { ...value.hooks } : {};
+  for (const { event, command, entry } of recorded(root)) {
+    const groups = Array.isArray(hooks[event]) ? hooks[event] as unknown[] : [];
+    hooks[event] = present(groups, command)
+      ? groups.map((g) => (isObj(g) && Array.isArray(g.hooks) ? { ...g, hooks: g.hooks.map((h) => (isObj(h) && h.command === command ? entry : h)) } : g))
+      : [...groups, { hooks: [entry] }];
+  }
+  return `${JSON.stringify({ ...value, hooks }, null, 2)}\n`;
+}
 /** The Stop entry's timeout as the file holds it, in seconds; undefined before setup. */
 export function stopTimeoutS(root: string): number | undefined {
-  const stop = recorded(root).find((e) => e.event === 'Stop');
+  const record = readJson(recordFile(root));
+  const stop = recordedIn(record).find((e) => e.event === 'Stop');
   if (!stop) return undefined;
-  const found = entriesFor(root, 'Stop').find((h) => h.command === stop.command);
+  const found = entriesFor(hooksIn(join(homeIn(record), 'hooks.json')), 'Stop').find((h) => h.command === stop.command);
   if (!found) return undefined;
   // Codex's own default where an entry sets none.
   return typeof found.timeout === 'number' ? found.timeout : 600;

@@ -18,8 +18,8 @@ import type { JsonValue } from '@deepbuild/contracts';
 import { readSince, ulid, type Connection, type Event, type EventInput } from '@deepbuild/record';
 import { after, alive as pidAlive, badDeadline, groupCpu, groupMembers, type Grant, type Launch } from '@deepbuild/supervisor';
 import { openForwarder, type Forwarder } from './egress.js';
-import { AGENTS, codexRefused, programRoot, shownVersion, type AgentParts } from './agents.js';
-import type { Agent, Blocked, EvaluationWork, JobRecord, JobSpec, Runner, RunnerOptions, StopCause, WindowReport } from './types.js';
+import { AGENTS, programRoot, shownVersion, type AgentParts } from './agents.js';
+import type { Agent, Blocked, EvaluationWork, JobInput, JobRecord, JobSpec, Runner, RunnerOptions, StopCause, WindowReport } from './types.js';
 
 // Keep the existing internal test surface; the package's public entry still exposes only the runner.
 export { codexLogRefused, codexReach, codexRefused, codexSignIn, codexWindows, programRoot, shownVersion } from './agents.js';
@@ -37,13 +37,28 @@ const NO_READING_ASK_MS = 30 * MINUTE;
 /** What "run without a reading" allows per account per day. */
 const NO_READING_PER_DAY = 10;
 const POLL_MS = 100;
-/** A result's own subtype that names its stop. */
-const RESULT_CAUSES: Record<string, StopCause> = { error_max_turns: 'max_turns' };
-const KINDS = new Set(['draft', 'review', 'read', 'smoke', 'acceptance', 'eval']);
+/**
+ * The ended jobs kept in memory (#2650): the newest, and of them the outputs up to OUTPUT_BYTES counting from the
+ * newest, whose own is kept whole. An older one's row is read from the record; its output from nowhere: ''.
+ */
+const ENDED_KEPT = 64;
+const OUTPUT_BYTES = 8 * 1024 * 1024;
+/** The read cap of an event's text field: a result recorded past it is cut there. */
+const TEXT_CAP = 8192;
+const KINDS = new Set(['draft', 'review', 'read', 'smoke', 'acceptance', 'eval', 'work']);
 /** All a blind job may read (#1328): nothing of a branch, a transcript or a session has a handle here. */
 const INPUTS = new Set(['issue', 'design', 'base', 'criterion']);
-/** What refuses a kind's spec before anything of it is recorded: only an acceptance job writes, and only its issue's folder. */
+/**
+ * What refuses a kind's spec before anything of it is recorded: an acceptance job writes only its issue's folder, a
+ * work job only its workspace, and every other kind is read-only.
+ */
 function badWrites(spec: JobSpec): string | undefined {
+  if (spec.kind === 'work') {
+    if (spec.writes !== undefined || spec.inputs !== undefined || spec.checkout) return 'work job writes only its workspace, and names no inputs or checkout';
+    const folder = spec.workspace ?? '';
+    return isAbsolute(folder) && existsSync(folder) && statSync(folder).isDirectory() ? undefined : `work job runs in a folder the hub made for it, an absolute path, not ${JSON.stringify(folder)}`;
+  }
+  if (spec.workspace !== undefined) return `${spec.kind} job has no workspace`;
   if (spec.kind !== 'acceptance') return spec.writes === undefined && spec.inputs === undefined ? undefined : `${spec.kind} job is read-only and names no inputs`;
   if (!spec.checkout) return 'acceptance job runs on a checkout of its base';
   if (!/^tests\/acceptance\/\d+$/.test(spec.writes ?? '')) return `acceptance job writes only tests/acceptance/<issue>, not ${String(spec.writes)}`;
@@ -61,12 +76,6 @@ const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const compare = (a: string, b: string): number => {
-  const x = a.split('.').map(Number);
-  const y = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
-  return 0;
-};
 
 interface Facts { agent: string; versions: string[]; launch: { readOnlyJob: { args: string[] } }; billing: { apiKeyVariables: string[] }; errorTexts: { causes?: Record<string, string> }; stop: { cause: { errors: { field: string; values: Record<string, string> } } } }
 /** A binary as it was verified: where the PATH named it, the file it is, its bytes' digest, its version and its file's identity. */
@@ -77,6 +86,8 @@ interface Job {
   rec: JobRecord;
   spec: JobSpec;
   stdout: string;
+  /** The bytes `stdout` was read from. */
+  outBytes: number;
   pending: string;
   decoder: StringDecoder;
   since: number;
@@ -123,7 +134,10 @@ interface Account { windows: Map<string, { used: number; resets: number | null; 
 interface Asked { handle: string; answer?: string }
 
 class LocalRunner implements Runner {
+  /** Every live job, and the newest ENDED_KEPT ended ones (#2650). */
   private readonly jobs = new Map<string, Job>();
+  /** The ended jobs `jobs` holds, oldest first. */
+  private readonly endedIds: string[] = [];
   private readonly accounts = new Map<string, Account>();
   /** The one unblock ask per account with no window reading, and its answer. */
   private readonly windowAsks = new Map<string, Asked>();
@@ -132,7 +146,7 @@ class LocalRunner implements Runner {
   /** The starts each account took without a reading, by the clock, for its daily limit. */
   private readonly unread = new Map<string, number[]>();
   private readonly verified = new Map<Agent, Verified>();
-  /** Versions a planted runner widened the range to; tests only. */
+  /** Versions a planted runner added to what its facts cover; tests only. */
   private readonly widened = new Set<string>();
   private chain: Promise<unknown> = Promise.resolve();
   private cursor = 0;
@@ -151,7 +165,8 @@ class LocalRunner implements Runner {
 
   private append(kind: string, data: Obj, subject?: string): Promise<void> {
     const ts = this.o.now();
-    const event: EventInput = { v: 1, id: ulid(ts), kind, ts, data: data as JsonValue, ...(subject ? { subject } : {}) };
+    // job.ended@2 also holds what a row read from the record needs (#2650).
+    const event: EventInput = { v: kind === 'job.ended' ? 2 : 1, id: ulid(ts), kind, ts, data: data as JsonValue, ...(subject ? { subject } : {}) };
     return this.o.record.append(CORE, event).then(() => undefined);
   }
   /**
@@ -173,7 +188,7 @@ class LocalRunner implements Runner {
       switch (e.kind as Folded) {
         case 'job.recorded': {
           if (!opening || this.jobs.has(String(d.job))) break;
-          const rec: JobRecord = { job: String(d.job), kind: d.kind as JobRecord['kind'], agent: d.agent as Agent, account: (d.account as string | null) ?? null, state: 'waiting', folder: String(d.folder) };
+          const rec = recorded(d);
           this.jobs.set(rec.job, this.make(rec, { kind: rec.kind, agent: rec.agent, prompt: '' }));
           break;
         }
@@ -182,6 +197,8 @@ class LocalRunner implements Runner {
           if (!opening || !job) break;
           Object.assign(job.rec, ended(d));
           job.end(job.rec);
+          // Read as it is, past the newest ended ones a hub keeps (#2650).
+          this.letGo(job);
           break;
         }
         case 'process.starting':
@@ -193,7 +210,8 @@ class LocalRunner implements Runner {
           }
           break;
         case 'ask.created': {
-          if (d.kind !== 'unblock' && d.kind !== 'authority') break;
+          // The runner's asks and the ledger's are the core's: what a session raised is none of theirs (#1866).
+          if ((d.kind !== 'unblock' && d.kind !== 'authority') || e.session !== undefined) break;
           this.waiting.add(`ask:${e.id}`);
           // The runner's own asks are found again by their key: one per account without a reading, one per agent's smoke tests.
           if (typeof d.key === 'string') this.keys.set(d.key, `ask:${e.id}`);
@@ -245,6 +263,7 @@ class LocalRunner implements Runner {
       Object.assign(job.rec, state === 'stopped' ? { state, stop: { cause: 'unknown' } } : { state, refused: end.refused });
       job.end(job.rec);
       scrap(job.rec.job);
+      this.letGo(job);
     }
   }
   private readonly keys = new Map<string, string>();
@@ -261,14 +280,14 @@ class LocalRunner implements Runner {
   private make(rec: JobRecord, spec: JobSpec): Job {
     let end!: (rec: JobRecord) => void;
     const done = new Promise<JobRecord>((resolve) => { end = resolve; });
-    return { rec, spec, stdout: '', pending: '', decoder: new StringDecoder('utf8'), since: this.o.now(), seen: new Set(), outputAt: Date.now(), reserved: false, noReading: false, ended: done, end: (r) => end({ ...r }), timers: [] };
+    return { rec, spec, stdout: '', outBytes: 0, pending: '', decoder: new StringDecoder('utf8'), since: this.o.now(), seen: new Set(), outputAt: Date.now(), reserved: false, noReading: false, ended: done, end: (r) => end({ ...r }), timers: [] };
   }
 
   // ---- Jobs.
 
   async submit(spec: JobSpec, evaluate?: EvaluationWork): Promise<JobRecord> {
     if (this.closed) throw Error('the runner is closed');
-    if (!isObj(spec) || !KINDS.has(spec.kind)) throw Error(`a job's kind is draft, review, read, smoke, acceptance or eval, not ${String(isObj(spec) ? spec.kind : spec)}`);
+    if (!isObj(spec) || !KINDS.has(spec.kind)) throw Error(`a job's kind is draft, review, read, smoke, acceptance, eval or work, not ${String(isObj(spec) ? spec.kind : spec)}`);
     if ((spec.kind === 'eval') !== (typeof evaluate === 'function')) throw Error('an eval needs its trusted evaluator, never an agent prompt alone');
     if (typeof spec.prompt !== 'string') throw Error('a job has a prompt');
     const bad = badWrites(spec);
@@ -280,8 +299,9 @@ class LocalRunner implements Runner {
     const id = `run:${ulid(this.o.now())}`;
     const jobs = join(this.o.root, 'jobs');
     mkdirSync(jobs, { recursive: true, mode: 0o700 });
-    const folder = join(realpathSync(jobs), id.slice(4));
-    mkdirSync(folder, { mode: 0o700 });
+    // A work job's folder is its workspace; any other job's is a folder of its own under <root>/jobs/.
+    const folder = spec.workspace ? realpathSync(spec.workspace) : join(realpathSync(jobs), id.slice(4));
+    if (!spec.workspace) mkdirSync(folder, { mode: 0o700 });
     const parts = AGENTS[spec.agent];
     const home = this.o.env.HOME ?? '';
     const account = spec.account ?? (parts && home ? parts.account(home, this.o.env) : null);
@@ -297,7 +317,7 @@ class LocalRunner implements Runner {
     }, id);
     if (evaluate) await this.o.record.sync();
     if (!parts) return this.refuse(job, `no agent ${String(spec.agent)}`);
-    if (spec.writes && !parts.writing) return this.refuse(job, `${spec.agent} has no job that writes yet`);
+    if ((spec.writes || spec.workspace) && !parts.writing) return this.refuse(job, `${spec.agent} has no job that writes yet`);
     if (spec.checkout) {
       const failed = await this.checkout(folder, spec.checkout).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
       job.preparing = false;
@@ -324,28 +344,62 @@ class LocalRunner implements Runner {
   }
 
   async wait(id: string): Promise<JobRecord> {
-    return this.find(id).ended;
+    return this.jobs.get(id)?.ended ?? this.fromRecord(id);
   }
   async run(spec: JobSpec): Promise<JobRecord> {
     return this.wait((await this.submit(spec)).job);
   }
   async status(id: string): Promise<JobRecord> {
-    return { ...this.find(id).rec };
+    const job = this.jobs.get(id);
+    return job ? { ...job.rec } : this.fromRecord(id);
   }
   async list(): Promise<JobRecord[]> {
+    // The ones in memory as they read now, every other as the record holds it (#2650).
+    const rows = await this.recorded();
+    const listed = new Set(rows.map((r) => r.job));
+    return [...rows.map((r) => this.jobs.get(r.job)?.rec ?? r), ...[...this.jobs.values()].filter((j) => !listed.has(j.rec.job)).map((j) => j.rec)].map((r) => ({ ...r }));
+  }
+  async recent(): Promise<JobRecord[]> {
     return [...this.jobs.values()].map((j) => ({ ...j.rec }));
   }
-  async output(id: string): Promise<string> {
-    return this.find(id).stdout;
+  async near(session: string | undefined, cwd: string | undefined): Promise<JobRecord[]> {
+    // A job's folder is a real path with no trailing slash, so a folder under it, resolved, starts with it and a slash.
+    const at = cwd ? resolve(cwd) : undefined;
+    const near: JobRecord[] = [];
+    for (const { rec } of this.jobs.values()) {
+      if ((session && rec.session === session) || (cwd && (cwd === rec.folder || at!.startsWith(`${rec.folder}/`)))) near.push({ ...rec });
+    }
+    return near;
   }
-  private find(id: string): Job {
+  async output(id: string): Promise<string> {
     const job = this.jobs.get(id);
-    if (!job) throw Error(`${id} is no job of this runner's`);
-    return job;
+    if (job) return this.o.plant === 'empty-output-inside-bound' && job.finished ? '' : job.stdout;
+    // Past the ended jobs kept: the record never held a job's output (#2650).
+    await this.fromRecord(id);
+    return '';
+  }
+  /** Every job's row as its job.recorded and job.ended give it, in the order they were recorded (#2650). */
+  private async recorded(job?: string): Promise<JobRecord[]> {
+    const rows = (await this.o.record.raw(`SELECT kind, data FROM events WHERE kind IN ('job.recorded', 'job.ended')${job ? ' AND subject = ?' : ''} ORDER BY log_pos`, job ? [job] : [])) as { kind: string; data: string }[];
+    const recs = new Map<string, JobRecord>();
+    for (const row of rows) {
+      const d = JSON.parse(row.data) as Obj;
+      if (row.kind === 'job.recorded') recs.set(String(d.job), recorded(d));
+      else if (recs.has(String(d.job))) Object.assign(recs.get(String(d.job))!, ended(d));
+    }
+    return [...recs.values()];
+  }
+  /** A job this runner no longer holds in memory, as the record holds it. */
+  private async fromRecord(id: string): Promise<JobRecord> {
+    const [rec] = await this.recorded(id);
+    if (!rec) throw Error(`${id} is no job of this runner's`);
+    return rec;
   }
 
   async cancel(id: string): Promise<JobRecord> {
-    const job = this.find(id);
+    const job = this.jobs.get(id);
+    // One no longer in memory has ended: there is nothing to stop.
+    if (!job) return this.fromRecord(id);
     job.cancelled = true;
     if (job.evaluation?.running) {
       job.evaluation.stop.abort();
@@ -481,17 +535,7 @@ class LocalRunner implements Runner {
           const billsKey = this.facts(agent).billing.apiKeyVariables.some((k) => this.o.env[k]);
           const token = !billsKey && home && this.o.keychain ? await parts.token(home, this.o.keychain, this.o.env) : undefined;
           const env = { ...this.env(agent), ...parts.reach({ temp, home, env: this.o.env, proxy: `http://127.0.0.1:${forwarder.port}`, ...(token ? { token } : {}) }) };
-          // Read-only Claude jobs must not load the user's hooks or write their transcripts into that home.
-          if (agent === 'claude-code') {
-            const config = join(temp, 'claude-home'); mkdirSync(config);
-            env.HOME = temp; env.CLAUDE_CONFIG_DIR = config;
-            const credentials = join(this.o.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), '.credentials.json');
-            if (!billsKey && existsSync(credentials)) {
-              const value = JSON.parse(readFileSync(credentials, 'utf8')) as { claudeAiOauth?: { accessToken?: string } };
-              if (value.claudeAiOauth?.accessToken) env.CLAUDE_CODE_OAUTH_TOKEN = value.claudeAiOauth.accessToken;
-            }
-            writeFileSync(join(config, 'settings.json'), '{}');
-          }
+          Object.assign(env, parts.ownHome?.({ temp, home, env: this.o.env, billsKey }));
           const args = [...this.facts(agent).launch.readOnlyJob.args];
           const m = Math.max(args.indexOf('--model'), args.indexOf('-m'));
           if (m >= 0) args[m + 1] = model; else args.push('--model', model);
@@ -620,9 +664,9 @@ class LocalRunner implements Runner {
     const facts = this.facts(job.spec.agent);
     const binary = await this.binary(job, facts);
     if ('refused' in binary) return binary;
-    const covered = AGENTS[job.spec.agent]!.exactVersions ? facts.versions.includes(binary.version) : this.covers(facts, binary.version);
+    const covered = this.covers(facts, binary.version);
     if (!covered && job.spec.kind !== 'smoke') {
-      return { refused: `${facts.agent} ${binary.version} at ${binary.path} is outside what its facts cover, ${facts.versions[0]} to ${facts.versions[facts.versions.length - 1]}` };
+      return { refused: `${facts.agent} ${binary.version} at ${binary.path} is outside what its facts cover: ${facts.versions.join(', ')}` };
     }
     if (!covered) {
       // A smoke test of a version its facts don't cover runs under the one standing approval you gave for that agent.
@@ -656,10 +700,9 @@ class LocalRunner implements Runner {
     if (!facts) this.factsCache.set(agent, (facts = readFacts<Facts>(AGENTS[agent]!.facts)));
     return facts;
   }
+  /** The versions the facts list, and no other: the hub holds any other version's session watch-only. */
   private covers(facts: Facts, version: string): boolean {
-    if (this.widened.has(version)) return true;
-    const range = facts.versions;
-    return range.length > 0 && compare(version, range[0]!) >= 0 && compare(version, range[range.length - 1]!) <= 0;
+    return this.widened.has(version) || facts.versions.includes(version);
   }
 
   /** The agent's binary on the login shell's PATH, resolved once, its bytes and version verified again whenever its file changes. */
@@ -689,7 +732,7 @@ class LocalRunner implements Runner {
       const shown = await this.step([path, '--version'], job.rec.folder, { read: [...this.programs(real, AGENTS[agent]), ...(AGENTS[agent]?.packaged ? job.spec.grant?.read ?? [] : [])] }, { PATH: this.o.loginPath, HOME: this.o.env.HOME ?? '' });
       const after = existsSync(real) ? identity(statSync(real)) : '';
       if (realpathSync(path) !== real || after !== before || (await fileDigest(real)) !== digest) continue;
-      const version = shownVersion(shown.stdout.toString('utf8'), AGENTS[agent]!.exactVersions === true);
+      const version = shownVersion(shown.stdout.toString('utf8'));
       if (shown.code !== 0 || !version) return { refused: `${path} --version exited ${String(shown.code)} and printed no version: ${shown.stderr.trim().slice(0, 500)}` };
       const verified: Verified = { path, real, digest, version, id: before };
       this.verified.set(agent, verified);
@@ -727,7 +770,7 @@ class LocalRunner implements Runner {
     const facts = this.facts(agent);
     const now = this.o.now();
     const ask = await this.o.asks.raise(CORE, 'runner.smoke', {
-      kind: 'authority',
+      kind: 'authority', may_answer: 'trusted_path',
       question: `${facts.agent} updated to a version its facts don't cover. Run its live smoke test through the runner whenever that happens, inside your plan reserve?`,
       options: [{ id: 'allow', label: 'Run its smoke tests', decision: 'allow' }, { id: 'deny', label: "Don't run them", decision: 'deny' }],
       recommended: null, deadline: now + this.o.settings.asks.unblock.deadline_ms, fallback: 'you', default: 'deny', provisional: false, owner: 'you',
@@ -775,7 +818,7 @@ class LocalRunner implements Runner {
   private async askWindow(account: string, job: Job): Promise<void> {
     const now = this.o.now();
     const handle = await this.o.asks.raise(CORE, 'runner.window', {
-      kind: 'unblock',
+      kind: 'unblock', may_answer: 'verified_channel',
       question: `No window reading for account ${account} for 30 minutes, so its jobs can't check your plan reserve. How should its jobs run?`,
       options: [{ id: 'run', label: `Run without a reading, at most ${NO_READING_PER_DAY} jobs a day`, decision: 'none' }, { id: 'connect', label: 'Connect a CLI that reports windows', decision: 'none' }],
       recommended: 'connect', deadline: now + this.o.settings.asks.unblock.deadline_ms, fallback: 'you', default: 'connect', provisional: false, owner: 'you',
@@ -905,7 +948,7 @@ class LocalRunner implements Runner {
   private env(agent: Agent): Record<string, string> {
     const env: Record<string, string> = {};
     const facts = this.facts(agent);
-    for (const name of [...ALLOWED_ENV, ...facts.billing.apiKeyVariables, ...(agent === 'claude-code' ? ['CLAUDE_CONFIG_DIR'] : [])]) {
+    for (const name of [...ALLOWED_ENV, ...facts.billing.apiKeyVariables, ...(AGENTS[agent]?.passes ?? [])]) {
       const v = this.o.env[name];
       if (typeof v === 'string') env[name] = v;
     }
@@ -939,8 +982,8 @@ class LocalRunner implements Runner {
     const billsKey = facts.billing.apiKeyVariables.some((name) => typeof this.o.env[name] === 'string' && this.o.env[name]);
     const token = billsKey || !home || !this.o.keychain ? undefined : await parts.token(home, this.o.keychain, this.o.env).catch(() => undefined);
     const env = { ...this.env(job.spec.agent), ...parts.reach({ temp, proxy: `http://127.0.0.1:${port}`, home, env: this.o.env, ...(token ? { token } : {}) }) };
-    // An acceptance job's one folder, there before the sandbox names it.
-    const writes = job.spec.writes ? join(job.rec.folder, job.spec.writes) : undefined;
+    // An acceptance job's one folder, there before the sandbox names it; a work job's is its workspace.
+    const writes = job.spec.writes ? join(job.rec.folder, job.spec.writes) : job.spec.workspace ? job.rec.folder : undefined;
     if (writes) mkdirSync(writes, { recursive: true });
     const grant: Grant = {
       read: [...this.programs(binary.real, parts), ...(home ? parts.signIn(home, this.o.env) : []), ...(job.spec.grant?.read ?? [])], write: [temp, ...(writes ? [writes] : [])], hosts: [`127.0.0.1:${port}`],
@@ -948,7 +991,7 @@ class LocalRunner implements Runner {
     };
     // A launch that ends in `-`, the prompt on stdin, keeps it last.
     const stdin = args.at(-1) === '-' ? args.splice(-1) : [];
-    const argv = [binary.path, ...args, ...parts.confine(job.spec.mcp ?? {}, job.spec.subagents ?? {}, job.spec.writes), ...stdin];
+    const argv = [binary.path, ...args, ...parts.confine(job.spec.mcp ?? {}, job.spec.subagents ?? {}, job.spec.writes ?? (job.spec.workspace ? '.' : undefined)), ...stdin];
     // The bytes it verified, or none: a file changed since is refused here and checked again next time.
     if (!this.unchanged(binary)) {
       this.verified.delete(job.spec.agent);
@@ -1003,6 +1046,7 @@ class LocalRunner implements Runner {
   private read(job: Job, chunk: Buffer): void {
     const text = job.decoder.write(chunk);
     job.stdout += text;
+    job.outBytes += chunk.length;
     job.outputAt = Date.now();
     const lines = (job.pending + text).split('\n');
     job.pending = lines.pop()!;
@@ -1010,64 +1054,12 @@ class LocalRunner implements Runner {
       let e: Obj;
       try { e = JSON.parse(line) as Obj; } catch { continue; }
       if (!isObj(e)) continue;
-      if (job.spec.agent === 'codex') this.codexEvent(job, e);
-      else this.event(job, e);
-    }
-  }
-  /** One line of `codex exec --json`: its thread, its items, and its turn's end. */
-  private codexEvent(job: Job, e: Obj): void {
-    if (e.type === 'thread.started' && typeof e.thread_id === 'string' && !job.rec.session) job.rec.session = e.thread_id;
-    if (e.type === 'item.completed' && isObj(e.item)) {
-      const item = e.item;
-      if (item.type === 'agent_message' && typeof item.text === 'string') job.rec.result = item.text;
-      // Its read-only mode refusing a write: a patch it declined, or a command the sandbox stopped.
-      if (codexRefused(item)) job.stopCause ??= 'refusal';
-    }
-    if (e.type !== 'turn.completed' && e.type !== 'turn.failed') return;
-    job.resultAt ??= Date.now();
-    for (const cancel of job.timers) cancel();
-    if (isObj(e.usage)) {
-      // Codex's input includes the cached tokens, taken back out (its facts' usage).
-      const u = job.rec.usage ?? { input: 0, cached: 0, output: 0 };
-      u.input += num(e.usage.input_tokens) - num(e.usage.cached_input_tokens);
-      u.cached += num(e.usage.cached_input_tokens);
-      u.output += num(e.usage.output_tokens);
-      job.rec.usage = u;
-    }
-    if (e.type === 'turn.failed') { job.errored = true; job.stopCause ??= 'unknown'; }
-    void this.settle(job, job.resultAt);
-  }
-  /** A pi job's own stream: its session line, each message once as it ends, and its settling as its result. */
-  private piEvent(job: Job, e: Obj): void {
-    if (e.type === 'session' && typeof e.id === 'string') job.rec.session ??= e.id;
-    if (e.type === 'message_end' && isObj(e.message) && e.message.role === 'assistant') {
-      const msg = e.message;
-      if (typeof msg.model === 'string') job.answered = msg.model;
-      if (isObj(msg.usage)) {
-        const u = job.rec.usage ?? { input: 0, cached: 0, output: 0 };
-        u.input += num(msg.usage.input) + num(msg.usage.cacheWrite);
-        u.cached += num(msg.usage.cacheRead);
-        u.output += num(msg.usage.output);
-        job.rec.usage = u;
-        const cost = isObj(msg.usage.cost) ? msg.usage.cost.total : undefined;
-        if (typeof cost === 'number') job.rec.cost_usd = (job.rec.cost_usd ?? 0) + cost;
-      }
-      // pi retries some errors itself: only the last message says how the run ended.
-      const failed = msg.stopReason === 'error' || msg.stopReason === 'aborted' || msg.stopReason === 'length';
-      job.errored = failed;
-      delete job.stopCause;
-      delete job.said;
-      if (failed) {
-        job.stopCause = this.causeOf(job.spec.agent, String(msg.errorMessage ?? ''));
-      } else if (Array.isArray(msg.content)) {
-        job.said = msg.content.flatMap((part) => (isObj(part) && part.type === 'text' && typeof part.text === 'string' ? [part.text] : [])).join('');
-      }
-    }
-    if (e.type === 'agent_settled') {
-      job.resultAt ??= Date.now();
-      for (const cancel of job.timers) cancel();
-      if (!job.errored && job.said !== undefined) job.rec.result = job.said;
-      void this.settle(job, job.resultAt);
+      AGENTS[job.spec.agent]?.stream(e, job, {
+        settle: () => { job.resultAt ??= Date.now(); for (const cancel of job.timers) cancel(); void this.settle(job, job.resultAt); },
+        cause: (error) => this.causeOf(job.spec.agent, error),
+        errors: () => this.facts(job.spec.agent).stop.cause.errors,
+        ...(this.o.plant ? { plant: this.o.plant } : {}),
+      });
     }
   }
   /** The cause the facts name for an error's words: a status code only as a word of its own, so no token count reads as one. */
@@ -1076,46 +1068,6 @@ class LocalRunner implements Runner {
     const causes = this.facts(agent).errorTexts.causes ?? {};
     return (Object.entries(causes).find(([needle]) => (/^\d+$/.test(needle) ? new RegExp(`\\b${needle}\\b`).test(text) : text.includes(needle.toLowerCase())))?.[1] ?? 'unknown') as StopCause;
   }
-  private event(job: Job, e: Obj): void {
-    if (job.spec.agent === 'pi') return this.piEvent(job, e);
-    if (typeof e.session_id === 'string' && !job.rec.session) job.rec.session = e.session_id;
-    if (e.type === 'assistant' && isObj(e.message)) {
-      const msg = e.message;
-      if (typeof msg.model === 'string' && msg.model !== '<synthetic>' && this.o.plant !== 'records-launched-model') job.answered = msg.model;
-      // An API error's entry names the stop's cause, as the facts map it; never the agent's words. A job's
-      // stream-json marks it is_api_error_message, where the transcript the facts describe says isApiErrorMessage.
-      const errors = this.facts(job.spec.agent).stop.cause.errors;
-      if ((e.isApiErrorMessage === true || e.is_api_error_message === true) && typeof e[errors.field] === 'string') job.stopCause = (errors.values[e[errors.field] as string] ?? 'unknown') as StopCause;
-      const usage = msg.usage;
-      if (isObj(usage) && typeof msg.id === 'string' && !job.seen.has(msg.id) && msg.model !== '<synthetic>') {
-        job.seen.add(msg.id);
-        const u = job.rec.usage ?? { input: 0, cached: 0, output: 0 };
-        u.input += num(usage.input_tokens) + num(usage.cache_creation_input_tokens);
-        u.cached += num(usage.cache_read_input_tokens);
-        u.output += num(usage.output_tokens);
-        job.rec.usage = u;
-      }
-    }
-    if (e.type === 'result') {
-      job.resultAt ??= Date.now();
-      // Its grace stops it from here; no deadline ends it twice.
-      for (const cancel of job.timers) cancel();
-      if (typeof e.result === 'string') job.rec.result = e.result;
-      if (typeof e.total_cost_usd === 'number') job.rec.cost_usd = e.total_cost_usd;
-      // The model that answered is the one with the most output tokens in its usage (#87): Claude Code lists its own
-      // small calls' models there too, often first.
-      if (isObj(e.modelUsage) && this.o.plant !== 'records-launched-model') {
-        const used = Object.entries(e.modelUsage).map(([name, u]) => [name, isObj(u) ? num(u.outputTokens) : 0] as const);
-        const most = this.o.plant === 'first-model-listed' ? used[0] : [...used].sort((a, b) => b[1] - a[1])[0];
-        if (most) job.answered = most[0];
-      }
-      if (Array.isArray(e.permission_denials) && e.permission_denials.length) job.stopCause ??= 'refusal';
-      // A result marked an error is no answer: the job stopped, for the cause an error named or for none known.
-      if (e.is_error === true) { job.errored = true; job.stopCause ??= RESULT_CAUSES[String(e.subtype)] ?? 'unknown'; }
-      void this.settle(job, job.resultAt);
-    }
-  }
-
   /** A quiet job is stopped only once the platform reports neither CPU nor disk use by it for the whole timeout. */
   private watchQuiet(job: Job, ms: number): void {
     let last: string | undefined;
@@ -1216,9 +1168,33 @@ class LocalRunner implements Runner {
       job: r.job, state: r.state, ...(r.refused ? { refused: r.refused } : {}), ...(r.stop ? { cause: r.stop.cause } : {}), ...(r.session ? { session: r.session } : {}),
       ...(r.model ? { model: r.model } : {}), ...(r.binary ? { binary: r.binary } : {}), ...(r.usage ? { usage: r.usage } : {}), ...(r.cost_usd !== undefined ? { cost_usd: r.cost_usd } : {}),
       ...(r.lingered ? { lingered: r.lingered } : {}), ...(r.ran ? { from: r.ran.from, ...(r.ran.to ? { to: r.ran.to } : {}) } : {}),
+      ...(r.pid !== undefined ? { pid: r.pid } : {}), ...(r.pgid !== undefined ? { pgid: r.pgid } : {}), ...(r.start ? { start: r.start } : {}),
+      ...(r.result !== undefined ? { result: [...r.result].slice(0, TEXT_CAP).join('') } : {}),
     }, r.job).catch(() => undefined);
     job.end(r);
     scrap(job.rec.job, job.temp);
+    this.letGo(job);
+  }
+  /**
+   * An ended job, past the newest ENDED_KEPT, leaves memory, and the row it ended with is read from the record; the
+   * outputs kept stop at OUTPUT_BYTES counting from the newest, whose own is kept whole (#2650). Its prompt goes now:
+   * nothing reads it once it has ended.
+   */
+  private letGo(job: Job): void {
+    if (this.o.plant === 'churn-keeps-every-output') return;
+    job.spec = { kind: job.spec.kind, agent: job.spec.agent, prompt: '' };
+    this.endedIds.push(job.rec.job);
+    let bytes = 0;
+    for (let i = this.endedIds.length - 1; i >= 0; i--) {
+      const kept = this.jobs.get(this.endedIds[i]!);
+      if (!kept) continue;
+      bytes += kept.outBytes;
+      if (i === this.endedIds.length - 1 || bytes <= OUTPUT_BYTES) continue;
+      bytes -= kept.outBytes;
+      kept.stdout = '';
+      kept.outBytes = 0;
+    }
+    while (this.endedIds.length > ENDED_KEPT) this.jobs.delete(this.endedIds.shift()!);
   }
 
   // ---- Windows.
@@ -1329,10 +1305,21 @@ function scrap(job: string, temp?: string): void {
   }
 }
 
-/** job.ended's data as the job's record fields. */
+/** job.recorded's data as the job's record as it starts. */
+function recorded(d: Obj): JobRecord {
+  return {
+    job: String(d.job), kind: d.kind as JobRecord['kind'], agent: d.agent as Agent, account: (d.account as string | null) ?? null, state: 'waiting', folder: String(d.folder),
+    ...(Array.isArray(d.inputs) ? { inputs: d.inputs as unknown as JobInput[] } : {}),
+  };
+}
+/** job.ended's data as the job's record fields: @2's also its process and its result (#2650). */
 function ended(d: Obj): Partial<JobRecord> {
   return {
     state: d.state as JobRecord['state'],
+    ...(typeof d.pid === 'number' ? { pid: d.pid } : {}),
+    ...(typeof d.pgid === 'number' ? { pgid: d.pgid } : {}),
+    ...(typeof d.start === 'string' ? { start: d.start } : {}),
+    ...(typeof d.result === 'string' ? { result: d.result } : {}),
     ...(typeof d.refused === 'string' ? { refused: d.refused } : {}),
     ...(typeof d.cause === 'string' ? { stop: { cause: d.cause as StopCause } } : {}),
     ...(typeof d.session === 'string' ? { session: d.session } : {}),
@@ -1345,7 +1332,6 @@ function ended(d: Obj): Partial<JobRecord> {
   };
 }
 
-const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 function fileDigest(path: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash('sha256');

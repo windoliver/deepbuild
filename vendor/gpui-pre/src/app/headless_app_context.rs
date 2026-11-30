@@ -8,16 +8,18 @@
 //! Optionally, a renderer factory can be provided to enable real GPU rendering
 //! and screenshot capture via [`HeadlessAppContext::capture_screenshot`].
 
+mod placement; // DeepBuild patch (windoliver/deepbuild#1843)
 mod present_frame; // DeepBuild patch (windoliver/deepbuild#391)
 mod request_frame; // DeepBuild patch (windoliver/deepbuild#1546)
 mod scale_factor; // DeepBuild patch (windoliver/deepbuild#390)
+mod visibility; // DeepBuild patch (windoliver/deepbuild#3232)
 
 use crate::{
     AnyView, AnyWindowHandle, App, AppCell, AppContext, AssetSource, BackgroundExecutor, Bounds,
     Context, Entity, EntityId, ForegroundExecutor, Global, Pixels, PlatformHeadlessRenderer,
     PlatformTextSystem, Render, Reservation, Size, Task, TestDispatcher, TestPlatform, TextSystem,
     Window, WindowBounds, WindowHandle, WindowOptions,
-    app::{GpuiBorrow, GpuiMode},
+    app::{GpuiBorrow, GpuiMode, test_context::test_window},
 };
 use anyhow::Result;
 use image::RgbaImage;
@@ -132,6 +134,15 @@ impl HeadlessAppContext {
     /// Runs all pending tasks until parked.
     pub fn run_until_parked(&self) {
         self.dispatcher.run_until_parked();
+    }
+
+    /// Simulates the window moving to a display with a different scale factor.
+    pub fn simulate_window_scale_factor_change(
+        &mut self,
+        window: AnyWindowHandle,
+        scale_factor: f32,
+    ) {
+        test_window(&self.app, window).simulate_scale_factor_change(scale_factor);
     }
 
     /// Advances the simulated clock.

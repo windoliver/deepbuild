@@ -62,6 +62,16 @@ export interface Deep {
         };
         deadline: number;
     }): Promise<unknown>;
+    "schedule.read"(params: {
+        source: string;
+    }): Promise<unknown>;
+    "source.ask"(params: {
+        name: string;
+        request: {
+            provider: string;
+            prompt: string;
+        };
+    }): Promise<unknown>;
     "store.get"(params: {
         kind: string;
         key: string;
@@ -166,12 +176,19 @@ export interface Deep {
     }): Promise<unknown>;
     registerCheck(params: {
         type: string;
+        options?: {
+            readings?: Array<string>;
+        };
     }): Promise<unknown>;
     registerEnvironment(params: {
         name: string;
     }): Promise<unknown>;
     registerIndex(params: {
         name: string;
+        index: {
+            slot: "index@1";
+            revision: number;
+        };
     }): Promise<unknown>;
     registerJob(params: {
         kind: string;
@@ -208,6 +225,15 @@ export interface Deep {
                 sha256: string;
             }>;
             needs?: Array<string>;
+        };
+    }): Promise<unknown>;
+    registerPort(params: {
+        name: string;
+        port: {
+            entries: Array<string>;
+            rows: Array<string>;
+            sources: Array<string>;
+            sound: boolean;
         };
     }): Promise<unknown>;
     registerResolver(params: {
@@ -259,6 +285,9 @@ export interface Deep {
             schema: {
             };
             migrates?: Array<number>;
+            quota?: {
+                bytes: number;
+            };
         };
     }): Promise<unknown>;
     use(params: {

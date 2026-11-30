@@ -7,37 +7,41 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
-import tls from 'node:tls';
+import type tls from 'node:tls';
 import { basename, dirname, join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { stopTimeoutS } from './codex-settings.js';
+import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import type { CoreMessage, CoreRequest } from './core-worker.js';
 import { prCommands } from './pr-commands.js';
-import { registry } from './adapter-facts.js';
+import { registry } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
-import { handleOf as ruleHandle, noticeText, scopedAt } from './rules.js';
-import { dropTestSettings, installedRoot, repoOf, rootOf, type Root } from './paths.js';
+import { handleOf as ruleHandle, noticeText } from './rules.js';
+import { dropTestSettings, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
 import { shedStartup, YOUNG } from './settle.js';
 import { processHealth } from './process-health.js';
+import { replay, type Replaying } from './replay.js';
 import { Waits, type HookSeen, type OpenCall, type Restored } from './waits.js';
 import { People } from './people.js';
 import { identityAt, idOf, type Identity } from './identity.js';
 import { plantedStart } from './plant.js';
+import { toolList } from './tools.js';
 import { gatesOff } from './watch.js';
-import { AUTHORITY, CONTRACT, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refuse, refusal, Refused, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scope, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
-import { isRecord as isObj } from '@deepbuild/contracts/runtime';
+import { HostLinks } from './host-link.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refuse, refusal, Refused, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scope, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { writeSynced } from './vfs.js';
+import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
+import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
 /** How often the hub checks that its lock file is still the one it holds (#909): the design says at least once a minute. */
 const LOCK_CHECK_MS = 5000;
-/** A line longer than this goes to the parser kept for large lines, so it never queues ahead of small ones. */
-const BIG = 1 << 20;
 const MAX_LINE = 64 << 20;
 /**
  * A consumer more than this many frames behind is cut off with fell_behind, never dropped silently (#34): the
@@ -46,17 +50,21 @@ const MAX_LINE = 64 << 20;
  */
 const BEHIND = 10_000;
 const BEHIND_BYTES = 8 << 20;
+/** A restart's exit (#1865): not 0 to launchd (KeepAlive's SuccessfulExit false) and forced to restart by systemd (RestartForceExitStatus), so the login service starts the hub again. */
+const RESTART_EXIT = 75;
+/** How long a hub stays up before a restart (#1865): past launchd's 10 s throttle and systemd's 10 s start-limit window. */
+const RESTART_AFTER_MS = 15_000;
 const STALL_MS = 100;
 
-/** A person's connection (#1337) reads only what that person may see. */
-type Role = 'hook' | 'app' | 'cli' | 'mcp' | 'person';
 /** Which roles may call each method. A hook connection may only send its one request. */
 const ALLOWED = new Map<string, readonly Role[]>([
   // A promotion (#1334): the drain, the health check's fixture claim and the rollback's one notice.
   ['hub.drain', ['cli']], ['hub.check', ['cli']], ['build.rolled_back', ['cli']],
-  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
+  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
   // The App API (#34): its reads, each with the log_pos it reflects and the hub's start ID, an overrule and pairing a device.
-  ['inbox.read', ['app', 'cli']], ['ask.card', ['app', 'cli']], ['sessions.read', ['app', 'cli', 'person']], ['changes.read', ['app', 'cli']], ['evidence.read', ['app', 'cli']],
+  ['inbox.read', ['app', 'cli', 'person']], ['ask.card', ['app', 'cli', 'person']], ['sessions.read', ['app', 'cli', 'person']], ['session.page', ['app', 'cli', 'person']], ['changes.read', ['app', 'cli']], ['evidence.read', ['app', 'cli']],
+  // One slice of what a handle names, or one find, for a session whose sandbox closes the evidence store (#3229).
+  ['handle.read', ['cli']],
   ['numbers.read', ['app', 'cli']], ['numbers.baseline', ['cli']], ['race.start', ['cli']], ['numbers.refresh', ['cli']], ['numbers.sample', ['cli']], ['decision.overrule', ['app', 'cli']], ['ask.undo', ['app', 'cli']], ['ask.take_over', ['app', 'cli']], ['device.pair', ['app', 'cli']], ['device.unpair', ['app', 'cli']], ['channel.link', ['app', 'cli']], ['confirm.enroll', ['app']],
   // A permission you said yes to in the terminal, offered back, saved as a decision with one click (#23).
   ['offer.save', ['app', 'cli']],
@@ -65,7 +73,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
   ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['mcp.exec', ['cli']],
-  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['hub.stop', ['app', 'cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['test.load', ['app', 'cli']],
+  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
   // A new secret, on the trusted path, and which are held; values never come back (#70).
   ['secret.enter', ['cli']], ['secret.list', ['app', 'cli']],
   // A hosted terminal the hub reattaches after a restart (#70).
@@ -80,8 +88,8 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A one-time invite to a project, and a person's credentials revoked (#1338).
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   // `deep lease` (#1015): a heavy command's place in the queue, its process group once it starts, and its first process's exit.
-  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['extension.install', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']],
-  ['mcp.call', ['mcp']], ['mcp.cancel', ['mcp']], ['evidence.paste', ['app']], ['eval.report', ['cli']],
+  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']],
+  ['mcp.call', ['mcp']], ['mcp.cancel', ['mcp']], ['mcp.tools', ['mcp']], ['evidence.paste', ['app']], ['eval.report', ['cli']],
   // Setup reads your history into the wiki (#356), and records the steps it took (#1100).
   ['wiki.build', ['cli']], ['setup.report', ['cli']],
   // Every agent's memory: the ranked list, and your keep or remove of a lesson (#111).
@@ -91,7 +99,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The blind acceptance job (#1328).
   ['acceptance.start', ['cli']], ['acceptance.status', ['app', 'cli']], ['acceptance.dispute', ['cli']], ['acceptance.ended', ['cli']],
   // Landing in turn (#1331): from your own terminal only.
-  ['land.judge', ['cli']], ['land.round', ['cli']], ['work.once', ['cli']], ['work.approve', ['cli']], ['work.show', ['cli']], ['work.pause', ['cli']],
+  ['land.judge', ['cli']], ['land.round', ['cli']], ['work.once', ['cli']], ['work.approve', ['cli']], ['work.show', ['cli']], ['work.pause', ['cli', 'person']],
   ['job.submit', ['app', 'cli']], ['job.status', ['app', 'cli']], ['job.list', ['app', 'cli']], ['checks.kinds', ['app', 'cli']], ['job.output', ['app', 'cli']],
   // A window reading comes from the app, the CLI, or deep-hook's status line forwarder, which connects as a hook does.
   ['windows.report', ['app', 'cli', 'hook']],
@@ -107,7 +115,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The pi package holds the same wait on its own connection, and says what became of each answer it took (#40).
   ['session.wait', ['cli', 'mcp']], ['session.delivered', ['mcp']], ['session.stop_waiting', ['mcp']],
   // Your words into a session from the app, a note or a page's box, recorded from: app by their request ID (#340).
-  ['session.note', ['app']], ['ask.later', ['app']], ['session.pause', ['app']],
+  ['session.note', ['app', 'person']], ['ask.later', ['app']], ['session.pause', ['app']],
   // A session's name from the Session menu's Rename, and why a session reads as it does, for `deep status <session> --why` (#2018).
   ['session.rename', ['app']], ['row.why', ['app', 'cli', 'person']],
   // A sign-in task's one button (#1349): the agent's own sign-in command, started from the app alone.
@@ -141,7 +149,7 @@ const STAGED_MATCHES: unknown[] = [STAGED_MATCH, PAST_MATCH, DISCARD_MATCH, STAS
 /** The permission modes in which Claude Code denies what isn't allowed already: a standing rule never allows past them. */
 const DENYING_MODES = new Set(['dontAsk', 'plan']);
 /** The App API's reads beside events.read: each result carries the hub's start ID beside the log_pos it reflects. */
-const READS = new Set(['inbox.read', 'sessions.read', 'changes.read', 'evidence.read', 'numbers.read']);
+const READS = new Set(['inbox.read', 'sessions.read', 'session.page', 'changes.read', 'evidence.read', 'numbers.read']);
 
 type Obj = Record<string, unknown>;
 /**
@@ -176,26 +184,22 @@ interface CoreLink {
   started: Promise<{ hooks: string[] }>;
   close(): Promise<void>;
 }
-/**
- * `scrub` adds values every hook line read from now on is scrubbed of (#332: credentials env-local loaded); `count` is
- * the parser workers the pool holds, for hub.health (#2043).
- */
-interface Parsers { parse(chunks: Buffer[], first: boolean): Promise<Parsed>; scrub(values: string[]): void; count(): number; close(): Promise<void> }
-
 /** A frame from the core: its event's JSON text, or, `caught` set, the head its subscriber's replay reached (#1575). */
 type OnFrame = (sub: string, event: string, caught?: boolean) => void;
 
-function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void): CoreLink {
+function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
   const worker = new Worker(new URL('./core-worker.js', import.meta.url), { workerData: { core: options }, resourceLimits: YOUNG });
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void }>();
   let n = 0;
   let started!: (v: { hooks: string[] }) => void;
   const ready = new Promise<{ hooks: string[] }>((resolve) => { started = resolve; });
-  worker.on('message', (m: { op?: string; n?: number; sub?: string; event?: string; caught?: boolean; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[] }) => {
+  worker.on('message', (m: { op?: string; n?: number; sub?: string; event?: string; caught?: boolean; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
+    if (m.op === 'rebuilding') return onRebuilding(m.at);
     if (m.op === 'frame') return onFrame(m.sub!, m.event!, m.caught);
     if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? []);
     if (m.op === 'acking') return onAcking(m.session!);
     if (m.op === 'scrub') return onScrub(m.values ?? []);
+    if (m.op === 'forgot') return onForgot(m.session!);
     if (m.op === 'started') return started({ hooks: m.hooks ?? [] });
     if (m.op === 'fatal') return onFatal(m.message!);
     const waiting = pending.get(m.n!);
@@ -215,10 +219,10 @@ function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: strin
   };
 }
 /** The commit-on-event-loop plant: the core on the event loop, committing through the synchronous binding there. */
-async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void): Promise<CoreLink> {
+async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void): Promise<CoreLink> {
   const { createCore } = await import('./hub-runtime.js');
   const { answer, asRefusal } = await import('./core-worker.js');
-  const core = createCore(options, onFrame, onAsking, onAcking, onScrub);
+  const core = createCore(options, onFrame, onAsking, onAcking, onScrub, onForgot);
   const started = core.started().then(() => ({ hooks: core.hooks() }));
   started.catch((error: unknown) => onFatal(error instanceof Error ? error.stack ?? error.message : String(error)));
   return {
@@ -239,116 +243,6 @@ async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why:
     request: (request) => answer(core, request).catch((error: unknown) => { throw new Refused(asRefusal(error)); }),
     close: async () => undefined,
   };
-}
-
-function parserPool(given: readonly string[], plant: Plant | undefined, dir: string): Parsers {
-  // The pool's own list: each scrub's values join it, so a parser started later begins with all its elder was sent.
-  const held = [...given];
-  // Each line a parser holds, until that parser answers it or ends.
-  const pending = new Map<number, { resolve: (parsed: Parsed) => void; worker: Worker }>();
-  let n = 0;
-  let closing = false;
-  const make = (): Worker => {
-    const worker = new Worker(new URL('./parser.js', import.meta.url), { workerData: { held, dir, ...(plant ? { plant } : {}) }, resourceLimits: YOUNG });
-    worker.on('message', ({ n: id, parsed }: { n: number; parsed: Parsed }) => {
-      pending.get(id)?.resolve(parsed);
-      pending.delete(id);
-    });
-    if (plant === 'parser-pool-messages-only') return worker;
-    // A parser that throws on a line ends, and takes neither the hub nor a line with it (#2043): each line it held is
-    // refused, and another parser takes its place.
-    worker.on('error', (error) => process.stderr.write(`deep hub: a parser failed: ${error.stack ?? error.message}\n`));
-    worker.on('exit', () => {
-      for (const [id, line] of pending) {
-        if (line.worker !== worker || plant === 'parser-pool-leaves-line-waiting') continue;
-        pending.delete(id);
-        line.resolve({ kind: 'refused', id: null, error: refusal('unavailable', '', 'The hub failed while it read this line, so nothing of it was recorded.') });
-      }
-      if (closing) return;
-      if (worker === small) small = make();
-      else if (worker === big) big = make();
-    });
-    return worker;
-  };
-  // One parser for small lines, and one for large ones, started at the first: an idle hub holds one thread fewer.
-  let small = make();
-  let big: Worker | undefined;
-  return {
-    parse(chunks, first) {
-      const size = chunks.reduce((sum, c) => sum + c.length, 0);
-      const worker = size > BIG ? (big ??= make()) : small;
-      return new Promise((resolve) => {
-        pending.set(++n, { resolve, worker });
-        worker.postMessage({ n, chunks, first });
-      });
-    },
-    scrub(values) {
-      held.push(...values);
-      for (const worker of [small, big]) worker?.postMessage({ scrub: values });
-    },
-    count: () => (big ? 2 : 1),
-    close: async () => {
-      closing = true;
-      await Promise.all([small, big].map((w) => w?.terminate()));
-    },
-  };
-}
-/** The parse-on-event-loop plant: every line it reads scrubbed and parsed on the event loop. */
-async function parserInline(held: string[], plant: Plant, dir: string): Promise<Parsers> {
-  const { parseLine } = await import('./hookmap.js');
-  const { scrubText } = await import('@deepbuild/evidence');
-  return {
-    parse: async (chunks, first) => {
-      const line = Buffer.concat(chunks);
-      const parsed = parseLine(line, first, held, plant);
-      // A hook line is scrubbed whole, as a hub that scrubs what it reads before keeping any field would.
-      if (parsed.kind === 'hook') scrubText(line.toString('utf8'), { held });
-      const scoped = parsed.kind === 'hook' ? scopedAt(parsed.meta, dir) : undefined;
-      return scoped ? { ...parsed, scoped } : parsed;
-    },
-    scrub(values) { held.push(...values); },
-    count: () => 0,
-    close: async () => undefined,
-  };
-}
-
-class Conn {
-  role: Role | undefined;
-  name = '';
-  session: string | null = null;
-  parent: { pid: number; start: string } | undefined;
-  /** For a deep mcp, the folder it runs in: which known worktree's spec an unbound deep_search reads. */
-  cwd: string | undefined;
-  /** For an app or cli connection, the process its hello names as its own: the peer check starts there. */
-  peer: { pid: number; start: string } | undefined;
-  /** The person whose credential the connection presented (#1337); none for the owner. */
-  person: string | undefined;
-  /**
-   * A connection over the network listener (#1338), with the ID of the key its TLS handshake proved, if any: it says
-   * hello first, with a credential bound to that key, or it gets nothing.
-   */
-  remote: { key: string | undefined } | undefined;
-  /** A network connection that carries hooks its machine spooled while the link was down (#1338), one per line. */
-  spool = false;
-  first = true;
-  done = false;
-  /** A waiter's connection: its close tells the core the waiter is gone. */
-  waiter = false;
-  queue: Promise<void> = Promise.resolve();
-  pending: Buffer[] = [];
-  size = 0;
-  readonly subs = new Set<string>();
-  /** Its deep mcp calls in flight, each `<connection>:<call ID>`: a cancel or the connection's close tells the core their caller is gone (#1923). */
-  readonly calls = new Set<string>();
-  constructor(readonly id: number, readonly sock: net.Socket) {}
-  write(o: object): void {
-    if (!this.done && this.sock.writable) this.sock.write(line(o));
-  }
-  end(): void {
-    if (this.done) return;
-    this.done = true;
-    this.sock.end();
-  }
 }
 
 /**
@@ -383,11 +277,19 @@ class Hub {
   private parsers!: Parsers;
   private ids = 0;
   private ino = 0;
+  /** When the socket started listening: a restart waits until the hub has been up RESTART_AFTER_MS (#1865). */
+  private listening = 0;
+  /** The installed hub's stops waiting on the OS to confirm you (#1865): a restart then would throw your answer away. */
+  private confirming = 0;
+  /** A restart on the token alone is waiting out RESTART_AFTER_MS (#2973): one more asked for is that one. */
+  private restarting = false;
   private stopping = false;
   /** The lock file was removed or replaced under this hub (#909): another start can take it, so no hook is acknowledged. */
   private lost = false;
   /** The hook kinds some extension handles: only such a hook is held for the extensions' reply. */
   private hooks = new Set<string>();
+  /** Whether the core has started: until then a deep mcp's hello is answered at once and bound once it has (#1415). */
+  private coreUp = false;
   /** The sessions with an ask still to deliver, as the core last said: only their stops are held (#18, #19). */
   private asking = new Set<string>();
   /** The sessions whose cut-off turn started a send with no recorded end (#85), as the core tells it: their shell and MCP calls are checked at the gate first. */
@@ -427,7 +329,9 @@ class Hub {
   private identity!: Identity;
   /** The network listener (#1338), open only while a project here has a member. */
   private network: tls.Server | undefined;
-  constructor(private readonly root: Root, private readonly token: string, private readonly lock: Lock, private readonly plant: Plant | undefined, private readonly vfs: VfsSettings | undefined) {
+  /** Each added host's link (#999): its listener here and the ssh that forwards the host's socket to it. */
+  private links: HostLinks | undefined;
+  constructor(private readonly root: Root, private readonly token: string, private readonly lock: Lock, private readonly plant: Plant | undefined, private readonly vfs: VfsSettings | undefined, private readonly safe: boolean) {
     this.people = new People(root.dir);
     this.waits = new Waits({ rewrites: (agent) => this.rewrites(agent), ...(plant ? { plant } : {}) });
   }
@@ -436,7 +340,7 @@ class Hub {
     this.now = () => clock.start + (Date.now() - clock.real);
     const held = [this.token, ...testHeld()];
     this.off = gatesOff(this.root.dir);
-    const options: CoreOptions = { root: this.root.dir, clock, held, ...(this.plant ? { plant: this.plant } : {}), ...(this.vfs ? { vfs: this.vfs } : {}),
+    const options: CoreOptions = { root: this.root.dir, clock, held, ...(this.plant ? { plant: this.plant } : {}), ...(this.vfs ? { vfs: this.vfs } : {}), ...(this.safe ? { safe: true } : {}),
       ...(process.env.DEEP_HUB_TEST_HOST ? { host: process.env.DEEP_HUB_TEST_HOST } : {}),
       ...(Number(process.env.DEEP_HUB_TEST_LEASE_MS) > 0 ? { leaseMs: Number(process.env.DEEP_HUB_TEST_LEASE_MS) } : {}),
       ...(process.env.DEEP_HUB_TEST_CRASH === 'start-recorded' || process.env.DEEP_HUB_TEST_CRASH === 'spawned' ? { crash: process.env.DEEP_HUB_TEST_CRASH } : {}),
@@ -444,13 +348,15 @@ class Hub {
       ...(process.env.DEEP_HUB_TEST_POLKIT ? { polkit: process.env.DEEP_HUB_TEST_POLKIT } : {}),
       ...(process.env.DEEP_HUB_TEST_INDEX ? { index: process.env.DEEP_HUB_TEST_INDEX } : {}),
       ...(process.env.DEEP_HUB_TEST_FORGE ? { forge: process.env.DEEP_HUB_TEST_FORGE } : {}),
+      ...(process.env.DEEP_HUB_TEST_REGISTRY ? { registry: process.env.DEEP_HUB_TEST_REGISTRY } : {}),
       ...(process.env.DEEP_HUB_TEST_SORTER ? { sorter: process.env.DEEP_HUB_TEST_SORTER } : {}),
       ...(process.env.DEEP_HUB_TEST_DRAFTS ? { drafts: process.env.DEEP_HUB_TEST_DRAFTS } : {}),
       ...(process.env.DEEP_HUB_TEST_ACCEPTED ? { accepted: process.env.DEEP_HUB_TEST_ACCEPTED } : {}),
       ...(process.env.DEEP_HUB_TEST_WORK ? { work: process.env.DEEP_HUB_TEST_WORK } : {}),
       ...(process.env.DEEP_HUB_TEST_PRICES ? { prices: process.env.DEEP_HUB_TEST_PRICES } : {}),
       ...(process.env.DEEP_HUB_TEST_GITHUB ? { github: process.env.DEEP_HUB_TEST_GITHUB } : {}),
-      ...(process.env.DEEP_HUB_TEST_FAIL_JOB ? { failJob: process.env.DEEP_HUB_TEST_FAIL_JOB } : {}) };
+      ...(process.env.DEEP_HUB_TEST_FAIL_JOB ? { failJob: process.env.DEEP_HUB_TEST_FAIL_JOB } : {}),
+      ...(process.env.DEEP_HUB_TEST_RELEASE ? { release: process.env.DEEP_HUB_TEST_RELEASE } : {}) };
     const frame = (sub: string, event: string, caught?: boolean) => {
       const s = this.subs.get(sub);
       if (!s || s.conn.done) return;
@@ -468,13 +374,16 @@ class Hub {
     const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); };
     const acking = (session: string) => { this.acking.add(session); };
     const scrub = (values: string[]) => { this.parsers.scrub(values); };
+    // A session that sends no more hooks, or whose next one is a resume's (#1866): nothing of it stays here.
+    const forgot = (session: string) => {
+      for (const of of [this.lastFailed, this.rulesHeard, this.acking, this.resend, this.worked, this.sawWork, this.asking, this.inPaseo]) of.delete(session);
+      this.waits.forget(session);
+    };
     // The record's writer generation (#572), read before the core opens the ledger so every hello carries it from the
     // first; read-only, so this thread never checkpoints or syncs the ledger, and one that can't be read stops the start.
     this.identity = identityAt(join(this.root.dir, 'hub.key'), 'deep-hub');
-    // The planted hub of #1334 speaks a contract one major ahead, so this checkout's deep-hook is the older side.
-    const contract = this.plant === 'contract-major-ahead' ? `${Number(CONTRACT.split('.')[0]) + 1}.0` : CONTRACT;
-    this.helloLine = line({ hello: 'deep-hub', start: this.start, contract, features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
-    this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub) : coreWorker(options, frame, fatal, asking, acking, scrub);
+    this.helloLine = line({ hello: 'deep-hub', start: this.start, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
+    this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at));
     this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
     // Read once before any hook, so a rules.json spoiled later can be written again as it was.
     this.rules();
@@ -494,9 +403,13 @@ class Hub {
     });
     chmodSync(this.root.socket, 0o600);
     this.ino = statSync(this.root.socket).ino;
+    this.listening = Date.now();
     await this.syncNetwork();
     // Hooks are acknowledged from the moment the socket exists; the hub reports ready once its core has started.
     this.hooks = new Set((await this.core.started).hooks);
+    this.coreUp = true;
+    // Each added host's link (#999): its hooks come in on a listener of its own, and wait there while the core takes its spool.
+    (this.links = new HostLinks({ root: this.root.dir, accept: (sock, host) => this.accept(sock, undefined, host), said: (host, state, why) => this.core.request({ op: 'host-link', host, state, why }).then(() => undefined, () => undefined) })).start();
     // Once lost, the lock stays lost: every gate turns watch-only, BLOCKED, and deep-hook spools what this hub won't take.
     const checking = setInterval(() => {
       // An entry installed since the last hook is in the copy a later rewrite of rules.json is made from (#2204).
@@ -526,7 +439,8 @@ class Hub {
    * instead, which deep-hook matches no more. A reply that already denies the call stands, and `deep off` leaves it.
    */
   private leased(meta: HookMeta, ruled: string): string {
-    if (meta.event !== 'PreToolUse' || this.off) return ruled;
+    // A host has no `deep lease` to run it under (#999).
+    if (meta.event !== 'PreToolUse' || this.off || meta.host) return ruled;
     return heavyReply(meta, ruled, this.rewrites(meta.agent), this.plant);
   }
 
@@ -580,7 +494,7 @@ class Hub {
     this.arm();
   }
 
-  private accept(sock: net.Socket, remote?: Conn['remote']): void {
+  private accept(sock: net.Socket, remote?: Conn['remote'], host?: string): void {
     if (this.plant === 'accept-stops-at-emfile') {
       // The plant stops accepting the first time it finds no descriptor left.
       try {
@@ -591,6 +505,8 @@ class Hub {
     }
     const conn = new Conn(++this.ids, sock);
     conn.remote = remote;
+    // A host's hooks are read once its spool, as of the link's return, is in the record (#999).
+    if (host) Object.assign(conn, { host, queue: this.links!.gate(host) });
     this.conns.add(conn);
     sock.on('error', () => undefined);
     sock.on('close', () => {
@@ -671,16 +587,16 @@ class Hub {
   }
 
   private async line(conn: Conn, parts: Buffer[]): Promise<void> {
-    if (conn.done && !conn.first) return;
+    if (this.stopping || (conn.done && !conn.first)) return;
     const first = conn.first;
     conn.first = false;
-    const size = parts.reduce((sum, p) => sum + p.length, 0);
-    // A small line is copied out of the socket's buffer, so only its own bytes cross to the parser.
-    const chunks = size > BIG ? parts : [parts.length === 1 ? Buffer.from(parts[0]!) : Buffer.concat(parts)];
+    // The line is copied once, out of the socket's chunks, which other lines share (#2655); the planted wrong program hands over the chunks themselves.
+    const chunks = this.plant === 'hands-over-socket-chunk' ? parts : [Buffer.concat(parts)];
     const parsed = await this.parsers.parse(chunks, first);
+    if (this.stopping) return;
     if (parsed.kind === 'hook' && this.plant === 'log-raw-command') {
       // The planted wrong program: the command as the hook sent it, unscrubbed, in the hub's log.
-      try { process.stderr.write(`deep hub: call ${String((JSON.parse(Buffer.concat(chunks).toString('utf8')) as { payload?: { tool_input?: { command?: unknown } } }).payload?.tool_input?.command)}\n`); } catch { /* not JSON */ }
+      try { process.stderr.write(`deep hub: call ${String((JSON.parse(Buffer.concat(parts).toString('utf8')) as { payload?: { tool_input?: { command?: unknown } } }).payload?.tool_input?.command)}\n`); } catch { /* not JSON */ }
     }
     if (parsed.kind === 'hook' && conn.spool) {
       // Stamped with the connection's person, as a live hook is, and recorded once whichever copy arrives first.
@@ -761,10 +677,11 @@ class Hub {
     // session's start, a prompt and a stop the hub can hold are held for the core's (#18); every other hook gets
     // the acknowledgement and the reply in one write, which also ends the connection.
     const meta = parsed.meta;
-    // The person is the connection's, never the payload's, but for the planted wrong program (#1337).
+    // The person is the connection's, never the payload's, but for the planted wrong program (#1337); the host is the connection's too (#999).
     const person = this.plant === 'actor-from-payload' && meta.payloadActor ? meta.payloadActor : conn.person;
     if (person) meta.person = person;
     else delete meta.person;
+    if (conn.host) meta.host = conn.host; else delete meta.host;
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
@@ -941,8 +858,8 @@ class Hub {
     const gate = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
     await this.lateReply(hold);
     if (!conn.sock.writable) return;
-    const why = 'late' in gate ? `DeepBuild held this: it couldn't check whether \`${call.label}\` needs your authority in time. Run it again.`
-      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs your authority failed (${gate.failed}). Run it again.` : gate.held ?? gate.deny;
+    const why = 'late' in gate ? `DeepBuild held this: couldn't check whether \`${call.label}\` needs the person's authority in time. Run it again.`
+      : gate.failed !== undefined ? `DeepBuild held this: checking whether \`${call.label}\` needs the person's authority failed (${gate.failed}). Run again.` : gate.held ?? gate.deny;
     if (why) {
       this.waits.drop(meta.session, meta.toolUse);
       // The deny that reached the agent, late and failed checks included, is kept for a PostToolUse that shows it ran anyway (#1033).
@@ -1069,7 +986,7 @@ class Hub {
   private async extensionReply(conn: Conn, meta: HookMeta, data: unknown, hold: number, ruled: string, allowed?: { allow: string; past: boolean }): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, hold - Date.now() - HOLD_MARGIN)); });
-    const asked = this.core.request({ op: 'extension-hook', data }).catch(() => null) as Promise<ExtensionReply | null>;
+    const asked = this.core.request({ op: 'extension-hook', data, meta: { id: meta.id, session: meta.session, agent: meta.agent } }).catch(() => null) as Promise<ExtensionReply | null>;
     const reply = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
     await this.lateReply(hold);
     // Past the agent's cap, the core keeps what doesn't fit and names where to continue (#1296).
@@ -1092,7 +1009,8 @@ class Hub {
     }
     // A patch the adapter can't read is Codex's deny, with its reason and nothing else.
     if (meta.denied && !this.off) return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: meta.denied } }), stderr: '' });
-    if (meta.event !== 'PreToolUse' || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
+    const before = meta.event === 'PreToolUse' || (meta.agent === 'paseo' && meta.event === 'PermissionRequest');
+    if (!before || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
     // A watch-only session (one past its facts, #1501) gets the reply every session gets under `deep off`: a matched
     // entry is recorded, never a block, but the floor's, which deep-hook applies with no facts and no hub at all.
     const watching = this.off || meta.watchOnly === true;
@@ -1114,7 +1032,8 @@ class Hub {
     const blocks = matched.filter((n) => mode(n) === 'block' && !decided(n) && (!watching || floor(n)));
     if (blocks.length) {
       meta.blockedBy = blocks;
-      return line({ exit: 2, stdout: '', stderr: blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('') });
+      const stderr = blocks.map((n) => `DeepBuild blocked this: ${words(n)}\n`).join('');
+      return line({ exit: 2, stdout: meta.agent === 'paseo' ? JSON.stringify({ decision: 'deny', message: stderr.trim() }) : '', stderr });
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');
@@ -1164,7 +1083,7 @@ class Hub {
   /**
    * Opens the network listener while a project here has a member, an invited person included, and closes it once none
    * is left (#1338): `hub.listen` in this hub's config.json, `<host>:<port>`, else every interface's port 7433. TLS 1.3
-   * only, with this hub's own certificate, and each client's certificate asked for, so its key is proved.
+   * only, with this hub's own certificate, and each client's certificate asked for, so its key is proved. TLS loads here, with the listener (#2655).
    */
   private async syncNetwork(): Promise<void> {
     const want = this.people.any || this.plant === 'listen-without-members';
@@ -1178,7 +1097,7 @@ class Hub {
     }
     if (this.network) return;
     const at = listenAt(this.root.dir);
-    const server = tls.createServer({ key: this.identity.key, cert: this.identity.cert, requestCert: true, rejectUnauthorized: false, minVersion: 'TLSv1.3' }, (sock) => {
+    const server = process.getBuiltinModule('node:tls').createServer({ key: this.identity.key, cert: this.identity.cert, requestCert: true, rejectUnauthorized: false, minVersion: 'TLSv1.3' }, (sock) => {
       const cert = sock.getPeerX509Certificate();
       this.accept(sock, { key: cert ? idOf(cert) : undefined });
     });
@@ -1278,12 +1197,14 @@ class Hub {
       const proved = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
       // One paseo's plugin added binds by its token (#55); any other by the socket's peer process, as the OS reports it (#2070).
       const paseo = typeof value.paseo === 'string' && value.paseo ? value.paseo : undefined;
-      const hello = (await this.core.request({ op: 'mcp-hello', fd: (conn.sock as unknown as { _handle?: { fd?: number } })._handle?.fd, parent: proved, ...(paseo ? { paseo } : {}) }).catch(() => undefined)) as { session: string | null; parent?: { pid: number; start: string } } | undefined;
+      const asked = this.core.request({ op: 'mcp-hello', fd: (conn.sock as unknown as { _handle?: { fd?: number } })._handle?.fd, parent: proved, ...(paseo ? { paseo } : {}) }).catch(() => undefined) as Promise<{ session: string | null; parent?: { pid: number; start: string } } | undefined>;
+      const bind = (hello: Awaited<typeof asked>) => { conn.session = hello?.session ?? null; conn.parent = hello?.parent; conn.name = conn.session ? `mcp:${conn.session}` : 'mcp'; };
       conn.role = 'mcp';
-      conn.session = hello?.session ?? null;
-      conn.parent = hello?.parent;
       if (typeof value.cwd === 'string') conn.cwd = value.cwd;
-      conn.name = conn.session ? `mcp:${conn.session}` : 'mcp';
+      // While the core starts, the hello is answered at once, bound to no session until the start is done, so a listing
+      // asked then reaches the hub and hears what it has loaded (#1415).
+      bind(this.coreUp ? await asked : undefined);
+      if (!this.coreUp) void asked.then(bind);
       return conn.write({ role: conn.name });
     }
     conn.write({ id: null, error: refusal('enum', '/hello', 'Say hello as app, cli or mcp.', value.hello) });
@@ -1315,9 +1236,44 @@ class Hub {
     );
     const params = isObj(value.params) ? value.params : {};
     switch (method) {
-      case 'hub.stop':
-        conn.write({ id, result: { stopping: true } });
-        return void this.stop('requested');
+      // The tools as this hub publishes them and holds calls to: deep mcp lists these while it reaches the hub (#1415).
+      case 'mcp.tools': return conn.write({ id, result: { tools: toolList() } });
+      case 'hub.stop': {
+        const stopping = () => { conn.write({ id, result: { stopping: true } }); void this.stop('requested', conn.sock); };
+        // A dev hub stops on its token; the installed hub only once the OS confirms you inside the hub, as gates.off
+        // does (#1865), since a command's child holds the token too, and a stop exits 0, which no login service undoes.
+        if (!this.installed()) return stopping();
+        const command = params.command ?? 'deep hub stop';
+        if (command !== 'deep hub stop' && command !== 'deep setup --undo') return conn.write({ id, error: refusal('enum', '/params/command', 'Name deep hub stop or deep setup --undo.', command) });
+        this.confirming++;
+        return void this.core.request({ op: 'call', method: 'you.confirm', params: { command }, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).finally(() => this.confirming--).then(
+          stopping,
+          (error: unknown) => conn.write({ id, error: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) }),
+        );
+      }
+      case 'hub.restart': {
+        // The token alone only restarts (#1865): an exit the login service restarts. A hub up
+        // under RESTART_AFTER_MS waits that out first, so restarts asked back to back can't keep it down between the
+        // login service's throttled starts, nor spend systemd's start limit.
+        if (this.confirming) return conn.write({ id, error: refusal('unavailable', '/method', 'A deep hub stop is waiting for you to answer the OS; restart once it is answered.', method, true) });
+        // One restart asked for while one waits is the same restart, and spends nothing more; a hub already stopping
+        // spends none.
+        if (this.restarting) return conn.write({ id, result: { restarting: true } });
+        if (this.stopping) return conn.write({ id, error: refusal('unavailable', '/method', 'The hub is stopping; once it is back, restart it again if you still need to.', method, true) });
+        // The restart budget (#2973), kept under the root so a loop of restarts can't reset it: past it, a person stops
+        // and starts the hub, and the hub stays up. Spent, synced, before the reply, so the count holds at the exit.
+        const now = this.now();
+        const budget = readBudget(this.root.dir, now);
+        const spent = spentWhy(budget);
+        if (spent) return conn.write({ id, error: refusal('unavailable', '/method', spent, method) });
+        try { spend(this.root.dir, budget, now); } catch (error) {
+          return conn.write({ id, error: refusal('unavailable', '/method', `The hub's restart budget, ${budgetFile(this.root.dir)}, couldn't be written, so the hub doesn't restart: ${error instanceof Error ? error.message : String(error)}. Stop and start the hub yourself with deep hub stop and deep hub start.`, method) });
+        }
+        this.restarting = true;
+        const wait = Math.max(0, this.listening + RESTART_AFTER_MS - Date.now());
+        conn.write({ id, result: { restarting: true } });
+        return void setTimeout(() => void this.stop('requested', conn.sock, RESTART_EXIT), wait);
+      }
       case 'gates.off':
       case 'gates.on': {
         const off = method === 'gates.off';
@@ -1335,9 +1291,8 @@ class Hub {
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }));
       case 'hub.health':
       case 'health':
-        // The process readings after the core's: its own checks start short-lived children (the secret store's) that
-        // would count as the hub's.
-        return void reply(this.core.request({ op: 'health', role: conn.name }).then(async (health) => ({ pid: process.pid, start: this.start, off: this.off, parsers: this.parsers.count(), ...(health as Obj), process: await processHealth() })));
+        // While the record replays, health says how far it is, at once or as soon as the replay begins (#3544), which a call waits to hear of only until the core is up, so none gathers on a start that replays nothing. Else it waits for the core's start, as calls through the core's queue do (#2801): its readings aren't open before; the process readings come after the core's, whose own checks start short-lived children (the secret store's) that would count as the hub's.
+        return void reply((this.coreUp ? Promise.resolve() : Promise.race([this.core.started, replay.begun])).then((): Obj | Promise<Obj> => (replay.at ? { pid: process.pid, start: this.start, off: this.off, parsers: this.parsers.count(), restarts: this.restarts(), rebuilding: replay.at } : this.core.started.then(() => this.core.request({ op: 'health', role: conn.name })).then(async (health) => ({ pid: process.pid, start: this.start, off: this.off, parsers: this.parsers.count(), ...(health as Obj), restarts: this.restarts(), process: await processHealth() })))));
       case 'stream.subscribe': {
         const sub = `${conn.id}:${JSON.stringify(id)}`;
         const after = Number.isSafeInteger(params.after) && (params.after as number) >= 0 ? (params.after as number) : 0;
@@ -1367,6 +1322,12 @@ class Hub {
           await this.syncNetwork();
           return result;
         }));
+      case 'host.add':
+        // Once its hooks are installed the host's link opens, and the reply says how its first try ended (#999).
+        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then(async (result) => ({ ...(result as Obj), link: await this.links!.open(String((result as Obj).host), String((result as Obj).socket)) })));
+      case 'host.remove':
+        // With what `deep host add` installed undone, the host's link ends too (#999).
+        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then(async (result) => { if (!(result as { you?: { stopped?: unknown } | null }).you?.stopped) await this.links?.forget(String((result as Obj).host)); return result; }));
       case 'mcp.cancel': {
         const call = `${conn.id}:${String(params.call)}`;
         if (conn.calls.delete(call)) this.core.post({ op: 'call-gone', call });
@@ -1379,8 +1340,9 @@ class Hub {
         if (method === 'events.read') {
           // The page's events come as one JSON array's text, written as it is, with the start ID beside its log_pos.
           return void this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then((result) => {
-            const { log_pos, events } = result as { log_pos: number; events: string };
-            if (!conn.done && conn.sock.writable) conn.sock.write(`{"v":${VERSION},"id":${JSON.stringify(id)},"result":{"start":${JSON.stringify(this.start)},"log_pos":${log_pos},"events":${events}}}\n`);
+            const { log_pos, events, more } = result as { log_pos: number; events: string; more: boolean };
+            // A page the byte cap ended says so (#1576): more follows it however few events it holds.
+            if (!conn.done && conn.sock.writable) conn.sock.write(`{"v":${VERSION},"id":${JSON.stringify(id)},"result":{"start":${JSON.stringify(this.start)},"log_pos":${log_pos},"events":${events}${more ? ',"more":true' : ''}}}\n`);
           }, (error: unknown) => reply(Promise.reject(error)));
         }
         if (READS.has(method)) {
@@ -1389,29 +1351,42 @@ class Hub {
         {
           const call = method === 'mcp.call' ? `${conn.id}:${String(id)}` : undefined;
           if (call) conn.calls.add(call);
-          const work = this.core.request({ op: 'call', method, params, context: { role: conn.name, session: conn.session, ...(conn.parent ? { parent: conn.parent } : {}), ...(conn.cwd ? { cwd: conn.cwd } : {}), ...(conn.peer ? { peer: conn.peer } : {}), ...(call ? { call } : {}) } });
+          const work = this.core.request({ op: 'call', method, params, context: { role: conn.name, session: conn.session, ...(conn.parent ? { parent: conn.parent } : {}), ...(conn.cwd ? { cwd: conn.cwd } : {}), ...(conn.peer ? { peer: conn.peer } : {}), ...(call ? { call } : {}), ...(method === 'canvas.drawn' ? { conn: conn.id } : {}) } });
           return void reply(call ? work.finally(() => conn.calls.delete(call)) : work);
         }
     }
   }
 
+  /** Whether this is the installed hub, of `~/.deepbuild`, rather than a dev hub started with `--root`. */
+  installed(): boolean {
+    return real(this.root.dir) === real(rootOf(installedRoot()).dir);
+  }
+
+  /** The restart budget as hub.health reports it (#2973), for deep hub promote: restarts left, when the next frees up. */
+  private restarts(): Obj {
+    const budget = readBudget(this.root.dir, this.now());
+    return { left: budget.left, ...(budget.frees !== undefined ? { frees: new Date(budget.frees).toISOString() } : {}), ...(budget.bad ? { unreadable: budget.bad } : {}) };
+  }
   /** A stop with its reason recorded: no new connections, the core's clean stop, then only our own socket removed. */
-  async stop(reason: string): Promise<void> {
+  async stop(reason: string, requester?: net.Socket, code = 0): Promise<void> {
     if (this.stopping) return;
     this.stopping = true;
+    // Its close is the CLI's completion signal: keep only this socket until cleanup and process exit.
+    requester?.pause();
     clearTimeout(this.waitTimer);
     this.server.close();
     this.network?.close();
+    this.links?.close();
     // The stop-answers-waiting plant (#823) keeps the connections until the core stops, so a waiting call is answered.
     const answers = this.plant === 'stop-answers-waiting';
-    if (!answers) for (const conn of this.conns) conn.sock.destroy();
+    if (!answers) for (const conn of this.conns) if (conn.sock !== requester) conn.sock.destroy();
     try {
       await Promise.race([this.core.request({ op: 'stop', reason }), new Promise((_, reject) => setTimeout(() => reject(Error('the core took over 20 s to stop')), 20_000))]);
     } catch (error) {
       process.stderr.write(`deep hub: ${error instanceof Error ? error.message : String(error)}\n`);
     }
     if (answers) for (const conn of this.conns) conn.sock.destroy();
-    this.exit(0);
+    this.exit(code);
   }
   private exit(code: number): void {
     try {
@@ -1462,10 +1437,10 @@ function writeToken(root: Root): string {
   return token;
 }
 
-/** `deep hub run [--root <folder>]`: the hub itself, in this process. Resolves only if it couldn't start. */
 /**
- * Runs the hub. In safe mode (`safe`) it loads no extension; the hub loads none yet in either mode, and the
- * floor (the fail_closed entries and the `.deepbuild/` guard) is deep-hook's, so it holds the same in both.
+ * `deep hub run [--root <folder>] [--safe]`: the hub itself, in this process. Resolves only if it couldn't start.
+ * In safe mode (`--safe`) the extension host loads no extension: each installed one is refused with the safe-mode
+ * reason. The floor (the fail_closed entries and the `.deepbuild/` guard) is deep-hook's, so it holds the same in both.
  */
 export async function runHub(options: { root?: string; safe?: boolean }): Promise<number> {
   dropTestSettings(options.root ?? installedRoot());
@@ -1500,15 +1475,19 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   // A restore cut off midway may have put back the record without its evidence and wiki, or the reverse (#572).
   if (existsSync(root.restoring)) {
     lock.release();
-    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').trim()} again, then start the hub\n`);
+    process.stderr.write(`deep hub: a restore didn't finish: run deep restore ${readFileSync(root.restoring, 'utf8').split('\n')[0]!.trim()} again, then start the hub\n`);
     return 1;
   }
   // A hangup isn't a stop: closing the terminal or SSH session that started the hub leaves it running.
   process.on('SIGHUP', () => undefined);
   process.stdout.on('error', () => undefined);
   process.stderr.on('error', () => undefined);
-  const hub = new Hub(root, writeToken(root), lock, plant, vfs);
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void hub.stop(`signal:${signal}`));
+  (await import('./hub-log.js')).keepLog(join(root.logs, 'hub.log'), plant); // the hub that holds the lock holds its log to its size (#3548)
+  const hub = new Hub(root, writeToken(root), lock, plant, vfs, options.safe === true);
+  // On the installed hub a signal is a restart, not a stop (#2975): a command's child can send one with no confirmation,
+  // and an exit 0 would keep the hub down till your next login. Logout and shutdown send it too, so it doesn't wait.
+  const onSignal = hub.installed() ? RESTART_EXIT : 0;
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void hub.stop(`signal:${signal}`, undefined, onSignal));
   await hub.open(clock);
   process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: root.socket, start: hub.start, ...(options.safe ? { safe: true } : {}) })}\n`);
   shedStartup();

@@ -86,7 +86,7 @@ export async function exportCommand(args: readonly string[]): Promise<number> {
   }
   if (isObj(document) && Array.isArray(document.packs) && document.packs.length) {
     try {
-      const result = await callAsYou('canvas.export', { document, still }, 'no export was written');
+      const result = await callAsYou('canvas.export', { document, still });
       if (typeof result === 'number') return result;
       if (result.status !== 'exported' || typeof result.png !== 'string') {
         process.stderr.write(`BLOCKED: deep export: ${JSON.stringify(result)}\n`);
@@ -116,23 +116,25 @@ export async function exportCommand(args: readonly string[]): Promise<number> {
     rmSync(evidence, { recursive: true, force: true });
   }
 }
+export interface PackChecks { dir: string; key: string }
+
 /**
  * The pack check of each pack folder (#306), run by the hub's own canvas core in a world that holds only those packs:
  * the store's row per version, `{pack, version, state, checks, issues}`, as its `packs` call answers.
  */
-export async function checkPacks(canvas: Canvas, packs: { id: string; dir: string }[]): Promise<Obj[]> {
-  const { reply } = await canvas.call({ sessions: [], record: {}, file: { packs }, docs: [] }, { call: 'packs' });
+export async function checkPacks(canvas: Canvas, packs: { id: string; dir: string }[], pack_checks: PackChecks): Promise<Obj[]> {
+  const { reply } = await canvas.call({ sessions: [], record: {}, file: { packs, pack_checks }, docs: [] }, { call: 'packs' });
   if (!Array.isArray(reply.packs)) throw Error(`the canvas core gave no pack rows: ${JSON.stringify(reply).slice(0, 300)}`);
   return reply.packs as Obj[];
 }
 
 /** Still rendering is shared; only the hub supplies installed packs and checked asset bytes. */
-export async function renderStill(document: unknown, still: string, evidence: string, packs: { id: string; dir: string }[] = []): Promise<Obj> {
+export async function renderStill(document: unknown, still: string, evidence: string, packs: { id: string; dir: string }[] = [], pack_checks?: PackChecks): Promise<Obj> {
   const canvas = new Canvas(evidence);
   try {
     const world: CanvasWorld = {
       sessions: [{ id: EXPORTER, thread: EXPORTER, name: 'deep export' }], record: {},
-      file: { panels: { still: { rect: [0, 0, 1, 1] } }, docs: { [STILL_DOC]: { panel: 'still', document } }, packs }, docs: [STILL_DOC],
+      file: { panels: { still: { rect: [0, 0, 1, 1] } }, docs: { [STILL_DOC]: { panel: 'still', document } }, packs, pack_checks }, docs: [STILL_DOC],
     };
     const { reply: at } = await canvas.call(world, { call: 'time', doc: STILL_DOC, text: /^\d+$/.test(still) ? `${still}f` : `@${still}` });
     if (typeof at.t !== 'number') return { outcome: 'refused', code: at.code, reason: `${still} is neither a frame nor a marker` };
@@ -149,16 +151,28 @@ interface CanvasSession { id: string; thread: string; name: string }
 /** What the hub knows that the canvas core reads: the world file a test gives (DEEP_HUB_TEST_SHOW) and the record. */
 export interface CanvasWorld {
   sessions: CanvasSession[];
-  /** The record's objects a binding can read, each with the session it belongs to. */
-  record: Obj;
+  /**
+   * The record's objects a binding can read, each with the session it belongs to; or what reads those `named` (#1866),
+   * with a number that changes whenever they do, by which they are told apart and never by their text (#1868).
+   */
+  record: Obj | ((named: ReadonlySet<string>) => Promise<{ objects: Obj; rev: number }>);
   /** The panels, documents, claims, window, card and fault of the world file; empty without one. */
   file: Obj;
   /** The documents shown so far, each on the app's one canvas panel unless the world file places it. */
   docs: string[];
+  /** A document's revisions in the record, oldest first, each `{rev, writer, patch, hash}` (#1721). */
+  recorded?: (doc: string) => Promise<Obj[]>;
+  /** A revision's canonical document, by its hash, as the canvas core reads it to open it; '' for one whose bytes are gone. */
+  text?: (hash: string) => Promise<string>;
 }
+
+/** The handles of the record's objects, where a document's bindings name them. */
+const HANDLE = /\b(?:ask|reading):[0-9A-Za-z]+/g;
 
 /** One call to the canvas core: who it writes as, and #393's call fields. */
 type CanvasCall = Obj;
+/** What a failed answer says: a core that exited, in its own last words. */
+const why = (answer: Obj): string => (answer.code === 'canvas_core_exited' && typeof answer.said === 'string' ? `it exited, saying: ${answer.said}` : JSON.stringify(answer).slice(0, 300));
 
 /** The long-lived canvas core: one call at a time, in order. */
 export class Canvas {
@@ -166,13 +180,26 @@ export class Canvas {
   private waiting: ((line: Obj) => void)[] = [];
   private chain: Promise<unknown> = Promise.resolve();
   private world = '';
+  /**
+   * Each document's revisions as the record held them when this core first heard of it (#1721): a core started again, as
+   * after a hub restart, opens the document from them. What the core plays itself it already holds.
+   */
+  private readonly opened = new Map<string, Obj[]>();
+  /** The record's objects that the documents and the calls this core was given name, by handle: it reads no other (#1866). */
+  private readonly named = new Set<string>();
 
   constructor(private readonly evidence: string) {}
+
+  private name(text: string): void {
+    for (const [handle] of text.matchAll(HANDLE)) this.named.add(handle);
+  }
 
   private start(): ChildProcessWithoutNullStreams {
     if (this.child) return this.child;
     const child = spawn(canvasCore(), ['canvas'], { stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stderr.resume();
+    // The end of what the core says on stderr, so a core that exits says why (#1495: a read its sandbox refused).
+    let said = '';
+    child.stderr.setEncoding('utf8').on('data', (d: string) => { said = (said + d).slice(-2000); });
     child.stdin.on('error', () => undefined);
     createInterface({ input: child.stdout }).on('line', (line) => {
       let value: Obj;
@@ -182,7 +209,12 @@ export class Canvas {
     const gone = () => {
       if (this.child === child) this.child = undefined;
       this.world = '';
-      for (const wake of this.waiting.splice(0)) wake({ ok: false, code: 'canvas_core_exited' });
+      // Its last words may arrive after its exit: wait for stderr's end, briefly.
+      const waiters = this.waiting.splice(0);
+      const wake = () => { for (const w of waiters.splice(0)) w({ ok: false, code: 'canvas_core_exited', ...(said.trim() ? { said: said.trim() } : {}) }); };
+      if (child.stderr.readableEnded) return wake();
+      setTimeout(wake, 500).unref();
+      child.stderr.once('end', wake);
     };
     child.once('exit', gone);
     child.once('error', gone);
@@ -200,15 +232,25 @@ export class Canvas {
   /** Plays one call against the world as it stands, after every call before it: its reply, and the revision it presented. */
   call(world: CanvasWorld, call: CanvasCall): Promise<{ reply: Obj; presented?: Obj }> {
     const run = this.chain.then(async () => {
-      const shaped = shape(world, this.evidence);
-      const text = JSON.stringify(shaped);
-      if (text !== this.world) {
-        const set = await this.send({ world: shaped });
-        if (set.ok !== true) throw refuse('unavailable', '', `The canvas core refused the hub's world: ${JSON.stringify(set).slice(0, 300)}`, 'canvas', true);
-        this.world = text;
+      if (!this.child) { this.opened.clear(); this.named.clear(); }
+      for (const doc of world.docs) {
+        if (this.opened.has(doc)) continue;
+        const held = (await world.recorded?.(doc)) ?? [];
+        for (const { hash } of held) this.name((await world.text?.(String(hash))) ?? '');
+        this.opened.set(doc, held);
+      }
+      const shaped = shape(world, this.evidence, this.opened);
+      const text = ` ${JSON.stringify(shaped)}`;
+      if (!this.world.endsWith(text)) this.name(text);
+      this.name(JSON.stringify(call));
+      const { objects, rev } = typeof world.record === 'function' ? await world.record(this.named) : { objects: world.record, rev: JSON.stringify(world.record) };
+      if (rev + text !== this.world) {
+        const set = await this.send({ world: { ...shaped, record: objects } });
+        if (set.ok !== true) throw refuse('unavailable', '', `The canvas core refused the hub's world: ${why(set)}`, 'canvas', true);
+        this.world = rev + text;
       }
       const answer = await this.send({ call });
-      if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${JSON.stringify(answer).slice(0, 300)}`, String(call.call), true);
+      if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${why(answer)}`, String(call.call), true);
       return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: answer.presented } : {}) };
     });
     this.chain = run.catch(() => undefined);
@@ -225,11 +267,16 @@ const PANEL = 'main';
 const PANELS = { [PANEL]: { rect: [0, 0, 800, 600] } };
 
 /** The world as `deep-show canvas` reads it: #393's scenario fields, sessions keyed by session ID. */
-function shape(world: CanvasWorld, evidence: string): Obj {
+function shape(world: CanvasWorld, evidence: string, opened: ReadonlyMap<string, Obj[]>): Obj {
   const sessions: Obj = {};
   for (const s of world.sessions) sessions[s.id] = { thread: s.thread, name: s.name, process: { pid: 0, start: 0 } };
-  const out: Obj = { evidence, sessions, record: world.record, panels: PANELS, docs: Object.fromEntries(world.docs.map((doc) => [doc, { panel: PANEL }])) };
-  for (const key of ['panels', 'docs', 'claims', 'window', 'card', 'fault', 'packs']) if (world.file[key] !== undefined) out[key] = world.file[key];
+  const out: Obj = { evidence, sessions, panels: PANELS, docs: Object.fromEntries(world.docs.map((doc) => [doc, { panel: PANEL }])) };
+  for (const key of ['panels', 'docs', 'claims', 'window', 'card', 'fault', 'packs', 'pack_checks', 'job_tools', 'installed']) if (world.file[key] !== undefined) out[key] = world.file[key];
+  // A document stored whole opens from that, as a release stored it; every other one from the record.
+  for (const [doc, recorded] of opened) {
+    const placed = (out.docs as Obj)[doc];
+    if (recorded.length && isObj(placed) && placed.document === undefined) out.docs = { ...(out.docs as Obj), [doc]: { ...placed, recorded } };
+  }
   return out;
 }
 

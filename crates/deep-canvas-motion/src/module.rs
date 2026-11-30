@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use deep_canvas::canon::{canonical_value, NoShape};
+use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
@@ -728,7 +729,7 @@ fn slide() -> Value {
 /// transform then written into the core's from that one solve; the planted per-frame solve runs
 /// in a frame phase instead.
 fn register_arrange(r: &mut Registrar) {
-    use crate::arrange;
+    use crate::{arrange, relations};
     use deep_canvas::kinds::{Entry, Param, ParamType, Version};
     let json_param = |name: &'static str, form: &'static str| Param {
         name,
@@ -761,7 +762,14 @@ fn register_arrange(r: &mut Registrar) {
         },
         &[],
         "",
-    );
+    )
+    // #1801: the items an arrangement places, and the two each relation ties.
+    .refs(&[
+        Decl::new("params/items", Holds::Item, names::CONSTRAINT),
+        Decl::new("params/relations/*/a", Holds::Item, names::CONSTRAINT),
+        Decl::new("params/relations/*/b", Holds::Item, names::CONSTRAINT),
+        Decl::new("params/broken_out", Holds::Item, names::CONSTRAINT),
+    ]);
     // One solve per revision of every arrangement in the document, at check: the frames read
     // its places and never solve. #504: only a document that holds an arrangement has the node,
     // so a revision of any other one leaves every solid's place, and what reads it, kept (a
@@ -808,6 +816,20 @@ fn register_arrange(r: &mut Registrar) {
         arrange::UNSATISFIED,
         "An arrangement whose relations can't all hold with nothing passing into anything.",
         "Drop or loosen the relations it names, or give the items more room.",
+        false,
+    );
+    let codes = [relations::MISSED, relations::COUNT];
+    r.check(relations::KIND, "any", &codes, relations::issues);
+    r.code(
+        relations::MISSED,
+        "A relation a requirement states that the items don't hold where they stand, past 1 mm or 1°.",
+        relations::MISSED_FIX,
+        false,
+    );
+    r.code(
+        relations::COUNT,
+        "The number of a collection's items that hold a relation is outside the range a requirement states.",
+        relations::COUNT_FIX,
         false,
     );
 }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; each file builds deep-gpu with cargo and draws terrain cover on the Metal device, and ac8-taste.test.ts writes docs/evidence/1383/" }
