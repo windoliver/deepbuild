@@ -81,7 +81,7 @@ describe('the hub copies a session from the path its hook named', () => {
         await first(root, 'question.proceeded', 'BLOCKED: the planted proceed was not recorded, so no turn holds the push');
         if (copied(root).length) throw Error(`BLOCKED: the transcript was copied before the push: ${copied(root).join(', ')}`);
         const held = await reply(sock, hookLine('01K74FKZVK8Q2X5R7M3N9P4T82', 'PreToolUse', s.payload('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, tool_use_id: 'toolu_01Push2316' }), { ppid: process.pid, matched: ['authority-push'] }));
-        expect(`${held.exit} ${held.stdout}${held.stderr}`, 'the push is held by an authority ask').toMatch(/^2 .*waits for ask:/s);
+        expect(`${held.exit} ${held.stdout}${held.stderr}`, 'the push is held by an authority ask and names it').toMatch(/^2 DeepBuild is holding this: .*says yes at ask\/\w/s);
         expect(copied(root), "the held push copied the transcript at its hook's transcript_path").toEqual([handle(id)]);
         expect(copiedBeforeAsk(root), 'the copy landed before the ask was raised').toBe(true);
       });
@@ -100,7 +100,7 @@ describe('the hub copies a session from the path its hook named', () => {
         await send(sock, hookLine('01K74FKZVK8Q2X5R7M3N9P4T90', 'SessionStart', s.payload('SessionStart', { source: 'startup' }), { ppid: process.pid }));
         if (copied(root).length) throw Error(`BLOCKED: the transcript was copied before the push: ${copied(root).join(', ')}`);
         const held = await reply(sock, hookLine('01K74FKZVK8Q2X5R7M3N9P4T91', 'PreToolUse', s.payload('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, tool_use_id: 'toolu_01Push2316b' }), { ppid: process.pid, matched: ['push-needs-ask'] }));
-        expect(`${held.exit} ${held.stdout}${held.stderr}`, 'the push is denied by push-needs-ask and waits for its ask').toMatch(/^2 .*push-needs-ask.*waits for ask:/s);
+        expect(`${held.exit} ${held.stdout}${held.stderr}`, 'the push is denied by push-needs-ask and names its ask').toMatch(/^2 DeepBuild denied this \(guard push-needs-ask\): .*says yes at ask\/\w/s);
         expect(copied(root), "the push's ask copied the transcript at its hook's transcript_path").toEqual([handle(id)]);
         expect(copiedBeforeAsk(root), 'the copy landed before the ask was raised').toBe(true);
       });

@@ -15,7 +15,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -23,6 +23,8 @@ use sha2::{Digest, Sha256};
 
 use crate::hub::{HubClient, HubError};
 use crate::states::{closes, handle, Table};
+
+mod opening;
 
 /// Once a session holds this many open asks, its further asks fold into one exception.
 pub const FOLD_AFTER: usize = 5;
@@ -449,7 +451,7 @@ impl View {
 #[derive(Default)]
 pub struct RecordReader {
     socket: PathBuf,
-    token_file: PathBuf,
+    token_file: Option<PathBuf>,
     client: Option<HubClient>,
     view: View,
     /// The notification setting the hub should hold.
@@ -465,40 +467,6 @@ pub struct RecordReader {
 }
 
 impl RecordReader {
-    /// A reader that hasn't tried the hub yet: its first [`poll`](RecordReader::poll) connects.
-    pub fn unopened(socket: &Path, token_file: &Path) -> RecordReader {
-        RecordReader {
-            socket: socket.to_path_buf(),
-            token_file: token_file.to_path_buf(),
-            ..RecordReader::default()
-        }
-    }
-
-    /// Issue #1172: as [`RecordReader::unopened`], for the window: its sidebar and session pages read the folded
-    /// record, so each new read also folds what the record held before the app or the hub started. Issue #41: it
-    /// calls nothing on a hub whose hello doesn't cover what the app calls.
-    pub fn unopened_folded(socket: &Path, token_file: &Path) -> RecordReader {
-        RecordReader {
-            folds: true,
-            checks: true,
-            ..RecordReader::unopened(socket, token_file)
-        }
-    }
-
-    /// Connects as the app, does its reads and subscribes after the `log_pos` they reflect.
-    pub fn open(socket: &Path, token_file: &Path) -> Result<RecordReader, HubError> {
-        let mut reader = RecordReader::unopened(socket, token_file);
-        reader.connect()?;
-        Ok(reader)
-    }
-
-    /// As [`RecordReader::open`], folded as [`RecordReader::unopened_folded`] is.
-    pub fn open_folded(socket: &Path, token_file: &Path) -> Result<RecordReader, HubError> {
-        let mut reader = RecordReader::unopened_folded(socket, token_file);
-        reader.connect()?;
-        Ok(reader)
-    }
-
     /// Tells the hub the app's notification setting, now if connected and on every connection after.
     fn report(&mut self, setting: &'static str) {
         if self.setting != Some(setting) {
@@ -591,7 +559,7 @@ impl RecordReader {
     /// Connects, redoing the reads when the hub's start ID isn't the view's, and subscribes after the view's
     /// `log_pos`.
     fn connect(&mut self) -> Result<(), HubError> {
-        let token = std::fs::read_to_string(&self.token_file)?;
+        let token = self.token()?;
         let mut client = HubClient::connect(&self.socket)?;
         if self.checks {
             let covered = client.covers_app();

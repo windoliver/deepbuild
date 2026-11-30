@@ -1,0 +1,175 @@
+Acceptance tests for #3827 on the base 931f2087f (origin/main when this suite was written), run on 2026-11-30 (UTC) with
+Node v24.22.0 on macOS 27.2 (26B8119), a Mac17,10 with 18 cores, the suite uncommitted and the base's workspaces built,
+each file once through `node scripts/throttle.mjs test --wait 60 --`. The 1-minute load at each file's start is on its
+line below. Trimmed to each test's result, the readings the tests printed, each failure's message and its frames;
+vitest's own diff of expected and received and its code frames are left out. The checkout's path is written
+<checkout>; no home or temporary path is in it.
+
+Of 12 tests, 10 fail at an assertion of this suite, since the base ends no idle package and holds no row; 1 throws
+BLOCKED (the tally of #1788, which is open and not in the base); 1 passes (criterion 4, which holds on the base by its
+nature and fails only on its planted host). The summed footprint the merge base holds at ten idle minutes is in the
+third reading of idle.test.ts: 14 processes, none asleep.
+
+== node node_modules/vitest/vitest.mjs run --root tests/acceptance/3827 --no-file-parallelism --testTimeout=600000 idle.test.ts   (exit 1; 1-minute load 78.14 at its start)
+
+stdout | idle.test.ts > #3827.a40dfadf after five idle minutes with no call a process is left for each of the 6 packages that hold a stream source or a listening channel, and for none of the 8 that hold nothing open
+#3827 reading at a 1-minute load of 98.4 on 18 cores: the 14 packages as loaded, before any idle time, 224,784,752 bytes over 14 processes
+  deepbuild/asset-tools: 16,861,224 bytes (pid 11949)
+  deepbuild/bakes: 16,271,424 bytes (pid 12047)
+  deepbuild/channel-chat: 14,681,936 bytes (pid 11691)
+  deepbuild/channel-email: 14,632,712 bytes (pid 11730)
+  deepbuild/channel-paseo: 14,862,160 bytes (pid 11773)
+  deepbuild/channel-text: 15,075,200 bytes (pid 11816)
+  deepbuild/encode: 14,763,832 bytes (pid 12165)
+  deepbuild/foley-render: 16,730,200 bytes (pid 12318)
+  deepbuild/gmail: 14,599,992 bytes (pid 13888)
+  deepbuild/import: 19,466,928 bytes (pid 12890)
+  deepbuild/linear: 14,780,240 bytes (pid 14254)
+  deepbuild/score: 19,090,000 bytes (pid 13071)
+  deepbuild/speech: 16,975,984 bytes (pid 13168)
+  deepbuild/typeset: 15,992,920 bytes (pid 13548)
+stdout | idle.test.ts > #3827.a40dfadf the reading at five idle minutes lists every one of the 14 packages, with its process's footprint or as asleep
+#3827 reading at a 1-minute load of 94.9 on 18 cores: the 14 packages at 5 idle minutes
+  deepbuild/asset-tools: 16,861,224 bytes (pid 11949)
+  deepbuild/bakes: 16,271,424 bytes (pid 12047)
+  deepbuild/channel-chat: 14,681,936 bytes (pid 11691)
+  deepbuild/channel-email: 14,632,712 bytes (pid 11730)
+  deepbuild/channel-paseo: 14,862,160 bytes (pid 11773)
+  deepbuild/channel-text: 15,075,200 bytes (pid 11816)
+  deepbuild/encode: 14,763,832 bytes (pid 12165)
+  deepbuild/foley-render: 16,730,200 bytes (pid 12318)
+  deepbuild/gmail: 14,599,992 bytes (pid 13888)
+  deepbuild/import: 19,466,928 bytes (pid 12890)
+  deepbuild/linear: 14,780,240 bytes (pid 14254)
+  deepbuild/score: 19,090,000 bytes (pid 13071)
+  deepbuild/speech: 16,975,984 bytes (pid 13168)
+  deepbuild/typeset: 15,992,920 bytes (pid 13548)
+stdout | idle.test.ts > #3827.7ed4f5d1 the summed footprint of package processes on that hub at ten idle minutes has fallen from the 14 processes' by at least what the 8 packages that hold nothing open held
+#3827 reading at a 1-minute load of 92.8 on 18 cores: the summed footprint of package processes read 224,784,752 bytes over 14 processes as loaded, which is what a hub that ends no idle package holds, and 224,784,752 bytes over 14 processes at 10 idle minutes: it fell by 0 bytes, and the 8 packages that hold nothing open held 136,152,512 bytes
+  deepbuild/asset-tools: 16,861,224 bytes (pid 11949)
+  deepbuild/bakes: 16,271,424 bytes (pid 12047)
+  deepbuild/channel-chat: 14,681,936 bytes (pid 11691)
+  deepbuild/channel-email: 14,632,712 bytes (pid 11730)
+  deepbuild/channel-paseo: 14,862,160 bytes (pid 11773)
+  deepbuild/channel-text: 15,075,200 bytes (pid 11816)
+  deepbuild/encode: 14,763,832 bytes (pid 12165)
+  deepbuild/foley-render: 16,730,200 bytes (pid 12318)
+  deepbuild/gmail: 14,599,992 bytes (pid 13888)
+  deepbuild/import: 19,466,928 bytes (pid 12890)
+  deepbuild/linear: 14,780,240 bytes (pid 14254)
+  deepbuild/score: 19,090,000 bytes (pid 13071)
+  deepbuild/speech: 16,975,984 bytes (pid 13168)
+  deepbuild/typeset: 15,992,920 bytes (pid 13548)
+ ❯ idle.test.ts (5 tests | 4 failed) 99130ms
+   × #3827.a40dfadf after five idle minutes with no call a process is left for each of the 6 packages that hold a stream source or a listening channel, and for none of the 8 that hold nothing open 61317ms
+   × #3827.a40dfadf the reading at five idle minutes lists every one of the 14 packages, with its process's footprint or as asleep 15847ms
+   × #3827.7ed4f5d1 the summed footprint of package processes on that hub at ten idle minutes has fallen from the 14 processes' by at least what the 8 packages that hold nothing open held 15299ms
+   × #3827.7ed4f5d1 the summed footprint of the package processes a hub keeps is a row: a task of benchmarks/budgets.json carries this criterion 3ms
+   ✓ #3827.00fa5c84 #3827.71ed2410 a package that holds a stream source or a listening channel open keeps its process over an hour with no call 88ms
+Failed Tests 4:
+ FAIL  idle.test.ts > #3827.a40dfadf after five idle minutes with no call a process is left for each of the 6 packages that hold a stream source or a listening channel, and for none of the 8 that hold nothing open
+AssertionError: after 5 idle minutes with no call, 8 of the 8 packages that hold nothing open still have a process (deepbuild/asset-tools pid 11949; deepbuild/bakes pid 12047; deepbuild/encode pid 12165; deepbuild/foley-render pid 12318; deepbuild/import pid 12890; deepbuild/score pid 13071; deepbuild/speech pid 13168; deepbuild/typeset pid 13548), and 0 of the 6 that hold a stream source or a listening channel have none (none)
+ ❯ idle.test.ts:35:10
+ FAIL  idle.test.ts > #3827.a40dfadf the reading at five idle minutes lists every one of the 14 packages, with its process's footprint or as asleep
+AssertionError: the reading at 5 idle minutes lists 0 packages as asleep (none) and 14 processes; the 8 packages that hold nothing open are deepbuild/asset-tools, deepbuild/bakes, deepbuild/encode, deepbuild/foley-render, deepbuild/import, deepbuild/score, deepbuild/speech, deepbuild/typeset
+  deepbuild/asset-tools: 16,861,224 bytes (pid 11949)
+  deepbuild/bakes: 16,271,424 bytes (pid 12047)
+  deepbuild/channel-chat: 14,681,936 bytes (pid 11691)
+  deepbuild/channel-email: 14,632,712 bytes (pid 11730)
+  deepbuild/channel-paseo: 14,862,160 bytes (pid 11773)
+  deepbuild/channel-text: 15,075,200 bytes (pid 11816)
+  deepbuild/encode: 14,763,832 bytes (pid 12165)
+  deepbuild/foley-render: 16,730,200 bytes (pid 12318)
+  deepbuild/gmail: 14,599,992 bytes (pid 13888)
+  deepbuild/import: 19,466,928 bytes (pid 12890)
+  deepbuild/linear: 14,780,240 bytes (pid 14254)
+  deepbuild/score: 19,090,000 bytes (pid 13071)
+  deepbuild/speech: 16,975,984 bytes (pid 13168)
+  deepbuild/typeset: 15,992,920 bytes (pid 13548)
+ ❯ idle.test.ts:51:10
+ FAIL  idle.test.ts > #3827.7ed4f5d1 the summed footprint of package processes on that hub at ten idle minutes has fallen from the 14 processes' by at least what the 8 packages that hold nothing open held
+AssertionError: the summed footprint of package processes read 224,784,752 bytes over 14 processes as loaded, which is what a hub that ends no idle package holds, and 224,784,752 bytes over 14 processes at 10 idle minutes: it fell by 0 bytes, and the 8 packages that hold nothing open held 136,152,512 bytes (deepbuild/asset-tools 16,861,224 bytes, deepbuild/bakes 16,271,424 bytes, deepbuild/encode 14,763,832 bytes, deepbuild/foley-render 16,730,200 bytes, deepbuild/import 19,466,928 bytes, deepbuild/score 19,090,000 bytes, deepbuild/speech 16,975,984 bytes, deepbuild/typeset 15,992,920 bytes); a fall of at least 131,720,900 bytes is asked: what they held, less 5% of what the other packages held, the share #2698 holds its reader's footprint to
+  deepbuild/asset-tools: 16,861,224 bytes (pid 11949)
+  deepbuild/bakes: 16,271,424 bytes (pid 12047)
+  deepbuild/channel-chat: 14,681,936 bytes (pid 11691)
+  deepbuild/channel-email: 14,632,712 bytes (pid 11730)
+  deepbuild/channel-paseo: 14,862,160 bytes (pid 11773)
+  deepbuild/channel-text: 15,075,200 bytes (pid 11816)
+  deepbuild/encode: 14,763,832 bytes (pid 12165)
+  deepbuild/foley-render: 16,730,200 bytes (pid 12318)
+  deepbuild/gmail: 14,599,992 bytes (pid 13888)
+  deepbuild/import: 19,466,928 bytes (pid 12890)
+  deepbuild/linear: 14,780,240 bytes (pid 14254)
+  deepbuild/score: 19,090,000 bytes (pid 13071)
+  deepbuild/speech: 16,975,984 bytes (pid 13168)
+  deepbuild/typeset: 15,992,920 bytes (pid 13548)
+ ❯ idle.test.ts:71:10
+ FAIL  idle.test.ts > #3827.7ed4f5d1 the summed footprint of the package processes a hub keeps is a row: a task of benchmarks/budgets.json carries this criterion
+AssertionError: no task of benchmarks/budgets.json lists #3827.7ed4f5d1 in its criteria, so the summed footprint of the package processes a hub keeps is no row beside #2677's
+ ❯ idle.test.ts:76:10
+ Test Files  1 failed (1)
+      Tests  4 failed | 1 passed (5)
+   Start at  22:30:56
+   Duration  100.48s (tests 99%, import 1%)
+
+== node node_modules/vitest/vitest.mjs run --root tests/acceptance/3827 --no-file-parallelism --testTimeout=600000 wake.test.ts   (exit 1; 1-minute load 96.14 at its start)
+
+ ❯ wake.test.ts (3 tests | 3 failed) 50755ms
+   × #3827.94b368ff a call for a sleeping package starts it and is answered with the bytes the package gave before it ever slept 19782ms
+   × #3827.94b368ff a delivery for a sleeping package starts it and reaches its handler with the bytes it got before it ever slept 15050ms
+   × #3827.94b368ff a job for a sleeping package starts it and is answered with the outputs and the output check's result it gave before it ever slept 15058ms
+Failed Tests 3:
+ FAIL  wake.test.ts > #3827.94b368ff a call for a sleeping package starts it and is answered with the bytes the package gave before it ever slept
+AssertionError: acceptance/quiet still has its process (pid 24105) 5 idle minutes after the last call, delivery or job: a package whose manifest holds nothing open ends its process then, and nothing here finds one asleep
+ ❯ sleeps helpers.ts:242:10
+ ❯ wake.test.ts:24:3
+ FAIL  wake.test.ts > #3827.94b368ff a delivery for a sleeping package starts it and reaches its handler with the bytes it got before it ever slept
+AssertionError: acceptance/quiet still has its process (pid 24105) 5 idle minutes after the last call, delivery or job: a package whose manifest holds nothing open ends its process then, and nothing here finds one asleep
+ ❯ sleeps helpers.ts:242:10
+ ❯ wake.test.ts:34:3
+ FAIL  wake.test.ts > #3827.94b368ff a job for a sleeping package starts it and is answered with the outputs and the output check's result it gave before it ever slept
+AssertionError: deepbuild/score still has its process (pid 24058) 5 idle minutes after the last call, delivery or job: a package whose manifest holds nothing open ends its process then, and nothing here finds one asleep
+ ❯ sleeps helpers.ts:242:10
+ ❯ wake.test.ts:47:3
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  22:32:38
+   Duration  53.31s (tests 96%, import 2%, transform 2%)
+
+== node node_modules/vitest/vitest.mjs run --root tests/acceptance/3827 --no-file-parallelism --testTimeout=600000 registered.test.ts   (exit 1; 1-minute load 105.93 at its start)
+
+ ❯ registered.test.ts (3 tests | 3 failed) 34542ms
+   × #3827.78d2044d #3827.71ed2410 what a sleeping package registered stays listed while it sleeps 18580ms
+   × #3827.78d2044d the lifecycle tally of #1788 counts what a sleeping package registered as held 1ms
+   × #3827.78d2044d nothing is registered twice after ten sleeps and starts 15290ms
+Failed Tests 3:
+ FAIL  registered.test.ts > #3827.78d2044d #3827.71ed2410 what a sleeping package registered stays listed while it sleeps
+AssertionError: acceptance/quiet and deepbuild/score still have their processes (pid 30144, 30013) 5 idle minutes after the last call, delivery or job: a package whose manifest holds nothing open ends its process then, and nothing here finds one asleep
+ ❯ sleeps helpers.ts:242:10
+ ❯ registered.test.ts:26:3
+ FAIL  registered.test.ts > #3827.78d2044d the lifecycle tally of #1788 counts what a sleeping package registered as held
+Error: BLOCKED: #1788's lifecycle tally isn't in this checkout: the extension host keeps no `tally` to read (issue #1788 is open), so whether it counts what a sleeping package registered as held can't be read; this is not a pass
+ ❯ tallyOf helpers.ts:369:41
+ ❯ registered.test.ts:35:17
+ FAIL  registered.test.ts > #3827.78d2044d nothing is registered twice after ten sleeps and starts
+AssertionError: acceptance/quiet and deepbuild/score still have their processes (pid 30144, 30013) 5 idle minutes after the last call, delivery or job: a package whose manifest holds nothing open ends its process then, and nothing here finds one asleep
+ ❯ sleeps helpers.ts:242:10
+ ❯ registered.test.ts:54:5
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  22:33:35
+   Duration  39.50s (tests 88%, import 7%, transform 5%)
+
+== node node_modules/vitest/vitest.mjs run --root tests/acceptance/3827 --no-file-parallelism --testTimeout=600000 wake-budget.test.ts   (exit 1; 1-minute load 121.74 at its start)
+
+ ❯ wake-budget.test.ts (1 test | 1 failed) 16884ms
+   × #3827.94b368ff a call for a sleeping package is answered within 1 s on a reference Mac, and under load the time is a reading 16590ms
+Failed Tests 1:
+ FAIL  wake-budget.test.ts > #3827.94b368ff a call for a sleeping package is answered within 1 s on a reference Mac, and under load the time is a reading
+AssertionError: acceptance/quiet still has its process (pid 34576) 5 idle minutes after the last call, delivery or job: a package whose manifest holds nothing open ends its process then, and nothing here finds one asleep
+ ❯ sleeps helpers.ts:242:10
+ ❯ wake-budget.test.ts:15:5
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  22:34:16
+   Duration  19.82s (tests 86%, transform 7%, import 7%)
