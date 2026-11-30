@@ -9,7 +9,7 @@ The input module, `input@1` (#308; design: Control and input track): controls an
 - `src/module.rs`: the module's manifest and what it registers; `src/session.rs`: a control session, its behaviors and the kinds.
 - `src/track.rs`: the input track, its entries, samples and writers; `src/kit.rs`: `control@1`'s kit and its planted fills.
 - `src/tour.rs`: the tour's keys, the entries they write and the tour pointer (#903), which hosts read through its `Layout`.
-- `src/actions.rs`: the actions control (#541): its fields and check, contexts and bindings read through the column view, key repeat, the one machine every host drives, prompts and `prompt.agree`; `src/keys.rs`: the code table, a layout's labels and the pad families' glyphs; `src/pads.rs`: the pad mapping table's rows and a stick's and a trigger's shaping. The choices are in `docs/adr/0036-the-actions-control.md`.
+- `src/actions.rs`: the actions control (#541): its fields and check, contexts and bindings read through the column view, key repeat, the one machine every host drives, prompts and `prompt.agree`; `src/keys.rs`: the code table, a layout's labels and the pad families' glyphs; `src/pads.rs`: the pad mapping table's rows and a stick's and a trigger's shaping. The choices are in `docs/adr/0037-the-actions-control.md`.
 - The proof binary is `crates/deep-input`, not here.
 
 ## What it may import

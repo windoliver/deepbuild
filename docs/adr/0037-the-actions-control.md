@@ -1,4 +1,4 @@
-# 0036: The actions control
+# 0037: The actions control
 
 Status: accepted (#541). The design gives the actions control its fields and semantics (canvas primitives: Control: actions, key repeat and gamepads). These are the choices it leaves open, each with the symbol that holds it.
 
