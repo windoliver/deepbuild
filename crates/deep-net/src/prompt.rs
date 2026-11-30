@@ -3,7 +3,10 @@
 //! who sees the copy's network address, for a piece that reads `match.me` that its fog is a
 //! courtesy (#552), and, when a Join is refused, why.
 
+use deep_relay::wire::{self, Limits};
 use serde_json::{json, Value};
+
+use crate::kind::Config;
 
 /// Where a copy's Join stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +95,48 @@ pub fn prompt(
            "refused": refused, "text": text})
 }
 
+pub fn carried_by(cfg: &Config, hello: &Value, protocol: &str) -> Result<Limits, String> {
+    let (host, rate) = (&cfg.host, cfg.step_rate);
+    wire::speaks(host, hello, protocol)?;
+    let (bytes, control) = cfg.largest_frame();
+    let Some(limits) = wire::limits(hello) else {
+        return Err(format!(
+            "refused the relay {host}: its hello names no limits, and this match needs {rate} frames a second, one a match step, in frames of up to {bytes} bytes"
+        ));
+    };
+    if (limits.frames_per_s as i64) < rate {
+        return Err(format!(
+            "refused the relay {host}: its hello allows {} frames a second, and this match needs {rate}, one a match step",
+            limits.frames_per_s
+        ));
+    }
+    if limits.frame_bytes < bytes as u64 {
+        let entry = match control {
+            Some(id) => format!("the largest entry its text control {id} can make"),
+            None => "its largest message".to_string(),
+        };
+        return Err(format!(
+            "refused the relay {host}: its hello allows frames of {} bytes, and this piece needs {bytes}, a frame's and a message's headers and {entry}",
+            limits.frame_bytes
+        ));
+    }
+    Ok(limits)
+}
+
+pub fn ended(how: &str, detail: &Value, me: u8) -> State {
+    let other = detail["player"].as_u64().filter(|p| *p != u64::from(me));
+    State::Ended(match (how, other, detail["reason"].as_str()) {
+        ("left", Some(p), Some("rate")) => format!(
+            "left, since the relay closed player {p}'s connection for passing its rate limit"
+        ),
+        ("left", Some(p), Some("size")) => format!(
+            "left, since the relay closed player {p}'s connection for a frame past its size limit"
+        ),
+        ("left", Some(p), _) => format!("left, since player {p} left"),
+        _ => how.to_string(),
+    })
+}
+
 /// A relay's refusal of a join, as the prompt says it: `unknown`, `full` or `started`.
 pub fn refused_by_relay(host: &str, reason: &str) -> State {
     let why = match reason {
@@ -141,6 +186,74 @@ mod tests {
         );
         assert!(r["text"].as_str().unwrap().contains("relay.test"));
         assert_eq!(p["courtesy"], Value::Null);
+    }
+
+    fn paddle(controls: Value) -> Config {
+        let net = json!({"kind": "net@1", "params": {"relay": "https://relay.test:4433"}});
+        Config::of(&json!({"items": {"m": net}, "controls": controls})).unwrap()
+    }
+
+    fn hello(limits: Value) -> Value {
+        let mut hello = json!({"protocol": "relay@1", "digest": wire::digest()});
+        if !limits.is_null() {
+            hello["limits"] = limits;
+        }
+        hello
+    }
+
+    #[test]
+    fn a_relay_whose_limits_cant_carry_the_piece_is_refused_naming_the_limit_and_the_need() {
+        let slider = paddle(json!({"paddle": {"kind": "slider", "range": [-1, 1]}}));
+        let essay = paddle(json!({"essay": {"kind": "text", "text": {"max_bytes": 16_384}}}));
+        let small = hello(json!({"frames_per_s": 240, "frame_bytes": 4096}));
+        assert_eq!(
+            carried_by(&slider, &small, "relay@1"),
+            Ok(Limits {
+                frames_per_s: 240,
+                frame_bytes: 4096
+            })
+        );
+        let why = carried_by(&essay, &small, "relay@1").unwrap_err();
+        let need = essay.largest_frame().0;
+        assert!((16_384 + 27..16_384 + 128).contains(&need), "{need}");
+        assert!(
+            ["relay.test:4433", "4096 bytes", &need.to_string(), "essay"]
+                .iter()
+                .all(|said| why.contains(said)),
+            "{why}"
+        );
+        let none = carried_by(&slider, &hello(Value::Null), "relay@1").unwrap_err();
+        assert!(
+            none.contains("no limits") && none.contains("60 frames a second"),
+            "{none}"
+        );
+        let slow = hello(json!({"frames_per_s": 30, "frame_bytes": 65_536}));
+        let slow = carried_by(&slider, &slow, "relay@1").unwrap_err();
+        assert!(
+            slow.contains("30 frames a second") && slow.contains("needs 60"),
+            "{slow}"
+        );
+        let other = carried_by(&slider, &small, "relay@2").unwrap_err();
+        assert!(other.contains("not relay@2"), "{other}");
+    }
+
+    #[test]
+    fn a_match_the_relay_ended_for_its_limits_says_who_and_why() {
+        let rate = ended("left", &json!({"player": 2, "reason": "rate"}), 1);
+        let text = prompt("relay.test", 2, 2, false, false, &rate);
+        let text = text["text"].as_str().unwrap();
+        assert!(
+            text.contains("player 2's") && text.contains("rate limit"),
+            "{text}"
+        );
+        let size = ended("left", &json!({"player": 3, "reason": "size"}), 1);
+        assert!(
+            matches!(&size, State::Ended(how) if how.contains("player 3") && how.contains("size limit"))
+        );
+        let own = ended("left", &json!({"player": 1, "reason": "left"}), 1);
+        assert_eq!(own, State::Ended("left".into()));
+        let timeout = ended("timeout", &json!({"player": 2, "step": 9}), 1);
+        assert_eq!(timeout, State::Ended("timeout".into()));
     }
 
     #[test]

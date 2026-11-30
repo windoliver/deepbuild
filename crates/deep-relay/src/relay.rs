@@ -120,10 +120,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
-            limits: Limits {
-                frames_per_s: wire::FRAMES_PER_S,
-                frame_bytes: wire::FRAME_BYTES,
-            },
+            limits: wire::SHIPPED,
             connections: CONNECTIONS,
         }
     }
@@ -135,8 +132,6 @@ const OUTBOX_BYTES: usize = 1 << 20;
 const READ_BUFFER_BYTES: usize = 4096;
 const MESSAGES_A_TURN: usize = 64;
 const ACCEPT_AGAIN_AFTER: Duration = Duration::from_millis(100);
-/// Seconds running past frames_per_s that close a connection.
-const RATE_SECONDS: u32 = 3;
 
 #[repr(C)]
 struct PollFd {
@@ -485,37 +480,18 @@ fn hello(state: &State, two: bool) -> Value {
     json!({ "hello": hello })
 }
 
-/// Messages counted per whole second since the connection's first.
 #[derive(Default)]
 struct Rate {
     start: Option<Instant>,
-    second: u64,
-    count: u64,
-    over: u32,
+    counted: wire::Rate,
 }
 
 impl Rate {
-    /// Counts one message; true once frames_per_s was passed in each of 3 seconds running.
     fn passed(&mut self, state: &State) -> bool {
         let start = *self.start.get_or_insert_with(Instant::now);
-        self.count_at(start.elapsed().as_secs(), state.limits.frames_per_s)
+        let second = start.elapsed().as_secs();
+        self.counted.passed(second, state.limits.frames_per_s)
             && state.planted != Some(Planted::NoLimits)
-    }
-
-    fn count_at(&mut self, second: u64, frames_per_s: u64) -> bool {
-        if second != self.second {
-            // A quiet second, or one with no frame at all, ends the run.
-            if second != self.second + 1 || self.count <= frames_per_s {
-                self.over = 0;
-            }
-            self.second = second;
-            self.count = 0;
-        }
-        self.count += 1;
-        if self.count == frames_per_s + 1 {
-            self.over += 1;
-        }
-        self.over >= RATE_SECONDS
     }
 }
 
@@ -797,30 +773,5 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
     }
     if held.seats.iter().all(Option::is_none) {
         matches.remove(&game);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn three_seconds_running_past_the_rate_close_a_connection() {
-        let flood = |rate: &mut Rate, second: u64, frames: u64| {
-            (0..frames).any(|_| rate.count_at(second, 240))
-        };
-        let mut rate = Rate::default();
-        assert!(!flood(&mut rate, 0, 300) && !flood(&mut rate, 1, 300));
-        assert!(
-            flood(&mut rate, 2, 300),
-            "the third second running closes it"
-        );
-        // A quiet second in between starts the run again.
-        let mut rate = Rate::default();
-        assert!(!flood(&mut rate, 0, 300) && !flood(&mut rate, 1, 300));
-        assert!(
-            !flood(&mut rate, 2, 100) && !flood(&mut rate, 3, 300) && !flood(&mut rate, 4, 300)
-        );
-        assert!(flood(&mut rate, 5, 300));
     }
 }
