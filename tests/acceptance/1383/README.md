@@ -45,13 +45,8 @@ Code was read only to learn the surface. Every expected value comes from the iss
 
 ## Run them
 
-Every file builds `deep-gpu` and draws on this Mac's Metal GPU, so the folder runs alone. The implementer adds this line
-to `scripts/lanes.mjs`; this README is the instruction, and this job edits nothing outside its folder.
-
-```js
-// #1383's files each build deep-gpu and draw terrain cover on the Metal GPU; ac8-taste writes docs/evidence/1383/.
-alone.push('tests/acceptance/1383/');
-```
+Every file builds `deep-gpu` and draws on this Mac's Metal GPU, so the folder runs alone. The folder's own `lane.json`
+holds that, with its reason, so no line is added to `scripts/lanes.mjs`; this job edits nothing outside its folder.
 
 ```sh
 npm ci && npm run build --workspaces     # once, in a fresh worktree
@@ -184,7 +179,7 @@ choice, the most natural one beside the base's own calls. The implementer provid
 
    Read back from the GPU, or computed on the CPU by the same function the fragment stage runs on the same inputs, so
    a planted program changes the readings as it changes the frame.
-3. **`scripts/lanes.mjs`** gains the line under Run them.
+3. **The folder's own `lane.json`** holds how the folder runs (Run them); `scripts/lanes.mjs` gains no line.
 4. **Planted programs**, each reachable only through `deep-gpu run --planted <name>` (`Planted` in
    `crates/deep-gpu-layer/src/main.rs`); an unknown name is `bad_input` at the base.
 
@@ -331,9 +326,48 @@ thresholds are); four entries' cap; overlays over a cover; puddles (Not in scope
 
 ## What the implementer adds outside this folder
 
-- The `scripts/lanes.mjs` line under Run them.
+- No line in `scripts/lanes.mjs`: the folder's own `lane.json` holds how it runs (Run them).
 - In `deep-canvas-scene3d` and the renderer: the cover itself, as Assumed surfaces 1 states it.
 - In `deep-gpu`: `view3d`'s `cover_points`, and the two planted names in `Planted` (`crates/deep-gpu-layer/src/main.rs`).
 - After the owner's taste call: `TASTE.json`, and the pictures attached to the PR.
 
 `BASE-FAILURE.txt` is the run at the base.
+
+## Reissued
+
+This suite was drafted blind at base `1ab891283` and reissued at `20f3f9994` for the rules main gained since: a suite
+holds no comments (`docs/adr/0001`), and a suite says how it runs in its own `lane.json` (`AGENTS.md`, Proof).
+
+For the reissue this job read, in its worktree at `20f3f9994`: `AGENTS.md`; `docs/adr/0001-code-carries-no-comments.md`
+and the comment-pass skill it names; `docs/parallel-proof.md` on a suite's own lane file and on slow files; the scripts
+`comment-source.mjs`, `comment-ratchet.mjs`, `comment-only.mjs`, `wait-ratchet.mjs`, `alone-lint.mjs`, `lanes.mjs` and
+`lanes-lists.mjs`, and the first lines of `reading-rule.mjs` and `glossary-lint.mjs`, which read no suite's README; the
+`lane.json` files of sibling suites, for their form; and this folder's own files, beside an untouched copy of the first
+suite. It searched `package.json` and `scripts/repo-rules.mjs` for a formatting rule and found none, and it counted the
+blank lines of sibling `helpers.ts` files. It ran the comment, wait and alone lints, the type check and
+`scripts/studied-names.mjs` on the two files it wrote. It did not open the issue again. It read no implementation and
+no other worktree, branch, commit or pull request, and it did not run the tests.
+
+Only comments and the lines they stood on left the nine `.ts` files. Every comment stood on lines of its own, so each
+file is its first draft with those lines taken out; `helpers.ts` keeps the blank lines that stood around its comments.
+By `tokens()` of `scripts/comment-source.mjs`, each file holds the code tokens its first draft held:
+
+| File | Comment lines removed | Code tokens, before and after |
+|---|---|---|
+| `ac1-cliff-texels.test.ts` | 17 | 539 |
+| `ac2-triplanar-weights.test.ts` | 17 | 446 |
+| `ac3-aspect.test.ts` | 14 | 373 |
+| `ac4-curvature.test.ts` | 14 | 413 |
+| `ac5-wet.test.ts` | 14 | 563 |
+| `ac6-snow-line-seek.test.ts` | 15 | 608 |
+| `ac7-fields-reach-pixels.test.ts` | 15 | 684 |
+| `ac8-taste.test.ts` | 13 | 1,101 |
+| `helpers.ts` | 118 | 9,774 |
+
+No assertion, title, criterion ID, fixture or expected value changed. `tsconfig.json` and `BASE-FAILURE.txt` are byte
+for byte the first suite's, and `lane.json` is new.
+
+Two statements above read differently now. The headers that Criteria to tests says each file has were comments, so
+they left with the rest; Fixtures, Criteria to tests and the Readings state each fixture, its expected values and the
+wrong programs. `BASE-FAILURE.txt` cites the first draft's line numbers; the reissued line is that number less the
+file's removed lines.

@@ -1,19 +1,3 @@
-// #1383.3bb69dac: "On a 70° face a checker's texel size stays within 10% of its size on flat ground; planar UV stretches
-// 2.92× and fails"
-//
-// Fixture (helpers: cliffDoc; README: Fixtures): a terrain plate flat at 0 for x ≤ −5 that rises at tan 70° to a
-// plateau 30 m up, covered everywhere by `checker` (a 64 × 64 px checker of 2 × 2 cells as its base colour map, so a
-// cell is 0.5 m in metre UVs), the entry's `projection` left at its default, `auto`. Two orthographic frames at
-// 960 × 640, 41.2 px a metre: straight down on the flat ground, and square onto the face from along its normal. In each,
-// 9 scan lines along the rows and 9 down the columns, in linear light, each thresholded halfway between its 10th and
-// 90th percentiles; the cell is the mean run between the first and last crossings, the median over the lines.
-//
-// Expected (the issue's numbers): down the face and across it, the cell within 10% of the flat ground's. Triplanar on
-// the face samples mostly the projection along X, whose cell down the slope is 0.5 ÷ sin 70° = 0.532 m (1.06×); the
-// planted `cover_keeps_planar_uv` samples by (x, z) on the face as on flat ground, whose cell down the slope is
-// 0.5 ÷ cos 70° = 1.46 m: 2.92×. The judge fails it, naming that stretch, which must measure within 10% of 2.92.
-// Catches: the base (no cover); `auto` that stays on uv0 past 35°; a triplanar that samples the wrong axes or another
-// scale than metres.
 import { describe, expect, it } from 'vitest';
 import {
   AC, CLIFF_SIZE, TIMEOUT, checkerAsset, cliffDoc, finalOf, framesOf, requireMetal, runGpu, texelJudge, useGpu, useOut, view3d, writeJson,
@@ -24,7 +8,6 @@ const gpu = useGpu();
 const out = useOut();
 const PLANAR_STRETCH = 1 / Math.cos((70 * Math.PI) / 180);
 
-/** The flat-ground frame and the face frame of the cliff, under `planted` when given, measured. */
 function measure(planted?: Planted): TexelReading {
   const dir = out();
   const assets = checkerAsset(dir);

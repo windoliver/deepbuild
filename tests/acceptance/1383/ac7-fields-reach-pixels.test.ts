@@ -1,18 +1,3 @@
-// #1383.12eb8d92: "Each new field set away from its default changes at least one pixel of the fixture"
-//
-// Fixture (helpers: fixtureDoc with `defaults`; README: Fixtures): the fixture document with every field this issue adds
-// at its default (no `projection`, so `auto`; no `where.aspect`; no `where.curvature`; no `modify`), drawn at 5 s
-// (frame 20 at 4 frames a second) at 480 × 270 from each of its three shots. Then the same document with one field set
-// away from its default, drawn from the shot that sees that field's plate:
-// - `projection: uv` and `projection: triplanar` on the cliff's checker (the cliff: a 70° face, where `auto` samples
-//   triplanar, on ground corrugated to 23°, where it samples uv0);
-// - `where.aspect` (`{direction: 0, min: 0.4}`) and `where.curvature` (`{min: 0}`) on the massifs' second snow entry,
-//   whose line then lies 120 m under the first's (the snow shot);
-// - `modify: [{kind: wet, amount: 1}]` and `modify: [{kind: dust, amount: 1}]` on the field's soil (the field shot).
-//
-// Expected: each such frame differs from its shot's frame at the defaults in at least one pixel (its `pixel_hash` and its
-// final target's pixels), and every frame compared passes #1399's guard, so a blank frame can't stand in for either.
-// Catches: the base (no cover); a field that is read but changes nothing drawn.
 import { describe, it } from 'vitest';
 import {
   AC, SHOT_OF, TIMEOUT, blankness, checkerAsset, finalOf, fixtureDoc, framesOf, hashOf, none, requireMetal, runGpu, useGpu, useOut, view3d, writeJson,

@@ -1,16 +1,3 @@
-// #1383.92cc9800: "Shown to you: a cliff, a snow line by aspect and ground before and after rain, taken by the check run
-// from the fixture document, with a recording of the snow line, are attached to the PR and shown to you in the session.
-// Whether they look right is one taste call, recorded; without it the run stays INCONCLUSIVE, never PASS, and no
-// criterion above reads a picture to judge it"
-//
-// The check run (README: The taste call) draws the fixture document as written (helpers: fixtureDoc) through `view3d` in
-// the filmic look, each picture a frame's own final target, and writes to `docs/evidence/1383/`: `cliff.png` (the cliff
-// shot at 0 s), `snow-line-by-aspect.png` (the snow shot at 5 s, the north faces' line 120 m under the rest),
-// `ground-before-rain.png` and `ground-after-rain.png` (the field shot at 0 s, wet amount 0, and at 8 s, amount 1), all
-// 960 × 540, and `snow-line.apng` (the snow shot at 480 × 270 from 0 s to 10 s, drawn and played at 6 frames a second,
-// 61 frames), re-encoded so the same pixels give the same SHA-256, which it prints. Then it reads
-// `tests/acceptance/1383/TASTE.json`: none, or a call made on other pictures, is INCONCLUSIVE, never a pass;
-// `looks_wrong` fails; `looks_right` on exactly these pictures passes. No other test reads these pictures or the call.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

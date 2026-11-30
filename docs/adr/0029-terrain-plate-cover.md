@@ -34,6 +34,15 @@ Status: accepted (#1383). The decisions below were written as comments in the ch
 - **`lights_bind`.** `crates/deep-scene3d-render/src/lights_bind.rs`. The lights' bind group, moved whole out of `lib.rs`, which was at its size ceiling. It binds, in order: the lights, the DFG table, the key sun's cascades, the environment's cube, sampler and uniform, its second cube and compare sampler, the adjust table, the per-pixel lists, the lobe table, the opaque scene's copy, the local lights' maps, the IES atlas and sampler, the light grid, the two video backgrounds, the terrain overlays, the projected insets and the covers.
 - **`ground_reports`.** `crates/deep-gpu-layer/src/view3d/reports.rs`. A frame's `ground_points` (#2017) and `cover_points`, moved out of `run_view`, which was at its size ceiling.
 
+## What the suite's helpers said in comments
+
+The blind suite `tests/acceptance/1383/` was reissued without comments. Four of its comments held a reason written nowhere else:
+
+- **A test's timeout is an hour.** `tests/acceptance/1383/helpers.ts`, `TIMEOUT`. A first build on a loaded machine takes many minutes, so each file's build gets its own time in `beforeAll`.
+- **A run that ends with a broken pipe is judged by its exit.** `helpers.ts`, `runGpu`. A binary that refuses its arguments, such as an unknown `--planted`, exits before it reads its input.
+- **A written PNG has no filter, at zlib level 9.** `helpers.ts`, `encodePng`. So the same pixels give the same SHA-256, which the taste call's record names.
+- **The ridge and the gully stand 40 m apart.** `helpers.ts`, `RIDGES`. Each is a Gaussian with σ = 8 m, so at one's centre line the other's share of the Laplacian is under 1e-5, and the curvature there is ±0.3125 per m.
+
 ## What the names mean
 
 - **`CoverKeepsPlanarUv`, `cover_keeps_planar_uv`.** `crates/deep-gpu-layer/src/main.rs`; `planted.rs`. The wrong program of #1383's first criterion: an `auto` or `triplanar` entry sampled by the ground's (x, z) at every slope.
