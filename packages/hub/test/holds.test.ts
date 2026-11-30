@@ -194,7 +194,7 @@ describe('a held push (#1156)', () => {
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Clean up the release?', rule: 'r' } });
     await prompt('subagent');
     const held = await remove();
-    expect(held ?? 'let through', "the delete waits on an ask though a Codex subagent started in the proceed's turn").toContain('ask:');
+    expect(held ?? 'let through', "the delete waits on an ask though a Codex subagent started in the proceed's turn").toContain('ask/');
     const raised = (await record.raw("SELECT question FROM asks WHERE kind = 'authority'")) as { question: string }[];
     expect(raised.map((a) => a.question), 'one ask, naming the proceed').toEqual([expect.stringContaining('the turn a "proceed" started for "Clean up the release?"')]);
     await prompt('subagent', 'claude-code');
