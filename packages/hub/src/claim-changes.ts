@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { lstat, readFile, readlink } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import { OWN_BY_NAME, runnerConfig } from '@deepbuild/gate';
+import { namedByConfig, OWN_BY_NAME, runnerConfig } from '@deepbuild/gate';
 
 /** What a claim's worktree changed against its merge base when its snapshot was taken, and the test runners' configs it held, each with its text (#33). */
 export interface Changes { changed: string[]; configs: Map<string, string>; scripts: boolean; unread?: string; untracked?: Map<string, string>; stamps?: Map<string, string> }
@@ -43,13 +43,18 @@ export async function changesOf(cwd: string, base: string, ms: number): Promise<
   const nested = (): boolean => { for (let d = here; d !== workTree && d !== dirname(d); d = dirname(d)) if (existsSync(join(d, '.git'))) return true; return false; };
   if (workTree && (relative(workTree, here).startsWith('..') || !existsSync(join(workTree, '.git')) || nested())) unread.push(`git takes ${workTree} for the work tree of ${here}`);
   const own = new RegExp(OWN_BY_NAME);
-  const cache = (p: string): boolean => /(^|\/)__pycache__\//.test(p);
+  const cache = (p: string): boolean => /(^|\/)__pycache__\/[^/]*\.pyc$/.test(p);
   const hidden = [...await Promise.all(ignored.filter((p) => own.test(p)).map(async (p) => (p.endsWith('/') ? paths(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', p]) : [p])))].flat().filter((p) => !cache(p));
+  const configs = new Map<string, string>();
+  for (const path of new Set([...tracked, ...others].filter(runnerConfig))) {
+    const text = await readFile(join(cwd, path), 'utf8').catch(() => undefined);
+    if (text !== undefined) configs.set(path, text);
+  }
   const algorithm = format.toString('utf8').trim() === 'sha256' ? 'sha256' : 'sha1';
   const blob = (bytes: Buffer): string => createHash(algorithm).update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
   const differs = await Promise.all(entries.map(async (entry): Promise<string | undefined> => {
     const [meta, path] = [entry.slice(0, entry.indexOf('\t')), entry.slice(entry.indexOf('\t') + 1)];
-    return own.test(path) ? compared(meta, path).catch(() => path) : undefined;
+    return own.test(path) || namedByConfig(configs, path) ? compared(meta, path).catch(() => path) : undefined;
   }));
   async function compared(meta: string, path: string): Promise<string | undefined> {
     const [mode, kind, oid] = meta.split(' ');
@@ -60,11 +65,6 @@ export async function changesOf(cwd: string, base: string, ms: number): Promise<
     if (mode === '120000') return stat.isSymbolicLink() && blob(Buffer.from(await readlink(at))) === oid ? undefined : path;
     if (!stat.isFile() || (mode === '100755') !== ((stat.mode & 0o100) !== 0)) return path;
     return blob(await readFile(at)) === oid ? undefined : path;
-  }
-  const configs = new Map<string, string>();
-  for (const path of new Set([...tracked, ...others].filter(runnerConfig))) {
-    const text = await readFile(join(cwd, path), 'utf8').catch(() => undefined);
-    if (text !== undefined) configs.set(path, text);
   }
   // Whether package.json's scripts changed: the script a check runs is its own.
   const scripts = diff.includes('package.json') && scriptsOf((await git(['show', `${base}:package.json`], true)).toString('utf8')) !== scriptsOf(await readFile(join(cwd, 'package.json'), 'utf8').catch(() => undefined));

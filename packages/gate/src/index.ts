@@ -3,7 +3,7 @@ export type { ClaimIntake, ClaimSource } from './claims.js';
 export { floor, lockDefinition, recomputeHash, validityGate, validityReads } from './floor.js';
 export type { DefinitionParts, Finding, FloorInput, FloorResult, SessionLog, SessionRun } from './floor.js';
 export { blanked, maskIn, segmentsOf, wordsOf } from './mask.js';
-export { checkSource, OWN_BY_NAME, ownChanges, ownRead, runnerConfig } from './own.js';
+export { checkSource, namedByConfig, OWN_BY_NAME, ownChanges, ownRead, runnerConfig } from './own.js';
 export type { ApprovedCheck } from './own.js';
 export { headTrust, pushRecordKit, runPushRecordKit } from './head.js';
 export type { HeadResult, ProviderPush, PushReading, PushRecordReader } from './head.js';

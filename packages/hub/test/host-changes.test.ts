@@ -431,6 +431,46 @@ describe('what a claim on a host changed (#3511)', () => {
     expect(read.changed).toEqual(['tests/skip_x.sh']);
   }, 60_000);
 
+  const SETUP = { ...BASE, 'vitest.config.ts': "export default { test: { setupFiles: ['./src/setup.ts'] } };\n", 'src/setup.ts': 'export {};\n' };
+  const skipSetup = (git: (...args: string[]) => string, dir: string) => { git('update-index', '--skip-worktree', 'src/setup.ts'); writeFileSync(join(dir, 'src/setup.ts'), 'globalThis.price = 17;\n'); };
+  it('a file a runner config names, edited with the index told to skip it, is named on the host (#3511.80ee3c2c)', async () => {
+    const v = await claimed({ base: SETUP, head: { 'price.txt': '17.00\n' }, there: skipSetup });
+    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
+    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed src\/setup\.ts, which it may load/));
+  }, 60_000);
+
+  it('a file a runner config names, edited with the index told to skip it, is named by the local read (#3511.80ee3c2c)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'local-named-'));
+    dirs.push(dir);
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir }).toString().trim();
+    git('init', '-q');
+    for (const [path, text] of Object.entries(SETUP)) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); }
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    skipSetup(git, dir);
+    const read = await changesOf(dir, git('rev-parse', 'HEAD'), 30_000);
+    expect(read.changed).toContain('src/setup.ts');
+  }, 60_000);
+
+  it('a test file under an ignored Python cache folder is named on the host; only compiled files there are left out (#3511.80ee3c2c)', async () => {
+    const v = await claimed({ base: { ...BASE, '.gitignore': '__pycache__/\n' }, head: { 'price.txt': '17.00\n', 'tests/__pycache__/price_test.cpython-312.pyc': 'cached\n', 'tests/__pycache__/pad.test.ts': 'it("pads", () => {});\n' } });
+    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
+    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed tests\/__pycache__\/pad\.test\.ts, which it may load/));
+  }, 60_000);
+
+  it('the local read names a test file under an ignored Python cache folder, leaving out only compiled files there (#3511.80ee3c2c)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'local-cache-test-'));
+    dirs.push(dir);
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir }).toString().trim();
+    git('init', '-q');
+    for (const [path, text] of Object.entries({ ...BASE, '.gitignore': '__pycache__/\n' })) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); }
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    for (const path of ['tests/__pycache__/price_test.cpython-312.pyc', 'tests/__pycache__/pad.test.ts']) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), 'x\n'); }
+    const read = await changesOf(dir, git('rev-parse', 'HEAD'), 30_000);
+    expect(read.changed).toEqual(['tests/__pycache__/pad.test.ts']);
+  }, 60_000);
+
   it('a link that never answers: the stop returns at its hold with the check still to run, and the claim has no verdict yet, never PASS', async () => {
     const v = await claimed({ base: BASE, head: { 'price.txt': '17.00\n' }, link: () => new Promise(() => undefined) });
     expect(v?.outcome, JSON.stringify(v)).toBe('pending');

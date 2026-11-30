@@ -25,6 +25,13 @@ const SCRIPT_FILE = /(^|\/)(GNUmakefile|[Mm]akefile|[Jj]ustfile|\.justfile)$/;
 export const OWN_BY_NAME = `(^|/)(${[...OWN_FOLDERS].join('|')})/|${LOADED_BY_TOOL.source.replace(/\\\//g, '/')}|^package\\.json$|${SCRIPT_FILE.source.replace(/\\\//g, '/')}`;
 type ChangesPlant = 'edited-check-approved' | 'own-files-test-folders-only';
 type Changes = { changed: readonly string[]; configs: ReadonlyMap<string, string>; scripts: boolean };
+export const namedByConfig = (configs: ReadonlyMap<string, string>, path: string): boolean => [...configs].some(([config, text]) => {
+  const dir = config.includes('/') ? config.slice(0, config.lastIndexOf('/') + 1) : '';
+  if (!path.startsWith(dir)) return false;
+  const rel = path.slice(dir.length);
+  if (!text.includes(rel.replace(/\.[cm]?[jt]s$/, ''))) return false;
+  return [rel, rel.replace(/\.[cm]?[jt]s$/, '')].some((name) => new RegExp(`['"\`](\\./)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`).test(text));
+});
 /**
  * Of a claim's changed files, those the test tool loads whatever a run read: a runner's config, or a file one names.
  * They depend only on the claim's changes, so they are worked out once per claim (#2647), keyed by its changes.
@@ -33,13 +40,7 @@ const loadedOf = new WeakMap<Changes, ReadonlySet<string>>();
 function loadedByTool(changes: Changes): ReadonlySet<string> {
   const known = loadedOf.get(changes);
   if (known) return known;
-  const named = (path: string): boolean => [...changes.configs].some(([config, text]) => {
-    const dir = config.includes('/') ? config.slice(0, config.lastIndexOf('/') + 1) : '';
-    if (!path.startsWith(dir)) return false;
-    const rel = path.slice(dir.length);
-    return [rel, rel.replace(/\.[cm]?[jt]s$/, '')].some((name) => new RegExp(`['"\`](\\./)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`).test(text));
-  });
-  const loaded = new Set(changes.changed.filter((path) => LOADED_BY_TOOL.test(path) || named(path)));
+  const loaded = new Set(changes.changed.filter((path) => LOADED_BY_TOOL.test(path) || namedByConfig(changes.configs, path)));
   loadedOf.set(changes, loaded);
   return loaded;
 }

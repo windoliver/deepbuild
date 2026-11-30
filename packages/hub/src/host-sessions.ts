@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
-import { OWN_BY_NAME, runnerConfig } from '@deepbuild/gate';
+import { namedByConfig, OWN_BY_NAME, runnerConfig } from '@deepbuild/gate';
 import { scriptsOf, type Changes } from './claim-changes.js';
 import { claudeCommand, longestDeadline, ourGroups, withHooks } from './claude-settings.js';
 import { shellQuote as q } from './shell.js';
@@ -94,7 +94,7 @@ if [ $ok = n ]; then say 'the commit %s or a tree it holds there is not the obje
 elif (export GIT_OBJECT_DIRECTORY="$d/o"; run "$d/tree" ls-tree -r "$B") && run "$d/listed" ls-files --cached --others --exclude-standard && run "$d/ign" ls-files --others --ignored --exclude-standard --directory && run "$d/diffed" diff --name-only --no-renames "$B"; then
   RE=$RE awk 'BEGIN { re = ENVIRON["RE"] } $0 ~ re' "$d/ign" > "$d/igown"; : > "$d/igall"
   while IFS= read -r p; do case "$p" in */) run "$d/one" ls-files --others --ignored --exclude-standard -- "$p"; cat "$d/one" >> "$d/igall" ;; *) printf '%s\n' "$p" >> "$d/igall" ;; esac; done < "$d/igown"
-  grep -v '\(^\|/\)__pycache__/' "$d/igall" >> "$d/listed" || :
+  grep -v '\(^\|/\)__pycache__/[^/]*\.pyc$' "$d/igall" >> "$d/listed" || :
   if grep -q "$T\"" "$d/tree" || grep -q '^"' "$d/listed"; then say "git names a path it can't list plainly"
   else
     cut -f2 "$d/tree" > "$d/paths"
@@ -321,19 +321,28 @@ export class HostSessions {
     const unread = (why: string): Changes => ({ changed: [], configs: new Map(), scripts: false, unread: `on ${host}, ${why}` });
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<Changes>((done) => { timer = setTimeout(() => done(unread(`the read of what the claim changed ran past its ${Math.ceil(ms)} ms deadline`)), ms); });
-    const read = (async (): Promise<Changes> => {
-      const r = await this.o.hosts.read(host, [cwd, base, String(Math.max(1, Math.floor(ms / 1000))), OWN_BY_NAME, top ?? ''], CHANGES);
-      if (r.code !== 0 || !r.stdout.endsWith('read\n')) return unread(`the read of what the claim changed didn't end (ssh exit ${String(r.code)}: ${r.stderr.trim().slice(-200)})`);
+    const own = new RegExp(OWN_BY_NAME);
+    const once = async (re: string): Promise<{ changes: Changes; named: string[] }> => {
+      const r = await this.o.hosts.read(host, [cwd, base, String(Math.max(1, Math.floor(ms / 1000))), re, top ?? ''], CHANGES);
+      if (r.code !== 0 || !r.stdout.endsWith('read\n')) return { named: [], changes: unread(`the read of what the claim changed didn't end (ssh exit ${String(r.code)}: ${r.stderr.trim().slice(-200)})`) };
       const lines = r.stdout.split('\n').map((l) => l.split('\t'));
       const text = (name: string): string[] => lines.filter((l) => l[0] === name).map((l) => Buffer.from(l[1] ?? '', 'base64').toString('utf8'));
       const list = (name: string): string[] => text(name).flatMap((t) => t.split('\n').filter(Boolean));
       const failed = text('unread');
-      if (failed.length) return unread(failed.join('; '));
+      if (failed.length) return { named: [], changes: unread(failed.join('; ')) };
       const [diff, others, tracked] = [list('diff'), list('others'), list('tracked')];
       const split = (l: string): [string, string] => [l.slice(l.indexOf('\t') + 1), l.slice(0, l.indexOf('\t'))];
       const [untracked, stamps] = [new Map(list('left').map(split)), new Map(list('stamp').map(split))];
       const configs = new Map([...await this.files(host, text('top')[0] || cwd, [...new Set([...tracked, ...others].filter(runnerConfig))], 1 << 20)].map(([path, bytes]) => [path, bytes.toString('utf8')]));
-      return { changed: [...new Set([...diff, ...others])].sort(), configs, scripts: diff.includes('package.json') && scriptsOf(text('was')[0]) !== scriptsOf(text('now')[0]), untracked, stamps };
+      const named = tracked.filter((path) => !own.test(path) && namedByConfig(configs, path)).sort();
+      return { named, changes: { changed: [...new Set([...diff, ...others])].sort(), configs, scripts: diff.includes('package.json') && scriptsOf(text('was')[0]) !== scriptsOf(text('now')[0]), untracked, stamps } };
+    };
+    const read = (async (): Promise<Changes> => {
+      const first = await once(OWN_BY_NAME);
+      if (first.changes.unread || !first.named.length) return first.changes;
+      const second = await once(`${OWN_BY_NAME}|^(${first.named.map((path) => path.replace(/[.[\]()*+?{}|^$\\]/g, '\\$&')).join('|')})$`);
+      if (second.changes.unread) return second.changes;
+      return second.named.every((path) => first.named.includes(path)) ? second.changes : unread('the runner configs there named other files while the read went');
     })().catch((error: unknown) => unread(error instanceof Error ? error.message : String(error)));
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
