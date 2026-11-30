@@ -11,7 +11,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { createHash } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { readFacts } from '@deepbuild/adapters';
@@ -134,7 +134,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
         // serves it, so a session runs one Node server, not two (#824's memory per session).
         const servers = { deepbuild: { type: 'stdio', ...mcpServer(root, cli) }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };
         // Each file is read again just before its write, so what a running session wrote since the read above stays.
-        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${q(hook)} statusline`);
+        const forwarder = hook.toLowerCase().endsWith('.exe') && !/\s/.test(hook) ? hook.split(sep).join('/') : q(hook);
+        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${forwarder} statusline`);
         writeJson(settingsFile, settings);
         noteWritten(record, settingsFile);
         // The planted wrong program writes its entries into the repo it runs in too.
