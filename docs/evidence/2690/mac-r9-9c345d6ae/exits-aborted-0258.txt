@@ -1,0 +1,3 @@
+setup did: clean clone at d122341ce6b6, npm ci, npm run build --workspaces, deep-hook, deep-show, deep-live and the deep-replica headless test built through throttle.mjs build 02:58:20 load { 4.22 4.28 4.98 } thermal 0 free KB 167624060 lock 1 front [loginwindow]
+hub smoke exit=1: Node.js v24.22.0 02:58:20 load { 4.22 4.28 4.98 } thermal 0 free KB 167624044 lock 1 front [loginwindow]
+BLOCKED setup: hub smoke failed; no readings taken; clone kept 02:58:20 load { 4.22 4.28 4.98 } thermal 0 free KB 167624044 lock 1 front [loginwindow]

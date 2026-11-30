@@ -1025,6 +1025,11 @@ export interface AdapterFactsV11 {
     values: AdapterFactsV11MarkerMap;
     otherwise: AdapterFactsV11Text;
   };
+  process?: {
+    readBy: AdapterFactsV11Text;
+    binary: AdapterFactsV11Text;
+    commandLines?: AdapterFactsV11Texts;
+  };
   signIn?: {
     readBy: AdapterFactsV11Text;
     conformance: AdapterFactsV11Text;
@@ -4251,6 +4256,10 @@ export interface AdapterFactsV9 {
       asks: AdapterFactsV9Text;
       modes: AdapterFactsV9TextMap;
       skipping: AdapterFactsV9Texts;
+      skippingBy?: {
+        readBy?: AdapterFactsV9Text;
+        versions: { [key: string]: AdapterFactsV9Texts };
+      };
       nested: AdapterFactsV9Texts;
       home: AdapterFactsV9Text;
       defaultHome: AdapterFactsV9Text;
@@ -4394,6 +4403,11 @@ export interface AdapterFactsV9 {
     messageText: AdapterFactsV9Text;
     values: AdapterFactsV9MarkerMap;
     otherwise: AdapterFactsV9Text;
+  };
+  process?: {
+    readBy: AdapterFactsV9Text;
+    binary: AdapterFactsV9Text;
+    commandLines?: AdapterFactsV9Texts;
   };
   signIn?: {
     readBy: AdapterFactsV9Text;
@@ -6636,6 +6650,27 @@ export interface AskMootV2 {
     because: "signed_in";
     agent: string;
     account: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** ask.routed@1 */
+export interface AskRouted {
+  v: 1;
+  id: string;
+  kind: "ask.routed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    to: string;
+    first: string | null;
+    next: string | null;
+    because: "owners" | "approver" | "approvers" | "half_deadline";
   };
   evidence?: Array<string>;
 }
@@ -9492,6 +9527,27 @@ export interface LandingMade {
   evidence?: Array<string>;
 }
 
+/** layer.refused@1 */
+export interface LayerRefused {
+  v: 1;
+  id: string;
+  kind: "layer.refused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    doc: string;
+    rev: number;
+    layer: string;
+    reason: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** layer.rows@1 */
 export interface LayerRows {
   v: 1;
@@ -9950,6 +10006,11 @@ export interface McpHandshake {
   protocolVersion: "2025-06-18" | "2025-11-25";
 }
 
+/** mcp.meta@1 */
+export interface McpMeta {
+  protocolVersion: "2026-07-28";
+}
+
 /** mcp.tools_listed@1 */
 export interface McpToolsListed {
   v: 1;
@@ -10029,6 +10090,61 @@ export interface McpToolsListedV2 {
         bytes?: number;
       };
     };
+  };
+  evidence?: Array<string>;
+}
+
+/** mcp.tools_listed@3 */
+export interface McpToolsListedV3 {
+  v: 3;
+  id: string;
+  kind: "mcp.tools_listed";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    server: string;
+    scope: "user" | "local" | "project";
+    version: string | null;
+    tools: Array<{
+      name: string;
+      digest: string;
+      hints: unknown;
+    }>;
+    held?: {
+      ask: string;
+      tools: Array<string>;
+    };
+    limit?: {
+      client: string | null;
+      client_version: string | null;
+      from: string;
+      result: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error_cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+    };
+    handshake: boolean;
   };
   evidence?: Array<string>;
 }
@@ -12813,6 +12929,23 @@ export interface StartApprovalV2 {
         network: boolean;
       };
     } };
+  };
+  evidence?: Array<string>;
+}
+
+/** start.paused@1 */
+export interface StartPaused {
+  v: 1;
+  id: string;
+  kind: "start.paused";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
   };
   evidence?: Array<string>;
 }

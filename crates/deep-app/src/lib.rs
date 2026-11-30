@@ -37,7 +37,9 @@ pub mod connect;
 pub mod contact_sheet;
 /// #2403: the app's own words, one table per language by key.
 pub mod copy;
+mod decided;
 pub mod device;
+mod diff;
 pub mod empties;
 #[cfg(feature = "fixtures")]
 pub mod events;
@@ -73,6 +75,7 @@ pub mod panel_values;
 pub mod pictures;
 pub mod plain;
 pub mod question;
+mod reached;
 pub mod record;
 mod rows;
 pub mod rules;

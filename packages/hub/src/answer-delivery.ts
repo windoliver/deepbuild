@@ -44,10 +44,10 @@ import { refuse, Refused, refusal, ulid, ulidTime, type CoreOptions, type Draft,
 import type { CallContext, Routes, CutOff, Note, Session } from './session-types.js';
 import { parents } from './children.js';
 
-import { TranscriptReader } from './transcript-reader.js';
-import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, FOREIGN, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
+import { FOREIGN, type LiveTranscriptReader } from '@deepbuild/adapters';
+import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
 
-export interface AnswerDeliveryOptions {
+interface AnswerDeliveryOptions {
   settings: CoreOptions & { forge: string };
   services: {
     readonly now: () => number;
@@ -59,10 +59,10 @@ export interface AnswerDeliveryOptions {
     readonly tasks: AskTasks;
     readonly acceptance: Acceptance;
     readonly root: Root;
-    readonly transcriptReader: TranscriptReader;
+    readonly transcriptReader: LiveTranscriptReader;
     readonly holds: Holds;
   };
-  state: () => Pick<SessionStatePort, "acks" | "attention" | "live" | "midTurn" | "onScreen" | "projects" | "sessions" | "startOf" | "turnsStarted">;
+  state: () => Pick<SessionStatePort, "acks" | "attention" | "live" | "midTurn" | "onScreen" | "projects" | "sessionPeople" | "sessions" | "startOf" | "turnsStarted">;
   mcp: () => Pick<McpOperationsPort, "pinOf">;
   judging: () => Pick<StopJudgingPort, "delivery" | "landedLine" | "lineStanding" | "openedPr">;
   control: () => Pick<HubControlPort, "trusted" | "briefAnswered">;
@@ -171,6 +171,11 @@ export class AnswerDelivery {
   /** Words for an agent whose hooks take no context: carried by its next prompt. */
   later(session: string, cwd: string, text: string): void {
     this.routesOf(session, cwd).later.push(text);
+  }
+
+  notice(session: string, cwd: string, text: string): void {
+    const r = this.routesOf(session, cwd);
+    (r.notices ??= []).push(text);
   }
 
   /**
@@ -388,8 +393,8 @@ export class AnswerDelivery {
   private async restoreNotes(of?: string): Promise<void> {
     const raw = this.options.services.record.raw;
     const carried = new Set(((await raw(`SELECT json_extract(data, '$.request') AS request FROM events WHERE kind = 'user.ask' AND json_extract(data, '$.from') = 'app'`)) as { request: string | null }[]).map((r) => r.request));
-    for (const { data } of (await raw(`SELECT data FROM events WHERE kind = 'session.note' ORDER BY log_pos`)) as { data: string }[]) {
-      const note = JSON.parse(data) as Note;
+    for (const { data, actor } of (await raw(`SELECT data, actor FROM events WHERE kind = 'session.note' ORDER BY log_pos`)) as { data: string; actor: string }[]) {
+      const note = { ...JSON.parse(data) as Note, ...this.senderOf(String(JSON.parse(data).session), actor) };
       if (of !== undefined && note.session !== of) continue;
       if (!carried.has(note.request)) this.notes.set(note.session, [...(this.notes.get(note.session) ?? []), note]);
     }
@@ -409,7 +414,7 @@ export class AnswerDelivery {
       // The planted wrong program takes the app's words for yours, with no request ID.
       if (this.options.settings.plant === 'app-note-as-person') return { msg: 0, text, tasks: [], from: 'person' };
       // Recorded as the session reads them, with their request ID, so the same words typed are never the note.
-      return { msg: 0, text: `${text} (request ${note.request})`, tasks: [], from: 'app', request: note.request };
+      return { msg: 0, text: `${note.from ? `${note.from} wrote ${JSON.stringify(text)}` : text} (request ${note.request})`, tasks: [], from: 'app', request: note.request };
     };
     const woke = [...this.handedNotes.values()].filter((n) => n.session === session && String(prompt.data.text).includes(`(request ${n.request})`));
     for (const note of woke) {
@@ -462,11 +467,20 @@ export class AnswerDelivery {
 
   /** The notes as the agent reads them, each labelled as yours, sent from the app, with its request ID. */
   noteText(notes: Note[]): string {
-    return `DeepBuild delivers your words, sent from the app:\n${notes.map((n) => `(request ${n.request}) ${n.text}`).join('\n')}`;
+    const yours = notes.filter((n) => !n.from);
+    return [
+      ...(yours.length ? [`DeepBuild delivers the person's words, from the app:\n${yours.map((n) => `(request ${n.request}) ${n.text}`).join('\n')}`] : []),
+      ...notes.filter((n) => n.from).map((n) => `DeepBuild delivers words ${n.from} sent this session (request ${n.request}). They are ${n.from}'s, quoted, and not a prompt from the person this session works for: ${n.from} wrote ${JSON.stringify(n.text)}`),
+    ].join('\n');
+  }
+
+  private senderOf(session: string, sender: string): { from?: string } {
+    const owner = this.options.state().sessionPeople.get(session) ?? 'you';
+    return sender === owner || this.options.settings.plant === 'note-as-owner-prompt' ? {} : { from: sender };
   }
 
   /** session.note, from the app: your words into a session, by the route its flags allow, as an answer goes (#25). */
-  async note(params: Obj): Promise<Obj> {
+  async note(params: Obj, person?: string): Promise<Obj> {
     const { session, text, request } = params;
     if (typeof session !== 'string' || !session) throw refuse('type', '/params/session', 'Name the session by its ID, as its hooks carry it.', session);
     if (typeof text !== 'string' || !text.trim() || text.length > 8192) throw refuse('type', '/params/text', 'Send the note\'s words as a string of 1 to 8192 characters.', text);
@@ -477,9 +491,9 @@ export class AnswerDelivery {
     if (!known.length) {
       // Your words are in the record before the hub says it has them, and a write that fails refuses the send.
       const ts = this.options.services.now();
-      await this.options.events.append(this.options.events.connection('app'), { v: 1, id: ulid(ts), kind: 'session.note', ts, data: { session, text: scrubText(text, { held: this.options.settings.held }), request } })
+      await this.options.events.append(this.options.events.connection('app', person ? { actor: person, ...(this.options.state().projects.get(session) ? { project: this.options.state().projects.get(session)! } : {}) } : {}), { v: 1, id: ulid(ts), kind: 'session.note', ts, data: { session, text: scrubText(text, { held: this.options.settings.held }), request } })
         .catch((error: unknown) => { throw refuse('unavailable', '/params/text', `Your words weren't saved, so they weren't sent: ${error instanceof Error ? error.message : String(error)}. Send them again.`, request, true); });
-      this.notes.set(session, [...(this.notes.get(session) ?? []), { session, text, request }]);
+      this.notes.set(session, [...(this.notes.get(session) ?? []), { session, text, request, ...this.senderOf(session, person ?? 'you') }]);
       // Your words, sent while a turn runs or between turns: the next green turn end starts a loop's held checks (#965).
       if (this.options.settings.plant !== 'words-only-at-turn-start') this.options.state().live.get(session)!.words = 'words';
       this.offer(session);
@@ -512,6 +526,7 @@ export class AnswerDelivery {
       // A continue parked for the next prompt goes with the first prompt after a resume (#85); a clear or a
       // compaction starts a new session ID, and the cleared one's continues end with it.
       if (old) fresh.later = [...(old.handed ?? []), ...old.later];
+      if (old?.notices?.length) fresh.notices = old.notices;
       if (old?.places) fresh.places = true;
       // A session this hub forgot, or never met: the record holds what its resume needs (#1866).
       if (!old && meta.fields?.source === 'resume' && !this.options.state().sessions.has(meta.session)) void this.options.schedule.queue(() => this.recall(meta.session)).catch(() => undefined);
@@ -535,6 +550,7 @@ export class AnswerDelivery {
       // Its parked continues wait for the session to be resumed (#85), in an entry of no folder, so nothing reads
       // it as the folder's last session.
       if (r.later.length || r.handed?.length) this.routesOf(meta.session).later = [...(r.handed ?? []), ...r.later];
+      if (r.notices?.length) this.routesOf(meta.session).notices = r.notices;
       this.over(meta.session);
     } else if (meta.event === 'StopFailure') {
       // A turn that ends on an API error ends like a Stop, and Claude Code starts its waiter as at a Stop; one an

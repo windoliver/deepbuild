@@ -780,6 +780,8 @@ class Host implements ExtensionHost {
     }
     const replaces = m.replaces ?? [];
     for (const piece of RING) if (replaces.includes(piece)) throw Error(`${id} declares it replaces ${piece}, a piece of the trusted ring, which no package replaces`);
+    const own = `ext.${id.slice(id.indexOf('/') + 1)}.`;
+    for (const list of ['events', 'stores', 'notices', 'actions'] as const) for (const name of m[list] ?? []) if (name.startsWith('ext.') && !name.startsWith(own)) throw Error(`${id} lists ${name} in its ${list}, but a package adds names only under its own ${own}, and replaces never hands it another's, so it isn't installed`);
     const gate = replaces.includes('done-gate') || (m.provides ?? []).some((p) => p.interface === GATE);
     if (gate && this.options.plant !== 'refuses-only-the-ring' && !hubSlots().some((row) => row.interface === GATE)) {
       throw Error(`${id} declares it replaces the done gate, or provides a second one beside it (${GATE}); no package does until a second gate exists and ${GATE} opens with its kit`);
@@ -3099,6 +3101,11 @@ class Host implements ExtensionHost {
     return { address: `127.0.0.1:${(server.address() as AddressInfo).port}` };
   }
   private async serve(ext: Ext, chosen: Set<string>, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.headers.origin !== undefined || req.headers['sec-fetch-site'] !== undefined || req.headers.host !== `127.0.0.1:${req.socket.localPort}`) {
+      req.resume();
+      res.writeHead(403).end();
+      return;
+    }
     const path = (req.url ?? '/').split('?')[0]!;
     const route = `${req.method} ${path}`;
     if (!chosen.has(route) || !ext.ask || (await this.revoked(ext))) {

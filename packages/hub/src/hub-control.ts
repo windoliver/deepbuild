@@ -16,6 +16,7 @@ import { signInAgentOf, type Asks } from '@deepbuild/asks';
 
 import { type Evidence, type EvidenceStore, type PutResult } from '@deepbuild/evidence';
 import { type ExtensionHost, type ViewShown } from '@deepbuild/extension-host';
+import { lookup } from '@deepbuild/reading/lookup';
 import { type RecordStore, ulid } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
 import { orderOf } from './rows.js';
@@ -39,7 +40,7 @@ import { Staging } from './staging.js';
 import { creditOf, reachOf as ruleReach, reachSince } from './rules.js';
 
 import { type Root } from './paths.js';
-import { People } from './people.js';
+import { People, personOf } from './people.js';
 
 import type { WikiBuild, KnowledgeProvider } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
@@ -79,7 +80,7 @@ import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
 import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 
-export interface HubControlOptions {
+interface HubControlOptions {
   settings: CoreOptions & { forge: string };
   services: {
     readonly wikiWritten: KnowledgeProvider['writtenOf'];
@@ -168,7 +169,7 @@ export class HubControl {
       case 'session.wait': return this.options.delivery().waitAnswer(params, context);
       case 'session.delivered': return this.options.delivery().placed(params, context);
       case 'session.stop_waiting': return this.options.delivery().stopWaiting(context);
-      case 'session.note': return this.options.delivery().note(params);
+      case 'session.note': return this.options.delivery().note(params, personOf(context.role));
       case 'test.send_back': return this.options.delivery().sendBack(params);
       case 'test.verdict': return this.options.judging().testVerdict(params);
       case 'test.clock': return this.options.schedule.testClock(params);
@@ -177,7 +178,7 @@ export class HubControl {
       case 'session.page': return this.options.services.log.reflecting(() => this.options.services.log.window(params, this.options.state().seenBy(context.role)));
       // Behind the state pass under way, so the rows it holds are the asks as they stand (#1463).
       // Each list read pages what settled and counts the queries it ran (#1576).
-      case 'inbox.read': return counting(() => this.options.state().statesSettled().then(() => this.options.services.log.reflecting(() => this.human.inbox(params))));
+      case 'inbox.read': return counting(() => this.options.state().statesSettled().then(() => this.options.services.log.reflecting(() => this.human.inbox(params, personOf(context.role)))));
       case 'sessions.read': return counting(() => this.options.services.log.reflecting(() => this.options.state().sessionRows(this.options.state().seenBy(context.role), params)));
       case 'person.add': return this.authority.addPerson(params, context);
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
@@ -280,6 +281,9 @@ export class HubControl {
         if (context.role !== 'app') throw refuse('role', '/method', 'Only the app says a row was seen.', method);
         if (typeof params.id !== 'string') throw refuse('type', '/params/id', 'Name the row by its id.', method);
         return this.options.state().statesSettled().then(() => this.options.schedule.queue(() => this.options.state().seeRow(String(params.id))));
+      case 'find.read':
+        if (typeof params.query !== 'string') throw refuse('type', '/params/query', 'Give the words or the reference to look up.', method);
+        return lookup(this.options.services.record, params.query);
       case 'guard.add': return this.authority.addGuard(params, context);
       case 'evidence.paste': return this.evidence.paste(params);
       case 'run.start': return this.options.services.runs.start(params);
@@ -342,7 +346,7 @@ export class HubControl {
       // The work run (#1332): `deep work "<scope>"` raises its one approval, `deep work show` and `deep work pause`.
       case 'work.approve': return this.options.services.work.approve(params, context);
       case 'work.show': return this.options.services.work.show(params);
-      case 'work.pause': return this.options.services.work.pause(params);
+      case 'work.pause': return this.options.services.work.pause(params, personOf(context.role));
       case 'work.once': return this.work.workspaceCall(() => this.options.services.landing.workOnce(String(params.repo ?? ''), Array.isArray(params.issues) ? params.issues.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : []));
       case 'job.submit': {
         // A work job writes a job's workspace, so it runs only under that job's approval (#1527), never over RPC.
@@ -358,7 +362,7 @@ export class HubControl {
       case 'canvas.revisions': return this.options.services.canvasSide.canvasCall({ call: 'revisions', doc: String(params.doc) });
       case 'canvas.messages': return this.options.services.canvasSide.canvasCall({ call: 'messages', session: String(params.session) });
       case 'canvas.user': return this.options.services.canvasSide.canvasUser(params, context);
-      case 'canvas.drawn': return this.options.services.canvasSide.drawnBy(context);
+      case 'canvas.drawn': return this.options.services.canvasSide.drawnBy(params, context);
       case 'work.fix': return await this.work.workspaceCall(() => this.work.fixItem(String(params.id ?? ''), typeof params.cwd === 'string' ? params.cwd : homedir()));
       case 'workspace.new': return await this.work.workspaceCall(() => this.options.services.spaces.make(String(params.topic ?? ''), typeof params.folder === 'string' ? params.folder : undefined));
       case 'workspace.move': return await this.work.workspaceCall(() => this.options.services.spaces.move(String(params.id), String(params.folder)));

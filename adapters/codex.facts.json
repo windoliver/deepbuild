@@ -13,6 +13,11 @@
     "conformance": "codex/continuation/stop-hook-active",
     "field": "stop_hook_active"
   },
+  "process": {
+    "readBy": "the agent's own process: the program found on PATH, and the command lines a session's start or resume is checked against; npm's Codex runs as node with its bin script, its native build as codex itself",
+    "binary": "codex",
+    "commandLines": ["^(?:\\S*/)?codex(?:-[^\\s/]+)?(?:\\s|$)", "@openai/codex/bin/codex\\.js(?:\\s|$)"]
+  },
   "signIn": {
     "readBy": "a run is BLOCKED until the agent is signed in",
     "conformance": "codex/signIn/login-status",
@@ -45,6 +50,7 @@
       "asks": "on-request",
       "modes": { "on-request": "\"on-request\"", "never": "\"never\"" },
       "skipping": ["never"],
+      "skippingBy": { "readBy": "the skill audit (#3235): per version, every other flag or setting that starts the agent in a mode that skips its prompts, besides the launch argument above, each as its words in order; seen in 0.170.0's --help, not run on 0.166.0-alpha.5.1", "versions": { "0.166.0-alpha.5.1": ["--dangerously-bypass-approvals-and-sandbox", "--ask-for-approval never", "-a never"] } },
       "nested": ["CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID"],
       "home": "CODEX_HOME",
       "defaultHome": "~/.codex"
