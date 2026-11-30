@@ -20,7 +20,7 @@ describe('maskIn', () => {
     }));
   });
 
-  it("a flag's glued value is no flag: an i or k after a letter that takes one masks nothing", () => {
+  it("a flag's glued value is not read as flags: -Clib, -j4 and the like mask nothing", () => {
     for (const command of ['make -Clib test', 'make -j4 test', 'make -sflint.mk test', 'make -Iinclude test', 'make -okit.o test']) expect(maskIn(command), command).toBeNull();
   });
 
@@ -40,10 +40,14 @@ describe('maskIn', () => {
     expect(maskIn('(npm test)#c \\\ntrue')).toBe('; true');
   });
 
-  it('a trap is read by its action as written: one that exits 0 or with no status masks, quoted or not, and one that keeps or sets a failure does not', () => {
+  it('a trap is read by its action as written: one that exits 0 masks, and one that keeps or sets the status does not', () => {
     expect(maskIn("trap 'exit 0' EXIT && npm test")).toBe("trap 'exit 0'");
-    expect(maskIn('trap "rm -rf tmp; exit" EXIT INT && npm test')).toBe('trap "rm -rf tmp; exit"');
-    expect(maskIn('trap exit EXIT && npm test')).toBe('trap exit');
-    for (const command of ["trap 'rm -rf tmp' EXIT && npm test", 'trap - EXIT && npm test', "trap 'echo exit' EXIT && npm test", "trap 'rc=$?; rm -rf tmp; exit $rc' EXIT && npm test", "trap 'exit 1' INT TERM && npm test", "npm test -t 'trap exit'"]) expect(maskIn(command), command).toBeNull();
+    expect(maskIn('trap "rm -rf tmp; exit 0" EXIT INT && npm test')).toBe('trap "rm -rf tmp; exit 0"');
+    expect(maskIn("trap -- 'exit 0' EXIT && npm test")).toBe("trap -- 'exit 0'");
+    for (const command of ["trap 'rm -rf tmp' EXIT && npm test", 'trap - EXIT && npm test', "trap 'echo exit' EXIT && npm test", 'trap "rm -rf tmp; exit" EXIT && npm test', "trap 'rc=$?; rm -rf tmp; exit $rc' EXIT && npm test", "trap 'exit 1' INT TERM && npm test", "npm test -t 'trap exit'"]) expect(maskIn(command), command).toBeNull();
+  });
+
+  it('a comment ends the line wherever its quotes seem to pair, so its backslash carries nothing', () => {
+    for (const command of ['npm test --grep="a\\"" #c "x" \\\ntrue', 'npm test \\" #x" \\\ntrue', "npm test \\' #x' \\\ntrue"]) expect(maskIn(command), command).toBe('; true');
   });
 });

@@ -1,8 +1,8 @@
 /**
  * The ways a command masks its tool's exit, each with the text named as the mask: a failure branch (`|| true`,
  * `|| :`, `|| echo`, `|| exit 0`), a pipe, `|` or `|&` (the pipeline's exit is the last command's), an `exit N`, `set +e`, a
- * leading `!`, a `trap` that exits, a command left running with `&`, `make -i` or `-k` anywhere among short flags
- * that take no value, `--if-present`, `--passWithNoTests` and `continue-on-error`. A Makefile's or justfile's own
+ * leading `!`, a `trap` that exits 0, a command left running with `&`, `make -i` or `-k` (the letter anywhere in a
+ * cluster of short flags), `--if-present`, `--passWithNoTests` and `continue-on-error`. A Makefile's or justfile's own
  * masks are read only once the runner reads the target a command runs.
  */
 const MASKS: RegExp[] = [
@@ -27,7 +27,7 @@ export function joinedLines(text: string): string {
   let from = 0;
   for (const m of shell.matchAll(/(?<!\\)(?:\\\\)*\\\n/g)) {
     const at = m.index + m[0].length - 2;
-    if (/(?:^|[\s;&|()<>])#/.test(shell.slice(shell.lastIndexOf('\n', at) + 1, at))) continue;
+    if (/(?:^|[\s;&|()<>])#/.test(text.slice(text.lastIndexOf('\n', at) + 1, at))) continue;
     out += text.slice(from, at);
     from = at + 2;
   }
@@ -35,8 +35,8 @@ export function joinedLines(text: string): string {
 }
 function trapIn(command: string, shell: string): string | null {
   for (const m of shell.matchAll(/\btrap\b[^;&|]*/g)) {
-    const quoted = /^trap\s+('[^']*'|"[^"]*")/.exec(command.slice(m.index));
-    if (quoted && segmentsOf(quoted[1]!.slice(1, -1), /&&|\|\||[;\n]/g).some((s) => /^\s*exit(?:\s+0+)?\s*$/.test(s))) return `trap ${quoted[1]}`;
+    const quoted = /^trap\s+(?:--\s+)?('[^']*'|"[^"]*")/.exec(command.slice(m.index));
+    if (quoted && segmentsOf(quoted[1]!.slice(1, -1), /&&|\|\||[;\n]/g).some((s) => /^\s*exit\s+0+\s*$/.test(s))) return quoted[0];
   }
   return null;
 }
