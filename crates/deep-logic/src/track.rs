@@ -21,6 +21,11 @@ pub enum Given {
         key: [i64; 2],
     },
     Point(Point),
+    Action {
+        tag: u32,
+        of: u32,
+        values: [i32; 2],
+    },
     Text(String),
     /// A vector-shaped reading's numbers (Logic: readings).
     Vector(Vec<f64>),
@@ -88,6 +93,23 @@ impl Given {
             _ => None,
         }
     }
+    fn action(v: &Value) -> Option<Given> {
+        let int = |name: &str| i32::try_from(v.get(name)?.as_i64()?).ok();
+        let side = |name: &str, sides: [&str; 2]| {
+            let named = v.get(name)?.as_str()?;
+            Some(sides.iter().position(|s| *s == named)? as u32)
+        };
+        if let Some(of) = v.get("action").and_then(Value::as_u64) {
+            let (tag, of, values) = (0, u32::try_from(of).ok()?, [int("repeat")?, 0]);
+            return Some(Given::Action { tag, of, values });
+        }
+        if let Some(of) = side("stick", ["left", "right"]) {
+            let (tag, values) = (1, [int("x")?, int("y")?]);
+            return Some(Given::Action { tag, of, values });
+        }
+        let (tag, of, values) = (5, side("trigger", ["l2", "r2"])?, [int("value")?, 0]);
+        Some(Given::Action { tag, of, values })
+    }
     fn parse(v: &Value) -> Option<Given> {
         if let Some(n) = v.as_f64() {
             return Some(Given::Number(n));
@@ -101,6 +123,9 @@ impl Given {
         }
         if let Some(t) = v.as_str() {
             return Some(Given::Text(t.to_string()));
+        }
+        if let Some(action) = Given::action(v) {
+            return Some(action);
         }
         let set = v.get("set")?.as_u64().filter(|s| *s < 8)? as u32;
         match v.get("key")?.as_array()?.as_slice() {
@@ -116,6 +141,15 @@ impl Given {
             Given::Number(n) => json!(n),
             Given::Pick { set, key } => json!({"set": set, "key": key}),
             Given::Point(p) => p.to_json(),
+            Given::Action { tag: 0, of, values } => json!({"action": of, "repeat": values[0]}),
+            Given::Action { tag: 1, of, values } => {
+                let stick = ["left", "right"][*of as usize % 2];
+                json!({"stick": stick, "x": values[0], "y": values[1]})
+            }
+            Given::Action { of, values, .. } => {
+                let trigger = ["l2", "r2"][*of as usize % 2];
+                json!({"trigger": trigger, "value": values[0]})
+            }
             Given::Text(t) => json!(t),
             Given::Vector(v) => json!(v),
             Given::Record(b) => {
@@ -142,6 +176,13 @@ impl Given {
                 b
             }
             Given::Point(p) => p.bytes().to_vec(),
+            Given::Action { tag, of, values } => [
+                tag.to_le_bytes(),
+                of.to_le_bytes(),
+                values[0].to_le_bytes(),
+                values[1].to_le_bytes(),
+            ]
+            .concat(),
             Given::Text(t) => {
                 let mut b = (t.len() as u32).to_le_bytes().to_vec();
                 b.extend(t.as_bytes());
@@ -346,6 +387,30 @@ pub fn track_of(entries: &[Entry]) -> Track {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_actions_entry_is_its_tag_its_index_or_side_and_two_i32_in_16_bytes() {
+        let words = |v: Value| {
+            let bytes = Given::parse(&v).expect("an entry").bytes();
+            [0, 4, 8, 12].map(|o| i32::from_le_bytes(bytes[o..o + 4].try_into().expect("a word")))
+        };
+        assert_eq!(words(json!({"action": 3, "repeat": 2})), [0, 3, 2, 0]);
+        assert_eq!(
+            words(json!({"stick": "right", "x": 32, "y": -16})),
+            [1, 1, 32, -16]
+        );
+        assert_eq!(
+            words(json!({"trigger": "r2", "value": 8192})),
+            [5, 1, 8192, 0]
+        );
+        for written in [
+            json!({"action": 3, "repeat": 2}),
+            json!({"stick": "left", "x": -64, "y": 0}),
+            json!({"trigger": "l2", "value": 0}),
+        ] {
+            assert_eq!(Given::parse(&written).expect("an entry").to_json(), written);
+        }
+    }
 
     /// #539: a pick entry's value is `u32 set, 4 zero bytes, i64 key[0], i64 key[1]`, read back
     /// from its track form; a number stays an f64.
