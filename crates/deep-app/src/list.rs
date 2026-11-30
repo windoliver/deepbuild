@@ -382,9 +382,13 @@ pub fn waiting(asks: &[Ask]) -> usize {
     asks.iter().filter(|ask| ask.status != "answered").count()
 }
 
-/// What the window opens on: the first open ask, else the project whose sessions changed last.
+/// What the window opens on: the first open ask, else the project whose sessions changed last. An ask an event closed
+/// is passed over while the hub's list still holds its row (#1843).
 pub fn opens_on(asks: &[Ask], sessions: &[Session]) -> Option<Address> {
-    if let Some(ask) = asks.iter().find(|ask| ask.status != "answered") {
+    if let Some(ask) = asks
+        .iter()
+        .find(|ask| ask.status != "answered" && ask.status != "closed")
+    {
         return Some(Address::ask(&ask.handle));
     }
     sessions
