@@ -6,8 +6,8 @@ use std::time::Instant;
 use deep_contracts::{parse, Value};
 
 use crate::{
-    call, covered, denials, heavy_call, heavy_field, hub_plant, hub_said_hello, member, met,
-    quoted, read_fields, rules, set_cwd, PUT_BACK, REMOVED,
+    call, covered, denials, heavy, heavy_call, hub_plant, hub_said_hello, member, met, quoted,
+    read_fields, rules, set_cwd, PUT_BACK, REMOVED,
 };
 
 pub(crate) fn matching() -> ExitCode {
@@ -49,14 +49,13 @@ pub(crate) fn matching() -> ExitCode {
                     .map(|d| quoted(d))
                     .collect::<Vec<_>>()
                     .join(",");
-                // The heavy entry the call matched (#1854), for the pi package to send the hub as deep-hook's request does.
                 let heavy = parsed
                     .as_ref()
                     .and_then(|p| heavy_call(p, called.as_ref(), hub_plant().as_deref()));
                 format!(
                     "{{\"matched\":[{names}]{}{},\"denials\":[{denied}]}}",
                     read_fields(called.as_ref(), &matched),
-                    heavy_field(heavy.as_ref())
+                    heavy::field(heavy.as_ref())
                 )
             }
         };
