@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-marks/src/relations.rs": [
+    {
+      "find": [
+        "        let wanted = ops.add(reads.target[k + 2], 2.0 * pad);"
+      ],
+      "wrong": [
+        "        let wanted = ops.add(reads.target[k + 2], 0.0 * pad);"
+      ]
+    }
+  ]
+}

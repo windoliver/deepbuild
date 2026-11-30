@@ -30,7 +30,10 @@ pub fn path_answer(
             // its check, which draws the document); the scene's build then finds them kept.
             deep_canvas_marks::warp::time_with(req.timing.then_some(clock_ms as fn() -> f64));
             // #223: a path function lowered and each warp's vars bound at t, as a frame draws them.
-            let placed = if crate::formulas::has_formulas(&req.doc) || has_warp(&req.doc) {
+            let placed = if crate::formulas::has_formulas(&req.doc)
+                || has_warp(&req.doc)
+                || crate::annotations::holds(&req.doc)
+            {
                 crate::formulas::evaluated(&req.doc, t, &req.vectors, &Default::default())?.0
             } else {
                 crate::place::evaluated(&req.doc, &program, t, &req.vectors)?
@@ -78,7 +81,9 @@ pub fn path_answer(
                     .ok_or_else(|| refused("ref_unresolved", &format!("items/{}", req.item)))?;
             let ms = started.elapsed().as_secs_f64() * 1000.0;
             let mapped = deep_canvas_marks::warp::take_mapped();
-            let rebuilt = built.insert(report.digest);
+            let lowered = crate::annotations::rebuilt_ms(&req.item);
+            let rebuilt = built.insert(report.digest) | lowered.is_some();
+            let ms = ms + lowered.unwrap_or(0.0);
             let subpaths: Vec<Value> = report
                 .placed
                 .iter()
