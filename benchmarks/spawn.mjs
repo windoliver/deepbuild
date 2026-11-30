@@ -42,7 +42,7 @@ try {
     return sha;
   };
   const track = (hertz) => ({ src: { asset: kept(toneWav(hertz)) }, in: 0, out: SECONDS * SEC });
-  const quantize = { tempo: 120, grid: 'bar' };
+  const quantize = { tempo: 240, grid: 'bar' };
   const changes = Array.from({ length: 8 }, (_, n) => ({ t: Math.round((n + 0.6) * SEC), kind: n % 2 ? 'a' : 'b', a: n + 1, b: 0 }));
   const doc = {
     transport: { sample_rate: RATE, span: SECONDS * SEC },
