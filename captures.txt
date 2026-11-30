@@ -1,0 +1,21 @@
+reply outcome presented rev 1 layer you-231b11069cb5 rect [0,0,480,360] scale 2
+capture 0: frame 18 at 600.0 ms pictures 1 slots 0 png 0503f98e79785841 -> ~/mac-runs/out-3355s/screen/real-head-readers-c0.png
+capture 1: frame 48 at 1600.1 ms pictures 1 slots 0 png 0503f98e79785841 -> ~/mac-runs/out-3355s/screen/real-head-readers-c1.png
+reply outcome presented rev 1 layer you-231b11069cb5 rect [0,0,480,360] scale 2
+capture 0: frame 18 at 600.1 ms pictures 1 slots 0 png 0503f98e79785841 -> ~/mac-runs/out-3355s/screen/real-base-readers-c0.png
+capture 1: frame 49 at 1633.3 ms pictures 1 slots 0 png 0503f98e79785841 -> ~/mac-runs/out-3355s/screen/real-base-readers-c1.png
+reply outcome presented rev 1 layer you-231b11069cb5 rect [0,0,480,360] scale 2
+capture 0: frame 19 at 633.3 ms pictures 1 slots 0 png 8c878eafbea5bf9e -> ~/mac-runs/out-3355s/screen/real-head-board-c0.png
+capture 1: frame 48 at 1600.0 ms pictures 1 slots 0 png 8c878eafbea5bf9e -> ~/mac-runs/out-3355s/screen/real-head-board-c1.png
+reply outcome presented rev 1 layer you-231b11069cb5 rect [0,0,480,360] scale 2
+capture 0: frame 19 at 633.3 ms pictures 1 slots 0 png 8c878eafbea5bf9e -> ~/mac-runs/out-3355s/screen/real-base-board-c0.png
+capture 1: frame 49 at 1633.3 ms pictures 1 slots 0 png 8c878eafbea5bf9e -> ~/mac-runs/out-3355s/screen/real-base-board-c1.png
+PR3355 screen INCONCLUSIVE: captures incomplete: readers-c0:same readers-c1:same readers-c2:missing board-c0:same board-c1:same board-c2:missing
+rule (fixed before the run): no lock, no Claude window on screen, no reset of the combined-session all-events idle counter (CGEventSource state 0; ioreg HIDIdleTime is not used, it resets on the test's own app launches) between turn and end; sampled every 3 s
+ readers-c0:same readers-c1:same readers-c2:missing board-c0:same board-c1:same board-c2:missing
+2026-11-30T22:16:20Z prep PREP-DONE (power: 'AC Power'): clones at ~/mac-runs/c3355s/{head,base} kept for the screen step, binaries and inputs in ~/mac-runs/out-3355s/<side>/ free=124G load={ 43.80 74.91 72.86 }
+2026-11-30T22:51:34Z screen head readers exit 1 in 11 s:  Tests 1 failed (1) 
+2026-11-30T22:51:39Z screen head board exit 1 in 5 s:  Tests 1 failed (1) 
+2026-11-30T22:51:49Z screen base readers exit 1 in 9 s:  Tests 1 failed (1) 
+2026-11-30T22:51:54Z screen base board exit 1 in 5 s:  Tests 1 failed (1) 
+2026-11-30T22:51:54Z screen COMPARE head vs base: readers-c0:same readers-c1:same readers-c2:missing board-c0:same board-c1:same board-c2:missing
