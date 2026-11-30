@@ -219,6 +219,12 @@ export class HubControl {
         return { handle: `ev:${ev.sha256}` };
       }
       case 'ask.answer': return this.answer(params, context);
+      case 'definition.add': {
+        const task = String(params.task_ref ?? ''), source = String(params.source_id ?? '');
+        if (!task || !source) throw refuse('required', '/params', 'Name the task and the source whose text goes in: task_ref and source_id.');
+        await this.authority.trusted(method, params, context, `put what ${source} added into the definition of ${task} as yours`, `definition:${task}#${source}`, source);
+        return this.options.services.tasks.add(task, source).catch((e: Error) => { throw refuse('not_found', '/params/source_id', e.message); });
+      }
       case 'ask.card': return this.human.askCard(params);
       case 'decision.overrule': return this.human.overrule(params, context);
       case 'ask.undo': return this.human.undo(params, context);

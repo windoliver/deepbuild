@@ -141,15 +141,13 @@ describe('ask-tasks hardening', () => {
     });
   }, 90_000);
 
-  it('a definition that leaving the outside text out would empty locks nothing, and the undo of the default a definition locked on is refused', async () => {
+  it('outside text locks at once without what it added and raises no ask, and a definition it alone would fill locks nothing (#303)', async () => {
     const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     procs.push(claude);
     await withHub(async (root, home, hub: Hub) => {
       // A source line from a reading the work source doesn't hold is an unknown author, outside the repo.
       const w = world(home, [
-        // Only outside text: leaving it out leaves nothing to lock.
         draft(FOLDER, [req('R1', 'five attempts a minute', { source_line: 'item-9#L1' })]),
-        // Your own requirement and an outside one: leaving the outside one out locks R1 alone.
         draft(GOOD, [req('R1', 'a refresh token is accepted'), req('R2', 'each refresh is logged', { source_line: 'item-9#L1' })]),
       ]);
       await hub.restart(w.env);
@@ -160,33 +158,12 @@ describe('ask-tasks hardening', () => {
         await l.settle(() => l.events('session.start').length > 0);
         await s.typed(FOLDER);
         await s.typed(GOOD);
-        await l.settle(() => l.events('ask.created').filter((e) => e.kind === 'definition').length === 2);
-        const asks = l.events('ask.created').filter((e) => e.kind === 'definition');
-        expect(l.locked(s.handle(0)).concat(l.locked(s.handle(1))), 'both definitions wait for your answer').toEqual([]);
-        // At the deadline each takes the default, leave-out.
-        await l.settle(() => l.events('ask.defaulted').length === 2, 150_000);
         await l.settle(() => l.locked(s.handle(1)).length > 0);
         const [lock] = l.locked(s.handle(1));
-        expect((lock!.requirements as Obj[]).map((r) => r.id), 'the definition with your own requirement locks on it alone').toEqual(['R1']);
+        expect((lock!.requirements as Obj[]).map((r) => r.id), 'the definition with your own requirement locks on it alone, at once').toEqual(['R1']);
         await new Promise((r) => setTimeout(r, 1500));
-        expect(l.locked(s.handle(0)), 'a definition the default empties locks nothing').toEqual([]);
-
-        const lockedOn = asks.find((a) => String(a.question).includes(s.handle(1)));
-        expect(lockedOn, 'the ask about the definition that locked').toBeDefined();
-        const undo = spawnSync(process.execPath, [CLI, 'inbox', 'undo', `ask:${lockedOn!.id}`], { env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60_000 });
-        expect(undo.status, `the undo of a default a definition locked on is refused: ${undo.stdout}${undo.stderr}`).toBe(1);
-        expect(undo.stderr, 'the refusal names the definition that locked on it').toMatch(new RegExp(`definition of ${s.handle(1).replace('#', '\\#')} locked on it`));
-        expect(l.events('ask.defaulted').length, 'the ask stays defaulted').toBe(2);
-
-        // The emptied one's default can be undone, and your answer then locks the definition with the outside text in.
-        const emptied = asks.find((a) => String(a.question).includes(s.handle(0)));
-        expect(emptied, 'the ask about the definition the default emptied').toBeDefined();
-        const reopen = spawnSync(process.execPath, [CLI, 'inbox', 'undo', `ask:${emptied!.id}`], { env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60_000 });
-        expect(reopen.status, `the undo of a default that locked nothing counts: ${reopen.stdout}${reopen.stderr}`).toBe(0);
-        const keep = spawnSync(process.execPath, [CLI, 'inbox', 'answer', `ask:${emptied!.id}`, 'keep'], { env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60_000 });
-        expect(keep.status, `your answer keep counts: ${keep.stdout}${keep.stderr}`).toBe(0);
-        await l.settle(() => l.locked(s.handle(0)).length > 0);
-        expect((l.locked(s.handle(0))[0]?.requirements as Obj[] | undefined)?.map((r) => r.id), 'the definition locks with the outside requirement in, after the undo').toEqual(['R1']);
+        expect(l.locked(s.handle(0)), 'a definition outside text alone would fill locks nothing').toEqual([]);
+        expect(l.events('ask.created').filter((e) => e.kind === 'definition'), 'outside text raises no definition ask').toEqual([]);
       } finally {
         l.db.close();
       }
