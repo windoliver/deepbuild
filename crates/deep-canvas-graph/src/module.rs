@@ -120,13 +120,13 @@ fn register(
                     ),
                     (
                         "layout",
-                        "{algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?} (spacing: {node, rank, edge} in u)",
+                        "{algo: name | {name → {iterations?: u16, rings?}}, direction?: down | right, seed: u64, spacing?, mix?: {from: ID, to: ID, at: 0..1}} (algo: a graph.layout@1 entry, alone or with its fields; spacing: {node, rank, edge} in u; a layout that mixes takes no algo or seed)",
                     ),
                     ("memory", "{node ID → [rank: u32, order: u32, x: u, y: u]}"),
                     ("groups", "box | none"),
                     (
                         "layouts",
-                        "{layout ID → {algo: name, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own)",
+                        "{layout ID → {algo: name | {name → {iterations?: u16, rings?}}, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own)",
                     ),
                     ("route", "{mode?: name, clearance?: u}"),
                 ]
