@@ -702,8 +702,8 @@ pub struct Registrar {
     pub elements: Vec<(String, Elements)>,
     /// Its kinds expanded at check, by kind (`family.name`; #222).
     pub expands: Vec<(String, crate::document::expands::Expand)>,
-    /// Its reading of a cue list's times, for a pack kind's rule over it (#142).
-    pub cue_rows: Vec<crate::document::expands::CueRows>,
+    /// Its readings for a pack kind's rules: a cue list's times (#142), a param at a time (#2221).
+    pub rule_reads: crate::document::expands::RuleReads,
     /// Its carried state with checkpoints.
     pub steppers: Vec<Stepper>,
     /// The registries it declares (#200).
