@@ -2,7 +2,11 @@
 
 Blind acceptance tests for #3370, written from the issue body and base commit `431cb0f05`. The issue links no
 design section. They reuse `../854/redraft-3300/helpers.ts` (the lane's runner `record`, its judge `judged`, the
-report checks, the reference-Mac gate and the made-up readings with loads and a shown window) and edit nothing there.
+report checks and the made-up readings with loads and a shown window) and edit nothing there.
+
+A reference Mac is judged by `helpers.ts`'s `referenceMacProblem`: the machine's `sysctl -n hw.model` must be among
+the models `crates/deep-show/reference-macs.json` lists, read from the checkout at run time, the list deep-show and
+`benchmarks/canvas.mjs` read. The 854 helper's own gate is not used: it keeps a copy of two models only.
 
 | Criterion | Test | Surface |
 |---|---|---|

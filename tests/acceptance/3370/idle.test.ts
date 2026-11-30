@@ -1,8 +1,9 @@
 import { describe, expect, it, type TestContext } from 'vitest';
 import {
-  LOAD_AT_REST, RUNS, SHOWN, TASKS, commonRuns, int, judged, machineReading, obj, record, referenceMacProblem, requireMac, str, synthetic,
+  LOAD_AT_REST, RUNS, SHOWN, TASKS, commonRuns, int, judged, machineReading, obj, record, requireMac, str, synthetic,
   type JsonObject,
 } from '../854/redraft-3300/helpers.ts';
+import { referenceMacProblem } from './helpers.ts';
 
 const TASK = TASKS.idle;
 
