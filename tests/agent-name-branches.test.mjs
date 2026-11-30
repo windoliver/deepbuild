@@ -30,7 +30,7 @@ const FORMS = {
     says: 'names an agent in SQL text',
   },
   registry: {
-    pattern: new RegExp(`registry\\(\\)\\.(?:get|has)\\(\\s*${NAMED}\\s*\\)`, 'g'),
+    pattern: new RegExp(`(?:registry\\(\\)\\.(?:get|has)|\\b(?:adapterOf|coverage|coveredBy))\\(\\s*${NAMED}(?=\\s*[,)])`, 'g'),
     says: 'names an agent in a registry literal',
   },
 };
