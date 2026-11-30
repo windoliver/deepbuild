@@ -120,8 +120,12 @@ fn lookup(s: &Session, op: &Map<String, Value>) -> Result<Value, Value> {
 
 fn main() {
     let sub = std::env::args().nth(1).unwrap_or_default();
+    if sub == "codes" {
+        println!("{}", deep_canvas_input::keys::code_table());
+        return;
+    }
     if sub != "input" {
-        eprintln!("usage: deep-input input < lines");
+        eprintln!("usage: deep-input input < lines, or deep-input codes");
         std::process::exit(2);
     }
     let stdin = io::stdin();
