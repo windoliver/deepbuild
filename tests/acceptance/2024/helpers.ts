@@ -109,7 +109,7 @@ export async function makeWorld(): Promise<World> {
     const S = new Seeder(sd, w);
     pr = (await S.start('p', 'shop', now - 3 * HOUR)).id;
     await S.task('p', TITLES.pr, now - 3 * HOUR + 1000);
-    await put({ writer: 'core', ...you, session: pr }, 'session.reading', now - 2 * HOUR - MIN, { reading: `Opened pull request ${PR_URL}` }, { subject: `session:${letters(pr)}`, own: true });
+    await put({ writer: 'core', ...you, session: pr }, 'session.reading', now - 2 * HOUR - MIN, { reading: `Opened pull request ${PR_URL}`, code: 'other' }, { subject: `session:${letters(pr)}`, own: true });
     const claim = (await S.stop('p', now - 2 * HOUR)) ?? blocked('the seeder made no claim for P');
     const pass = (fixtures('verdict.made@1') as unknown as { data: Record<string, unknown> }[]).find((f) => f.data.outcome === 'PASS') ?? blocked('verdict.made@1 publishes no PASS fixture');
     const judged = now - 2 * HOUR + 5000;
