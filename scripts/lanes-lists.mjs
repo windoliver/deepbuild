@@ -1024,6 +1024,9 @@ for (const file of ['2570/exiting', '2570/start', '2570-redraft-ac1/exiting', '2
   byHand.push(`tests/acceptance/${file}.test.mjs`);
 }
 
+Object.assign(redrafted, { 'tests/acceptance/2764/proceed-codex-subagent.test.ts': 'tests/acceptance/2764-redraft/' });
+byHand.push('tests/acceptance/2764/proceed-codex-subagent.test.ts');
+
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
   try { text = readFileSync(join(root, entry, 'lane.json'), 'utf8'); } catch {}

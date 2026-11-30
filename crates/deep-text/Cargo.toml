@@ -24,7 +24,6 @@ vello_cpu = { version = "0.3", default-features = false, features = ["std", "tex
 # Only for its feature: Vello CPU's scalar level exists on arm64 and x86_64 with it alone, and the
 # atlas rasterizes at that level so every platform computes the same alpha (design: Decided, Goldens).
 fearless_simd = { version = "0.7", features = ["force_support_fallback"] }
-serde_json = "1"
 # Issue #297: UTS #39 skeletons, so two seats' look-alike names are told apart; its
 # confusables table is the one the locked version pins (Unicode 18.0.0).
 unicode-security = { version = "0.1.3", default-features = false }

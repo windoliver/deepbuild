@@ -1459,7 +1459,7 @@ mod tests {
             let (dx, dy) = (p[0] - x, p[1] - y);
             let inside =
                 x + 0.5 > rect[0] && x + 0.5 < rect[2] && y + 0.5 > rect[1] && y + 0.5 < rect[3];
-            if (dx * dx + dy * dy).sqrt() > strength {
+            if deep_canvas::ops::sqrt(dx * dx + dy * dy) > strength {
                 return Some(format!("({x}, {y}) moves ({dx}, {dy}), past {strength} px"));
             }
             if !inside && (dx, dy) != (0.0, 0.0) {

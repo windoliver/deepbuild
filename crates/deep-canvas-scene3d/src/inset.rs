@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use deep_canvas::camera::Vec3;
+use deep_canvas::color::srgb_decode;
 use serde_json::{json, Map, Value};
 
 use crate::geom::Mesh;
@@ -169,7 +170,7 @@ fn cross(a: Vec3, b: Vec3) -> Vec3 {
 }
 
 fn unit(a: Vec3) -> Vec3 {
-    let l = dot(a, a).sqrt();
+    let l = deep_canvas::ops::sqrt(dot(a, a));
     if l > 0.0 {
         a.map(|x| x / l)
     } else {
@@ -248,7 +249,7 @@ fn named_frame(ctx: &Ctx, layers: &[Layer3], at: &str) -> Option<(Affine3, Optio
                     [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
                     [d[0] - a[0], d[1] - a[1], d[2] - a[2]],
                 );
-                let wa = dot(w, w).sqrt() / 2.0;
+                let wa = deep_canvas::ops::sqrt(dot(w, w)) / 2.0;
                 for r in 0..3 {
                     c[r] += wa * (a[r] + b[r] + d[r]) / 3.0;
                     n[r] += w[r];
@@ -541,7 +542,7 @@ pub(crate) fn evaluate(
                 // its color, so the maps bind.
                 if window.material.is_none() {
                     let c = window.color.map(|v| f64::from(v) / 255.0);
-                    let mat = json!({"kind": "material@1", "params": {"base_color": [srgb(c[0]), srgb(c[1]), srgb(c[2]), 1]}});
+                    let mat = json!({"kind": "material@1", "params": {"base_color": [srgb_decode(c[0]), srgb_decode(c[1]), srgb_decode(c[2]), 1]}});
                     window.material = crate::light::material(
                         &json!({"material": "face"}),
                         |_| Some(&mat),
@@ -620,14 +621,6 @@ pub(crate) fn evaluate(
         }
     }
     Ok(out)
-}
-
-fn srgb(c: f64) -> f64 {
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
 }
 
 /// #506 criterion 6's planted wrong program: a camera at the viewing eye aimed at the window's
@@ -798,7 +791,7 @@ fn projected(
         eye: eye.map(|c| c.eye),
         onto: onto.map(|_| solids),
         edge: [edge / size[0], edge / size[1]],
-        cos_angle: angle.to_radians().cos(),
+        cos_angle: deep_canvas::ops::cos(angle.to_radians()),
         opacity,
         unlit,
     })
