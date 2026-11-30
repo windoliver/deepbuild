@@ -35,10 +35,16 @@ fn class_budget(class: &str) -> (Option<f64>, u64) {
 
 pub const MAP_BYTES_PER_CELL: u64 = 4;
 
-pub fn maps_over_storage(doc: &Value, id: &str, cells: u64, layers: u64) -> Option<Refusal> {
+pub fn maps_over_storage(
+    doc: &Value,
+    id: &str,
+    cells: u64,
+    layers: u64,
+    other_maps: u64,
+) -> Option<Refusal> {
     let class = class_of(doc);
     let (_, cap) = class_budget(class);
-    let other = estimate(doc)["storage_bytes"].as_u64().unwrap_or(0);
+    let other = estimate(doc)["storage_bytes"].as_u64().unwrap_or(0) + other_maps;
     let bytes = cells * layers * MAP_BYTES_PER_CELL;
     (other + bytes > cap).then(|| {
         Refusal::new(
