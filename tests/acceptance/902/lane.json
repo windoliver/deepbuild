@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: every file builds deep-show with cargo, and ac09-budget.test.ts also builds it in release and times a 400-tooth gear's provider against 50 ms with judgeLimit and each run's load", "timed": ["ac09-budget.test.ts"] }
