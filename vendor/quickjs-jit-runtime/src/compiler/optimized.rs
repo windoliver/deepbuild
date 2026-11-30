@@ -8792,6 +8792,8 @@ fn emit_opt_specialized_call(
     native: Option<&NativeCallSite>,
     guard: u32,
     scalar_result: bool,
+    // DeepBuild patch (windoliver/deepbuild#3673): read only under diagnostic cfgs this build leaves off.
+    #[allow(unused_variables)]
     diagnostic_key: Option<crate::runtime::FunctionKey>,
 ) -> Result<usize, CompileFailure> {
     use cranelift_codegen::ir::{types, InstBuilder, MemFlags};
