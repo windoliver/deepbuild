@@ -1,0 +1,26 @@
+c-2880 relaunch #2880 bounded affected at 259fc5e44: waiting for admission (touch <run> on coord-test-runs go p2880c) 2026-11-28T21:29:18Z free=365G mem=79G load=170.32
+admitted; outer build grant requested 2026-11-28T21:30:18Z free=368G mem=89G load=124.58
+DEFER p2880c free=103G (HOLD-COLD: grant given back, asks again) 2026-11-29T01:32:23Z free=103G mem=101G load=9.09
+re-request outer build grant after DEFER 2026-11-29T01:34:23Z free=162G mem=100G load=10.50
+DEFER p2880c free=91G (HOLD-COLD: grant given back, asks again) 2026-11-29T06:42:01Z free=91G mem=78G load=53.42
+re-request outer build grant after DEFER 2026-11-29T06:44:02Z free=266G mem=70G load=72.75
+c-2880 p2880c test step moved off 16-19 to 4-15 (RULE cores-0-15) before its grant 2026-11-29T08:50:43Z
+c-2880 p2880c REPOINTED to #2880's end merge c90c47d72 (main 2d588ffee549) before its grant (top coordinator: landing run): tree checked out at c90c47d72, paths.txt 190 (156 + 34 evidence files; the old list kept as paths-259fc5e44.txt), lint lane added as the last step in the same grant (CPUs 0-3, -j 1), guard2 restarted with its wrapper match fixed for inner3/bounded3; FIFO place kept 2026-11-29T09:36:20Z
+c-2880 p2880c tree moved to #2880's head 9c345d6ae (twins redrafted as lines.json; code same as c90c47d72) before its grant; paths 190; FIFO place kept 2026-11-29T09:43:14Z
+DEFER p2880c free=168G (HOLD-COLD: grant given back, asks again) 2026-11-29T12:00:21Z free=168G mem=89G load=96.66
+re-request outer build grant after DEFER 2026-11-29T12:02:21Z free=173G mem=81G load=98.54
+RULE landing-defer c-2880 2026-11-29T12:25:41Z: p2880c's 200G HOLD-COLD DEFER replaced before its next grant: it keeps the grant and waits inside it for free > 140G (60 s checks, up to 30 min), then builds; 40G guard unchanged.
+outer build grant held 2026-11-29T15:13:42Z free=185G mem=78G load=102.61
+BINS-OK (cold build done) 2026-11-29T16:27:11Z free=220G mem=88G load=86.18
+WARMUP-START (build only: affected.mjs is stopped by SIGTERM once its binary builds start, so it ends before its test grant and starts no test; its output is discarded) 2026-11-29T16:27:11Z free=220G mem=88G load=86.18
+WARMUP-STOP sent to 1282506 at its first build child (1384135 node <tree>/scripts/throttle.mjs build --wait 30 --turns 0 -- node /var/tm) 2026-11-29T16:32:49Z free=215G mem=97G load=61.07
+AUDIT-BASE p2880c origin/main=2d588ffee549bd782e8a271638d2069678293bbe merge-base=2d588ffee549bd782e8a271638d2069678293bbe source=reflog (t2880b/tree, fetched 2026-11-29T09:35:48Z; head 9c345d6ae is the end merge of that main) before/trace=none (p2880c runs affected + lint only; #2880's before/trace ran on the Mac in r9 d at 9c345d6ae, merge base 2d588ffee) (c-2880)
+WARMUP-EXIT 143 (1 BINARIES lines; tests started: 0; BLOCKED affected: stopped by SIGTERM before its test grant; logs in <run>) 2026-11-29T18:37:42Z free=89G mem=91G load=79.60
+AFFECTED-START 2026-11-29T18:37:42Z free=89G mem=91G load=79.60
+AFFECTED-EXIT 1 2026-11-29T19:37:49Z free=147G mem=93G load=77.70
+LINT-START (lanes.mjs lint lane, 40 commands, CPUs 0-3, -j 1, jobserver stripped) 2026-11-29T19:37:49Z free=147G mem=92G load=77.70
+HOUR armed from binaries (seen=1) 2026-11-29T19:38:02Z
+LINT-EXIT 1 (34 of 40 steps exit 0) 2026-11-29T19:47:58Z free=130G mem=94G load=59.25
+OUTER-EXIT 0 at 9c345d6ae 2026-11-29T19:47:58Z free=130G mem=94G load=59.25
+DONE 2026-11-29T19:47:58Z free=130G mem=94G load=59.25
+TARGET dropped 161G 2026-11-29T19:48:21Z

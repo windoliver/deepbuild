@@ -642,6 +642,17 @@
       ],
       "additionalProperties": false
     },
+    "process": {
+      "type": "object",
+      "description": "The agent's own process (#1891): the program DeepBuild finds on PATH, and the command lines, each a pattern, a process of it runs as, which a session's start or resume is checked against.",
+      "properties": {
+        "readBy": { "$ref": "#/$defs/text" },
+        "binary": { "$ref": "#/$defs/text" },
+        "commandLines": { "$ref": "#/$defs/texts" }
+      },
+      "required": ["readBy", "binary"],
+      "additionalProperties": false
+    },
     "signIn": {
       "type": "object",
       "properties": {

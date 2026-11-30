@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the test runs a whole preflight in a scratch repository, its fill starting Vitest, node --test and scripts/affected.mjs, then perf, each inside bwrap with /proc/loadavg read from a file; it reads only the throttle log's wait, so it is neither a timed file nor a slow one (about 18 s at a load of 83 to 105 on 20 cores)" }

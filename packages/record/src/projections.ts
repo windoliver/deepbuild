@@ -5,6 +5,7 @@
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Statement } from 'better-sqlite3';
 import { CHECKED, judge, parseClaimLine, ROLLERS, YOURS, type LearnedChange } from './learned.js';
+import { isAgent, letters } from './rules.js';
 import { gate, type Refusal } from './lifecycle.js';
 import type { Db } from './storage.js';
 
@@ -275,7 +276,7 @@ export class Projector {
         // A hook speaks only for its own session; the app and the core may name another.
         // A subject naming the event's own session by its handle (letters and digits) is that session's row.
         const named = sessionOf(e.subject);
-        const id = e.writer === 'hook' || (e.session && named === e.session.replace(/[^0-9A-Za-z]/g, '')) ? e.session : named ?? e.session;
+        const id = e.writer === 'hook' || (e.session && named === letters(e.session)) ? e.session : named ?? e.session;
         const state = str(d.state);
         // A hook's idle prompt after a stop that failed or got stuck leaves the stop's state (#992).
         const stopped = e.writer === 'hook' && state === 'finished' && id ? (this.stmt('SELECT status FROM sessions WHERE id = ?').get(id) as { status: string | null } | undefined)?.status : undefined;
@@ -391,7 +392,7 @@ export class Projector {
       case 'ask.superseded': {
         // An ask closed without an answer is never asked again; one already decided keeps its answer. No
         // agent closes an ask: a hook's or an MCP server's close leaves it as it was.
-        if (e.writer === 'hook' || e.writer.startsWith('mcp:')) break;
+        if (isAgent(e.writer)) break;
         const status = e.kind.slice(4);
         this.stmt("UPDATE asks SET status = ?, outcome = ? WHERE id = ? AND status NOT IN ('answered', 'defaulted', 'decided')").run(status, status, bare(e.subject));
         break;

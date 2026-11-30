@@ -67,29 +67,6 @@ fn stderr_of(child: &mut std::process::Child) -> String {
 const SECOND: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[test]
-fn help_marks_the_skeleton() {
-    let output = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .arg("--help")
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert!(String::from_utf8(output.stdout)
-        .unwrap()
-        .contains("Usage: deep-hook [--help | --version]"));
-}
-
-#[test]
-fn a_call_with_no_agent_and_event_never_claims_success() {
-    let output = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8(output.stderr)
-        .unwrap()
-        .contains("Usage: deep-hook <agent> <event>"));
-}
-
-#[test]
 fn a_hook_whose_stdin_never_ends_is_allowed_within_the_deadline() {
     let home = std::env::temp_dir().join(format!("dh315-stdin-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();

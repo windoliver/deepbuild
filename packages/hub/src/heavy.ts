@@ -12,9 +12,10 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { shellQuote } from './shell.js';
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
+import { accessSync, closeSync, constants, lstatSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
 import { Socket } from 'node:net';
 import { availableParallelism, homedir, loadavg, totalmem } from 'node:os';
+import { join } from 'node:path';
 import type { Caller, Lease, LeaseTable, Mode, Resource } from '@deepbuild/leases';
 import type { Supervisor, Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, type Admission } from './admission.js';
@@ -725,6 +726,15 @@ function jobsFor(argv: string[]): { jobs: Jobs; flag?: string } {
   return { jobs: 'none' };
 }
 
+function unstartable(command: string): string | undefined {
+  const paths = command.includes('/') ? [command] : (process.env.PATH ?? '').split(':').filter(Boolean).map((dir) => join(dir, command));
+  let code: string | undefined;
+  for (const path of paths) {
+    try { accessSync(path, constants.X_OK); return undefined; } catch (error) { code ??= (error as NodeJS.ErrnoException).code; }
+  }
+  return code ?? 'ENOENT';
+}
+
 /**
  * The command in a process group of its own at nice 10; resolves with its first process's status once that process has
  * ended and `exited` has told the hub, as a shell would. A child it leaves in the group runs on and keeps the command's
@@ -754,6 +764,11 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
   if (!argv.length || kinds.some((k) => !KIND.test(k))) {
     process.stderr.write(`${USAGE}\n`);
     return 2;
+  }
+  const missing = unstartable(argv[0]!);
+  if (missing) {
+    process.stderr.write(`BLOCKED deep lease: ${argv[0]} could not start: spawn ${argv[0]} ${missing}\n`);
+    return 127;
   }
   if (process.env.DEEP_LEASED) return runGroup(argv, {}, () => undefined);
   const socket = hubAddress().path;

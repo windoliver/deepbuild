@@ -1,0 +1,1 @@
+RULE (fixed 2026-11-28 before the run, not to change after it): "non-test app frontmost" counts only when a deep-app test app is running in that sample and the one before; a lock or a Claude window on screen counts in every sample, test app or not. Any counting sample makes the run INVALID whatever its exit, a pass included.

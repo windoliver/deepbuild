@@ -43,6 +43,16 @@ export function unchanged(pins: Record<string, string>): string[] {
   });
 }
 
+const MAKER_MEMBER = /,\n {2}"maker": \{[^\n]*\}\n\}\n$/;
+export function unchangedButMaker(pins: Record<string, string>): string[] {
+  return Object.entries(pins).flatMap(([path, want]) => {
+    const file = join(REPO, path);
+    if (!existsSync(file)) return [`${path} is gone; the base holds it (SHA-256 ${want})`];
+    const got = sha256(readFileSync(file, 'utf8').replace(MAKER_MEMBER, '\n}\n'));
+    return got === want ? [] : [`${path} changed beyond a maker member: its SHA-256 without one is ${got}, the base's ${want}`];
+  });
+}
+
 export interface Ran { file: string; name: string; status: string; message: string }
 export interface SuiteRun { tests: Ran[]; fileErrors: string[]; missing: string[]; seconds: number }
 
