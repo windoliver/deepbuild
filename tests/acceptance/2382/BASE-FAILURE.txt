@@ -1,0 +1,80 @@
+Base runs for #2382's acceptance tests, written blind.
+
+The base is 12b436cdb ("Merge pull request #3691 ...", main when this job started), checked out at <checkout>. Each
+test file ran there once with the bytes this folder holds, on 2026-11-30 (UTC), one at a time through the machine's
+throttle, at a 1-minute load of 205 to 276 on 18 cores, with cargo and Node 24 on PATH, CARGO_INCREMENTAL=0 and
+CARGO_PROFILE_DEV_DEBUG=0 set, and CPATH and CARGO_TARGET_DIR unset. Built there beforehand: the scope crates' test
+binaries (cargo test --locked --no-run -p <each of the 20 scope crates>), and the check builds the issue's own run
+left in target/.
+
+Commands, from <checkout>:
+  node scripts/throttle.mjs test --wait 10 -- node --test tests/acceptance/2382/ac3-known-failures.test.mjs
+  node scripts/throttle.mjs test --wait 10 -- node --test tests/acceptance/2382/ac2-unchanged.test.mjs
+  node scripts/throttle.mjs build --wait 20 -- node --test tests/acceptance/2382/ac1-warn-run.test.mjs
+    (the build class, since this file's cargo compiles the planted crate and checks a scope crate that isn't fresh)
+
+4 tests: AC1's and AC3's fail, each at its own assertion, for the reason its criterion names; AC2's two pass, as a
+criterion that says what must stay should at the base. Nothing was BLOCKED or INCONCLUSIVE, and nothing failed at load.
+
+== AC1 #2382.36fb0a99: FAIL at the base, as it must. ac1-warn-run.test.mjs: tests 1, pass 0, fail 1, cancelled 0, skipped 0
+start 2026-11-30T06:25:13.022Z load 217.5 258.5 245.6
+exit 1 after 5.5 s, end 2026-11-30T06:25:18.520Z load 205.7 254.6 244.4
+✖ AC1 #2382.36fb0a99 the warn-level clippy run over each scope crate prints no disallowed_methods, disallowed_types, iter_over_hash_type, fn_to_numeric_cast_any or static_mut_refs warning, and prints each for a planted crate (4710.950125ms)
+ℹ 20 scope crates: deep-canvas, deep-canvas-cells, deep-canvas-drawn, deep-canvas-effects, deep-canvas-export, deep-canvas-graph, deep-canvas-input, deep-canvas-loop, deep-canvas-marks, deep-canvas-media, deep-canvas-motion, deep-canvas-physics, deep-canvas-record, deep-canvas-sandbox, deep-canvas-scene3d, deep-canvas-seams, deep-canvas-sheet, deep-canvas-test-modules, deep-canvas-vector, deep-text
+ℹ the run exited 0: FAIL: the run prints 180 warnings of the five lints in 47 files (128 clippy::disallowed_methods, 52 clippy::disallowed_types)
+ℹ the planted crate: every planted call and each of the five lints is printed
+  AssertionError [ERR_ASSERTION]: AC1 #2382.36fb0a99: 181 findings:
+    FAIL: the run prints 180 warnings of the five lints in 47 files (128 clippy::disallowed_methods, 52 clippy::disallowed_types)
+    FAIL: crates/deep-canvas/src/stored.rs:1:17 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+    FAIL: crates/deep-canvas/src/stored.rs:1:23 use of a disallowed type `std::path::PathBuf` (clippy::disallowed_types)
+    FAIL: crates/deep-canvas/src/stored.rs:24:20 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+    FAIL: crates/deep-canvas/src/stored.rs:28:25 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+    FAIL: crates/deep-canvas/src/stored.rs:32:51 use of a disallowed type `std::path::PathBuf` (clippy::disallowed_types)
+    FAIL: crates/deep-text/src/cache.rs:13:34 use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types)
+    FAIL: crates/deep-text/src/cache.rs:232:14 use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types)
+    FAIL: crates/deep-text/src/cache.rs:385:10 use of a disallowed method `std::collections::HashMap::iter` (clippy::disallowed_methods)
+    FAIL: crates/deep-canvas-marks/src/animator.rs:189:43 use of a disallowed method `f64::sqrt` (clippy::disallowed_methods)
+    FAIL: crates/deep-canvas-marks/src/animator.rs:197:85 use of a disallowed method `f64::cos` (clippy::disallowed_methods)
+    FAIL: crates/deep-canvas-marks/src/animator.rs:563:22 use of a disallowed method `f64::sin_cos` (clippy::disallowed_methods)
+    FAIL: crates/deep-canvas-marks/src/animator.rs:1121:30 use of a disallowed method `f64::hypot` (clippy::disallowed_methods)
+    … 27 more of the lines it shows …
+    and 141 more
+
+   The run itself finished (exit 0, cargo's Finished line): what fails is what it printed. The 180 are the base's
+   findings in 47 files; the lines shown first name deep-canvas's stored.rs, deep-text's cache.rs and marks'
+   animator.rs. The planted crate's half holds at the base: each of the 21 planted calls and constructs was printed.
+
+== AC2 #2382.b6342716: PASS at the base, as it should. ac2-unchanged.test.mjs: tests 2, pass 2, fail 0, cancelled 0, skipped 0
+start 2026-11-30T06:24:08.691Z load 264.6 274.6 250.0
+exit 0 after 57.9 s, end 2026-11-30T06:25:06.561Z load 218.6 259.4 245.8
+✔ AC2 #2382.b6342716 no file of an acceptance suite that the merge base holds is edited, deleted or changed in type (150.377916ms)
+ℹ against the merge base 12b436cdb: 0 files under tests/acceptance/ differ
+✔ AC2 #2382.b6342716 the scope crates' unit tests, and the acceptance suites the merge base builds as their test targets, pass, every unit test the merge base holds among them (56977.122333ms)
+ℹ 20 scope crates, 1065 unit tests and 11 acceptance test targets at the merge base
+ℹ cargo test --locked --no-fail-fast --lib --bins --test acceptance_1397_refusal --test acceptance_1397_textures --test acceptance_1397_transfer --test acceptance_1397_ledger --test acceptance_1397_ablation --test acceptance_3799_release --test acceptance_3799_ablation --test acceptance_3799_pixels --test acceptance_3799_ledger_rows --test acceptance_2662_check_allocations --test acceptance_3023 over 37 test targets exited 0: 1079 tests passed in 37 test binaries
+
+   Why it passes: criterion 2 says what must stay as it is. At the base nothing under tests/acceptance/ differs from
+   the merge base, which is the base itself, and every unit test and every suite built into a scope crate passes:
+   1,079 tests, the 1,065 unit tests the base holds and the 14 of the 11 suite binaries. Its wrong program is the work
+   with one byte of tests/acceptance/3799/base-pixels.json changed (README, Criteria to tests); the judge was shown to
+   fail on that change, and on a failed, an ignored and a deleted unit test, on planted inputs.
+
+== AC3 #2382.2c55cef0: FAIL at the base, as it must. ac3-known-failures.test.mjs: tests 1, pass 0, fail 1, cancelled 0, skipped 0
+start 2026-11-30T06:24:01.914Z load 275.8 277.0 250.6
+exit 1 after 0.6 s, end 2026-11-30T06:24:02.530Z load 275.8 277.0 250.6
+✖ AC3 #2382.2c55cef0 scripts/known-failures.json lists no (clippy:: line under canvas-lint: (8.929375ms)
+  AssertionError [ERR_ASSERTION]: AC3 #2382.2c55cef0: 71 findings:
+    FAIL: scripts/known-failures.json lists 70 (clippy:: lines under canvas-lint:
+    FAIL: canvas-lint: crates/deep-canvas-cells/src/recording.rs use of a disallowed type `std::path::Path` (clippy::disallowed_types) (in lint and lintIssues)
+    FAIL: canvas-lint: crates/deep-canvas-effects/src/chrome_fx.rs use of a disallowed method `f64::powf` (clippy::disallowed_methods) (in lint and lintIssues)
+    FAIL: canvas-lint: crates/deep-canvas-effects/src/interp.rs use of a disallowed method `f64::log2` (clippy::disallowed_methods) (in lint and lintIssues)
+    FAIL: canvas-lint: crates/deep-canvas-effects/src/interp.rs use of a disallowed method `f64::powi` (clippy::disallowed_methods) (in lint and lintIssues)
+    FAIL: canvas-lint: crates/deep-canvas-graph/src/main.rs use of a disallowed method `std::time::Instant::elapsed` (clippy::disallowed_methods) (in lint and lintIssues)
+    … 34 more of the lines it shows …
+    and 31 more
+
+Each file had run once before, with the same verdicts, ahead of two corrections that changed no verdict: the bounds of
+AC1's run and of cargo metadata were shortened (60 to 55 minutes, 10 to 5) so that they end inside the test's own
+75-minute limit, and AC2's second test gained the line that counts the tests passed. Those first runs took longer,
+at a 1-minute load of 203 to 357: AC3 38 s in all (its test 14 ms), AC2 156 s (its cargo test 103 s), AC1 438 s (its
+test 62 s, the 20 scope crates checked again; the rest was the wait for the build grant).

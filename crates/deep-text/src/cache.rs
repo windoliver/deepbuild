@@ -10,7 +10,7 @@
 
 use std::cell::Cell;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
@@ -26,7 +26,7 @@ pub const ENTRIES: usize = 1 << 16;
 /// What a paragraph's glyphs depend on (#1430): its text, its font, its size and its features.
 /// #1484: the variation coordinates it is set at follow from its faces, size and weight and its
 /// spans', all here.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapeKey {
     text: Box<str>,
     font: u64,
@@ -73,7 +73,7 @@ impl ShapeKey {
 
 /// A run's key: its text's shape key and what its lines depend on. `fitted` marks a text's run cut
 /// to its box with an ellipsis, kept apart from the run of the whole text.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key {
     shape: ShapeKey,
     width: Option<u32>,
@@ -229,7 +229,7 @@ struct Entry<V> {
 
 /// Up to [`ENTRIES`] entries and [`BOUND`] bytes, by their last use.
 struct Lru<K, V> {
-    entries: HashMap<Arc<K>, Entry<V>>,
+    entries: BTreeMap<Arc<K>, Entry<V>>,
     /// Keys by their last use, the least recent first.
     order: BTreeMap<u64, Arc<K>>,
     bytes: usize,
@@ -249,7 +249,7 @@ impl<K, V> Default for Lru<K, V> {
     }
 }
 
-impl<K: Hash + Eq, V> Lru<K, V> {
+impl<K: Ord, V> Lru<K, V> {
     /// The entry under `key`, marked used at `tick` unless `lru` is off.
     fn get(&mut self, key: &K, tick: u64, lru: bool) -> Option<Arc<V>> {
         let Some(entry) = self.entries.get_mut(key) else {

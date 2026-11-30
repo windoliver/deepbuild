@@ -669,7 +669,7 @@ mod tests {
                 last = r;
             }
         }
-        last * (dx * dx + dy * dy).sqrt()
+        last * deep_canvas::ops::sqrt(f64::from(dx * dx + dy * dy)) as f32
     }
 
     #[test]

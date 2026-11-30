@@ -1,17 +1,3 @@
-//! `deep-text <subcommand>`: JSON lines in, one JSON line out per input line, in order, exit 0; a
-//! line that can't be read, or holds a number that isn't finite, a size that isn't above zero, a
-//! weight outside 1..=1000 or a negative box side, answers `{"ok":false,"code":"bad_input"}`.
-//! Subcommands: `fit` (the fit check of one Text item against its widest string), `shape` (#856:
-//! the item shaped through the shaped-run cache, with what it shaped and the cache's size), `fonts` (the
-//! bundled faces by role, and #417: every face with its license), and `breaks`, `graphemes` and `bidi` (issue #381: the shaper's UAX #14
-//! line-break opportunities, UAX #29 grapheme ends and UAX #9 levels and visual order, as code point
-//! offsets). `breaks` takes `planted: "space_breaker"` and `bidi` `planted: "logical_arabic"`, the
-//! acceptance suite's wrong programs. `--planted no_cache | reshaping_fit | evicts_oldest` after
-//! the subcommand runs #856's, and `keyed_on_width | key_without_font | whole_text` #1430's.
-//! (#1215) `fit` and `shape` read `line_height` and `flow`: in vertical flow `box.h` is a column's
-//! length, `lines` counts columns, and `width` is their extent across, which `fits` holds to
-//! `box.w`.
-
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 
@@ -28,7 +14,6 @@ fn refused(code: &str) -> Value {
     json!({"ok": false, "code": code})
 }
 
-/// A number field as f32: absent gives `default`; present but not a finite number gives `None`.
 fn number(input: &Map<String, Value>, key: &str, default: f32) -> Option<f32> {
     match input.get(key) {
         None | Some(Value::Null) => Some(default),
@@ -36,8 +21,6 @@ fn number(input: &Map<String, Value>, key: &str, default: f32) -> Option<f32> {
     }
 }
 
-/// A Text item's fields as `fit` and `shape` read them: its spec, its box's height and its widest
-/// string; or the line's refusal.
 fn read_spec(input: &Map<String, Value>) -> Result<(Spec<'_>, Option<f32>, Option<&str>), Value> {
     let Some(text) = input.get("text").and_then(Value::as_str) else {
         return Err(bad_input());
@@ -103,7 +86,6 @@ fn read_spec(input: &Map<String, Value>) -> Result<(Spec<'_>, Option<f32>, Optio
         Some(Value::String(widest)) => Some(widest.as_str()),
         Some(_) => return Err(bad_input()),
     };
-    // #1215: `line_height`, and `flow`: in vertical flow a column is the box's height long.
     let line_height = match input.get("line_height") {
         None | Some(Value::Null) => None,
         Some(v) => match v
@@ -150,8 +132,6 @@ fn fit_line(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
         Ok(read) => read,
         Err(refusal) => return refusal,
     };
-    // The lines' extent across them, a line height each, in the box: its height, or (#1215) a
-    // vertical text's columns in its width.
     let vertical = matches!(spec.flow, Flow::Vertical(_));
     let across = if vertical { spec.width } else { height };
     let fits_height =
@@ -175,11 +155,6 @@ fn fit_line(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
     })
 }
 
-/// #856: the text shaped as drawing would, through the shaped-run cache: what it shows, and every
-/// text shaped to answer the line (none when its runs were all reused), with the cache after.
-/// #1430: `shaped` lists each paragraph shaped, `caches` the shape and layout caches after the line,
-/// and with `run: true` the reply holds the run: its glyphs as `[face, size, id, x, y]`, each face
-/// by the file `fonts` names.
 fn shaped_reply(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
     let (spec, _, _) = match read_spec(input) {
         Ok(read) => read,
@@ -194,7 +169,6 @@ fn shaped_reply(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
     cache::take_log();
     let began = Instant::now();
     let shaped = shaper.shape(&spec);
-    // #1430: the shaper's time for the line, which the bench's text-reflow reads.
     let ms = began.elapsed().as_secs_f64() * 1e3;
     let log: Vec<Value> = cache::take_log()
         .iter()
@@ -228,7 +202,6 @@ fn shaped_reply(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
     reply
 }
 
-/// Where the bundled faces' files are, as `fonts` names them.
 const FONTS: &str = "crates/deep-text/fonts";
 
 fn fonts_line() -> Value {
@@ -242,7 +215,6 @@ fn fonts_line() -> Value {
             json!({"role": role.name(), "family": role.family(), "file": format!("{FONTS}/{}", face.file)})
         })
         .collect();
-    // #417: every bundled face with its license and the file beside it that holds its text.
     let faces: Vec<Value> = FACES
         .iter()
         .map(|face| {
@@ -253,7 +225,6 @@ fn fonts_line() -> Value {
     json!({"ok": true, "fonts": fonts, "faces": faces})
 }
 
-/// The planted field: absent, or the one name a subcommand knows.
 fn planted<'a>(input: &'a Map<String, Value>, name: &str) -> Option<Option<&'a str>> {
     match input.get("planted") {
         None | Some(Value::Null) => Some(None),
@@ -270,7 +241,6 @@ fn breaks_line(input: &Map<String, Value>) -> Value {
         return bad_input();
     };
     let breaks = if plant.is_some() {
-        // The wrong breaker: after each run of spaces, and at the end, nowhere else.
         let chars: Vec<char> = text.chars().collect();
         (1..=chars.len())
             .filter(|&k| k == chars.len() || (chars[k - 1] == ' ' && chars[k] != ' '))
@@ -288,7 +258,6 @@ fn graphemes_line(input: &Map<String, Value>) -> Value {
     }
 }
 
-/// True for a character in one of the Arabic blocks.
 fn arabic(c: char) -> bool {
     matches!(u32::from(c), 0x0600..=0x06ff | 0x0750..=0x077f | 0x0870..=0x08ff | 0xfb50..=0xfdff
         | 0xfe70..=0xfeff | 0x10ec0..=0x10eff | 0x1ee00..=0x1eeff)
@@ -309,7 +278,6 @@ fn bidi_line(shaper: &mut Shaper, input: &Map<String, Value>) -> Value {
     };
     let mut bidi = shaper.bidi(text, dir);
     if plant.is_some() {
-        // The wrong layout: each run of Arabic at an odd level drawn in logical order.
         let chars: Vec<char> = text.chars().collect();
         let odd_arabic = |i: usize| arabic(chars[i]) && bidi.levels[i].is_some_and(|l| l % 2 == 1);
         let mut start = 0;
