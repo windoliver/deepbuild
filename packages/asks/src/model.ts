@@ -212,6 +212,7 @@ export interface Ask {
   next?: string | null;
   by?: string;
   consulting?: true;
+  reopened?: true;
 }
 
 /**
