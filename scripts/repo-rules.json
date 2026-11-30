@@ -2,6 +2,83 @@
   "advisories": {
     "ignore": []
   },
+  "licenses": {
+    "allow": [
+      "MIT",
+      "Apache-2.0",
+      "Apache-2.0 WITH LLVM-exception",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "0BSD",
+      "ISC",
+      "Zlib",
+      "CC0-1.0",
+      "Unicode-3.0",
+      "CDLA-Permissive-2.0",
+      "NCSA",
+      "BlueOak-1.0.0"
+    ],
+    "dev_allow": [
+      "MPL-2.0",
+      "CC-BY-4.0"
+    ],
+    "exceptions": [
+      {
+        "package": "option-ext",
+        "version": "0.2.0",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: linked into the app unchanged, through dirs-sys; its license covers its own files."
+      },
+      {
+        "package": "cbindgen",
+        "version": "0.28.0",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: runs in a build script on Apple targets and leaves nothing of itself in the app."
+      },
+      {
+        "package": "dwrote",
+        "version": "0.11.5",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: only a Windows build links it, unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-bundle-mp3",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-codec-alac",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-common",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-core",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-metadata",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      }
+    ]
+  },
   "deps": {
     "tests/mitex-archive/Cargo.toml": {
       "dependencies": {
