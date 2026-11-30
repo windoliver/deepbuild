@@ -2477,7 +2477,7 @@
   "packages/hub/test/approved-spec.test.ts": 11,
   "packages/hub/test/approved-write.test.ts": 2,
   "packages/hub/test/archive.test.ts": 6,
-  "packages/hub/test/ask-tasks.test.ts": 14,
+  "packages/hub/test/ask-tasks.test.ts": 10,
   "packages/hub/test/asleep.test.ts": 15,
   "packages/hub/test/background-group.test.ts": 12,
   "packages/hub/test/background-hold.test.ts": 12,
