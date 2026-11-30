@@ -25,8 +25,10 @@ export function joinedLines(text: string): string {
   const shell = blanked(text);
   let out = '';
   let from = 0;
+  const unpaired = /\\['"]|(?:^|[\s;&|()<>])#[^\n]*['"]/m.exec(text)?.index ?? text.length;
   for (const m of shell.matchAll(/(?<!\\)(?:\\\\)*\\\n/g)) {
     const at = m.index + m[0].length - 2;
+    if (at >= unpaired) break;
     if (/(?:^|[\s;&|()<>])#/.test(text.slice(text.lastIndexOf('\n', at) + 1, at))) continue;
     out += text.slice(from, at);
     from = at + 2;

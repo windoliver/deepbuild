@@ -50,4 +50,8 @@ describe('maskIn', () => {
   it('a comment ends the line wherever its quotes seem to pair, so its backslash carries nothing', () => {
     for (const command of ['npm test --grep="a\\"" #c "x" \\\ntrue', 'npm test \\" #x" \\\ntrue', "npm test \\' #x' \\\ntrue"]) expect(maskIn(command), command).toBe('; true');
   });
+
+  it('after a quote the shell may not pair as written, no line is joined, so every line break still counts', () => {
+    for (const command of ["echo \\' && npm test -t 'a \\\nb'\ntrue 'z'", "echo hi # don't\nnpm test -t 'a \\\nb'\ntrue 'z'"]) expect(maskIn(command), command).not.toBeNull();
+  });
 });
