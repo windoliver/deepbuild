@@ -55,6 +55,12 @@ pub fn item_value(
 /// for a path it can't read.
 pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
     let read = |p: &String| {
+        #[cfg(feature = "physics")]
+        if deep_canvas_physics::planted("replay_reads_world_at_parent_time") {
+            if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
+                return Some(v);
+            }
+        }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
         // as the frame's document holds it, an instancer's columns a world writes included.
@@ -94,6 +100,18 @@ pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
             .map(|p| (p.clone(), read(p).unwrap_or(Value::Null)))
             .collect(),
     )
+}
+
+#[cfg(feature = "physics")]
+fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
+    let channels = doc.get("channels")?.as_object()?;
+    let written =
+        |(name, c): &(&String, &Value)| name.starts_with("physics-") && c["target"] == path;
+    let (_, channel) = channels.iter().find(written)?;
+    let rate = doc.pointer("/transport/frame_rate")?;
+    let frame = deep_canvas::grammar::FLICKS_PER_SECOND * rate[1].as_i64()? / rate[0].as_i64()?;
+    let keyed = |k: i64| channel["keys"].get(format!("f{k}"))?.get("value").cloned();
+    keyed(t / frame.max(1))
 }
 
 fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {
