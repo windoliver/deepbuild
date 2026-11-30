@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac5-budgets.test.ts times a rebuild over 16 targets against one over a single target and judges it with judgeLimit; every file builds deep-canvas-render with cargo", "timed": ["ac5-budgets.test.ts"] }

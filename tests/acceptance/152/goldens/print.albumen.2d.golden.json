@@ -1,0 +1,10 @@
+{
+ "fixture": "print.albumen.2d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "1c525052571b0fa42ea1fcded4d45aa8f2b444d247c86ac19113367295a189cd"
+}
