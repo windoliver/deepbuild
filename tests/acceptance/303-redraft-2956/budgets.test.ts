@@ -56,6 +56,7 @@ function buildMergeBase(): { root: string; commit: string } {
     }
   }
   execFileSync('npm', ['run', 'build', '--workspaces'], { cwd: root, env: cleanEnv(), stdio: 'pipe', timeout: 1_200_000, maxBuffer: 256 << 20 });
+  execFileSync('cargo', ['build', '--locked', '-q', '-p', 'deep-hook'], { cwd: root, env: { ...cleanEnv(), RUSTC_WRAPPER: '', CARGO_TARGET_DIR: join(root, 'target') }, stdio: 'pipe', timeout: 1_200_000, maxBuffer: 64 << 20 });
   return { root, commit };
 }
 
@@ -278,14 +279,14 @@ describe('#303.447eb97a Budgets, on the reference Mac in the local preflight, co
   it('#303.447eb97a a typed prompt turned into a task adds under 5 ms at p95 to the prompt hook, over a typed question on the merge base (five runs of 100 each after a warm-up)', async (ctx: TestContext) => {
     if (blocked || !base) return ctx.skip(blocked ?? `BLOCKED ${ID} no merge base build`);
     const { status, shown } = await judged('p95 of the prompt hook for a change prompt turned into a task, less p95 of the merge base\'s for a question', await fiveRuns(base.root, DEEP_HOOK));
-    if (status === 'FAIL') throw Error(`${ID} FAIL ${shown}`);
+    expect(status, `${ID} FAIL ${shown}`).not.toBe('FAIL');
     if (status !== 'PASS') ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 2_400_000);
 
   it('#303.447eb97a a planted prompt hook that starts Node before deep-hook reads FAIL on the same runs', async (ctx: TestContext) => {
     if (blocked || !base) return ctx.skip(blocked ?? `BLOCKED ${ID} no merge base build`);
     const { status, shown } = await judged('the planted slow prompt hook', await fiveRuns(base.root, slowHook()));
-    if (status === 'PASS') throw Error(`${ID} the planted prompt hook that starts Node first must read FAIL, not PASS: ${shown}`);
+    expect(status, `${ID} the planted prompt hook that starts Node first must read FAIL, not PASS: ${shown}`).not.toBe('PASS');
     if (status !== 'FAIL') ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 2_400_000);
 });
