@@ -19,8 +19,8 @@ These hold in the core and every extension:
 - Test behavior, not implementation. A test that would still pass if every function it calls returned nothing is not a test; rewrite or delete it.
 - Use the smallest test on real components: end-to-end for what users see, fast tests for logic, property tests for parsers and numbers. Mock only at boundaries you don't own.
 - Never edit, skip, weaken, special-case, re-record or delete failing tests, goldens or checks to finish, or retry until green; change one that covers a criterion only by an approved proposal. If they can't pass, stop and report `BLOCKED`.
-- Run relevant checks once per meaningful change, and only affected ones after corrections: name the corrected paths, `node scripts/affected.mjs <path ...>`, and cite the earlier full run for the rest. Full preflight needs a task or release reason. Docs-only edits need diff review, not code tests.
-- Verify with `node scripts/affected.mjs`, not whole neighbouring suites: it runs only the tests that can see the change and sets main's known failures (`scripts/known-failures.json`) apart; report its WIDE and INCONCLUSIVE lines.
+- Run relevant checks once per meaningful change, and after a correction only the ones it reaches: name the corrected paths and cite the earlier run for the rest. Full preflight needs a task or release reason. Docs-only edits need diff review, not code tests.
+- Choose the tests with `node scripts/affected.mjs --list <path ...>`, not whole neighbouring suites, and run the files it names with their own runner. Rerun each failing file once at the merge base: one that fails there too is main's, listed and not proven. Report its WIDE files and every selected file not run as `INCONCLUSIVE`, by name. The summary line of a full `affected.mjs` run is not a result: don't run it for one or cite it.
 - A PR says `Closes #n` only when every acceptance criterion in the issue is proven. Otherwise it says `Part of #n` and lists what's open.
 
 ## Delivery
