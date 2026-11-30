@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/admission.ts": [
+    {
+      "find": [
+        "  return { mb: constant, on: 'class' };"
+      ],
+      "wrong": [
+        "  return { mb: Math.min(1, constant), on: 'class' };"
+      ]
+    }
+  ]
+}
