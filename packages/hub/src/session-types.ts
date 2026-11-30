@@ -86,6 +86,7 @@ export interface Routes {
   cwd: string; shown: Set<string>; covered: boolean; holding: number; busy: number; ended: number; prompt?: string | undefined; handed?: string[];
   waiter?: { key: number; at: number; since: number; give(reply: Obj): void } | undefined;
   continued: number; capped: boolean; sendBacks: string[]; later: string[]; wakes?: boolean;
+  notices?: string[];
   /** The claims whose slow checks a stop wasn't held for (#39): each one's verdict goes with the next prompt after it ends. */
   slowClaims?: string[];
   /** Its waiter is the agent's own package, which places an answer itself, busy or idle, and says what became of each (#40). */
@@ -105,7 +106,7 @@ export interface Routes {
 export interface CutOff { key: string; label: string; send: boolean; pr: boolean }
 
 /** Your words sent from the app into a session (#340), by the delivery's request ID. */
-export interface Note { session: string; text: string; request: string }
+export interface Note { session: string; text: string; request: string; from?: string }
 
 /**
  * Where a session's transcript is judged from after a restart, and the calls whose hooks reached the hub past there;

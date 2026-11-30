@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "profile": "board",
+  "title": "A vector whose stored file was changed",
+  "description": "A vector whose stored file was changed: a board for the acceptance tests of #2061.",
+  "size": [
+    320,
+    200
+  ],
+  "requires": {
+    "modules": {
+      "marks2d": "^1",
+      "vector": "^1",
+      "motion": "^1"
+    }
+  },
+  "items": {
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Backdrop",
+      "order": "a0",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          200
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      }
+    },
+    "v": {
+      "id": "v",
+      "kind": "vector@1",
+      "name": "Bars drawing",
+      "order": "a2",
+      "params": {
+        "src": "c0fb5c7c2c0c384af911df70bdab64304f877f2706b1647d3c2ec18550762f87",
+        "size": [
+          120,
+          60
+        ],
+        "colors": {
+          "#000000": "ink"
+        }
+      },
+      "at": {
+        "pos": [
+          180,
+          20,
+          0
+        ]
+      }
+    }
+  }
+}

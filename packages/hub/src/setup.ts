@@ -24,6 +24,7 @@ import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, reco
 import { call } from './client.js';
 import { installShipped } from './installer.js';
 import { deepHook, hubControl, installedPrograms, installedRoot, lastingNode, rootOf } from './paths.js';
+import { COLLECTOR } from './settle.js';
 import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { removeService, startHub } from './service.js';
@@ -173,7 +174,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
     tell(`deep setup: ${why}\n`);
     return said(stopped(root, 1, why, 'Set up again once that is fixed.', done));
   }
-  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its safety rules at ${join(root, 'rules.json')}.`);
+  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its guard entries at ${join(root, 'rules.json')}.`);
   // Only a relation that doesn't hold needs you; deep doctor lists them all.
   if (!quiet) for (const r of relations(root)) if (!r.holds) console.log(`BROKEN ${r.text}`);
   const started = await startHub({ cli, quiet: true });
@@ -246,7 +247,7 @@ async function readHistory(quiet: boolean, tell: (text: string) => void): Promis
 /** DeepBuild's MCP server's program: the installed version's fixed deep, or Node with this checkout's CLI. */
 function mcpServer(root: string, cli: string): { command: string; args: string[] } {
   const installed = installedPrograms(root);
-  return installed ? { command: installed.deep, args: ['mcp'] } : { command: lastingNode(), args: [cli, 'mcp'] };
+  return installed ? { command: installed.deep, args: ['mcp'] } : { command: lastingNode(), args: [COLLECTOR, cli, 'mcp'] };
 }
 async function builtHook(): Promise<string> {
   // Whether a build lists deep-actions; undefined when its --help can't be read, which is no reason to rebuild.
@@ -300,7 +301,7 @@ function installCodex(root: string, record: ReturnType<typeof setupRecord>, cli:
   const [hooksText, configText] = [read(hooksFile), read(configFile)];
   const server = mcpServer(root, cli);
   const [hooks, config] = [withEntries(hooksText, hook), withServer(configText, server)];
-  recordEntries(root, hook, server);
+  recordEntries(root, hook, config === configText ? recordedServer(root) ?? server : server);
   for (const [file, before, after] of [[hooksFile, hooksText, hooks], [configFile, configText, config]] as const) {
     if (after === before) continue;
     keepOriginal(root, record, file);

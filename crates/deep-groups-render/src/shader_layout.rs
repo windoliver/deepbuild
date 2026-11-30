@@ -19,16 +19,6 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
         "a group's mix, which groups.rs writes word by word, with no host struct",
     ),
     (
-        "drawn.wgsl",
-        "U",
-        "a drawn pass's values, which drawn.rs writes word by word, with no host struct",
-    ),
-    (
-        "drawn.wgsl",
-        "V",
-        "a drawn 3D pass's view, which drawn.rs writes word by word, with no host struct",
-    ),
-    (
         "lightfx.wgsl",
         "U",
         "the lights and casters, which lightfx.rs writes word by word, with no host struct",
