@@ -70,6 +70,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
 - [0030](0030-a-sandboxed-packages-process.md): how a sandboxed package's process starts and stops, when it sleeps and how it starts again
 - [0031](0031-the-hosts-tally.md): what the extension host's tally counts for each loaded package, and what it leaves to #1788
+- [0032](0032-measured-physics-labs.md): what a measured physics lab's change decides: a press re-bakes the session's worlds, a launch from an anchor is a cut, a spring's half kicks, a logic item's rows of a world's list, balances, and a hit's sound by its contact material's tag.
 
 ## Open
 

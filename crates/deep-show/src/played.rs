@@ -205,9 +205,13 @@ impl Hub<'_> {
 
     /// Before a frame of `doc` at `t` on a given input track (an `eval`'s `track`), over the hub's.
     pub(crate) fn load_with(&mut self, doc: &str, track: &[Value], t: i64) {
-        let Some(form) = self.played_form(doc).map(|f| with_track(&f, track)) else {
+        let Some(stored) = self.forms.get(doc) else {
             return;
         };
+        let baked = crate::physics::derives_inputs(stored)
+            .then(|| self.baked_on(stored, track))
+            .flatten();
+        let form = with_track(&self.played(doc, baked.as_ref().unwrap_or(stored)), track);
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
@@ -233,8 +237,21 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Option<Value>, Value> {
         let appended = self.enter_quiet(doc, control, value, t, serial)?;
-        self.replay(doc, t);
+        let derives = self
+            .forms
+            .get(doc)
+            .is_some_and(crate::physics::derives_inputs);
+        if !(appended.is_some() && derives && self.rebake(doc, t)) {
+            self.replay(doc, t);
+        }
         Ok(appended)
+    }
+
+    pub(crate) fn baked_on(&self, form: &Value, track: &[Value]) -> Option<Value> {
+        let mut baked = form.clone();
+        self.inline_occurrences(&mut baked, track).ok()?;
+        let _ = self.column_view(&mut baked, 0);
+        Some(baked)
     }
 
     /// [`Hub::enter`] without the replay, for an input that writes several values (#542: a

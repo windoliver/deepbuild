@@ -71,8 +71,13 @@ fn states(reply: &Value) -> Value {
 }
 
 /// A channel of `ty` keyed at each of `values`' frames, linear between them.
-fn keyed<V: Into<Value>>(target: String, ty: &str, values: Vec<V>) -> Value {
-    let keys: Map<String, Value> = values
+fn keyed<V: Into<Value>>(
+    target: String,
+    ty: &str,
+    values: Vec<V>,
+    at_cuts: Vec<(String, i64, V)>,
+) -> Value {
+    let mut keys: Map<String, Value> = values
         .into_iter()
         .enumerate()
         .map(|(f, v)| {
@@ -82,7 +87,42 @@ fn keyed<V: Into<Value>>(target: String, ty: &str, values: Vec<V>) -> Value {
             )
         })
         .collect();
+    for (name, flick, v) in at_cuts {
+        keys.insert(
+            name,
+            json!({"t": flick, "value": v.into(), "interp": "linear"}),
+        );
+    }
     json!({"target": target, "type": ty, "keys": keys})
+}
+
+type Pose = ([f64; 3], [f64; 4]);
+
+fn poses_about_cuts(
+    states: &[Value],
+    cuts: &BTreeSet<u64>,
+    step: i64,
+    frames: &[i64],
+) -> Vec<(String, i64, Pose)> {
+    let state = |k: u64| states.get(k as usize).and_then(pose_of);
+    let mut keys = Vec::new();
+    for k in cuts.iter().filter(|k| **k > 0) {
+        let (Some(left), Some(placed)) = (state(k - 1), state(*k)) else {
+            continue;
+        };
+        let leaves = (*k as i64 - 1) * step;
+        keys.push((format!("cut{k}-left"), leaves, left));
+        keys.push((format!("cut{k}-placed"), leaves + 1, placed));
+        keys.push((format!("cut{k}-held"), leaves + step, placed));
+    }
+    keys.retain(|(_, flick, _)| frames.binary_search(flick).is_err());
+    keys
+}
+
+fn each_as<V>(keys: &[(String, i64, Pose)], part: impl Fn(&Pose) -> V) -> Vec<(String, i64, V)> {
+    keys.iter()
+        .map(|(name, flick, pose)| (name.clone(), *flick, part(pose)))
+        .collect()
 }
 
 /// The channels a world's outputs write in its scene from its bake's `reply`, each `to` an
@@ -113,16 +153,26 @@ pub fn output_channels(
             .iter()
             .filter_map(|t| pose_at(&states, *t, step, o.hold, &cuts))
             .collect();
+        let blends = deep_canvas_physics::planted("launch_from_blends_frames");
+        let about_cuts = if o.hold || blends {
+            Vec::new()
+        } else {
+            poses_about_cuts(&states, &cuts, step, frames)
+        };
         let name = |part: &str| format!("physics-{id}-{oid}-{part}");
         match (o.read, to.strip_suffix("/at")) {
             (Read::Pose, Some(item)) => {
                 let pos = poses.iter().map(|p| p.0).collect();
-                out.insert(name("pos"), keyed(format!("{item}/at/pos"), "vec3", pos));
+                let pos_about = each_as(&about_cuts, |p| p.0);
+                let pos = keyed(format!("{item}/at/pos"), "vec3", pos, pos_about);
+                out.insert(name("pos"), pos);
                 let rot = poses.iter().map(|p| euler(p.1)).collect();
-                out.insert(name("rot"), keyed(format!("{item}/at/rot"), "vec3", rot));
+                let rot_about = each_as(&about_cuts, |p| euler(p.1));
+                let rot = keyed(format!("{item}/at/rot"), "vec3", rot, rot_about);
+                out.insert(name("rot"), rot);
                 if whole {
                     let ones = vec![[1.0; 3]; poses.len()];
-                    let scale = keyed(format!("{item}/at/scale"), "vec3", ones);
+                    let scale = keyed(format!("{item}/at/scale"), "vec3", ones, Vec::new());
                     out.insert(name("scale"), scale);
                 }
             }
@@ -131,7 +181,8 @@ pub fn output_channels(
                     .strip_suffix("/at")
                     .map_or(to.clone(), |i| format!("{i}/at/pos"));
                 let pos = poses.iter().map(|p| p.0).collect();
-                out.insert(name("pos"), keyed(to, "vec3", pos));
+                let pos_about = each_as(&about_cuts, |p| p.0);
+                out.insert(name("pos"), keyed(to, "vec3", pos, pos_about));
             }
             _ => {
                 let force = |v: &Value| v.get("force").unwrap_or(v).clone();
@@ -149,7 +200,7 @@ pub fn output_channels(
                         return Err(json!({"code": "out_of_range", "path": path, "what": what}));
                     }
                 };
-                out.insert(name("value"), keyed(to.clone(), ty, values));
+                out.insert(name("value"), keyed(to.clone(), ty, values, Vec::new()));
             }
         }
     }

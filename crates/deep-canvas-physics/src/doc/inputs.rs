@@ -39,6 +39,7 @@ const KINDS: [(&str, &[(&str, Field)]); 15] = [
         &[
             ("to", Field::Vec3([0.0; 3])),
             ("velocity", Field::Vec3([0.0; 3])),
+            ("ray", Field::Ray),
         ],
     ),
     ("jump", &[("height", Field::Num(1.0, 0.0))]),
@@ -97,10 +98,8 @@ enum Field {
     Path,
     /// #2371: where a poke lands in place of its point, a body's anchor written `ID#anchor`.
     Address,
+    Ray,
 }
-
-/// The issue that brings a launch from a body's anchor.
-const ANCHOR: &str = "#164";
 
 /// Where a derived input comes from (Input track entries: `on`).
 #[derive(Clone, Debug, PartialEq)]
@@ -157,22 +156,36 @@ pub fn addressed(
     data: &Map<String, Value>,
     path: &str,
 ) -> Result<(), Box<Refusal>> {
-    let Some(address) = data.get("address").and_then(Value::as_str) else {
-        return Ok(());
-    };
-    let (body, anchor) = address.split_once('#').unwrap_or((address, ""));
-    if bodies
-        .get(body)
-        .is_some_and(|b| b.anchors.contains_key(anchor))
-    {
-        return Ok(());
+    let launched_from = data
+        .get("from")
+        .and_then(Value::as_str)
+        .filter(|f| *f != "pose");
+    for (field, address) in [
+        ("address", data.get("address").and_then(Value::as_str)),
+        ("from", launched_from),
+    ] {
+        let Some(address) = address else { continue };
+        let held = anchor_of(address).is_some_and(|(body, anchor)| {
+            bodies
+                .get(body)
+                .is_some_and(|b| b.anchors.contains_key(anchor))
+        });
+        if !held {
+            return Err(Box::new(Refusal {
+                code: "ref_unresolved",
+                path: join(path, field),
+                actual: json!(address),
+                what: format!("{address} names no anchor of a body of this world"),
+            }));
+        }
     }
-    Err(Box::new(Refusal {
-        code: "ref_unresolved",
-        path: join(path, "address"),
-        actual: json!(address),
-        what: format!("{address} names no anchor of a body of this world"),
-    }))
+    Ok(())
+}
+
+fn anchor_of(address: &str) -> Option<(&str, &str)> {
+    address
+        .split_once('#')
+        .filter(|(body, anchor)| !body.is_empty() && !anchor.is_empty())
 }
 
 fn bad(path: String, actual: &Value, what: String) -> Box<Refusal> {
@@ -227,25 +240,15 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
                     .is_some_and(|a| a.len() == 3)
         }
         Field::From => match v {
-            Value::String(s) if s == "pose" => true,
-            Value::String(s) => {
-                return Err(Box::new(Refusal {
-                    code: "physics.unsupported",
-                    path: path.into(),
-                    actual: v.clone(),
-                    what: format!("a launch from a body's anchor ({s}) isn't run by this backend interface yet; {ANCHOR} brings it"),
-                }))
-            }
+            Value::String(s) => s == "pose" || anchor_of(s).is_some(),
             Value::Array(_) => three(v),
             Value::Object(_) => pose(v),
             _ => false,
         },
         Field::Pose => pose(v),
         Field::Path => v == "strength",
-        Field::Address => v
-            .as_str()
-            .and_then(|a| a.split_once('#'))
-            .is_some_and(|(body, anchor)| !body.is_empty() && !anchor.is_empty()),
+        Field::Address => v.as_str().and_then(anchor_of).is_some(),
+        Field::Ray => v.get("origin").is_some_and(three) && v.get("dir").is_some_and(three),
     };
     if ok {
         Ok(v.clone())
@@ -255,10 +258,13 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
             Field::Vec3(_) => "three numbers".into(),
             Field::Bool(_) => "true or false".into(),
             Field::Plane => "view, ground or {normal: vec3}".into(),
-            Field::From => "a position [x, y, z], a pose {pos, rot} or pose".into(),
+            Field::From => {
+                "a position [x, y, z], a pose {pos, rot}, pose or a body's anchor ID#anchor".into()
+            }
             Field::Pose => "a pose {pos, rot}".into(),
             Field::Path => "strength, the field of a force a set sets".into(),
             Field::Address => "a body's anchor, written ID#anchor".into(),
+            Field::Ray => "a ray {origin, dir}, three numbers each".into(),
         };
         Err(bad(path.into(), v, format!("{path} must be {want}")))
     }
@@ -307,7 +313,12 @@ fn own(kind: &str) -> Map<String, Value> {
         .filter(|_| kind != "poke")
         // #182: a launch's vertical, a jump's height and a place's pose have no default (a jump
         // without a height takes its body's own), nor a move's velocity beside a grab's `to`.
-        .filter(|(n, _)| !matches!(*n, "from" | "vertical" | "height" | "pose" | "velocity"))
+        .filter(|(n, _)| {
+            !matches!(
+                *n,
+                "from" | "vertical" | "height" | "pose" | "velocity" | "ray"
+            )
+        })
         .map(|(n, f)| {
             let v = match f {
                 Field::Num(d, _) => json!(d),
@@ -315,7 +326,7 @@ fn own(kind: &str) -> Map<String, Value> {
                 Field::Bool(b) => json!(b),
                 Field::Plane => json!("view"),
                 Field::Path => json!("strength"),
-                Field::From | Field::Pose | Field::Address => Value::Null,
+                Field::From | Field::Pose | Field::Address | Field::Ray => Value::Null,
             };
             ((*n).to_string(), v)
         })

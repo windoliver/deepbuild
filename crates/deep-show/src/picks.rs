@@ -599,16 +599,18 @@ impl Hub<'_> {
 
     /// The document's logic baked again on its track, as an export bakes it, so the live
     /// session draws what its rules make of the track; then shown at `t`.
-    pub(crate) fn rebake(&mut self, doc: &str, t: i64) {
+    pub(crate) fn rebake(&mut self, doc: &str, t: i64) -> bool {
         let Some(mut form) = self.forms.get(doc).cloned() else {
-            return;
+            return false;
         };
         let track = self.track_json(doc);
-        if self.inline_occurrences(&mut form, &track).is_ok() {
+        let baked = self.inline_occurrences(&mut form, &track).is_ok();
+        if baked {
             let _ = self.column_view(&mut form, 0);
             self.forms.insert(doc.to_string(), form);
             self.replay(doc, t);
         }
+        baked
     }
 
     /// The roving focus on the stop the scope holds: a pick control with `focus` enters at its
@@ -892,6 +894,11 @@ impl Hub<'_> {
         };
         let held = l.track.clone().unwrap_or_else(|| self.track_json(&l.doc));
         let read = l.track.clone().unwrap_or_else(|| self.track_read(&l.doc));
+        let derives = l.track.is_some() && crate::physics::derives_inputs(&form);
+        let form = match derives.then(|| self.baked_on(&form, &read)).flatten() {
+            Some(baked) => baked,
+            None => form,
+        };
         let piece = match self.logic_piece(&form, &read) {
             Ok(Some(p)) => Rc::new(p),
             Ok(None) => return json!({"code": "no_logic"}),
@@ -904,6 +911,8 @@ impl Hub<'_> {
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         };
         entries.extend(readings.iter().filter_map(Entry::parse));
+        let rows = deep_play::worlds::rows_read_by_logic(&form);
+        entries.extend(rows.iter().filter_map(Entry::parse));
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
                 crate::physics::Planted::ResultsAfterCheckpoint,

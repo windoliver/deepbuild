@@ -48,6 +48,8 @@ pub(crate) fn from_first_frame(form: &mut Value, first: i64) {
     }
 }
 
+const TURNS_MOST: usize = 64;
+
 impl Hub<'_> {
     /// Mark set columns that read a column source, resolved and narrowed by the core's column
     /// view at `t`, as [`deep_play::logic::column_view`] resolves them.
@@ -147,14 +149,28 @@ impl Hub<'_> {
     /// Each logic item of `form` stepped on `track` over the transport's span, its program read
     /// from the evidence store, after `form`'s worlds (shared with the web player, #172).
     fn inline_logic(&self, form: &mut Value, track: &[Value]) -> Result<(), Box<Issue>> {
+        let unattended = track.is_empty() && form.get("track").is_none();
+        let toured = (unattended && crate::physics::derives_inputs(form))
+            .then(|| crate::tour::entries(form));
+        let track = toured.as_deref().unwrap_or(track);
         // #194: what the items fire, baked before the worlds that take it.
-        if deep_play::fires::any(form) {
-            if let Some(p) = self.logic_piece(form, track)? {
-                let planted = self.scenario.logic_planted.unwrap_or_default();
-                deep_play::fires::inline(form, p, track, planted)?;
+        let mut rows = Vec::new();
+        for _ in 0..TURNS_MOST {
+            if deep_play::fires::any(form) {
+                if let Some(p) = self.logic_piece(form, track)? {
+                    let planted = self.scenario.logic_planted.unwrap_or_default();
+                    let with_rows = [track, &rows[..]].concat();
+                    deep_play::fires::inline(form, p, &with_rows, planted)?;
+                }
+            }
+            self.inline_worlds(form, track)?;
+            let read = deep_play::worlds::rows_read_by_logic(form);
+            let settled = read == rows;
+            rows = read;
+            if settled {
+                break;
             }
         }
-        self.inline_worlds(form, track)?;
         let piece = self.logic_piece(form, track)?;
         let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
         // #182: the values the items' world reads take, as entries beside the track's.
@@ -163,6 +179,7 @@ impl Hub<'_> {
             let read = self.world_reads(form, &track, p)?;
             track.extend(read);
         }
+        track.extend(rows);
         deep_play::logic::inline_logic(form, piece, &track, drops)
     }
 
@@ -305,6 +322,8 @@ impl Hub<'_> {
             Ok(read) => entries.extend(read.iter().filter_map(Entry::parse)),
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         }
+        let rows = deep_play::worlds::rows_read_by_logic(form);
+        entries.extend(rows.iter().filter_map(Entry::parse));
         let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
             .unwrap_or(0)
             .max(0);

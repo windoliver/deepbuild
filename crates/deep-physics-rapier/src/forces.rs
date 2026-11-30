@@ -48,6 +48,46 @@ fn within(region: &Option<Region>, p: Vector) -> bool {
 }
 
 impl Rapier {
+    pub(crate) fn spring_half_kicks(&mut self, targets: &Targets) {
+        let half_step = self.world.integration_parameters.dt / 2.0;
+        for (name, f) in &self.forces {
+            let ForceKind::SpringToPoint {
+                point,
+                hz,
+                damping_ratio,
+                max_force,
+            } = &f.kind
+            else {
+                continue;
+            };
+            let read = targets.forces.get(name);
+            if f.channel.is_some() && read.is_none() {
+                continue;
+            }
+            for id in &f.applies_to {
+                let Some(h) = self.bodies.iter().find(|(b, _)| b == id).map(|(_, h)| *h) else {
+                    continue;
+                };
+                let rb = &mut self.world.bodies[h];
+                let p = rb.translation();
+                let deactivated = rb.is_sleeping() && !rb.is_enabled();
+                if !rb.is_dynamic() || deactivated || !within(&f.region, p) {
+                    continue;
+                }
+                let (m, v) = (rb.mass(), rb.linvel());
+                let (k, c) = spring(*hz, *damping_ratio);
+                let pull = ((v3(*read.unwrap_or(point)) - p) * k - v * c) * m;
+                let pull = match max_force {
+                    Some(max) if pull.length() > *max as f32 => {
+                        pull * (*max as f32 / pull.length())
+                    }
+                    _ => pull,
+                };
+                rb.set_linvel(v + pull * (f.strength as f32 * half_step / m), true);
+            }
+        }
+    }
+
     /// Each force's push on each body it applies to, from the state at t(k), held over the step.
     /// A drag's medium or a spring's point that reads a channel is what `targets` holds for the
     /// force at this step's time (#2371), and with nothing read the force pushes nothing.
@@ -118,19 +158,7 @@ impl Rapier {
                         let rel = v - v3(*read.unwrap_or(medium));
                         -rel * (m * *linear as f32) - rel * (rel.length() * *quadratic as f32)
                     }
-                    ForceKind::SpringToPoint {
-                        point,
-                        hz,
-                        damping_ratio,
-                        max_force,
-                    } => {
-                        let (k, c) = spring(*hz, *damping_ratio);
-                        let f = ((v3(*read.unwrap_or(point)) - p) * k - v * c) * m;
-                        match max_force {
-                            Some(max) if f.length() > *max as f32 => f * (*max as f32 / f.length()),
-                            _ => f,
-                        }
-                    }
+                    ForceKind::SpringToPoint { .. } => continue,
                     // #1931: a law takes the strength itself, since a magnetic turn scales its
                     // field, never its push.
                     ForceKind::Law(law) => {

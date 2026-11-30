@@ -69,12 +69,22 @@ pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
         let shown = || {
             let doc = s.document()?;
             let template = doc.get("items")?.get(id)?.pointer("/params/template")?;
+            let driven = driven_values(sched, s, doc);
+            let doc = driven.as_ref().unwrap_or(doc);
             let text = deep_canvas::template::expand_in(doc, id, template.as_str()?);
             text.ok().map(Value::String)
+        };
+        let rows = || {
+            let held = s.value(sched, "motion.program", None)?;
+            let program =
+                held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+            let params = deep_canvas_motion::rows::shown_params(&program, id, s.t())?;
+            at_field(&params, field.strip_prefix("params/")?).cloned()
         };
         item_value(sched, s, id, field)
             .map(|(v, _)| v)
             .or_else(drawn)
+            .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())
             .or_else(|| (field == "params/text").then(shown).flatten())
     };
@@ -84,6 +94,15 @@ pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
             .map(|p| (p.clone(), read(p).unwrap_or(Value::Null)))
             .collect(),
     )
+}
+
+fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {
+    use deep_canvas_motion::eval::{shown_doc, Validity};
+    let held = s.value(sched, "motion.program", None)?;
+    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let mut state = program.state();
+    program.evaluate(s.t(), Validity::Full, &mut state);
+    Some(shown_doc(doc.as_object()?, &program, &state))
 }
 
 /// Array `name` as the frame at `t` read it (`eval`'s `arrays`): a count-1 i64 or f64 array, a
