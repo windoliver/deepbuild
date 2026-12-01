@@ -1043,6 +1043,8 @@ for (const name of ['ac1-journeys', 'ac2-reader', 'ac3-reduced', 'ac5-repeat', '
 }
 Object.assign(redrafted, { 'tests/acceptance/2764/proceed-codex-subagent.test.ts': 'tests/acceptance/2764-redraft/' });
 byHand.push('tests/acceptance/2764/proceed-codex-subagent.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/900/ac08-taste.test.ts': 'tests/acceptance/900-redraft-ac8/' });
+byHand.push('tests/acceptance/900/ac08-taste.test.ts');
 
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
