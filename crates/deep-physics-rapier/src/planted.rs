@@ -115,7 +115,7 @@ impl Rapier {
                 self.world.bodies[*h].set_linvel(v, true);
             }
         }
-        let used = self.uses.iter();
+        let mut used = self.uses.iter();
         let shape = used.find(|(_, u)| u.body == "nan_shape" && u.index == 1);
         if let Some(c) = shape.map(|(c, _)| *c) {
             self.world.colliders[c].set_shape(SharedShape::ball(f32::NAN));

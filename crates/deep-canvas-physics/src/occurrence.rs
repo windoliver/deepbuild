@@ -257,8 +257,8 @@ fn v3(v: [f32; 3]) -> Value {
     json!(v.map(f64::from))
 }
 
-/// A row as the list holds it: `{step, kind, a, b}`, the shape uses a contact or a collider's
-/// fault names (`a_use`, `b_use`), and the payload's fields by name.
+/// A row as the list holds it: `{step, kind, a, b}`, the shape uses a contact names (`a_use`,
+/// `b_use`) or a row of one subject its own (`a_use`, #3443), and the payload's fields by name.
 pub fn json(row: &Row) -> Value {
     let o = &row.raw;
     let mut m = Map::new();
@@ -266,11 +266,15 @@ pub fn json(row: &Row) -> Value {
     m.insert("kind".into(), json!(KINDS[usize::from(o.kind)]));
     m.insert("a".into(), json!(o.a));
     m.insert("b".into(), json!(o.b));
-    if let Some(a) = o.a_use {
-        m.insert("a_use".into(), json!(a));
-    }
-    if let Some(b) = o.b_use {
-        m.insert("b_use".into(), json!(b));
+    match (o.a_use, o.b_use, &o.b) {
+        (Some(a), Some(b), _) => {
+            m.insert("a_use".into(), json!(a));
+            m.insert("b_use".into(), json!(b));
+        }
+        (Some(a), None, None) => {
+            m.insert("a_use".into(), json!(a));
+        }
+        _ => {}
     }
     match &o.payload {
         Payload::None => {}
