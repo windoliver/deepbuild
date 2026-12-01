@@ -9,6 +9,7 @@ const LIVE_DOCS: usize = 256;
 const ITEMS_A_PATCH: usize = 25_000;
 
 struct Side {
+    evidence: std::path::PathBuf,
     child: Child,
     stdin: ChildStdin,
     lines: Lines<BufReader<ChildStdout>>,
@@ -28,17 +29,32 @@ impl Side {
         let stdin = child.stdin.take().expect("stdin");
         let lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
         let mut side = Side {
+            evidence: evidence.clone(),
             child,
             stdin,
             lines,
         };
         let on_panel: Map<String, Value> = docs
             .iter()
-            .map(|d| (d.clone(), json!({"panel": "main"})))
+            .map(|d| {
+                (
+                    d.clone(),
+                    json!({"panel": format!("p{}", d.to_ascii_lowercase())}),
+                )
+            })
+            .collect();
+        let panels: Map<String, Value> = docs
+            .iter()
+            .map(|d| {
+                (
+                    format!("p{}", d.to_ascii_lowercase()),
+                    json!({"rect": [0, 0, 320, 200]}),
+                )
+            })
             .collect();
         let world = json!({"world": {"evidence": evidence, "record": {},
             "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
-            "panels": {"main": {"rect": [0, 0, 800, 600]}},
+            "panels": panels,
             "docs": on_panel}});
         assert_eq!(side.line(world)["ok"], json!(true), "the world is taken");
         side
@@ -66,6 +82,7 @@ impl Drop for Side {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.evidence);
     }
 }
 
