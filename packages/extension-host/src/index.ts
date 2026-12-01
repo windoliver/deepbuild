@@ -16,5 +16,7 @@ export { citedEvidence, type BoundValue, type Rollup as RollupStats } from './se
 export { keychainStore, secretServiceStore, type HttpAnswer, type HttpClient, type HttpRequest, type KeyTest, type Reading, type RecordedCall, type Recording, type SecretStore, type SourceRead, type StreamEvent, type StreamRead } from './sources.js';
 export { hostKit, runHostKit, type HostKit } from './kit.js';
 export { compareTally } from './tally.js';
+export { type ModelReach, type ModelService } from './models.js';
+export { type ServiceAt } from './host-types.js';
 export { openTrust, type ProjectTrust } from './trust.js';
 export { TERMINAL_PROTOCOL, type TerminalTab } from './terminals.js';

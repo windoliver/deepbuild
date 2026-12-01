@@ -667,6 +667,11 @@ export class Sources {
     return { v: 1, calls };
   }
 
+  async secret(owner: string, name: string): Promise<string | undefined> {
+    const value = await this.options.secrets.get(secretKey(owner, name));
+    if (value !== undefined) this.held.add(value);
+    return value;
+  }
   /** Whether the secret store holds a package's secret now. */
   async holds(owner: string, name: string): Promise<boolean> {
     return this.options.replay !== undefined || (await this.options.secrets.get(secretKey(owner, name))) !== undefined;

@@ -48,6 +48,7 @@ import { packageDigest } from './digest.js';
 import { botOf, canonical, feelProbe, holdToInput, lackOf, playInput, runSeed, startedAt, unpaired, unprobed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
+import { Models, type ModelReach } from './models.js';
 export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
 export type { Route, Delivered } from './adapter-routing.js';
@@ -56,7 +57,7 @@ export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFil
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
-import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
+import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
@@ -130,6 +131,7 @@ export interface ExtensionHostOptions {
    * whose users are the pieces whose runs used what it provides. A version the host last saw otherwise is a new one.
    */
   firstParty?: { id: string; version: string; provides: string[] }[];
+  models?: ModelReach;
   /** Marks each write of the hosted terminals index as a durable write point, as the hub's test disk numbers them (#996). */
   point?: () => void;
 }
@@ -286,6 +288,7 @@ class Host implements ExtensionHost {
   private readonly sourceHost: HostSources;
   private readonly jobTools: JobTools;
   private readonly modelJobs: Jobs;
+  private readonly models: Models;
   private readonly scheduleHost: HostSchedules;
   private readonly sources: Sources;
   private readonly scheduler: Schedules;
@@ -360,7 +363,8 @@ class Host implements ExtensionHost {
     this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
     this.scheduleHost = new HostSchedules({ record: options.record, exts: this.exts, sources: { holds: (id, name) => this.sources.holds(id, name), workExt: (source) => this.sourceHost.workExt(source) }, sending: this.sending }, this.scheduler);
     this.routing = new AdapterRouting({ usable: async (ext) => !(await this.revoked(ext)), ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), plant: options.plant });
-    this.modelJobs = new Jobs({ record: options.record, now: options.now, runner: options.runner, access: { reaches: (ext, kind) => this.reaches(ext, kind), visible: (ext, event) => this.visible(ext, event), refuse: (ext, scope, clause, given) => this.refused(this.connection(ext, scope), 'deep.runner.run', 'grant', clause, [given]) } });
+    this.models = new Models({ record: options.record, now: options.now, leases: options.leases, reach: options.models, key: (piece, secret) => this.sources.secret(piece, secret) });
+    this.modelJobs = new Jobs({ record: options.record, now: options.now, runner: options.runner, served: (piece, name, prompt, deadline) => this.models.serve(piece, name, prompt, deadline, [...this.exts.values()]), access: { reaches: (ext, kind) => this.reaches(ext, kind), visible: (ext, event) => this.visible(ext, event), refuse: (ext, scope, clause, given) => this.refused(this.connection(ext, scope), 'deep.runner.run', 'grant', clause, [given]) } });
     this.noticeHost = new Notices({ record: options.record, now: options.now, files: this.files, entries: this.entries, exts: this.exts, scheduler: this.scheduler, series, answers: this.modelJobs });
   }
 
@@ -570,7 +574,7 @@ class Host implements ExtensionHost {
       if (removed) rmSync(removed.folder, { recursive: true, force: true });
     }
     this.routes.clear();
-    await this.reopen(id, entry.version, dependents(graph(this.pieces(), this.namesAlone), id));
+    await this.reopen(id, entry.version, await this.models.reopens(graph(this.pieces(), this.namesAlone), id, before !== undefined && before.version !== entry.version, this.entries));
     return this.installedOf(entry);
   }
   /** Whether the planted hub that wires by names alone runs (#103). */
@@ -1276,14 +1280,8 @@ class Host implements ExtensionHost {
     // Each channel it registers is held to channel@1's kit (#65), its code running where conformance runs it.
     const kitted: string[] = [];
     try {
-      for (const [name, { kind }] of ext.channels) {
-        const { runKit, slotKits } = await import('@deepbuild/conformance');
-        const kit = slotKits().find((k) => k.slot === CHANNEL) as SlotKit<ChannelFill> | undefined;
-        if (!kit) { kitted.push(`the conformance package ships no ${CHANNEL} kit, so its channel ${name} is unkitted`); continue; }
-        const report = await runKit(kit, this.channelFill(ext, name, kind, kit.revision), { parts: ['fixed'] });
-        const failed = report.cases.find((c) => c.outcome !== 'PASS');
-        if (report.verdict !== 'PASS') kitted.push(`its channel ${name} reads ${report.verdict} on ${CHANNEL}'s kit${failed ? ` at ${failed.id}: ${failed.message}` : ''}`);
-      }
+      for (const [name, { kind }] of ext.channels) kitted.push(...await heldToKit(CHANNEL, `channel ${name}`, (revision) => this.channelFill(ext, name, kind, revision)));
+      kitted.push(...await this.models.kitted(entry.id, ext.run, [...ext.models.values()]));
     } finally {
       await ext.stop?.();
     }
@@ -1302,7 +1300,7 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), starts: 0, deadlines: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
@@ -1827,6 +1825,8 @@ class Host implements ExtensionHost {
         ext.channels.set(name, { kind: channel.kind as ChannelKind, steps: channel.steps === true });
         return null;
       }
+      case 'deep.registerModel':
+        return this.models.register(ext, args, [...this.exts.values()]);
       case 'deep.registerStateSource': {
         const [name] = args;
         if (typeof name !== 'string' || !ADAPTER_NAME.test(name)) throw Error(`deep.registerStateSource takes the source's name first, one lower-case word, not ${JSON.stringify(name)}`);
