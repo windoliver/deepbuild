@@ -5,7 +5,7 @@
 // into a session is the hub's send-back or your answer, and what it answers in paseo is the hub's decision.
 //
 // Every handler returns at once; the work goes on behind it, in the order paseo fired the hooks. Words for a session go
-// in only once the agent's own snapshot reads idle (or running, as a steer) with no dialog pending, and never as an
+// in only once the agent's own snapshot reads idle (or running, if it steers) with no dialog pending, and never as an
 // interrupt.
 import { execFile } from 'node:child_process';
 import { Guards, type Ruling } from './guards.ts';
@@ -42,7 +42,7 @@ interface Agent {
   /** Each hook goes once the one before is acknowledged. */
   sending: Promise<unknown>;
   /** Words for the session that wait for it to read idle. */
-  held: { asks: string[]; text: string }[];
+  held: { asks: string[]; text: string; steer?: boolean }[];
   placing: boolean;
   answers?: Answers;
   /** The permission requests the plugin answered itself, on the hub's word. */
@@ -114,11 +114,11 @@ export function contribute(server: Server): () => void {
     const mine = (a.answers = new Answers(hubSocket(a.cwd), a.bind, a.cwd));
     void (async () => {
       while (!mine.closed) {
-        const reply = await mine.call('session.wait', { session: a.session, cwd: a.cwd, push: true, ...(relay ? { relay: true } : {}) });
+        const reply = await mine.call('session.wait', { session: a.session, cwd: a.cwd, provider: a.provider, push: true, ...(relay ? { relay: true } : {}) });
         if (mine.closed) return;
-        const result = reply.result as { text?: string; asks?: string[]; exit?: string } | undefined;
+        const result = reply.result as { text?: string; asks?: string[]; exit?: string; steer?: boolean } | undefined;
         if (result?.text && result.asks) {
-          if (!a.held.some((w) => w.asks.some((ask) => result.asks!.includes(ask)))) a.held.push({ asks: result.asks, text: result.text });
+          if (!a.held.some((w) => w.asks.some((ask) => result.asks!.includes(ask)))) a.held.push({ asks: result.asks, text: result.text, steer: result.steer === true });
           place(a);
         } else if (result?.exit === 'session ended') return;
         else if ((reply.error as { code?: string } | undefined)?.code === 'role') {
@@ -137,8 +137,8 @@ export function contribute(server: Server): () => void {
     }
   }
   /**
-   * The words held for the session, sent once the agent's own snapshot says it can take them: idle, or running as a
-   * steer, with nothing pending. While it reads anything else, or shows a dialog, they wait; they never answer one.
+   * The words held for the session, sent once the agent's own snapshot reads idle, or running for a provider the hub
+   * says takes a steer, with nothing pending. Otherwise, or behind a dialog, they wait; they never answer one.
    */
   function place(a: Agent, guessIdle = false): void {
     if (a.placing || !a.held.length) return;
@@ -148,11 +148,12 @@ export function contribute(server: Server): () => void {
         while (a.held.length && !stopped) {
           const s = guessIdle && plant === 'idle-guess' ? { status: 'idle', pendingPermissions: [] } : await snapshot(a);
           const open = (s?.pendingPermissions ?? []).length > 0;
-          if (s && !open && (s.status === 'idle' || s.status === 'running')) {
+          if (s && !open && (s.status === 'idle' || (s.status === 'running' && a.held.every((w) => w.steer)))) {
             const words = a.held.splice(0);
             const asks = words.flatMap((w) => w.asks);
-            await handle(a)!.send(words.map((w) => w.text).join('\n\n'), { activeTurnBehavior: 'steer' }).catch(() => { a.held.unshift(...words); });
-            if (asks.length && !a.owner && !a.held.length) await report(a, asks, s.status === 'running' ? 'steer' : 'next_prompt');
+            const sent = await handle(a)!.send(words.map((w) => w.text).join('\n\n'), { activeTurnBehavior: 'steer' }).then(() => true, () => { a.held.unshift(...words); return false; });
+            if (sent && asks.length && !a.owner) await report(a, asks, s.status === 'running' ? 'steer' : 'next_prompt');
+            if (!sent) await sleep(POLL_MS);
             continue;
           }
           if (!s) return;

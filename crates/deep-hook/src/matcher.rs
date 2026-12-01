@@ -175,15 +175,13 @@ impl Call {
     /// paths an MCP call's arguments name, `args` naming the argument of each; `names` says whether they are read,
     /// written or both.
     pub fn new(
-        tool: &str,
         command: Option<&str>,
         (paths, args, names): (&[String], &[String], Names),
         cwd: Option<&Path>,
         home: &Path,
         hub: &Path,
     ) -> Call {
-        let shell_tool = tool == "Bash" || tool == "bash";
-        let runs = match command.filter(|_| shell_tool) {
+        let runs = match command {
             Some(line) => shell::runs(line, cwd, home),
             None => Vec::new(),
         };
@@ -245,7 +243,7 @@ impl Call {
             by.1.resize(reads.len(), Some((k, false)));
         }
         Call {
-            command: command.filter(|_| shell_tool).map(str::to_string),
+            command: command.map(str::to_string),
             runs,
             writes,
             reads,

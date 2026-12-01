@@ -197,6 +197,26 @@ pub fn output_bytes(ran: &Ran, out: &Value) -> Result<Vec<u8>, (&'static str, St
             ));
         }
         (at, 8 + 32 * n + 4 * ni)
+    } else if let Some(rows) = out.get("rows") {
+        let n = word(at)?;
+        let cap = rows["max_rows"].as_u64().unwrap_or(1_000_000);
+        if n > cap {
+            return Err((
+                "over_cap",
+                format!("the rows hold {n}, past their cap of {cap}"),
+            ));
+        }
+        let types = rows["columns"].as_object().into_iter().flatten();
+        let wide: u64 = types
+            .map(|(_, ty)| {
+                if ty.as_str().is_some_and(|t| t.ends_with("64")) {
+                    8
+                } else {
+                    4
+                }
+            })
+            .sum();
+        (at, 4 + n * wide)
     } else {
         let len = word(at)?;
         let cap = out
@@ -557,7 +577,12 @@ impl Sandbox {
                     return bad();
                 };
                 let given = line.get("params").and_then(Value::as_object).cloned();
-                match self.provide(&bytes, provider, &given.unwrap_or_default(), seed, &[]) {
+                let listed = line.get("assets").and_then(Value::as_array);
+                let assets: Option<Vec<Vec<u8>>> = (listed.into_iter().flatten())
+                    .map(|a| B64.decode(a.as_str()?).ok())
+                    .collect();
+                let Some(assets) = assets else { return bad() };
+                match self.provide(&bytes, provider, &given.unwrap_or_default(), seed, &assets) {
                     Ok(Ok(out)) => json!({"ok": true, "trap": null, "bytes": B64.encode(out)}),
                     Ok(Err(trap)) => json!({"ok": true, "trap": trap, "bytes": null}),
                     Err(e) => e,

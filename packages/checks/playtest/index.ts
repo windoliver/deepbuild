@@ -4,7 +4,8 @@
 // gets stuck, misses a goal, traps or passes its step ceiling fails; and every run's track replays exactly. Its input,
 // the spec's `play`, comes from the brief or definition, so the working agent can't change it or pick a lucky seed.
 import type { CheckResult } from '@deepbuild/conformance';
-import { lockRefusal, type PlayIface } from './iface.ts';
+import { runFeel, type FeelInput } from './feel.ts';
+import { lockRefusal, lockedSide, type PlayIface } from './iface.ts';
 import { runEdges, type EdgesInput } from './edges.ts';
 import { runLegal, type LegalInput } from './legal.ts';
 import type { Ask } from './model.ts';
@@ -24,7 +25,8 @@ export const MODEL_SOURCE = 'ext.playtest.model';
 export function lockPlay(play: PlayIface): PlayIface {
   const why = lockRefusal(play);
   if (why) throw Error(`the play interface can't be locked: ${why}`);
-  return JSON.parse(JSON.stringify(play)) as PlayIface;
+  const locked = JSON.parse(JSON.stringify(play)) as PlayIface;
+  return locked.side ? { ...locked, side: lockedSide(locked.side) } : locked;
 }
 
 /**
@@ -35,7 +37,7 @@ export function playtestSource(input: PlaytestInput): 'own' | 'definition' {
   return input.bots.length > 0 && input.bots.every((b) => b.by === 'agent') ? 'own' : 'definition';
 }
 
-interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput }
+interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput }
 interface Deep {
   registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>): void;
   canvas: { play: Play };
@@ -79,5 +81,10 @@ export default function register(deep: Deep): void {
     if (!spec.reach) return nothing('grid.reach', 'the check gives no grid.reach input in its spec\'s reach');
     if (!spec.play) return { ...nothing('grid.reach', `BLOCKED: the playtest ${spec.reach.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runReach(spec.reach, spec.play, play);
+  });
+  deep.registerCheck('side.feel', async (spec) => {
+    if (!spec.feel) return nothing('side.feel', 'the check gives no side.feel input in its spec\'s feel');
+    if (!spec.play) return { ...nothing('side.feel', `BLOCKED: the playtest ${spec.feel.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
+    return runFeel(spec.play, play);
   });
 }
