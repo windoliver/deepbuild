@@ -17,7 +17,11 @@ const SUFFIX = /\(#(\d+), added (\d{4}-\d{2}-\d{2})\)$/;
 const LINT_PATH = /^[\w-]+: ([\w@.-]+(?:\/[\w@.-]+)+\.\w+)(?=[\s:]|$)/;
 const OPT_IN = /\bopt-in variable (\w+)/;
 
-const { failures = {}, lint = {}, lintIssues = {}, timing = [], timingIssues = {}, skips = [] } = JSON.parse(readFileSync(join(ROOT, 'scripts/known-failures.json'), 'utf8'));
+const PARTS = 'known-failures/';
+const known = {};
+for (const path of ['scripts/known-failures.json', ...(existsSync(join(ROOT, PARTS)) ? readdirSync(join(ROOT, PARTS)).filter((name) => name.endsWith('.json')).sort().map((name) => `${PARTS}${name}`) : [])])
+  for (const [key, value] of Object.entries(JSON.parse(readFileSync(join(ROOT, path), 'utf8')) ?? {})) known[key] = Array.isArray(value) ? [...(known[key] ?? []), ...value] : value && typeof value === 'object' ? { ...known[key], ...value } : value;
+const { failures = {}, lint = {}, lintIssues = {}, timing = [], timingIssues = {}, skips = [] } = known;
 const problems = [], issues = new Map();
 const dated = (key, id, note) => {
   const [, issue, added] = note?.match(SUFFIX) ?? [];

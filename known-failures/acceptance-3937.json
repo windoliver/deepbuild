@@ -1,0 +1,7 @@
+{
+  "failures": {
+    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a size ceilings: a file over 1,500 lines shrunk in each of two disjoint crates or packages, each followed by scripts/size-ratchet.mjs's Fix line, edits no list file in common and no list naming the other": "fails at 5709b1819: both changes edit scripts/size-ceilings.json, which #1432's checkout test (tests/acceptance/1432/ratchet.test.mjs) requires to hold every big crates file, so its split waits on the owner (#3937, added 2026-11-30)",
+    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a known failures: every file that lists a known failure or skip, as scripts/lanes.mjs's readRun reads them, lists those of one suite or package only": "fails at 5709b1819: scripts/known-failures.json still lists the entries of many suites, which landed suites (1890, 2084, 2179, 2551, 2784, 689-redraft-2047 and others) read there as main's list, so moving them waits on the owner (#3937, added 2026-11-30)",
+    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a budget task definitions: the frozen tasks of six disjoint benchmarks (hook-startup, evidence-put-5mb, canvas-patch-apply, wiki-build, record-append-20k, asks-raise-answer) are each defined, and no two of them in a common file": "fails at 5709b1819: the landed tasks stay in benchmarks/budgets.json, where suites such as 70, 96, 3440 and 3545 and every validateBudgets caller read them, so moving them waits on the owner (#3937, added 2026-11-30)"
+  }
+}

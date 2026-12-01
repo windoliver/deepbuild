@@ -7,7 +7,7 @@
 // one, inside an assertion's parentheses (`assert…(`, `expect(`, `ok(`). A timer or clock check that only bounds a wait,
 // so all it can do is turn a hang into a failure, is allowed with its reason: a `// deadline: <why>` comment on its line
 // or in the `//` lines just above, one marker for one finding. Strings and comments are not code.
-// scripts/wait-ceilings.json lists today's files with their counts. A count may drop, and its ceiling drops with it in
+// scripts/wait-ceilings.json, and a package's or crate's own wait-ceilings.json (#3937), list the files with their counts. A count may drop, and its ceiling drops with it in
 // the same change; it never rises above its ceiling, a ceiling never rises above the merge base's with origin/main, and
 // a file the merge base doesn't list starts at zero, so a suite drafted after this landed has none.
 // A blind suite under tests/acceptance/ is never edited once it lands (AGENTS.md, Proof; #3139). So a planted twin, a
@@ -20,8 +20,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPaths } from './lanes.mjs';
 import { stripRust } from './rust-source.mjs';
+import { ceilingsOf, filesAt, filesIn, readText } from './split-lists.mjs';
 
-const CEILINGS = 'scripts/wait-ceilings.json';
+const LIST = 'wait-ceilings';
+const CEILINGS = `scripts/${LIST}.json`;
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const SLEEP = [/(?<!\bfn\s+|\bfunction\s+)\b(?:sleep|sleep_ms|park_timeout(?:_ms)?)\s*\(/g, 'sleep(…) is a fixed wait'];
 const ATOMICS = [/\bAtomics\s*\.\s*wait(?:Async)?\s*\(/g, 'Atomics.wait is a fixed wait'];
@@ -218,8 +220,11 @@ function findings(path, text) {
 }
 
 let ceilings;
+let holder;
 try {
-  ceilings = parse(readFileSync(join(root, CEILINGS), 'utf8'), CEILINGS);
+  const files = filesIn(root, LIST);
+  if (files[0] !== CEILINGS) throw Error(`${CEILINGS} doesn't exist`);
+  ({ all: ceilings, holder } = ceilingsOf(files, readText(root), parse));
 } catch (error) {
   console.log(`INVALID waits: ${CEILINGS} can't be read: ${error.message}\n  Fix: Restore ${CEILINGS}: a JSON object mapping each test file with a fixed wait to its count.`);
   process.exit(1);
@@ -231,7 +236,8 @@ let landed = new Set();
 try {
   const at = git('merge-base', 'HEAD', 'origin/main').trim();
   landed = new Set(git('ls-tree', '-r', '-z', '--name-only', at, '--', BLIND).split('\0'));
-  if (git('ls-tree', '--name-only', at, '--', CEILINGS).trim()) base = parse(git('show', `${at}:${CEILINGS}`), `${CEILINGS} at the merge base`);
+  const listed = filesAt(git, at, LIST);
+  if (listed.length) base = ceilingsOf(listed, (path) => git('show', `${at}:${path}`), (text, path) => parse(text, `${path} at the merge base`)).all;
 } catch {}
 let listing;
 try {
@@ -263,10 +269,10 @@ for (const path of listing.sort()) {
   const lines = found.map((f) => f.line).join(', ');
   if (found.length > bound && bound === 0) for (const f of found) fail(`${path}:${f.line}:${f.column}: ${f.why}`, EVENT);
   else if (found.length > bound) fail(`${path}: ${found.length} fixed waits (lines ${lines}), over its ceiling of ${bound}${bound < ceiling ? `, the merge base's` : ''}`, `${EVENT} A ceiling never rises.`);
-  else if (found.length < ceiling) fail(`${path}: ${found.length} fixed waits, under its ceiling of ${ceiling}; lower it to ${found.length}`, found.length ? `Set its ceiling in ${CEILINGS} to ${found.length}.` : `Remove its entry from ${CEILINGS}.`);
+  else if (found.length < ceiling) fail(`${path}: ${found.length} fixed waits, under its ceiling of ${ceiling}; lower it to ${found.length}`, found.length ? `Set its ceiling in ${holder.get(path)} to ${found.length}.` : `Remove its entry from ${holder.get(path)}.`);
 }
 for (const [path, ceiling] of Object.entries(ceilings))
-  if (!seen.has(path)) fail(`${path}: not a test file the work tree holds, with a ceiling of ${ceiling}`, `Remove its entry from ${CEILINGS}.`);
+  if (!seen.has(path)) fail(`${path}: not a test file the work tree holds, with a ceiling of ${ceiling}`, `Remove its entry from ${holder.get(path)}.`);
 
 // exitCode, not exit(): a long list of findings must reach a pipe in full.
 if (out.length) console.log(out.join('\n'));

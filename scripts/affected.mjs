@@ -39,7 +39,7 @@ import { availableParallelism, constants, homedir, loadavg, tmpdir } from 'node:
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { alone, aloneCommand, byHand, cargoResults, changedPaths, checks, crates, exactTree, exclusive, listed, ownLane, readSkips, reportResults, slow, timed, worst } from './lanes.mjs';
+import { alone, aloneCommand, byHand, cargoResults, changedPaths, checks, crates, exactTree, exclusive, listed, ownLane, readKnown, readSkips, reportResults, slow, timed, worst } from './lanes.mjs';
 import { isTestFile, listFiles, named, testImports, underTestPaths } from './proof-change.mjs';
 import { namedByConfig } from './proof-guard.mjs';
 import { childEnv } from './proof-runs.mjs';
@@ -767,7 +767,7 @@ async function main(args) {
   const runTimed = args.includes('--timed'), runSlow = args.includes('--slow');
   const keptFrom = args.find((arg) => arg.startsWith('--kept='))?.slice(7);
   const { openKept, wholeJob } = keptFrom ? await import('./proof-kept.mjs') : {};
-  const kept = keptFrom ? openKept(JSON.parse(keptFrom), (row) => readSkips([row], JSON.parse(readFileSync(join(root, BASELINE), 'utf8')).skips, timed).covered.length > 0) : null;
+  const kept = keptFrom ? openKept(JSON.parse(keptFrom), (row) => readSkips([row], readKnown(root).skips, timed).covered.length > 0) : null;
   const unrunTimed = runTimed ? [] : [...timedFiles.vitest, ...timedFiles.node].sort();
   const unrunSlow = runSlow ? [] : [...slowFiles.vitest, ...slowFiles.node].sort();
   // With --slow, the slow files join the blocks lanes.mjs gives them.
@@ -987,7 +987,7 @@ async function main(args) {
         for (const file of files.filter((file) => !job.idle?.bound && !report.includes(file))) failures.push({ id: named(file, '(file)'), state: results.noGrant || stuck ? 'INCONCLUSIVE' : 'FAIL', message: results.noGrant ?? stuck ?? 'reported no test' });
       }
     }
-    const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
+    const baseline = { failures: {}, ...readKnown(root) };
     const { covered, open } = readSkips(skips, baseline.skips, timed);
     const { known, fresh, unsure } = classify([...failures, ...open], findings, baseline);
     for (const { id, message } of known) console.log(`KNOWN ${id}${message === 'lint' ? '' : `: ${message}`}`);

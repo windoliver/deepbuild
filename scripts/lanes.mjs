@@ -850,9 +850,39 @@ function testFilesOf(cwd, command) {
   return named.map((file) => relative(realpathSync(cwd), realpathSync(resolve(cwd, file))).split(sep).join('/'));
 }
 
+export const KNOWN_PARTS = 'known-failures/';
+
+export const knownPart = (unit) => `${KNOWN_PARTS}${unit}.json`;
+
+export function knownUnit(id) {
+  const head = id.split(' › ')[0];
+  const suite = head.match(/^tests\/acceptance\/(\d+)/) ?? head.match(/^cargo\b.*--test\s+acceptance_(\d+)/);
+  if (suite) return `acceptance-${suite[1]}`;
+  const crate = head.match(/^cargo\b.*-p\s+(\S+)/)?.[1];
+  const parts = head.split('/');
+  return crate ? `crates-${crate}` : ['packages', 'crates', 'extensions', 'apps', 'spikes'].includes(parts[0]) && parts.length > 2 ? `${parts[0]}-${parts[1]}` : parts.length > 1 ? parts[0] : 'root';
+}
+
+export function knownFiles(cwd) {
+  const parts = existsSync(join(cwd, KNOWN_PARTS)) ? readdirSync(join(cwd, KNOWN_PARTS)).filter((name) => name.endsWith('.json')).sort() : [];
+  return ['scripts/known-failures.json', ...parts.map((name) => `${KNOWN_PARTS}${name}`)];
+}
+
+export function mergeKnown(texts) {
+  const all = {};
+  for (const text of texts) for (const [key, value] of Object.entries(JSON.parse(text) ?? {})) {
+    if (Array.isArray(value)) all[key] = [...(all[key] ?? []), ...value];
+    else if (value && typeof value === 'object') all[key] = { ...(all[key] ?? {}), ...value };
+    else all[key] = value;
+  }
+  return all;
+}
+
+export const readKnown = (cwd) => mergeKnown(knownFiles(cwd).map((path) => readFileSync(join(cwd, path), 'utf8')));
+
 function knownFailures(cwd) {
   try {
-    return JSON.parse(readFileSync(join(cwd, 'scripts/known-failures.json'), 'utf8'));
+    return readKnown(cwd);
   } catch {
     return {};
   }
