@@ -81998,7 +81998,7 @@ pub struct JobEndedV3Data {
 impl Contract for JobEndedV3Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["job", "state", "refused", "cause", "session", "model", "binary", "usage", "cost_usd", "cost_gpu_hours", "lingered", "from", "to", "pid", "pgid", "start", "result"])?;
-        deep_contracts::check_member(members, at, "job", &RULE_138)?;
+        deep_contracts::check_member(members, at, "job", &RULE_140)?;
         deep_contracts::check_member(members, at, "state", &RULE_6)?;
         deep_contracts::check_member(members, at, "refused", &RULE_6)?;
         deep_contracts::check_member(members, at, "cause", &RULE_6)?;
@@ -82009,8 +82009,8 @@ impl Contract for JobEndedV3Data {
         deep_contracts::check_member(members, at, "lingered", &RULE_13)?;
         deep_contracts::check_member(members, at, "from", &RULE_4)?;
         deep_contracts::check_member(members, at, "to", &RULE_4)?;
-        deep_contracts::check_member(members, at, "pid", &RULE_258)?;
-        deep_contracts::check_member(members, at, "pgid", &RULE_258)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_260)?;
+        deep_contracts::check_member(members, at, "pgid", &RULE_260)?;
         deep_contracts::check_member(members, at, "start", &RULE_6)?;
         deep_contracts::check_member(members, at, "result", &RULE_15)?;
         Ok(Self {
