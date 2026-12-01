@@ -33,9 +33,15 @@ const recordFile = (root: string): string => join(root, 'codex-hooks.json');
 const intactFile = (root: string): string => join(root, 'codex-hooks.intact.json');
 
 /** The path our entries name, which every update keeps: a link in the root that setup points at the built deep-hook. */
+const WINDOWS = process.platform === 'win32';
+const fixedPath = (root: string): string => join(root, 'bin', WINDOWS ? 'deep-hook.cmd' : 'deep-hook');
 export function fixedHook(root: string, built: string): string {
-  const link = join(root, 'bin', 'deep-hook');
+  const link = fixedPath(root);
   mkdirSync(dirname(link), { recursive: true });
+  if (WINDOWS) {
+    writeThrough(link, `@"${built.replaceAll('%', '%%')}" %*\r\n`);
+    return link;
+  }
   const next = `${link}.${process.pid}.tmp`;
   rmSync(next, { force: true });
   symlinkSync(built, next);
@@ -47,7 +53,7 @@ type Group = { hooks: Obj[] };
 // Codex runs a command with your login shell's `-c`, and `exec` keeps deep-hook Codex's own child, whose parent the
 // hub checks a hook by: dash, a /bin/sh login shell on Debian and Ubuntu, runs a lone command in a new shell's child.
 function ourGroups(hook: string): Record<string, Group> {
-  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: `exec ${q(hook)} codex ${event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));
+  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: WINDOWS ? `"${hook}" codex ${event}` : `exec ${q(hook)} codex ${event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));
 }
 const present = (groups: unknown, command: string): boolean => Array.isArray(groups) && groups.some((g) => isObj(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isObj(h) && h.command === command));
 
@@ -81,7 +87,7 @@ export function recordEntries(root: string, hook: string, server: Server): void 
 }
 /** What setup kept for Codex, gone at undo. */
 export function forgetEntries(root: string): void {
-  for (const file of [recordFile(root), intactFile(root), trustFile(root), join(root, 'bin', 'deep-hook')]) rmSync(file, { force: true });
+  for (const file of [recordFile(root), intactFile(root), trustFile(root), fixedPath(root)]) rmSync(file, { force: true });
 }
 /** Where a session's rollouts may sit: the default home, and the one setup wrote in. */
 export function sessionHomes(root: string): string[] {

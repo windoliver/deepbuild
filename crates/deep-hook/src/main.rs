@@ -1575,7 +1575,7 @@ extern "C" {
 /// ran the hook through `sh -c <command>` and the shell stayed, as dash (Linux's /bin/sh) does for a lone command, the
 /// shell's. A shell with arguments after its command is the agent itself.
 fn agent_pid() -> u32 {
-    let parent = local::parent_id();
+    let parent = local::caller_id();
     #[cfg(target_os = "linux")]
     {
         let args = args_of(parent);

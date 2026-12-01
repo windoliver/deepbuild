@@ -4,6 +4,7 @@ use std::ffi::c_void;
 use std::fs::File;
 use std::io;
 use std::os::windows::io::AsRawHandle;
+use std::path::Path;
 use std::ptr::null_mut;
 
 type Handle = *mut c_void;
@@ -13,6 +14,7 @@ const WAIT_TIMEOUT: u32 = 258;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 const PROCESS_BASIC_INFORMATION: u32 = 0;
+const COMMAND_PROCESSOR: &str = "cmd.exe";
 
 #[repr(C)]
 #[derive(Default)]
@@ -73,17 +75,23 @@ extern "system" {
         user: *mut FileTime,
     ) -> i32;
     fn GetFileInformationByHandle(file: Handle, information: *mut FileInformation) -> i32;
+    fn QueryFullProcessImageNameW(
+        process: Handle,
+        flags: u32,
+        name: *mut u16,
+        size: *mut u32,
+    ) -> i32;
 }
 
 fn invalid(handle: Handle) -> bool {
     handle.is_null() || handle as isize == -1
 }
 
-pub fn parent_id() -> u32 {
+fn parent_of(process: Handle) -> u32 {
     let mut me = BasicInformation::default();
     let read = unsafe {
         NtQueryInformationProcess(
-            GetCurrentProcess(),
+            process,
             PROCESS_BASIC_INFORMATION,
             (&raw mut me).cast(),
             std::mem::size_of::<BasicInformation>() as u32,
@@ -94,6 +102,35 @@ pub fn parent_id() -> u32 {
         me.parent as u32
     } else {
         0
+    }
+}
+
+pub fn parent_id() -> u32 {
+    parent_of(unsafe { GetCurrentProcess() })
+}
+
+pub fn caller_id() -> u32 {
+    let parent = parent_id();
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, parent);
+        if invalid(process) {
+            return parent;
+        }
+        let mut image = [0u16; 1024];
+        let mut length = image.len() as u32;
+        let named = QueryFullProcessImageNameW(process, 0, image.as_mut_ptr(), &mut length) != 0;
+        let above = parent_of(process);
+        CloseHandle(process);
+        let image = String::from_utf16_lossy(&image[..length as usize]);
+        let ran_a_line = named
+            && Path::new(&image)
+                .file_name()
+                .is_some_and(|file| file.eq_ignore_ascii_case(COMMAND_PROCESSOR));
+        if ran_a_line && above != 0 {
+            above
+        } else {
+            parent
+        }
     }
 }
 

@@ -6,7 +6,7 @@ pub(crate) mod windows;
 
 pub(crate) use deep_local_socket::{installed_root as home, user_home, Local};
 #[cfg(windows)]
-pub(crate) use windows::{alive, parent_id};
+pub(crate) use windows::{alive, caller_id, parent_id};
 
 pub(crate) fn user_home_var() -> Option<OsString> {
     env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
@@ -16,6 +16,9 @@ pub(crate) fn user_home_var() -> Option<OsString> {
 pub(crate) fn parent_id() -> u32 {
     std::os::unix::process::parent_id()
 }
+
+#[cfg(unix)]
+pub(crate) use parent_id as caller_id;
 
 #[cfg(unix)]
 pub(crate) fn alive(pid: u32) -> bool {
