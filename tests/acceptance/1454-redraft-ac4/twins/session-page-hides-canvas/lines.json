@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/views.rs": [
+    {
+      "find": [
+        "                    .filter(|panel| panel.read(cx).shows(&session));"
+      ],
+      "wrong": [
+        "                    .filter(|_| false);"
+      ]
+    }
+  ]
+}
