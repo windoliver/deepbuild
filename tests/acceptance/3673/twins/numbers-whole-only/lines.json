@@ -1,0 +1,12 @@
+{
+  "packages/contracts/src/validate.ts": [
+    {
+      "find": [
+        "        const whole = type === 'integer';"
+      ],
+      "wrong": [
+        "        const whole = type === 'integer' || type === 'number';"
+      ]
+    }
+  ]
+}

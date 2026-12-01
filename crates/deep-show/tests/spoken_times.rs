@@ -141,3 +141,29 @@ fn a_time_naming_an_unbaked_line_is_refused_naming_the_words_bake_and_resolves_o
         baked[1]
     );
 }
+
+#[test]
+fn a_take_that_lists_only_its_face_track_still_waits_on_its_words_bake() {
+    let root = root("spoken-times-tracked");
+    let evidence = root.join("evidence");
+    let (wav, pcm) = take();
+    let asset = put(&evidence, &wav);
+    let track = json!({"kind": "face.track", "model": "m@1.0.0", "weights": "0".repeat(64), "asset_sha256": asset, "rate": [24, 1], "open": [0.0], "found": [true]});
+    let track = put(&evidence, track.to_string().as_bytes());
+
+    let tracked = run(&root, film(&asset, &[track]), vec![]);
+    let _ = std::fs::remove_dir_all(&root);
+    let issues = tracked[0]["issues"].as_array().cloned().unwrap_or_default();
+    let codes: Vec<&str> = issues.iter().filter_map(|i| i["code"].as_str()).collect();
+    assert!(codes.contains(&"narration.words_unbaked"), "{}", tracked[0]);
+    assert!(!codes.contains(&"record_of_another_kind"), "{}", tracked[0]);
+    let waits = issues
+        .iter()
+        .find(|i| i["code"] == "narration.words_unbaked")
+        .expect("the line waits");
+    assert_eq!(
+        waits["actual"]["pcm_sha256"],
+        json!(hex(Sha256::digest(&pcm))),
+        "{waits}"
+    );
+}

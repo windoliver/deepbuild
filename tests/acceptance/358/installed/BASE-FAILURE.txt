@@ -1,0 +1,27 @@
+Base reading: blind tests 3bfc03a3f (merge base 32fabf012), Mac, power=AC Power, fresh GitHub clone, 2026-11-30.
+
+
+ RUN  v5.0.5 ~/mac-runs/r358/tests/acceptance/358/installed
+
+ ❯ installed.live.test.ts (1 test | 1 failed) 232096ms
+   ❯ #358 a panel `deep install` loads from outside the signed release, in the real app (1)
+     × #358.c98ecd01 in the real app, a panel `deep install` loads from a package outside DeepBuild's signed release runs in deep-panel-host: the app's process loads none of its scripts, and its tree reaches the window from the host 232089ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  installed.live.test.ts > #358 a panel `deep install` loads from outside the signed release, in the real app > #358.c98ecd01 in the real app, a panel `deep install` loads from a package outside DeepBuild's signed release runs in deep-panel-host: the app's process loads none of its scripts, and its tree reaches the window from the host
+AssertionError: panel ext.burn358.view: no deep-panel-host process the app started runs it: the app mounted it in its own process, which used 6.42 s of CPU; its script costs 5.34 s to load. App log: first-frame-ms 273.8
+: expected undefined to be defined
+ ❯ shownBy installed.live.test.ts:14:247
+
+ ❯ installed.live.test.ts:35:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:44:39
+   Duration  232.52s (tests 100%)
+
+

@@ -28,7 +28,7 @@ type Obj = Record<string, unknown>;
 const bare = (handle: string): string => handle.replace(/^[a-z_]+:/, '');
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
-export interface HubCanvasOptions {
+interface HubCanvasOptions {
   doneSpec(cwd: string): unknown;
   root: Root; now: () => number; plant: Plant | undefined;
   record: () => RecordStore; store: () => EvidenceStore; libraries: () => Libraries | undefined;
@@ -62,6 +62,8 @@ export class HubCanvas {
   /** Every revision presented since an open app last asked: what its next `canvas.drawn` takes. Nothing while none is open. */
   private untaken: Obj[] = [];
   private untakenFrom = 0;
+
+  private readonly refusedLayers = new Set<string>();
 
   /** The documents deep_show has named, each on the app's canvas panel. */
   private readonly shownDocs = new Set<string>();
@@ -143,8 +145,9 @@ export class HubCanvas {
 
   /** The world the canvas core reads: the hub's live sessions, the record's asks and readings, and the world file. */
   private async canvasWorld(): Promise<CanvasWorld> {
-    const packs = this.packsNeeded ? await this.options.libraries()?.packs.installed(this.canvas()) : undefined;
-    const file: Obj = { ...this.worldFile.read(), packs: packs ?? [] };
+    const store = this.packsNeeded ? this.options.libraries()?.packs : undefined;
+    const packs = await store?.installed(this.canvas());
+    const file: Obj = { ...this.worldFile.read(), packs: packs ?? [], pack_checks: store?.checks };
     // The hub slot check.kind@1's fills deep_kinds lists: each check kind a plug-in registered, with its kit at install (#1415).
     const host = this.options.extensions();
     const kits = (await host?.installed() ?? []).flatMap((p) => p.kits).filter((k) => k.slot === 'check.kind@1');
@@ -183,7 +186,14 @@ export class HubCanvas {
   }
 
   private canvas(): Canvas {
-    return (this.canvasCore ??= new Canvas(this.options.root.evidence));
+    return (this.canvasCore ??= new Canvas(this.options.root.evidence, (replyId) => void this.recordCoreEnded(replyId)));
+  }
+
+  private async recordCoreEnded(replyId: string): Promise<void> {
+    const ts = this.options.now();
+    const id = ulid(ts);
+    const source = `canvas core ended: reply ID ${replyId} is not its oldest pending call's`;
+    await this.options.events.append(this.options.events.connection('core'), { v: 1, id, kind: 'reading.recorded', ts, data: { reading: `reading:${id}`, value: 1, unit: 'count', as_of: ts, source, n: 1, outside: false } }).catch(() => undefined);
   }
 
   /** The documents the hub minted for a claim or an ask (`handle`), as the world file names them (`on`, or `for`). */
@@ -369,8 +379,8 @@ export class HubCanvas {
    * no session; a refusal is the canvas core's error@2, at its path under the call's arguments.
    */
   async kinds(args: Obj): Promise<Obj> {
-    // Asset search and fetch (#1731) span the enabled libraries, which the hub reads; the canvas core holds none.
-    if (args.op === 'assets' || args.op === 'fetch') return this.assets(args);
+    // Asset search (#1731) spans the enabled libraries, which the hub reads; the canvas core holds none.
+    if (args.op === 'assets') return this.assets(args);
     this.packsNeeded = true;
     const call: Obj = { call: 'deep_kinds' };
     for (const [k, v] of Object.entries(args)) if (v !== null) call[k] = v;
@@ -381,12 +391,12 @@ export class HubCanvas {
   }
 
   /**
-   * deep_kinds `assets` and `fetch` (#1731): one ranked list over the enabled libraries' rows, and a fetch of one row
-   * by its library and id, held on your answer, refused naming why, or BLOCKED with one unblock ask.
+   * deep_kinds `assets` and deep_job `fetch` (#1731, #3525): one ranked list over the enabled libraries' rows, and a
+   * fetch of one row by its library and id, held on your answer, refused naming why, or BLOCKED with one unblock ask.
    */
-  private async assets(args: Obj): Promise<Obj> {
+  async assets(args: Obj): Promise<Obj> {
     const libraries = this.options.libraries();
-    if (!libraries) throw refuse('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', 'deep_kinds', true);
+    if (!libraries) throw refuse('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', args.op === 'fetch' ? 'deep_job' : 'deep_kinds', true);
     for (const k of Object.keys(args)) {
       const takes = args.op === 'assets' ? ['op', 'query', 'kind', 'size_m', 'license', 'limit'] : ['op', 'library', 'id', 'pack', 'asset'];
       if (args[k] !== null && args[k] !== undefined && !takes.includes(k)) throw refuse('unlisted_field', `/params/arguments/${k}`, `Leave out ${k}: ${String(args.op)} takes only ${takes.slice(1).join(', ')}.`, k);
@@ -505,8 +515,8 @@ export class HubCanvas {
     if (held) return held;
     const game = await this.gameAssets({ document: params.document });
     if (game.refused) return game.refused;
-    const packs = this.options.libraries()!.packs.all();
-    const rendered = await renderStill(game.call.document, params.still, this.options.root.evidence, packs);
+    const store = this.options.libraries()!.packs;
+    const rendered = await renderStill(game.call.document, params.still, this.options.root.evidence, store.all(), store.checks);
     const hash = (rendered.snapshots as Obj[] | undefined)?.[0]?.sha256;
     if (rendered.outcome !== 'presented' || typeof hash !== 'string') return { status: 'BLOCKED', cause: `No still could be drawn: ${JSON.stringify(rendered)}` };
     // The canvas store's bytes are rehashed before they leave the hub; neither an input path nor an output path
@@ -545,7 +555,8 @@ export class HubCanvas {
    * What the app has yet to draw: every revision presented since it last asked; or, as it connects or once it fell
    * behind, the newest of each document it hasn't taken, never the history (#1866).
    */
-  drawnBy(context: CallContext): Obj {
+  async drawnBy(params: Obj, context: CallContext): Promise<Obj> {
+    await this.recordRefused(params.refused);
     this.appSeen = Date.now();
     const app = context.conn ?? 0;
     const from = this.drawnUpTo.get(app) ?? -1;
@@ -557,6 +568,23 @@ export class HubCanvas {
     this.untaken = [];
     this.untakenFrom = this.presentations;
     return { presented };
+  }
+  private async recordRefused(refused: unknown): Promise<void> {
+    if (refused === undefined) return;
+    if (!Array.isArray(refused)) throw refuse('type', '/params/refused', 'Give refused as a list of {doc, rev, layer, reason}.', refused);
+    for (const [i, r] of refused.entries()) {
+      if (!isObj(r) || typeof r.doc !== 'string' || !/^[0-9A-Za-z]+$/.test(r.doc) || !Number.isSafeInteger(r.rev) || typeof r.layer !== 'string' || typeof r.reason !== 'string' || !r.reason) {
+        throw refuse('type', `/params/refused/${i}`, 'Give each refused layer as {doc, rev, layer, reason}.', r);
+      }
+      const key = `${r.doc}@${String(r.rev)}/${r.layer}: ${r.reason}`;
+      if (this.refusedLayers.has(key)) continue;
+      const ts = this.options.now();
+      await this.options.events.append(this.options.events.connection('core'), {
+        v: 1, id: ulid(ts), kind: 'layer.refused', ts, subject: `doc:${r.doc}`,
+        data: { doc: `doc:${r.doc}`, rev: Number(r.rev), layer: r.layer, reason: r.reason } as JsonValue,
+      });
+      this.refusedLayers.add(key);
+    }
   }
   close(): void { this.canvasCore?.close(); }
 }

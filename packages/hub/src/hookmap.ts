@@ -3,13 +3,15 @@
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
+import { planWindowSignature, spentWindows, type WindowReadings } from '@deepbuild/asks';
+import type { Runner } from '@deepbuild/runner';
 import { scrubText } from '@deepbuild/evidence';
-import { adapterOf, coveredBy, registry } from './adapter-facts.js';
-export { adapterOf, hubAdapters, registry } from './adapter-facts.js';
+import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
+export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './forge.js';
 import { countMcp } from './mcp-servers.js';
-import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type Parsed, type Plant } from './wire.js';
+import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
 
 /** The hub's moments an agent's own event names stand for, where the agent's differ from the hook names the core reads. */
 const MOMENTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -17,7 +19,7 @@ const MOMENTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   paseo: { 'agent.turn.after': 'Stop', 'agent.permission.before': 'PermissionRequest' },
 };
 const TOOL_KINDS = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'mcp', 'unknown'];
-const FROM = ['person', 'scheduled', 'subagent', 'session', 'continuation', 'unknown'];
+const FROM = ['person', 'scheduled', 'subagent', 'session', 'channel', 'continuation', 'unknown'];
 const ASKS = ['tool', 'plan', 'question', 'mode'];
 const ATTENTION = ['working', 'waiting', 'finished'];
 /**
@@ -151,8 +153,20 @@ function newest(name: string): string {
   const versions = ((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject;
   return Object.keys(versions).at(-1)!;
 }
+/**
+ * What a provider's facts say of the mode a turn started in (#3429), for a session paseo's plugin gates: one in which
+ * the agent approves its own calls, so paseo raises no request and no call reaches a guard; one that asks; or one the
+ * entry doesn't list, a snapshot that named none included, which is not known and never read as one that asks.
+ */
+function modeRead(provider: string, entry: JsonObject, mode: string, shown: string): ModeRead {
+  const modes = isObj(entry.modes) ? entry.modes : {};
+  const lists = (key: string): boolean => { const listed = modes[key]; return mode !== '' && Array.isArray(listed) && listed.includes(mode); };
+  if (lists('approvesOwnCalls')) return { code: 'mode_unchecked', reading: `This session runs ${provider} through paseo in its mode ${shown}, where the agent approves its own calls: no call is checked before it runs, and no guard entry is matched. Its turn's end is still checked.` };
+  if (lists('asks')) return { code: 'mode_asks', reading: `This session runs ${provider} through paseo in its mode ${shown}, which asks before each call: its calls are checked before they run.` };
+  return { code: 'mode_unknown', reading: `This session runs ${provider} through paseo in ${mode ? `the mode ${shown}` : 'a mode its snapshot does not name'}: mode not known. Its facts don't list it, so it isn't read as one that asks, and a call may run with no check before it. Its turn's end is still checked.` };
+}
 /** A model call as the agent's own transcript records it (#2019): a retry, with its attempt, most and cause, or the reply that ends the retries. */
-export interface ModelCall { outcome: 'retry' | 'reply'; attempt?: number; max?: number; cause?: string; at: number; record: string }
+interface ModelCall { outcome: 'retry' | 'reply'; attempt?: number; max?: number; cause?: string; at: number; record: string }
 /**
  * A transcript entry the agent's facts (`retries`) mark as its retry of a model call, or as the model's reply that
  * ends retries; read by the facts alone, never the agent's name or text. Undefined for any other entry.
@@ -208,7 +222,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   }
   const request = value as unknown as HookRequestLine;
   // A table's own entries only: a name every object has, such as constructor, is no agent and no event (#2043).
-  const name = Object.hasOwn(ADAPTERS, request.agent) ? ADAPTERS[request.agent] : undefined;
+  const name = adapterName(request.agent);
   if (!name) return { kind: 'refused', id, error: refusal('enum', '/agent', `No adapter maps ${request.agent}; send one of ${Object.keys(ADAPTERS).join(', ')}.`, request.agent) };
   if (!isObj(request.payload)) return { kind: 'refused', id, error: refusal('type', '/payload', "Send the agent's hook JSON object as the payload.", request.payload) };
   const payload = request.payload;
@@ -230,6 +244,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   if (request.notes) meta.notes = request.notes;
   if (request.stage) meta.stage = request.stage;
   if (request.heavy) meta.heavy = request.heavy;
+  if (request.event === 'SessionStart' && typeof request.inbox === 'string' && request.inbox) meta.inbox = request.inbox;
   const fields: NonNullable<HookMeta['fields']> = {};
   for (const key of ['prompt_id', 'prompt', 'error', 'agent_id', 'source', 'last_assistant_message', 'turn_id', 'file_path', 'model'] as const) if (str(payload[key])) fields[key] = str(payload[key]);
   // The agent's own title for the session (#2018), on one line, scrubbed as a prompt's text is.
@@ -243,9 +258,13 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
     for (const [key, field] of [['request', 'request_id'], ['kind', 'permission_kind'], ['behavior', 'behavior'], ['from', 'from']] as const) if (str(payload[field])) meta.paseo[key] = str(payload[field]);
     // A provider the facts have no entry for is watch-only, and says which facts it lacks (#55).
     const providers = (registry().get(name).facts as JsonObject).providers;
-    if (!isObj(providers) || !isObj(providers[provider])) {
+    const entry = isObj(providers) ? providers[provider] : undefined;
+    if (!isObj(entry)) {
       meta.watchOnly = true;
       meta.paseo.lacks = `This session runs ${provider || 'an unnamed provider'} through paseo, which DeepBuild's paseo facts have no entry for, so it is watch-only: nothing is held, answered or sent for it, while its fail_closed guard entries still deny. The facts it lacks: bridge (its pinned bridge version), permissions (its permission quirks), modelCheck (the check of the exact model before the first prompt) and timeouts.`;
+    } else if (request.event === 'agent.turn.before' && entry.hooks === 'plugin') {
+      // The turn of a session the plugin gates starts in the mode paseo's snapshot named (#3429).
+      meta.paseo.mode = modeRead(provider, entry, str(payload.mode), scrub(str(payload.mode)).slice(0, 200));
     }
   }
   const tool = str(payload.tool_name);
@@ -299,6 +318,11 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       data = { agent, worktree: meta.cwd || '-', branch: null, thread: meta.session || '-', loads: [] };
       // Which billing keys the agent had set, never their values.
       if (request.billing) data.billing = request.billing;
+      if (request.route) {
+        const route = routeAt(name, request.route, request.billing ?? {}, meta.transcript);
+        if (route) data.route = route;
+      }
+      if (meta.inbox) data.inbox = meta.inbox;
       fill = 'loads';
       v = 3;
       if (typeof mapped.parent === 'string' && mapped.parent) {
@@ -324,6 +348,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         data.disposition = 'handled';
         v = 2;
       }
+      if (data.from === 'channel') v = 2;
       break;
     }
     case 'tool.before':
@@ -509,6 +534,16 @@ function errorLine(error: string): string {
   return own.find((l) => /^(!|error\b|fatal\b|\w*(Error|Exception)\b)/i.test(l)) ?? own[0] ?? '';
 }
 
+function routeAt(name: string, route: Record<string, boolean>, billing: Record<string, boolean>, transcript: string): Record<string, boolean> | undefined {
+  const read = registry().get(name).routeAtStart;
+  if (!read) return undefined;
+  const env: Record<string, string | undefined> = {};
+  for (const [key, set] of Object.entries({ ...billing, ...route })) env[key] = set ? '1' : undefined;
+  const at = transcript.lastIndexOf('/sessions/');
+  env.CODEX_HOME = at > 0 ? transcript.slice(0, at) : undefined;
+  return read(env);
+}
+
 /** The loop fact a tool hook carries, by the agent's loop facts: wake-ups and crons once they ran, background subagents and commands, and monitors' watches. */
 export function loopFact(name: string, tool: string, event: string, payload: JsonObject, what: string): HookMeta['loop'] {
   if (event !== 'PostToolUse') return undefined;
@@ -552,4 +587,42 @@ function payloadCaller(payload: Record<string, unknown>): string | undefined {
   if (/[\\/]\.grok[\\/]/.test(transcript)) return 'grok';
   if (/[\\/]\.claude[\\/]projects[\\/]/.test(transcript)) return 'claude-code';
   return undefined;
+}
+
+export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
+  if (isObj((adapterOf(meta.agent)?.facts as JsonObject | undefined)?.install)) return undefined;
+  const name = ADAPTERS[meta.agent] ?? 'claude';
+  const adapter = registry().get(name);
+  const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;
+  const line = { v: 1 as const, agent: name, event: meta.event, seq: draft.seq ?? '0', id: draft.id, pid: meta.pid, ppid: meta.ppid, matched: [], payload: { session_id: meta.session, hook_event_name: meta.event, ...payload } as JsonValue };
+  return adapter.mapHook(line, version, transcript as JsonValue[]).events.find((e) => e.kind === draft.kind)?.data as Record<string, unknown> | undefined;
+}
+
+type PlanWindows = Pick<Runner, 'account' | 'windowsOf'> | undefined;
+const WINDOW_WORDS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' };
+
+export function planWindowsOf(runner: PlanWindows, blockSignature: string): WindowReadings | undefined {
+  const account = runner?.account('claude-code');
+  return account && planWindowSignature(account) === blockSignature ? runner!.windowsOf(account) : undefined;
+}
+
+export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, runner: PlanWindows, now: number, plant: Plant | undefined, says: (reading: string) => void): string | undefined {
+  const error = meta.fields?.error;
+  const everyLimit = plant === 'every-limit-spent';
+  if (data.cause !== 'rate_limited' || (meta.agent !== 'claude-code' && meta.agent !== 'claude') || !(error === 'rate_limit' || (everyLimit && error === 'overloaded'))) return undefined;
+  const account = runner?.account('claude-code');
+  const windows = [...(account ? runner!.windowsOf(account) ?? [] : [])];
+  if (!account || !windows.length) {
+    says('The plan window is unknown: this account has sent no window reading, so this stop reads as a rate limit.');
+    return undefined;
+  }
+  const last = spentWindows(windows, now, everyLimit ? 0 : undefined).at(-1);
+  if (!last) return undefined;
+  const [name, window] = last;
+  const fiveHourResets = windows.find(([other]) => other === 'five_hour')?.[1].resets;
+  const resets = plant === 'resumes-at-five-hour-reset' && fiveHourResets ? fiveHourResets : window.resets!;
+  data.cause = 'plan_window_spent';
+  data.plan_resets = resets;
+  says(`The ${WINDOW_WORDS[name] ?? name} plan window stopped this session at ${window.used}% used; it waits for the reset at ${new Date(resets).toISOString()}.`);
+  return planWindowSignature(account);
 }

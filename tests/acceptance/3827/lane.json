@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each file opens the supervisor in its own process and runs sandboxed packages through it, idle.test.ts installs and loads this repo's 14 packages, and wake-budget.test.ts times a sleeping package's start against 1 s", "timed": ["wake-budget.test.ts"], "slow": ["idle.test.ts"] }

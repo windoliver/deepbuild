@@ -11,7 +11,7 @@ A binary that links the crate starts each helper as a copy of itself with the ar
 - `src/lib.rs`: caps, the planted wrong programs, probing, decoding, proxies, the encode job and its MP4 muxer, `serve` and `Helper`.
 - `src/pipe.rs`: the helpers' framing, a JSON line then the raw bytes it names, and `Helper::feed`, `hear` and `take` (#157); `send` and `hear_within`, an encode job's open asked without waiting and heard later (#518).
 - `src/stream.rs`: the decode worker's `stream` op: a delivery's boxes, edits, times and sound, then each frame's luma or BGRA in presentation order (#157).
-- `src/mp4.rs`: the ISO base media file format: sample tables, edit lists read as FFmpeg reads them, sample entries, color boxes, data references, and a file's top-level boxes read without its samples.
+- `src/mp4.rs`: the ISO base media file format: sample tables, edit lists read as FFmpeg reads them, sample entries, color boxes, data references, and a file's top-level boxes read without its samples. A sample, chunk or run count that its box's bytes or the file's bytes can't back sizes no table: the movie keeps the box, the count and what the bytes back, and a probe or a stream of it is refused `count_unbacked`; the live view's worker ends on it, printing the refusal (#2044).
 - `src/color.rs`: the H.264 SPS's video signal, the written rule for untagged color, RGB conversion by the probe's matrix and range, the export's fixed-point NV12 and the colour probe pattern.
 - `src/wav.rs`: our own WAVE reader.
 - `src/audio.rs`: our own audio decoders (#503): a file's container by its first bytes, one track of packets, each
@@ -19,6 +19,9 @@ A binary that links the crate starts each helper as a copy of itself with the ar
   trimmed as FFmpeg trims them, integer samples to f32 as sample ÷ 2^(depth − 1), and the `unsupported_codec`
   refusal naming any other codec as ffprobe names it. MP4 audio is read by `mp4.rs` and decoded here, whole or
   streamed.
+- `src/sound.rs`: a sound file as a web player holds it (#294): WAV and AIFF PCM as their own bytes, FLAC as integers at
+  its depth, Opus as floats, and nothing else; the decode worker's `decode` with `held: true` answers its shape and
+  bytes without writing it, and the player's sound module decodes with the same code.
 - `src/flac.rs`: our own FLAC decoder, every FLAC file's: STREAMINFO and frames, samples in i64 so a 32-bit
   stream's 33-bit side channel is exact, and a score stem's loop points from its Vorbis comment (#154).
 - `src/chunks.rs`: AIFF, AIFF-C and CAF by their chunks; ASF only to name its codec. `src/ogg.rs`: Ogg's pages, a
@@ -39,9 +42,10 @@ A binary that links the crate starts each helper as a copy of itself with the ar
 serde_json, sha2 and image; libc on macOS. Platform frameworks are linked by name and called through their C interfaces. Of DeepBuild's crates it links two: `deep-canvas-cells`, whose emulator converts a terminal recording at import (#1967), and `deep-catalog`, the data module's catalog probe and the CSV reader the table probe shares (#194); no other: the canvas, the media module and the app reach it only through a helper process.
 
 The audio decoders (#503) are pure Rust, so the web player can build the same ones for wasm32: symphonia (only its
-MP3, Vorbis and ALAC decoders), rusty_aac (AAC-LC and HE-AAC v1 and v2) and opus-rs (Opus, a port of the reference
-decoder's float form, built without std so its math runs through the pure-Rust libm, which also scales Opus's
-output gain); FLAC is our own (`src/flac.rs`). The containers are read here. No platform decoder reads a listed audio
+MP3, Vorbis and ALAC decoders), rusty_aac (AAC-LC and HE-AAC v1 and v2) and opuscule (Opus, a port of the reference
+decoder's float form with no code written for one processor, built without std so its math runs through the pure-Rust
+libm, which also scales Opus's output gain, so the decode worker and the web player give the same samples, #294);
+FLAC is our own (`src/flac.rs`). The containers are read here. No platform decoder reads a listed audio
 format.
 
 ## Deviations

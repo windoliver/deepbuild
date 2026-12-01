@@ -56,6 +56,7 @@ export type Plant =
   | 'listen-without-members'
   // #1840: a person's deep_search that reads every decision, whatever scope it was saved at.
   | 'search-decisions-unfiltered'
+  | 'route-by-words' | 'note-as-owner-prompt'
   | 'writer-from-payload' | 'unlink-before-lock' | 'accept-stops-at-emfile' | 'ends-binding' | 'git-in-hook-handler' | 'commit-on-event-loop'
   // #3220's: a scan that keeps a run's first sample as its peak, an unread tree's peak recorded as 0, a check run on a key
   // admitted on its class's constant, on no number, on the pool alone or on one run's peak, and an agent's heavy command
@@ -108,14 +109,16 @@ export type Plant =
   // counting every accepted taste call as seen, or giving a run's whole median for both its halves.
   | 'unseen-reads-as-card' | 'folds-seen-unseen' | 'one-median-per-run'
   | 'bundle-raw-logs' | 'doctor-hides-token' | 'doctor-not-checked-first' | 'doctor-takes-any-flag' | 'stop-hold-wide-margin'
+  // #3548's: a hub that starts a new log file at each start and keeps the old ones.
+  | 'log-new-file-each-start'
   | 'answer-skips-held-stop' | 'stop-hold-releases-without-answer' | 'both-routes' | 'stop-hold-polls' | 'no-stop-count' | 'stop-count-never-resets'
   | 'waiter-never-wakes' | 'waiter-outlives-session' | 'waiter-gives-up-at-600s' | 'waiter-per-stop' | 'waiter-under-stop-only' | 'waiter-polls' | 'waiter-checks-every-5s'
   | 'delivered-on-waiter-exit' | 'wake-assumed' | 'delivered-to-dead-waiter' | 'routes-from-settings' | 'routes-kept-across-sessions'
   | 'ended-answer-to-worktree' | 'ended-answer-at-next-prompt'
   // #321's: a proceed that covers its turn's calls, holds for synced servers only, and holds filed as approving choices.
   | 'proceed-covers-turn' | 'holds-synced-only' | 'hold-as-choice'
-  // #1836's: a proceed's turn that a subagent's stop ends.
-  | 'proceed-ends-at-child-stop'
+  // #1836's and #2764's: a proceed's turn that a subagent's stop, or a Codex subagent's prompt, ends.
+  | 'proceed-ends-at-child-stop' | 'proceed-ends-at-child-prompt'
   // #23's: the agent's "always allow" picked, typed words saved as a decision, a
   // decision over the permission mode or before the guards, a rule's answer without its reason, and no rule copied.
   | 'permission-always-allow' | 'typed-saves-decision' | 'decision-over-mode' | 'decision-before-guard'
@@ -131,6 +134,7 @@ export type Plant =
   // #2018's: a `--why` built from a reading of its own, a BLOCKED row that names no one and no evidence, and a
   // reading that tries the stale row before needs you.
   | 'why-second-reading' | 'blocked-bare' | 'stale-before-ask'
+  | 'print-word-alone' | 'working-has-sentence' | 'word-holds-sentence'
   // #2019's: a reading that never reads a model-call retry, a FAIL read as sent back with no hold delivered, and a repeat
   // detector keyed on the command alone, one that notifies at every repeat, and one that raises an ask.
   | 'retry-reads-working' | 'sent-back-without-hold' | 'repeat-by-command' | 'repeat-notifies-each' | 'repeat-raises-ask'
@@ -145,6 +149,7 @@ export type Plant =
   // #2399's: a supervisor that records no refusal of a run's egress filter, one per operation whatever the target, or
   // keeps what it recorded without the run.
   | 'egress-refusals-unrecorded' | 'egress-refusal-once-per-operation' | 'egress-refusals-seen-without-run'
+  | 'wants-every-stand-in'
   | 'runs-disk-bytes'
   // #148's: a sync that writes each file as it plans it, replaces from the plan you were shown, keeps a file's original
   // again before each write, renames without flushing the folder, writes entries unchecked against the agent's facts, and
@@ -192,6 +197,8 @@ export type Plant =
   | 'whose-running-sessions-only'
   // #2648's: a hub that reads gates.json, notices.json and the agents' settings once, at its start.
   | 'reads-files-at-start-only'
+  // #1853's: an extension host that publishes a method with no case, which the walk through a running hub names.
+  | 'unwired-method'
   // #824's per-session reading: deep mcp loading the whole hub package, a waiter keeping its session's transcript, and
   // a platform that reads no process's memory.
   | 'mcp-loads-hub' | 'waiter-keeps-transcript' | 'sessions-no-memory-read'
@@ -347,6 +354,7 @@ export type Plant =
   // #1512's: a review whose rubric holds every rule the hub knows, whatever its scope, how it was known or what enforces
   // it, with no size bound; and a hub that holds the review kind but adds the review to no claim that opens a PR.
   | 'rubric-holds-every-rule' | 'review-without-caller'
+  | 'hold-raise-fails'
   // #2748's: a hub that runs every review pass whatever its scope, one that reads the passes from a file in the claim's
   // checkout, one that records a pass's findings and sends none back, one that sends back a finding on a line the
   // change didn't add or alter, and one that replays every PR on every claim, reading nothing as carried.
@@ -363,8 +371,12 @@ export type Plant =
   | 'reads-every-row' | 'page-hook-frame-per-event' | 'query-per-row'
   // #2060's: a key with no reading of the programs its check's command names, one that holds the run's own link to each,
   // one whose base run's holds none, and a reader that skips a program it can't find.
-  | 'key-leaves-out-programs' | 'key-holds-program-link' | 'program-readings-head-only' | 'skips-absent-program';
+  | 'key-leaves-out-programs' | 'key-holds-program-link' | 'program-readings-head-only' | 'skips-absent-program'
+  | 'loop-holds-receiver-alone' | 'names-other-session-for-unreported-address' | 'channel-without-count'
+  | 'drops-job-failure'
+  | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent';
 const PLANTS: readonly string[] = [
+  'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
   'statusline-user-settings-only', 'window-unknown-as-zero', 'window-carried-from-other-repo', 'sends-block-whole',
   'doctor-sums-per-file', 'doctor-counts-lines-only',
@@ -390,16 +402,18 @@ const PLANTS: readonly string[] = [
   'hooks-order-ours-first', 'log-raw-command',
   'matches-text', 'fail-closed-only-rules', 'installs-unchecked', 'trusts-hints', 'warn-as-block', 'unknown-as-block',
   'bundle-raw-logs', 'doctor-hides-token', 'doctor-not-checked-first', 'doctor-takes-any-flag', 'stop-hold-wide-margin',
+  'log-new-file-each-start',
   'answer-skips-held-stop', 'stop-hold-releases-without-answer', 'both-routes', 'stop-hold-polls', 'no-stop-count', 'stop-count-never-resets',
   'waiter-never-wakes', 'waiter-outlives-session', 'waiter-gives-up-at-600s', 'waiter-per-stop', 'waiter-under-stop-only', 'waiter-polls', 'waiter-checks-every-5s',
   'delivered-on-waiter-exit', 'wake-assumed', 'delivered-to-dead-waiter', 'routes-from-settings', 'routes-kept-across-sessions',
   'ended-answer-to-worktree', 'ended-answer-at-next-prompt',
-  'proceed-covers-turn', 'holds-synced-only', 'hold-as-choice', 'proceed-ends-at-child-stop',
+  'proceed-covers-turn', 'holds-synced-only', 'hold-as-choice', 'proceed-ends-at-child-stop', 'proceed-ends-at-child-prompt',
   'permission-always-allow', 'typed-saves-decision', 'decision-over-mode', 'decision-before-guard',
   'rule-without-reason', 'copies-no-standing-rules',
   'status-omits-commit', 'doctor-misses-hooks', 'on-stays-off',
   'status-second-order', 'status-own-word', 'status-unread-flipped', 'deep-second-count', 'inbox-no-default', 'inbox-adds-unread', 'status-row-leak', 'inbox-labels-only', 'needs-you-counts-defaulted',
   'why-second-reading', 'blocked-bare', 'stale-before-ask',
+  'print-word-alone', 'working-has-sentence', 'word-holds-sentence',
   'retry-reads-working', 'sent-back-without-hold', 'repeat-by-command', 'repeat-notifies-each', 'repeat-raises-ask',
   'doctor-healthy-fix',
   'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'claim-on-tool-calls',
@@ -424,6 +438,7 @@ const PLANTS: readonly string[] = [
   'failures-never-cleared',
   'whose-running-sessions-only',
   'reads-files-at-start-only',
+  'unwired-method',
   'mcp-loads-hub', 'waiter-keeps-transcript', 'sessions-no-memory-read',
   'repeat-reaches-you',
   'deep-wait-polls', 'stop-answers-waiting',
@@ -447,7 +462,7 @@ const PLANTS: readonly string[] = [
   'starts-on-every-green-stop', 'holds-every-loop-check', 'holds-claim-stop-for-loop', 'words-only-at-turn-start',
   'no-grace-window', 'holds-background-without-limit', 'caps-from-first-stop', 'rechecks-facts-at-stops-only', 'monitor-unread',
   'standin-value-in-env', 'env-loads-by-value', 'standin-every-host', 'run-ca-in-login-keychain',
-  'egress-refusals-unrecorded', 'egress-refusal-once-per-operation', 'egress-refusals-seen-without-run',
+  'egress-refusals-unrecorded', 'egress-refusal-once-per-operation', 'egress-refusals-seen-without-run', 'wants-every-stand-in',
   'waiting-first', 'ask-from-notification', 'waiting-as-working', 'legacy-readings-unread', 'legacy-table-skipped',
   'criteria-from-github-api', 'role-from-comment-text', 'every-author-collaborator', 'app-membership-as-collaborator',
   'spec-only-judges-early-claim', 'lint-number-only', 'lock-before-any-check',
@@ -476,7 +491,7 @@ const PLANTS: readonly string[] = [
   'installs-other-agent', 'closes-on-return',
   'drafted-spec-only', 'bootstrap-commands-only', 'failures-as-fail',
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',
-  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'search-decisions-unfiltered',
+  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
   'job-second-call', 'job-joiner-cancels-job', 'job-host-down-done', 'job-speech-tools-enum',
@@ -493,12 +508,15 @@ const PLANTS: readonly string[] = [
   'pass-skips-due-promise', 'state-pass-skips-due-promise', 'asks-without-tool-before',
   'hands-over-socket-chunk',
   'rubric-holds-every-rule', 'review-without-caller',
+  'hold-raise-fails',
   'runs-every-pass', 'passes-from-checkout', 'pass-findings-sent-nowhere', 'pass-sends-back-context', 'replays-every-claim',
   'canvas-world-built-once',
   'reply-cap-64kb', 'pager-drops-edge-row', 'refusal-schema-12000', 'unknown-client-64kb',
   'reads-every-row', 'page-hook-frame-per-event', 'query-per-row',
   'key-leaves-out-programs', 'key-holds-program-link', 'program-readings-head-only', 'skips-absent-program',
   'unseen-reads-as-card', 'folds-seen-unseen', 'one-median-per-run',
+  'drops-job-failure',
+  'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

@@ -138,6 +138,8 @@ export interface Root {
   confirmKey: string;
   /** Present while `deep restore` swaps a backup in, naming its folder: no hub starts until a restore finishes (#572). */
   restoring: string;
+  kept: string;
+  keeping: string;
 }
 export function rootOf(dir: string): Root {
   const at = resolve(dir);
@@ -157,6 +159,8 @@ export function rootOf(dir: string): Root {
     devices: join(at, 'devices.json'),
     confirmKey: join(at, 'confirm.key'),
     restoring: join(at, 'restore.pending'),
+    kept: join(at, 'replaced-record'),
+    keeping: join(at, 'replaced-record.moving'),
   };
 }
 

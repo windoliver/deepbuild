@@ -3,13 +3,13 @@
 // reads not_checked, never ok: the test prompt spends plan usage, so it runs only with --prompt. The exit status is
 // the one table's: 1 when any item failed, else 3 when any wasn't checked, else 0.
 import { execFile } from 'node:child_process';
-import { constants, existsSync, readFileSync, realpathSync, statfsSync } from 'node:fs';
+import { constants, existsSync, readFileSync, realpathSync, statfsSync, statSync } from 'node:fs';
 import { access } from 'node:fs/promises';
 import net from 'node:net';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFacts } from '@deepbuild/adapters';
+import { ADAPTERS, readFacts } from '@deepbuild/adapters';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { canvasItems } from './canvas-doctor.js';
 import { appFootprintItem } from './footprint-doctor.js';
@@ -18,9 +18,12 @@ import { call } from './client.js';
 import { deprecatedCalls, rpcTable } from './contracts.js';
 import { keychain } from './keychain.js';
 import { addedHosts } from './host-sessions.js';
-import { controlToken, hubAddress, installedRoot, underTemp } from './paths.js';
+import { controlToken, hubAddress, installedRoot, rootOf, underTemp } from './paths.js';
+import { sizeOf } from './disk.js';
 import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
+import { counted, rebuilding, replayingOf } from './replay.js';
+import { covered, listedPlugin, paseoCovered, paseoVersion, PLUGIN_ID, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { serviceFile } from './service.js';
 import { relationItems } from './setup.js';
 import { describe, unrunnable } from './hook-programs.js';
@@ -58,7 +61,7 @@ async function which(name: string, path: string): Promise<string | undefined> {
   }
   return undefined;
 }
-const facts = (agent: string): { billing?: { apiKeyVariables?: string[] } } => readFacts(`${agent}.facts.json`);
+const facts = (agent: string): { billing?: { apiKeyVariables?: string[] }; process: { binary: string } } => readFacts(`${agent}.facts.json`);
 /** A job is reported only at this many failures in a row (#909), so one blip stays quiet. */
 const JOB_FAILURES = 3;
 
@@ -82,8 +85,8 @@ async function firstFree(from: number, to: number): Promise<number | undefined> 
   return undefined;
 }
 
-/** Every item, in the order a person reads them; `prompt` sends each signed-in agent its test prompt. */
-export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boolean; cwd: string }): Promise<Item[]> {
+/** Every item, in the order a person reads them; `prompt` sends each signed-in agent its test prompt; `said` takes a sentence that can't wait for the items. */
+export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boolean; cwd: string; said?: (sentence: string) => void }): Promise<Item[]> {
   const root = installedRoot();
   const items: Item[] = [];
   const add = (item: string, agent: string, code: Item['code'], level: Item['level'], evidence: string, fix: string) => items.push({ item, agent, code, level, evidence, fix });
@@ -115,6 +118,12 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
     try {
       const reply = await call(socket, controlToken(socket), 'hub.health', {});
       if ('error' in reply) throw Error(`${reply.error.code}: ${reply.error.remediation}`);
+      // A hub whose record replays reads none of what follows until the replay ends (#3544): said at once, ahead of the items that take their time.
+      const replaying = replayingOf(reply.result);
+      if (replaying) {
+        options.said?.(rebuilding(replaying));
+        throw Error(`the hub is rebuilding its tables from the log, ${counted(replaying.replayed)} of ${counted(replaying.events)} events replayed, and reads its jobs, packs and notification setting once that ends`);
+      }
       const jobs = isObj(reply.result.jobs) ? reply.result.jobs : {};
       const failing = Object.entries(jobs).flatMap(([name, job]) => {
         const f = isObj(job) && isObj(job.failing) ? job.failing : undefined;
@@ -155,6 +164,12 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   } catch (error) {
     add('hub.disk', 'deepbuild', 'not_checked', 'skip', `the free space at ${root} couldn't be read: ${error instanceof Error ? error.message : String(error)}`, 'Check the disk by hand.');
   }
+  const kept = rootOf(root).kept;
+  if (existsSync(kept)) {
+    const at = statSync(kept);
+    const bytes = await sizeOf(kept);
+    add('record.kept', 'deepbuild', 'healthy', 'ok', `${kept} holds the record a restore replaced on ${new Date(at.birthtimeMs || at.mtimeMs).toISOString().slice(0, 10)}, ${(bytes / 1e6).toFixed(1)} MB`, `deep restore ${kept} puts it back; remove the folder once you no longer need it.`);
+  }
 
   items.push(serviceItem(root));
   // The ports a worktree's stack leases (env-local, from 3000 up): one must be free for the next stack.
@@ -190,8 +205,8 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   // Each agent's binary, version, sign-in and billing; Claude Code's token lifetime, test prompt and jobs' binary.
   const path = env.PATH ?? '';
   const loginPath = loginPathOf(root);
-  const [claude, codex] = await Promise.all([which('claude', path), which('codex', path)]);
-  await Promise.all([claudeItems(claude, loginPath, env, options.prompt, add), codexItems(codex, env, add)]);
+  const [claude, codex, paseo] = await Promise.all(['claude-code', 'codex', 'paseo'].map((agent) => which(facts(agent).process.binary, path)));
+  await Promise.all([claudeItems(claude, loginPath, env, options.prompt, add), codexItems(codex, env, add), paseo ? paseoItems(paseo, add) : undefined]);
   // The canvas: its GPU adapter and tier, a fixture rendered headless against its golden, and its verdict (#140).
   items.push(...(await canvasItems(env)));
   // The app's footprint beside the gauges for what it owns (#1431).
@@ -296,7 +311,7 @@ async function claudeItems(claude: string | undefined, loginPath: string | undef
     return;
   }
   const [version, signedIn, token, jobs] = await Promise.all([
-    ran(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which('claude', loginPath),
+    ran(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which(facts(agent).process.binary, loginPath),
   ]);
   const v = /(\d+\.\d+\.\d+[\w.-]*)/.exec(version?.out ?? '')?.[1];
   if (!v) add('claude.binary', agent, 'binary_missing', 'fail', `${claude} --version printed no version`, 'Reinstall Claude Code.');
@@ -369,11 +384,28 @@ async function codexItems(codex: string | undefined, env: NodeJS.ProcessEnv, add
   else add('codex.sign_in', agent, 'signed_out', 'fail', signedIn === 'signed_out' ? 'codex login status exits non-zero: not signed in' : "codex login status couldn't be read: not signed in", 'Run codex login.');
   billing(agent, 'Codex', env, add);
 }
+async function paseoItems(paseo: string, add: (...a: [string, string, Item['code'], Item['level'], string, string]) => void): Promise<void> {
+  const agent = 'paseo';
+  const [read, listed, unresolved] = await Promise.all([paseoVersion(paseo, 30_000), listedPlugin(paseo, 30_000), sourceProblem(30_000)]);
+  if ('unread' in read) add('paseo.binary', agent, 'binary_missing', 'fail', read.unread, 'Reinstall paseo.');
+  else if (!paseoCovered(read.version)) add('paseo.binary', agent, 'version_uncovered', 'fail', `${paseo} is paseo ${read.version}, not a version DeepBuild's plugin covers (${covered()}): paseo refuses to load the plugin, so agents with no hooks of their own run there ungated`, `Install a paseo the facts cover (${covered()}), or a DeepBuild that covers ${read.version}.`);
+  else add('paseo.binary', agent, 'healthy', 'ok', `${paseo} is paseo ${read.version}, which DeepBuild's plugin covers`, 'Nothing to do.');
+  if ('unread' in listed) add('paseo.plugin', agent, 'not_checked', 'skip', `${listed.unread}, so whether paseo loaded DeepBuild's plugin wasn't read`, "Start paseo's daemon, then run deep doctor again.");
+  else if (!listed.plugin) add('paseo.plugin', agent, 'hooks_missing', 'fail', `paseo lists no plugin ${PLUGIN_ID}, so agents with no hooks of their own run there ungated`, 'Run `deep setup`, which installs it through paseo plugin install.');
+  else {
+    const problem = pluginProblem(listed.plugin);
+    if (!problem) add('paseo.plugin', agent, 'healthy', 'ok', `paseo lists its plugin ${PLUGIN_ID} installed, enabled and loaded`, 'Nothing to do.');
+    else if (listed.plugin.status === 'disabled' || listed.plugin.enabled === false) add('paseo.plugin', agent, 'hooks_disabled', 'fail', problem, `Run \`paseo plugin enable ${PLUGIN_ID}\`.`);
+    else add('paseo.plugin', agent, 'not_loaded', 'fail', problem, 'Fix what paseo names, then run `paseo plugin reload deepbuild`.');
+  }
+  if (unresolved) add('paseo.source', agent, 'source_unresolved', 'fail', `${unresolved}, so deep setup can't install the plugin`, 'Update DeepBuild to a release whose plugin source resolves.');
+  else add('paseo.source', agent, 'healthy', 'ok', `the plugin's source ${pluginSource()} resolves`, 'Nothing to do.');
+}
 /** A billing key set where your sessions start makes them bill an API account; never shows its value. */
 function billing(agent: string, name: string, env: NodeJS.ProcessEnv, add: (...a: [string, string, Item['code'], Item['level'], string, string]) => void): void {
   const set = (facts(agent).billing?.apiKeyVariables ?? []).filter((k) => env[k]);
-  for (const key of set) add(`${agent === 'codex' ? 'codex' : 'claude'}.billing`, agent, 'billing_api_key', 'warn', `${key} is set in the shell your sessions start from, so ${name} sessions bill an API account, not your plan`, `Unset ${key} where you start sessions if you mean to use your plan.`);
-  if (!set.length) add(`${agent === 'codex' ? 'codex' : 'claude'}.billing`, agent, 'healthy', 'ok', `no API billing variable is set, so ${name} sessions use your plan`, 'Nothing to do.');
+  for (const key of set) add(`${ADAPTERS[agent]}.billing`, agent, 'billing_api_key', 'warn', `${key} is set in the shell your sessions start from, so ${name} sessions bill an API account, not your plan`, `Unset ${key} where you start sessions if you mean to use your plan.`);
+  if (!set.length) add(`${ADAPTERS[agent]}.billing`, agent, 'healthy', 'ok', `no API billing variable is set, so ${name} sessions use your plan`, 'Nothing to do.');
 }
 /** When your Claude Code sign-in token expires: the Keychain item, or the credentials file where there is no Keychain. */
 async function tokenExpiry(env: NodeJS.ProcessEnv): Promise<number | undefined> {
@@ -472,7 +504,7 @@ export async function doctorCommand(args: readonly string[], also: () => Promise
   }
   const json = args.includes('--json');
   const agents: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', deepbuild: 'DeepBuild' };
-  const items = [...(await doctorItems(process.env, { prompt: args.includes('--prompt'), cwd: process.cwd() })), ...(await also())];
+  const items = [...(await doctorItems(process.env, { prompt: args.includes('--prompt'), cwd: process.cwd(), said: (sentence) => process.stderr.write(`${sentence}\n`) })), ...(await also())];
   // A person reads `Fix:` only where something needs fixing, and how to check an item that wasn't (#1455).
   const fixes = (i: Item) => i.level === 'warn' || i.level === 'fail' || (plant() === 'doctor-healthy-fix' && i.item === 'hub.socket');
   const next = (i: Item) => (fixes(i) ? `\n  Fix: ${i.fix}` : i.code === 'not_checked' ? `\n  To check: ${i.fix}` : '');

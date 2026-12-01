@@ -5,11 +5,11 @@ import type { EvidenceStore } from '@deepbuild/evidence';
 import type { Checkouts } from '@deepbuild/gate';
 
 interface RetentionOptions {
-  raw(query: string): Promise<unknown[]>;
+  raw(query: string, values?: readonly string[]): Promise<unknown[]>;
   store: EvidenceStore;
   checkouts: Checkouts;
-  /** Decisions, verdicts and notices' retained series evidence, as the extension host reads it. */
-  cited(): Promise<Set<string>>;
+  /** Of the files `among` names, those decisions, verdicts, notices and state reads cite, as the extension host reads them. */
+  cited(among: readonly string[]): Promise<Set<string>>;
   /** The planted wrong program: nothing is cited, so nothing is kept. */
   keepNothing: boolean;
   /** Records each file the pass removed. */
@@ -21,31 +21,35 @@ interface RetentionOptions {
  * CI logs ci.archived links, which outlive the forge's own retention only if ours keeps them.
  */
 export async function retain(o: RetentionOptions): Promise<void> {
-  const cited = o.keepNothing ? new Set<string>() : await o.cited();
-  if (!o.keepNothing) {
-    const readings = (await o.raw("SELECT evidence FROM events WHERE kind = 'reading.recorded' AND evidence IS NOT NULL")) as { evidence: string }[];
-    for (const row of readings) for (const sha of JSON.parse(row.evidence) as string[]) cited.add(sha);
-  }
-  const linked = (await o.raw("SELECT json_extract(data, '$.evidence') AS sha FROM events WHERE kind = 'transcript.archived'")) as { sha: string | null }[];
-  const logs = (await o.raw("SELECT evidence FROM events WHERE kind = 'ci.archived' AND evidence IS NOT NULL")) as { evidence: string }[];
-  const archived = new Set([...linked.flatMap((r) => (r.sha ? [r.sha] : [])), ...logs.flatMap((r) => JSON.parse(r.evidence) as string[])]);
+  const held = await snapshotEvidence(o).catch(() => undefined);
+  const among = JSON.stringify([...new Set([...o.store.expiring(), ...(held?.shas ?? [])])]);
+  const cites = async (kinds: string) => ((await o.raw(`SELECT hash FROM cites WHERE hash IN (SELECT value FROM json_each(?)) AND kind IN (${kinds})`, [among])) as { hash: string }[]).map((r) => r.hash);
+  const cited = o.keepNothing ? new Set<string>() : await o.cited(JSON.parse(among) as string[]);
+  if (!o.keepNothing) for (const sha of await cites("'reading.recorded'")) cited.add(sha);
+  const archived = new Set(await cites("'transcript.archived', 'ci.archived'"));
   const { removed } = await o.store.retain({ cited, archived });
   for (const sha256 of removed) await o.removed(sha256).catch(() => undefined);
-  await pruneSnapshots(o, cited).catch(() => undefined);
+  if (held) await pruneSnapshots(o, cited, held.rows).catch(() => undefined);
+}
+
+type Held = { sha: string | null; evidence: string }[];
+async function snapshotEvidence(o: RetentionOptions): Promise<{ rows: Held; shas: string[] }> {
+  const runs = (await o.raw('SELECT commit_sha AS sha, evidence FROM runs WHERE evidence IS NOT NULL')) as Held;
+  const verdicts = (await o.raw("SELECT json_extract(data, '$.commit') AS sha, evidence FROM events WHERE kind = 'verdict.made' AND evidence IS NOT NULL")) as Held;
+  const rows = [...runs, ...verdicts];
+  return { rows, shas: rows.flatMap((r) => JSON.parse(r.evidence) as string[]) };
 }
 /**
  * Lets go of the snapshots nothing holds (#31): an open claim's (no verdict, its task not closed), an open ask's, and
  * any with evidence a verdict or decision cites. Empty output is one hash for every run, so it holds none.
  */
-async function pruneSnapshots(o: RetentionOptions, cited: ReadonlySet<string>): Promise<void> {
+async function pruneSnapshots(o: RetentionOptions, cited: ReadonlySet<string>, held: Held): Promise<void> {
   const open = (await o.raw('SELECT DISTINCT r.commit_sha AS sha FROM runs r JOIN claims c ON c.id = r.claim_id LEFT JOIN tasks t ON t.task_ref = c.subject_ref WHERE c.verdict_id IS NULL AND t.closed IS NULL')) as { sha: string | null }[];
   const asks = (await o.raw("SELECT pinned_to FROM asks WHERE status IN ('open', 'later')")) as { pinned_to: string | null }[];
-  const runs = (await o.raw('SELECT commit_sha AS sha, evidence FROM runs WHERE evidence IS NOT NULL')) as { sha: string | null; evidence: string }[];
-  const verdicts = (await o.raw("SELECT json_extract(data, '$.commit') AS sha, evidence FROM events WHERE kind = 'verdict.made' AND evidence IS NOT NULL")) as { sha: string | null; evidence: string }[];
   const empty = sha256Hex(new Uint8Array());
   const pins = asks.flatMap((a) => { const pin = JSON.parse(a.pinned_to ?? 'null') as { kind: string; ref: string } | null; return pin?.kind === 'commit' ? [pin.ref] : []; });
   await o.checkouts.prune({
     open_claims: open.flatMap((r) => (r.sha ? [r.sha] : [])), open_asks: pins,
-    kept_evidence: [...runs, ...verdicts].flatMap((r) => (r.sha && (JSON.parse(r.evidence) as string[]).some((sha) => sha !== empty && cited.has(sha)) ? [{ snapshot: r.sha, behind_decision: true }] : [])),
+    kept_evidence: held.flatMap((r) => (r.sha && (JSON.parse(r.evidence) as string[]).some((sha) => sha !== empty && cited.has(sha)) ? [{ snapshot: r.sha, behind_decision: true }] : [])),
   });
 }

@@ -583,8 +583,6 @@ impl Vehicles {
         let rb = &mut world.bodies[h];
         rb.set_linvel(v0, false);
         rb.set_angvel(w0, false);
-        // Rapier keeps a torque from step to step until it is reset; `push` resets forces only.
-        rb.reset_torques(false);
         // Each touching wheel's spring push and grip impulse: the controller's on static ground;
         // on a body that isn't, its damper and grip read the chassis's velocity less that body's.
         let pushes: Vec<(f32, f32, Option<RigidBodyHandle>)> = c
@@ -679,7 +677,7 @@ impl Vehicles {
             let room = most - side.abs();
             let ahead = (-forward.dot(along) / braking).clamp(-left, left);
             let aside = (-axle.dot(along) / touching).clamp(-room, room);
-            let both = ahead.hypot(aside);
+            let both = deep_canvas::ops::hypot(f64::from(ahead), f64::from(aside)) as f32;
             let within = if both > most { most / both } else { 1.0 };
             if ahead != 0.0 {
                 rb.add_force_at_point(forward * (ahead * within), p, false);

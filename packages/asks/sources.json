@@ -1566,6 +1566,43 @@
     }
   },
   {
+    "source": "extension.choice",
+    "kind": "choice",
+    "fixture": {
+      "ask": {
+        "kind": "choice",
+        "may_answer": "trusted_path",
+        "question": "Show the weather for home or for work?",
+        "options": [
+          {
+            "id": "home",
+            "label": "Home",
+            "decision": "none"
+          },
+          {
+            "id": "work",
+            "label": "Work",
+            "decision": "none"
+          }
+        ],
+        "recommended": "home",
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "home",
+        "provisional": false,
+        "owner": "you",
+        "key": "0b68e2ff8a1045d156e9951dd26f8eea9f25a65e1a0ec365cf0a65364ad31b03",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "f99b1a47a7b50a87a18927c5d036025fb3dd80eb3de61100ac280b79467654ac"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
     "source": "action.change",
     "kind": "authority",
     "fixture": {
@@ -2517,6 +2554,43 @@
         "pinned_to": {
           "kind": "commit",
           "ref": "0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
+    "source": "approval.needed",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "trusted_path",
+        "question": "Approve commit 0123456789ab's change to tests/acceptance/7/lane.json? A signed approval this run needs.",
+        "options": [
+          {
+            "id": "signed",
+            "label": "I signed and pushed the approval",
+            "decision": "none"
+          },
+          {
+            "id": "later",
+            "label": "Not now",
+            "decision": "none"
+          }
+        ],
+        "recommended": "signed",
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "later",
+        "provisional": false,
+        "owner": "you",
+        "key": "7c1d4f6a8c0e1a3c5e7a9b1d3f5a7c9e1b3d5f7a9c1e3a5c7e9b1d3f5a7c9e1b",
+        "pinned_to": {
+          "kind": "commit",
+          "ref": "0123456789abcdef0123456789abcdef01234567"
         }
       },
       "at_deadline": {

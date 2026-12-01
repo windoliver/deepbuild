@@ -1,0 +1,12 @@
+{
+  "docs/canvas-primitives.md": [
+    {
+      "find": [
+        "| Writer kind, bands | Closed enums; Band | closed: ring | Who draws where, with the question card last. Reopens: never | nothing |"
+      ],
+      "wrong": [
+        "| Writer kind, bands | Closed enums; Band | closed: record | Who draws where, with the question card last. Reopens: never | nothing |"
+      ]
+    }
+  ]
+}

@@ -34,12 +34,6 @@ export const TYPED_RULE = /(?:^|\s)rule:[ \t]*([^\n]*?)\.(?=\s|$)/gi;
 
 export const RULES_HEAD = 'Your rules, which DeepBuild gives every agent (from your rule files, the rules you typed and your decisions)';
 
-/** A process running Codex's own binary, by the path it was started from. */
-export const CODEX_BINARY = /^(?:\S*\/)?codex(?:-[^\s/]+)?(?:\s|$)/;
-
-/** A Claude Code process: its native binary (`claude`, `claude.exe`, `claude/versions/<version>`) or its npm entry. */
-export const CLAUDE_BINARY = /^(?:\S*\/)?claude(?:\.exe)?(?:\s|$)|^\S*\/claude\/versions\/[^\s/]+(?:\s|$)|@anthropic-ai\/claude-code\//;
-
 export const HOUR = 3_600_000;
 
 /** The least time between two appends of one running job's row (#1925), however fast its tool counts. */
@@ -79,8 +73,6 @@ export const REACHED = 10_000;
 /** The reading a session gets for a turn with tool calls none of whose hooks reached the hub. */
 export const HOOKS_MISSING = 'hooks not reaching DeepBuild';
 
-export const TRANSCRIPT_STEP = 64 * 1024 * 1024;
-
 /** How long after the hub reads a turn's end it judges whether any of the turn's hooks reached it. */
 export const TURN_GRACE = 100;
 
@@ -114,8 +106,7 @@ export const SLEPT = 10_000;
 /** How soon after a hook's reply the transcript is read for the answers it carried (#906). */
 export const SHOWN_SOON = 2_000;
 
-/** What only an answer's own text says, as the transcript shows it in a turn (#906). */
-export const said = (ask: string) => `Your answer to ask:${ask}`;
+export { said } from './answers.js';
 
 /** The most transcript entries of one turn the core keeps for its stop's records. */
 export const TURN_ENTRIES = 5_000;
@@ -141,9 +132,6 @@ export const machineLoad = (): { load: number; cores: number } => {
 
 /** How many ended sessions the core still answers for, newest first. */
 export const ENDED_KEPT = 64;
-
-/** The agents whose hooks run Claude Code's entries but who aren't Claude Code: never a session's asks or claims. */
-export const FOREIGN = new Set(['cursor', 'grok']);
 
 /** The agents whose adapter has no route to hold a prompt at its submit: pi's package and paseo's plugin take none (#40, #55). */
 export const HOLDS_NO_PROMPT = new Set(['pi', 'paseo']);
@@ -226,14 +214,14 @@ export const backgrounded = (what: string[]): string => what.map((w) => `\`${w.l
 /** The tool kinds that only read: a turn of them alone, begun by your question, is an answer. */
 export const READS = new Set(['read', 'search', 'fetch']);
 
-/** What Claude Code queues for another session's message, a subagent's report or a task's notice: never typed. */
-export const AUTOMATIC_QUEUED = /<task-notification>|^\s*<(?:cross-session-message|agent-message)\b/;
+/** What Claude Code queues for another session's message, a subagent's report, a task's notice or a channel's event (#3405): never typed. */
+export const AUTOMATIC_QUEUED = /<task-notification>|^\s*<(?:cross-session-message|agent-message|channel)\b/;
 
 /**
  * What `<dir>/rules.json` says calls do: the effect classes each `effect:` guard entry stands for, by the entry's
  * name, and the class its `classes` give a tool, as deep-hook reads them.
  */
-export let rulesSeen: { key: string; value: ReturnType<typeof readEffects> } | undefined;
+let rulesSeen: { key: string; value: ReturnType<typeof readEffects> } | undefined;
 
 export function effectEntries(dir: string): ReturnType<typeof readEffects> {
   const file = join(dir, 'rules.json');
@@ -242,7 +230,7 @@ export function effectEntries(dir: string): ReturnType<typeof readEffects> {
   return rulesSeen.value;
 }
 
-export function readEffects(dir: string): { effects: Map<string, string[]>; tools: Map<string, string> } {
+function readEffects(dir: string): { effects: Map<string, string[]>; tools: Map<string, string> } {
   const effects = new Map<string, string[]>();
   const rules = readJson(join(dir, 'rules.json'));
   const entries = isObj(rules) && isObj(rules.entries) ? rules.entries : rules;
@@ -304,7 +292,7 @@ export function continueText(because: string, task: string | null): string {
       : 'DeepBuild: this turn stopped on a dropped connection or an overloaded service. Continue where you left off; this is its one automatic continue.';
 }
 
-export function withAppend(record: RecordStore, append: RecordStore['append']): RecordStore {
+function withAppend(record: RecordStore, append: RecordStore['append']): RecordStore {
   return new Proxy(record, {
     get: (target, key) => {
       if (key === 'append') return append;

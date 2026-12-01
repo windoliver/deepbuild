@@ -1,0 +1,10 @@
+{
+ "fixture": "print.engraving.3d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "26fbf7c4c6ecfc8401401cd949ca897354abe3fb54c4b9f2f361e607ffdc8c99"
+}

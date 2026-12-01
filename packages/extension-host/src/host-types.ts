@@ -24,7 +24,7 @@ export interface KitRun { slot: string; fill: string; verdict: 'PASS' | 'FAIL' |
 export interface ProjectView { name: string; extension: string; commands: { name: string; action: string }[] }
 
 /** A view of a package you installed, as the app mounts it (#1454): its panel's folder, its pages, and what panel@1 said of these bytes, if it ran. */
-export interface InstalledView extends ProjectView { version: string; folder: string; area: string; pages: { name: string; param: string; values?: string[] }[]; kit: KitRun['verdict'] | null; /** The kit revision these bytes were held to, and what the current one would refuse in them (#3233); absent where the kit kept none. */ revision?: number; reading?: string }
+export interface InstalledView extends ProjectView { version: string; folder: string; area: string; /** Where its panel's script may run (#358): only `shipped` runs in the app's process. */ origin: 'shipped' | 'plugin' | 'agent_built'; pages: { name: string; param: string; values?: string[] }[]; kit: KitRun['verdict'] | null; /** The kit revision these bytes were held to, and what the current one would refuse in them (#3233); absent where the kit kept none. */ revision?: number; reading?: string }
 
 export interface Installed { id: string; version: string; folder: string; digest: string; builtBy: string | null; project: string | null; kits: KitRun[] }
 
@@ -58,7 +58,7 @@ export interface Manifest {
 /** An install: also the check kinds it holds, its own until a package that replaces one installs. */
 export interface Entry extends Installed { grant: { record: string[]; text?: boolean; projects?: string[]; hosts?: HostGrant[]; docs?: string[] }; holds: string[]; jobs?: HeldJobs }
 
-export type Ask = (method: string, params: unknown) => Promise<unknown>;
+type Ask = (method: string, params: unknown) => Promise<unknown>;
 
 /** A store a piece declared (#363): the generation its items are held to, their check against its schema, and its quota in bytes (#365). */
 export interface Store { generation: number; check: (value: unknown) => string | undefined; quota: number | null }

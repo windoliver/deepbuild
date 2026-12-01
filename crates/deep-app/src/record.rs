@@ -15,7 +15,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -23,6 +23,10 @@ use sha2::{Digest, Sha256};
 
 use crate::hub::{HubClient, HubError};
 use crate::states::{closes, handle, Table};
+
+mod hub_watch;
+pub use hub_watch::HubWatch;
+mod opening;
 
 /// Once a session holds this many open asks, its further asks fold into one exception.
 pub const FOLD_AFTER: usize = 5;
@@ -61,56 +65,6 @@ const SLOWLY: u64 = 30_000;
 /// (#1461), so a short hiccup never flashes.
 pub const SHOW_AFTER: u64 = 400;
 pub const SHOW_FOR: u64 = 400;
-
-/// When to read the hub, and whether it answered the last read.
-#[derive(Debug, Default)]
-pub struct HubWatch {
-    /// Since when reads have failed, and when to try next.
-    down: Option<(u64, u64)>,
-    /// Since when the window has said the hub isn't answering, and since when it's been down.
-    shown: Option<(u64, u64)>,
-}
-
-impl HubWatch {
-    /// Reads at `now` unless the hub is down and its next try isn't due; `read` says whether it answered. Until a
-    /// down hub has been down [`SHOW_AFTER`], it's tried again at every tick.
-    pub fn tick(&mut self, now: u64, read: impl FnOnce() -> bool) {
-        if self.down.is_some_and(|(_, next)| now < next) {
-            return;
-        }
-        let answered = read();
-        // #1461's planted watch says the hub is down at the first read that gets no answer.
-        let first_miss = crate::plain::planted("down-at-first-miss");
-        self.down = (!answered).then(|| {
-            let since = self.down.map_or(now, |(since, _)| since);
-            let wait = match now - since {
-                gone if gone < SHOW_AFTER => 0,
-                gone if gone < SLOW_AFTER => RETRY,
-                _ => SLOWLY,
-            };
-            (since, now + wait)
-        });
-        match self.down {
-            Some((since, _))
-                if (first_miss || now - since >= SHOW_AFTER) && self.shown.is_none() =>
-            {
-                self.shown = Some((now, since));
-            }
-            None if self.shown.is_some_and(|(at, _)| now >= at + SHOW_FOR) => self.shown = None,
-            _ => {}
-        }
-    }
-
-    /// Whether the window says the hub isn't answering.
-    pub fn down(&self) -> bool {
-        self.shown.is_some()
-    }
-
-    /// Since when the hub it says isn't answering has been down.
-    pub fn since(&self) -> Option<u64> {
-        self.shown.map(|(_, since)| since)
-    }
-}
 
 /// The record as of one start ID and one `log_pos`.
 #[derive(Clone, Debug, Default)]
@@ -449,7 +403,7 @@ impl View {
 #[derive(Default)]
 pub struct RecordReader {
     socket: PathBuf,
-    token_file: PathBuf,
+    token_file: Option<PathBuf>,
     client: Option<HubClient>,
     view: View,
     /// The notification setting the hub should hold.
@@ -465,40 +419,6 @@ pub struct RecordReader {
 }
 
 impl RecordReader {
-    /// A reader that hasn't tried the hub yet: its first [`poll`](RecordReader::poll) connects.
-    pub fn unopened(socket: &Path, token_file: &Path) -> RecordReader {
-        RecordReader {
-            socket: socket.to_path_buf(),
-            token_file: token_file.to_path_buf(),
-            ..RecordReader::default()
-        }
-    }
-
-    /// Issue #1172: as [`RecordReader::unopened`], for the window: its sidebar and session pages read the folded
-    /// record, so each new read also folds what the record held before the app or the hub started. Issue #41: it
-    /// calls nothing on a hub whose hello doesn't cover what the app calls.
-    pub fn unopened_folded(socket: &Path, token_file: &Path) -> RecordReader {
-        RecordReader {
-            folds: true,
-            checks: true,
-            ..RecordReader::unopened(socket, token_file)
-        }
-    }
-
-    /// Connects as the app, does its reads and subscribes after the `log_pos` they reflect.
-    pub fn open(socket: &Path, token_file: &Path) -> Result<RecordReader, HubError> {
-        let mut reader = RecordReader::unopened(socket, token_file);
-        reader.connect()?;
-        Ok(reader)
-    }
-
-    /// As [`RecordReader::open`], folded as [`RecordReader::unopened_folded`] is.
-    pub fn open_folded(socket: &Path, token_file: &Path) -> Result<RecordReader, HubError> {
-        let mut reader = RecordReader::unopened_folded(socket, token_file);
-        reader.connect()?;
-        Ok(reader)
-    }
-
     /// Tells the hub the app's notification setting, now if connected and on every connection after.
     fn report(&mut self, setting: &'static str) {
         if self.setting != Some(setting) {
@@ -591,7 +511,7 @@ impl RecordReader {
     /// Connects, redoing the reads when the hub's start ID isn't the view's, and subscribes after the view's
     /// `log_pos`.
     fn connect(&mut self) -> Result<(), HubError> {
-        let token = std::fs::read_to_string(&self.token_file)?;
+        let token = self.token()?;
         let mut client = HubClient::connect(&self.socket)?;
         if self.checks {
             let covered = client.covers_app();
@@ -1003,7 +923,9 @@ pub fn take_unseen() -> Vec<Value> {
 /// One call to the hub on the one reader's connection; `None` when no hub is connected or it refused.
 pub fn call(method: &str, params: Value) -> Option<Value> {
     // #1498: a replica's copy of the hub hosts the canvas core a session's page reads, in place of a socket.
-    if let Some(local) = crate::hub::local().filter(|_| method == "canvas.user") {
+    if let Some(local) =
+        crate::hub::local().filter(|_| matches!(method, "canvas.user" | "agents.read"))
+    {
         return local(method, &params).ok();
     }
     READER.with(|cell| match cell.borrow_mut().as_mut() {

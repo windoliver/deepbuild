@@ -23,8 +23,13 @@ use crate::hub::HubError;
 use crate::question::{self, Controller, Did, Input, Phase, Row, Target};
 use crate::trusted_input::{delivered, PressEdge};
 
+/// A picture the card judges was replaced while it shows (#3234): the document one of its asks is pinned to got a
+/// new revision (`doc.patched`). The card reads its asks again, and a new hash counts as not shown. Whether it did.
+mod catch_up;
 mod look;
 pub(crate) use look::look;
+mod ask_page;
+pub use ask_page::{AskPage, ASK_PAGE};
 
 thread_local! {
     /// Where the next card is presented, in window points.
@@ -36,6 +41,9 @@ thread_local! {
 
 /// The app's prompt builder: every prompt the window shows is a question card.
 pub fn init(cx: &mut App) {
+    MADE.with(|made| *made.borrow_mut() = None);
+    SHOWN.with(|shown| *shown.borrow_mut() = None);
+    FOCUS.with(|focus| *focus.borrow_mut() = None);
     cx.set_prompt_builder(|_, question, _, options, handle, window, cx| {
         let bounds = AT.with(|at| at.borrow_mut().take()).unwrap_or_else(|| {
             let size = window.viewport_size();
@@ -95,6 +103,7 @@ thread_local! {
     static KEY_AT: RefCell<Option<String>> = const { RefCell::new(None) };
     /// You moved the keyboard off the card (Esc, F6, ⌘K, ⌘N): it no longer takes it back each frame (#1462).
     static LET_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static KEPT: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// The card stops keeping the keyboard: you moved it elsewhere, with the ask left open and its words kept.
@@ -124,9 +133,38 @@ pub fn focus_id(window: &Window) -> Option<String> {
 
 /// ⌘Z: the shown card's Undo while it is live (#1807), a press like any other.
 pub fn undo(window: &mut Window, cx: &mut App) {
-    let _ = window;
-    if let Some((_, shown)) = SHOWN.with(|cell| cell.borrow().clone()) {
-        shown.update(cx, |card, cx| card.press_key(Target::Undo, cx));
+    if let Some(card) = shown()
+        .map(|(_, card)| card)
+        .filter(|card| undo_live(card, cx))
+    {
+        card.update(cx, |card, cx| card.press_key(Target::Undo, cx));
+        return;
+    }
+    let now = crate::views::now();
+    let last = crate::list::read_now(now)
+        .0
+        .iter()
+        .filter(|ask| ask.status == "answered")
+        .max_by_key(|ask| ask.applies)
+        .map(|ask| ask.handle.clone());
+    if let Some(ask) = last {
+        undo_ask(&ask, window, cx);
+    }
+}
+
+fn undo_live(card: &Entity<Card>, cx: &App) -> bool {
+    card.read(cx)
+        .controller
+        .as_ref()
+        .is_some_and(Controller::undo_live)
+}
+
+pub fn undo_ask(ask: &str, window: &mut Window, cx: &mut App) {
+    if crate::open::open(&crate::address::Address::ask(ask), window, cx).is_err() {
+        return;
+    }
+    if let Some(card) = showing(cx).filter(|card| undo_live(card, cx)) {
+        card.update(cx, |card, cx| card.press_key(Target::Undo, cx));
     }
 }
 
@@ -147,9 +185,15 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let slot = crate::arming::Slot { rect, visible };
     let events = crate::record::history();
     let now = crate::views::now();
-    let Some(controller) = Controller::present(&events, ask, now, slot, Default::default()) else {
+    let Some(mut controller) = Controller::present(&events, ask, now, slot, Default::default())
+    else {
         return;
     };
+    if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
+        if let Some(files) = sync_diff(ask) {
+            controller.diff_read(files, now);
+        }
+    }
     let shown = cx.new(|cx| {
         let bounds = Bounds::default();
         let mut card = Card::new(
@@ -166,6 +210,27 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     // An ask opened takes the keyboard to its card, until you move it elsewhere (#1462).
     LET_GO.with(|l| l.set(false));
     SHOWN.with(|cell| *cell.borrow_mut() = Some((ask.to_owned(), shown)));
+}
+
+fn sync_diff(ask: &str) -> Option<Vec<(String, String)>> {
+    let model = crate::record::call("agents.read", serde_json::json!({}))?;
+    let sync = model["syncs"]
+        .as_array()?
+        .iter()
+        .find(|s| s["ask"] == ask)?;
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+    Some(
+        sync["files"]
+            .as_array()?
+            .iter()
+            .map(|f| {
+                (
+                    crate::agents::home_path(&text(&f["path"])),
+                    text(&f["diff"]),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// The card an ask's page shows, with its ask.
@@ -188,151 +253,6 @@ thread_local! {
     static BOX_TALL: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
 }
 
-/// The name of the ask's page in the window (#1461).
-pub const ASK_PAGE: &str = "deepbuild/ask";
-
-/// An ask's page (#1461): its card in the reading lane, and the box at its foot as the card's words.
-pub struct AskPage {
-    focus: FocusHandle,
-}
-
-impl AskPage {
-    pub fn new(cx: &mut Context<Self>) -> Self {
-        crate::record::observe(cx);
-        AskPage {
-            focus: cx.focus_handle(),
-        }
-    }
-}
-
-impl gpui_kit::base::dock::Panel for AskPage {
-    fn panel_name(&self) -> &'static str {
-        ASK_PAGE
-    }
-}
-
-impl EventEmitter<gpui_kit::base::dock::PanelEvent> for AskPage {}
-
-impl Focusable for AskPage {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
-
-impl Render for AskPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let chrome = crate::chrome::of(window);
-        // #1461's planted app draws the card in a replica and not in the real app.
-        let replica_only =
-            crate::plain::planted("card-replica-only") && !cfg!(feature = "fixtures");
-        let card = shown().map(|(_, card)| card).filter(|_| !replica_only);
-        // Where the page was laid out: the card's slot, which a card presented there re-arms in when it moved.
-        let placed = card.as_ref().map(Entity::downgrade);
-        let page = canvas(
-            move |bounds, window, cx| {
-                let visible = look::content_area(window);
-                let rect = [
-                    f32::from(bounds.origin.x) as i64,
-                    f32::from(bounds.origin.y) as i64,
-                    f32::from(bounds.size.width).ceil() as i64,
-                    f32::from(bounds.size.height).ceil() as i64,
-                ];
-                PAGE.with(|page| page.set(Some(rect)));
-                if let Some(card) = placed.as_ref() {
-                    card.update(cx, |card, cx| {
-                        let controller = card.controller.as_mut();
-                        let heard = |c: &&mut Controller| !look::resize_unheard(c, window);
-                        if let Some(controller) = controller.filter(heard) {
-                            // The window as it is now: a window made larger keeps the card armable.
-                            let slot = crate::arming::Slot { rect, visible };
-                            let was = controller.state_name();
-                            controller.placed(slot, crate::views::now());
-                            // A card this presented again draws as it now is, in the frame after (#1482): a notify
-                            // made while a frame draws is dropped, so it is made when the frame is done.
-                            if controller.state_name() != was {
-                                let card = cx.entity_id();
-                                cx.defer(move |cx| cx.notify(card));
-                            }
-                        }
-                    })
-                    .ok();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .size_full();
-        // The card keeps to the lane and scrolls inside itself (#1808); a narrow window's page has a title row for the
-        // count, the way back to the list.
-        let title = crate::views::narrow()
-            .then(|| crate::views::page_title(div(), chrome).into_any_element());
-        // #1815's planted find opens its field here too.
-        let title = if crate::plain::planted("find-on-ask") {
-            crate::find::read(cx);
-            let row = crate::views::page_title(div(), chrome);
-            Some(crate::find::titled(row, chrome, window, cx))
-        } else {
-            title
-        };
-        // The pictures a taste call judges draw beside the card, in a column of their own (#3234).
-        let evidence = card
-            .as_ref()
-            .and_then(|card| card.update(cx, |card, cx| card.evidence(window, cx)));
-        let judged = evidence
-            .is_some()
-            .then(|| card.as_ref().map(Entity::downgrade))
-            .flatten();
-        let lane = crate::views::in_lane(
-            None,
-            title,
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .pt(sizes().space(4))
-                .text_color(chrome.ink_primary)
-                .children(card),
-            true,
-        );
-        let lane = match evidence {
-            Some(evidence) => div()
-                .size_full()
-                .flex()
-                .child(div().flex_1().min_w_0().h_full().child(evidence))
-                .child(
-                    div()
-                        .flex_none()
-                        .h_full()
-                        .w(sizes().lane + sizes().space(4) * 2.)
-                        .child(lane),
-                )
-                .into_any_element(),
-            None => lane.into_any_element(),
-        };
-        let region = crate::open::page_of(crate::open::Region::Ask, cx);
-        div()
-            .id("ask-page")
-            .size_full()
-            .relative()
-            .typed(sizes().body)
-            .child(page)
-            .child(crate::views::page_region(region, lane))
-            // Last, once every picture of the frame was laid out: what it drew, for the card to count (#3234).
-            .children(judged.map(|card| {
-                canvas(
-                    move |_, window, cx| {
-                        card.update(cx, |card, cx| card.frame_drawn(window, cx))
-                            .ok();
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full()
-            }))
-    }
-}
-
 /// The box on an ask's page measured `tall` points: the card arms only when it and the box fit the page together.
 pub fn box_measured(tall: i64) {
     BOX_TALL.with(|b| b.set(tall));
@@ -351,6 +271,7 @@ pub fn focused(window: &Window) -> bool {
 /// The ask's page lets its card go: it's the page's content, never a prompt to dismiss (#1461).
 fn leave(_: &mut App) {
     SHOWN.with(|cell| cell.borrow_mut().take());
+    KEPT.with(|k| k.borrow_mut().take());
 }
 
 /// Time passed: the shown card arms once its interval ran, and leaves when its ask closed anywhere.
@@ -379,12 +300,36 @@ pub fn tick(now: u64, cx: &mut App) {
         .controller
         .as_ref()
         .is_some_and(Controller::counting_down);
-    if !open && !counting {
-        // Answered here or anywhere: while its page shows, the next ask's page opens, and no row moves (#1461).
+    if !open && crate::plain::planted("last-receipt-jumps-away") {
         leave(cx);
+        crate::open::next(cx);
+        return;
+    }
+    if !open && !counting {
         let showing = crate::open::current(cx).is_some_and(|a| {
             a.place == crate::address::Place::Ask && format!("ask:{}", a.id) == ask
         });
+        let receipt = shown
+            .read(cx)
+            .controller
+            .as_ref()
+            .is_some_and(Controller::has_receipt);
+        let kept = KEPT.with(|k| k.borrow().as_deref() == Some(ask.as_str()));
+        let last = !matches!(
+            crate::open::opening(),
+            Some(crate::address::Address {
+                place: crate::address::Place::Ask,
+                ..
+            })
+        );
+        if showing && receipt && (kept || last) {
+            if !kept {
+                KEPT.with(|k| *k.borrow_mut() = Some(ask.clone()));
+                crate::open::focus_list(cx);
+            }
+            return;
+        }
+        leave(cx);
         if showing {
             crate::open::next(cx);
         }
@@ -393,7 +338,13 @@ pub fn tick(now: u64, cx: &mut App) {
     shown.update(cx, |card, cx| {
         // The card draws again when its state differs from the one it drew: arming, or a move that presented it again
         // after it drew (#1482). A tick that changes neither draws nothing.
+        let seq = card.controller.as_ref().map(Controller::seq);
         let replaced = card.catch_up();
+        // Its content changed and it was presented again, unarmed: the window says so (#3232).
+        let again = card.controller.as_ref().filter(|c| Some(c.seq()) != seq);
+        if let Some(question) = again.map(|c| c.model().question.clone()) {
+            crate::said::question_changed(&ask, &question, cx);
+        }
         let moved = replaced
             || card
                 .controller_mut()
@@ -509,6 +460,7 @@ impl Card {
             Target::SignIn => "card-sign-in".to_owned(),
             Target::Page => "card-price-page".to_owned(),
             Target::Fold => "card-fold".to_owned(),
+            Target::Lines(file) => format!("card-lines:{file}"),
         })
     }
 
@@ -531,6 +483,7 @@ impl Card {
                         Row::SignIn => Some(Target::SignIn),
                         Row::Page(_) => Some(Target::Page),
                         Row::Fold { .. } => Some(Target::Fold),
+                        Row::Lines { file, .. } => Some(Target::Lines(*file)),
                         Row::Text(_) | Row::Call { .. } => None,
                     })
                     .collect()
@@ -826,6 +779,7 @@ impl Card {
             Row::SignIn => (Some(Control::Main), Some(Target::SignIn)),
             Row::Page(_) => (Some(Control::Plain), Some(Target::Page)),
             Row::Fold { .. } => (Some(Control::Plain), Some(Target::Fold)),
+            Row::Lines { file, .. } => (Some(Control::Plain), Some(Target::Lines(*file))),
         };
         // Each control keyed by what it is, never its place (#1462); a line by its place.
         let id: ElementId = match target.and_then(|target| self.id_of(target)) {
@@ -1401,11 +1355,12 @@ impl Card {
             let Some(picture) = listed.iter().find(|p| p.hash == hash) else {
                 continue;
             };
+            let slack = sizes().hairline / 2.;
             let inside = |b: &Bounds<Pixels>| {
-                b.left() >= shown.left() - px(0.5)
-                    && b.top() >= shown.top() - px(0.5)
-                    && b.right() <= shown.right() + px(0.5)
-                    && b.bottom() <= shown.bottom() + px(0.5)
+                b.left() >= shown.left() - slack
+                    && b.top() >= shown.top() - slack
+                    && b.right() <= shown.right() + slack
+                    && b.bottom() <= shown.bottom() + slack
             };
             let d = crate::pictures::Drawn {
                 scale: f64::from(f32::from(bounds.size.width) * ratio) / f64::from(picture.size[0]),
@@ -1425,41 +1380,6 @@ impl Card {
                 card.update(cx, |_, cx| cx.notify()).ok();
             });
         }
-    }
-
-    /// A picture the card judges was replaced while it shows (#3234): the document one of its asks is pinned to got a
-    /// new revision (`doc.patched`). The card reads its asks again, and a new hash counts as not shown. Whether it did.
-    fn catch_up(&mut self) -> bool {
-        let Some(controller) = self.controller.as_mut() else {
-            return false;
-        };
-        let since = self.moved_at;
-        let asks = controller.judged_asks();
-        let (at, moved) = crate::record::with_view(|view| {
-            let docs: Vec<&str> = view
-                .events
-                .iter()
-                .filter(|event| {
-                    event["kind"] == "ask.created"
-                        && asks.iter().any(|a| *a == crate::states::handle(event))
-                })
-                .filter_map(|event| crate::pictures::pinned_doc(&event["data"]["pinned_to"]))
-                .collect();
-            let moved = view.events.iter().any(|event| {
-                event["kind"] == "doc.patched"
-                    && event["log_pos"].as_u64().is_some_and(|pos| pos > since)
-                    && event["data"]["doc"]
-                        .as_str()
-                        .is_some_and(|doc| docs.contains(&doc))
-            });
-            (view.log_pos, moved)
-        })
-        .unwrap_or((since, false));
-        self.moved_at = at;
-        if moved {
-            controller.record_changed(&crate::record::history(), crate::views::now());
-        }
-        moved
     }
 }
 

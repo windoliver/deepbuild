@@ -334,6 +334,12 @@ impl Hub<'_> {
     /// as a GLB under a temporary name beside `out` and renamed when whole; its receipt lists by
     /// item everything the file doesn't hold.
     pub(super) fn export_gltf(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
+        let sealed = &self.startup.sealed.modules;
+        if !sealed.iter().any(|m| m.name == "scene3d") {
+            return Err(
+                json!({"code": "module_missing", "module": "scene3d", "why": "glTF is the scene3d module's export target, and this build seals no scene3d"}),
+            );
+        }
         let Span::Still(at) = &job.range else {
             return Err(
                 json!({"code": "range_unbuilt", "why": "a glTF export is one evaluation at a time: range {still: {t}}"}),

@@ -46,6 +46,28 @@ impl Duck {
         }
     }
 
+    pub(crate) fn parts(&self) -> (&[(i64, i64)], f64, [i64; 3]) {
+        (
+            &self.spans,
+            self.depth,
+            [self.attack, self.hold, self.release],
+        )
+    }
+
+    pub(crate) fn of_parts(
+        spans: Vec<(i64, i64)>,
+        depth: f64,
+        [attack, hold, release]: [i64; 3],
+    ) -> Duck {
+        Duck {
+            spans,
+            depth,
+            attack,
+            hold,
+            release,
+        }
+    }
+
     /// One span's gain at `t`.
     fn span_gain(&self, (s, e): (i64, i64), t: i64) -> f64 {
         let (down, up) = (s - self.attack, e + self.hold);

@@ -1,0 +1,22 @@
+{
+  "issue": 829,
+  "criterion": "#829.73046235",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Fable 5.2), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-11-30T23:34:07Z",
+  "screenshots": {
+    "spread-0.png": "c5161d45f94403eb315793f00f0f0f953a0646df92c857c5558b9a5bcf0d014e",
+    "spread-90.png": "83c4d71093404b692f242b527502833aca4572093fb5c800721e99bfb6631c15",
+    "spread-180.png": "3fbafa4839afe6d3e2e7c636845317186dcfa2690edba71f3dc7f26f33f82ee9",
+    "sheet-1.svg": "1fa46698b00a8d7ca7afd8188f6c95109df250ac0bfcb8fd575341b3021ae218",
+    "order.svg": "4f794fd467cabcd978db35d6061e2c7519f46dc3e6731b7b57f766c7cc23421a",
+    "spread-opening.apng": "6910599c1bec7f1fca6cca841e198fc6b864be180e430754f157b2803a7d9700"
+  },
+  "note": "Read from the three stills, the sheet and the order page drawn from their SVG, and frames 3, 6, 12, 15 and 27 of the recording (30, 60, 120, 150 and 100 degrees). At 0 degrees the closed book stands as one board with the card inside it. At 90 degrees the two pages stand as a V and the card stands across the gutter as a tent, its two tabs flat on the pages. At 180 degrees the spread lies flat and the card lies flat on it, its outline with both tabs showing. In the recording the pages open evenly, the card rises and settles with them and never leaves them. The sheet holds the piece once: its art runs past the cut line to a rectangle, the cut line is solid, the two valley folds and the mountain fold are dashed differently, both glue tabs are grey and each carries its label; the order page lists the one card. Plain, not wrong: the pages are plain paper; the card now carries its art, the fixture's blue checker, on every sheet, checked for orientation with a probe whose art has a dark top band, a red left half and a blue right half; a card's back is plain paper, never its front's art, checked with a probe camera looking into the tent; a glue label is wider than its 10 mm tab and runs past the bleed; the camera sees the right page from behind, so it reads darker.",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  }
+}

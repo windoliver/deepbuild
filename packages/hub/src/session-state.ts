@@ -22,7 +22,7 @@ import { sessionHomes } from './codex-settings.js';
 
 import { sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow } from './status.js';
 import { plantedKeeps } from './plant.js';
-import { buildRows, distinctTitles, ENTRY, jobRow, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
+import { buildRows, distinctTitles, ENTRY, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
 
 import { commitsBetween, headOf } from './session-facts.js';
 
@@ -35,6 +35,7 @@ import { OWNER, People } from './people.js';
 import type { Hosts } from './hosts.js';
 
 import { UNREAD_WINDOW } from './status.js';
+import { MODE_CODES } from './reading-codes.js';
 
 import { isStatusQuestion } from './verdict-chat.js';
 
@@ -45,16 +46,17 @@ import { Starts } from './starts.js';
 
 import { Replicas } from './drive.js';
 
-import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta } from './wire.js';
+import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead } from './wire.js';
 import type { CallContext, Session, Live } from './session-types.js';
 
-import { TranscriptReader } from './transcript-reader.js';
-import { CODEX_BINARY, CLAUDE_BINARY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
+import type { LiveTranscriptReader } from '@deepbuild/adapters';
+import { ownProcess } from './adapter-facts.js';
+import { DAY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
 
 /** How long a call with no end yet keeps its session at work through quiet hooks (#2021): Claude Code's Bash tool's own limit. */
 const CALL_RUNS_MS = 10 * 60_000;
 
-export interface SessionStateOptions {
+interface SessionStateOptions {
   settings: CoreOptions;
   services: {
     readonly gate: GateRunner;
@@ -62,7 +64,7 @@ export interface SessionStateOptions {
     readonly now: () => number;
     readonly record: RecordStore;
     readonly raw: RecordStore['raw'];
-    readonly transcriptReader: TranscriptReader;
+    readonly transcriptReader: LiveTranscriptReader;
     readonly stacks: Stacks;
     readonly replicas: Replicas;
     readonly archivedSessions: (() => Promise<Set<string>>) | undefined;
@@ -135,6 +137,7 @@ export class SessionState {
 
   /** The host each session on another machine runs on, from the connection its hooks came over (#999). */
   readonly sessionHosts = new Map<string, string>();
+  readonly sessionTops = new Map<string, Promise<string | undefined>>();
 
   /** The project each session entered, for its packs (#67). */
   readonly entered = new Map<string, string>();
@@ -205,6 +208,9 @@ export class SessionState {
   /** Sessions whose caller name the payload contradicted, each read once (#993). */
   readonly miscalled = new Set<string>();
 
+  /** Each gated paseo session's newest mode reading (#3429), the record's after a restart: null where it holds none. */
+  private readonly modes = new Map<string, Promise<ModeRead | null>>();
+
   /** Hooks from a running job's folder held until the runner reads that job's session ID, by job. */
   private readonly parked = new Map<string, Promise<void>>();
 
@@ -246,6 +252,19 @@ export class SessionState {
   }
 
   // ---- What the core reads beside a session's hooks (#18).
+
+  /**
+   * The mode a gated paseo session's turn started in (#3429), as one reading per change of mode: the same mode again
+   * says nothing, and a mode that asks says so only where a line stands for it to take back. Each turn's start is read
+   * after the one before it.
+   */
+  private modeRead(session: string, agent: string, mode: ModeRead): void {
+    const before = this.modes.get(session) ?? this.options.services.record.raw(`SELECT json_extract(data, '$.code') AS code, json_extract(data, '$.reading') AS reading FROM events WHERE session_id = ? AND kind = 'session.reading' AND json_extract(data, '$.code') IN (${MODE_CODES.map((c) => `'${c}'`).join(', ')}) ORDER BY log_pos DESC LIMIT 1`, [session]).then((rows) => (rows as ModeRead[])[0] ?? null, () => null);
+    this.modes.set(session, before.then((last) => {
+      const said = mode.reading !== last?.reading && (mode.code !== 'mode_asks' || (last !== null && last.code !== 'mode_asks'));
+      return said ? this.options.events.appendReading(session, agent, mode.reading, undefined, mode.code).then(() => mode, () => last) : last;
+    }));
+  }
 
   liveOf(meta: HookMeta): Live {
     let live = this.live.get(meta.session);
@@ -316,6 +335,7 @@ export class SessionState {
     else if (meta.event === 'PostCompact' || meta.event === 'SessionEnd') this.compacting.delete(meta.session);
     // Kept under the hook's own ID, so the copy deep-hook spooled when the hub was late is known at its replay.
     if (verified && meta.reading && !again) void this.options.events.appendReading(meta.session, meta.agent, meta.reading, meta.id, meta.readingCode).catch(() => undefined);
+    if (verified && meta.paseo?.mode) this.modeRead(meta.session, meta.agent, meta.paseo.mode);
     // The agent's own title for the session (#2018), when its hook says a new one; a subagent's hook names no session.
     if (verified && meta.fields?.session_title && !meta.fields.agent_id) void this.agentTitled(meta.session, meta.agent, meta.fields.session_title).catch(() => undefined);
     // The record reads these states from the hook events themselves; only unknown, below, is the core's to append.
@@ -582,15 +602,16 @@ export class SessionState {
     this.names = new Set();
     if (touched !== 'all' && !touched.size && !names.size) return;
     try {
-      const only = touched === 'all' ? touched : new Set([...touched, ...await this.sessionsOf(names)]);
+      const all = touched === 'all';
+      const only = !all ? new Set([...touched, ...await this.sessionsOf(names)]) : this.rowsFirst ? undefined : await this.inSight();
       // Appended together, so the record commits them in one batch, as it does a first start's state for every session.
       // An ask of no session has no state to read, only its row below.
-      const read = only !== 'all' && !only.size ? [] : await sessionStates(this.options.services.raw, this.options.services.now(), only === 'all' ? undefined : only);
+      const read = only && !only.size ? [] : await sessionStates(this.options.services.raw, this.options.services.now(), only);
       // The planted wrong program leaves out each session whose newest promise event says its promise fell due.
       const due = !['pass-skips-due-promise', 'state-pass-skips-due-promise'].includes(this.options.settings.plant ?? '') ? [] : (await this.options.services.raw("SELECT session_id FROM events e WHERE kind = 'promise.due' AND NOT EXISTS (SELECT 1 FROM events l WHERE l.session_id = e.session_id AND l.log_pos > e.log_pos AND l.kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked'))")) as { session_id: string }[];
       const readings = read.filter((r) => !due.some((d) => d.session_id === r.id));
-      if (only === 'all') this.until.clear();
-      else for (const id of only) this.until.delete(id);
+      if (all) this.until.clear();
+      else for (const id of only!) this.until.delete(id);
       for (const r of readings) if (r.until !== undefined) this.until.set(r.id, r.until);
       // The list's rows (#1463): each that changed, and each ask's that left the list, in the same batch.
       // The open asks are the asks core's inbox projection, by its one close rule (#2026), and of those the ones in
@@ -598,8 +619,8 @@ export class SessionState {
       // next step, or folded into an exception, which shows it, has no row of its own (#22).
       const inbox = (await this.options.services.asks.inbox()).filter((a) => a.status === 'shown' || a.status === 'later').map((a) => a.ask);
       const named = await buildRows(this.options.services.raw, readings, inbox);
-      await this.recall(readings.map((r) => r.id), only === 'all');
-      const built = await this.titled(named, only === 'all');
+      await this.recall(readings.map((r) => r.id), all);
+      const built = await this.titled(named, all);
       const changed = settle(this.rows, built, this.rowsFirst);
       const open = new Set(built.filter((r) => r.id.startsWith('ask:')).map((r) => r.id));
       const left = [...this.rows.keys()].filter((id) => id.startsWith('ask:') && !open.has(id));
@@ -632,6 +653,11 @@ export class SessionState {
       this.touched = 'all';
       throw error;
     }
+  }
+
+  private async inSight(): Promise<Set<string>> {
+    const rows = (await this.options.services.raw(`SELECT substr(id, 9) AS id FROM rows WHERE id LIKE 'session:%' UNION SELECT id FROM sessions WHERE last_seen >= ${this.options.services.now() - DAY}`)) as { id: string }[];
+    return new Set([...rows.map((r) => r.id), ...this.sessions.keys(), ...this.live.keys()]);
   }
 
   /** Whether the core keeps a session in memory: one its hooks reach, or that just ended. */
@@ -930,6 +956,7 @@ export class SessionState {
     const none = (meta.agent === 'codex' && !meta.transcript) || meta.agent === 'paseo';
     // A session is on the host its first hook's connection came over (#999).
     if (meta.host && meta.session && !this.sessionHosts.has(meta.session)) this.sessionHosts.set(meta.session, meta.host);
+    if (meta.host && meta.session && meta.cwd && !this.sessionTops.has(meta.session)) this.sessionTops.set(meta.session, this.options.services.hosts.sessions.topOf(meta.host, meta.cwd));
     if (!meta.session || !meta.cwd || (!none && !isAbsolute(meta.transcript))) return false;
     // A session on a host (#999) keeps its transcript under its agent's home there, and its process is read there.
     const homes = meta.host ? [`${this.options.services.hosts.sessions.home(meta.host) ?? ''}/.claude/projects`] : meta.agent === 'codex' ? sessionHomes(this.options.services.root.dir) : [join(homedir(), '.claude', 'projects')];
@@ -961,15 +988,15 @@ export class SessionState {
     // A Codex thread's identity is its payload's: resumed in a new Codex process, once the old one is gone or the session
     // ended, it is bound to that process from its start. A Claude Code session resumed in a new process (`--resume`, the
     // desktop app opened again) is too, by its own resume start (#1033).
-    const binary = meta.agent === 'codex' ? CODEX_BINARY : meta.agent === 'claude-code' || meta.agent === 'claude' ? CLAUDE_BINARY : undefined;
+    const binaries = ownProcess(meta.agent);
     const resumed = meta.fields?.source === 'resume' || (meta.agent === 'codex' && meta.fields?.source === 'startup');
     // A resume rereads launch facts as before, even when it names the same PID (#2329).
     if (meta.event === 'SessionStart' && resumed) {
       this.processReads.set(session, { pid: session.pid, start: session.start });
       this.parentLinks.delete(session);
     }
-    if (binary && transcript === session.transcript && meta.event === 'SessionStart' && resumed
-      && (session.ended || await this.startOf(session.pid, true, meta.host) !== session.start) && binary.test(await this.parentArgs(meta))) {
+    if (binaries.length && transcript === session.transcript && meta.event === 'SessionStart' && resumed
+      && (session.ended || await this.startOf(session.pid, true, meta.host) !== session.start) && await this.parentArgs(meta).then((args) => binaries.some((b) => b.test(args)))) {
       Object.assign(session, { pid: meta.ppid, start, cwd: meta.cwd, ended: false, interrupted: false, watched: false });
       return true;
     }
@@ -1010,7 +1037,7 @@ export class SessionState {
       // wrong program lets it go with the session.
       if (this.options.settings.plant === 'let-go-forgets-time') this.until.delete(id);
       this.rows.delete(`session:${id}`);
-      for (const kept of [this.versioned, this.miscalled]) kept.delete(id);
+      for (const kept of [this.versioned, this.miscalled, this.modes]) kept.delete(id);
       this.startChecked.delete(id);
       for (const reading of this.readings) if (reading.startsWith(`${id}\0`)) this.readings.delete(reading);
       for (const [sha, by] of this.committed) if (by === id) this.committed.delete(sha);
@@ -1044,6 +1071,32 @@ export class SessionState {
       // A Codex process may run another thread at any time: each of its calls binds by its own stamp.
       return { session: served.length === 1 && !manyThreads(served[0]!.agent) ? served[0]!.id : null, parent };
     });
+  }
+
+  async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
+    if (this.waiterUnbound(session, undefined)?.ended) return { session };
+    let hook: string | undefined;
+    try { hook = deepHook(); } catch {}
+    const peer = hook && fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
+    if (peer === undefined) return { refused: `The OS reports no process at the other end of this connection, so it can't be bound as session ${session}'s waiter: a waiter binds by its agent's process.` };
+    const began = Date.parse((await startOf(peer)) ?? '');
+    if (!(began <= at)) return { refused: `Process ${peer} started after this connection was made, or is gone: the process that connected is no longer there to bind as session ${session}'s waiter.` };
+    const above = await parentOf(peer);
+    const start = above === undefined ? undefined : await startOf(above);
+    if (Date.parse((await startOf(peer)) ?? '') !== began) return { refused: `Process ${peer} changed while the hub looked at it, so it isn't bound as session ${session}'s waiter.` };
+    const unbound = this.waiterUnbound(session, above === undefined || !start ? undefined : { pid: above, start });
+    if (unbound?.ended) return { session };
+    return unbound ? { refused: `Process ${peer} can't wait as session ${session}'s waiter: ${unbound.why}` } : { session, parent: { pid: above!, start: start! } };
+  }
+
+  waiterUnbound(session: string, parent: { pid: number; start: string } | undefined): { why: string; ended?: true } | undefined {
+    const known = this.sessions.get(session);
+    if (known?.ended) return { why: `session ${session} has ended.`, ended: true };
+    const agent = known ? { pid: known.pid, start: known.start, agent: known.agent } : this.options.transcripts().cursors.get(session)?.watch;
+    if (!agent) return { why: `the hub knows no live session ${session} to bind it to.` };
+    if (!parent || parent.pid !== agent.pid || parent.start !== agent.start) return { why: `it isn't a child of session ${session}'s agent, process ${agent.pid} started ${agent.start}: its parent is ${parent ? `process ${parent.pid} started ${parent.start}` : 'gone'}.` };
+    if (manyThreads(agent.agent)) return { why: `its agent, process ${agent.pid}, is ${agent.agent}'s, which runs several threads, so no waiter is bound to one of them by that process.` };
+    return undefined;
   }
 
   /**
@@ -1103,10 +1156,10 @@ export class SessionState {
     let rows = (await listRows(this.options.services.raw)).map((p) => p.row);
     const seen = role.startsWith('person:') ? this.seenBy(role) : '';
     if (seen) {
-      const visible = new Set(((await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events WHERE session_id IS NOT NULL${seen}`)) as { id: string }[]).map((r) => r.id));
+      const visible = await this.visibleOf(rows.flatMap((r) => (r.session ? [r.session] : [])), seen);
       rows = rows.filter((r) => visible.has(r.session));
     }
-    return { rows, ...(detail ? { detail: Object.fromEntries((await this.statusSeen(role)).map((r) => [`session:${r.id}`, r])) } : {}) } as unknown as Obj;
+    return { rows, ...(detail ? { detail: Object.fromEntries((await this.statusSeen(role, listedSessions(rows))).map((r) => [`session:${r.id}`, r])) } : {}) } as unknown as Obj;
   }
 
   /** deep status's rows, a person's only of the sessions they may see (#1338). */
@@ -1120,8 +1173,8 @@ export class SessionState {
     this.windowOf.set(params.session, { used: five.used_percentage, resets: typeof five.resets_at === 'number' ? five.resets_at * 1000 : null });
   }
 
-  async statusSeen(role: string): Promise<StatusRow[]> {
-    const rows = await statusRows(this.options.services.raw, this.options.services.now());
+  async statusSeen(role: string, only?: ReadonlySet<string>): Promise<StatusRow[]> {
+    const rows = await statusRows(this.options.services.raw, this.options.services.now(), only);
     for (const row of rows) {
       const own = this.windowOf.get(row.id);
       const unread = row.readings?.[0]?.startsWith(UNREAD_WINDOW);
@@ -1132,8 +1185,13 @@ export class SessionState {
     }
     const seen = role.startsWith('person:') ? this.seenBy(role) : '';
     if (!seen) return rows;
-    const visible = new Set(((await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events WHERE session_id IS NOT NULL${seen}`)) as { id: string }[]).map((r) => r.id));
+    const visible = await this.visibleOf(rows.map((r) => r.id), seen);
     return rows.filter((row) => visible.has(row.id));
+  }
+
+  private async visibleOf(ids: readonly string[], seen: string): Promise<Set<string>> {
+    const found = (await this.options.services.record.raw(`SELECT DISTINCT session_id AS id FROM events INDEXED BY events_session WHERE session_id IN (SELECT value FROM json_each(?))${seen}`, [JSON.stringify(ids)])) as { id: string }[];
+    return new Set(found.map((r) => r.id));
   }
 
   /**

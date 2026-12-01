@@ -28,13 +28,10 @@
 // batch file named by one reading.batch event, its windows' rollups as files named by reading.rollup events
 // (./series.ts), so a bound value resolves at a frame's pinned log position.
 import { createPublicKey, randomUUID, verify as verifySignature } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createServer, type AddressInfo, type Socket } from 'node:net';
-import { homedir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-import { basename, dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { basename, isAbsolute, join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
 import type { Asks, Delivery, ResolverAnswer } from '@deepbuild/asks';
 import type { EvidenceStore } from '@deepbuild/evidence';
@@ -44,8 +41,8 @@ import { canonicalize, checkManifest, extensionApi, frozenDigests, hubSlots, reg
 import { contentFree, toJson, ulid, type Connection, type Event, type EventInput, type Receipt, type RecordStore } from '@deepbuild/record';
 import type { LeaseKind, LeaseResult, LeaseTable } from '@deepbuild/leases';
 import type { Runner } from '@deepbuild/runner';
-import { badDeadline, checkHost, type Host as RunHost, type Supervisor } from '@deepbuild/supervisor';
-import { API, extensionSide, peer } from '../runtime/deep.mjs';
+import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
+import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleThrough, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
 import { botOf, canonical, lackOf, playInput, runSeed, startedAt, unpaired, type PlayInput, type Played } from './plays.js';
@@ -60,7 +57,8 @@ import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
 import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
-import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
+import { LOAD_MS, PackageProcesses } from './package-process.js';
+import { tally, type Tally } from './tally.js';
 import { checkReply, join as joinReplies, type JoinPlant } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
 import { Schedules, HostSchedules, type Ended, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
@@ -70,8 +68,9 @@ export type { NoticeRow } from './sends.js';
 import { WorkSources, type Added, type DeliveryRow, type WorkEvent, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';
 import { AnswerTooLarge, declareSource, handleOf, nodeFetch, nodeHttp, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
 import { TERMINAL_PLANTS, TERMINAL_PROTOCOL, Terminals, type OpenSpec, type TerminalPlant, type TerminalTab } from './terminals.js';
-import { shellRefusal, type ShellInput } from './shell-plays.js';
+import { levelTracks, shellRefusal, type ShellInput } from './shell-plays.js';
 import type { ProjectTrust } from './trust.js';
+import { turnOff, turnOn, type RouteHost } from './routes.js';
 import type { ActionCall, ActionListing, ActionResult, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
 export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
 
@@ -83,7 +82,7 @@ export type Plant = 'hub-unless-agent-built' | 'grants-only-in-record-query' | '
   | 'both-adapters-deliver' | 'first-to-bind-owns' | 'refuses-only-the-ring' | 'trusts-envelope-digest'
   | 'skips-kind-declare' | 'drops-mode' | 'holder-from-arguments' | 'declares-kind-on-first-lease'
   | 'close-stops-every-host' | 'narrower-grant-implies-run-as-you' | 'revoke-keeps-running' | 'revoke-stops-programs-only'
-  | 'input-from-any-writer' | 'piece-writes-input' | BuildPlant
+  | 'input-from-any-writer' | 'piece-writes-input' | 'unwired-method' | BuildPlant
   // #139's: a host that lets a stable package call a preview method, and an installer that wires a use to the newest
   // interface its provider has.
   | 'stable-may-call-preview' | 'rewires-to-newest'
@@ -165,12 +164,8 @@ export interface ExtensionHostOptions {
   point?: () => void;
 }
 
-const RUNTIME = fileURLToPath(new URL('../runtime/', import.meta.url));
-const RUNNER = join(RUNTIME, 'runner.mjs');
 /** The kit every view's panel passes (#326, #1454), which the app's replica runs. */
 const PANEL_KIT = 'panel@1';
-/** How long a package gets to start and register, at its conformance run and at its load. */
-const LOAD_MS = 10_000;
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
 /** How long one run of a work source has (#66). */
@@ -186,8 +181,6 @@ type ChannelKind = typeof CHANNEL_KINDS[number];
  * late at the deadline itself, so its other handlers' replies (a deny among them) still make the trip back.
  */
 const HOOK_GRACE_MS = 250;
-/** The largest request body a route takes. */
-const BODY = 1024 * 1024;
 /** The largest answer an outside call the host makes for a package takes. */
 const ANSWER = 1024 * 1024;
 const PAGE = 1000;
@@ -273,34 +266,12 @@ const nothing = (outcome: CheckResult['outcome'], failure?: string): CheckResult
 });
 /** The one permission a piece that hosts shells asks for: run any command you could (#104). */
 const RUN_AS_YOU = 'run_as_you';
+/** #1853's planted published method, which no case below answers. */
+const UNWIRED = 'deep.planted.unwired';
+/** The fields only you and the core write on an ask: no package's ask carries them (#1853). */
+const ANSWERED = ['answer', 'outcome'] as const;
 /** Whether the manifest asks for the grant: an access word, or `notices` for a declared notice kind. */
 const granted = (m: Manifest, needs: string): boolean => (needs === 'notices' ? (m.notices ?? []).length > 0 : (m.access?.words ?? []).includes(needs));
-/** The interpreters a `main` may name, each only as the program of that name on the hub's own PATH. */
-const INTERPRETERS = ['python3', 'python', 'node', 'ruby', 'perl'];
-/** Where Apple's `/usr/bin/python3` finds the real Python: the stub runs the one in the developer folder it is told. */
-const COMMAND_LINE_TOOLS = '/Library/Developer/CommandLineTools';
-/**
- * What lets the interpreter a `main` names on its first line run in the sandbox: its install to read (the folder
- * above its program's own; on macOS a framework's `Versions/<v>`), and for Apple's `/usr/bin/python3` the command
- * line tools, named as its developer folder too, since the selected one may be an Xcode outside the grant. Only an
- * interpreter the hub itself would run by name, and only an install of its own, never one holding your home or the
- * package. A system program (`#!/bin/sh`) needs no grant, and any other adds none.
- */
-function interpreter(folder: string): { read: string[]; env: Record<string, string> } {
-  const none = { read: [], env: {} };
-  const first = readFileSync(join(folder, 'main'), 'utf8').split('\n', 1)[0] ?? '';
-  const program = first.startsWith('#!') ? first.slice(2).trim().split(/\s+/)[0] ?? '' : '';
-  if (!program.startsWith('/') || !existsSync(program)) return none;
-  const real = realpathSync(program);
-  const known = (process.env.PATH ?? '').split(':').filter((dir) => dir.startsWith('/'))
-    .some((dir) => INTERPRETERS.some((name) => existsSync(join(dir, name)) && realpathSync(join(dir, name)) === real));
-  if (!known) return none;
-  const mac = process.platform === 'darwin';
-  if (mac && real === '/usr/bin/python3') return existsSync(COMMAND_LINE_TOOLS) ? { read: [COMMAND_LINE_TOOLS], env: { DEVELOPER_DIR: COMMAND_LINE_TOOLS } } : none;
-  const install = (mac ? /^(.+\.framework\/Versions\/[^/]+)\//.exec(real)?.[1] : undefined) ?? dirname(dirname(real));
-  const holds = (path: string): boolean => path === install || path.startsWith(`${install}/`);
-  return install.split('/').filter(Boolean).length >= 3 && !holds(realpathSync(homedir())) && !holds(folder) ? { read: [install], env: {} } : none;
-}
 
 class Host implements ExtensionHost {
   private readonly entries: Record<string, Entry>;
@@ -354,6 +325,7 @@ class Host implements ExtensionHost {
   /** Each store's items as the record holds them, and their bytes in all, kept as they are put (#365): only this host writes them. */
   private readonly storeItems = new Map<string, { items: Map<string, { value: unknown; generation: number; bytes: number }>; bytes: number }>();
   private timer: NodeJS.Timeout | undefined;
+  private readonly processes: PackageProcesses;
   /** The hub's series, once it has an evidence store (#262). */
   private readonly series: SeriesStore | undefined;
   private readonly files: HostFiles;
@@ -361,6 +333,10 @@ class Host implements ExtensionHost {
   private readonly misses: HandlerMisses;
   constructor(private readonly options: ExtensionHostOptions) {
     this.misses = new HandlerMisses(options.plant === 'failures-never-cleared');
+    this.processes = new PackageProcesses({
+      supervisor: options.supervisor, home: options.home, now: options.now, dispatch: (ext, method, params, scope) => this.dispatch(ext, method, params, scope),
+      gone: (ext) => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); },
+    });
     this.files = new HostFiles(options.home);
     this.entries = this.read('installed.json');
     // An install recorded before #351 holds the check kinds its manifest declares.
@@ -444,8 +420,8 @@ class Host implements ExtensionHost {
   jobParams(kind: string, value: unknown): Record<string, JsonValue> {
     return this.jobTools.jobParams(kind, value);
   }
-  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void): Promise<Record<string, Uint8Array>> {
-    return this.jobTools.runJobTool(tool, kind, params, inputs, call, stop, watch);
+  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
+    return this.jobTools.runJobTool(tool, kind, params, inputs, call, stop, watch, usage);
   }
   async jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }> {
     return this.jobTools.jobHostReport(tool, kind);
@@ -776,6 +752,8 @@ class Host implements ExtensionHost {
     }
     const replaces = m.replaces ?? [];
     for (const piece of RING) if (replaces.includes(piece)) throw Error(`${id} declares it replaces ${piece}, a piece of the trusted ring, which no package replaces`);
+    const own = `ext.${id.slice(id.indexOf('/') + 1)}.`;
+    for (const list of ['events', 'stores', 'notices', 'actions'] as const) for (const name of m[list] ?? []) if (name.startsWith('ext.') && !name.startsWith(own)) throw Error(`${id} lists ${name} in its ${list}, but a package adds names only under its own ${own}, and replaces never hands it another's, so it isn't installed`);
     const gate = replaces.includes('done-gate') || (m.provides ?? []).some((p) => p.interface === GATE);
     if (gate && this.options.plant !== 'refuses-only-the-ring' && !hubSlots().some((row) => row.interface === GATE)) {
       throw Error(`${id} declares it replaces the done gate, or provides a second one beside it (${GATE}); no package does until a second gate exists and ${GATE} opens with its kit`);
@@ -1056,7 +1034,7 @@ class Host implements ExtensionHost {
     return [...this.exts.values()].filter((e) => e.live && e.project === null).flatMap((e) => [...e.panels].map(([name, panel]) => {
       const run = e.entry.kits?.find((k) => k.slot === PANEL_KIT && k.fill === name);
       return {
-        name, extension: e.entry.id, version: e.entry.version, ...panel, commands: e.commands.get(name) ?? [], kit: run?.verdict ?? null,
+        name, extension: e.entry.id, version: e.entry.version, ...panel, commands: e.commands.get(name) ?? [], kit: run?.verdict ?? null, origin: e.entry.builtBy !== null ? 'agent_built' as const : this.options.release.some((r) => r.id === e.entry.id && r.version === e.entry.version && r.digest === e.digest) ? 'shipped' as const : 'plugin' as const,
         ...(run?.revision !== undefined ? { revision: run.revision } : {}), ...(run?.reading ? { reading: run.reading } : {}),
       };
     }));
@@ -1165,6 +1143,7 @@ class Host implements ExtensionHost {
     await this.scheduler.tick();
     await this.work.tick();
     await this.series?.tick();
+    await this.processes.rest(this.exts.values());
   }
   /**
    * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
@@ -1501,7 +1480,7 @@ class Host implements ExtensionHost {
     const index = join(ext.folder, 'index.ts');
     const params = {
       ...(ext.place === 'sandbox' && existsSync(index) ? { source: stripTypeScriptTypes(readFileSync(index, 'utf8')) } : {}),
-      ...(this.options.plant === 'piece-writes-input' ? { planted: ['deep.terminal.write'] } : {}),
+      ...(this.options.plant === 'piece-writes-input' ? { planted: ['deep.terminal.write'] } : this.options.plant === 'unwired-method' ? { planted: [UNWIRED] } : {}),
     };
     if (ext.place === 'hub') {
       // A restart runs its code afresh, as a new process would: nothing it held in memory survives.
@@ -1511,7 +1490,7 @@ class Host implements ExtensionHost {
         return await code.default(deep);
       }, (file: string) => import(pathToFileURL(join(ext.folder, file)).href)).serve;
     } else {
-      await this.sandboxed(ext);
+      await this.processes.start(ext);
     }
     const returned = await within(LOAD_MS, `${ext.entry.id}'s registering`, ext.ask!('load', params));
     if (ext.mode === 'loaded' && isPlain(returned)) this.loadResults.set(ext.entry.id, structuredClone(returned));
@@ -1521,49 +1500,6 @@ class Host implements ExtensionHost {
       this.routes.clear();
       // A schedule BLOCKED on a source it registers checks again (#365).
       this.scheduler.supplied();
-    }
-  }
-  private async sandboxed(ext: Ext): Promise<void> {
-    const { supervisor } = this.options;
-    const folder = ext.folder;
-    const run = ext.run!;
-    const entry = existsSync(join(folder, 'index.ts')) ? 'index.ts' : 'main';
-    // One socket per load, taken by its one connection and gone before the package's code runs.
-    const dir = mkdtempSync(join(this.options.home, 'ext-'));
-    const path = join(dir, 's');
-    const server = createServer();
-    try {
-      await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(path, resolve); });
-      const connected = new Promise<Socket>((resolve) => server.once('connection', resolve));
-      const runs = entry === 'main' ? interpreter(folder) : { read: [], env: {} };
-      const started = await supervisor.start({
-        run, argv: [process.execPath, RUNNER, path, folder, entry], cwd: folder, inherit: false, env: { PATH: '/usr/bin:/bin', HOME: folder, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}), ...runs.env },
-        grant: { read: [NODE_HOME, ...NODE_LIBS, RUNTIME, ...runs.read], sockets: [path] },
-      });
-      if (started.status !== 'started') throw Error(`the sandbox held it: BLOCKED on ${started.kind}`);
-      // Stoppable from here on: an unload while it connects, at close or a revoke, ends its process.
-      ext.stop = async () => { ext.cleaned = await supervisor.cleanup(run).catch(() => undefined); };
-      // What it printed is the package's own words, and only a release package's reach a refusal: none loads here as one.
-      const early = supervisor.wait(run).then((exit) => Promise.reject(Error(`it exited (${exit.code ?? exit.signal}) before it connected`)));
-      early.catch(() => undefined);
-      let socket: Socket;
-      try {
-        socket = await within(LOAD_MS, `${ext.entry.id}'s start`, Promise.race([connected, early]));
-      } catch (e) {
-        await supervisor.cleanup(run).catch(() => undefined);
-        throw e;
-      }
-      const wire = peer(socket, (method, params, scope) => this.dispatch(ext, method, params, scope));
-      // Its connection gone, it is gone: a load still running is unloaded.
-      socket.once('close', () => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); });
-      ext.ask = (method, params) => wire.call(method, params);
-      ext.stop = async () => { socket.end(); ext.cleaned = await supervisor.cleanup(run).catch(() => undefined); };
-      // On Linux the package's process is the launcher's child: a scan, within the load's time, tracks it before the load answers.
-      if (process.platform === 'linux') await within(LOAD_MS, `${ext.entry.id}'s start`, supervisor.lives(run));
-      if (!ext.ask) throw Error('it exited before it could load');
-    } finally {
-      server.close();
-      rmSync(dir, { recursive: true, force: true });
     }
   }
   /** Asks the running package, within `ms`; a package that overruns is unloaded, and a sandboxed one's process stopped. */
@@ -1604,6 +1540,7 @@ class Host implements ExtensionHost {
     await this.turnOff(ext.entry.id, ext);
     if (drain) await Promise.all([...ext.reads].map((r) => r.catch(() => undefined)));
     else for (const refuse of ext.refuseReads) refuse(Error(`${ext.entry.version} was replaced while the read ran, so its answer isn't delivered`));
+    await Promise.all(this.terminals.of(ext.entry.id).filter((t) => !t.kept).map((t) => this.terminals.stop(t).catch(() => undefined)));
     await this.stopHandlers(ext);
     await this.releaseLeases(ext).catch(() => undefined);
     rmSync(ext.folder, { recursive: true, force: true });
@@ -1695,7 +1632,7 @@ class Host implements ExtensionHost {
 
   /** A package's call, checked here against its grant before anything else of it. */
   private dispatch(ext: Ext, method: string, params: unknown, scope?: string): Promise<unknown> {
-    const call = method.startsWith('test.') ? this.testCall(ext, method, params) : this.dispatchNow(ext, method, params, scope);
+    const call = method.startsWith('test.') ? this.testCall(ext, method, params) : this.processes.calling(ext, method, params, () => this.dispatchNow(ext, method, params, scope));
     const settled = call.then(() => undefined, () => undefined);
     this.calls.add(settled);
     void settled.then(() => this.calls.delete(settled));
@@ -1733,7 +1670,9 @@ class Host implements ExtensionHost {
   private async dispatchNow(ext: Ext, method: string, params: unknown, scope?: string): Promise<unknown> {
     const args: unknown[] = Array.isArray(params) ? params : [];
     // AC3's wrong program offers a method that writes a terminal's input.
-    const planted = this.options.plant === 'piece-writes-input' && method === 'deep.terminal.write' ? { method, needs: RUN_AS_YOU } : undefined;
+    // #1853's wrong program publishes a method that needs no grant and has no case below.
+    const planted = this.options.plant === 'piece-writes-input' && method === 'deep.terminal.write' ? { method, needs: RUN_AS_YOU }
+      : this.options.plant === 'unwired-method' && method === UNWIRED ? { method, needs: null } : undefined;
     const schema = API.find((m) => m.method === method) ?? planted;
     if (!schema) throw Error(`${method} isn't in the extension API`);
     const id = ext.entry.id;
@@ -1818,7 +1757,7 @@ class Host implements ExtensionHost {
         // #556: an array recorded only at the steps it changed is read as surely as one read at every step.
         const values = [reply.values, reply.changes].some((r) => isPlain(r) && Object.values(r).some((v) => Array.isArray(v) && v.length > 0));
         running.played.push({ seed: seed as number, bot: r.bot === undefined ? undefined : canonical(botOf(r.bot)), track: String(reply.track), values, ...(off ? { off: off.row as number } : {}), ...startedAt(r, reply) });
-        if (Array.isArray(reply.entries)) running.tracks.add(canonical(reply.entries));
+        for (const t of [reply.entries, ...levelTracks(reply)]) if (Array.isArray(t)) running.tracks.add(canonical(t));
         // #1048: a probe's track for each copy that trapped or broke a range, the run's recorded entries and what it
         // put, which the check plays again in a fresh replica.
         if (Array.isArray(reply.tests)) for (const t of reply.tests as { track?: unknown }[]) if (Array.isArray(t?.track)) running.tracks.add(canonical(t.track));
@@ -1984,6 +1923,49 @@ class Host implements ExtensionHost {
         const writing = this.options.plant === 'first-party-appends-every-kind' && ext.place === 'hub' ? { ...connection, writer: 'core' } : connection;
         await this.options.record.append(writing, args[0] as EventInput);
         return null;
+      }
+      // #1853: an ask raised through the asks core as the package, held to the ask schema there; never one it answered.
+      case 'deep.asks.create': {
+        quiet();
+        const asks = this.options.asks;
+        if (!asks) throw Error(`${method}: this host has no asks core to raise ${id}'s ask`);
+        const [ask] = args;
+        if (!isPlain(ask)) throw Error(`${method} takes the ask, an object`);
+        const set = ANSWERED.find((field) => field in ask);
+        if (set) throw Error(`${method}: ${id}'s ask carries ${set}; only you answer an ask, and the core records its outcome`);
+        // Only DeepBuild writes an allow option, as the asks core holds an agent to.
+        const allow = Array.isArray(ask.options) ? (ask.options as unknown[]).find((o) => isPlain(o) && o.decision === 'allow') as { id?: unknown } | undefined : undefined;
+        if (allow) throw Error(`${method}: ${id}'s option ${String(allow.id)} declares allow, which only DeepBuild writes`);
+        // What may answer it is DeepBuild's to declare (#1581), not the plug-in's: the trusted path alone.
+        return asks.raise(connection, 'extension.choice', { ...ask, may_answer: 'trusted_path' });
+      }
+      // #1853: a file of the package's own folder, its files grant, into the evidence store, under the most cautious origin.
+      case 'deep.evidence.put': {
+        quiet();
+        const store = this.options.evidence;
+        if (!store) throw Error(`${method}: this host has no evidence store to keep ${id}'s file`);
+        const [file] = args;
+        if (typeof file !== 'string' || !file) throw Error(`${method} takes the path of a file in ${id}'s folder`);
+        const root = realpathSync(ext.folder);
+        // Resolved through every link, so neither .. nor a link leaves the folder.
+        let real: string | undefined;
+        try {
+          real = realpathSync(isAbsolute(file) ? file : join(root, file));
+        } catch {
+          real = undefined;
+        }
+        if (real === undefined || !real.startsWith(`${root}/`) || !statSync(real).isFile()) throw Error(`${method}: ${file} is no file inside ${id}'s files grant, its own folder`);
+        const put = await store.connect({ role: 'agent', session: connection.session ?? 'unknown' })
+          .put({ bytes: readFileSync(real), kind: 'file', source: `${connection.writer}:${relative(root, real)}`, redaction: 'unknown', license: { name: 'unknown', allows: [] } });
+        if (put.status !== 'stored') throw Error(`${method}: the evidence store refused ${file}: ${put.reason}`);
+        const ev = put.evidence;
+        // On the record as the hub's own puts are, so search and the record's evidence know of it.
+        const now = this.options.now();
+        await this.options.record.append(CORE, {
+          v: 1, id: ulid(now), kind: 'evidence.stored', ts: now,
+          data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
+        });
+        return ev.sha256;
       }
       case 'deep.registerAction': {
         const [name, declared] = args as [unknown, { declares?: unknown; input?: unknown; output?: unknown; changes?: unknown; reads?: unknown } | undefined];
@@ -2393,7 +2375,7 @@ class Host implements ExtensionHost {
     return (of[key] ??= this.options.plant === 'hands-one-writable-event' ? made() : frozen(made()));
   }
   /**
-   * What a passed run of a check whose input gives a seed lacks (Check input: plug-in reads, #184): each run its input
+   * What a passed run of a check whose input gives a seed lacks (Check input: extension reads, #184): each run its input
    * asks (each bot's run i, at hash(seed, i)) played, its track's hash in the evidence and values read, and testsRun
    * counting them all; each lack names the run and its seed, and (#1047) the step of a run that started elsewhere.
    */
@@ -2843,6 +2825,7 @@ class Host implements ExtensionHost {
   async loaded(): Promise<Loaded[]> {
     return [...this.exts.values()].map((ext) => this.loadedOf(ext));
   }
+  tally(): Promise<Tally[]> { return tally([...this.exts.values()], this.scheduler.decls(), this.options.record); }
   loadProgress(): { loaded: number; total: number } | undefined {
     const loaded = [...this.exts.values()].filter((ext) => ext.live).length;
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
@@ -2948,7 +2931,7 @@ class Host implements ExtensionHost {
       if (!isCheckResult(result)) return nothing('failed', `${ext.entry.id}'s ${kind} returned no check result as check.kind@1 defines one`);
       // A passed run rests on the tests it counted: passed with none counted ran nothing it can vouch for.
       if (result.outcome === 'passed' && result.testsRun === 0) return nothing('ran_nothing', `${ext.entry.id}'s ${kind} reported passed without its results: it counted no test`);
-      // A pass built on canvas reads holds only with their content keys as its evidence (Check input: plug-in reads).
+      // A pass built on canvas reads holds only with their content keys as its evidence (Check input: extension reads).
       const missing = read.filter((k) => !result.evidence.includes(k));
       if (result.outcome === 'passed' && missing.length) return nothing('failed', `${ext.entry.id}'s ${kind} reported passed without the content keys its deep.canvas.read calls returned as evidence (${missing.length} missing, first ${missing[0]})`);
       const unplayed = result.outcome === 'passed' ? this.unplayed(ext, result) : [];
@@ -3028,70 +3011,9 @@ class Host implements ExtensionHost {
     return this.starting;
   }
 
-  async turnOn(id: string, routes: string[]): Promise<{ address: string }> {
-    const ext = this.exts.get(id);
-    if (!ext?.ask) throw Error(`${id} isn't loaded and running`);
-    const untrusted = `${id}'s project is no longer trusted, so it was stopped and not turned on`;
-    if (ext.server) throw Error(`${id} is already turned on`);
-    for (const route of routes) if (!ext.routes.has(route)) throw Error(`${id} registered no route ${route}`);
-    const chosen = new Set(routes);
-    // node:http loads only for a package turned on: about 2.7 MB of heap the hub's core otherwise never holds.
-    const { createServer: createHttpServer } = await import('node:http');
-    // A request has the call deadline to arrive whole; one that fails is that request's alone.
-    const server = createHttpServer({ requestTimeout: CALL_MS, connectionsCheckingInterval: 1000 }, (req, res) => void this.serve(ext, chosen, req, res).catch(() => res.destroy()));
-    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-    if (this.closed || this.exts.get(id) !== ext || !ext.ask || ext.server) {
-      await new Promise((resolve) => server.close(resolve));
-      throw Error(ext.server ? `${id} is already turned on` : `${id} stopped while it was turned on`);
-    }
-    ext.server = server;
-    // Revoked while it bound: unloading it closes this listener too.
-    if (await this.revoked(ext)) throw Error(untrusted);
-    return { address: `127.0.0.1:${(server.address() as AddressInfo).port}` };
-  }
-  private async serve(ext: Ext, chosen: Set<string>, req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = (req.url ?? '/').split('?')[0]!;
-    const route = `${req.method} ${path}`;
-    if (!chosen.has(route) || !ext.ask || (await this.revoked(ext))) {
-      req.resume();
-      const chosenPath = [...chosen].some((r) => r.slice(r.indexOf(' ') + 1) === path);
-      res.writeHead(chosenPath ? 405 : 404).end();
-      return;
-    }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += (chunk as Buffer).length;
-      if (size > BODY) {
-        res.writeHead(413, { connection: 'close' }).end();
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk as Buffer);
-    }
-    // Its body took time to arrive: trust is checked again before the package sees it.
-    if (!ext.ask || (await this.revoked(ext))) {
-      res.writeHead(404).end();
-      return;
-    }
-    try {
-      const request = { method: req.method, path, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') };
-      const answer = (await this.ask(ext, CALL_MS, route, 'route', { route, request })) as { status?: unknown; body?: unknown } | null;
-      const status = typeof answer?.status === 'number' && answer.status >= 200 && answer.status < 600 ? answer.status : 502;
-      res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' }).end(typeof answer?.body === 'string' ? answer.body : '');
-    } catch {
-      res.writeHead(502).end();
-    }
-  }
-  async turnOff(id: string, ext = this.exts.get(id)): Promise<void> {
-    const server = ext?.server;
-    if (!ext || !server) return;
-    delete ext.server;
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-      server.closeAllConnections();
-    });
-  }
+  private readonly routeHost: RouteHost = { exts: this.exts, closed: () => this.closed, revoked: (ext) => this.revoked(ext), ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params) };
+  async turnOn(id: string, routes: string[]): Promise<{ address: string }> { return turnOn(this.routeHost, id, routes); }
+  async turnOff(id: string, ext = this.exts.get(id)): Promise<void> { return turnOff(ext); }
 
   loadResult(id: string): Record<string, unknown> | undefined {
     const r = this.loadResults.get(id);
@@ -3140,8 +3062,7 @@ class Host implements ExtensionHost {
     // A call that was under way finishes, or finds its package unloaded, before close returns.
     await Promise.all(this.calls);
     // A terminal that lives past the app runs on, its run kept by the supervisor; AC1's wrong program stops them all.
-    const stopping = this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host');
-    await Promise.all(stopping.map((t) => this.terminals.stop(t).catch(() => undefined)));
+    await Promise.all(this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host').map((t) => this.terminals.stop(t).catch(() => undefined)));
     this.terminals.close();
   }
 }

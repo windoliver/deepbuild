@@ -11,8 +11,8 @@ rust-version = "1.95"
 # so the app binary carries no test support.
 [dependencies]
 deep-app = { path = "../deep-app", features = ["fixtures"] }
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "1676826d9d49b90f4d7b6808b69924f58796f6f1", features = ["test-support"] }
-gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "1676826d9d49b90f4d7b6808b69924f58796f6f1", default-features = false, features = ["quickjs", "components"] }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
+gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["quickjs", "components"] }
 serde_json = "1"
 sha2 = "0.10"
 crc32fast = "1"
@@ -30,6 +30,9 @@ deep-gpu = { path = "../deep-gpu" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-cells = { path = "../deep-canvas-cells" }
 deep-marks-raster = { path = "../deep-marks-raster" }
+deep-marks-vello = { path = "../deep-marks-vello" }
+# Issue #3605: a shell screen's driven data values written where its templates read them, as the scheduler writes them.
+deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-text = { path = "../deep-text" }
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline", "u8_pipeline"] }
 
@@ -205,6 +208,13 @@ harness = false
 [[test]]
 name = "acceptance_1425_ac3"
 path = "../../tests/acceptance/1425/ac3-redraft/ac3.rs"
+harness = false
+
+# Issue #1847: a panel's imports refused whatever way their name is spelled, at pack check and at load, written blind
+# in tests/acceptance/1847. No harness, as above.
+[[test]]
+name = "acceptance_1847"
+path = "../../tests/acceptance/1847/imports.rs"
 harness = false
 
 # Issue #1454: the refused panel's blind redraft, which needs no window. AppKit needs the main thread, so no libtest harness.

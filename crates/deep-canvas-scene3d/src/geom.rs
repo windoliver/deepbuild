@@ -68,6 +68,7 @@ pub struct Mesh {
     /// A terrain plate's horizon table, baked with it (#1381; uv1 is the place on the plate's
     /// grid), or none.
     pub horizon: Option<std::sync::Arc<crate::horizon::Horizon>>,
+    pub cycle: Option<std::sync::Arc<crate::cycle::Frames>>,
 }
 
 /// What a mesh-edge line draws.
@@ -486,7 +487,7 @@ impl Mesh {
 
     /// Its bounds with room for its sway (#2016): a swaying vertex moves up to `amount` m.
     pub fn reach(&self) -> [V3; 2] {
-        let [lo, hi] = self.bounds();
+        let [lo, hi] = (self.cycle.as_ref()).map_or_else(|| self.bounds(), |c| c.bounds);
         let a = self.sway.as_ref().map_or(0.0, |s| s.amount.abs());
         [lo.map(|x| x - a), hi.map(|x| x + a)]
     }
@@ -625,9 +626,9 @@ impl Mesh {
         materials: Option<&[u32]>,
         planted: Option<&str>,
     ) -> (std::sync::Arc<Vec<[V3; 2]>>, bool) {
-        use std::collections::HashMap;
+        use std::collections::BTreeMap;
         use std::sync::{Arc, Mutex, OnceLock};
-        type Made = HashMap<[u8; 16], Arc<Vec<[V3; 2]>>>;
+        type Made = BTreeMap<[u8; 16], Arc<Vec<[V3; 2]>>>;
         static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
         let below = planted == Some("crease_below_angle");
         let shared = planted == Some(PLANTED_SHARED) && materials.is_some();

@@ -42,6 +42,7 @@ pub struct Join {
     /// #278: the room this copy sits in, its one connection kept from the Join through every
     /// match the room plays.
     room: Option<live::Room>,
+    pub(crate) overlay: Vec<(u8, f64)>,
 }
 
 /// What a scenario gives a match: the link each document was opened through (`docs.<id>.link`),
@@ -52,6 +53,9 @@ pub struct Given {
     relay_ca: Option<PathBuf>,
     /// #280: Google Chrome, where net.budget's web part plays the piece in the web player.
     pub chrome: Option<PathBuf>,
+    /// #1042: the PEM authority a web export trusts, beside the platform's own, when it asks a
+    /// public source the export declares (`source_ca`).
+    pub source_ca: Option<PathBuf>,
 }
 
 pub fn given(input: &Map<String, Value>) -> Option<Given> {
@@ -70,10 +74,15 @@ pub fn given(input: &Map<String, Value>) -> Option<Given> {
         None => None,
         Some(c) => Some(PathBuf::from(c.as_str()?)),
     };
+    let source_ca = match input.get("source_ca") {
+        None => None,
+        Some(c) => Some(PathBuf::from(c.as_str()?)),
+    };
     Some(Given {
         links,
         relay_ca,
         chrome,
+        source_ca,
     })
 }
 
@@ -371,6 +380,19 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
             },
             fates,
             withhold,
+            limits: match relay.and_then(|r| r.get("limits")) {
+                None => None,
+                Some(l) => {
+                    let limit = |name: &str, shipped: u64| match l.get(name) {
+                        None => Some(shipped),
+                        Some(n) => n.as_u64().filter(|n| *n > 0),
+                    };
+                    Some(wire::Limits {
+                        frames_per_s: limit("frames_per_s", wire::FRAMES_PER_S)?,
+                        frame_bytes: limit("frame_bytes", wire::FRAME_BYTES)?,
+                    })
+                }
+            },
         },
         log: relay.and_then(|r| r.get("log")).and_then(Value::as_bool) == Some(true),
         check: match c.get("check") {
@@ -732,7 +754,9 @@ impl Hub<'_> {
             // is #276's that reads its profile from its own store; #552's guesser, and its copy
             // whose bits are wrong or never come, copy 2.
             planted_on: match planted {
-                Planted::StampsOwnPlayer | Planted::ProfileFromOwnStore => Some(1),
+                Planted::StampsOwnPlayer
+                | Planted::ProfileFromOwnStore
+                | Planted::SendsEntriesTogether => Some(1),
                 Planted::GuessesFromSeed | Planted::RevealsOtherBits | Planted::WithholdsBits => {
                     Some(2)
                 }
@@ -931,10 +955,13 @@ impl Hub<'_> {
                 Err(e) => return e,
             };
             let panel = self.scenario.docs.get(&m.doc).cloned().unwrap_or_default();
+            let lags = played.copies.iter().find(|c| c.me == me);
+            let lags = lags.map(|c| c.last_lags_ms()).unwrap_or_default();
             // That copy joined its match: the panel shows it playing, not the Join prompt.
             if let Some(join) = self.join_mut(&panel) {
                 join.shown = Some((form, last.max(0) * len));
                 join.state = Some(State::Joined);
+                join.overlay = lags;
             }
         }
         // #278: the room's next match, when this one finished and the ask named one.
@@ -988,8 +1015,17 @@ impl Hub<'_> {
                 let notice = shown.notice.map(|(player, waited)| {
                     json!({"player": player, "since": waited as f64 / FLICKS as f64})
                 });
+                let overlay = match shown
+                    .overlay
+                    .as_array()
+                    .is_some_and(|rows| !rows.is_empty())
+                {
+                    true => shown.overlay.clone(),
+                    false => Value::Null,
+                };
                 let mut row = json!({"player": shown.player, "t": shown.t as f64 / FLICKS as f64,
-                                     "step": shown.step, "sha256": sha, "notice": notice});
+                                     "step": shown.step, "sha256": sha, "notice": notice,
+                                     "overlay": overlay});
                 if let Some(e) = entries {
                     row["shown"] = e;
                 }

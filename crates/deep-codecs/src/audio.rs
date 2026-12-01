@@ -489,6 +489,53 @@ pub struct Decoded {
     pub counts: Vec<u64>,
 }
 
+fn push(d: &mut Decoded, s: &[f32], ch: u32) {
+    d.channels = ch.max(1);
+    d.counts.push((s.len() / ch.max(1) as usize) as u64);
+    d.samples.extend_from_slice(s);
+}
+
+fn opus(t: &Track) -> Result<Decoded, String> {
+    let mut d = Decoded {
+        samples: Vec::new(),
+        rate: t.rate,
+        channels: t.channels.max(1),
+        counts: Vec::with_capacity(t.packets.len()),
+    };
+    let head = &t.config;
+    if head.get(18).is_some_and(|family| *family != 0) {
+        return Err("an Opus stream of more than two channels".into());
+    }
+    let ch = if head.get(9).is_some_and(|c| *c >= 2) {
+        2
+    } else {
+        1
+    };
+    let layout = match ch {
+        2 => opuscule::Channels::Stereo,
+        _ => opuscule::Channels::Mono,
+    };
+    let mut dec = opuscule::Decoder::new(opuscule::SampleRate::Hz48000, layout);
+    // OpusHead's output gain, in 1/256 dB, applied as FFmpeg applies it; through libm,
+    // as the decoder's own math is, so no platform's math library changes a sample.
+    let gain = head
+        .get(16..18)
+        .map_or(0, |g| i16::from_le_bytes([g[0], g[1]]));
+    let scale = libm::exp10(f64::from(gain) / 5120.0) as f32;
+    let mut pcm = vec![0f32; 5760 * ch];
+    for (i, pk) in t.packets.iter().enumerate() {
+        let n = dec
+            .decode(Some(pk), &mut pcm, false)
+            .map_err(|e| format!("Opus packet {i}: {e}"))?;
+        if gain != 0 {
+            pcm[..n * ch].iter_mut().for_each(|s| *s *= scale);
+        }
+        push(&mut d, &pcm[..n * ch], ch as u32);
+    }
+    d.rate = 48_000;
+    Ok(d)
+}
+
 /// Decodes every packet of `t`; a packet that doesn't decode stops it, naming the packet.
 pub fn decode(t: &Track) -> Result<Decoded, String> {
     let codec = t.codec.clone().map_err(|n| format!("no decoder for {n}"))?;
@@ -498,11 +545,6 @@ pub fn decode(t: &Track) -> Result<Decoded, String> {
         channels: t.channels.max(1),
         counts: Vec::with_capacity(t.packets.len()),
     };
-    fn push(d: &mut Decoded, s: &[f32], ch: u32) {
-        d.channels = ch.max(1);
-        d.counts.push((s.len() / ch.max(1) as usize) as u64);
-        d.samples.extend_from_slice(s);
-    }
     match codec {
         Codec::Pcm(p) => {
             for pk in &t.packets {
@@ -526,35 +568,7 @@ pub fn decode(t: &Track) -> Result<Decoded, String> {
                 }
             }
         }
-        Codec::Opus => {
-            let head = &t.config;
-            if head.get(18).is_some_and(|family| *family != 0) {
-                return Err("an Opus stream of more than two channels".into());
-            }
-            let ch = if head.get(9).is_some_and(|c| *c >= 2) {
-                2
-            } else {
-                1
-            };
-            let mut dec = opus_rs::OpusDecoder::new(48_000, ch)?;
-            // OpusHead's output gain, in 1/256 dB, applied as FFmpeg applies it; through libm,
-            // as the decoder's own math is, so no platform's math library changes a sample.
-            let gain = head
-                .get(16..18)
-                .map_or(0, |g| i16::from_le_bytes([g[0], g[1]]));
-            let scale = libm::exp10(f64::from(gain) / 5120.0) as f32;
-            let mut pcm = vec![0f32; 5760 * ch];
-            for (i, pk) in t.packets.iter().enumerate() {
-                let n = dec
-                    .decode(pk, 5760, &mut pcm)
-                    .map_err(|e| format!("Opus packet {i}: {e}"))?;
-                if gain != 0 {
-                    pcm[..n * ch].iter_mut().for_each(|s| *s *= scale);
-                }
-                push(&mut d, &pcm[..n * ch], ch as u32);
-            }
-            d.rate = 48_000;
-        }
+        Codec::Opus => return opus(t),
         // A packet holds one FLAC frame, or a native file's every frame.
         Codec::Flac => {
             let info =
@@ -712,7 +726,21 @@ pub fn mp4_track(
 /// `t` decoded and trimmed, then each link chained after it: the samples, rate and channels.
 /// FFmpeg's decoder runs on through a chain whose headers don't change, so its links decode as
 /// one stream, each trimmed by its own granules.
-pub fn decode_trimmed(t: &Track) -> Result<(Vec<f32>, u32, u32), String> {
+pub fn decode_trimmed(t: &Track) -> Trimmed {
+    chained(t, decode, trimmed)
+}
+
+pub fn opus_trimmed(t: &Track) -> Trimmed {
+    chained(t, opus, |l, d| Ok(cut(l, d, 0)))
+}
+
+type Trimmed = Result<(Vec<f32>, u32, u32), String>;
+
+fn chained(
+    t: &Track,
+    decode: fn(&Track) -> Result<Decoded, String>,
+    trimmed: fn(&Track, Decoded) -> Trimmed,
+) -> Trimmed {
     let links: Vec<&Track> = std::iter::successors(Some(t), |l| l.next.as_deref()).collect();
     let decoded = match (&t.codec, links.iter().all(|l| l.config == t.config)) {
         (Ok(codec), true) if links.len() > 1 => {
@@ -778,6 +806,18 @@ fn vorbis_first(t: &Track) -> Result<u64, String> {
 }
 
 fn trimmed(t: &Track, d: Decoded) -> Result<(Vec<f32>, u32, u32), String> {
+    // A stream whose only sound page is its last: FFmpeg's end trim counts its first
+    // packet as its parser does, where the decoder gives that packet's own output.
+    let lead = match (&t.end, &t.codec) {
+        (End::Granule { on_first: 0, .. }, Ok(Codec::Vorbis)) => {
+            d.counts.first().copied().unwrap_or(0) as i64 - vorbis_first(t)? as i64
+        }
+        _ => 0,
+    };
+    Ok(cut(t, d, lead))
+}
+
+fn cut(t: &Track, d: Decoded, lead: i64) -> (Vec<f32>, u32, u32) {
     let ch = d.channels as usize;
     let total = (d.samples.len() / ch) as u64;
     let skip = t.skip.min(total);
@@ -791,14 +831,6 @@ fn trimmed(t: &Track, d: Decoded) -> Result<(Vec<f32>, u32, u32), String> {
             last,
         } => {
             let start = first - d.counts.iter().take(on_first).sum::<u64>() as i64;
-            // A stream whose only sound page is its last: FFmpeg's end trim counts its first
-            // packet as its parser does, where the decoder gives that packet's own output.
-            let lead = match (on_first, &t.codec) {
-                (0, Ok(Codec::Vorbis)) => {
-                    d.counts.first().copied().unwrap_or(0) as i64 - vorbis_first(t)? as i64
-                }
-                _ => 0,
-            };
             (last - start - skip as i64 + lead).max(0) as u64
         }
     }
@@ -806,7 +838,7 @@ fn trimmed(t: &Track, d: Decoded) -> Result<(Vec<f32>, u32, u32), String> {
     let mut s = d.samples;
     s.truncate(((skip + keep) as usize) * ch);
     s.drain(..skip as usize * ch);
-    Ok((s, d.rate, d.channels))
+    (s, d.rate, d.channels)
 }
 
 /// The probe's stream for an audio file: its codec, rate, channels and duration in frames at

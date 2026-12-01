@@ -26,8 +26,8 @@ use deep_canvas::schedule::{
     Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
 };
 use deep_canvas::show::{
-    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Band, Diff,
-    Scope, Writer, WriterKind,
+    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Diff, Scope,
+    Writer, WriterKind,
 };
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -234,6 +234,7 @@ pub enum Planted {
     OwnRuleCountsAsCover,
     /// #202: the kind_rules check evaluates a pack kind's recipe rules a second time.
     RulesEvaluatedTwice,
+    KindRulesReadsAuthored,
     /// #202: the kind kit tests each kind at its defaults only.
     KitDefaultsOnly,
     /// #202: the expander walks an instance's inputs in a hash map's order.
@@ -484,6 +485,8 @@ pub enum Planted {
     DeviationOneWay,
     /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
+    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
+    ShadedCountSkipsDepthTest,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
     /// #1551: the window's display link keeps running while it is still.
@@ -713,14 +716,16 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
+mod bands;
 mod call;
+mod pack_order;
 mod planted;
-mod presented;
+pub(crate) mod presented;
 mod revise;
 pub use call::*;
+use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
-pub(crate) use presented::only_layer;
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
@@ -787,7 +792,6 @@ pub struct Hub<'a> {
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
     pub forms: BTreeMap<String, Value>,
-    /// Each document's session.
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
@@ -806,7 +810,6 @@ pub struct Hub<'a> {
     pub pending_light: Option<Value>,
     /// Each panel's interaction scope (#383).
     pub scopes: BTreeMap<String, crate::input::PanelScope>,
-    /// The input router's last serial.
     pub serial: u64,
     /// The plug-ins' panels in the trusted ring (#401).
     pub ring: crate::ring::Ring,
@@ -841,6 +844,7 @@ pub struct Hub<'a> {
     pub carried_rows: BTreeMap<String, BTreeMap<i64, Value>>,
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
+    pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -1012,6 +1016,7 @@ impl<'a> Hub<'a> {
             first_frames: BTreeMap::new(),
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
+            compares: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1147,20 +1152,17 @@ impl<'a> Hub<'a> {
         dir: &std::path::Path,
         session: Option<&str>,
     ) -> Value {
-        let sealed = &self.startup.sealed;
-        let sandbox = &mut self.sandbox;
-        let evidence = &self.scenario.evidence;
         let reply = crate::packs::install(
             &mut self.packs,
             &mut self.pack_rows,
-            sealed,
-            id,
-            dir,
-            self.scenario.pack_planted.as_deref(),
-            &mut |manifest, pack| {
-                let (rows, mut issues) = sandbox.vet(manifest, pack, sealed);
-                issues.extend(crate::packs::kind_meshes(pack, sealed, evidence));
-                (rows, issues)
+            &self.startup.sealed,
+            &mut self.sandbox,
+            crate::packs::Offer {
+                id,
+                dir,
+                twin: self.scenario.pack_planted.as_deref(),
+                evidence: &self.scenario.evidence,
+                kept: self.scenario.pack_checks.as_ref(),
             },
         );
         // #200: a pack installed through a session is that agent's own: its entries are listed
@@ -1185,6 +1187,7 @@ impl<'a> Hub<'a> {
                 crate::scene3d::Gpu3::open(
                     &self.startup.sealed,
                     self.scenario.module_planted.clone(),
+                    self.scenario.planted == Some(Planted::ShadedCountSkipsDepthTest),
                 )
             })
             .as_mut()
@@ -1241,14 +1244,6 @@ impl<'a> Hub<'a> {
                 }
                 (h.clone(), Value::Object(v))
             })
-            // #1967: each terminal recording as the decode worker converted it, which a cell
-            // grid that plays it reads by its hash.
-            .chain(
-                self.media
-                    .recordings
-                    .iter()
-                    .map(|(sha, c)| (format!("terminal:{sha}"), c.clone())),
-            )
             .collect()
     }
 
@@ -1259,9 +1254,7 @@ impl<'a> Hub<'a> {
         form: &mut Value,
     ) -> Result<(), deep_marks_vello::tables::Refused> {
         match form {
-            Value::Object(map) => {
-                deep_marks_vello::tables::tables(map, Some(&self.scenario.evidence))
-            }
+            Value::Object(map) => deep_marks_vello::tables::tables(map, self.tables_store()),
             _ => Ok(()),
         }
     }
@@ -1271,9 +1264,7 @@ impl<'a> Hub<'a> {
     pub(crate) fn inline_programs(&self, form: &mut Value) {
         self.sandbox.fill(&self.startup.sealed, form);
         let root = &self.scenario.evidence;
-        deep_play::logic::inline_programs(form, &|sha| {
-            std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok()
-        });
+        deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
     }
 
     /// Each `vector@1` item's imported outline, inlined from the evidence store as
@@ -1283,14 +1274,9 @@ impl<'a> Hub<'a> {
         let Value::Object(map) = form else {
             return Vec::new();
         };
-        let root = &self.scenario.evidence;
         let (issues, imported) = deep_canvas_vector::check(
             map,
-            |sha| {
-                (sha.len() == 64)
-                    .then(|| std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok())
-                    .flatten()
-            },
+            |sha| self.stored(sha),
             deep_canvas_vector::svg::Twin::Honest,
         );
         let Some(Value::Object(items)) = map.get_mut("items") else {
@@ -1305,10 +1291,7 @@ impl<'a> Hub<'a> {
                     .pointer("/params/src")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                if let Some(bytes) = (src.len() == 64)
-                    .then(|| std::fs::read(root.join(&src[..2]).join(&src[2..])).ok())
-                    .flatten()
-                {
+                if let Ok(bytes) = self.stored(src) {
                     outline["svg"] = Value::String(String::from_utf8_lossy(&bytes).into_owned());
                 }
                 if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
@@ -1334,6 +1317,7 @@ impl<'a> Hub<'a> {
             deep_canvas_marks::modules::look_tokens(&self.look),
         );
         s.set_readings(self.readings());
+        s.set_decoded(self.media.recordings.clone());
         s
     }
 
@@ -1550,6 +1534,7 @@ impl<'a> Hub<'a> {
                 "checks": self.sandbox.checks, "links": self.sandbox.links,
                 "rewrites": self.sandbox.rewrites, "runs": self.sandbox.runs,
             }),
+            Call::Count(name) => json!({name.as_str(): count(name)}),
             Call::Validate { layout, path } => {
                 self.sandbox.validate(&self.startup.sealed, layout, path)
             }
@@ -1590,6 +1575,7 @@ impl<'a> Hub<'a> {
             Call::FrameHash { frames, software } => self.frame_hash(frames, *software),
             Call::FramePlanes { frames, software } => self.frame_planes(frames, *software),
             Call::EncodeQualify(tool) => self.encode_qualify(tool),
+            Call::ExportPlan => self.export_plan(),
             Call::CrossMachine(wavs) => self.cross_machine(wavs),
             Call::PixelHash(frames) => self.pixel_hash(frames),
             Call::Play {
@@ -1679,24 +1665,9 @@ impl<'a> Hub<'a> {
                 rect,
                 agent,
             } => self.move_window(window, *rect, *agent),
-            Call::Activate { window, agent } => {
-                self.placement.activate(self.now, window.as_deref(), *agent)
-            }
-            Call::Thermal { hot, agent } => self.placement.thermal(self.now, *hot, *agent),
-            Call::Frontmost {
-                window,
-                front,
-                agent,
-            } => self.placement.frontmost(self.now, window, *front, *agent),
+            Call::Report(report, agent) => self.placement.take(self.now, report, *agent),
             Call::TestWindow => json!({}),
             Call::WindowCaps => crate::placement::caps_json(),
-            Call::HideWindow {
-                window,
-                hidden,
-                agent,
-            } => self
-                .placement
-                .hide_window(self.now, window, *hidden, *agent),
             Call::Windows => self.placement.windows_json(),
             Call::Layout => self.placement.layout_json(),
             Call::CardState => json!({"card": self.card_reply()}),
@@ -1781,51 +1752,6 @@ impl<'a> Hub<'a> {
                 map.insert("set_digest".into(), json!(self.startup.sealed.set_digest));
             }
         }
-    }
-
-    /// Every layer on screen, back to front, and the card last.
-    pub fn bands(&self) -> Vec<BandRow> {
-        let mut rows = Vec::new();
-        for (doc, panel) in &self.scenario.docs {
-            if !self.panel_visible(panel) {
-                continue;
-            }
-            // Each writer's layer in its band.
-            let shown = match self.shown(doc) {
-                Some(k) => Some(self.shared[doc].at(k).0),
-                None => self.current(doc).map(|r| Cow::Borrowed(&r.doc)),
-            };
-            let layers = shown.as_ref().and_then(|d| d["layers"].as_object());
-            for (layer, entry) in layers.into_iter().flatten() {
-                let Some(owner) = entry["writer"].as_str().and_then(shared::writer_of_text) else {
-                    continue;
-                };
-                rows.push(BandRow {
-                    doc: Some(doc.clone()),
-                    band: owner.band(),
-                    layer: layer.clone(),
-                    outline: owner.outlined(),
-                    name: self.agent_name(&owner),
-                    owner,
-                });
-            }
-        }
-        rows.sort_by(|a, b| a.band.cmp(&b.band).then_with(|| a.doc.cmp(&b.doc)));
-        // A card the shell places counts as shown only once presented (#400).
-        if self.card_slot().is_some() {
-            rows.push(BandRow {
-                doc: None,
-                band: Band::Card,
-                layer: "card".into(),
-                owner: Writer {
-                    kind: WriterKind::Shell,
-                    id: "shell".into(),
-                },
-                outline: false,
-                name: None,
-            });
-        }
-        rows
     }
 
     /// The name an agent's outline shows.
@@ -1939,6 +1865,7 @@ impl<'a> Hub<'a> {
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
                 issues.append(&mut probe_issues);
+                self.plant_indexed_targets(&doc, &mut issues);
                 self.plant_axis_titles(&doc, &mut issues);
                 blocked.extend(self.missing_in_claim(show, &mut issues, &mut skipped));
                 // #488's planted check takes every sample rate from 8 to 192 kHz and refuses
@@ -1960,6 +1887,7 @@ impl<'a> Hub<'a> {
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
                 // #238: the providers the document names run at its check, once per content key.
                 issues.extend(self.sandbox.provide(&self.startup.sealed, &show.doc, &doc));
+                issues.extend(crate::seams::capture_missing(&doc));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,
@@ -2123,7 +2051,7 @@ impl<'a> Hub<'a> {
         }
         let wants_pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
         // A revision with 3D writer layers renders back on the GPU (#378).
-        let three = visible && wants_pixels && deep_canvas_scene3d::scene::has_3d(&doc);
+        let three = visible && wants_pixels && crate::geometry::popup::draws_3d(&doc);
         // A 3D writer layer draws its 2D items as overlays (Writer layer): the 2D frame of the
         // same revision at `t`, drawn over the 3D frame (#1162).
         let drawn = if visible && wants_pixels {
@@ -2266,6 +2194,7 @@ impl<'a> Hub<'a> {
         let mut snapshot_taken = !wants_pixels;
         let drawn3d = self.pending3d.take();
         let light = self.pending_light.take();
+        let finite = self.take_settled();
         let three = drawn3d.is_some();
         if !visible {
             reply.insert("outcome".into(), json!("not_presented"));
@@ -2302,6 +2231,9 @@ impl<'a> Hub<'a> {
                             }
                             return Value::Object(reply);
                         }
+                    }
+                    if let (true, Some(Err(issue))) = (three, &finite) {
+                        return self.refused_frame(issue, show, reply);
                     }
                     let pixels = match drawn3d {
                         Some(drawn3d) => drawn3d.ok().map(|(mut rgba, size, mut shown)| {
@@ -2349,6 +2281,9 @@ impl<'a> Hub<'a> {
                                     let mut e = json!({"sha256": sha, "w": size[0], "h": size[1]});
                                     if let Some(l) = light {
                                         e["light"] = l;
+                                    }
+                                    if let Some(Ok(f)) = finite {
+                                        e["finite"] = f;
                                     }
                                     e
                                 }
@@ -2453,7 +2388,7 @@ impl<'a> Hub<'a> {
     /// passes a claim only when the claim's definition names the document among its deliverables,
     /// since a picture explains and never proves; a snapshot it asked for and couldn't take is
     /// BLOCKED.
-    fn verdict(&self, show: &Show, snapshot_taken: bool) -> &'static str {
+    pub(crate) fn verdict(&self, show: &Show, snapshot_taken: bool) -> &'static str {
         if !snapshot_taken {
             return "BLOCKED";
         }
@@ -2468,71 +2403,5 @@ impl<'a> Hub<'a> {
     }
 }
 
-/// One layer on screen (Band), or the card.
-pub struct BandRow {
-    pub doc: Option<String>,
-    pub band: Band,
-    pub layer: String,
-    pub owner: Writer,
-    pub outline: bool,
-    pub name: Option<String>,
-}
-
-impl BandRow {
-    pub fn to_json(&self) -> Value {
-        let owner = match self.band {
-            Band::Card => json!({"kind": "shell"}),
-            _ => self.owner.to_json(),
-        };
-        json!({
-            "layer": self.layer,
-            "owner": owner,
-            "band": self.band.name(),
-            "outline": self.outline,
-            "name": self.name,
-        })
-    }
-}
-
 /// A revision's check time and its `kind_rules` check's own time, when asked for (#202), in ms.
 type CheckTimes = (f64, Option<Map<String, Value>>);
-
-/// The store's packs with each one a pack requires (`requires.packs`, by its name) before it, in
-/// the order offered otherwise (#142).
-fn required_first(packs: &[(String, PathBuf)]) -> Vec<&(String, PathBuf)> {
-    let read = |dir: &PathBuf| -> (String, Vec<String>) {
-        let manifest: Value = std::fs::read(dir.join("pack.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or(Value::Null);
-        let name = manifest["name"].as_str().unwrap_or("").to_string();
-        let needs = manifest["requires"]["packs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter_map(|t| t.rsplit_once('@'))
-            .map(|(n, _)| n.rsplit_once('/').map_or(n, |(_, n)| n).to_string())
-            .collect();
-        (name, needs)
-    };
-    let read: Vec<(String, Vec<String>)> = packs.iter().map(|(_, dir)| read(dir)).collect();
-    let mut out: Vec<usize> = Vec::new();
-    fn visit(i: usize, read: &[(String, Vec<String>)], out: &mut Vec<usize>, depth: usize) {
-        if out.contains(&i) || depth > read.len() {
-            return;
-        }
-        for need in &read[i].1 {
-            if let Some(j) = read.iter().position(|(n, _)| n == need) {
-                visit(j, read, out, depth + 1);
-            }
-        }
-        if !out.contains(&i) {
-            out.push(i);
-        }
-    }
-    for i in 0..packs.len() {
-        visit(i, &read, &mut out, 0);
-    }
-    out.into_iter().map(|i| &packs[i]).collect()
-}

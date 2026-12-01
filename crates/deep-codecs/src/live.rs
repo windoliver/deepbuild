@@ -1,11 +1,13 @@
 //! #499: the live view's decode worker for one video, a sandboxed copy of the binary that decodes
 //! the frames the view asks for, one session kept open so playing forward decodes each frame once.
 
-use std::io::{Read, Write};
+#[cfg(target_os = "macos")]
+use std::io::Read;
+use std::io::Write;
 
 #[cfg(target_os = "macos")]
 use crate::apple;
-use crate::{mp4, track_color, turn, Planted};
+use crate::{backed, mp4, track_color, turn, Planted};
 
 /// The live decode worker's header magic (#499).
 pub const LIVE_MAGIC: &[u8; 4] = b"DVL1";
@@ -51,7 +53,14 @@ pub fn serve_live(args: &[String]) -> i32 {
     let Ok(data) = std::fs::read(&path) else {
         return 1;
     };
-    let Some(m) = mp4::parse(&data) else { return 1 };
+    let m = match mp4::parse(&data).map(backed) {
+        Some(Ok(m)) => m,
+        Some(Err(refusal)) => {
+            eprintln!("decode worker: {refusal}");
+            return 1;
+        }
+        None => return 1,
+    };
     let Some(t) = m.tracks.iter().find(|t| t.kind == mp4::Kind::Video) else {
         return 1;
     };
@@ -72,7 +81,6 @@ pub fn serve_live(args: &[String]) -> i32 {
     } else {
         (out_w & !1, out_h & !1)
     };
-    let (dw, dh) = turn::size(ow, oh, turn);
     let mut out = std::io::stdout().lock();
     let mut head = LIVE_MAGIC.to_vec();
     for v in [
@@ -95,6 +103,7 @@ pub fn serve_live(args: &[String]) -> i32 {
     }
     #[cfg(target_os = "macos")]
     {
+        let (dw, dh) = turn::size(ow, oh, turn);
         let Some(config) = t.entry.config.as_ref() else {
             return 1;
         };

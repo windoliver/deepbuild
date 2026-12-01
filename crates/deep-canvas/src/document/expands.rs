@@ -121,10 +121,23 @@ pub struct RowsRequest<'a> {
 /// end, class, targets, …}`, its times in seconds from the list's start.
 pub type CueRows = fn(&RowsRequest<'_>) -> Result<Vec<Map<String, Value>>, Refusal>;
 
+pub type ParamAt = fn(&Value, &str, &str, &[i64]) -> Result<Vec<f64>, String>;
+
+#[derive(Clone, Debug, Default)]
+pub struct RuleReads {
+    pub cue_rows: Vec<CueRows>,
+    pub param_at: Vec<ParamAt>,
+}
+
 impl Registrar {
     /// Reads a cue list's times for the core's rules over it (#142).
     pub fn cue_rows(&mut self, rows: CueRows) -> &mut Self {
-        self.cue_rows.push(rows);
+        self.rule_reads.cue_rows.push(rows);
+        self
+    }
+
+    pub fn param_at(&mut self, read: ParamAt) -> &mut Self {
+        self.rule_reads.param_at.push(read);
         self
     }
 
@@ -316,6 +329,33 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
 pub fn merge(doc: &mut Value, expansions: &[Expansion]) {
     for e in expansions {
         merge_into(doc, &e.sections);
+    }
+}
+
+pub(super) fn join_channels(doc: &mut Value, expansions: &[Expansion], issues: &mut Vec<Issue>) {
+    let Some(doc) = doc.as_object_mut() else {
+        return;
+    };
+    for e in expansions.iter().filter(|e| !e.channels.is_empty()) {
+        let held = doc
+            .entry("channels")
+            .or_insert_with(|| Value::Object(Map::new()));
+        let Some(held) = held.as_object_mut() else {
+            continue;
+        };
+        for (id, channel) in &e.channels {
+            if held.contains_key(id) {
+                issues.push(Issue::error(
+                    "bad_id",
+                    &e.instance,
+                    format!("channels/{id}"),
+                    json!(id),
+                    "the document holds a channel at the ID a recipe's channel expands to",
+                ));
+            } else {
+                held.insert(id.clone(), channel.clone());
+            }
+        }
     }
 }
 

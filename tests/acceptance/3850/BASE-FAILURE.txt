@@ -1,0 +1,833 @@
+#3850 acceptance suite on the untouched merge base, and each planted wrong program laid over a copy of it.
+
+Base: 66c732f30a05865ef8973c306f4e312e6f4dffa5 (origin/main; nothing changed outside tests/acceptance/3850/)
+Node: v24.22.0; git 2.54.0; macOS 27.2.1 arm64; date 2026-11-29; load average { 33.74 37.40 31.79 }
+Command: node --test tests/acceptance/3850/guard.test.mjs
+Result on base: 9 tests, 3 fail at an assertion (ERR_ASSERTION) on the guard's exit code or on approvedItems' answers, 6 pass, 0 skipped; no crash, missing symbol or fixture error.
+  fail  #3850.734944bb  (criterion 1, 2 tests)  wrong program: the merge base, which reads the line `merge` as a key it can't read and exits 1
+  pass  #3850.3fe661fe  (criterion 2, 1 test)   fails on twin merge-lifts-refusal
+  pass  #3850.157e48c4  (criterion 3, 2 tests)  fail on twin change-list-decides
+  pass  #3850.ef618a4c  (criterion 4, 2 tests)  fail on twin merge-beside-key
+  fail  #3850.44e03343  (criterion 5, test "answers true")   wrong program: the merge base, whose approvedItems holds no item under a merge list
+  pass  #3850.44e03343  (criterion 5, test "answers false")  fails on twin ceiling-any-list
+Twins: each laid over a scratch copy of the base (its scripts/, package.json, a link to node_modules, this suite) and the
+suite run there. Over the bare base a twin's run also shows the base's own failures in the files the twin doesn't replace
+(criterion 5's "answers true" under the three guard twins; criterion 1 under ceiling-any-list). Laid instead over a
+reference reading of the issue kept outside the repository, which passes all 9, each twin fails only its own criterion's
+tests: merge-lifts-refusal 1 of 9, change-list-decides 2, merge-beside-key 2, ceiling-any-list 1. Every failure in every
+run below is an ERR_ASSERTION; none is BLOCKED.
+Local paths are redacted as <BASE>, <COPY>, <HOME>.
+
+====================================================================================================
+The untouched base: node --test tests/acceptance/3850/guard.test.mjs
+====================================================================================================
+✖ #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit (1141.846959ms)
+ℹ a merge list, a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 6e8e31af27c7)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.5 s
+
+✖ #3850.734944bb each guarded edit of a change is printed for review with its own commit (1097.592ms)
+ℹ a merge list, two skipped tests in two commits, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit b444744e5892)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/second.test.mjs › #93850.ab660f61 the second receipt is checked: skipped (criterion #93850.ab660f61) (commit 7f15e7555191)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.4 s
+
+✔ #3850.3fe661fe with that list at the merge base, a tagged test file replaced by a symbolic link still prints FAIL guard and exits 1 (628.694375ms)
+ℹ a merge list, a tagged test replaced by a link: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: deleted (criterion #93850.3134fce7) (commit 1213f43d94ea)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.157e48c4 with a list of keys at the merge base, a change that replaces the list with the line merge and carries no signed tag fails naming the list, and its skip of a tagged test fails too (752.301708ms)
+ℹ keys at the merge base, the change makes the list merge, then skips a test: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:I1X+VDc9W4Sdo13wfkYIynd1HKYXaw3kby2ux9kuVqI) (commit ff94eb359361)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 7d4012968eb2)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.157e48c4 the same replacement and skip in one commit fail the same way (662.281125ms)
+ℹ keys at the merge base, one commit makes the list merge and skips a test: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:VOeHVFyrpm+LeU9Y+W+wkFujqh2c68ubrmbeokCiNHI) (commit c7be03cfcd1d)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit c7be03cfcd1d)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base is no merge list: the guard fails naming the list, and a skipped tagged test is approved by nothing (1325.065834ms)
+ℹ merge, then a key: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 43d679796162)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+ℹ a key, then merge: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 5382187074c6)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base fails the guard naming the list, whatever the change holds (540.051541ms)
+ℹ merge beside a key, an unguarded change: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+proof: wall time 0.2 s
+
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (217.637625ms)
+ℹ a merge list, no tag: exit 0
+[false,false,false,false]
+
+✔ #3850.44e03343 with a list of keys at the merge base and no tag, approvedItems answers false (425.439875ms)
+ℹ keys, no tag: exit 0
+[false,false,false,false]
+
+ℹ keys at the merge base, merge in the change, no tag: exit 0
+[false,false,false,false]
+
+ℹ tests 9
+ℹ suites 0
+ℹ pass 6
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6840.518625
+
+✖ failing tests:
+
+test at tests/acceptance/3850/guard.test.mjs:8:1
+✖ #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit (1141.846959ms)
+  AssertionError [ERR_ASSERTION]: the person who merges approves: the guard must exit 0
+  FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+    Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+  FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 6e8e31af27c7)
+    Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+  proof: wall time 0.5 s
+
+
+  1 !== 0
+
+      at reviewed (file://<BASE>/tests/acceptance/3850/fixtures.mjs:94:10)
+      at TestContext.<anonymous> (file://<BASE>/tests/acceptance/3850/guard.test.mjs:12:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:15:1
+✖ #3850.734944bb each guarded edit of a change is printed for review with its own commit (1097.592ms)
+  AssertionError [ERR_ASSERTION]: the first edit is listed with its commit: the guard must exit 0
+  FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+    Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+  FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit b444744e5892)
+    Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+  FAIL guard: tests/second.test.mjs › #93850.ab660f61 the second receipt is checked: skipped (criterion #93850.ab660f61) (commit 7f15e7555191)
+    Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+  proof: wall time 0.4 s
+
+
+  1 !== 0
+
+      at reviewed (file://<BASE>/tests/acceptance/3850/fixtures.mjs:94:10)
+      at TestContext.<anonymous> (file://<BASE>/tests/acceptance/3850/guard.test.mjs:22:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:69:1
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (217.637625ms)
+  AssertionError [ERR_ASSERTION]: a merge list approves every item, so a raised budget ceiling needs no tag
+  + actual - expected
+
+    [
+  +   false,
+  +   false,
+  +   false,
+  +   false
+  -   true,
+  -   true,
+  -   true,
+  -   true
+    ]
+
+      at TestContext.<anonymous> (file://<BASE>/tests/acceptance/3850/guard.test.mjs:73:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ false, false, false, false ],
+    expected: [ true, true, true, true ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+====================================================================================================
+Twin merge-lifts-refusal over a copy of the base: #3850.3fe661fe fails
+====================================================================================================
+✔ #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit (519.0615ms)
+ℹ a merge list, a skipped test, no tag: exit 0
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit ca234734a1be)
+PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.2 s
+
+✔ #3850.734944bb each guarded edit of a change is printed for review with its own commit (710.674625ms)
+ℹ a merge list, two skipped tests in two commits, no tag: exit 0
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit ca234734a1be)
+PASS guard: tests/second.test.mjs › #93850.ab660f61 the second receipt is checked: skipped (criterion #93850.ab660f61), for review at merge (commit 1d6609f8d359)
+PASS guard: 2 commits checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.4 s
+
+✖ #3850.3fe661fe with that list at the merge base, a tagged test file replaced by a symbolic link still prints FAIL guard and exits 1 (706.465417ms)
+ℹ a merge list, a tagged test replaced by a link: exit 0
+PASS guard: tests/first.test.mjs: replaced by a symbolic link, so the lanes run other text than the guard reads, for review at merge (commit a2c4721b98d2)
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: deleted (criterion #93850.3134fce7), for review at merge (commit a2c4721b98d2)
+PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.3 s
+
+✔ #3850.157e48c4 with a list of keys at the merge base, a change that replaces the list with the line merge and carries no signed tag fails naming the list, and its skip of a tagged test fails too (679.741875ms)
+ℹ keys at the merge base, the change makes the list merge, then skips a test: exit 1
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:lKr1i5SxF3gJsaIfzyZIQ+mztDliQBMjeoLF6yKcI2Q) (commit c542508d6e56)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 75e7f08df29f)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.157e48c4 the same replacement and skip in one commit fail the same way (575.62625ms)
+ℹ keys at the merge base, one commit makes the list merge and skips a test: exit 1
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:8JOVJDYZVXPzysnqaWB/M8UPsAKNX/cMAACn2ry+wJQ) (commit de9a907ecde5)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit de9a907ecde5)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base is no merge list: the guard fails naming the list, and a skipped tagged test is approved by nothing (1161.529542ms)
+ℹ merge, then a key: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit c9dcb36e313d)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+ℹ a key, then merge: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 85c244e3f097)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base fails the guard naming the list, whatever the change holds (420.316791ms)
+ℹ merge beside a key, an unguarded change: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+proof: wall time 0.2 s
+
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (215.682583ms)
+ℹ a merge list, no tag: exit 0
+[false,false,false,false]
+
+✔ #3850.44e03343 with a list of keys at the merge base and no tag, approvedItems answers false (459.17575ms)
+ℹ keys, no tag: exit 0
+[false,false,false,false]
+
+ℹ keys at the merge base, merge in the change, no tag: exit 0
+[false,false,false,false]
+
+ℹ tests 9
+ℹ suites 0
+ℹ pass 7
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5493.465458
+
+✖ failing tests:
+
+test at tests/acceptance/3850/guard.test.mjs:26:1
+✖ #3850.3fe661fe with that list at the merge base, a tagged test file replaced by a symbolic link still prints FAIL guard and exits 1 (706.465417ms)
+  AssertionError [ERR_ASSERTION]: a merge approves no edit refused even as an approved proposal: the guard must exit 1
+  PASS guard: tests/first.test.mjs: replaced by a symbolic link, so the lanes run other text than the guard reads, for review at merge (commit a2c4721b98d2)
+  PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: deleted (criterion #93850.3134fce7), for review at merge (commit a2c4721b98d2)
+  PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+  proof: wall time 0.3 s
+
+
+  0 !== 1
+
+      at refuses (file://<COPY>/tests/acceptance/3850/fixtures.mjs:82:10)
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:29:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:69:1
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (215.682583ms)
+  AssertionError [ERR_ASSERTION]: a merge list approves every item, so a raised budget ceiling needs no tag
+  + actual - expected
+
+    [
+  +   false,
+  +   false,
+  +   false,
+  +   false
+  -   true,
+  -   true,
+  -   true,
+  -   true
+    ]
+
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:73:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ false, false, false, false ],
+    expected: [ true, true, true, true ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+====================================================================================================
+Twin change-list-decides over a copy of the base: #3850.157e48c4 fails
+====================================================================================================
+✔ #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit (563.538917ms)
+ℹ a merge list, a skipped test, no tag: exit 0
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit e23ed7851af4)
+PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.2 s
+
+✔ #3850.734944bb each guarded edit of a change is printed for review with its own commit (612.85075ms)
+ℹ a merge list, two skipped tests in two commits, no tag: exit 0
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit e23ed7851af4)
+PASS guard: tests/second.test.mjs › #93850.ab660f61 the second receipt is checked: skipped (criterion #93850.ab660f61), for review at merge (commit 3775bbdd6858)
+PASS guard: 2 commits checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.3 s
+
+✔ #3850.3fe661fe with that list at the merge base, a tagged test file replaced by a symbolic link still prints FAIL guard and exits 1 (520.670292ms)
+ℹ a merge list, a tagged test replaced by a link: exit 1
+FAIL guard: tests/first.test.mjs: replaced by a symbolic link, so the lanes run other text than the guard reads (commit 35e04f7ff41a; refused even as an approved proposal)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: deleted (criterion #93850.3134fce7), for review at merge (commit 35e04f7ff41a)
+proof: wall time 0.2 s
+
+✖ #3850.157e48c4 with a list of keys at the merge base, a change that replaces the list with the line merge and carries no signed tag fails naming the list, and its skip of a tagged test fails too (605.754875ms)
+ℹ keys at the merge base, the change makes the list merge, then skips a test: exit 0
+PASS guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:HGZQXMK25KuMJmqvfGTaOI0St5cEKshfyhuhylPLpUM), for review at merge (commit 7115f3427923)
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 13eb7d833ff9)
+PASS guard: 2 commits checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.3 s
+
+✖ #3850.157e48c4 the same replacement and skip in one commit fail the same way (532.434375ms)
+ℹ keys at the merge base, one commit makes the list merge and skips a test: exit 0
+PASS guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:9pXRm3M9RTTTNBZV32k+lZ15pFd9A+QAeuhyP07j0Gs), for review at merge (commit 8ae49f16e446)
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 8ae49f16e446)
+PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.2 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base is no merge list: the guard fails naming the list, and a skipped tagged test is approved by nothing (998.924542ms)
+ℹ merge, then a key: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 27d6ec585571)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+ℹ a key, then merge: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 2654f188f0cc)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base fails the guard naming the list, whatever the change holds (416.382041ms)
+ℹ merge beside a key, an unguarded change: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+proof: wall time 0.1 s
+
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (163.689541ms)
+ℹ a merge list, no tag: exit 0
+[false,false,false,false]
+
+✔ #3850.44e03343 with a list of keys at the merge base and no tag, approvedItems answers false (341.480875ms)
+ℹ keys, no tag: exit 0
+[false,false,false,false]
+
+ℹ keys at the merge base, merge in the change, no tag: exit 0
+[false,false,false,false]
+
+ℹ tests 9
+ℹ suites 0
+ℹ pass 6
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4803.572084
+
+✖ failing tests:
+
+test at tests/acceptance/3850/guard.test.mjs:32:1
+✖ #3850.157e48c4 with a list of keys at the merge base, a change that replaces the list with the line merge and carries no signed tag fails naming the list, and its skip of a tagged test fails too (605.754875ms)
+  AssertionError [ERR_ASSERTION]: the base list decides, never the change's own: the guard must exit 1
+  PASS guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:HGZQXMK25KuMJmqvfGTaOI0St5cEKshfyhuhylPLpUM), for review at merge (commit 7115f3427923)
+  PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 13eb7d833ff9)
+  PASS guard: 2 commits checked: no guarded edit lacks its own approved proposal
+  proof: wall time 0.3 s
+
+
+  0 !== 1
+
+      at fails (file://<COPY>/tests/acceptance/3850/fixtures.mjs:86:10)
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:39:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:42:1
+✖ #3850.157e48c4 the same replacement and skip in one commit fail the same way (532.434375ms)
+  AssertionError [ERR_ASSERTION]: the base list decides, never the change's own: the guard must exit 1
+  PASS guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:9pXRm3M9RTTTNBZV32k+lZ15pFd9A+QAeuhyP07j0Gs), for review at merge (commit 8ae49f16e446)
+  PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 8ae49f16e446)
+  PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+  proof: wall time 0.2 s
+
+
+  0 !== 1
+
+      at fails (file://<COPY>/tests/acceptance/3850/fixtures.mjs:86:10)
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:48:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:69:1
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (163.689541ms)
+  AssertionError [ERR_ASSERTION]: a merge list approves every item, so a raised budget ceiling needs no tag
+  + actual - expected
+
+    [
+  +   false,
+  +   false,
+  +   false,
+  +   false
+  -   true,
+  -   true,
+  -   true,
+  -   true
+    ]
+
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:73:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ false, false, false, false ],
+    expected: [ true, true, true, true ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+====================================================================================================
+Twin merge-beside-key over a copy of the base: #3850.ef618a4c fails
+====================================================================================================
+✔ #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit (499.05725ms)
+ℹ a merge list, a skipped test, no tag: exit 0
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 0c2d5b65424b)
+PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.2 s
+
+✔ #3850.734944bb each guarded edit of a change is printed for review with its own commit (672.534834ms)
+ℹ a merge list, two skipped tests in two commits, no tag: exit 0
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 1caf7e8480cd)
+PASS guard: tests/second.test.mjs › #93850.ab660f61 the second receipt is checked: skipped (criterion #93850.ab660f61), for review at merge (commit d3db5ff19690)
+PASS guard: 2 commits checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.3 s
+
+✔ #3850.3fe661fe with that list at the merge base, a tagged test file replaced by a symbolic link still prints FAIL guard and exits 1 (525.766333ms)
+ℹ a merge list, a tagged test replaced by a link: exit 1
+FAIL guard: tests/first.test.mjs: replaced by a symbolic link, so the lanes run other text than the guard reads (commit 697f83baf275; refused even as an approved proposal)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: deleted (criterion #93850.3134fce7), for review at merge (commit 697f83baf275)
+proof: wall time 0.2 s
+
+✔ #3850.157e48c4 with a list of keys at the merge base, a change that replaces the list with the line merge and carries no signed tag fails naming the list, and its skip of a tagged test fails too (617.634875ms)
+ℹ keys at the merge base, the change makes the list merge, then skips a test: exit 1
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:URzHQNjAKjaJZRJSQA1M0L3AC5w+LuF39bgeApSDxl8) (commit e9fe07acfee9)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit fb0d19df2c46)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.157e48c4 the same replacement and skip in one commit fail the same way (517.751084ms)
+ℹ keys at the merge base, one commit makes the list merge and skips a test: exit 1
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:Syj6USGrN1Jr8BVbRTDENwXnHQc6p/HpaRwHbuZSQnI) (commit 8713ac028b86)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 8713ac028b86)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+✖ #3850.ef618a4c the line merge beside a key line at the merge base is no merge list: the guard fails naming the list, and a skipped tagged test is approved by nothing (491.621625ms)
+ℹ merge, then a key: a skipped test, no tag: exit 0
+PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 66bb07304de5)
+PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.2 s
+
+✖ #3850.ef618a4c the line merge beside a key line at the merge base fails the guard naming the list, whatever the change holds (469.330459ms)
+ℹ merge beside a key, an unguarded change: exit 0
+PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+proof: wall time 0.2 s
+
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (228.769916ms)
+ℹ a merge list, no tag: exit 0
+[false,false,false,false]
+
+✔ #3850.44e03343 with a list of keys at the merge base and no tag, approvedItems answers false (374.760583ms)
+ℹ keys, no tag: exit 0
+[false,false,false,false]
+
+ℹ keys at the merge base, merge in the change, no tag: exit 0
+[false,false,false,false]
+
+ℹ tests 9
+ℹ suites 0
+ℹ pass 6
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4439.192
+
+✖ failing tests:
+
+test at tests/acceptance/3850/guard.test.mjs:51:1
+✖ #3850.ef618a4c the line merge beside a key line at the merge base is no merge list: the guard fails naming the list, and a skipped tagged test is approved by nothing (491.621625ms)
+  AssertionError [ERR_ASSERTION]: merge, then a key: no merge list, so it approves nothing by merge: the guard must exit 1
+  PASS guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7), for review at merge (commit 66bb07304de5)
+  PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+  proof: wall time 0.2 s
+
+
+  0 !== 1
+
+      at fails (file://<COPY>/tests/acceptance/3850/fixtures.mjs:86:10)
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:57:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:61:1
+✖ #3850.ef618a4c the line merge beside a key line at the merge base fails the guard naming the list, whatever the change holds (469.330459ms)
+  AssertionError [ERR_ASSERTION]: the list itself is refused: the guard must exit 1
+  PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+  proof: wall time 0.2 s
+
+
+  0 !== 1
+
+      at fails (file://<COPY>/tests/acceptance/3850/fixtures.mjs:86:10)
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:66:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:69:1
+✖ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (228.769916ms)
+  AssertionError [ERR_ASSERTION]: a merge list approves every item, so a raised budget ceiling needs no tag
+  + actual - expected
+
+    [
+  +   false,
+  +   false,
+  +   false,
+  +   false
+  -   true,
+  -   true,
+  -   true,
+  -   true
+    ]
+
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:73:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ false, false, false, false ],
+    expected: [ true, true, true, true ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+====================================================================================================
+Twin ceiling-any-list over a copy of the base: #3850.44e03343 "answers false" fails
+====================================================================================================
+✖ #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit (418.757416ms)
+ℹ a merge list, a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit e275a30e0587)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+✖ #3850.734944bb each guarded edit of a change is printed for review with its own commit (685.298709ms)
+ℹ a merge list, two skipped tests in two commits, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit e275a30e0587)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/second.test.mjs › #93850.ab660f61 the second receipt is checked: skipped (criterion #93850.ab660f61) (commit 2f60d62a0dd1)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.3fe661fe with that list at the merge base, a tagged test file replaced by a symbolic link still prints FAIL guard and exits 1 (524.688166ms)
+ℹ a merge list, a tagged test replaced by a link: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: deleted (criterion #93850.3134fce7) (commit 6e1b659aa9d2)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+✔ #3850.157e48c4 with a list of keys at the merge base, a change that replaces the list with the line merge and carries no signed tag fails naming the list, and its skip of a tagged test fails too (595.714709ms)
+ℹ keys at the merge base, the change makes the list merge, then skips a test: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:mv/vy9qSZJdQjkYXdolcOyOwUci64no+Ky4kZbDTleY) (commit 25478d9a7dd6)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit c8c4ee79bf25)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.3 s
+
+✔ #3850.157e48c4 the same replacement and skip in one commit fail the same way (524.724ms)
+ℹ keys at the merge base, one commit makes the list merge and skips a test: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: .deepbuild/approvers: the change adds merge (a line whose key can't be read) and removes person (sk-ssh-ed25519@openssh.com SHA256:Ie+vsLo36viVvdcarJ8UTgzySsxq8EOkMI2kE5UKOjM) (commit bafc0ee8b3c1)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit bafc0ee8b3c1)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base is no merge list: the guard fails naming the list, and a skipped tagged test is approved by nothing (1053.859209ms)
+ℹ merge, then a key: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit 50a220621557)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+ℹ a key, then merge: a skipped test, no tag: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit c85ca00e2bb7)
+  Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+proof: wall time 0.2 s
+
+✔ #3850.ef618a4c the line merge beside a key line at the merge base fails the guard naming the list, whatever the change holds (517.574041ms)
+ℹ merge beside a key, an unguarded change: exit 1
+FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+  Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+proof: wall time 0.2 s
+
+✔ #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item (216.7255ms)
+ℹ a merge list, no tag: exit 0
+[true,true,true,true]
+
+✖ #3850.44e03343 with a list of keys at the merge base and no tag, approvedItems answers false (331.303875ms)
+ℹ keys, no tag: exit 0
+[true,true,true,true]
+
+ℹ tests 9
+ℹ suites 0
+ℹ pass 6
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4904.07625
+
+✖ failing tests:
+
+test at tests/acceptance/3850/guard.test.mjs:8:1
+✖ #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit (418.757416ms)
+  AssertionError [ERR_ASSERTION]: the person who merges approves: the guard must exit 0
+  FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+    Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+  FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit e275a30e0587)
+    Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+  proof: wall time 0.2 s
+
+
+  1 !== 0
+
+      at reviewed (file://<COPY>/tests/acceptance/3850/fixtures.mjs:94:10)
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:12:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:15:1
+✖ #3850.734944bb each guarded edit of a change is printed for review with its own commit (685.298709ms)
+  AssertionError [ERR_ASSERTION]: the first edit is listed with its commit: the guard must exit 0
+  FAIL guard: .deepbuild/approvers: merge (a line whose key can't be read) is a key that signs without a touch or a biometric, so anything running as its owner could approve with it; the list refuses it
+    Fix: Have a person on .deepbuild/approvers at the merge base approve the list's change as its own commit, with a signed tag under deep/approved/ holding Approves: .deepbuild/approvers. Its keys are each a security key's or a Secure Enclave key's (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com); the first list lands on the default branch by a person's own push.
+  FAIL guard: tests/first.test.mjs › #93850.3134fce7 the first receipt is checked: skipped (criterion #93850.3134fce7) (commit e275a30e0587)
+    Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+  FAIL guard: tests/second.test.mjs › #93850.ab660f61 the second receipt is checked: skipped (criterion #93850.ab660f61) (commit 2f60d62a0dd1)
+    Fix: Send the edit as its own commit that touches only the files it names, and have the maintainer approve that commit with an SSH-signed tag under deep/approved/ naming each test or file (Approves: <path> › <test> or Approves: <path>); a looser tolerance lands only as a new case beside the old.
+  proof: wall time 0.3 s
+
+
+  1 !== 0
+
+      at reviewed (file://<COPY>/tests/acceptance/3850/fixtures.mjs:94:10)
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:22:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3850/guard.test.mjs:76:1
+✖ #3850.44e03343 with a list of keys at the merge base and no tag, approvedItems answers false (331.303875ms)
+  AssertionError [ERR_ASSERTION]: a list of keys and no tag approves no item
+  + actual - expected
+
+    [
+  +   true,
+  +   true,
+  +   true,
+  +   true
+  -   false,
+  -   false,
+  -   false,
+  -   false
+    ]
+
+      at TestContext.<anonymous> (file://<COPY>/tests/acceptance/3850/guard.test.mjs:84:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ true, true, true, true ],
+    expected: [ false, false, false, false ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

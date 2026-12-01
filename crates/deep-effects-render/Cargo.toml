@@ -15,6 +15,8 @@ rust-version = "1.95"
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-canvas-drawn = { path = "../deep-canvas-drawn" }
+deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-gpu = { path = "../deep-gpu" }
 deep-scene3d-render = { path = "../deep-scene3d-render" }
@@ -23,6 +25,7 @@ naga = { version = "30", default-features = false, features = ["wgsl-in", "msl-o
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 wgpu-profiler = "0.28"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 # Issue #1312: criteria 1 and 2's acceptance tests, written blind in tests/acceptance/1312 (here, not in
 # deep-canvas-effects, whose canvas lint scans only files inside the crate): the shipped particles
@@ -30,3 +33,46 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 [[test]]
 name = "acceptance_1312"
 path = "../../tests/acceptance/1312/operator.rs"
+
+# Issues #1397 and #3799: deep-canvas-effects' acceptance tests, written blind in tests/acceptance/1397 and
+# tests/acceptance/3799, with #3799's example that records its base pixels (here for #1312's reason: the canvas lint
+# reads only files inside deep-canvas-effects, and a target rooted outside it is a finding there).
+[[test]]
+name = "acceptance_1397_refusal"
+path = "../../tests/acceptance/1397/refusal.rs"
+
+[[test]]
+name = "acceptance_1397_textures"
+path = "../../tests/acceptance/1397/textures.rs"
+
+[[test]]
+name = "acceptance_1397_transfer"
+path = "../../tests/acceptance/1397/transfer.rs"
+
+[[test]]
+name = "acceptance_1397_ledger"
+path = "../../tests/acceptance/1397/ledger.rs"
+
+[[test]]
+name = "acceptance_1397_ablation"
+path = "../../tests/acceptance/1397/ablation.rs"
+
+[[test]]
+name = "acceptance_3799_release"
+path = "../../tests/acceptance/3799/release.rs"
+
+[[test]]
+name = "acceptance_3799_ablation"
+path = "../../tests/acceptance/3799/ablation.rs"
+
+[[test]]
+name = "acceptance_3799_pixels"
+path = "../../tests/acceptance/3799/pixels.rs"
+
+[[test]]
+name = "acceptance_3799_ledger_rows"
+path = "../../tests/acceptance/3799/ledger_rows.rs"
+
+[[example]]
+name = "acceptance_3799_base_pixels"
+path = "../../tests/acceptance/3799/base_pixels.rs"

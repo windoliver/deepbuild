@@ -64,6 +64,7 @@ mod narration;
 mod net;
 mod net_web;
 mod over3d;
+mod overflow;
 mod packs;
 mod physics;
 mod picks;
@@ -142,6 +143,8 @@ use hub::{
     Planted, PressPhase, Process, RecordObject, Requirement, Scenario, Session, Show, Slot,
     Startup, Via,
 };
+use overflow::tame_overflow;
+pub use overflow::OVERFLOW;
 use shared::{Clock, CommitFault, Quota};
 
 fn bad_input() -> Value {
@@ -184,57 +187,6 @@ fn base64(text: &str) -> Option<Vec<u8>> {
         out.extend_from_slice(&three[..3 - pad]);
     }
     Some(out)
-}
-
-/// The marker a JSON number past f64's range is read as, so the document check can refuse it
-/// with `out_of_range` at its path instead of the whole line failing to parse.
-pub const OVERFLOW: &str = "\u{0}overflow:";
-
-/// A line whose numbers past f64's range (`1e999`) are rewritten as [`OVERFLOW`] strings, or
-/// `None` when it has none.
-fn tame_overflow(line: &str) -> Option<String> {
-    let bytes = line.as_bytes();
-    let mut out = String::with_capacity(line.len());
-    let mut i = 0;
-    let mut changed = false;
-    while i < bytes.len() {
-        let c = bytes[i];
-        if c == b'"' {
-            // A string, its escapes included, copied as it is.
-            let start = i;
-            i += 1;
-            while i < bytes.len() && bytes[i] != b'"' {
-                i += if bytes[i] == b'\\' { 2 } else { 1 };
-            }
-            i = (i + 1).min(bytes.len());
-            out.push_str(&line[start..i]);
-            continue;
-        }
-        if c == b'-' || c.is_ascii_digit() {
-            let start = i;
-            i += 1;
-            while i < bytes.len()
-                && matches!(bytes[i], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
-            {
-                i += 1;
-            }
-            let token = &line[start..i];
-            match token.parse::<f64>() {
-                Ok(n) if n.is_infinite() => {
-                    out.push_str(&format!(
-                        "\"{}{token}\"",
-                        OVERFLOW.replace('\u{0}', "\\u0000")
-                    ));
-                    changed = true;
-                }
-                _ => out.push_str(token),
-            }
-            continue;
-        }
-        out.push(c as char);
-        i += 1;
-    }
-    changed.then_some(out)
 }
 
 /// An optional field as `read` takes it: `Some(None)` when it's absent, `None` when `read` refuses it.
@@ -526,38 +478,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 agent: acting(c)?.is_some(),
             })
         }
-        "activate" => {
-            return Some(Call::Activate {
-                window: match c.get("window")? {
-                    Value::Null => None,
-                    w => Some(w.as_str()?.to_string()),
-                },
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "thermal" => {
-            return Some(Call::Thermal {
-                hot: match c.get("state")?.as_str()? {
-                    "nominal" | "fair" => false,
-                    "serious" | "critical" => true,
-                    _ => return None,
-                },
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "hide_window" => {
-            return Some(Call::HideWindow {
-                window: c.get("window")?.as_str()?.to_string(),
-                hidden: c.get("hidden")?.as_bool()?,
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "frontmost" => {
-            return Some(Call::Frontmost {
-                window: c.get("window")?.as_str()?.to_string(),
-                front: c.get("frontmost")?.as_bool()?,
-                agent: acting(c)?.is_some(),
-            })
+        "activate" | "thermal" | "hide_window" | "frontmost" | "tick" => {
+            let report = placement::parse_report(name, c)?;
+            return Some(Call::Report(report, acting(c)?.is_some()));
         }
         "test_window" => {
             c.get("id")?.as_str()?;
@@ -635,6 +558,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
+        "export_plan" => return Some(Call::ExportPlan),
         "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
@@ -694,6 +618,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return Some(Call::Kinds(Value::Object(args)));
         }
         "sandbox" => return Some(Call::Sandbox),
+        "piece_checks" | "compiles" => return Some(Call::Count(name.into())),
         "provided" => return Some(Call::Provided(c.get("doc")?.as_str()?.to_string())),
         "validate" => {
             return Some(Call::Validate {
@@ -1188,11 +1113,10 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             list
         }
     };
-    let layout = match input.get("layout") {
-        None => None,
-        Some(_) if displays.is_empty() => return None,
-        Some(l) => Some(placement::Layout::parse(l)?),
-    };
+    let placed = input.get("layout").filter(|l| !l.is_string());
+    let layout = optional(placed, |l| {
+        placement::Layout::parse(l).filter(|_| !displays.is_empty())
+    })?;
     let clock = match input.get("clock") {
         None => None,
         Some(c) => {
@@ -1322,7 +1246,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_loop::PLANTED.contains(p)
                 || deep_canvas_media::PLANTED.contains(p)
                 // #1732's wrong programs live in the motion module's arrangement solve.
-                || deep_canvas_motion::arrange::PLANTED.contains(p)
+                || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p)
                 || *p == deep_canvas_motion::module::UNDECLARED_KIND_ACCEPTED
                 || deep_canvas_motion::module::PLANTED.contains(p)
                 || deep_canvas_motion::cues::planted(p)
@@ -1360,7 +1284,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1492,6 +1417,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "loader_draws_missing_with_installed" => Planted::LoaderDrawsMissingWithInstalled,
                 "counts_agent_rule_as_cover" => Planted::OwnRuleCountsAsCover,
                 "recipe_rules_twice" => Planted::RulesEvaluatedTwice,
+                "kind_rules_reads_authored" => Planted::KindRulesReadsAuthored,
                 "kit_tests_defaults_only" => Planted::KitDefaultsOnly,
                 "expander_hash_map_order" => Planted::ExpandsInHashOrder,
                 "expansion_drops_stroke" => Planted::ExpansionDropsStroke,
@@ -1589,13 +1515,13 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "checker_fits_surface" => Planted::CheckerFitsSurface,
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
-                // #499: the mix's wrong programs.
+                "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
+                // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
                 "mixer_holds_gain_per_block" => Planted::MixerHoldsGainPerBlock,
                 "emitter_always_inverse" => Planted::EmitterAlwaysInverse,
                 "cone_sign_reversed" => Planted::ConeSignReversed,
-                // #499: the clock's and the audio backend's.
                 "clock_follows_display" => Planted::ClockFollowsDisplay,
                 "backend_keeps_removed_device" => Planted::BackendKeepsRemovedDevice,
                 "clock_restarts_from_sample_0" => Planted::ClockRestartsFromSample0,
@@ -1765,6 +1691,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         quiet_hours,
         evidence: PathBuf::from(input.get("evidence")?.as_str()?),
         packs,
+        pack_checks: packs::checked::given(input)?,
         job_tools: export::tools::parse(input.get("job_tools"))?,
         notes,
         installed,
@@ -1794,6 +1721,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         card,
         displays,
         layout,
+        keys: input::actions::given(input)?,
         placement_planted,
         fault,
         planted,
@@ -2090,7 +2018,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_input::module::module(),
             deep_canvas_export::module::module(),
         ]);
-        out.extend(physics::module().into_iter().chain(net::module()));
+        out.extend(geometry::with_popup(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest
@@ -2164,6 +2092,18 @@ fn modules(set: BuildSet) -> Vec<Module> {
             gone.extend(more);
         }
         out.retain(|m| !gone.contains(&m.manifest.name));
+    }
+    #[cfg(feature = "test-export-needs-scene3d")]
+    for m in &mut out {
+        if m.manifest.name == "export" {
+            m.manifest.depends_on.insert(
+                "scene3d".into(),
+                deep_canvas::registry::Dependency {
+                    range: deep_canvas::registry::Range::parse("*").expect("a range"),
+                    optional: false,
+                },
+            );
+        }
     }
     // #485's planted layout: effects declares gpu.output@1, which the core then leaves to it.
     #[cfg(feature = "test-gpu-output-in-effects")]
@@ -2658,7 +2598,10 @@ fn start_args(args: &[String]) -> Result<StartArgs, ()> {
     let mut rest = args.get(1..).unwrap_or_default();
     while let [flag, value, more @ ..] = rest {
         match flag.as_str() {
-            "--planted" if planted.is_none() => planted = Some(planted_named(value)?),
+            "--planted" if planted.is_none() => {
+                planted = Some(planted_named(value)?);
+                packs::checked::started(value);
+            }
             "--costs" if costs.is_none() => costs = Some(value.clone()),
             // #1901: the folder kept output lives in across processes.
             "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),

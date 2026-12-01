@@ -160,7 +160,7 @@ impl Hub<'_> {
         let no_marks = |d: &Arc<deep_canvas_marks::modules::Drawing>| {
             (d.frame.layers.iter()).all(|l| l.marks.iter().next().is_none())
         };
-        let bare = size[0] % 64 == 0
+        let bare = size[0].is_multiple_of(64)
             && drawing.drawing.as_ref().is_none_or(no_marks)
             && drawing.boxes.is_empty()
             && (drawing.status.as_ref()).is_none_or(|s| s.marks.is_empty() && s.legend.is_empty())
@@ -204,6 +204,7 @@ impl Hub<'_> {
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
         let (rgba, scene) = self.painted3d(doc, t, size)?;
+        self.keep_settled(doc);
         let plant = self.scenario.module_planted.clone();
         let plant = plant.as_deref();
         if plant == Some(AS_BOXES) {

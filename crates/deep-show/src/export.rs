@@ -10,6 +10,7 @@
 //! while it runs; and the delivery is read back from its own bytes in a fresh decode worker
 //! (export.color, export.fidelity) before it takes its name. Any failure leaves no file.
 
+mod dieline;
 mod draft;
 mod feed;
 mod fidelity;
@@ -27,13 +28,16 @@ mod program;
 mod qualify;
 mod reuse;
 #[cfg(feature = "test-export-guards")]
-mod test_guards;
+pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
 pub(crate) mod test_tools;
 pub(crate) mod tools;
 // #2892: `ship.bytes` and the ship checks' test server.
 pub(crate) mod ship;
+mod sources;
+mod subset;
 mod web;
+mod web_sound;
 mod work;
 pub(crate) use web::full_player;
 
@@ -164,11 +168,19 @@ pub enum Guard {
     /// `valid_until`.
     ReuseIgnoresValidUntil,
     /// #231: one export guard waits 8.4 ms on every frame.
-    GuardWaits,
+    ExportGuardWaits,
     /// #231: the content key of an item that reads a spectrum array leaves the band levels out.
     KeyWithoutSpectrumBand,
     /// #231: each frame is read back and hashed with BLAKE3 on the CPU.
     HashesOnCpu,
+    WebDecodesWithBrowser,
+    WebOpusOtherArithmetic,
+    WebCountsCompressedBytes,
+    WebPassesMp3,
+    WebDecodesOnFirstPlay,
+    WebSkipsWorkerDecode,
+    WebShipsOpusDecoded,
+    WebMixesInFrameLoop,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
 }
@@ -178,7 +190,8 @@ pub enum Guard {
 pub(crate) const READS_ALL_FIRST: Guard = Guard::Codec("encode_reads_all_frames_first");
 
 /// The helper processes' wrong programs (#157), by the names they answer to.
-const CODEC_PLANTS: [&str; 20] = [
+const CODEC_PLANTS: [&str; 21] = [
+    "opus_other_arithmetic",
     "encode_reads_all_frames_first",
     "encode_full_range_bt601",
     "h264_full_range_under_limited_tags",
@@ -281,9 +294,17 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "receipt_wall_sums_phases" => Planted::Export(G::WallSumsPhases),
         "receipt_books_compiles_under_draw" => Planted::Export(G::BooksCompilesUnderDraw),
         "reuse_ignores_valid_until" => Planted::Export(G::ReuseIgnoresValidUntil),
-        "guard_waits_8_4_ms" => Planted::Export(G::GuardWaits),
+        "guard_waits_8_4_ms" => Planted::Export(G::ExportGuardWaits),
         "content_key_without_spectrum_band" => Planted::Export(G::KeyWithoutSpectrumBand),
         "export_hashes_on_cpu" => Planted::Export(G::HashesOnCpu),
+        "web_decodes_with_browser" => Planted::Export(G::WebDecodesWithBrowser),
+        "web_opus_other_arithmetic" => Planted::Export(G::WebOpusOtherArithmetic),
+        "web_counts_compressed_bytes" => Planted::Export(G::WebCountsCompressedBytes),
+        "web_passes_mp3" => Planted::Export(G::WebPassesMp3),
+        "web_decodes_on_first_play" => Planted::Export(G::WebDecodesOnFirstPlay),
+        "web_skips_worker_decode" => Planted::Export(G::WebSkipsWorkerDecode),
+        "web_ships_opus_decoded" => Planted::Export(G::WebShipsOpusDecoded),
+        "web_mixes_in_frame_loop" => Planted::Export(G::WebMixesInFrameLoop),
         other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
     })
 }
@@ -385,7 +406,7 @@ impl Hub<'_> {
         let shown = crate::played::at(doc, t);
         let doc = shown.as_ref();
         #[allow(unused_mut)]
-        let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
+        let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
             self.rgba3d(doc, t, &drawing, size)?
         } else {
             let sides = crate::film::program_of(sched, session)
@@ -541,6 +562,7 @@ pub struct Job {
     pub notes: bool,
     /// #732: `pptx: {slide, notes, fonts}` (or `video.pptx`), the pptx target's options.
     pub pptx: Value,
+    pub dieline: Value,
     /// #169: `page: {sample, orbit, still}` (or `video.page`), the playable page's options.
     pub page: Value,
     /// #169: the page's own clips are tagged with their pixels' transfer, sRGB, so a browser
@@ -552,6 +574,8 @@ pub struct Job {
     pub pins: Vec<String>,
     /// #1250: `gif: {scale}` (or `video.gif`), an indexed look's GIF's options.
     pub gif: Value,
+    /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
+    pub web: Value,
     /// #231: `purpose: draft`: an export that runs film.blank and frames.finite but not the
     /// delivery decode, stays in the app's store and is never shared, attached or sent.
     pub draft: bool,
@@ -589,11 +613,13 @@ impl Default for Job {
             lottie: Value::Null,
             notes: false,
             pptx: Value::Null,
+            dieline: Value::Null,
             page: Value::Null,
             srgb: false,
             tool: None,
             pins: Vec::new(),
             gif: Value::Null,
+            web: Value::Null,
             draft: false,
             readings: Vec::new(),
         }
@@ -762,6 +788,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("pptx")))
             .cloned()
             .unwrap_or(Value::Null),
+        dieline: c
+            .get("dieline")
+            .or_else(|| video.and_then(|v| v.get("dieline")))
+            .cloned()
+            .unwrap_or(Value::Null),
         page: c
             .get("page")
             .or_else(|| video.and_then(|v| v.get("page")))
@@ -780,6 +811,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         gif: c
             .get("gif")
             .or_else(|| video.and_then(|v| v.get("gif")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        web: c
+            .get("web")
+            .or_else(|| video.and_then(|v| v.get("web")))
             .cloned()
             .unwrap_or(Value::Null),
         draft: match c.get("purpose") {
@@ -807,6 +843,23 @@ fn pair_of(v: &Value) -> Option<(EvalTime, EvalTime)> {
 pub(crate) fn no_software_adapter() -> Value {
     json!({"outcome": "refused", "code": "software_adapter_unavailable", "adapter": "software",
         "why": "no software adapter opens in this build (#230); the frames draw and hash on the GPU only"})
+}
+
+pub(crate) fn adapter_named(a: &wgpu::AdapterInfo) -> Value {
+    json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
+        "software": a.device_type == wgpu::DeviceType::Cpu})
+}
+
+pub(crate) fn bundled_adapter_removed() -> Option<Value> {
+    let refusal = deep_gpu::seam::pick(&deep_gpu::seam::Startup::default()).err()?;
+    let adapter = (refusal.code == "software_adapter_missing")
+        .then_some(refusal.adapter)
+        .flatten()?;
+    Some(
+        json!({"outcome": "blocked", "state": "BLOCKED", "code": "software_adapter_unavailable", "adapter": adapter,
+        "frames_drawn": 0, "frames_hashed": 0,
+        "issues": [{"code": "software_adapter_unavailable", "severity": "error", "adapter": adapter, "what": refusal.reason}]}),
+    )
 }
 
 mod run;
@@ -840,8 +893,13 @@ impl Hub<'_> {
 
     /// `frame_hash`: the export's GPU hash pass on BGRA8 frames from the evidence store, each
     /// its own BLAKE3.
+    pub(crate) fn draws_on_software_adapter(&mut self) -> bool {
+        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone());
+        adapter.is_some_and(|a| a.device_type == wgpu::DeviceType::Cpu)
+    }
+
     pub fn frame_hash(&mut self, frames: &[([u32; 2], String)], software: bool) -> Value {
-        if software {
+        if software && !self.draws_on_software_adapter() {
             return no_software_adapter();
         }
         let mut hashes = Vec::new();
@@ -860,7 +918,8 @@ impl Hub<'_> {
         let adapter = self
             .gpu3()
             .and_then(|g| g.device().adapter.as_ref().map(|a| a.name.clone()));
-        json!({"outcome": "hashed", "hashes": hashes, "adapter": {"name": adapter, "software": false}})
+        let software = self.draws_on_software_adapter();
+        json!({"outcome": "hashed", "hashes": hashes, "adapter": {"name": adapter, "software": software}})
     }
 
     /// One BGRA8 frame's BLAKE3 through the export's GPU pass.

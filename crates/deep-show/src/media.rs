@@ -28,6 +28,7 @@ pub enum MediaCall {
     Table {
         from: TableFrom,
         key: String,
+        units: Map<String, Value>,
     },
     /// #194: a catalog's table files, each by its path, packed under its schema in the decode
     /// worker into table.layout@1.
@@ -73,6 +74,11 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<MediaCall> {
                 _ => return None,
             },
             key: s("key")?,
+            units: match c.get("units") {
+                None => Map::new(),
+                Some(Value::Object(u)) if u.values().all(Value::is_string) => u.clone(),
+                Some(_) => return None,
+            },
         },
         "catalog_import" => MediaCall::Catalog {
             tables: c
@@ -121,9 +127,9 @@ pub struct Media {
         std::collections::BTreeMap<String, std::sync::Arc<crate::snapshot::Drawn>>,
     /// #509: whether the state folder's narration exception asks were read back.
     pub(crate) heard_restored: bool,
-    /// #1967: each terminal recording a cell grid plays, by SHA-256, as the decode worker
-    /// converted it: its keyframes and row patches, which sessions read as `terminal:<sha256>`.
-    pub recordings: std::collections::BTreeMap<String, Value>,
+    /// #1967: each terminal recording a cell grid plays, by `terminal:<sha256>`, as the decode
+    /// worker converted it: its keyframes and row patches, one copy every session shares.
+    pub recordings: std::collections::BTreeMap<String, std::sync::Arc<Value>>,
     /// #1729: each 3D map the decode worker made ready, by `<sha256>:<role>`.
     pub(crate) maps:
         std::collections::BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
@@ -251,12 +257,13 @@ impl Hub<'_> {
             }
             // #1967: a terminal recording is converted once, in the worker, and kept by its hash.
             let terminal = reply.pointer("/asset/kind").and_then(Value::as_str) == Some("terminal");
-            if terminal && !self.media.recordings.contains_key(&sha) {
+            let handle = format!("terminal:{sha}");
+            if terminal && !self.media.recordings.contains_key(&handle) {
                 let (mut reply, _) =
                     self.media_job(DECODE_WORKER, json!({"op": "decode", "path": file}));
                 match reply.get_mut("decoded").map(Value::take) {
                     Some(converted) => {
-                        self.media.recordings.insert(sha, converted);
+                        self.media.recordings.insert(handle, converted.into());
                     }
                     None => out.push(issue(
                         "unreadable_asset",
@@ -425,7 +432,7 @@ impl Hub<'_> {
                 reply
             }
             MediaCall::Export { source, out } => self.export(source, out),
-            MediaCall::Table { from, key } => self.table_import(from, key),
+            MediaCall::Table { from, key, units } => self.table_import(from, key, units),
             MediaCall::Catalog { tables, schema } => self.catalog_import(tables, schema),
             MediaCall::Workers => {
                 let list: Vec<Value> = [&self.media.decoder, &self.media.encoder]
@@ -477,7 +484,7 @@ impl Hub<'_> {
     /// hash and probed once in the decode worker; its record (the probe, every cell's raw bytes and
     /// range, and the source the hub writes: the URL and fetch time, or `agent`) kept beside it as
     /// `tables/<sha256>.json`, which a document's `{from: asset, column}` reads.
-    fn table_import(&mut self, from: &TableFrom, key: &str) -> Value {
+    fn table_import(&mut self, from: &TableFrom, key: &str, units: &Map<String, Value>) -> Value {
         let (bytes, source) = match from {
             TableFrom::Url(url) => {
                 let fetched = std::time::SystemTime::now()
@@ -514,7 +521,18 @@ impl Hub<'_> {
         let Some(probe) = reply.get("probe") else {
             return reply;
         };
-        let asset = json!({"sha256": sha, "kind": "table", "probe": {"table": probe["table"]}, "source": source});
+        let mut table = probe["table"].clone();
+        for (column, unit) in units {
+            let named = table["columns"]
+                .as_array_mut()
+                .and_then(|cs| cs.iter_mut().find(|c| c["name"] == column.as_str()));
+            let Some(named) = named else {
+                return json!({"code": "ref_unresolved", "path": format!("units/{column}")});
+            };
+            named["unit"] = unit.clone();
+        }
+        let asset =
+            json!({"sha256": sha, "kind": "table", "probe": {"table": table}, "source": source});
         let mut record = asset.clone();
         record["cells"] = probe["cells"].clone();
         // #397's wrong program: the probe's cells kept NFC instead of their raw bytes.

@@ -23,12 +23,13 @@ import { reachOf, type Reach, type ReachTool } from './could-do.js';
 import { coveredBy } from './adapter-facts.js';
 import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
+import { priceIn } from './price-table.js';
 import { plantedKeeps } from './plant.js';
 import { checksIn, docChecksIn, outsideOf } from './spec-entries.js';
-import { approvedSpec, SPEC, specOnDisk } from './approved-spec.js';
+import { approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { repoOf } from './shared-runs.js';
 import { GateRecord, type GateAsk } from './gate-record.js';
-import { headOf } from './session-facts.js';
+import { headOf, routeOf } from './session-facts.js';
 import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
 import { partOfIssue, prUrlIn } from './forge.js';
 import { gatePrBodies } from './pr-commands.js';
@@ -212,14 +213,7 @@ export class StopJudging {
    * knows, without one.
    */
   priceOf(check: string, of: 'prices' | 'costs' = 'prices'): number | null {
-    if (!this.options.settings.prices) return null;
-    try {
-      const table = (JSON.parse(readFileSync(this.options.settings.prices, 'utf8')) as Obj)[of];
-      const usd = isObj(table) ? table[check] : undefined;
-      return typeof usd === 'number' && Number.isFinite(usd) && usd >= 0 ? usd : null;
-    } catch {
-      return null;
-    }
+    return priceIn(this.options.settings.prices, check, of);
   }
 
   /**
@@ -326,8 +320,8 @@ export class StopJudging {
     if (!cwd) return undefined;
     const [row] = (await this.options.services.record.raw(`SELECT base_commit FROM definitions WHERE task_ref = ? LIMIT 1`, [task])) as { base_commit: string | null }[];
     const base = row?.base_commit ?? (await headOf(cwd).catch(() => undefined))?.sha;
-    // The release checks and switches of the revision you approved (#1864): the task's base commit's spec, never the worktree's.
-    const approved = (await approvedSpec(cwd, base ?? '')).spec;
+    // The release checks and switches of the revision you approved (#1864, #3466): the one kept for the repo, or until it has one the task's base commit's spec, never the worktree's.
+    const approved = (await approvedSpec(cwd, base ?? '', this.options.services.record)).spec;
     const spec = releaseSpec(approved);
     const instead = `Say Part of #${issue} instead`;
     if (spec.checks.length) {
@@ -529,7 +523,7 @@ export class StopJudging {
       const n = named.get(q.req);
       if (!n) return [];
       const on = standing.filter((c) => c.covers.includes(q.req) && c.result !== 'PASS');
-      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'your answer'}`];
+      return [`${n.id} ("${n.text}") waits for ${on.length ? on.map((c) => `${c.result === 'INCONCLUSIVE' ? 'another run' : 'a run'} of ${c.check}`).join(' and ') : 'the person\'s answer'}`];
     });
   }
 
@@ -896,13 +890,25 @@ export class StopJudging {
     await this.judgeEnded(session);
   }
 
+  async stopReplayed(session: string): Promise<void> {
+    const live = this.options.state().live.get(session);
+    if (live && !live.judged) {
+      const [made] = (await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'claim.made' AND log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop') AND log_pos > COALESCE((SELECT MAX(e.log_pos) FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND e.log_pos < (SELECT MAX(log_pos) FROM events WHERE session_id = ? AND kind = 'agent.stop')), 0) ORDER BY log_pos DESC LIMIT 1`, [session, session, session, session]).catch(() => [])) as { id: string }[];
+      if (made) {
+        this.claimed(session, `claim:${made.id}`);
+        live.judged = true;
+      }
+    }
+    await this.judgeEnded(session);
+  }
+
   /** Judges a turn that ended with no stop's reply to hold: its claim is made, its fast lane runs and its slow checks start. */
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working') return;
     live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd)))().catch((): string[] => []);
     live.deferred = undefined;
-    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd } as HookMeta)).catch(() => undefined);
+    const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
     live.judged = false;
     if (!judged?.claim) return;
@@ -1045,10 +1051,10 @@ export class StopJudging {
       const message = this.lastMessage.get(r.session) ?? '';
       // What the claim leaves open becomes open items before any verdict is made on it (#323). Read beside the session's
       // log for the validity gate and the project's trust for its spec checks, none of which waits on another (#82).
-      // The spec as you approved it (#1864): the claim's base commit's, never the worktree's; a difference is a proposal.
+      // The spec as you approved it (#1864, #3466): the revision kept for the repo, or until it has one the claim's base commit's, never the worktree's; a difference is a proposal.
       // A session on a host (#999): its spec is read from the commit there, its trust is its agent's there, what the validity gate reads of its folder is brought here, and its checks run there.
-      const host = this.options.state().sessionHosts.get(r.session), remote = host && this.options.services.hosts.sessions, approved = r.joins ? undefined : remote ? await remote.spec(host!, r.cwd, r.base) : await approvedSpec(r.cwd, r.base);
-      if (approved && !host) void this.proposeSpecDrift(r, approved.oid).catch((error: unknown) => process.stderr.write(`deep hub: ${r.claim}'s spec drift was not proposed: ${error instanceof Error ? error.message : String(error)}\n`));
+      const host = this.options.state().sessionHosts.get(r.session), remote = host && this.options.services.hosts.sessions, approved = r.joins ? undefined : remote ? await remote.spec(host!, r.cwd, r.base) : await approvedSpec(r.cwd, r.base, this.options.services.record);
+      if (approved && !host) void this.proposeSpecDrift(r, approved).catch((error: unknown) => process.stderr.write(`deep hub: ${r.claim}'s spec drift was not proposed: ${error instanceof Error ? error.message : String(error)}\n`));
       const spec = approved ? approvedChecks(approved) : [];
       const pr = r.joins ? undefined : await this.prOf(r.session);
       const releaseNames = approved && pr ? releaseSpec(approved.spec).checks : [], hasSpec = spec.length > 0 || releaseNames.length > 0;
@@ -1105,7 +1111,7 @@ export class StopJudging {
       // The checks of the other kinds the hub holds (#1537), each run through its kind: a drafted check whose bytes name
       // a work kind; the review on every claim that opens or updates a PR, its second model through the runner under
       // your reserve (#87); the numbers check on every claim whose words state a number or a speed with the check behind it (#1863).
-      const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session) };
+      const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session), route: await routeOf(this.options.services.record, r.session) };
       const kinded = new Map<string, { spec: CheckSpec; of: ReviewOf }>();
       const docs = docChecksIn(approved?.spec);
       for (const c of checks) {
@@ -1180,16 +1186,19 @@ export class StopJudging {
     return base ? { cwd, base } : undefined;
   }
 
+  /** A change you approved to a repo's spec, made to the revision you approved and kept by digest (#3466). */
+  approveSpec(folder: string, change: (text: string) => string | undefined, ask: string): Promise<void> {
+    return approveChange(this.options.services.record, this.options.events.connection('core'), () => this.options.services.now(), folder, change, ask);
+  }
+
   /**
    * A spec in the claim's folder that differs from the approved revision, a deleted one included, changes no check:
    * the difference is a proposal naming the file (#1864), as a drafted check's is, once per difference.
    */
-  private async proposeSpecDrift(r: { claim: string; session: string; cwd: string }, was: string | undefined): Promise<void> {
-    // Blob ids of the bytes as they are: no repo filter runs, since a clean filter is a program the repo names, so a
-    // checkout that converts line endings shows as a difference.
-    const is = await specOnDisk(r.cwd);
-    if (was === is) return;
-    const diff = `${SPEC} in ${r.cwd}: approved blob ${was ?? 'none'}, now ${is ?? 'deleted'}`;
+  private async proposeSpecDrift(r: { claim: string; session: string; cwd: string }, approved: Parameters<typeof specDrift>[1]): Promise<void> {
+    const drift = await specDrift(r.cwd, approved);
+    if (!drift) return;
+    const diff = `${SPEC} in ${r.cwd}: approved blob ${drift.was ?? 'none'}, now ${drift.is ?? 'deleted'}`;
     if ((await this.options.services.raw(`SELECT 1 FROM events WHERE kind = 'learn.proposed' AND json_extract(data, '$.diff') = ? LIMIT 1`, [diff])).length) return;
     const at = this.options.services.now();
     const agent = this.options.state().live.get(r.session)?.agent ?? 'claude-code';
@@ -1310,7 +1319,7 @@ export class StopJudging {
     // Nor while what its task left open stays open (#323): an item closes on evidence, your answer or a rule, never the agent's word.
     if (v.outcome === 'PASS') {
       const open = (await this.options.services.record.raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = (SELECT subject_ref FROM claims WHERE id = ?)`, [claim.slice(6)])) as { text: string }[];
-      const left = `open items: ${open.length} still open, each closed only by evidence, your answer or a rule: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
+      const left = `open items: ${open.length} still open, each closed only by evidence, a rule or the person: ${open.slice(0, 3).map((o) => `“${o.text.slice(0, 200)}”`).join('; ')}${open.length > 3 ? '; …' : ''}`;
       if (open.length) v = { ...v, outcome: 'BLOCKED', reasons: [...v.reasons, left], why: [...(v.why ?? []), ...coded('open_items', [left])] };
     }
     // You chose another option after the agent went on with one (#84): the claim can't pass until a check of yours runs.
@@ -1386,7 +1395,7 @@ export class StopJudging {
     // Only the approved run goes outside: a drafted check's approved bytes, or the command the approved spec gives the
     // check, never a deep_run of the worktree's line or a told command under a name the block lists (#1864).
     const scope = await this.claimScope(r.claim);
-    const approved = scope && !r.host && (await approvedSpec(scope.cwd, scope.base)).spec;
+    const approved = scope && !r.host && (await approvedSpec(scope.cwd, scope.base, this.options.services.record)).spec;
     const outside = approved && (r.approved !== null || checksIn(approved).get(r.check)?.run === r.command) ? outsideOf(approved, r.check) : undefined;
     const build = outside && (() => this.builtOutside(r.cwd, outside.build));
     if (heldOut && build) heldOut.build = build;

@@ -14,9 +14,11 @@
 //! nothing read from the machine, as the canvas lint requires.
 
 mod bare;
+mod check_kinds;
 pub mod core_lists;
 pub mod fields;
 mod implementation;
+mod known;
 pub mod lists;
 pub mod paths;
 mod semver;
@@ -29,6 +31,8 @@ use crate::kinds::Entry;
 use serde_json::{json, Value};
 
 use bare::BARE_MODULE_KINDS;
+use known::KNOWN_MODULES;
+use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
@@ -36,6 +40,12 @@ use shapes::module_shapes;
 /// The core's version, as `core@<version>` names it in every reply; it is the `deep-canvas`
 /// crate's version, written here since the lint keeps `env!` out of a scope crate.
 pub const CORE_VERSION: &str = "0.0.0";
+
+/// The build's core as a version: what a document's and a pack's `requires.core` are compared
+/// with (#2058), and a canvas module's core range at the seal.
+pub(crate) fn core_semver() -> Semver {
+    Semver::parse(CORE_VERSION).expect("CORE_VERSION is major.minor.patch")
+}
 
 /// `core@<version>`.
 pub fn core_name() -> String {
@@ -148,36 +158,6 @@ impl BuildSet {
 /// The canvas modules every build set holds: a status mark needs text's shaper and look's status
 /// map (Registry and seal: `build_set`), so a build that leaves one out is refused at startup.
 pub const CORE_MODULES: [&str; 2] = ["look", "text"];
-
-/// The canvas modules the design names, with the build set each first appears in, so a kind
-/// family of a module this build lacks is refused with `module_missing` and never `unknown_kind`
-/// (technical design: Canvas modules, the module table).
-const KNOWN_MODULES: &[(&str, BuildSet)] = &[
-    ("text", BuildSet::Core),
-    ("look", BuildSet::Core),
-    ("marks2d", BuildSet::R1),
-    ("data", BuildSet::R1),
-    ("graph", BuildSet::R1),
-    ("record", BuildSet::R1),
-    ("sheet", BuildSet::R1),
-    ("motion", BuildSet::R1),
-    ("vector", BuildSet::R2),
-    ("cells", BuildSet::R2),
-    ("scene3d", BuildSet::R2),
-    ("effects", BuildSet::R2),
-    ("input", BuildSet::Full),
-    ("raytrace", BuildSet::Full),
-    ("building", BuildSet::Full),
-    ("voxels", BuildSet::Full),
-    ("skin", BuildSet::Full),
-    ("physics", BuildSet::Full),
-    ("sandbox", BuildSet::Full),
-    ("logic", BuildSet::Full),
-    ("net", BuildSet::Full),
-    ("media", BuildSet::Full),
-    ("export", BuildSet::Full),
-    ("loop", BuildSet::Full),
-];
 
 /// One dependency of a manifest.
 #[derive(Clone, Debug)]
@@ -718,27 +698,6 @@ pub const CORE_CHECK_KINDS: [&str; 13] = [
     "kind_rules",
 ];
 
-/// The check kinds the design names for a canvas module, with that module, so a check input
-/// naming one in a build without it is `module_missing` naming the module (canvas primitives:
-/// Check input).
-const MODULE_CHECK_KINDS: &[(&str, &str)] = &[
-    ("record_replay", "record"),
-    ("input.replay", "input"),
-    ("export", "export"),
-    ("physics.determinism", "physics"),
-    ("physics.audit", "physics"),
-    ("physics.query", "physics"),
-    ("nav.reach", "physics"),
-    ("logic.determinism", "logic"),
-    ("logic.budget", "logic"),
-    ("logic.layout", "logic"),
-    ("logic.tuning", "logic"), // #194's tuning rows.
-    ("net.rollback", "net"),
-    ("net.desync", "net"),
-    ("net.budget", "net"),
-    ("net.feel", "net"), // #280's readings of a seeded network.
-];
-
 /// An entry in an existing agent tool.
 #[derive(Clone, Debug)]
 pub struct ToolEntry {
@@ -770,8 +729,8 @@ pub struct Registrar {
     pub elements: Vec<(String, Elements)>,
     /// Its kinds expanded at check, by kind (`family.name`; #222).
     pub expands: Vec<(String, crate::document::expands::Expand)>,
-    /// Its reading of a cue list's times, for a pack kind's rule over it (#142).
-    pub cue_rows: Vec<crate::document::expands::CueRows>,
+    /// Its readings for a pack kind's rules: a cue list's times (#142), a param at a time (#2221).
+    pub rule_reads: crate::document::expands::RuleReads,
     /// Its carried state with checkpoints.
     pub steppers: Vec<Stepper>,
     /// The registries it declares (#200).
@@ -1569,14 +1528,7 @@ impl Sealed {
                 k.entry.versions.len() > 1
                     && k.entry.steps_from(k.entry.versions[0].major).is_some()
             });
-        migrating
-            && (1..m.version.major).any(|major| {
-                range.matches(Semver {
-                    major,
-                    minor: 0,
-                    patch: 0,
-                })
-            })
+        migrating && (1..m.version.major).any(|major| range.admits_major(major))
     }
 
     /// The missing module that keeps `module`'s `operator` out of the plan: the module itself
@@ -1976,7 +1928,7 @@ impl Registry {
     pub fn seal(mut self) -> Result<Sealed, Box<SealError>> {
         self.modules
             .sort_by(|a, b| a.manifest.name.cmp(&b.manifest.name));
-        let core = Semver::parse(CORE_VERSION).expect("CORE_VERSION is major.minor.patch");
+        let core = core_semver();
 
         // One implementation per interface, before names: two implementations of one interface
         // may register under its one module name.
@@ -2568,11 +2520,10 @@ impl Registry {
                 }
             }
             for c in &r.checks {
-                // One registry: a module's check kind is neither the core's nor another's.
+                // One registry: a check kind is the core's or one module's, registered once.
+                let registered = shapes.iter().flat_map(|(_, o)| &o.checks);
                 let taken = CORE_CHECK_KINDS.contains(&c.kind.as_str())
-                    || shapes.iter().any(|(other, o)| {
-                        other != name && o.checks.iter().any(|x| x.kind == c.kind)
-                    });
+                    || registered.filter(|x| x.kind == c.kind).count() > 1;
                 if taken {
                     return Err(SealError::of(
                         "duplicate_check_kind",
@@ -3110,7 +3061,7 @@ impl Registry {
                         return Err(SealError::new(
                             "unresolved_read",
                             &[name],
-                            &[],
+                            &[read],
                             format!(
                                 "check `{}` of `{name}` reads `{read}`, which no operator writes",
                                 c.kind
@@ -3121,7 +3072,7 @@ impl Registry {
                         return Err(SealError::new(
                             "not_exact",
                             &[name],
-                            &[],
+                            &[read],
                             format!("check `{}` of `{name}` says machines any but reads `{read}`, which is {class}", c.kind),
                         ));
                     }

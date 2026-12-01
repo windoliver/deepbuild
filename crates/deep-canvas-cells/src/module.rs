@@ -362,7 +362,7 @@ fn played(v: &mut View<'_>, play: &Value, path: &str) -> Result<(Value, i64), Op
     let planted = v.planted();
     // A session that doesn't hold the conversion, as a document's check doesn't, draws the
     // grid blank; the host's probe names a recording it can't read.
-    let Some(converted) = v.outside()?.readings.get(&format!("terminal:{sha}")) else {
+    let Some(converted) = v.outside()?.decoded.get(&format!("terminal:{sha}")) else {
         return Ok((json!({"cells": []}), source));
     };
     let shown = match planted {

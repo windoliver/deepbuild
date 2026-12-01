@@ -4,8 +4,10 @@
 // claim on the wiki's pages. Every reply holds at most the cap of text, and a cut one says where to continue.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { transcriptReaders } from '@deepbuild/adapters';
 import { openEvidenceStore, type EvidenceStore } from '@deepbuild/evidence';
 import { foldText, openRecordReader, parseClaimLine, type Message, type RecordReader } from '@deepbuild/record';
+import { linksOf, recordText, type Link } from './links.js';
 
 /** Output is capped per call, at 8,192 characters by default. */
 export const CAP = 8192;
@@ -20,6 +22,9 @@ export interface Slice {
   next?: string;
   /** For a transcript: each message the slice holds, in order, and where its text sits in `text`. */
   messages?: { at: string; role: string; outside: boolean; tool?: string; start: number; end: number }[];
+  links?: Link[];
+  links_left_out?: number;
+  links_next?: string;
 }
 /** What `deep find` returns: matching handles, a line of context each. */
 export interface Found { hits: { handle: string; context: string }[]; next?: string }
@@ -47,6 +52,20 @@ const MESSAGE = /^session:([0-9A-Za-z]+)#([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 const WIKI = /^wiki:([a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*)#([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 const SESSION_CURSOR = /^m(\d+)\.(\d+)$/;
 const OFFSET_CURSOR = /^c(\d+)$/;
+const LINKS_CURSOR = /^l(\d+)$/;
+const LINKS = 20;
+type Carried = Pick<Slice, 'links' | 'links_left_out' | 'links_next'>;
+function carried(all: readonly Link[], from: number, room: number): Carried {
+  const links: Link[] = [];
+  let used = JSON.stringify({ links: [], links_left_out: all.length, links_next: `l${all.length}` }).length;
+  for (const link of all.slice(from, from + LINKS)) {
+    used += JSON.stringify(link).length + 1;
+    if (used > room) break;
+    links.push(link);
+  }
+  const left = all.length - from - links.length;
+  return all.length ? { links, ...(left ? { links_left_out: left, links_next: `l${from + links.length}` } : {}) } : {};
+}
 
 /** The most a find hit's line of context holds. */
 const CONTEXT = 400;
@@ -104,7 +123,7 @@ const entryOf = (at: string, m: Message, start: number, end: number): NonNullabl
 /** The slicer over a hub's root: its record at `<root>/ledger.db`, its evidence store and its wiki, read only; the hub hands the store it holds open. */
 export async function openSlicer(root: string, held?: EvidenceStore): Promise<Slicer> {
   const evidence = held ?? await openEvidenceStore({ root: join(root, 'evidence'), readOnly: true });
-  const record: RecordReader = openRecordReader({ path: join(root, 'ledger.db'), evidence });
+  const record: RecordReader = openRecordReader({ path: join(root, 'ledger.db'), evidence, readers: transcriptReaders });
 
   async function transcript(handle: string, session: string): Promise<Message[]> {
     const messages = await record.transcript(session);
@@ -113,7 +132,7 @@ export async function openSlicer(root: string, held?: EvidenceStore): Promise<Sl
   }
 
   /** A slice of a session: whole messages while they fit, then as much of the next as fits. */
-  async function sessionSlice(handle: string, session: string, cursor: string | undefined): Promise<Slice> {
+  async function sessionSlice(handle: string, session: string, cursor: string | undefined, cap: number): Promise<Slice> {
     const messages = await transcript(handle, session);
     const at = cursor === undefined ? [0, 0] : SESSION_CURSOR.exec(cursor)?.slice(1).map(Number);
     if (!at || (cursor !== undefined && (at[0]! >= messages.length || at[1]! >= messages[at[0]!]!.text.length || between(messages[at[0]!]!.text, at[1]!)))) throw new NotFound(`${handle}: no slice at ${cursor}`);
@@ -131,7 +150,7 @@ export async function openSlicer(root: string, held?: EvidenceStore): Promise<Sl
       const sep = text || (i === first && i > 0 && offset === 0) ? '\n' : '';
       const start = text.length + sep.length;
       // Its entry, with an end at least as long as the real one's, and the line break as JSON writes it.
-      const room = CAP - used - JSON.stringify(entryOf(at, m, start, start + CAP)).length - 1 - 2 * sep.length;
+      const room = cap - used - JSON.stringify(entryOf(at, m, start, start + CAP)).length - 1 - 2 * sep.length;
       const end = room > 0 ? fitAt(m.text, offset, room) : offset;
       if (end <= offset) {
         // A message whose entry alone leaves no room would give a slice that never moves on.
@@ -156,11 +175,11 @@ export async function openSlicer(root: string, held?: EvidenceStore): Promise<Sl
   }
 
   /** A slice of one text: from the cursor's offset, up to the cap. */
-  function textSlice(handle: string, whole: string, cursor: string | undefined, entry?: Message): Slice {
+  function textSlice(handle: string, whole: string, cursor: string | undefined, cap: number, entry?: Message): Slice {
     const from = cursor === undefined ? 0 : Number(OFFSET_CURSOR.exec(cursor)?.[1] ?? NaN);
     if (!Number.isInteger(from) || from < 0 || (from > 0 && from >= whole.length) || between(whole, from)) throw new NotFound(`${handle}: no slice at ${cursor}`);
     // The reply reaches the prompt as JSON, a message's entry with it, so the cap holds them all as JSON writes them.
-    const room = CAP - envelope(handle) - (entry ? JSON.stringify(entryOf(handle, entry, 0, CAP)).length : 0);
+    const room = cap - envelope(handle) - (entry ? JSON.stringify(entryOf(handle, entry, 0, CAP)).length : 0);
     const end = room > 0 ? fitAt(whole, from, room) : from;
     if (end <= from && from < whole.length) throw new NotFound(`${handle}: the handle alone passes the cap`);
     const text = whole.slice(from, end);
@@ -192,23 +211,36 @@ export async function openSlicer(root: string, held?: EvidenceStore): Promise<Sl
     if (SESSION.test(handle)) return undefined;
     const wiki = claim(handle);
     if (wiki !== undefined) return { text: wiki, outside: false };
+    const held = await recordText(record, handle);
+    if (held !== undefined) return { text: held, outside: false };
     return (await record.resolve(handle)) ?? undefined;
   }
 
   const archived = async (): Promise<string[]> => (await record.archived()).map((id) => `session:${id}`);
   return {
     async read(handle, cursor) {
+      const all = await linksOf(record, handle);
+      const room = CAP - envelope(handle);
+      const listed = cursor === undefined ? null : LINKS_CURSOR.exec(cursor);
+      if (listed) {
+        const from = Number(listed[1]);
+        if (from <= 0 || from >= all.length) throw new NotFound(`${handle}: no slice at ${cursor}`);
+        const rest = carried(all, from, room);
+        return { handle, covers: `links ${from + 1} to ${from + rest.links!.length} of ${all.length}`, text: '', ...rest };
+      }
+      const first = carried(all, 0, room / 2);
+      const cap = all.length ? CAP - JSON.stringify(first).length : CAP;
       const session = SESSION.exec(handle);
-      if (session) return sessionSlice(handle, session[1]!, cursor);
+      if (session) return { ...await sessionSlice(handle, session[1]!, cursor, cap), ...first };
       const msg = MESSAGE.exec(handle);
       if (msg) {
         const m = (await transcript(handle, msg[1]!)).find((x) => x.id === msg[2]);
         if (!m) throw new NotFound(`${handle} names no message of its session's archived transcript`);
-        return textSlice(handle, m.text, cursor, m);
+        return textSlice(handle, m.text, cursor, cap, m);
       }
       const found = await whole(handle);
       if (!found) throw new NotFound(`${handle} names nothing the record can read`);
-      return textSlice(handle, found.text, cursor);
+      return { ...textSlice(handle, found.text, cursor, cap), ...first };
     },
     async find(query, cursor, sessions, file) {
       // Lowercased a character at a time, as matchAt reads the text, so 'ΟΔΟΣ', 'οδος' and 'οδοσ' find each other.

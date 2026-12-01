@@ -52,12 +52,14 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
 /// The scene's module, in the order `SHADER` joins it.
 const SCENE: &[&str] = &[
     "scene3d.wgsl",
+    "cycle.wgsl",
     "scene3d_labels_sky.wgsl",
     "tiles.wgsl",
     "fog.wgsl",
     "ao_shade.wgsl",
     "ambient.wgsl",
     "tint.wgsl",
+    "cover.wgsl",
     "caps.wgsl",
     "inset_lit.wgsl",
     "inset.wgsl",
@@ -106,6 +108,7 @@ pub(crate) fn lane() -> &'static Lane {
             "fill.wgsl",
             "flare.wgsl",
             "history.wgsl",
+            "lens.wgsl",
             "local_tone.wgsl",
             "mirror.wgsl",
             "motion.wgsl",

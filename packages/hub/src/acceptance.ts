@@ -248,7 +248,7 @@ export class Acceptance {
       : [`Write one test per criterion, each in a file of its own under ${folder}/, plus any plants the issue names. Each test's name carries its criterion's tag:`, '', ...this.criteria(e).map((c) => `${c.tag} ${c.text}`)];
     return [
       `You are DeepBuild's blind acceptance job for ${e.issue}. Your working folder is a checkout of the base commit ${e.base}. You read only this issue, that checkout and the design documents in it: ${e.design.join(', ')}. You never see the work.`,
-      `You write only under ${folder}/. A test enters through a surface the issue or the design names and asserts the issue's expected values with the test framework's own assertions, so that a new-behavior test loads on the base and fails there at an assertion in its file. A criterion that begins "Unchanged:" is no new behavior. The hub runs each test file on its own as \`${e.command} <file>\`, with no network, and counts a run only when every program it starts is Node: a test that runs git, a shell or any other program counts for nothing. Import what the issue adds inside each test, so the file loads on the base.`,
+      `You write only under ${folder}/. A test enters through a surface the issue or the design names and asserts the issue's expected values with the test framework's own assertions, so that a new-behavior test loads on the base and fails there at an assertion in its file. A criterion that begins "Unchanged:" is no new behavior. The hub runs each test file on its own as \`${e.command} <file>\`, with no network, and counts a run only when every program it starts is Node: a test that runs git, a shell or any other program counts for nothing. Import what the issue adds inside each test, so the file loads on the base. If the folder must run alone, or holds a file that a load or timing gate makes timed or that runs over two minutes, say so in ${folder}/lane.json as { "alone": true, "why": "<binary, timing or shared: <resource>>, and why", "timed": ["<file>"], "slow": ["<file>"] }, never in scripts/lanes-lists.mjs.`,
       '', ...rules, '', '## The issue', '', e.body,
     ].join('\n');
   }
@@ -397,7 +397,7 @@ export class Acceptance {
     const unchanged = NO_CHANGE.test(this.criteria(e).find((c) => c.tag === d.criterion)!.text);
     return { job, on_work, misses: unchanged || proof.on_assertion ? null : proof.why, why: work.failures[0]?.message.slice(0, 300) ?? work.outcome };
   }
-  /** Draft by draft to an outcome: a redraft that fails on the work sides with the test; two that pass decide against it. */
+  /** Draft by draft to an outcome: two redrafts that pass decide against the test; any other end goes to you. */
   private async settle(e: Entry, d: Dispute): Promise<void> {
     const file = d.test.split(' › ')[0]!;
     if (!d.jobs.length || (d.jobs.length === 1 && d.drafts.length === 1 && d.drafts[0]!.on_work === 'passes')) await this.redraft(e, d);
@@ -409,7 +409,7 @@ export class Acceptance {
       if (d.drafts.length === 1 && draft.on_work === 'passes') await this.redraft(e, d);
     }
     const passing = d.drafts.filter((x) => x.on_work === 'passes');
-    if (passing.length < 2) return this.settled(e, d, 'stands');
+    if (passing.length < 2) return this.ask(e, d, passing.length ? 'its redrafts disagree on the work' : 'its redraft also fails on the work');
     d.refused = passing.filter((x) => x.misses).map((x) => ({ job: x.job, test: d.test, why: x.misses! }));
     const kept = passing.find((x) => !x.misses);
     if (!kept) return this.ask(e, d, `no draft of ${file} meets the base rule`);
@@ -434,7 +434,7 @@ export class Acceptance {
   /** The one ask a dispute can raise, carrying every draft. The issue gives up its slot while it waits, and the next ready issue runs in it. */
   private async ask(e: Entry, d: Dispute, why: string): Promise<void> {
     const drafts = d.drafts.map((x) => `${x.job} ${x.on_work} on the work${x.misses ? `, ${x.misses}` : ''}`).join('; ');
-    const question = `The dispute on ${d.test} in ${e.issue} can't settle by itself: ${why}. The first draft is ${e.jobs[0]!}. Redrafts: ${drafts}. Keep the test as it stands?`.slice(0, 8000);
+    const question = `The dispute on ${d.test} (${d.criterion}) in ${e.issue} can't settle by itself: ${why}. The first draft is ${e.jobs[0]!}. Redrafts: ${drafts}. Keep the test as it stands?`.slice(0, 8000);
     const takeable = d.drafts.filter((x) => x.on_work === 'passes' && !x.misses);
     const options = [
       { id: 'keep', label: 'Keep the test as it stands', decision: 'none' },

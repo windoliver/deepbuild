@@ -37,6 +37,7 @@ interface Held { fill: CheckRunnerFill; routes: Route[] }
  */
 const PLUGIN_KINDS: Record<string, string> = {
   playtest: 'deepbuild/playtest',
+  'lipsync.video': 'deepbuild/lipsync',
   ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
 };
 /** #194: the spec field each catalog kind's input sits in, which names its catalog by asset ID (#832: dominance too). */
@@ -95,7 +96,7 @@ const result = (outcome: CheckResult['outcome'], test: string, file: string, mes
 const STATED = /\b(\d[\d,]*(?:\.\d+)?)\b([^()`]*?)\(\s*`?((?:SELECT|WITH)\b(?:[^`()]|\([^`()]*\))*?)`?\s+on\s+`?([\w./-]+)`?\s*\)/gi;
 /** Load actual fills at first use; the routing table itself remains part of the core's startup graph. */
 export async function openKinds(o: KindsOptions): Promise<Kinds> {
-  const [{ reviewFill }, { numbersFill }, { workFill }] = await Promise.all([
+  const [{ reviewFill }, { numbersFill }, { workFill, workKinds }] = await Promise.all([
     import('@deepbuild/checks-review'), import('@deepbuild/checks-numbers'), import('@deepbuild/checks-work'),
   ]);
   return new Kinds(o, [
@@ -103,7 +104,7 @@ export async function openKinds(o: KindsOptions): Promise<Kinds> {
     [{ slot: 'check.kind@1', revision: 1, kind: 'command', budget: { time_ms: 24 * 3_600_000, cost_usd: 0 }, run: async (spec, ctx) => (await import('@deepbuild/checks-command')).commandCheckKind(o.host()).run(spec, ctx) }, ['spec', 'definition']],
     [reviewFill(() => { throw Error('a review runs only through the hub\'s runner job'); }), ['pr']],
     [numbersFill(), ['number']],
-    ...(['service', 'data', 'document', 'message'] as const).map((k): [CheckRunnerFill, Route[]] => [workFill(k), o.plant === 'kind-without-route' && k === 'message' ? [] : ['definition']]),
+    ...workKinds().map((k): [CheckRunnerFill, Route[]] => [workFill(k), o.plant === 'kind-without-route' && k === 'message' ? [] : ['definition']]),
   ]);
 }
 
@@ -222,7 +223,7 @@ class Kinds {
     const plugin = PLUGIN_KINDS[spec.kind];
     if (!held && plugin) {
       const ran = await this.o.extensions()?.runCheck(spec.kind, withCatalogs(spec, this.o.evidence), ctx);
-      if (ran && ran.outcome !== 'missing') return ran;
+      if (ran && (ran.outcome !== 'missing' || ran.failures.some((f) => f.message.startsWith('BLOCKED:')))) return ran;
       return result('missing', `${spec.kind}: run`, '', `BLOCKED: the check kind ${spec.kind} is the ${plugin} plug-in's, which isn't loaded`);
     }
     if (!held) return result('missing', `${spec.kind}: run`, '', `BLOCKED: the hub holds no ${spec.kind} check kind`);
@@ -265,7 +266,7 @@ class Kinds {
     if (waiting) return result('missing', 'review: second model', '', `BLOCKED: no second model is free to review the diff (${waiting})`);
     if (!job || job.state !== 'finished') return { outcome: ran.outcome, testsRun: ran.testsRun, failures: ran.failures, evidence: ran.evidence, read: ran.read, mask: ran.mask };
     // A review answered by the change's own model, or by one its output doesn't name, counts neither way (#87).
-    const change: ChangeSession = { agent: of.agent, transcript: of.transcript ? readTranscript(of.transcript) : '', route: {} };
+    const change: ChangeSession = { agent: of.agent, transcript: of.transcript ? readTranscript(of.transcript) : '', route: of.route };
     const counted = independence(answered ?? 'unknown', change);
     if (!counted.counted) return { ...result('uncounted', 'review: second model', '', `the review is uncounted: ${counted.reason!}`, counted.reason), read: ran.read };
     const note = counted.note ? [`${counted.note} (${counted.answered})`] : [];

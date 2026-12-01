@@ -253,7 +253,8 @@ try {
   const base = run('git', ['ls-tree', '--name-only', baseCommit, manifest]).trim()
     ? JSON.parse(run('git', ['show', `${baseCommit}:${manifest}`])) : null;
   // A limit only moves down: a raise passes only by an approved proposal on the change's commits (#2665).
-  validateBudgets(current, base, approvedItems(root, baseCommit, 'HEAD'));
+  const approved = approvedItems(root, baseCommit, 'HEAD');
+  validateBudgets(current, base, approved);
   if (!current.preflight) throw Error('missing preflight budget');
   // Each copy's checks may run as long as the budget allows this checkout's, margin included.
   const allowance = current.preflight.limits.elapsedMs * (1 + current.preflight.margin);
@@ -331,14 +332,16 @@ try {
     const established = base?.tasks?.find(({ id }) => id === budget.id);
     let judged;
     try {
-      judged = judgeTask(budget, established, root, archive, fingerprint);
+      judged = judgeTask(budget, established, root, archive, fingerprint, approved);
     } catch (error) {
       verdicts.push(['BLOCKED', `${budget.id}: ${error.message}`, 'Build the measured command; the check lanes build it.']);
       continue;
     }
-    const { now, then, machine, limits, instructions, outcome, regression } = judged;
+    const { now, then, machine, limits, instructions, work, lowering, outcome, regression } = judged;
     if (regression) verdicts.push(['FAIL', regression, regressed]);
     console.log(JSON.stringify({ task: budget.id, baseCommit, ...outcome, current: now, base: then, counter, fingerprint: machine, limits, ...instructions && { instructions } }));
+    if (work?.status === 'INCONCLUSIVE') verdicts.push(['INCONCLUSIVE', `${budget.id}: work: ${work.reason}`, `Have ${budget.id}'s run do the merge base's work and report it, or have the maintainer approve the change that means to do other work.`]);
+    if (lowering) verdicts.push(['BLOCKED', lowering.reason, `Restore ${budget.id}'s ceiling; a later change lowers it once the merge base's runs report this work too.`]);
     // #854: a task with targets is held to them by its bench's judge, on one more run's report; the judge refuses a
     // reading of any build but release.
     if (budget.targets) {
@@ -356,7 +359,7 @@ try {
       const fix = status === 'BLOCKED' ? 'Repair the measured command so each run reports this metric.'
         : status === 'FAIL' ? `Bring ${budget.id} back under its ${metric} limit; a limit only moves down.`
         : /can't be read/.test(reason) ? `Have each run of ${budget.id} give its ${metric}: a count that can't be read is missing, never 0.`
-        : /reference Mac/.test(reason) ? 'Run perf on a reference Mac (Mac15,7, M3 Pro, 36 GB; Mac15,12, M3, 16 GB; or Mac17,10, M5 Max, 64 GB) on mains power, with Low Power Mode off and the thermal state nominal.'
+        : /reference Mac/.test(reason) ? 'Run perf on a reference Mac (Mac15,7, M3 Pro, 36 GB; Mac15,12, M3, 16 GB; Mac17,10, M5 Max, 64 GB; or Mac18,1, M6, 32 GB) on mains power, with Low Power Mode off and the thermal state nominal.'
         : 'Rerun perf on a quiet reference Mac; the five runs straddle the limit.';
       verdicts.push([status, `${budget.id}: ${metric}: ${reason}`, fix]);
     }

@@ -15,6 +15,8 @@ use crate::hub::EvalTime;
 use crate::hub::Hub;
 
 pub(crate) mod attributes;
+pub(crate) mod popup;
+pub(crate) mod relations;
 pub(crate) mod shape;
 
 /// `geometry`: which items, at what time, which stage, and whether to count only.
@@ -112,6 +114,16 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
         built,
         estimate_only,
     })
+}
+
+pub(crate) fn with_popup(
+    first: impl IntoIterator<Item = deep_canvas::registry::Module>,
+    then: impl IntoIterator<Item = deep_canvas::registry::Module>,
+) -> impl Iterator<Item = deep_canvas::registry::Module> {
+    first
+        .into_iter()
+        .chain(then)
+        .chain([deep_canvas_popup::module::module()])
 }
 
 const BUILD_OPS: [&str; 3] = ["scene3d.build", "scene3d.rebuild", "building.build"];
@@ -307,6 +319,9 @@ impl Hub<'_> {
                 .map(|(k, _)| k.clone())
                 .collect(),
         };
+        if let Some(rows) = popup::rows(&doc, &ids, t) {
+            return rows;
+        }
         if g.estimate_only {
             let ctx = Ctx {
                 id: "",

@@ -1,0 +1,87 @@
+# 0001: Code carries no comments
+
+Status: accepted (#3454). One question is open, under Open below.
+
+## The rule
+
+Hand-written code says what it does through its names, and a decision about it is recorded here, in `docs/adr/`, where it is reviewed. A comment is neither: nothing checks it against the code beside it, and nobody reviews a decision kept in one.
+
+The lint lane holds the rule with a ratchet, `scripts/comment-ratchet.mjs`. `scripts/comment-ceilings.json` lists each hand-written `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.rs` and `.wgsl` file that still holds comments, with its count of comment lines. A line counts when any part of a comment is on it.
+
+- A count may drop, and its ceiling drops with it in the same change: `node scripts/comment-ratchet.mjs --write` lowers the ceilings and drops the entry of a file with none left.
+- A count never rises above its ceiling, and a ceiling never rises above the merge base's with `origin/main`, by hand or by `--write`. Until the merge base holds a ceilings file, as on the change that lands the ratchet, there is nothing to compare with and `--write` writes the counts as they are.
+- A file the merge base doesn't list starts at zero, so new code is written without comments.
+
+Comments are found by token: the TypeScript parser for scripts, `scripts/rust-source.mjs` for Rust, and WGSL's two comment forms. A `//` or `/*` inside a string, a regular expression or a template is none.
+
+## What is not counted
+
+- A marker another lint reads, with its reason, in a file that lint reads: `// deadline:` in a test file, `// cache:` with a bound (`entries` or `bytes`) in a crate's Rust, `// copy-exception:`, `// size-literal-exception:` and `// blocking call:` in the Rust of `crates/deep-app/src`, and `// color-literal-exception:` there and in the panel scripts of `crates/deep-app/panels`. The marker without a reason counts, and so does the marker anywhere else. Each is read in the form its lint reads: the two literal exceptions only where they end a line of code. The ratchet doesn't ask whether the lint finds something beside the marker; that stays the lint's.
+- A license notice: a comment that holds `Copyright` and its holder or year, `Licensed under the`, or `SPDX-License-Identifier:` (AGENTS.md: ported code keeps its notice in the receiving file).
+- With either, the comment-only lines next to it.
+
+Out of scope: generated files (a `@generated`, "auto-generated" or "do not edit" marker in their first five lines), `vendor/`, a file under a `twins/` folder in `tests/acceptance/`, which copies our own code at a base, and a suite's file the merge base holds, which no change may edit (#3455). A new suite's own file is judged in the change that adds it, from zero like any new file, and never gets a ceiling, so a drafted suite holds no comments.
+
+## Where a comment's content goes
+
+A pass over a folder reads each comment against the code it sits on:
+
+| The comment | What happens |
+|---|---|
+| repeats what the code beside it says | deleted |
+| is stale | deleted |
+| explains why the code does less than an open criterion asks | deleted; the criterion's issue holds the gap |
+| records a decision the design or the package's README card already states | deleted |
+| records a decision written nowhere else | moved to a page here, then deleted |
+| says only what a name means: a unit, a default, an invariant | stays for now, and is counted |
+
+`scripts/comment-only.mjs <path>` says whether the files changed under a path hold the code their merge base does, comments and white space aside, so a pass can show it removed nothing else. The steps of a pass are the skill `.claude/skills/comment-pass/SKILL.md`.
+
+## Pages
+
+One page per module topic. Each decision names the file and the symbol it governs, so a reader of the code finds it by searching `docs/adr/` for the symbol, and a change to the symbol changes the page in the same pull request.
+
+- [0002](0002-gate-git-store-and-snapshots.md): the gate's git, its object store and a claim's snapshot
+- [0003](0003-gate-checkouts-and-base-runs.md): the gate's temporary checkouts and base runs
+- [0004](0004-gate-lanes-holds-and-slots.md): the gate's lanes, holds and slots
+- [0005](0005-gate-floor-verdict-and-measures.md): the gate's floor, a claim's verdict record, price and size
+- [0006](0006-web-export-set-ceilings.md): the web-export task's set ceilings
+- [0007](0007-kept-pack-checks.md): a pack check's result kept in the store, what a taken row gives a core, and its counts
+- [0008](0008-scene-relations.md): the `scene.relations` check kind
+- [0009](0009-panel-import-check.md): the panel import check, what it reads and how it lexes a script
+- [0010](0010-lane-lists-reasons.md): the lane lists in `scripts/lanes-lists.mjs`: why each entry runs alone, slow, timed or by hand
+- [0011](0011-circuit-2-pack.md): the circuit@2 pack, its reference library and the script that writes it
+- [0012](0012-replica-shell-replay-and-spike-3031.md): a shell's replay in the replica, and spike #3031's readers
+- [0013](0013-hub-proof-and-host-packages.md): the hub's paseo readings and table record, the shell journeys check and the Lean runner's flag
+- [0014](0014-proof-lane-scripts.md): the kit ledger lint, a vendored file with no row, and a taste criterion's file
+- [0015](0015-table-import-and-launchd-benchmark.md): the table import tool and the launchd hub benchmark
+- [0016](0016-scene-renderer-shared-targets.md): the scene renderer's shared depth and resolved image
+- [0017](0017-logic-circuit-and-shell.md): the logic module's circuit judge and its course shell
+- [0018](0018-moved-for-size-canvas.md): what the canvas code moved for size said in comments: deep-show, deep-canvas, deep-gpu-layer and deep-scene3d-render
+- [0019](0019-store-marks-its-page-inline.md): a store's page mark with no call where the bitmap is one word, and its planted rewrite
+- [0020](0020-mcp-without-handshake.md): deep's MCP servers and the hub's lister on the revision without a handshake
+- [0021](0021-a-budgets-work.md): the work a budget's run reports
+- [0022](0022-drawn-passes-moved.md): what the drawn passes said in comments, moved to deep-effects-render for the app's 3D view
+- [0023](0023-app-3d-view.md): what the app's 3D view draws, what the hub hands it, and the count of what it refuses
+- [0024](0024-line-cap-empty-search-and-fetch-moves.md): the hook's line cap, an empty search's note, and where the asset fetch moved
+- [0025](0025-gpui-paths-are-outlines.md): how the app's crates hand a mesh, a stroke and a large glyph to GPUI's outline paths
+- [0026](0026-moved-for-size-hub.md): what the hub code moved for size said in comments
+- [0027](0027-a-hubs-collector-is-given-at-launch.md): who gives a hub its collector's flag, and what setup records for Codex
+- [0028](0028-commandk-lookup.md): ⌘K's lookup, what a reference names and words find, and a replica's copy of it
+- [0029](0029-terrain-plate-cover.md): a terrain plate's cover: what a sample holds, the cover's buffer on the GPU, its maps, and what moved for size
+- [0030](0030-a-sandboxed-packages-process.md): how a sandboxed package's process starts and stops, when it sleeps and how it starts again
+- [0031](0031-the-hosts-tally.md): what the extension host's tally counts for each loaded package, and what it leaves to #1788
+- [0032](0032-a-restore-keeps-the-record-it-replaces.md): what a restore keeps of the record it replaces, the sentence you confirm, and a restore cut off midway
+- [0033](0033-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
+- [0034](0034-annotations-on-a-path.md): how `around`, `angle` and `at.fit` are built: a brace's depth, where two paths cross, which way an arc turns, and what a fit scales about
+- [0036](0036-sound-in-the-web-player.md): sound in the web player: the Opus decoder, the one decode at export, the sound module and the worklet's clock
+- [0037](0037-the-actions-control.md): the actions control: its one machine, repeats and steps, a stick with no `outer`, the code table, rebinding, prompts and what the hosts keep
+- [0038](0038-cycles-on-instancers.md): how an instancer plays a mesh sequence per element: where its frames live, how a frame is picked on the GPU, what a cycle column raises, and what a proxy band draws
+- [0039](0039-slices-link-onward.md): what a slice links and its line, how links share the cap, what an ask and a run read as, and what a link delivers
+- [0040](0040-relay-bounds-and-a-copys-limits.md): the shipped relay's one thread and what a connection may cost it, a copy under its relay's limits, and each peer's lag
+- [0041](0041-a-carried-release-is-the-listed-package.md): the canvas lint reads a listed release carried under `vendor/` as the package its listing audits, not as source in scope
+- [0042](0042-a-reading-lens-on-text-in-an-inset.md): a reading lens on text in an inset: its blocks, the block under the pointer, the live form's `lens` member, the lens pass and the card
+
+## Open
+
+- **A comment that says only what a name means (#3456).** Whether it stays, moves into the name or a type, or moves to a page is not decided. Until it is, such a comment stays where it is and is counted, so its file keeps a ceiling above zero.

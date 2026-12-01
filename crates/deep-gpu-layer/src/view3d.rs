@@ -46,24 +46,14 @@ struct Window3 {
 }
 
 mod captured;
+mod in_look;
 mod parse;
 mod reports;
 pub(crate) use parse::*;
 
 use captured::captured;
-use reports::{fill_lights, light_reports};
-
-/// #462's planted `status_in_look`: the status map of the look a render draws in, where it has
-/// one of its own; `None` for the shipped program, which draws the document's.
-fn in_look_status(
-    planted: Option<Planted>,
-    look_json: &Value,
-) -> Result<Option<deep_canvas_marks::look::Status>, Value> {
-    if planted != Some(Planted::StatusInLook) {
-        return Ok(None);
-    }
-    status::status_of(look_json)
-}
+use in_look::in_look_status;
+use reports::{fill_lights, ground_reports, light_reports};
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     match run(app, out, call) {
@@ -247,7 +237,7 @@ fn run_view(
     let mut moved: Option<u32> = None;
     let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
     if let Some(w) = &args.window {
-        deep_app::gpu_view::watch(&ui);
+        crate::window::watch(&ui);
         app.window(w.size)?;
         let win = app.window.as_ref().expect("opened above");
         let mut p = win.paint.borrow_mut();
@@ -308,8 +298,9 @@ fn run_view(
         };
         std::fs::read(assets.get(sha)?).ok()
     };
-    // Each scene import's report, and every image's path by hash for the decode worker.
+    // Each import's report; every image's path by hash for the decode worker and paper (#1871).
     let mut map_paths = args.assets.clone();
+    let paper = Map::from_iter(args.assets.iter().map(|(k, p)| (k.clone(), json!(p))));
     // #428's planted import: dispersion dropped from each report and drawn as 0.
     let drops_dispersion = app.planted == Some(Planted::DropsDispersion);
     let import_report = crate::textures::imports(
@@ -556,7 +547,7 @@ fn run_view(
             // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
-            pictures.paint(&mut scene)?;
+            args.look.lens = views::lensed(&mut pictures, &args, n, &composed, &mut scene)?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).
@@ -592,7 +583,7 @@ fn run_view(
             // #268's wrong field: the shore measured from each item's centre.
             if app.planted == Some(Planted::ShoreFieldFromCentre) {
                 scene
-                    .plant_shore_from_centre(&composed)
+                    .plant_shore_from_centre(&composed, &crate::particles::clock_ms)
                     .map_err(|r| refused(r.code, r.path))?;
             }
             // #2017's planted plate: each tile shades from its level's own vertex normals.
@@ -721,7 +712,7 @@ fn run_view(
             }
             let selected = levels.select(&composed, &scene);
             let settled = levels.settle(&selected);
-            let seeding = effects::seeding(app.planted, n - args.from);
+            let seeding = effects::seeding(app.planted, n.wrapping_sub(args.from));
             // #420 AC1's wrong program steps the operators' clock from the last frame drawn,
             // so a seek starts it again at zero; the shipped one reads t itself.
             let fx_t = match app.planted {
@@ -785,9 +776,8 @@ fn run_view(
                 fx.settings = settings;
             }
             if args.look.drawn.is_some() {
-                let assets = Map::new();
                 *lock(&opened.drawn) =
-                    crate::drawn::frame3(&args.doc, &args.look, &assets, &scene, app.composed())?;
+                    crate::drawn::frame3(&args.doc, &args.look, &paper, &scene, app.composed())?;
             }
             let label_report = if args.labels {
                 Some(labels_json(&scene, out)?)
@@ -814,7 +804,7 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(gpui_kit::RenderImage::new([image::Frame::new(frame)])),
+                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(frame)])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -830,7 +820,7 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(gpui_kit::RenderImage::new([image::Frame::new(
+                                image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
                                     image,
                                 )])),
                             })
@@ -1445,7 +1435,7 @@ fn run_view(
                     }
                     let kept_fx = std::mem::replace(&mut lock(&fx).settings, settings);
                     let drawn_k =
-                        crate::drawn::frame3(&args.doc, &look_k, &Map::new(), &sc, app.composed())?;
+                        crate::drawn::frame3(&args.doc, &look_k, &paper, &sc, app.composed())?;
                     let kept_drawn = std::mem::replace(&mut *lock(&opened.drawn), drawn_k);
                     let mut kept_layer = None;
                     if let (Some(own), Some(stage), Some(status)) = (
@@ -1895,18 +1885,15 @@ fn run_view(
                 frame.insert("lod".into(), crate::lod::rows(&choices));
             }
             passes_before = deep_gpu::counted::compute_passes();
-            if let (Some((item, at)), Some(tiles)) = (&args.ground_points, &tiles) {
-                let light = crate::lod::Light {
-                    scene: &scene,
-                    last_split: drawn.counts.cascade_splits.last().copied(),
-                    unbaked: app.planted == Some(Planted::TerrainNoHorizonBake),
-                    by_slope: app.planted == Some(Planted::TerrainOcclusionFromSlope),
-                };
-                frame.insert(
-                    "ground_points".into(),
-                    crate::lod::ground_points(item, at, tiles, &choices, &light),
-                );
-            }
+            ground_reports(
+                &mut frame,
+                &args,
+                &scene,
+                app,
+                &drawn,
+                tiles.as_ref(),
+                &choices,
+            );
             if args.cull_report && capture && !noop {
                 let mut rows = Vec::new();
                 for r in session3::kept(app) {
@@ -1995,7 +1982,7 @@ fn run_view(
         Ok(())
     })();
     if args.window.is_some() {
-        deep_app::gpu_view::unwatch(&ui);
+        crate::window::unwatch(&ui);
         if let Some(win) = app.window.as_ref() {
             let mut p = win.paint.borrow_mut();
             p.ui = None;

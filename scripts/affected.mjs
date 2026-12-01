@@ -18,9 +18,9 @@
 // each test's result too. --kept, from scripts/preflight alone, names the kept results of this tree (#3296, section 7b):
 // a file done there is read, and each job that ends keeps its own.
 //
-// A suite of a closed issue on the main watch's settled list that the change reaches only through a process the suite
-// starts is left to the watch, named on one SETTLED line, and the run reads INCONCLUSIVE; --settled runs it (settled,
-// below; #3064).
+// A suite of a closed issue on the main watch's settled list that the change reaches, by import or through a process
+// the suite starts, is left to the watch, named on one SETTLED line, and the run reads INCONCLUSIVE; --settled runs it
+// (settled, below; #3064, #3593).
 //
 // The alone block's folders run side by side, each in a shard of its own (scripts/shards.mjs), so no sibling's cargo
 // build rewrites a binary under it; those lanes.mjs names exclusive run after, one at a time, with nothing beside them.
@@ -40,7 +40,7 @@ import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { alone, aloneCommand, byHand, cargoResults, changedPaths, checks, crates, exactTree, exclusive, listed, ownLane, readSkips, reportResults, slow, timed, worst } from './lanes.mjs';
-import { isTestFile, listFiles, named, underTestPaths } from './proof-change.mjs';
+import { isTestFile, listFiles, named, testImports, underTestPaths } from './proof-change.mjs';
 import { namedByConfig } from './proof-guard.mjs';
 import { childEnv } from './proof-runs.mjs';
 import { binaryNames, binaryPlan, buildBinaries, buildInPlace, builtIn, commandFiles, watchBinaries } from './proof-binaries.mjs';
@@ -210,9 +210,9 @@ export function graph(cwd, files, workspace, tasks = []) {
  * watch and the release preflight run it.
  * Of the budget `tasks` given, `tasks` names those a budget window runs: each the change reaches or marks wide, each
  * the graph can't place, and all of them when it changes a file every suite reads (#1981).
- * `through` names the tests, selected or wide, that the change reaches only through a process they start, a Rust binary
- * or a package's build: none of its paths reaches them, or any test of their suite's folder, by import or by a file
- * they or their helpers read by path, and none is in a package one of those imports from (#3064).
+ * `byPath` names the acceptance suites' folders a test of which, or its helper, reads a changed file by path, as the
+ * file or a folder holding it and not as a module it imports, and those holding a fixture the change edits that no
+ * test names (#3593).
  */
 export function select(cwd, changed, { files = listFiles(cwd), workspace = crates(cwd), tasks = [] } = {}) {
   const all = [...new Set([...files, ...changed])];
@@ -239,12 +239,6 @@ export function select(cwd, changed, { files = listFiles(cwd), workspace = crate
   const ends = (nodes) => [...nodes].filter((node) => (isTestFile(node) && !/^packages\/[^/]+\/fixtures\//.test(node)) || /^(?:crate|task):/.test(node));
   const task = (node) => node.startsWith('task:');
   const onward = (nodes) => [...nodes, ...up(nodes.filter((node) => !node.startsWith('crate:')))];
-  // The tests a package is their own to (#3064): those that import one of its files, near or far, with no process between.
-  const owned = new Map();
-  const ownTests = (folder) => {
-    if (!owned.has(folder)) owned.set(folder, new Set(ends(up(all.filter((file) => within(folder, file))))));
-    return owned.get(folder);
-  };
   const reach = (path) => {
     const owners = ownersOf(path);
     const code = up([path, ...owners]);
@@ -259,27 +253,26 @@ export function select(cwd, changed, { files = listFiles(cwd), workspace = crate
     // A task runs a binary as cargo builds it, from its crate and every crate that one depends on.
     const built = [...runs].filter(([, targets]) => [...targets].some((target) => target.startsWith('crate:') && code.has(target))).map(([node]) => node);
     const found = new Set(ends([...code, ...onward([...ran, ...started]), ...onward(deeper).filter(own), ...onward(built).filter(task)]));
-    // Reached with no process between (#3064): by import, or by a file a test or its helper reads by path.
-    const read = [...runs].filter(([, targets]) => [...targets].some((target) => !target.startsWith('crate:') && hit(target))).map(([node]) => node);
-    return { found: [...found], wide: ends(onward(deeper)).filter((node) => !found.has(node)), near: new Set(ends([...code, ...onward(read)])) };
+    // A test or its helper reads the changed file itself by path, or a folder holding it, and doesn't import it (#3593).
+    const read = [...runs].filter(([node, targets]) => [...targets].some((target) => (target === path || (target.endsWith('/') && path.startsWith(target))) && !imports.get(node)?.has(target))).map(([node]) => node);
+    return { found: [...found], wide: ends(onward(deeper)).filter((node) => !found.has(node)), byPath: ends(onward(read)) };
   };
-  const tests = new Set(), reached = new Set(), wide = new Set(), every = [], none = [], touched = new Set(), direct = new Set();
+  const tests = new Set(), reached = new Set(), wide = new Set(), every = [], none = [], touched = new Set(), byPath = new Set();
   // The files a runner config names, as the guard reads them: its setup files and the config modules it imports.
   const setup = namedByConfig(cwd, null, all);
   const feedsEvery = (path) => EVERY.includes(path) || setup.has(path);
   for (const path of changed) {
     if (feedsEvery(path)) every.push(path);
-    let { found, wide: far, near } = reach(path);
+    let { found, wide: far, byPath: read } = reach(path);
     for (const node of [...found, ...far].filter(task)) touched.add(node.slice(5));
     [found, far] = [found, far].map((nodes) => nodes.filter((node) => !task(node)));
     // A fixture no test names by path is read by the tests of its own folder.
     if (!found.length && underTestPaths(path)) {
       const folder = path.match(/^(?:tests\/acceptance\/[^/]+|packages\/[^/]+\/test|tests)\//)?.[0];
       found = folder ? all.filter((file) => file.startsWith(folder) && isTestFile(file)) : [];
-      near = new Set(found);
+      read = found;
     }
-    const home = packageOf(path);
-    for (const node of [...near, ...(home ? ownTests(home) : [])]) direct.add(node);
+    for (const node of read) byPath.add(node);
     // A test the change deletes has nothing to run.
     for (const node of found) if (node.startsWith('crate:') || existsSync(join(cwd, node))) (node.startsWith('crate:') ? reached : tests).add(node.replace(/^crate:/, ''));
     for (const node of far) wide.add(node.replace(/^crate:/, 'cargo test -p '));
@@ -287,10 +280,7 @@ export function select(cwd, changed, { files = listFiles(cwd), workspace = crate
   }
   const owners = [...new Set(changed.filter((path) => path.endsWith('.rs')).flatMap(ownersOf))].map((node) => node.slice(6));
   const runsTask = ({ id }) => every.length || touched.has(id) || !imports.has(`task:${id}`);
-  // A suite is reached with no process between when any test of its folder is, selected or not.
-  const directly = new Set([...direct].map(suiteOf));
-  const through = [...new Set([...tests, ...wide])].filter((file) => isTestFile(file) && !direct.has(file) && !(suiteOf(file) && directly.has(suiteOf(file)))).sort();
-  return { tests: [...tests].sort(), crates: [...reached].sort(), wide: [...wide].filter((node) => !tests.has(node) && !reached.has(node.replace('cargo test -p ', ''))).sort(), every, none, owners, tasks: tasks.filter(runsTask).map(({ id }) => id), through };
+  return { tests: [...tests].sort(), crates: [...reached].sort(), wide: [...wide].filter((node) => !tests.has(node) && !reached.has(node.replace('cargo test -p ', ''))).sort(), every, none, owners, tasks: tasks.filter(runsTask).map(({ id }) => id), byPath: [...new Set([...byPath].map(suiteOf).filter(Boolean))].sort() };
 }
 
 // The main watch's settled list (docs/parallel-proof.md, sections 7a and 12b; #3064), in the HOME the run was given.
@@ -299,10 +289,11 @@ const suiteOf = (file) => file.match(/^tests\/acceptance\/\d+\//)?.[0];
 
 /**
  * The selected suites left to the main watch, as their folders: each on the watch's list with the files the worktree
- * holds for it, whose selected files the change reaches only through a process (select's `through`), and which the
- * change neither names by its issue nor touches. `problem` says why no list could be read: nothing is settled then.
+ * holds for it, however the change reaches it, by import or through a process, unless the change names it by its
+ * issue, touches a file under it, or edits a file a test of it reads by path (select's `byPath`; #3593). `problem` says
+ * why no list could be read: nothing is settled then.
  */
-function settled(cwd, { tests, through }, changed) {
+function settled(cwd, { tests, byPath }, changed) {
   let suites;
   try {
     const list = JSON.parse(readFileSync(LIST, 'utf8'));
@@ -311,9 +302,32 @@ function settled(cwd, { tests, through }, changed) {
   } catch (error) {
     return { folders: [], problem: error.code === 'ENOENT' ? `${LIST} is missing` : `${LIST} can't be read (${error.message})` };
   }
-  const far = new Set(through);
+  // A changed file that a test of the suite, or a file under the test paths it imports, spells in a string of its own
+  // as a path from the checkout's root, as 'docs/technical-design.md', './scripts/lanes.mjs' or a root joined to
+  // 'scripts/lanes.mjs': read by path, though the graph may not place it (#3593).
+  const spelled = changed.map((path) => RegExp(`(?<![\\w./-])${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`));
+  // Each file once, however many suites import it.
+  const spells = new Map();
+  const spellsOne = (file, source) => {
+    if (!spells.has(file)) {
+      let found = false;
+      const visit = (node) => {
+        if ((ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) && spelled.some((pattern) => pattern.test(node.text.replace(/^\.?\//, '')))) found = true;
+        else if (!found) ts.forEachChild(node, visit);
+      };
+      if (CODE.test(file)) visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
+      spells.set(file, found);
+    }
+    return spells.get(file);
+  };
+  const files = listFiles(cwd).filter(isTestFile);
+  const reads = (folder) => {
+    const sources = new Map();
+    for (const file of files.filter((file) => file.startsWith(folder))) testImports(cwd, null, file, sources);
+    return [...sources].some(([file, source]) => spellsOne(file, source));
+  };
   const candidates = [...new Set(tests.map(suiteOf))].filter((folder) => folder && Object.hasOwn(suites, folder)
-    && tests.filter((file) => file.startsWith(folder)).every((file) => far.has(file)) && !changed.some((path) => path.startsWith(folder)));
+    && !byPath.includes(folder) && !changed.some((path) => path.startsWith(folder)) && !reads(folder));
   if (!candidates.length) return { folders: [] };
   const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28 });
   // The issues the change's commits name, by the pattern the trace lane reads them with (readIssue, proof-change.mjs),
@@ -424,10 +438,9 @@ const lintLabel = (rest) => {
   const at = rest.findIndex((arg) => arg.startsWith('scripts/'));
   return `lint ${at < 0 ? rest[0] : rest.slice(at, /^\w+$/.test(rest[at + 1] ?? '') ? at + 2 : at + 1).join(' ')}`;
 };
-// The jobs running now, so a run stopped by its PID stops them too (main): they pass through on its one grant, which is
-// free once it has ended, so a job left running would run beside the next run uncounted. Once stopped, the run starts
-// no job: each reads as run by none.
-const live = new Set();
+// A run stopped by its PID stops its jobs too (main), each through its stopper below: they pass through on its one
+// grant, which is free once it has ended, so a job left running would run beside the next run uncounted. Once stopped,
+// the run starts no job: each reads as run by none.
 let stopped = null;
 // The run's bound (#3567): 60 minutes from its start, its waits for a grant included. At it the run starts nothing
 // more, stops each job still running with its tree, and reads INCONCLUSIVE, naming each file that didn't finish and
@@ -436,6 +449,11 @@ const BOUND_MIN = Number(process.env.DEEP_AFFECTED_MIN ?? 60);
 const stoppers = new Set();
 let ends = Infinity, bound = null;
 const untilBound = () => Math.max(0, (ends - Date.now()) / 60_000);
+const reachBound = () => {
+  if (stopped || bound) return;
+  bound = BOUND_MIN;
+  for (const stop of stoppers) stop();
+};
 // Each file's time by its tests' own (#3567), from the rows its runner reported: the top-level ones hold the rest.
 function fileMs(cwd, report) {
   const sums = new Map();
@@ -480,7 +498,6 @@ function run(logs, label, command, args, env = {}, cwd = root) {
   const leased = [join(root, 'scripts/lease'), command, ...args], began = performance.now();
   return new Promise((done) => {
     const child = spawn(LIGHT.test(label) ? leased[0] : process.execPath, LIGHT.test(label) ? leased.slice(1) : [join(root, 'scripts/throttle.mjs'), cls, '--wait', '30', '--', ...leased], { cwd, stdio: ['ignore', descriptor, descriptor], env: childEnv(env) });
-    live.add(child);
     let idle = null, watch = null;
     // At the run's bound the job is stopped as one that stood still is, sooner, so the run ends within seconds of it.
     const stop = () => {
@@ -521,14 +538,20 @@ function run(logs, label, command, args, env = {}, cwd = root) {
         }
       }, Math.min(10_000, IDLE_MIN * 10_000));
     }
-    child.on('error', (error) => { clearInterval(watch); stoppers.delete(stop); live.delete(child); closeSync(descriptor); done({ label, log, status: null, output: String(error) }); });
-    child.on('close', async (status) => {
+    let ended = false;
+    const end = (result) => {
+      if (ended) return;
+      ended = true;
       clearInterval(watch);
       stoppers.delete(stop);
-      await idle?.killed;
-      live.delete(child);
       closeSync(descriptor);
-      done({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });
+      done(result);
+    };
+    child.on('error', (error) => end({ label, log, status: null, output: String(error) }));
+    child.on('close', async (status) => {
+      clearInterval(watch);
+      await idle?.killed;
+      end({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });
     });
   });
 }
@@ -614,7 +637,7 @@ const tick = () => new Promise((done) => setImmediate(done));
  * What the run makes before it asks for its test grant (#2820), so no test slot waits on cargo: its shards, and in the
  * worktree and each shard the Rust binaries its selected tests need, those read through DEEP_BIN_DIR and the builds an
  * untimed test starts itself (binaryPlan), all on one build grant of the run's own, waited for as long as its test grant,
- * each with its test's profile. A run that builds no binary takes none. The shards stay the run's through its
+ * each with its test's profile. A run that builds no binary takes none, nor one that finds them all built. The shards stay the run's through its
  * wait, so what was built in them is still theirs when its tests start. A stop is seen before each checkout's builds, not between one checkout's. Returns what the
  * run's test-grant child reads, or the exit status, having printed why.
  */
@@ -627,18 +650,26 @@ async function prepare(untimed, timedFiles, alone, listedFiles, started) {
   try {
     const plan = binaryPlan(root, untimed);
     if (timedFiles.length) plan.names = [...new Set([...plan.names, ...binaryNames(root, timedFiles)])];
-    if (plan.names.length || plan.builds.length) {
+    const listen = (how) => { for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process[how](signal, stop); };
+    const binOf = (index) => join(binRoot, String(index), 'bin');
+    const foundBuilt = (cwd, { names, builds }, bin) => (buildInPlace(cwd, builds, { compile: false }) ? buildBinaries(cwd, bin, names, undefined, { timeout: 0, compile: false }) : null);
+    const noGrant = () => {
       const wait = +Math.min(Number(process.env.DEEP_TEST_GRANT_WAIT ?? '30'), untilBound()).toFixed(2);
+      listen('off');
       try {
         grant = acquire('build', { wait });
       } catch (error) {
         throw Error(`BLOCKED throttle: ${error.message}`);
       }
-      if (!grant) return unrun('INCONCLUSIVE', listedFiles, started, `INCONCLUSIVE no grant: no build grant came within ${wait} min for the run's binaries; no test grant was asked for`, 'for want of a build grant');
-      process.env.DEEP_THROTTLE = grant.token;
-    }
+      if (grant) process.env.DEEP_THROTTLE = grant.token;
+      else for (const shard of shards) shard.release();
+      return grant ? null : { status: unrun('INCONCLUSIVE', listedFiles, started, `INCONCLUSIVE no grant: no build grant came within ${wait} min for the run's binaries; no test grant was asked for`, 'for want of a build grant') };
+    };
+    const rootBuilt = foundBuilt(root, plan, binOf(0));
+    const refused = rootBuilt ? null : noGrant();
+    if (refused) return refused.status;
     // A stop while the run waited ended it; from here one is seen between the builds, which run synchronously.
-    for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, stop);
+    listen('on');
     const groups = shardGroups(alone);
     shards = groups.shared.length > 1 && SHARDS > 1 ? await claimShards(root, Math.min(SHARDS, groups.shared.length), (line) => console.log(line)) : [];
     // All final executables are captured before any consumer or sibling cargo test starts. Each shard builds from its
@@ -647,12 +678,24 @@ async function prepare(untimed, timedFiles, alone, listedFiles, started) {
     for (const cwd of [root, ...shards.map(({ dir }) => dir)]) {
       await tick();
       if (stopped) break;
-      const at = performance.now(), { names, builds } = cwd === root ? plan : binaryPlan(cwd, groups.shared.flat().filter((file) => untimed.includes(file)));
-      buildInPlace(cwd, builds);
+      const at = performance.now(), made = cwd === root ? plan : binaryPlan(cwd, groups.shared.flat().filter((file) => untimed.includes(file)));
+      const { names, builds } = made, bin = binOf(binaries.length);
+      let found = cwd === root ? rootBuilt : grant ? null : foundBuilt(cwd, made, bin);
+      if (!found) {
+        if (!grant) {
+          await tick();
+          if (stopped) break;
+          const refusedHere = noGrant();
+          if (refusedHere) return refusedHere.status;
+          listen('on');
+        }
+        buildInPlace(cwd, builds);
+        // No time limit before the test grant: a cold build holds no test slot, and at 2 jobs one ran past 20 minutes.
+        found = buildBinaries(cwd, bin, names, undefined, { timeout: 0 });
+      }
       built.push([cwd, { names, builds }]);
-      // No time limit before the test grant: a cold build holds no test slot, and at 2 jobs one ran past 20 minutes.
-      binaries.push([cwd, buildBinaries(cwd, join(binRoot, String(binaries.length), 'bin'), names, undefined, { timeout: 0 })]);
-      if (names.length || builds.length) console.log(`BINARIES ${cwd}: ${[...names.map((name) => `${name} (DEEP_BIN_DIR)`), ...builds.map(({ args }) => `cargo build ${args.join(' ')}`)].join(', ')}; built in ${((performance.now() - at) / 1000).toFixed(0)} s, before the test grant`);
+      binaries.push([cwd, found]);
+      if (names.length || builds.length) console.log(`BINARIES ${cwd}: ${[...names.map((name) => `${name} (DEEP_BIN_DIR)`), ...builds.map(({ args }) => `cargo build ${args.join(' ')}`)].join(', ')}; ${grant ? 'built' : 'found built'} in ${((performance.now() - at) / 1000).toFixed(0)} s, before the test grant`);
     }
     await tick();
     if (stopped) {
@@ -768,20 +811,16 @@ async function main(args) {
       rmSync(prep.binRoot, { recursive: true, force: true });
     }
   }
-  // Stopped, the run passes the stop to its jobs, starts none, and ends once they have, through its own clean-up (its
-  // shards' locks too, which a shard still being made keeps till it is), so none runs on once its grant is given back.
+  // Stopped, the run stops each job with its whole tree as its bound does (#3433), starts none, and ends once they have,
+  // through its own clean-up (its shards' locks too), so nothing a job started runs on once its grant is given back.
   // A stop that comes before the test grant, during the binary builds, is seen when they end (prepare).
   for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => {
     stopped ??= signal;
-    for (const child of live) child.kill(signal === 'SIGINT' ? 'SIGTERM' : signal);
+    for (const stop of stoppers) stop();
   });
 
   // deadline: the run's bound; at it no job starts and each one running is stopped.
-  const atBound = setTimeout(() => {
-    if (stopped) return;
-    bound = BOUND_MIN;
-    for (const stop of stoppers) stop();
-  }, ends - Date.now());
+  const atBound = setTimeout(reachBound, ends - Date.now());
   atBound.unref();
   sweepLeftovers();
   // What the run made before its test grant (prepare): its logs, binaries, shards and package build.
@@ -815,17 +854,20 @@ async function main(args) {
       const { names = [], builds = [] } = built.get(cwd) ?? {}, bin = binaries.get(cwd);
       const placed = builtIn(cwd, builds).every((path) => existsSync(path)), seen = names.every((name) => existsSync(join(bin, name)));
       if (placed && seen) return;
-      if (!seen) buildBinaries(cwd, bin, names, undefined, { timeout: 0 });
-      if (placed) return;
-      const grant = acquire('build', { wait: 30 }), before = process.env.DEEP_THROTTLE;
-      if (!grant) throw Error('INCONCLUSIVE no grant: no build grant came within 30 min to build again what a cleanup removed');
+      if (!untilBound()) return reachBound();
+      const wait = Math.min(30, untilBound());
+      const grant = acquire('build', { wait }), before = process.env.DEEP_THROTTLE;
+      if (!grant && wait < 30) return reachBound();
+      if (!grant) throw Error(`INCONCLUSIVE no grant: no build grant came within ${wait} min to build again what a cleanup removed`);
       process.env.DEEP_THROTTLE = grant.token;
       try {
-        buildInPlace(cwd, builds);
+        if (!seen) buildBinaries(cwd, bin, names, undefined, { timeout: 0 });
+        if (!placed) buildInPlace(cwd, builds);
       } finally {
         process.env.DEEP_THROTTLE = before;
         release(grant);
       }
+      if (!untilBound()) reachBound();
     };
     // Tests that run a package's build read dist, so a change to a package builds them first, as the typecheck lane does,
     // and the shards, claimed before it (prepare), take the new builds.

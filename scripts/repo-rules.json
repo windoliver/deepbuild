@@ -2,6 +2,83 @@
   "advisories": {
     "ignore": []
   },
+  "licenses": {
+    "allow": [
+      "MIT",
+      "Apache-2.0",
+      "Apache-2.0 WITH LLVM-exception",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "0BSD",
+      "ISC",
+      "Zlib",
+      "CC0-1.0",
+      "Unicode-3.0",
+      "CDLA-Permissive-2.0",
+      "NCSA",
+      "BlueOak-1.0.0"
+    ],
+    "dev_allow": [
+      "MPL-2.0",
+      "CC-BY-4.0"
+    ],
+    "exceptions": [
+      {
+        "package": "option-ext",
+        "version": "0.2.0",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: linked into the app unchanged, through dirs-sys; its license covers its own files."
+      },
+      {
+        "package": "cbindgen",
+        "version": "0.28.0",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: runs in a build script on Apple targets and leaves nothing of itself in the app."
+      },
+      {
+        "package": "dwrote",
+        "version": "0.11.5",
+        "license": "MPL-2.0",
+        "why": "Issue #2298: only a Windows build links it, unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-bundle-mp3",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-codec-alac",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-common",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-core",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "symphonia-metadata",
+        "version": "0.6.1",
+        "license": "MPL-2.0",
+        "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      }
+    ]
+  },
   "deps": {
     "tests/mitex-archive/Cargo.toml": {
       "dependencies": {
@@ -94,11 +171,11 @@
           "why": "Issue #402: the cell grid's emulator and palette, whose screen the app paints row by row in the spike feeding a busy terminal's changes to it."
         },
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #337: the toolkit under trial, pinned to one commit since gpui-kit is unpublished at this milestone."
         },
         "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #337: runs the agents' JavaScript panels, quickjs and components only, no webview."
         },
         "serde_json": {
@@ -126,7 +203,7 @@
           "why": "Issue #326: every surface draws a state with the look's status-map entry, its glyph and color, from the shipped clean look."
         },
         "quickjs-jit-runtime": {
-          "spec": "* git+https://github.com/longbridge/quickjs-jit?rev=96593cd7a54440ac060a391b8baea7e9a3cf1393",
+          "spec": "=0.14.1",
           "why": "Issue #358: the switch that denies a process native code, in vendor/quickjs-jit-runtime; gpui-shell keeps the runtime it would be set on."
         },
         "sha2": {
@@ -172,7 +249,7 @@
       },
       "dev-dependencies": {
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #337: gpui-kit's test support, for the headless renders and clicks."
         },
         "deep-app": {
@@ -226,7 +303,7 @@
           "why": "Issue #339: the block the NSEvent local monitor takes. Already in gpui's tree."
         },
         "gpui-pre-apple": {
-          "spec": "=0.3.9",
+          "spec": "=0.3.14",
           "why": "Issue #377: the GPUI patch's surface reports, which release a GPU-layer slot once GPUI's command buffer completes."
         },
         "objc2-quartz-core": {
@@ -282,15 +359,15 @@
           "why": "Issue #358: the panel runtime, policy and mount the app's panels use, and the tree the host sends."
         },
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #358: the headless app context a gpui-shell view needs when no screen is in the process."
         },
         "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #358: runs the panel, with no JIT, on the host's main thread."
         },
         "quickjs-jit-runtime": {
-          "spec": "* git+https://github.com/longbridge/quickjs-jit?rev=96593cd7a54440ac060a391b8baea7e9a3cf1393",
+          "spec": "=0.14.1",
           "why": "Issue #358: the switch that denies a process native code, in vendor/quickjs-jit-runtime; gpui-shell keeps the runtime it would be set on."
         },
         "serde_json": {
@@ -306,11 +383,11 @@
           "why": "Issue #338: the app the replica is a headless copy of; its shell, views and fixture projection."
         },
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #338: the headless app context, the observed elements the snapshot reads, and the dock the slots live in."
         },
         "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #338: mounts the registry's script panels into the shell's slots and reads their trees back."
         },
         "serde_json": {
@@ -352,6 +429,14 @@
         "deep-marks-raster": {
           "spec": "* path=../deep-marks-raster",
           "why": "Issue #1498: the replica's copy of the hub's canvas core: render-back's raster."
+        },
+        "deep-marks-vello": {
+          "spec": "* path=../deep-marks-vello",
+          "why": "Issue #3575: the replica's copy of the hub's canvas core reads a document's table columns from its evidence folder, as the hub's render-back does."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #3605: a shell screen's driven data values written where its templates read them, as the scheduler writes them, so a level select's chapter counts show the shell's done."
         },
         "deep-text": {
           "spec": "* path=../deep-text",
@@ -450,6 +535,12 @@
         "better-sqlite3": {
           "spec": "13.0.3",
           "why": "Issue #14: the SQLite driver behind the record's storage interface, as the issue names it: exact 64-bit integers, WAL and synchronous per commit."
+        }
+      },
+      "devDependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: the record's tests read archived Claude Code, Codex, pi and Cursor transcripts through the shipped agents' readers, which their adapters own; the record's sources import no adapter."
         }
       }
     },
@@ -606,6 +697,10 @@
         "@deepbuild/leases": {
           "spec": "0.0.0",
           "why": "Issue #237: the hub holds the kernel's one lease table, opened on its record, with env-local's kinds declared in it, and the supervisor leases every run's keys through it."
+        },
+        "@deepbuild/otlp": {
+          "spec": "0.0.0",
+          "why": "Issue #1852: the running hub starts the OTLP receiver with its own record writer and stops it with the hub."
         },
         "@deepbuild/record": {
           "spec": "0.0.0",
@@ -855,10 +950,6 @@
           "spec": "^0.7",
           "why": "Issue #390: only its force_support_fallback feature, so Vello CPU's scalar level exists on arm64 and x86_64 and the atlas rasterizes at it."
         },
-        "serde_json": {
-          "spec": "^1",
-          "why": "Issue #390: the deep-text CLI's JSON lines; already in the workspace tree."
-        },
         "parley_engine": {
           "spec": "^0.12",
           "why": "Issue #381: the analysis parley's layout runs (UAX #14 opportunities, UAX #29 graphemes, UAX #9 levels), read for the conformance files; already in parley's tree."
@@ -893,6 +984,18 @@
         }
       }
     },
+    "crates/deep-text-lines/Cargo.toml": {
+      "dependencies": {
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #390: the shaper, fit check, caches and Unicode readings the deep-text proof binary answers its lines from; the binary moved out of deep-text because #1430's `ms` reads the clock (#2382)."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #390: the deep-text CLI's JSON lines; already in the workspace tree."
+        }
+      }
+    },
     "crates/deep-text-gpui/Cargo.toml": {
       "dependencies": {
         "deep-text": {
@@ -900,7 +1003,7 @@
           "why": "Issue #390: the one shaper and the glyph atlas a label draws from."
         },
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #390: the window the mask sprites go into, through the GPUI patch's paint_mask_sprite."
         },
         "deep-canvas-marks": {
@@ -944,7 +1047,7 @@
           "why": "Issue #390: paints each label through the atlas and reports what it drew."
         },
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #390: the headless window, its frames and its offscreen capture."
         },
         "serde_json": {
@@ -1059,10 +1162,6 @@
           "spec": "* path=../deep-marks-vello",
           "why": "Issue #373: the draw list in Vello CPU terms (paints, OKLab ramps, outlines, scopes) that raster shares with render-back."
         },
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #391: the headless app context the view draws in, as deep-text-render uses it."
-        },
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #391: the font roles a text mark names, and the shaped run a text cache entry holds."
@@ -1070,10 +1169,6 @@
         "deep-text-gpui": {
           "spec": "* path=../deep-text-gpui",
           "why": "Issue #391: shapes and paints each text mark through the canvas's atlas, never GPUI's text system."
-        },
-        "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
-          "why": "Issue #391: the headless windows, their frames through the GPUI patch's present_frame, and the offscreen capture."
         },
         "image": {
           "spec": "^0.25",
@@ -1086,10 +1181,6 @@
         "vello_cpu": {
           "spec": "^0.3",
           "why": "Issue #373: goldens and snapshots of 2D marks render with Vello CPU, its f32 pipeline at the scalar SIMD level, the same bytes on every platform; already in the tree through deep-text."
-        },
-        "deep-marks-gpui": {
-          "spec": "* path=../deep-marks-gpui",
-          "why": "Issue #380: paints a path mark's mesh, shared with the app's line."
         },
         "deep-canvas-seams": {
           "spec": "* path=../deep-canvas-seams",
@@ -1130,7 +1221,7 @@
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
         "gpui-pre-apple": {
-          "spec": "=0.3.9",
+          "spec": "=0.3.14",
           "why": "Issue #391: the GPU ledger the GPUI patch adds to the Metal renderer (frame command buffers committed and their GPU time), which shows a still view uses none. Already in the tree under gpui-kit, as the vendored copy."
         },
         "libc": {
@@ -1148,6 +1239,22 @@
         "objc2-core-video": {
           "spec": "^0.3",
           "why": "Issue #499: the CVPixelBuffer a decoded video frame arrives in; already in the tree."
+        },
+        "deep-replica": {
+          "spec": "* path=../deep-replica",
+          "why": "Issue #391: the headless app context the view draws in, as deep-text-render uses it. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #391: the headless windows, their frames through the GPUI patch's present_frame, and the offscreen capture. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "deep-marks-gpui": {
+          "spec": "* path=../deep-marks-gpui",
+          "why": "Issue #380: paints a path mark's mesh, shared with the app's line. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "deep-text-gpui": {
+          "spec": "* path=../deep-text-gpui",
+          "why": "Issue #230: on macOS with its gpui feature, where a text mark is painted through the GPUI patch; every platform shapes through it with the feature off."
         }
       }
     },
@@ -1179,7 +1286,19 @@
         },
         "serde_json": {
           "spec": "^1",
-          "why": "Issue #394: the deep-graph CLI's JSON lines and the layout memory it reads and writes. Already in the workspace tree."
+          "why": "Issue #394: the graphs, layouts and layout memory it reads and writes as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-graph/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-graph": {
+          "spec": "* path=../deep-canvas-graph",
+          "why": "Issue #394: the layout and layout memory the deep-graph proof binary reads, lays out and writes; the binary moved out of the deep-canvas* crate because #399's `ms` reads the clock (#2382)."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #394: the deep-graph CLI's JSON lines. Already in the workspace tree."
         }
       }
     },
@@ -1387,6 +1506,14 @@
           "spec": "* path=../deep-canvas-export",
           "why": "Issue #162: the export canvas module joins the build set; deep-show writes the Lottie file and the export page it lists."
         },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #829: the popup canvas module joins the build set; deep-show answers its poses, sweeps its spreads in the geometry audit and writes its dieline."
+        },
+        "deep-dieline-reader": {
+          "spec": "* path=../deep-dieline-reader",
+          "why": "Issue #829: the dieline export's fidelity reader, which shares nothing with the writer and refolds the written sheets before a delivery takes its name."
+        },
         "deep-lottie-reader": {
           "spec": "* path=../deep-lottie-reader",
           "why": "Issue #162: `deep-show lottie-reader`, the reference renderer served as its own process for the export's read-back."
@@ -1434,6 +1561,22 @@
         "deep-groups-render": {
           "spec": "* path=../deep-groups-render",
           "why": "Issue #1561: `frames` draws a 2D document under a drawn look through the compositor and the passes the live window and film2d run, on the GPU this binary has on macOS; and #1250's clips read their frames' indices through its indexed reader on every platform."
+        },
+        "skera": {
+          "spec": "^0.10",
+          "why": "Issue #1042: subsets each bundled face of a web player's bundle to the glyphs the piece's text can show, renumbering glyphs and closing them over the layout tables so a subset sets the text as the whole face does; the subsetter of the font crates the shaper already reads faces with. In deep-show only, never in the player."
+        },
+        "read-fonts": {
+          "spec": "^0.47",
+          "why": "Issue #1042: the font reader at the version skera takes its font and its sets of characters, tags and name IDs in; the shaper's own, older version stays under parley."
+        },
+        "rustls": {
+          "spec": "^0.23",
+          "why": "Issue #1042: a web export asks each public source it declares once over https, with no key, to refuse one that answers only with a key; ring as its one provider, as deep-relay; already in the lockfile."
+        },
+        "rustls-native-certs": {
+          "spec": "^0.8",
+          "why": "Issue #1042: the platform's own authorities, which the export's one request to a declared public source trusts; already in the lockfile."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1446,7 +1589,7 @@
           "why": "Issue #393: paints the card's and outlines' labels through the canvas's atlas, never GPUI's text system."
         },
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #393: the headless window, its frames and the offscreen capture of the composed window."
         },
         "wgpu": {
@@ -1454,7 +1597,7 @@
           "why": "Issue #138: the kit's GPU backend on the reference Mac, Metal offscreen under the GPU lease: a module's GPU pass draws and its pixels are read back for the snapshot case."
         },
         "gpui-pre-apple": {
-          "spec": "=0.3.9",
+          "spec": "=0.3.14",
           "why": "Issue #854: the GPU ledger the GPUI patch adds to the Metal renderer, for a settled frame's GPU time; the vendored crate the app already uses."
         },
         "objc2": {
@@ -1466,7 +1609,7 @@
           "why": "Issue #140: reaches the shown window's NSView for its accessibility tree; already in GPUI's tree."
         },
         "gpui-pre-macos": {
-          "spec": "=0.3.9",
+          "spec": "=0.3.14",
           "why": "Issue #1551: a still window stops its display link, through the vendored gpui-pre-macos's frame-link hook and plants; already in the lockfile."
         },
         "objc2-foundation": {
@@ -1572,6 +1715,14 @@
         "wgpu": {
           "spec": "^30",
           "why": "Issue #70: wgpu's Vulkan backend, the GPU layer's backend on Linux."
+        },
+        "ash": {
+          "spec": "^0.38",
+          "why": "Issue #230: the Vulkan entry made from the bundled software adapter's own entry point, so no system loader is used; the version wgpu-hal already holds."
+        },
+        "libloading": {
+          "spec": "^0.8",
+          "why": "Issue #230: loads the bundled software adapter from the file beside the core; the version ash already holds."
         }
       },
       "dev-dependencies": {
@@ -1586,14 +1737,6 @@
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
           "why": "Issue #377: the GPU layer the binary drives."
-        },
-        "deep-app": {
-          "spec": "* path=../deep-app",
-          "why": "Issue #377: the app's GPU-layer view, its panel runtime and the panel mount the plug-in fixture loads through."
-        },
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #377: the app's headless context, whose offscreen window the binary draws and captures."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -1626,14 +1769,6 @@
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #382: the shaper and glyph atlas the status layer's marks and legend are rasterized from, exact before the status colors composite them."
-        },
-        "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
-          "why": "Issue #377: the headless window, the page, the view and the question card the handoff is captured from."
-        },
-        "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
-          "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree."
         },
         "bytemuck": {
           "spec": "^1",
@@ -1734,8 +1869,24 @@
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
         "gpui-pre-apple": {
-          "spec": "=0.3.9",
+          "spec": "=0.3.14",
           "why": "Issue #377: the GPUI patch's planted twins and its GPU ledger, which times GPUI's frames for handoff_ms."
+        },
+        "deep-app": {
+          "spec": "* path=../deep-app",
+          "why": "Issue #377: the app's GPU-layer view, its panel runtime and the panel mount the plug-in fixture loads through. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "deep-replica": {
+          "spec": "* path=../deep-replica",
+          "why": "Issue #377: the app's headless context, whose offscreen window the binary draws and captures. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #377: the headless window, the page, the view and the question card the handoff is captured from. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "gpui-shell": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
         }
       }
     },
@@ -1906,6 +2057,18 @@
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #483: the motion program a document's composed operators are evaluated through at a time, with how long each value holds."
+        },
+        "deep-canvas-drawn": {
+          "spec": "* path=../deep-canvas-drawn",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a drawn look's light, paper, lines and media as read and checked. Already in the workspace tree."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a frame's 2D view and the mediums an item's paint lays. Already in the workspace tree."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. The version already in the tree."
         }
       }
     },
@@ -1976,7 +2139,7 @@
           "why": "Issue #380: the stroke and fill tessellation a mark's mesh comes from."
         },
         "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1",
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #380: the window a mark's mesh is painted into, as one GPUI path."
         }
       }
@@ -2033,6 +2196,12 @@
           "spec": "0.0.0",
           "why": "Issue #355: the wiki's claims are learned changes in the record, whose quotes, scope and rollback the core checks; sources are read through record.resolve and kept with record.keep."
         }
+      },
+      "devDependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: the wiki's tests quote archived session transcripts, which the record reads only through the shipped agents' readers, which their adapters own."
+        }
       }
     },
     "packages/workspaces/package.json": {
@@ -2049,6 +2218,10 @@
     },
     "packages/reading/package.json": {
       "dependencies": {
+        "@deepbuild/adapters": {
+          "spec": "0.0.0",
+          "why": "Issue #1894: a session handle's transcript is read in turns by the shipped agents' readers, which their adapters own; the record reads no format itself."
+        },
         "@deepbuild/contracts": {
           "spec": "0.0.0",
           "why": "Issue #63: a reading job's answer is checked against reading.answer@1 before any finding is read."
@@ -2213,13 +2386,13 @@
           "spec": "^2.0.1",
           "why": "Issue #503: our own AAC-LC and HE-AAC decoder in the decode worker, pure Rust, in place of AudioToolbox."
         },
-        "opus-rs": {
-          "spec": "^0.1.42",
-          "why": "Issue #503: our own Opus decoder, a port of the reference decoder's float form, built without std so its math runs through libm."
+        "opuscule": {
+          "spec": "^0.2.2",
+          "why": "Issue #503: our own Opus decoder, a port of the reference decoder's float form, built without std so its math runs through libm. Issue #294: this port holds no code written for one processor, so the decode worker and the web player decode a file to the same samples."
         },
         "libm": {
           "spec": "^0.2.16",
-          "why": "Issue #503: Opus's output gain through the same pinned libm as opus-rs's math, so a decode is equal on every platform."
+          "why": "Issue #503: Opus's output gain through the same pinned libm as opuscule's math, so a decode is equal on every platform."
         },
         "deep-catalog": {
           "spec": "* path=../deep-catalog",
@@ -2631,6 +2804,12 @@
           "spec": "=49.0.5",
           "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
         }
+      },
+      "dev-dependencies": {
+        "wasm-encoder": {
+          "spec": "=0.258.3",
+          "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
+        }
       }
     },
     "tests/acceptance/190/wat/Cargo.toml": {
@@ -2777,6 +2956,18 @@
         }
       }
     },
+    "crates/deep-canvas-popup/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #829: the registry the popup module seals into, the ops module and interval forms its closed forms run on, and base64 for a sheet's art."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #829: the document's spreads, cards and glued constraints are read from its JSON, and the kinds' fixtures and the export's options are JSON."
+        }
+      }
+    },
     "crates/deep-canvas-export/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -2897,6 +3088,42 @@
         }
       }
     },
+    "spikes/3031/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../crates/deep-canvas",
+          "why": "Spike #3031: the viewer's offsets a frame is evaluated with, at their defaults."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../crates/deep-canvas-scene3d",
+          "why": "Spike #3031: evaluates each fixture's document into the scene a frame draws."
+        },
+        "deep-effects-render": {
+          "spec": "* path=../../crates/deep-effects-render",
+          "why": "Spike #3031: the shipped pairing of the evaluations at t ± s/2 that motion blur by velocity draws from."
+        },
+        "deep-gpu": {
+          "spec": "* path=../../crates/deep-gpu",
+          "why": "Spike #3031: the app's device, opened as the app opens it, and its allocated size."
+        },
+        "deep-scene3d-render": {
+          "spec": "* path=../../crates/deep-scene3d-render",
+          "why": "Spike #3031: the renderer whose frames are read, through its public entry."
+        },
+        "wgpu": {
+          "spec": "=30.0.1",
+          "why": "Spike #3031: the wgpu the app pins, with its API trace on; outside the workspace with its own lockfile, so the trace feature never reaches the app."
+        },
+        "pollster": {
+          "spec": "^0.4",
+          "why": "Spike #3031: blocks on wgpu's device request in the headless reader."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #3031: reads the documents and writes the reader's rows, keys in order."
+        }
+      }
+    },
     "docs/spikes/3444/own-device/Cargo.toml": {
       "dependencies": {
         "wgpu": {
@@ -2926,6 +3153,22 @@
         "wasmparser": {
           "spec": "=0.263.0",
           "why": "Issue #533's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "crates/deep-player-sound/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #294: the mix the app makes of a piece's sound, which the web player's sound module runs in the page and in its audio worklet."
+        },
+        "deep-codecs": {
+          "spec": "* path=../deep-codecs",
+          "why": "Issue #294: the decode worker's own decoders, built for wasm32, so the player decodes a sound file to the samples the app does."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #294: the sound module's calls and replies as JSON; already in the tree."
         }
       }
     },
@@ -3030,6 +3273,10 @@
         "deep-scene3d-render": {
           "spec": "* path=../deep-scene3d-render",
           "why": "Issue #172: the 3D renderer, on one thread in the web player."
+        },
+        "deep-effects-render": {
+          "spec": "* path=../deep-effects-render",
+          "why": "Issue #1042: the effects' post stage, for the pass that draws a painted scene's sun shadow in the web player as the app's frames draw it."
         },
         "deep-text": {
           "spec": "* path=../deep-text",
@@ -3283,6 +3530,18 @@
         }
       }
     },
+    "tests/acceptance/3605/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #3605's blind suite: its own assembler for the fixtures, #851's suite's, renamed, apart from the code under test; the version earlier suites pin."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #3605's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
     "tests/acceptance/2700/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -3304,6 +3563,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2700: the probe prints what it saw as one JSON line, with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/2130/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2130: the acceptance suite's seven Rust files call the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2130: the suite's files build documents and manifests with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
         }
       }
     }
@@ -3482,6 +3753,18 @@
       "kind": "API key",
       "sha256": "533983d7c2f80a6f023d94767711b12a3536d38aa44c3ed852052b69375b4e37",
       "why": "Issue #2651's blind suite: a made-up refresh token (dh2651FAKE) written into a temp home's credentials file; no real credential."
+    },
+    {
+      "path": "vendor/quickjs-jit-stdlib/src/llrt/llrt_path/lib.rs",
+      "kind": "home path",
+      "sha256": "96fced39b59cf5a273402dca1dce9b13e0c6c667fc6331126e319ad5b93902e3",
+      "why": "Issue #3502: a made-up Windows home (user User) in the path module's own test, in quickjs-jit-stdlib 0.14.1 as crates.io ships it; vendored unchanged, no real home."
+    },
+    {
+      "path": "vendor/quickjs-jit-stdlib/src/llrt/llrt_path/lib.rs",
+      "kind": "home path",
+      "sha256": "82f268405af510a3b84d0b66d163dce7575b87350ed62b0dce148b4927c6572a",
+      "why": "Issue #3502: a made-up Windows home (user User) in the path module's own test, in quickjs-jit-stdlib 0.14.1 as crates.io ships it; vendored unchanged, no real home."
     }
   ]
 }

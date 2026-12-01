@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { compare, judgeLimit, judgeTask, measure, measureOnce, parseCpuMs, parsePeakRss, summarize, validateBudgets } from '../scripts/benchmark.mjs';
+import { judgeWork } from '../scripts/benchmark.mjs';
 
 const budget = { id: 'startup', command: ['binary'], margin: 0.5, limits: { peakBytes: 10_000_000 }, initialReason: 'First measured executable in issue #12.' };
 const config = { tasks: [budget] };
@@ -209,28 +210,30 @@ test('an established harness budget cannot disappear or change, so it can never 
     assert.throws(() => validateBudgets({ ...config, harness: { ...harness, ...change } }, withHarness), /harness/);
 });
 
-// The design names three reference Macs (design: The reference Mac). A budget counts on any of them;
+// The design names four reference Macs (design: The reference Mac). A budget counts on any of them;
 // anywhere else it is a reading, and the reason names every machine.
 test('a budget counts on any reference Mac and is a reading on any other', () => {
   const conditions = { power: 'ac', lowPowerMode: false, thermalState: 'nominal', macosBuild: '23H723' };
   const pro = { model: 'Mac15,7', chip: 'Apple M3 Pro', memoryBytes: 36 * 2 ** 30, ...conditions };
   const air = { model: 'Mac15,12', chip: 'Apple M3', memoryBytes: 16 * 2 ** 30, ...conditions };
   const max = { model: 'Mac17,10', chip: 'Apple M5 Max', memoryBytes: 64 * 2 ** 30, ...conditions };
+  const m6 = { model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, ...conditions };
   const within = [90, 92, 95, 91, 99], over = [110, 111, 110, 112, 111];
   const loads = within.map(() => ({ start: 0.5, end: 0.5 }));
-  for (const machine of [pro, air, max]) {
+  for (const machine of [pro, air, max, m6]) {
     assert.equal(judgeLimit({ limit: 100, runs: within, fingerprint: machine, loads }).status, 'PASS', machine.model);
     assert.equal(judgeLimit({ limit: 100, runs: over, fingerprint: machine, loads }).status, 'FAIL', machine.model);
   }
   // The Air's chip with the Pro's memory, or the other way round, is neither machine.
   // So is the M5 Max's model with an M3's chip or memory.
   for (const mixed of [{ ...air, memoryBytes: pro.memoryBytes }, { ...pro, chip: air.chip }, { ...air, model: 'Mac15,13' },
-    { ...max, chip: pro.chip }, { ...max, memoryBytes: pro.memoryBytes }]) {
+    { ...max, chip: pro.chip }, { ...max, memoryBytes: pro.memoryBytes }, { ...m6, chip: max.chip }, { ...m6, memoryBytes: air.memoryBytes }]) {
     const result = judgeLimit({ limit: 100, runs: within, fingerprint: mixed, loads });
     assert.equal(result.status, 'INCONCLUSIVE', JSON.stringify(mixed));
     assert.match(result.reason, /Mac15,7/);
     assert.match(result.reason, /Mac15,12/);
     assert.match(result.reason, /Mac17,10/);
+    assert.match(result.reason, /Mac18,1/);
   }
   // Conditions still hold on both.
   assert.equal(judgeLimit({ limit: 100, runs: within, fingerprint: { ...air, power: 'battery' }, loads }).status, 'INCONCLUSIVE');
@@ -264,4 +267,26 @@ test('a budget whose sides ran at different QoS reads INCONCLUSIVE, never PASS',
   const { instructions } = judgeTask(task, { ...task, command: ['/usr/sbin/taskpolicy', '-t', '0', '-l', '0', ...awk] }, process.cwd(), process.cwd());
   assert.equal(instructions.status, 'INCONCLUSIVE', JSON.stringify(instructions));
   assert.match(instructions.reason, /utility QoS and the merge base \d+% at legacy.*the counts alone read PASS/, instructions.reason);
+});
+
+test('a benchmark\'s first report is compared as before, and one that stops reporting, or reports a count on one side only, reads INCONCLUSIVE (#3537)', () => {
+  assert.equal(judgeWork('first', { records: 3000 }, undefined), null);
+  const stopped = judgeWork('stopped', undefined, { records: 3000 });
+  assert.equal(stopped?.status, 'INCONCLUSIVE', JSON.stringify(stopped));
+  assert.match(stopped.reason, /the change's runs report no work and the merge base's records 3000/);
+  const added = judgeWork('added', { records: 3000, bytes: 5 }, { records: 3000 });
+  assert.equal(added?.status, 'INCONCLUSIVE', JSON.stringify(added));
+  assert.match(added.reason, /bytes is 5 on the change and none on the merge base/);
+  assert.equal(judgeWork('added', { records: 3000, bytes: 5 }, { records: 3000 }, ['benchmarks/budgets.json › added › work.bytes none → 5'])?.status, 'PASS');
+});
+
+test('sides that report unlike work are not compared, a rise included (#3537)', () => {
+  const counting = (rounds, records) => ['/bin/sh', '-c', `i=0; while [ $i -lt ${rounds} ]; do i=$((i+1)); done; echo '{"work":{"records":${records}}}'`];
+  const task = (command) => ({ id: 'grown', command, margin: 0.5, limits: {}, initialReason: 'A test.' });
+  const base = task(counting(2_000, 3));
+  const like = judgeTask(task(counting(30_000, 3)), base, process.cwd(), process.cwd());
+  assert.match(String(like.regression), /regressed beyond base/, JSON.stringify(like.work));
+  const unlike = judgeTask(task(counting(30_000, 45)), base, process.cwd(), process.cwd());
+  assert.equal(unlike.work?.status, 'INCONCLUSIVE', JSON.stringify(unlike.work));
+  assert.deepEqual([unlike.regression, unlike.instructions, unlike.outcome?.status], [null, null, 'INCONCLUSIVE']);
 });

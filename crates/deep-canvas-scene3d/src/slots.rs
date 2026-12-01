@@ -6,7 +6,7 @@
 //! isn't announced. Each prototype solid is its own batch laid out by slot, so a slot that spawns,
 //! despawns or moves rewrites its own records alone.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use deep_canvas::camera::Vec3;
 use deep_canvas::columns::Mapped;
@@ -39,17 +39,25 @@ pub(crate) fn params(mut params: Vec<P>) -> Vec<P> {
     // The forms its readers take (#1973): each reads an array; a part, by one axis or bare.
     let column = "{array: <logic>.<name>, as, part, range}";
     let posed = "{node → {array: <logic>.<name>, as, part, range} | {yaw, pitch, rot}} ≤ 8";
-    for (name, ty, form) in [
-        ("live", "bool column", column),
-        ("gen", "u32 column", column),
-        ("seen", "i32 column", column),
-        ("parts", parts, posed),
+    let cycle = "{phase: column | hashed, rate: column | [f32, f32]}";
+    let cycled = "{phase?: hashed | [f32] | {array: <logic>.<name>, as, part, range}, rate?: [min, max] | [f32] | {array: <logic>.<name>, as, part, range}}";
+    for (name, ty, form, default) in [
+        ("live", "bool column", column, Value::Null),
+        ("gen", "u32 column", column, Value::Null),
+        ("seen", "i32 column", column, Value::Null),
+        ("parts", parts, posed, Value::Null),
+        (
+            "cycle",
+            cycle,
+            cycled,
+            json!({"phase": "hashed", "rate": [1, 1]}),
+        ),
     ] {
         params.push(P {
             name,
             ty,
             unit: "",
-            default: Value::Null,
+            default,
             min: None,
             max: None,
             class: "geometry",
@@ -67,7 +75,15 @@ pub(crate) fn fed(params: &Value) -> bool {
             .as_object()
             .is_some_and(|a| a.values().any(arrays::is_array))
         || !parts(params).is_empty()
+        || CYCLE
+            .iter()
+            .any(|c| arrays::is_array(&params["cycle"][c.0]))
 }
+
+const CYCLE: [(&str, [f64; 2]); 2] = [
+    ("phase", crate::cycle::PHASES),
+    ("rate", crate::cycle::RATES),
+];
 
 /// Most part poses an instancer declares.
 const PARTS: usize = 8;
@@ -133,6 +149,24 @@ pub(crate) fn readers(id: &str, params: &Value) -> Vec<Reader> {
         out.push(Reader {
             name: format!("parts.{node}.{axis}"),
             path: format!("{path}/{at}"),
+            column,
+        });
+    }
+    for (name, [lo, hi]) in CYCLE {
+        let mut column = params["cycle"][name].clone();
+        if !arrays::is_array(&column) {
+            continue;
+        }
+        let end = |i: usize| {
+            column
+                .pointer(&format!("/range/{i}"))
+                .and_then(Value::as_f64)
+        };
+        let range = json!([end(0).unwrap_or(lo).max(lo), end(1).unwrap_or(hi).min(hi)]);
+        column["range"] = range;
+        out.push(Reader {
+            name: format!("cycle.{name}"),
+            path: format!("{path}/cycle/{name}"),
             column,
         });
     }
@@ -239,6 +273,7 @@ pub(crate) struct Unit {
     pub poses: BTreeMap<String, [[f64; 3]; 3]>,
     /// #290's planted hidden view alone holds one: a row its `seen` column hides on this copy.
     pub unseen: bool,
+    pub cycle: [Option<f64>; 2],
 }
 
 /// The rotation of `deg` about x, y and z, as items turn (Rz · Ry · Rx).
@@ -414,6 +449,7 @@ pub(crate) fn units(
             at,
             poses,
             unseen: !seen,
+            cycle: [one("cycle.phase", slot), one("cycle.rate", slot)],
         };
         out.push((unit, shown));
     }
@@ -437,6 +473,7 @@ type Sink<'s, 'a> = (
     &'s mut Vec<(&'a str, Shape, Option<Material>)>,
     &'s mut Layer3,
     &'s mut Vec<Vec3>,
+    &'s mut Vec<crate::scene::Placed>,
 );
 
 /// A fed instancer's solids at `t`: each prototype solid of each slot that draws, addressed
@@ -452,8 +489,8 @@ pub(crate) fn place<'a>(
     params: &Value,
     t: i64,
     (at, of, from, assets): (&Affine3, &[String], &[Affine3], Option<Assets<'_>>),
-    protos: &HashMap<String, Vec<Solid>>,
-    (batches_all, layer, bounds): Sink<'_, 'a>,
+    protos: &BTreeMap<String, Vec<Solid>>,
+    (batches_all, layer, bounds, placed): Sink<'_, 'a>,
 ) -> Result<(), Refused> {
     let (n, units) = units(map, id, params, t)?;
     let path = format!("items/{id}/params/of");
@@ -475,6 +512,8 @@ pub(crate) fn place<'a>(
             path: format!("items/{id}/params/parts/{node}"),
         });
     }
+    let seed = map.get("seed").and_then(Value::as_u64).unwrap_or(0);
+    let cycle = crate::cycle::Spec::read(id, params, seed)?;
     let mut batch_of: Vec<Vec<u32>> = Vec::with_capacity(of.len());
     for p in of {
         let solids = protos.get(p).ok_or_else(|| Refused {
@@ -488,6 +527,13 @@ pub(crate) fn place<'a>(
         }
         batch_of.push(ids);
     }
+    layer.solids.reserve(
+        units
+            .iter()
+            .filter(|(_, shown)| *shown)
+            .map(|(unit, _)| batch_of.get(unit.proto).map_or(0, Vec::len))
+            .sum(),
+    );
     for (unit, _) in units.iter().filter(|(_, shown)| *shown) {
         let (Some(solids), Some(batches)) = (protos.get(&of[unit.proto]), batch_of.get(unit.proto))
         else {
@@ -497,6 +543,12 @@ pub(crate) fn place<'a>(
         let own = unit.id(id, None);
         let rig = rigs[unit.proto].as_ref().filter(|_| !unit.poses.is_empty());
         for (s, &batch) in solids.iter().zip(batches) {
+            if let Some(frames) = s.mesh.as_ref().and_then(|m| m.cycle.as_ref()) {
+                let Some(at) = cycle.row(&own, unit.slot as usize, unit.cycle) else {
+                    continue;
+                };
+                crate::cycle::of(&mut layer.cycles, batch, frames).set(unit.slot as usize, at);
+            }
             let mut s = s.clone();
             // A part's node: its rest matrix in the file undone, its posed one applied.
             let node = s.id.split_once('#').map(|(_, n)| n);
@@ -516,7 +568,10 @@ pub(crate) fn place<'a>(
             if unit.unseen {
                 (s.cast_only, s.cast_shadow) = (true, false);
             } else {
-                bounds.extend(s.points());
+                match &s.mesh {
+                    Some(mesh) => placed.push((s.model, mesh.clone())),
+                    None => bounds.extend(s.points()),
+                }
             }
             layer.solids.push(s);
         }
@@ -623,7 +678,7 @@ pub fn drop_stale(
     let Some(map) = doc.as_object() else {
         return Vec::new();
     };
-    let mut held: HashMap<String, Option<Vec<(u32, u32)>>> = HashMap::new();
+    let mut held: BTreeMap<String, Option<Vec<(u32, u32)>>> = BTreeMap::new();
     let mut dropped = Vec::new();
     selection.retain(|entry| {
         let Some((item, sub)) = entry.split_once('#') else {
