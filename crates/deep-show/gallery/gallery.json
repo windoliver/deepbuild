@@ -73,6 +73,662 @@
         "assembly",
         "stage"
       ]
+    },
+    {
+      "file": "logic_01_counter.json",
+      "hash": "1cc0a6f4fc99670159bb55fd923b43b78b27856c48bb8c1eae0d956e6e3c5d6c",
+      "title": "Counter: five taps",
+      "steps": 600,
+      "words": [
+        "counter",
+        "count",
+        "press",
+        "state",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_01_counter.wat",
+      "name": "logic_01_counter",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "3cf5425ccbb41cfe"
+        },
+        "frame": "48b638793fb93460e76037cdf77ce3b93b2eef6a23d2ae576b755ec78bebf792",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "tap": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_02_dice.json",
+      "hash": "47718c68c73672c50f258d3e311e279c7e45451a8554f90c1aabe85c91e29d16",
+      "title": "Dice: roll to twenty-one",
+      "steps": 720,
+      "words": [
+        "dice",
+        "roll",
+        "seed",
+        "random",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_02_dice.wat",
+      "name": "logic_02_dice",
+      "golden": {
+        "step": 600,
+        "deep_hash": {
+          "game": "19e98bd73401f2be"
+        },
+        "frame": "39962cd0c9eb66376ef533cb308bd9a21c215d49b7a38520e64c5163f711503f",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "roll": [
+              [
+                1,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7,
+                1
+              ],
+              [
+                8.5,
+                1
+              ],
+              [
+                10,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_03_reflex.json",
+      "hash": "546f5c7fe4392eb31ac77f320c8a3f4bc7ec6de5fc579fbe1b904b36d8b7b1cb",
+      "title": "Reflex: hit while the lamp is lit",
+      "steps": 720,
+      "words": [
+        "reflex",
+        "timer",
+        "step",
+        "reaction",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_03_reflex.wat",
+      "name": "logic_03_reflex",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "3db51489464869e8"
+        },
+        "frame": "c3719631e1ccfeb3da1e8ee7217f181679b3d82b6de4d1324e2f02e203e8b41c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "hit": [
+              [
+                5.2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_04_twentyone.json",
+      "hash": "ca152f523a9cb7803bbc072b76abd11960ecc9b9195982999c13cfb91fdc0790",
+      "title": "Twenty-one: take turns to the last count",
+      "steps": 720,
+      "words": [
+        "turns",
+        "rival",
+        "count",
+        "twenty-one",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_04_twentyone.wat",
+      "name": "logic_04_twentyone",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "d3e8e54afe838912"
+        },
+        "frame": "03e00d7544e38967dffa8797e3dff3b7194d4405be846d485fd20459625cd534",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "three": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ],
+            "one": [
+              [
+                6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_05_lights.json",
+      "hash": "3d21800a7627c039aad078a9e910f0f828c2dd235659ba3b4836362cfbbd0d76",
+      "title": "Lights: turn all five on",
+      "steps": 720,
+      "words": [
+        "lights",
+        "array",
+        "toggle",
+        "puzzle",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_05_lights.wat",
+      "name": "logic_05_lights",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "0099f87f926f0d22"
+        },
+        "frame": "93266a5d503245a789e82bbdd425886dd794c4337b4974506ef740dc0faf58bb",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "l2": [
+              [
+                1,
+                1
+              ]
+            ],
+            "l5": [
+              [
+                6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_06_simon.json",
+      "hash": "0c8f5322afe474b57b8c3d529425e8eb948ce32e996ee9a1e809d939697624aa",
+      "title": "Simon: repeat the four lights",
+      "steps": 720,
+      "words": [
+        "simon",
+        "memory",
+        "sequence",
+        "pads",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_06_simon.wat",
+      "name": "logic_06_simon",
+      "golden": {
+        "step": 120,
+        "deep_hash": {
+          "game": "d917de1e2c3a443d"
+        },
+        "frame": "d4a413bb907231f774e1d00ba684cad6bd5a841798e1c871cc59d426172b2f95",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "a": [
+              [
+                5,
+                1
+              ],
+              [
+                7,
+                1
+              ]
+            ],
+            "c": [
+              [
+                6,
+                1
+              ],
+              [
+                8,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "marks2d_01_paddle.json",
+      "hash": "d74eb4993cb4866b46a35bd64d81824c52a567b9c5d0b99bc8026575dc3aa714",
+      "title": "Paddle: catch three falling stars",
+      "steps": 720,
+      "words": [
+        "paddle",
+        "catch",
+        "rect",
+        "star",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_01_paddle.wat",
+      "name": "marks2d_01_paddle",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "0bb5479bd6572966"
+        },
+        "frame": "907bafa50423b56733abd55de2e1fb6539c56797f51a225301778176f9e1803d",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "steer": [
+              [
+                0.1,
+                50
+              ],
+              [
+                1.8,
+                192
+              ],
+              [
+                3.5,
+                86
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "marks2d_02_maze.json",
+      "hash": "e79a0af2a397302c708b3e8195080fe60db58484c09f7f9f9588f167e6d612da",
+      "title": "Maze: walk the corridor to its end",
+      "steps": 720,
+      "words": [
+        "maze",
+        "path",
+        "corridor",
+        "walk",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_02_maze.wat",
+      "name": "marks2d_02_maze",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "b74c75387eb7ee85"
+        },
+        "frame": "1265ef1efc180a858bfe269ba0e089bfc310027b6982791260bccfff4decdfe8",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "right": [
+              [
+                1,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                4.5,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ],
+            "down": [
+              [
+                1.5,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                6,
+                1
+              ]
+            ],
+            "up": [
+              [
+                3.5,
+                1
+              ],
+              [
+                4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "marks2d_03_quiz.json",
+      "hash": "a8d7e10af510e513ec095fb44698f2dd400011d09850a4d38e2afdd1c557e73c",
+      "title": "Quiz: three statements, yes or no",
+      "steps": 720,
+      "words": [
+        "quiz",
+        "text",
+        "question",
+        "answer",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_03_quiz.wat",
+      "name": "marks2d_03_quiz",
+      "golden": {
+        "step": 180,
+        "deep_hash": {
+          "game": "56375c5a78a34b6f"
+        },
+        "frame": "59aae53c5ea64de5601789fdfd3e49fc2158ed002c597f006a6982d838affd10",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "yes": [
+              [
+                1,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ],
+            "no": [
+              [
+                3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "marks2d_04_pairs.json",
+      "hash": "1ed02968970167f14671a3d5efbc997e7305f4bad3ba459757f5eb034c4a3d46",
+      "title": "Pairs: find the two stars and the two crosses",
+      "steps": 720,
+      "words": [
+        "pairs",
+        "cards",
+        "group",
+        "flip",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_04_pairs.wat",
+      "name": "marks2d_04_pairs",
+      "golden": {
+        "step": 360,
+        "deep_hash": {
+          "game": "d621ce98ebcb4b67"
+        },
+        "frame": "938a2b6bebb55d848af364ffd820569d571e0595295a2738f09154e6d852baca",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "c0": [
+              [
+                1,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ],
+            "c1": [
+              [
+                2,
+                1
+              ],
+              [
+                6,
+                1
+              ]
+            ],
+            "c3": [
+              [
+                4,
+                1
+              ]
+            ],
+            "c2": [
+              [
+                7,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "marks2d_05_spotlight.json",
+      "hash": "ae6ad22b067bebb72f04c51910edf2a242396b2b0a454733892fc161d36ad1ee",
+      "title": "Spotlight: find the hidden star",
+      "steps": 720,
+      "words": [
+        "spotlight",
+        "matte",
+        "hidden",
+        "reveal",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_05_spotlight.wat",
+      "name": "marks2d_05_spotlight",
+      "golden": {
+        "step": 240,
+        "deep_hash": {
+          "game": "7b5a82d4608663e2"
+        },
+        "frame": "261f6dcd258eb13c243c932388aec8fbf139e9d3e17bfd82e0f701613a2d8f04",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "aim": [
+              [
+                0.5,
+                100
+              ]
+            ],
+            "mark": [
+              [
+                7,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "marks2d_06_shutter.json",
+      "hash": "0715f82318681f6d771c0fcafcb95e7dce24efc35a82e940154e6d5c7435ecda",
+      "title": "Shutter: snap while the picture is whole",
+      "steps": 720,
+      "words": [
+        "shutter",
+        "frame",
+        "image",
+        "mask",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_06_shutter.wat",
+      "name": "marks2d_06_shutter",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "3b24d684c53fc27f"
+        },
+        "frame": "564a2729796c9d3ed13650f1eab34b7027f050203a0f29ca25ad0d70b19b4a87",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "snap": [
+              [
+                6,
+                1
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [
@@ -101,5 +757,15 @@
       "name": "patches",
       "title": "Patches: the envelope, paths, base, and every op with an example"
     }
-  ]
+  ],
+  "batches": {
+    "logic": {
+      "issue": 531,
+      "closed": true
+    },
+    "marks2d": {
+      "issue": 373,
+      "closed": true
+    }
+  }
 }

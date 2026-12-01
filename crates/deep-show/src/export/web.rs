@@ -920,7 +920,20 @@ impl Hub<'_> {
         // it (#1164's `track` call), its bytes the ones its hash is of, so it is the app's by hash.
         let doc_bytes = serde_json::to_vec(doc).map_err(|_| json!({"code": "bad_input"}))?;
         let (_, doc_sha) = files.put(doc_bytes, Some("json"), Map::new());
-        let held = crate::track_call::held_bytes(&job.track).ok_or_else(
+        let read_late = self.scenario.module_planted.as_deref() == Some(super::WEB_SYSTEMS_SWAPPED);
+        let played: Vec<Value> = job
+            .track
+            .iter()
+            .map(|entry| match entry["t"].as_i64().filter(|_| read_late) {
+                Some(t) => {
+                    let mut late = entry.clone();
+                    late["t"] = json!(t + crate::shared::FLICKS / 60);
+                    late
+                }
+                None => entry.clone(),
+            })
+            .collect();
+        let held = crate::track_call::held_bytes(&played).ok_or_else(
             || json!({"code": "bad_input", "what": "track: each entry is {t, control, value, writer}"}),
         )?;
         let (_, track_sha) = files.put(held, Some("json"), Map::new());

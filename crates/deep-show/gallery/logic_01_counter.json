@@ -1,0 +1,14 @@
+{
+  "format": 1, "profile": "figure", "title": "Counter: five taps",
+  "description": "A logic@1 item at its smallest: each step adds the taps it read to count, kept in its own write region, and five taps win.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"tap": {"kind": "press", "class": "document", "label": "Tap", "role": "button", "keys": {"t": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "marker": {"id": "marker", "kind": "rect@1", "name": "Marker", "order": "a1", "params": {"box": [20, 80, 40, 20], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "90a310cd4102042b1224df01f8c5a58d171fe8228583075bd04b215832e109e3", "reads": ["tap"], "writes": {"count": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {"marker_x": {"target": "items/marker/at/pos/0", "expr": "48 * min(5, c)", "vars": {"c": "game.count[0]"}}},
+  "assets": {"game_program": {"sha256": "90a310cd4102042b1224df01f8c5a58d171fe8228583075bd04b215832e109e3", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

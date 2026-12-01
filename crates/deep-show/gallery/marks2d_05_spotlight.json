@@ -1,0 +1,24 @@
+{
+  "format": 1, "profile": "figure", "title": "Spotlight: find the hidden star",
+  "description": "A matte@1 shows the star only where the hidden spot circle covers it, so the star is drawn the whole time and seen only in the light. The slider aims the spot, the ring shows where it is, and marking while the star is lit wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "aim": {"kind": "slider", "class": "document", "label": "Aim", "role": "slider", "range": [20, 300], "default": 160, "increment": 4},
+    "mark": {"kind": "press", "class": "document", "role": "button", "label": "Mark", "keys": {"m": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "prize": {"id": "prize", "kind": "star@1", "name": "Prize", "order": "a1", "at": {"pos": [0, 90, 0]}, "params": {"center": [0, 0], "points": 5, "outer_r": 18, "inner_r": 8, "paint": {"fill": {"role": "accent"}}}},
+    "spot": {"id": "spot", "kind": "circle@1", "name": "Spot", "order": "a2", "visible": false, "at": {"pos": [0, 90, 0]}, "params": {"center": [0, 0], "r": 30, "paint": {"fill": {"role": "ink"}}}},
+    "ring": {"id": "ring", "kind": "circle@1", "name": "Ring", "order": "a3", "at": {"pos": [0, 90, 0]}, "params": {"center": [0, 0], "r": 30, "paint": {"stroke": {"role": "ink", "width": 2}}}},
+    "beam": {"id": "beam", "kind": "matte@1", "name": "Beam", "order": "a4", "params": {"mode": "alpha", "source": "spot", "applies_to": "prize"}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "c3817afb802cdd879570aa70f7d615e27d154e138021f0aa3b3c0f06f3f5d1a6", "reads": ["aim", "mark"], "writes": {"x": {"type": "f64"}, "prize_x": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "prize_x": {"target": "items/prize/at/pos/0", "expr": "p", "vars": {"p": "game.prize_x"}},
+    "spot_x": {"target": "items/spot/at/pos/0", "expr": "x", "vars": {"x": "game.x"}},
+    "ring_x": {"target": "items/ring/at/pos/0", "expr": "x", "vars": {"x": "game.x"}}
+  },
+  "assets": {"game_program": {"sha256": "c3817afb802cdd879570aa70f7d615e27d154e138021f0aa3b3c0f06f3f5d1a6", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

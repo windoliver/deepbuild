@@ -1,0 +1,29 @@
+{
+  "format": 1, "profile": "figure", "title": "Pairs: find the two stars and the two crosses",
+  "description": "Each card is a group@1 holding its back and its face, and the group's flip shows one of them by the card's element of up, so the rules choose what shows and the drawings stay as written. Two cards that match stay up, two that don't turn back after 30 steps, and both pairs up wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "c0": {"kind": "press", "class": "document", "label": "Card 1", "role": "button", "keys": {"1": 1}},
+    "c1": {"kind": "press", "class": "document", "label": "Card 2", "role": "button", "keys": {"2": 1}},
+    "c2": {"kind": "press", "class": "document", "label": "Card 3", "role": "button", "keys": {"3": 1}},
+    "c3": {"kind": "press", "class": "document", "label": "Card 4", "role": "button", "keys": {"4": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "card0": {"id": "card0", "kind": "group@1", "name": "Card 1", "order": "b0", "at": {"pos": [22, 60, 0]}, "params": {"flip": {"array": "game.up[0]", "map": {"0": "back0", "1": "face0"}}}},
+    "back0": {"id": "back0", "kind": "rect@1", "name": "Back 1", "order": "a1", "parent": "card0", "params": {"box": [0, 0, 60, 60], "paint": {"fill": {"role": "muted"}}}},
+    "face0": {"id": "face0", "kind": "star@1", "name": "Star 1", "order": "a2", "parent": "card0", "params": {"center": [30, 30], "points": 5, "outer_r": 22, "inner_r": 10, "paint": {"fill": {"role": "accent"}}}},
+    "card1": {"id": "card1", "kind": "group@1", "name": "Card 2", "order": "b1", "at": {"pos": [94, 60, 0]}, "params": {"flip": {"array": "game.up[1]", "map": {"0": "back1", "1": "face1"}}}},
+    "back1": {"id": "back1", "kind": "rect@1", "name": "Back 2", "order": "a1", "parent": "card1", "params": {"box": [0, 0, 60, 60], "paint": {"fill": {"role": "muted"}}}},
+    "face1": {"id": "face1", "kind": "path@1", "name": "Cross 2", "order": "a2", "parent": "card1", "params": {"d": "M 14 14 L 46 46 M 46 14 L 14 46", "paint": {"stroke": {"role": "ink", "width": 6}}}},
+    "card2": {"id": "card2", "kind": "group@1", "name": "Card 3", "order": "b2", "at": {"pos": [166, 60, 0]}, "params": {"flip": {"array": "game.up[2]", "map": {"0": "back2", "1": "face2"}}}},
+    "back2": {"id": "back2", "kind": "rect@1", "name": "Back 3", "order": "a1", "parent": "card2", "params": {"box": [0, 0, 60, 60], "paint": {"fill": {"role": "muted"}}}},
+    "face2": {"id": "face2", "kind": "path@1", "name": "Cross 3", "order": "a2", "parent": "card2", "params": {"d": "M 14 14 L 46 46 M 46 14 L 14 46", "paint": {"stroke": {"role": "ink", "width": 6}}}},
+    "card3": {"id": "card3", "kind": "group@1", "name": "Card 4", "order": "b3", "at": {"pos": [238, 60, 0]}, "params": {"flip": {"array": "game.up[3]", "map": {"0": "back3", "1": "face3"}}}},
+    "back3": {"id": "back3", "kind": "rect@1", "name": "Back 4", "order": "a1", "parent": "card3", "params": {"box": [0, 0, 60, 60], "paint": {"fill": {"role": "muted"}}}},
+    "face3": {"id": "face3", "kind": "star@1", "name": "Star 4", "order": "a2", "parent": "card3", "params": {"center": [30, 30], "points": 5, "outer_r": 22, "inner_r": 10, "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "8cfdafcaf59d7f3edd942dfba3bf5d9ff7ad8a01339ab14efc4a79332fdf059c", "reads": ["c0", "c1", "c2", "c3"], "writes": {"up": {"type": "i32", "count": 4}, "pairs": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "assets": {"game_program": {"sha256": "8cfdafcaf59d7f3edd942dfba3bf5d9ff7ad8a01339ab14efc4a79332fdf059c", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

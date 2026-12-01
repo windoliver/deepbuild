@@ -1,0 +1,16 @@
+{
+  "format": 1, "profile": "figure", "title": "Shutter: snap while the picture is whole",
+  "description": "A frame@1 holds an image@1, and a mask@1 inside the frame slides across it, so only the part of the picture under the mask draws. Snapping while the mask sits over the whole picture wins and stops the shutter there.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"snap": {"kind": "press", "class": "document", "role": "button", "label": "Snap", "keys": {"s": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "window": {"id": "window", "kind": "frame@1", "name": "Window", "order": "a1", "params": {"box": [100, 30, 120, 120], "radius": 6, "paint": {"fill": {"role": "muted"}}}},
+    "photo": {"id": "photo", "kind": "image@1", "name": "Photo", "order": "a1", "parent": "window", "params": {"asset": "9570c5ea3f3a7902e5677662457db9a3230be14b539be127d88d3792762a96a5", "box": [110, 40, 100, 100], "fit": "contain", "alt": "A sun over a green hill"}},
+    "shutter": {"id": "shutter", "kind": "mask@1", "name": "Shutter", "order": "a2", "parent": "window", "params": {"shape": "rect", "box": [100, 30, 120, 120]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "9884fa69d88a61e7ae303e9dd7c0415773c52fb2498add89d5f099514d5111ff", "reads": ["snap"], "writes": {"x": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {"shutter_x": {"target": "items/shutter/at/pos/0", "expr": "x", "vars": {"x": "game.x"}}},
+  "assets": {"picture": {"sha256": "9570c5ea3f3a7902e5677662457db9a3230be14b539be127d88d3792762a96a5", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}, "game_program": {"sha256": "9884fa69d88a61e7ae303e9dd7c0415773c52fb2498add89d5f099514d5111ff", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

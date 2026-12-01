@@ -235,6 +235,13 @@ pub fn assets() -> &'static Map<String, Value> {
     })
 }
 
+pub fn asset(sha: &str) -> Option<&'static [u8]> {
+    let files = PACKS.iter().flat_map(|(_, files)| files.iter());
+    files
+        .map(|(_, bytes)| *bytes)
+        .find(|bytes| deep_canvas_sandbox::rewrite::hash(bytes) == sha)
+}
+
 /// `{"call": "first_party"}`: the build's first-party packs and their assets.
 pub fn reply() -> Value {
     json!({"ok": true, "packs": packs(), "assets": assets()})

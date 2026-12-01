@@ -1,0 +1,28 @@
+{
+  "issue": 945,
+  "criterion": "#945.0ce0018c",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Fable 5.2), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-01T04:54:40Z",
+  "screenshots": {
+    "logic_01_counter.png": "1eebe07caab7a09614af7e7025c158a2776e604479e662f713b2406394831d4f",
+    "logic_02_dice.png": "09d6d41392edd1c1b3b3d64ab8e463e9f55f40e4f908a4bf01383496c6c12a28",
+    "logic_03_reflex.png": "166c3504744a18ab050fe9bcfb0205880ab75c72ad66e5ca883f9e7b468a4009",
+    "logic_04_twentyone.png": "f3f7019a9e59d22831bfd851ce89cef983e5aa248d69b2fcbf892f5919412503",
+    "logic_05_lights.png": "5a8151de940bd87605a4c93ffb10826062898da363bb122447ec28a5f503386b",
+    "logic_06_simon.png": "95bf812208b4838a414f8f265ed15392e880b7eeced351882464c117d27f6ff3",
+    "marks2d_01_paddle.png": "99c15706083e12be0c35fcc1822b1ad366ea481a35caf4977e7cac08735bf220",
+    "marks2d_02_maze.png": "1c01b139026966a30c4257a7e6fa2b7a9172465f9898e023513eaf90093a065b",
+    "marks2d_03_quiz.png": "d1ad21c59fa3c8e34477331eeeed5e2b1a58e91d66f43faaed878f2d018e7886",
+    "marks2d_04_pairs.png": "fc01628ffed6b9b9a7e0da1a297cf6837dc80aa365527184378f007608580b8d",
+    "marks2d_05_spotlight.png": "ad8bc64b4dcc5088e18abdf0d4a8808e445ed5bcfb247a062b97e29ced2f98c4",
+    "marks2d_06_shutter.png": "57c31ec3bb56042b95d4f0077e1f55705e76026c6da209360d97585aae1bb27d"
+  },
+  "note": "Read from the twelve stills, each viewed: the counter's marker four taps along; the dice runner at the finish line; the reflex lamp lit; the twenty-one count at the end of its track; three of the five lights on; the first pad of the Simon sequence lit beside three dim ones; the paddle under a falling star; the walker at the end of the corridor; the quiz's third statement; two stars and a cross face up beside one card's back; the star inside the spotlight's ring; the whole picture inside its frame. Each shows the state its rules reach at its golden step on its bot's track, with nothing cut off or out of frame. Plain, not wrong: the games draw with rects, paths and stars in the look's roles and carry no captions, and the shutter's picture is a 48 px image drawn large, so its edges show its pixels.",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  }
+}
