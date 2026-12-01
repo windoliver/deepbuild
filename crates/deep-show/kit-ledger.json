@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "2d39df5545b8f28d60b4ac0762af9d8139edd1d16d6eb9fb8fc8420e0a29aadc",
+    "digest": "128ffa744199f95376c5a4bac43117b577a0bc88889776d13493afc3abebcb74",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -101,7 +101,7 @@
   },
   "graph": {
     "version": "1.0.0",
-    "digest": "8245f5f5ac084732c688dcedafe59f7d7e3931a37df0533426b5a1388932cd24",
+    "digest": "300396250fcabd9f378ee72575873fee3cbd660498381a6e48b6a6725f0f47dd",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -113,6 +113,7 @@
       "repair_loop": "PASS",
       "time_order": "PASS",
       "catalog": "PASS",
+      "registries": "PASS",
       "references": "PASS"
     }
   },
