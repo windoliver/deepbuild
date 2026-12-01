@@ -232,29 +232,41 @@ test('a third-party crate is listed at the exact version resolved, or the lint f
   assert.match(stale.output, /^FAIL canvas-lint: lint\/canvas\/crates\.json lists tick, which no crate in scope depends on/m, stale.output);
 });
 
-test('a release kept under vendor/ is the package its listing audits, at the version listed; unlisted it is scanned as the path crate it is', (t) => {
-  const held = 'pub fn held(x: f64) -> f64 {\n    debug_assert!(x >= 0.0);\n    x\n}\n';
+test('a release kept at vendor/<name> is the package its listing audits, at the version listed, and what it depends on is listed too; unlisted, or listed and kept elsewhere, it is scanned as the path crate it is', (t) => {
+  const held = 'pub fn held(x: f64) -> f64 {\n    debug_assert!(x >= 0.0);\n    x + tick::tick() as f64\n}\n';
+  const tick = { name: 'tick', version: '0.1.0', via: 'nothing', source: 'pub fn tick() -> u8 {\n    1\n}\n' };
   const lib = `${TWIN}\npub fn through() -> f64 {\n    held::held(1.0)\n}\n`;
   const entry = { class: 'no float math', why: 'A test stand-in.' };
-  const run = (listing) => {
-    const root = workspace(lib, { manifest: 'held = { path = "../vendor/held" }\n', listing });
+  const run = (listing, at = 'vendor/held') => {
+    const root = workspace(lib, { manifest: `held = { path = "../${at}" }\n`, listing, registry: [tick] });
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'vendor', 'held', 'src'), { recursive: true });
-    writeFileSync(join(root, 'vendor', 'held', 'Cargo.toml'), '[package]\nname = "held"\nversion = "0.1.0"\nedition = "2021"\n');
-    writeFileSync(join(root, 'vendor', 'held', 'src', 'lib.rs'), held);
-    writeFileSync(join(root, 'Cargo.toml'), '[workspace]\nmembers = ["deep-canvas-planted"]\nexclude = ["stubs/libm", "vendor/held"]\nresolver = "2"\n');
+    mkdirSync(join(root, at, 'src'), { recursive: true });
+    writeFileSync(join(root, at, 'Cargo.toml'), '[package]\nname = "held"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\ntick = "=0.1.0"\n');
+    writeFileSync(join(root, at, 'src', 'lib.rs'), held);
+    writeFileSync(join(root, at, '.cargo-checksum.json'), '{"files":{}}\n');
+    writeFileSync(join(root, 'Cargo.toml'), `[workspace]\nmembers = ["deep-canvas-planted"]\nexclude = ["stubs/libm", "${at}"]\nresolver = "2"\n`);
     const result = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
   };
-  const listed = run({ held: { ...entry, version: '0.1.0' } });
+  const both = { held: { ...entry, version: '0.1.0' }, tick: { ...entry, version: '0.1.0' } };
+  const listed = run(both);
   assert.equal(listed.status, 0, listed.output);
-  assert.match(listed.output, /^PASS canvas-lint: .*1 third-party crate listed$/m, listed.output);
-  const bumped = run({ held: { ...entry, version: '0.0.9' } });
+  assert.match(listed.output, /^PASS canvas-lint: .*2 third-party crates listed$/m, listed.output);
+  const bumped = run({ ...both, held: { ...entry, version: '0.0.9' } });
   assert.equal(bumped.status, 1, bumped.output);
   assert.match(bumped.output, /^FAIL canvas-lint: held is listed at 0\.0\.9, but 0\.1\.0 is resolved/m, bumped.output);
-  const unlisted = run(null);
+  const under = run({ held: both.held });
+  assert.equal(under.status, 1, under.output);
+  assert.match(under.output, /^FAIL canvas-lint: held depends on tick 0\.1\.0, which lint\/canvas\/crates\.json doesn't list/m, under.output);
+  const unlisted = run({ tick: both.tick });
   assert.equal(unlisted.status, 1, unlisted.output);
   assert.match(unlisted.output, /^FAIL canvas-lint: vendor\/held\/src\/lib\.rs:2:\d+ debug_assert!/m, unlisted.output);
+  const elsewhere = run(both, 'stubs/held');
+  assert.equal(elsewhere.status, 1, elsewhere.output);
+  assert.match(elsewhere.output, /^FAIL canvas-lint: stubs\/held\/src\/lib\.rs:2:\d+ debug_assert!/m, elsewhere.output);
+  const deeper = run(both, 'vendor/kept/held');
+  assert.equal(deeper.status, 1, deeper.output);
+  assert.match(deeper.output, /^FAIL canvas-lint: vendor\/kept\/held\/src\/lib\.rs:2:\d+ debug_assert!/m, deeper.output);
 });
 
 test('a transitive third-party crate is listed at its exact version too, or the lint fails naming what pulls it', (t) => {

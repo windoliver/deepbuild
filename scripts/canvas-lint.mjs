@@ -10,7 +10,7 @@
 // closure (from a registry or a git source, transitive ones included, since a listed crate's API
 // hands on what its own dependencies compute; not build or dev dependencies, which never ship in
 // checked output, and not path crates, which join the scope themselves, workspace members or
-// not, but for a release kept under vendor/ that the listing names: docs/adr/0038) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
+// not, but for a listed release at vendor/<name>: docs/adr/0038) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
 // why, and the exact version the audit read: a listing is an audit of that package's source,
 // which the lint never scans (it's outside the scope), so the entry pins the version, a resolved
 // version that differs fails until the listing is re-audited and bumped, and one crate resolved
@@ -140,10 +140,10 @@ function readScope(list) {
     if (closure.has(id) || thirdParty.has(id)) return;
     const pkg = packages.get(id);
     // A path crate is in scope whether or not it's a workspace member: its code compiles into
-    // the crate just the same, and it's listed nowhere. A sourced package is listed instead, and
+    // the crate just the same (a listed release at vendor/<name> aside). A sourced package is listed instead, and
     // keyed by package, not name: Cargo can resolve one crate at two versions for two crates in
     // scope, and each version is its own source to audit.
-    const kept = !pkg.source && !members.has(id) && Object.hasOwn(list, pkg.name) && relativeFile(pkg.manifest_path).startsWith('vendor/');
+    const kept = !pkg.source && !members.has(id) && Object.hasOwn(list, pkg.name) && relativeFile(pkg.manifest_path) === `vendor/${pkg.name}/Cargo.toml`;
     if (members.has(id) || (!pkg.source && !kept)) closure.add(id);
     else thirdParty.set(id, { name: pkg.name, version: pkg.version, via: null });
     for (const dep of nodes.get(id).deps) {
