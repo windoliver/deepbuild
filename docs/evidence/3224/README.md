@@ -2,7 +2,7 @@
 
 Taken on November 30 and December 1, 2026 on a reference Mac (Mac17,10, arm64, 18 cores) shared with other sessions. The one-minute load was 30 to 65 through every run below and the thermal state was "fair", so no timing here is a budget result.
 
-The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0048. The frozen suite, the integration tests and deep-canvas's unit tests ran on the third merge, at `b77150997`, with the review fixes below. deep-show's unit tests, clippy and the mutants ran on the second.
+The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0048. The frozen suite, the integration tests and the pictures ran on the last merge, at `7a1b3d006`; deep-canvas's unit tests on the one before, at `b77150997`; deep-show's unit tests, clippy and the mutants on `4e9963fe9`. None of the later merges changed a file of this change.
 
 ## The blind suite
 
@@ -24,7 +24,7 @@ The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f
 | `#3224.5e138a09` a base the history lost, an edited bound | `ac6-history-bound.test.ts` | fails | passes |
 | `#3224.0a5393b3` the budget | `ac7-budget.test.ts` | fails | its row passes; the timing reads INCONCLUSIVE |
 
-`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 01:08 on December 1 under a build grant. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
+`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 10:22 on December 1 under a build grant, on `7a1b3d006`. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
 
 **Criterion 7's timing is set aside by the owner.** Its test reads the row first: PASS, 1 changed and 9,999 unchanged, with `timing.check_ms`. It then refuses to judge the time: thermal state "fair" and a load near 45 on 18 cores. No release build was made. `budget-reading-debug-build.json` is one reading outside the suite, on the unoptimized debug build at a load of 35 to 36: 37.7 ms for the first run, then 11.6, 26.4 and 15.3 ms over three fresh processes, against the 50 ms the criterion gives a release build. It is a reading, never a budget result.
 
@@ -40,6 +40,18 @@ Two gaps the first round of this pull request left open are closed:
 - **A fix for a field no patch op sets** (`kind`, `modifiers`, a `material` the item lacked) is now a `delete` and a `create` of the item as it was, in one patch, where the first round gave text.
 
 `crates/deep-show/tests/document_changes.rs` holds both through `deep-show run`: a second session's marker changes and the working agent's requirement still passes; a rug given a material outside the bound fails, its fix applies, and the revision hashes as the door-only one. `new-tests-on-the-earlier-code.txt` is the same two tests on the first round's row and reader: both fail, the first with `beta_cue` named as changed, the second with no fix as patch ops.
+
+## Pictures
+
+`pictures/` holds deep-show's render-back of the house at each step of criterion 1, from a back camera that sees `window_2` and a front camera that sees the door, at 960 × 720. Render-back is the canvas core's own renderer, run offscreen on this Mac's GPU; these are not screenshots of the app's window. For the pictures each document adds a camera and two suns, so it holds 43 entries; the check's rows in `pictures/record.json` are from those same documents.
+
+- `sheet.png`: all of it on one page, with each step's rows quoted in a strip outside its picture.
+- `steps.mp4`: the same steps in order, 17.6 s.
+- `back-since.png`, `back-revision.png`, `back-fixed.png`, and the same three from the front.
+- `back-diff-revision.png`: the pixels that differ between since and the agent's revision, in red: 2,131, all on `window_2`'s top and bottom edges. `back-diff-fixed.png`: since against the fixed revision, 0 pixels.
+- `zoom-pair.png`: the same 240 px square around `window_2` in both, at 2×.
+
+What they show, checked by eye and by hash: the door is oak at since and red after, and stays red after the fix (`front-revision.png` and `front-fixed.png` are the same bytes); `window_2` is 0.04 m lower in the agent's revision, and after the fix the back picture is the same bytes as at since. `deep_show` presents the agent's revision with no error; the check fails it naming `window_2` at `items/window_2/at/pos/1`, its fix applies, and the check then passes with `changed: [door]`.
 
 ## Unit tests and mutants
 
