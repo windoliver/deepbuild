@@ -330,6 +330,20 @@
       "credit": "git 2.56.1's source, the v2.56.1 tag of github.com/git/git (GPL-2.0, COPYING), built into the app's runtime folder as a program of its own (#1349)"
     },
     {
+      "path": "app/MinGit-2.56.1-arm64.zip",
+      "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-arm64.zip",
+      "sha256": "96571e442e90523a90e5fd8661b4c4e43bc192910f3c6db938816e6955b4cc8c",
+      "size": 37983254,
+      "credit": "MinGit 2.56.1 for Windows on ARM64, Git for Windows' own build of git from its v2.56.1.windows.1 release on github.com/git-for-windows/git (GPL-2.0, LICENSE.txt, with the notices of what it bundles), shipped unchanged in the app's runtime folder as a program of its own (#1355)"
+    },
+    {
+      "path": "app/MinGit-2.56.1-64-bit.zip",
+      "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip",
+      "sha256": "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd",
+      "size": 39849768,
+      "credit": "MinGit 2.56.1 for Windows on x64, Git for Windows' own build of git from its v2.56.1.windows.1 release on github.com/git-for-windows/git (GPL-2.0, LICENSE.txt, with the notices of what it bundles), shipped unchanged in the app's runtime folder as a program of its own (#1355)"
+    },
+    {
       "path": "advisories/rustsec-advisory-db.tar.gz",
       "url": "https://codeload.github.com/rustsec/advisory-db/tar.gz/05e4504a7e156a2c313ce29dd5b4c15cd76ce1dc",
       "sha256": "9bb6fd254469336f079611410289f8863f93e9d2b0fb916a51dd16fccfa7dae4",
