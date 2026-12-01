@@ -583,6 +583,28 @@ fn class_bytes(v: &Value) -> Result<(), String> {
     }
 }
 
+fn class_field_type(t: &Value) -> bool {
+    const TYPES: [&str; 6] = ["u8", "i8", "u16", "i16", "u32", "i32"];
+    match t {
+        Value::String(t) => TYPES.contains(&t.as_str()),
+        Value::Array(a) if a.len() == 2 && a[1].is_u64() => match &a[0] {
+            Value::Object(each) => each.values().all(class_field_type),
+            each => class_field_type(each),
+        },
+        _ => false,
+    }
+}
+
+fn class_fields(v: &Value) -> Result<(), String> {
+    let fields = v.get("fields").and_then(Value::as_object);
+    match fields.into_iter().flatten().find(|(_, t)| !class_field_type(t)) {
+        Some((k, t)) => Err(format!(
+            "its field {k} is {t}, not one of u8, i8, u16, i16, u32 or i32, which a layout quantizes once at the gesture"
+        )),
+        None => Ok(()),
+    }
+}
+
 fn device_class() -> RegistryDef {
     let track = json!({"30": "a1", "60": "a1", "120": "a1"});
     RegistryDef::new(
@@ -598,12 +620,14 @@ fn device_class() -> RegistryDef {
     .rule("fixture", "a device class without a recorded fixture at 30, 60 and 120 fps", class_fixture)
     .rule("one_track", "a device class whose recorded fixture gives different track hashes across frame rates", class_one_track)
     .rule("bytes", "a device class past its byte cap", class_bytes)
+    .rule("fields", "a device class whose field is not an integer of a fixed width", class_fields)
     .planted(
         "frame_rate_dependent",
         json!({"fields": {"x": "u16"}, "bytes": 2, "fixture": {"tracks": {"30": "a1", "60": "a1", "120": "b2"}}}),
     )
     .planted("plugin_257_bytes", json!({"fields": {"blob": "u8"}, "bytes": 257, "plugin": true, "fixture": {"tracks": track}}))
     .planted("no_fixture", json!({"fields": {"x": "u16"}, "bytes": 2}))
+    .planted("float_field", json!({"fields": {"x": "f32"}, "bytes": 4, "fixture": {"tracks": track}}))
 }
 
 // ---- logic.service@1

@@ -21,6 +21,7 @@ pub enum Writer {
     Agent,
     /// #297: another player's entry in a match's merged track.
     Peer,
+    Plugin,
 }
 
 impl Writer {
@@ -30,6 +31,7 @@ impl Writer {
             Writer::Tour => "tour",
             Writer::Agent => "agent",
             Writer::Peer => "peer",
+            Writer::Plugin => "plugin",
         }
     }
 }
@@ -56,6 +58,13 @@ pub struct Entry {
     pub serial: Option<u32>,
     /// #297: the player who made it, in a match's merged track; none for a piece played alone.
     pub player: Option<u8>,
+    pub device: Option<Box<Device>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    pub plugin: Option<String>,
+    pub bytes: Vec<u8>,
 }
 
 impl Entry {
@@ -115,8 +124,18 @@ impl Entry {
         if let Some(player) = self.player {
             o.insert("player".into(), json!(player));
         }
+        if let Some(d) = &self.device {
+            if let Some(plugin) = &d.plugin {
+                o.insert("plugin".into(), json!(plugin));
+            }
+            o.insert("bytes".into(), json!(hex(&d.bytes)));
+        }
         Value::Object(o)
     }
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Entries a chunk of the kept track holds: the track grows a chunk at a time, so what it holds
@@ -159,6 +178,7 @@ pub struct Track {
     by_control: Vec<Vec<u32>>,
     /// Each entry whose value isn't a number, or that has samples, by its index.
     others: BTreeMap<u32, (Value, Option<Vec<Sample>>)>,
+    devices: BTreeMap<u32, Box<Device>>,
     pub fork_at: Option<i64>,
 }
 
@@ -168,6 +188,7 @@ fn writer_of(w: Writer) -> u8 {
         Writer::Tour => 1,
         Writer::Agent => 2,
         Writer::Peer => 3,
+        Writer::Plugin => 4,
     }
 }
 
@@ -176,6 +197,7 @@ fn writer_from(w: u8) -> Writer {
         1 => Writer::Tour,
         2 => Writer::Agent,
         3 => Writer::Peer,
+        4 => Writer::Plugin,
         _ => Writer::You,
     }
 }
@@ -229,6 +251,7 @@ impl Track {
             writer: writer_from(k.writer),
             serial: (k.flags & SERIAL != 0).then_some(k.serial),
             player: (k.flags & PLAYER != 0).then_some(k.player),
+            device: self.devices.get(&(i as u32)).cloned(),
         }
     }
 
@@ -275,6 +298,9 @@ impl Track {
             }
         };
         let i = self.len;
+        if let Some(d) = e.device {
+            self.devices.insert(i as u32, d);
+        }
         let number = e.value.as_number().filter(|_| e.samples.is_none());
         let (bits, kind) = match number {
             Some(n) if n.is_u64() => (n.as_u64().unwrap_or(0), POS),
@@ -320,6 +346,7 @@ impl Track {
                 list.truncate(k);
             }
             self.others.retain(|i, _| (*i as usize) < keep);
+            self.devices.retain(|i, _| (*i as usize) < keep);
         }
         dropped
     }
@@ -427,6 +454,7 @@ mod tests {
             writer: Writer::You,
             serial: Some(1),
             player: None,
+            device: None,
         }
     }
 

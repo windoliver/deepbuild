@@ -84,6 +84,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0043](0043-measured-physics-labs.md): what a measured physics lab's change decides: a press re-bakes the session's worlds, a launch from an anchor is a cut, a spring's half kicks, a logic item's rows of a world's list, balances, and a hit's sound by its contact material's tag.
 - [0044](0044-mech-1-pack.md): the mech@1 pack: its provider's meshes, what a pack kind hands to drivers and rules, the cam's rules, and how the audit reads a built mesh and a pair that moves uniformly
 - [0045](0045-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
+- [0048](0048-device-classes-and-bridges.md): device classes as integer layouts whose bytes ride on the entry, the read region's packing, the class kit at the seal and at install, a bridge's stamping and focus, the device kind's fallback, and the pointer lock parts
 
 ## Open
 

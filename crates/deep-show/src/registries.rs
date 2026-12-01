@@ -71,11 +71,14 @@ impl Hub<'_> {
             .registries
             .iter()
             .map(|r| {
-                let more: Vec<SealedEntry> = from_packs
+                let mut more: Vec<SealedEntry> = from_packs
                     .iter()
                     .filter(|e| e.registry == r.def.name)
                     .cloned()
                     .collect();
+                if r.def.name == deep_canvas_input::device::REGISTRY {
+                    more.extend(self.plugin_classes());
+                }
                 let mut row = r.to_json(&more);
                 // #238: a program entry names its program and the bytes sandbox@1 rewrote it to.
                 for e in row["entries"].as_array_mut().into_iter().flatten() {

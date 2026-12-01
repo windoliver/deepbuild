@@ -6,6 +6,7 @@ import type { SlotFill, SlotKit, SlotKitImpl } from '../slot-types.js';
 import { actionKit } from './action.js';
 import { channelKit } from './channel.js';
 import { checkKindKit } from './check-kind.js';
+import { deviceKit } from './device.js';
 import { environmentKit } from './environment.js';
 import { jobKindKit } from './job-kind.js';
 import { libraryKit } from './library.js';
@@ -18,7 +19,7 @@ import { sourceKit } from './source.js';
 import { stateSourceKit } from './state-source.js';
 import { indexKit } from './wiki-index.js';
 
-export const slotKits = (): SlotKit[] => [checkKindKit(), indexKit(), environmentKit(), sourceKit(), readingSourceKit(), resolverKit(), panelKit(), routeKit(), actionKit(), channelKit(), stateSourceKit(), jobKindKit(), libraryKit(), portKit()] as SlotKit[];
+export const slotKits = (): SlotKit[] => [checkKindKit(), indexKit(), environmentKit(), sourceKit(), readingSourceKit(), resolverKit(), panelKit(), routeKit(), actionKit(), channelKit(), stateSourceKit(), jobKindKit(), libraryKit(), portKit(), deviceKit()] as SlotKit[];
 
 /** The kit's reference fills, one per variant the slot names, fresh. */
 export function cleanFills<F extends SlotFill>(kit: SlotKit<F>): F[] {

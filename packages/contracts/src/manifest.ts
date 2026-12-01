@@ -118,6 +118,14 @@ function checkJobs(jobs: unknown, tools: unknown): ContractIssue[] {
   }
   return found;
 }
+const DEVICE_CLASS = /^(ext\.[a-z0-9][a-z0-9_-]*\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$/;
+function checkDevices(devices: unknown, words: readonly string[]): ContractIssue[] {
+  if (!Array.isArray(devices)) return [issue('type', '/devices', devices)];
+  return devices.flatMap((d, i): ContractIssue[] => {
+    if (typeof d !== 'string' || !DEVICE_CLASS.test(d)) return [issue('pattern', `/devices/${i}`, d)];
+    return words.includes(`device:${d}`) ? [] : [issue('required', '/access/words', `device:${d}`)];
+  });
+}
 function checkSources(sources: unknown, plugin: string): ContractIssue[] {
   if (!Array.isArray(sources)) return [issue('type', '/sources', sources)];
   return sources.flatMap((s, i): ContractIssue[] => {
@@ -149,7 +157,7 @@ export function checkManifest(value: unknown, release = false): Validation {
   // `replaces` are extension.compose@1's (#103). Each sits at the manifest's root, or in its row, so its issues' paths
   // are the manifest's. `jobs` and `job_tools` are the job kinds' and their tools' (#1922).
   const object = typeof value === 'object' && value !== null && !Array.isArray(value);
-  const { templates, environments, state_sources, secrets, sources, conflicts, kernel, signature, leases, host, stability, requires, calls, jobs, job_tools, ...rest } = object ? value as Record<string, unknown> : {};
+  const { templates, environments, state_sources, secrets, sources, conflicts, kernel, signature, leases, host, stability, requires, calls, jobs, job_tools, devices, ...rest } = object ? value as Record<string, unknown> : {};
   const adapters: { at: number; adapter: unknown }[] = [];
   /** Each row's fields beside it, out of the row, by the row's position. */
   const besideRows = (rows: unknown, fields: string[]): unknown[] | undefined => {
@@ -191,6 +199,7 @@ export function checkManifest(value: unknown, release = false): Validation {
     ...(templates === undefined ? [] : checkTemplates(templates)),
     ...(environments === undefined ? [] : checkEnvironments(environments)),
     ...checkJobs(jobs, job_tools),
+    ...(devices === undefined ? [] : checkDevices(devices, (value as Manifest).access?.words ?? [])),
     ...(state_sources === undefined ? [] : checkEnvironments(state_sources, 'state_sources')),
     ...(secrets === undefined ? [] : checkSecrets(secrets)),
     ...(sources === undefined ? [] : checkSources(sources, (value as Manifest).id.slice((value as Manifest).id.indexOf('/') + 1))),

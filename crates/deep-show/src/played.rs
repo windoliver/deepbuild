@@ -322,6 +322,7 @@ impl Hub<'_> {
                     writer: Writer::You,
                     serial: Some(serial as u32),
                     player: None,
+                    device: None,
                 };
                 appended = Some(entry.to_json());
                 self.tracks

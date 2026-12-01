@@ -56,7 +56,7 @@ export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFil
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
-import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
+import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { tally, type Tally } from './tally.js';
 import type { Plant } from './plants.js';
@@ -2152,7 +2152,7 @@ class Host implements ExtensionHost {
         quiet();
         return this.readNow(ext, args[0]);
       default:
-        throw Error(`${method} isn't wired into this host yet`);
+        return registerDevice(ext, method, args);
     }
   }
   /**

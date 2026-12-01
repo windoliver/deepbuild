@@ -164,6 +164,78 @@
     }
   },
   {
+    "method": "deep.registerDevice",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#207",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "",
+    "params": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "pattern": "^(ext\\.[a-z0-9][a-z0-9_-]*\\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$"
+        },
+        "bridge": {
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "u8",
+                  "i8",
+                  "u16",
+                  "i16",
+                  "u32",
+                  "i32"
+                ]
+              }
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "range": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "max_per_step": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "class": {
+              "type": "string",
+              "enum": [
+                "document",
+                "viewer"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "class",
+        "bridge"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.registerEnvironment",
     "variants": null,
     "since": "R1",

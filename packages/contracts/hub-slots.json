@@ -235,5 +235,17 @@
       "sends-on-seek"
     ],
     "since": "R6"
+  },
+  {
+    "method": "deep.registerDevice",
+    "variant": null,
+    "interface": "device.class@1",
+    "digest": "",
+    "fills": "many, one per class",
+    "kit": "device.class@1",
+    "planted": [
+      "skips-range"
+    ],
+    "since": "R6"
   }
 ]

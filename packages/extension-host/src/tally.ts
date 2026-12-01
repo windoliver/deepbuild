@@ -1,5 +1,6 @@
 import { hubSlots } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
+import { devicesOf } from './devices.js';
 import type { Ext } from './host-types.js';
 import type { ScheduleDecl } from './schedule-types.js';
 
@@ -20,6 +21,7 @@ const HELD: Record<string, (ext: Ext, variant: string | null) => number> = {
   'deep.registerChannel': (ext) => ext.channels.size,
   'deep.registerStateSource': (ext) => ext.stateSources.length,
   'deep.registerPort': (ext) => ext.ports.size,
+  'deep.registerDevice': (ext) => devicesOf(ext).size,
 };
 
 async function running(record: RecordStore, run: string | null): Promise<number> {

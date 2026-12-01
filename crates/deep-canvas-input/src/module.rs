@@ -4,6 +4,8 @@
 
 use deep_canvas::registry::{Implementation, Manifest, Module, Range, Registrar, Semver};
 
+use crate::classes::{self, Fault};
+use crate::device;
 use crate::kit;
 use crate::session::Planted;
 
@@ -58,6 +60,27 @@ pub fn planted(name: &str) -> Option<Module> {
                 ..Planted::default()
             })
         },
+        "keyboard_skips_fallback" => |r| {
+            register_with(r, |kind| Planted {
+                keyboard_skips_fallback: kind == crate::kit::DEVICE,
+                ..Planted::default()
+            })
+        },
+        "device_bridge_serial" => |r| {
+            register_with(r, |_| Planted {
+                device_bridge_serial: true,
+                ..Planted::default()
+            })
+        },
+        "device_hardware_no_serial" => |r| {
+            register_with(r, |_| Planted {
+                device_hardware_no_serial: true,
+                ..Planted::default()
+            })
+        },
+        "pen_pressure_f32" => |r| register_all(r, |_| Planted::default(), Fault::PenF32),
+        "class_129_bytes" => |r| register_all(r, |_| Planted::default(), Fault::Wide129),
+        name if PLANTED.contains(&name) => register,
         _ => return None,
     };
     Some(Module {
@@ -66,10 +89,20 @@ pub fn planted(name: &str) -> Option<Module> {
     })
 }
 
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 13] = [
     "drag_along_recompute",
     "tool_stamps_you",
     "point_no_keyboard",
+    "keyboard_skips_fallback",
+    "device_bridge_serial",
+    "device_hardware_no_serial",
+    "pen_pressure_f32",
+    "class_129_bytes",
+    "midi_stamps_at_arrival_frame",
+    "replay_reads_device",
+    "opens_without_backend",
+    "class_kit_skips_range",
+    "macos_cursor_attached",
 ];
 
 pub fn started_as(twin: &str) -> Option<&'static str> {
@@ -82,9 +115,16 @@ fn register(r: &mut Registrar) {
 }
 
 fn register_with(r: &mut Registrar, planted: fn(&str) -> Planted) {
-    r.registry(kit::registry());
+    register_all(r, planted, Fault::None);
+}
+
+fn register_all(r: &mut Registrar, planted: fn(&str) -> Planted, fault: Fault) {
+    r.registry(kit::registry_with(planted(kit::DEVICE)));
     for (name, value) in kit::entries(planted) {
         r.entry(kit::REGISTRY, name, value, "R6");
+    }
+    for (name, value) in classes::entries(fault) {
+        r.entry(device::REGISTRY, &name, value, "R6");
     }
 }
 

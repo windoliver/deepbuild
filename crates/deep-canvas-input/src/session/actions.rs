@@ -51,6 +51,7 @@ impl Session {
                 writer: Writer::You,
                 serial: Some(wrote.serial),
                 player: None,
+                device: None,
             });
         }
         json!({"appended": appended, "dropped": dropped})

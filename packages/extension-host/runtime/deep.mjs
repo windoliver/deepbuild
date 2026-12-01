@@ -17,6 +17,7 @@ export const API = Object.freeze([
   // #210: a port the package answers: the entries and rows it takes, the sources it gives for a document's `in`,
   // and whether its gear makes sound. The app's Connect prompt names it; it opens nothing by itself.
   { method: 'deep.registerPort', needs: null },
+  { method: 'deep.registerDevice', needs: null },
   // #364: a handle for a secret the manifest names, never its value.
   { method: 'deep.secret', needs: null },
   { method: 'deep.registerEnvironment', needs: null },

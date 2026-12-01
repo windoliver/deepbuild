@@ -178,9 +178,14 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
     let check = match c.get("check") {
         None => None,
         Some(v) => Some(
-            ["logic.determinism", "logic.tuning", "prompt.agree"]
-                .into_iter()
-                .find(|k| v.as_str() == Some(*k))?,
+            [
+                "logic.determinism",
+                "logic.tuning",
+                "prompt.agree",
+                "input.replay",
+            ]
+            .into_iter()
+            .find(|k| v.as_str() == Some(*k))?,
         ),
     };
     let steps = c
@@ -739,6 +744,7 @@ impl Hub<'_> {
         // #542: its text fields.
         self.fields_into(panel, form);
         self.camera_into(panel, form);
+        self.devices_into(panel, form);
         // #298: the pointer's place over each item a driver's `hover_at` names.
         self.hover_at_into(panel, form);
         let Some(v) = self.scopes.get(panel).map(|s| &s.picks) else {
@@ -1001,6 +1007,9 @@ impl Hub<'_> {
             let h = crate::matched::replay_hashes(piece.clone(), (&doc, &read), &cfg, l.steps);
             out["hashes"] = h.map_or_else(|e| e, |h| json!(h));
         }
+        if l.check == Some("input.replay") {
+            out["check"] = input_replay(&piece, &read, &hashes, l.steps, planted);
+        }
         if l.check == Some("logic.tuning") {
             out["check"] = self.tuning_check(&form, &read, &piece, &entries, l.steps);
         }
@@ -1077,5 +1086,39 @@ impl Hub<'_> {
                 "recorded": first[k][&item.id], "replayed": hashes[k][&item.id], "entry": entry, "inputs": read}));
         }
         failures
+    }
+}
+fn input_replay(
+    piece: &Rc<deep_logic::piece::Piece>,
+    read: &[Value],
+    recorded: &[Value],
+    steps: i64,
+    planted: deep_logic::Planted,
+) -> Value {
+    let reading = crate::input::device::planted("replay_reads_device");
+    let entries: Vec<Entry> = crate::input::device::replayed(read, reading)
+        .iter()
+        .filter_map(Entry::parse)
+        .collect();
+    let mut rec = Record::default();
+    let ran = World::new(
+        piece.clone(),
+        track_of(&entries),
+        false,
+        planted,
+        &mut rec,
+        None,
+    );
+    let Ok(mut world) = ran else {
+        return json!({"kind": "input.replay", "verdict": "FAIL", "failures": [{"why": "the recorded track doesn't replay"}]});
+    };
+    let (replayed, _) = step_rows(&mut world, &mut rec, piece, steps, true);
+    let differs = (replayed.iter().zip(recorded))
+        .find(|(r, h)| r["hash"] != **h)
+        .map(|(r, h)| json!({"step": r["step"], "recorded": h, "replayed": r["hash"],
+            "why": format!("step {} replays from the input track to another state than the record holds", r["step"])}));
+    match differs {
+        Some(f) => json!({"kind": "input.replay", "verdict": "FAIL", "failures": [f]}),
+        None => json!({"kind": "input.replay", "verdict": "PASS", "failures": []}),
     }
 }

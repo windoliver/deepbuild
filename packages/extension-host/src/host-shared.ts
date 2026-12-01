@@ -75,3 +75,4 @@ export function stretchable<T>(ms: number, what: string, work: Promise<T>): { do
     },
   };
 }
+export { registerDevice } from './devices.js';
