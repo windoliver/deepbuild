@@ -1,0 +1,11 @@
+The two integration tests of crates/deep-show/tests/document_changes.rs, run on the PR's earlier row and reader (commit e3f236c82's crates/deep-show/src/verdict/changes.rs and crates/deep-canvas/src/changes.rs), each failing for the gap it covers:
+
+test another_writers_marker_is_not_read_as_the_working_agents ... FAILED
+test a_field_no_op_sets_is_put_back_by_a_delete_and_a_create ... FAILED
+thread 'another_writers_marker_is_not_read_as_the_working_agents' (38380297) panicked at crates/deep-show/tests/document_changes.rs:119:5:
+assertion `left == right` failed: {"id":"req:01JC3224Q00000000000000001","kind":"document.changes","machines":"any","determinism":"exact","issues":[{"check":"document.changes","code":"document.changed_outside","severity":"error","doc":"01JC3224D00000000000000001","ids":["beta_cue"],"path":"markers/beta_cue/t","actual":"changed","what":"the entry changed since the bound's revision, and the bound doesn't name it","fix":"Set the entry back to what it held at the bound's revision; a change the task needs there is the definition's to allow."}],"result":"FAIL","results":[{"doc":"01JC3224D00000000000000001","id":"beta_cue","path":"markers/beta_cue/t"}],"changed":["beta_cue"],"created":[],"removed":[],"unchanged":["a","alpha_cue"],"timing":{"check_ms":0.2195}}
+  left: String("FAIL")
+ right: "PASS"
+thread 'a_field_no_op_sets_is_put_back_by_a_delete_and_a_create' (38380296) panicked at crates/deep-show/tests/document_changes.rs:167:43:
+the fix as patch ops
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.57s

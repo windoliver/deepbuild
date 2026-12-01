@@ -184,7 +184,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### check.kind.doc@1
 
-- document.validate, document.budget, document.frame_time, document.layout, document.determinism, geometry.audit, geometry.shape, geometry.attributes, film.audit, film.flicker, film.layout, honest_numbers, kind_rules, shot_length, camera_grammar, ends, text_led, look_lock, recipes, numbers_in_script, caption_band, motion_share, accents, not_example, silences, sound_coverage, sound_bridges, mix.balance, sound_lock
+- document.validate, document.budget, document.frame_time, document.layout, document.determinism, document.changes, geometry.audit, geometry.shape, geometry.attributes, film.audit, film.flicker, film.layout, honest_numbers, kind_rules, shot_length, camera_grammar, ends, text_led, look_lock, recipes, numbers_in_script, caption_band, motion_share, accents, not_example, silences, sound_coverage, sound_bridges, mix.balance, sound_lock
 
 ### column.source@1
 
