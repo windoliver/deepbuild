@@ -286,3 +286,11 @@ harness = false
 [[test]]
 name = "acceptance_2661"
 path = "../../tests/acceptance/2661/app/main.rs"
+
+# Issue #4157: the setup screen finds an agent's installer row by install.json's platform name, written blind in
+# tests/acceptance/4157. Each reading of the screen runs in a process of its own, with its own HOME, so no libtest
+# harness.
+[[test]]
+name = "acceptance_4157"
+path = "../../tests/acceptance/4157/app/setup.rs"
+harness = false

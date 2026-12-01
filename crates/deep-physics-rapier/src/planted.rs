@@ -101,8 +101,6 @@ impl Rapier {
     }
 }
 
-/// #3443's test build: as step 11 starts, body `nan_velocity`'s linear velocity goes non-finite and
-/// body `nan_shape`'s shape use 1 becomes a ball of non-finite radius.
 #[cfg(feature = "test-nan-plant")]
 impl Rapier {
     pub(crate) fn plant_nan(&mut self) {

@@ -79,8 +79,7 @@ use deep_canvas::gauge::Kept;
 use crate::albedo::{dfg_table, sheen_table};
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
-pub use crate::mesh::tangents_derived;
-pub use crate::mesh::{geometry, vertices};
+pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,

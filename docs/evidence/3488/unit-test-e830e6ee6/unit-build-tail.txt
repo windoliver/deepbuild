@@ -1,0 +1,5 @@
+   Compiling deep-marks-raster v0.0.0 (/var/tmp/prq/t3488h/crates/deep-marks-raster)
+   Compiling deep-canvas-input v0.0.0 (/var/tmp/prq/t3488h/crates/deep-canvas-input)
+   Compiling deep-replica v0.0.0 (/var/tmp/prq/t3488h/crates/deep-replica)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 46m 10s
+  Executable unittests src/live.rs (target/debug/deps/deep_live-66fc38b2735c5113)
