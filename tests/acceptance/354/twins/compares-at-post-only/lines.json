@@ -5,7 +5,7 @@
         "    if (!ended && !turn && this.o.now() - (this.compared.get(me.id) ?? 0) < COMPARE_AGAIN_MS) return;"
       ],
       "wrong": [
-        "    if (!ended || meta.event !== 'PostToolUse') return;"
+        "    if (!ended || meta.event !== 'PostToolUse' || COMPARE_AGAIN_MS < 0) return;"
       ]
     },
     {

@@ -5,7 +5,7 @@
         "    for (const lease of leases) for (const top of new Set([me.top, lease.holder.top])) (tops.get(top) ?? tops.set(top, { top, leases: [] }).get(top)!).leases.push({ id: lease.id, key: lease.key });"
       ],
       "wrong": [
-        "    for (const lease of leases) for (const top of new Set([lease.holder.top])) (tops.get(top) ?? tops.set(top, { top, leases: [] }).get(top)!).leases.push({ id: lease.id, key: lease.key });"
+        "    for (const lease of leases) for (const top of new Set([lease.holder.top, me.top].slice(0, 1))) (tops.get(top) ?? tops.set(top, { top, leases: [] }).get(top)!).leases.push({ id: lease.id, key: lease.key });"
       ]
     }
   ]
