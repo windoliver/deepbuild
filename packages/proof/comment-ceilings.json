@@ -1,0 +1,13 @@
+{
+  "packages/proof/fixtures/kani/src/lib.rs": 2,
+  "packages/proof/fixtures/kani/src/proofs.rs": 4,
+  "packages/proof/src/check.ts": 2,
+  "packages/proof/src/index.ts": 18,
+  "packages/proof/src/kani.ts": 20,
+  "packages/proof/src/kit.ts": 16,
+  "packages/proof/src/lean.ts": 25,
+  "packages/proof/src/run.ts": 25,
+  "packages/proof/src/types.ts": 21,
+  "packages/proof/test/kani.test.ts": 3,
+  "packages/proof/test/outcome.test.ts": 3
+}
