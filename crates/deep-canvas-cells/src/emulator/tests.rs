@@ -228,3 +228,18 @@ fn a_cursor_saved_anywhere_restores_inside_the_grid_after_any_resize() {
         }
     }
 }
+
+#[test]
+fn a_line_inserted_or_deleted_after_a_full_line_ends_the_wait_to_wrap() {
+    let cases: [(&[u8], [&str; 3]); 2] = [
+        (b"\x1b[L", ["   y", "abcd", ""]),
+        (b"\x1b[M", ["   y", "", ""]),
+    ];
+    for (edit, rows) in cases {
+        let mut t = Terminal::new(4, 3, 0);
+        t.feed(b"abcd");
+        t.feed(edit);
+        t.feed(b"y");
+        assert_eq!(text(&t), rows);
+    }
+}

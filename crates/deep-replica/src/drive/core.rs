@@ -74,6 +74,16 @@ impl Page {
 }
 
 /// A terminal the core hosts for a session, and your cell selection on it.
+struct Term {
+    term: Terminal,
+    /// Every byte sent to the program since it opened.
+    input: Vec<u8>,
+    revision: u64,
+    selection: Option<((u16, u16), (u16, u16))>,
+    pressing: bool,
+    update_opened: Option<(u64, i64)>,
+}
+
 impl Term {
     fn close_update_held_past(&mut self, now: i64) {
         if self
@@ -85,16 +95,6 @@ impl Term {
             self.revision += 1;
         }
     }
-}
-
-struct Term {
-    term: Terminal,
-    /// Every byte sent to the program since it opened.
-    input: Vec<u8>,
-    revision: u64,
-    selection: Option<((u16, u16), (u16, u16))>,
-    pressing: bool,
-    update_opened: Option<(u64, i64)>,
 }
 
 /// The text a page draws, as the scope reads it.

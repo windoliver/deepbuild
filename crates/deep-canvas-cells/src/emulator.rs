@@ -1036,9 +1036,10 @@ impl Terminal {
     }
 
     fn shift_lines(&mut self, n: i32) {
-        let s = self.screen();
+        let s = self.screen_mut();
         let (y, top, bottom) = (s.y, s.top, s.bottom);
         if (top..=bottom).contains(&y) {
+            s.pending_wrap = false;
             self.scroll_rows(y, bottom, n, false);
         }
     }
