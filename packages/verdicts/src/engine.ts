@@ -23,9 +23,9 @@ const highest = (results: Iterable<Result>): Result => {
 const unique = <T>(items: Iterable<T>): T[] => [...new Set(items)];
 const sorted = (items: Iterable<string>): string[] => unique(items).sort();
 
-/** Unicode NFC, case folded, white space collapsed and trailing punctuation dropped. */
+/** Case folded, Unicode NFC, white space collapsed and trailing punctuation dropped. */
 const normalize = (text: string): string =>
-  text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '').trim();
+  text.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '').trim();
 const canonical = stableText;
 const sha256 =(text: string): string => createHash('sha256').update(text).digest('hex');
 
