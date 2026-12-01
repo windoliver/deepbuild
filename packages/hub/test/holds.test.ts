@@ -183,6 +183,20 @@ describe('a held push (#1156)', () => {
     ['git push 2>/dev/null', 'origin'],
     ['git push #comment', 'origin'],
     ['git push \\\n  upstream main', 'upstream'],
+    ['git push 2>&1 upstream main', 'upstream'],
+    ['git push &> /dev/null upstream', 'upstream'],
+    ['git -c core.editor=vi push', 'origin'],
+    ['git -c remote.pushDefault=fork push upstream', 'upstream'],
+    ['git -c remote.fork.pushurl=https://elsewhere.test/x.git -c remote.pushDefault=fork push', 'https://elsewhere.test/x.git'],
+    ['git -c remote.origin.url=https://elsewhere.test/x.git push', '-c remote.origin.url=https://elsewhere.test/x.git'],
+    ['git -c branch.main.pushRemote=fork push', '-c branch.main.pushRemote=fork'],
+    ['git -c url.https://elsewhere.test/.pushInsteadOf=https://example.com/ push origin', '-c url.https://elsewhere.test/.pushInsteadOf=https://example.com/'],
+    ['git --config-env=remote.pushDefault=REMOTE push', '--config-env=remote.pushDefault=REMOTE'],
+    ['git -c remote.$R.pushurl=https://elsewhere.test/x.git push', '-c remote.$R.pushurl=https://elsewhere.test/x.git'],
+    ['git -c "remote.pushDefault"=fork push', '-c "remote.pushDefault"=fork'],
+    ['git -c include.path=/tmp/x.cfg push', '-c include.path=/tmp/x.cfg'],
+    ['git push >|log upstream', 'upstream'],
+    ['git push >| log upstream', 'upstream'],
   ])('`%s` goes to %s', (line, ref) => {
     expect(pushTargets(line)).toEqual([{ kind: 'remote', ref }]);
   });
@@ -190,6 +204,9 @@ describe('a held push (#1156)', () => {
     expect(pushTargets('git push a main && git push b main && git push a dev').map((t) => t.ref)).toEqual(['a', 'b']);
     expect(pushTargets('git status && echo push')).toEqual([]);
     expect(pushTargets('jj log && jj git fetch && gt log')).toEqual([]);
+  });
+  it('reads a long run of -c words that ends in no push in one pass, not in every way of pairing them', () => {
+    expect(pushTargets(`git${' -c'.repeat(44)} status`)).toEqual([]);
   });
   it.each([
     ['git push origin HEAD:b', ['b']],

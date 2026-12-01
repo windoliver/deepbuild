@@ -1,4 +1,4 @@
-# 0038: The canvas lint reads a carried release as the package its listing audits
+# 0039: The canvas lint reads a carried release as the package its listing audits
 
 Status: proposed with PR 4079, for the owner's merge. It changes what a check reads, so the merge is the approval.
 

@@ -502,7 +502,7 @@ pub(super) fn asset_mesh(
 
 /// An item's level of detail (#425): its `lod` bands and, for a mesh the simplify job gave
 /// levels, those levels keyed off its `hash`; none when it has neither.
-pub(super) fn lod_of(
+pub(crate) fn lod_of(
     item: &Value,
     path: &str,
     bounds: [Vec3; 2],
