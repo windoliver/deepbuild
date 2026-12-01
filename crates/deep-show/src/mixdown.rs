@@ -187,9 +187,9 @@ pub fn planted_of(scenario: &Scenario, live: bool) -> MixPlanted {
         synth_ring_drops_oldest: module("synth_ring_drops_oldest"),
         // #204's export plant is set by the export alone.
         synth_block_64: false,
-        air_cutoff_linear_in_hertz: deep_canvas_media::planted("air_cutoff_linear_in_hz"),
-        air_dulls_behind: deep_canvas_media::planted("air_dulls_voice_behind"),
-        air_restarts_at_seek: deep_canvas_media::planted("air_filter_restarts_at_seek"),
+        air_cutoff_linear_in_hertz: module("air_cutoff_linear_in_hz"),
+        air_dulls_behind: module("air_dulls_voice_behind"),
+        air_restarts_at_seek: module("air_filter_restarts_at_seek"),
     }
 }
 
@@ -757,7 +757,7 @@ impl Hub<'_> {
                                 Err(e) => return e,
                             };
                             if live_clock || planning.silence_ending_at(*from, &mut again.strips) {
-                                let planted = planted_of(self.scenario.planted, false);
+                                let planted = planted_of(self.scenario, false);
                                 player = Player::new(Arc::new(again), planted);
                             }
                         }

@@ -866,7 +866,6 @@ impl Hub<'_> {
             readings.iter().map(|r| (&r.plan, &r.occs[..])).collect();
         let planned = spawn::plan_all(&folded, |s, k| readings[s].length(k), twists);
         let bus = master;
-        let plants = crate::mixdown::synth::Plants::now();
         let mut planning = Planning::default();
         for (r, voices) in readings.iter().zip(&planned) {
             let (sid, rows, index, templates) = (r.sid, r.rows, &r.index, &r.templates);
