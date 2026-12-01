@@ -26,6 +26,7 @@ const whole = (v: unknown): number => (typeof v === 'number' && Number.isSafeInt
 const grouped = (n: number): string => n.toLocaleString('en-US');
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 const dollars = (usd: number): string => `$${usd.toFixed(usd < 1 ? 4 : 2)}`;
+const percentText = (n: number): string => String(n >= 1 ? Math.round(n) : Number(n.toPrecision(2)));
 
 function codexCounts(usage: unknown): Tokens | undefined {
   if (!isObj(usage) || typeof usage.input_tokens !== 'number') return undefined;
@@ -41,6 +42,7 @@ function countCodex(rollouts: readonly string[]): Counted {
   let current: { tokens: Tokens; spent: boolean; torn: boolean } | undefined;
   let model = 'unknown';
   for (const rollout of rollouts) {
+    before = undefined;
     for (const text of rollout.split('\n')) {
       if (!text.trim()) continue;
       let e: unknown;
@@ -69,6 +71,7 @@ function countCodex(rollouts: readonly string[]): Counted {
 
 function countClaude(texts: readonly string[]): Counted {
   const { totals, turns, cost, messages } = countTexts(texts);
+  if (!texts.length) return { tokens: zero(), turns: [{ turn: 'transcript', tokens: NOT_CAPTURED }], cost, messages };
   return { tokens: { input: totals.input, output: totals.output, cache_write: totals.cache_write, cache_read: totals.cache_read }, turns: turns.map((t) => ({ turn: t.turn, tokens: t.usage ?? NOT_CAPTURED })), cost, messages };
 }
 
@@ -83,15 +86,16 @@ function channelOf(s: UsageSession): { on_plan: boolean; channel: Channel } {
   return { on_plan, channel: mode === 'api_key' ? 'API key' : mode === 'plan' ? 'plan' : 'not recorded' };
 }
 
-const count = (s: UsageSession): Counted => (s.agent === 'codex' ? countCodex(s.transcripts) : countClaude(s.transcripts));
+const count = (s: UsageSession): Counted => (s.agent === 'codex' && s.transcripts.length ? countCodex(s.transcripts) : countClaude(s.transcripts));
 const countsToward = (s: { on_plan: boolean; channel: Channel }): boolean => s.on_plan && s.channel === 'plan';
 const tokenText = (t: Tokens): string => `${grouped(t.input)} in · ${grouped(t.output)} out · ${grouped(t.cache_write)} cache write · ${grouped(t.cache_read)} cache read`;
 
 export function taskUsage(task: string, sessions: readonly UsageSession[], options: { rates?: Record<string, number> } = {}) {
-  const money = new Map<Channel, { usd: number; priced: boolean; at_least: boolean }>();
+  const money = new Map<Channel, { usd: number; priced: boolean; unpriced: boolean; at_least: boolean }>();
   let tokens = zero();
   let notCaptured = 0;
   let windowShare: number | null = 0;
+  let shareShort = false;
   const rows = sessions.map((s) => {
     const counted = count(s);
     const { on_plan, channel } = channelOf(s);
@@ -99,21 +103,25 @@ export function taskUsage(task: string, sessions: readonly UsageSession[], optio
     tokens = plus(tokens, counted.tokens);
     notCaptured += missing;
     if (countsToward({ on_plan, channel })) {
+      if (missing) shareShort = true;
       for (const m of counted.messages) {
         const rate = options.rates?.[m.model];
         windowShare = windowShare === null || !rate ? null : windowShare + m.tokens / rate;
       }
     }
-    const spent = money.get(channel) ?? { usd: 0, priced: true, at_least: false };
-    money.set(channel, { usd: spent.usd + ('usd' in counted.cost ? counted.cost.usd : 0), priced: spent.priced && 'usd' in counted.cost, at_least: spent.at_least || (counted.cost.basis === 'estimated' && counted.cost.at_least === true) });
+    const spent = money.get(channel) ?? { usd: 0, priced: false, unpriced: false, at_least: false };
+    const usd = 'usd' in counted.cost ? counted.cost.usd : null;
+    const priced = usd !== null;
+    money.set(channel, { usd: spent.usd + (usd ?? 0), priced: spent.priced || priced, unpriced: spent.unpriced || !priced, at_least: spent.at_least || missing > 0 || (counted.cost.basis === 'estimated' && counted.cost.at_least === true) });
     const line = [s.session, channel, `${tokenText(counted.tokens)}, exact`, ...(on_plan ? [] : ['not on a plan']), ...(missing ? [`${plural(missing, 'turn')} ${NOT_CAPTURED}`] : [])].join(' · ');
     return { session: s.session, on_plan, channel, tokens: { ...counted.tokens, exact: true as const }, not_captured: missing, turns: counted.turns, line };
   });
-  const share = windowShare === null || !options.rates ? null : { window: 'five_hour' as const, percent: windowShare, estimate: true as const, text: `about ${windowShare.toPrecision(2)}% of the 5-hour window, an estimate` };
+  const share = windowShare === null || !options.rates ? null : { window: 'five_hour' as const, percent: windowShare, estimate: true as const, text: `${shareShort ? 'at least ' : ''}about ${percentText(windowShare)}% of the 5-hour window, an estimate` };
   const moneyLines = [...money].map(([channel, m]) => {
     const basis = channel === 'API key' ? 'charged' as const : 'estimate' as const;
-    const amount = !m.priced ? 'not priced' : `${m.at_least ? 'at least ' : ''}${dollars(m.usd)}`;
-    const said = basis === 'charged' ? `${amount} charged, at list prices` : `${amount} at API prices, an estimate${channel === 'plan' ? ', not a charge' : ''}`;
+    const amount = `${m.at_least || m.unpriced ? 'at least ' : ''}${dollars(m.usd)}`;
+    const priced = basis === 'charged' ? `${amount} charged, at list prices` : `${amount} at API prices, an estimate`;
+    const said = `${m.priced ? priced : 'not priced'}${m.priced && m.unpriced ? ', some of it not priced' : ''}${channel === 'plan' ? ', not a charge' : ''}`;
     return { channel, basis, usd: m.priced ? m.usd : null, text: `${channel}: ${said}` };
   });
   const total = `${tokenText(tokens)}, exact${notCaptured ? `; ${plural(notCaptured, 'turn')} ${NOT_CAPTURED}` : ''}`;
