@@ -555,9 +555,12 @@ impl Hub<'_> {
                 )
             })
             .collect();
-        let mut shown = doc.clone();
-        shown["items"] = Value::Object(targets);
-        match scope.hit(&shown, pos) {
+        let mut shown: Map<String, Value> = (doc.as_object().into_iter().flatten())
+            .filter(|(key, _)| key.as_str() != "items")
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        shown.insert("items".into(), Value::Object(targets));
+        match scope.hit(&Value::Object(shown), pos) {
             Hit::Item(id) => rows.iter().find(|r| r.id == id).cloned(),
             _ => None,
         }
@@ -650,9 +653,12 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
         let appended: Vec<Value> = self
-            .enter(doc, control, value, t, serial)?
+            .enter(doc, control, value.clone(), t, serial)?
             .into_iter()
             .collect();
+        if !appended.is_empty() {
+            self.pick_jumps(doc, control, &value);
+        }
         if self
             .forms
             .get(doc)

@@ -1043,6 +1043,8 @@ for (const name of ['ac1-journeys', 'ac2-reader', 'ac3-reduced', 'ac5-repeat', '
 }
 Object.assign(redrafted, { 'tests/acceptance/2764/proceed-codex-subagent.test.ts': 'tests/acceptance/2764-redraft/' });
 byHand.push('tests/acceptance/2764/proceed-codex-subagent.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/900/ac08-taste.test.ts': 'tests/acceptance/900-redraft-ac8/' });
+byHand.push('tests/acceptance/900/ac08-taste.test.ts');
 
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
@@ -1101,5 +1103,7 @@ byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
 byHand.push('tests/acceptance/669-redraft-1716/', 'tests/acceptance/1156-redraft-1716/', 'tests/acceptance/1716-redraft-ea8fdc65/');
 redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359-redraft-3504/';
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
+Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name) => [`tests/acceptance/486/${name}.test.ts`, 'tests/acceptance/486-redraft-2142/'])));
+byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');
 redrafted['tests/acceptance/945/cross-machine.test.ts'] = 'tests/acceptance/945/redraft-floor-paths/';
 byHand.push('tests/acceptance/945/cross-machine.test.ts');
