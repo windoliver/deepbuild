@@ -50,21 +50,23 @@ fn provided(bytes: &[u8]) -> Option<(Value, Vec<u8>)> {
 }
 
 /// The document's JSON and its binary chunk (empty for a JSON file).
-fn split(bytes: &[u8]) -> Result<(Value, Vec<u8>), Fault> {
+fn split(bytes: &[u8]) -> Result<(Value, Cow<'_, [u8]>), Fault> {
     if bytes.len() > MAX_BYTES {
         return Err(bad("larger than 64 MB"));
     }
     if bytes.get(..4) != Some(b"glTF") {
         return match serde_json::from_slice(bytes) {
-            Ok(json) => Ok((json, Vec::new())),
-            Err(_) => provided(bytes).ok_or_else(|| bad("neither GLB nor glTF JSON")),
+            Ok(json) => Ok((json, Cow::Borrowed(&[]))),
+            Err(_) => provided(bytes)
+                .map(|(doc, bin)| (doc, Cow::Owned(bin)))
+                .ok_or_else(|| bad("neither GLB nor glTF JSON")),
         };
     }
     if u32_at(bytes, 4) != Some(2) {
         return Err(bad("not glTF 2.0"));
     }
     let mut at = 12;
-    let (mut json, mut bin) = (None, Vec::new());
+    let (mut json, mut bin) = (None, Cow::Borrowed(&[][..]));
     while at + 8 <= bytes.len() {
         let len = u32_at(bytes, at).ok_or_else(|| bad("a cut chunk"))? as usize;
         let kind = u32_at(bytes, at + 4).ok_or_else(|| bad("a cut chunk"))?;
@@ -75,7 +77,7 @@ fn split(bytes: &[u8]) -> Result<(Value, Vec<u8>), Fault> {
             0x4E4F_534A => {
                 json = Some(serde_json::from_slice(body).map_err(|_| bad("its JSON chunk"))?)
             }
-            0x004E_4942 => bin = body.to_vec(),
+            0x004E_4942 => bin = Cow::Borrowed(body),
             _ => {}
         }
         at += 8 + len;

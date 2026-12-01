@@ -1089,3 +1089,5 @@ byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
+Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name) => [`tests/acceptance/486/${name}.test.ts`, 'tests/acceptance/486-redraft-2142/'])));
+byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');

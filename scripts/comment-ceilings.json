@@ -581,7 +581,7 @@
   "crates/deep-canvas-scene3d/src/light/chains.rs": 15,
   "crates/deep-canvas-scene3d/src/light/shadowing.rs": 14,
   "crates/deep-canvas-scene3d/src/lod.rs": 78,
-  "crates/deep-canvas-scene3d/src/look.rs": 45,
+  "crates/deep-canvas-scene3d/src/look.rs": 44,
   "crates/deep-canvas-scene3d/src/measure.rs": 67,
   "crates/deep-canvas-scene3d/src/measures.rs": 47,
   "crates/deep-canvas-scene3d/src/mirror.rs": 45,
