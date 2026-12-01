@@ -239,7 +239,7 @@ export class GateRunner {
    */
   async keyed(key: RunKey, run: string, record: RecordedRun, used?: Used): Promise<KeyFacts> {
     const paths = key.paths ?? (this.o.plant === 'key-leaves-out-reads' ? [] : keyPaths(record.read));
-    const id = key.id ?? keyId(key.stem, paths, await contents(key.dir, paths));
+    const id = key.id ?? keyId(key.stem, paths, await contents(key.dir, paths, key.check));
     const facts: KeyFacts = { id, stem: key.stem, paths, claim: key.claim, session: key.session, base: key.base, withheld: key.withheld, plain: plain(record) };
     // A head run that read nothing but its check's own files (its script among them) saw none of the code under test, as
     // a program the tracers can't see into reads nothing they record: its key can't tell a change to that code, so it never carries.
@@ -958,7 +958,7 @@ export class GateRunner {
       shared = !this.onStack(e, dir);
       const stem = await this.stemOf(c, e, c.base, dir);
       const paths = [...new Set(this.ownOf(e))].sort();
-      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, await contents(dir, paths)), paths };
+      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, await contents(dir, paths, check)), paths };
     } catch {
       return;
     }
