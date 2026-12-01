@@ -60,6 +60,7 @@ const RULES = {
   range: { id: 'within-range', rule: 'A published value outside its name\'s range fails play.out_of_range, naming the name, the row, the value and the step.', code: 'play.out_of_range', message: 'passed a value outside its range' },
   always: { id: 'always-holds', rule: 'An always rule false at any step of a run fails playtest.always, naming the run, the step and the values it read there.', code: 'playtest.always', message: 'passed a run that broke an always rule at a step where no goal is judged' },
   order: { id: 'first-before-then', rule: 'An order rule whose then is true at a step before its first ever was fails playtest.order, naming the run and the step.', code: 'playtest.order', message: 'passed a run whose then came before its first' },
+  live: { id: 'played-live', rule: 'A subject that is a tour-only fallback, a video or a still fails playtest.not_live before any run, naming which.', code: 'playtest.not_live', message: 'passed a subject that is not the piece played live' },
   unseen: { id: 'then-seen', rule: 'An order rule whose then is true in no run reads INCONCLUSIVE, naming the rule, never PASS.', code: 'playtest.order', message: 'passed an order rule whose then never happened' },
 } as const;
 type Rule = keyof typeof RULES;
@@ -86,6 +87,7 @@ const fixtures = (): Fixture[] => [
   fixture('planted-range', input('maze', [ROUTE_BOT()], { play: { values: { presses: { name: 'maze.presses', range: [0, 3] } } } }), { outcome: 'failed', rule: 'range' }),
   fixture('planted-always', input('maze', [ROUTE_BOT()], { play: PRESSES, always: [{ name: 'never-two-presses', when: 'presses != 2' }] }), { outcome: 'failed', rule: 'always' }),
   fixture('planted-order', input('maze', [ROUTE_BOT()], { play: PRESSES, order: [{ name: 'won-after-1000-presses', first: 'presses >= 1000', then: 'won' }] }), { outcome: 'failed', rule: 'order' }),
+  fixture('planted-video', input('maze', [ROUTE_BOT()], { subject: { export: { target: 'video', frames: 1800 } } }), { outcome: 'failed', rule: 'live' }),
   fixture('planted-unseen', input('maze', [ROUTE_BOT()], { play: PRESSES, order: [{ name: 'won-before-1000-presses', first: 'won', then: 'presses >= 1000' }] }), { outcome: 'uncounted', rule: 'unseen' }),
 ];
 

@@ -215,7 +215,7 @@ class AsksCore implements Asks {
     if (fresh) await this.consult(handle);
     await this.exclusive(async () => {
       await this.sync();
-      delete this.asks.get(bare(handle))?.consulting;
+      if (fresh) delete this.asks.get(bare(handle))?.consulting;
       await this.settle();
     });
     return handle;
@@ -613,11 +613,10 @@ class AsksCore implements Asks {
     });
   }
 
-  tick(): Promise<void> {
-    return this.exclusive(async () => {
-      await this.sync();
-      await this.settle();
-    });
+  async tick(): Promise<void> {
+    const reopened = await this.exclusive(async () => this.open().filter((a) => a.reopened && delete a.reopened).map((a) => a.handle));
+    for (const handle of reopened) await this.consult(handle).catch(() => undefined);
+    await this.exclusive(async () => { for (const handle of reopened) delete this.asks.get(bare(handle))?.consulting; await this.sync(); await this.settle(); });
   }
 
   batchDue(): Promise<boolean> { return this.exclusive(async () => this.showing.batchDue(this.options.now())); }
@@ -1629,6 +1628,7 @@ class AsksCore implements Asks {
       // When the hub last ran before this core opened (#908): the newest event the core appended among those read so far, of any kind, a stop's hub.stopped included but not the one a start appends for a crash, which carries the start's time.
       const [last] = (await this.options.record.raw(`SELECT max(ts) AS ts FROM events WHERE log_pos <= ${this.cursor} AND writer = 'core' AND NOT (kind = 'hub.stopped' AND json_extract(data, '$.reason') IS 'crashed')`)) as { ts: number | null }[];
       if (last && last.ts !== null) await this.moveAway(last.ts, this.options.now());
+      for (const ask of this.open()) if (!ask.shown && this.covering(ask).length) ask.consulting = ask.reopened = true;
     }
     // Held steps whose hold is over start; one held before the hub started again is withdrawn (#1101).
     await this.endHolds();

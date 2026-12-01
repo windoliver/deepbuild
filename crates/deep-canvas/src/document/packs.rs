@@ -25,7 +25,7 @@ use crate::expr::MAX_NEST;
 use crate::ops;
 use crate::registry::{self, Range, Sealed, Semver};
 use crate::schedule::{canonical, Hasher};
-pub(super) use inputs::input_fault;
+pub(super) use inputs::{input_fault, named};
 pub(super) use moved::{moved_notice, moved_to, removals, removed};
 use parser::Parser;
 
@@ -235,6 +235,8 @@ pub struct KindRule {
     /// expression read once per cue (`cue`), or once per pair (`cue` and an earlier `other`)
     /// when it reads `other`, after the list's times resolve.
     pub over: Option<(String, Template)>,
+    pub refuses: bool,
+    pub names: Vec<(String, Template)>,
 }
 
 /// When a kind rule reads its instance (Pack: kind rules): at rest, at each of its times in
@@ -2359,6 +2361,8 @@ pub fn postfix(text: &str) -> Result<Vec<ExprStep>, String> {
                     name.as_str(),
                     "len"
                         | "sum"
+                        | "least"
+                        | "most"
                         | "unmapped"
                         | "has"
                         | "id"
@@ -2482,7 +2486,9 @@ impl Expr {
                     word(a, bound, out, words);
                 }
             }
-            Expr::Call(name, args) if name == "sum" && args.len() == 4 => {
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
                 args[1].free(bound, out, words);
                 args[2].free(bound, out, words);
                 if let Expr::Name(k) = &args[0] {
@@ -2504,6 +2510,14 @@ impl Expr {
         }
     }
 
+    fn held<'a>(&self, scope: &'a [(String, Value)]) -> Option<&'a Value> {
+        match self {
+            Expr::Name(name) => scope.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v),
+            Expr::Member(a, name) => a.held(scope)?.get(name),
+            _ => None,
+        }
+    }
+
     /// Its value: a number, or what a name, index or member reads.
     fn value(&self, scope: &[(String, Value)]) -> Result<Value, String> {
         let n = |x: f64| -> Result<Value, String> {
@@ -2522,21 +2536,35 @@ impl Expr {
                 .map(|(_, v)| v.clone())
                 .ok_or_else(|| format!("`{name}` is not in scope")),
             Expr::Index(a, i) => {
-                let list = a.value(scope)?;
+                let owned;
+                let list = match a.held(scope) {
+                    Some(held) => held,
+                    None => {
+                        owned = a.value(scope)?;
+                        &owned
+                    }
+                };
                 let k = i.eval(scope)?;
                 let item = list
                     .as_array()
                     .filter(|_| k >= 0.0 && k.fract() == 0.0)
                     .and_then(|l| l.get(k as usize));
                 item.cloned()
-                    .ok_or_else(|| format!("no element {k} of `{}`", shown(&list)))
+                    .ok_or_else(|| format!("no element {k} of `{}`", shown(list)))
             }
             Expr::Member(a, name) => {
-                let record = a.value(scope)?;
+                let owned;
+                let record = match a.held(scope) {
+                    Some(held) => held,
+                    None => {
+                        owned = a.value(scope)?;
+                        &owned
+                    }
+                };
                 record
                     .get(name)
                     .cloned()
-                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(&record)))
+                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(record)))
             }
             Expr::Neg(e) => n(-e.eval(scope)?),
             Expr::Not(e) => n(f64::from(u8::from(e.eval(scope)? == 0.0))),
@@ -2719,21 +2747,32 @@ impl Expr {
                     other => Err(format!("`{}` is not a list", shown(&other))),
                 }
             }
-            Expr::Call(name, args) if name == "sum" && args.len() == 4 => {
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
                 let Expr::Name(k) = &args[0] else {
-                    return Err("sum(k, a, b, term) binds a name k".into());
+                    return Err(format!("{name}(k, a, b, term) binds a name k"));
                 };
                 let (a, b) = (args[1].eval(scope)?, args[2].eval(scope)?);
                 if a.fract() != 0.0 || b.fract() != 0.0 || b - a + 1.0 > MAX_SUM {
-                    return Err(format!("a sum runs over at most {MAX_SUM} whole k"));
+                    return Err(format!("a {name} runs over at most {MAX_SUM} whole k"));
                 }
                 let mut inner = scope.to_vec();
-                let mut total = 0.0;
+                let mut total = match name.as_str() {
+                    "least" => f64::INFINITY,
+                    "most" => f64::NEG_INFINITY,
+                    _ => 0.0,
+                };
                 // Counted, not stepped: past 2^53 `i + 1.0` is `i`, and a stepped loop never ends.
                 let terms = (b - a + 1.0).max(0.0) as u64;
                 for j in 0..terms {
                     inner.push((k.clone(), number(a + j as f64)));
-                    total += args[3].eval(&inner)?;
+                    let term = args[3].eval(&inner)?;
+                    total = match name.as_str() {
+                        "least" => total.min(term),
+                        "most" => total.max(term),
+                        _ => total + term,
+                    };
                     inner.pop();
                 }
                 n(total)

@@ -357,6 +357,23 @@ pub fn graph_in(doc: &Value, use_: &Value) -> Result<Vec<Vec<u8>>, (String, Stri
     Ok(out)
 }
 
+pub fn tables(use_: &Value) -> Result<Vec<Vec<u8>>, String> {
+    let mut out = Vec::new();
+    for given in use_["tables"].as_array().into_iter().flatten() {
+        let table = deep_canvas::table::Table::parse(given).map_err(|r| r.to_string())?;
+        let monotone = table.mode == deep_canvas::table::Mode::Monotone;
+        let mut bytes = b"FTAB".to_vec();
+        for word in [1, u32::from(monotone), table.x.len() as u32] {
+            bytes.extend(word.to_le_bytes());
+        }
+        for v in table.x.iter().chain(&table.y) {
+            bytes.extend(v.to_le_bytes());
+        }
+        out.push(bytes);
+    }
+    Ok(out)
+}
+
 /// The built meshes a use's `mesh_in` takes, in the output's byte layout, each before its item's
 /// own transform.
 pub fn meshes(doc: &Value, use_: &Value) -> Result<Vec<Vec<u8>>, String> {

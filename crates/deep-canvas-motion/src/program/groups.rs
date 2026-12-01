@@ -375,6 +375,14 @@ impl Program {
         path: &str,
     ) -> Result<Core, Refused> {
         let mut scope = self.options.scope.clone();
+        let held = doc
+            .get(deep_canvas::table::HELD_BY_ITEMS)
+            .and_then(Value::as_object);
+        for (name, table) in held.into_iter().flatten() {
+            if let Ok(table) = deep_canvas::table::Table::parse(table) {
+                scope.tables.entry(name.clone()).or_insert(table);
+            }
+        }
         let controls = doc.get("controls").and_then(Value::as_object);
         let mut inputs_of: Vec<(&str, CoreInput)> = vars
             .iter()
@@ -780,12 +788,15 @@ impl Program {
                 &format!("{path}/from"),
             )?;
             // The payload fields its columns name.
+            let names_control = |c: &&str| controls.is_some_and(|all| all.contains_key(*c));
             let fields: Vec<&str> = rows
                 .get("columns")
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
                 .filter_map(|(_, c)| c.as_str())
+                .filter(|c| !names_control(c))
+                .map(|c| c.split('.').next().unwrap_or(c))
                 .collect();
             let entries = self
                 .occurrences(&filter, doc, &format!("items/{id}"), &fields)?

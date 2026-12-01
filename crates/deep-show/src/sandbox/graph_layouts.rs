@@ -32,6 +32,28 @@ pub(super) fn written(doc: &Value, graph: &str) -> Option<String> {
 
 type Asked<'a> = (&'a str, &'a Value, Option<&'a Value>);
 
+pub(super) fn graphs_in(
+    doc: &Value,
+    use_: &Value,
+    (gen, id, path): (&str, &str, &str),
+    issues: &mut Vec<Issue>,
+) -> Option<Vec<Vec<u8>>> {
+    match super::providers::graph_in(doc, use_) {
+        Ok(graphs) => Some(graphs),
+        Err((target, why)) => {
+            let mut issue = Issue::envelope(
+                "provider_graph_in",
+                path.to_string(),
+                json!({"provider": gen, "item": target, "of": id}),
+                &format!("provider `{gen}` of item `{id}` can't take the graph `{target}`: {why}"),
+            );
+            issue.ids = vec![target];
+            issues.push(issue);
+            None
+        }
+    }
+}
+
 impl Host {
     pub(super) fn vet_layouts(
         &mut self,

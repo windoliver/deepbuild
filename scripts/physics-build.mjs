@@ -101,11 +101,14 @@ const imported = new Set((symbols ?? '').split('\n').flatMap((line) => {
   return NAMED_APART[symbol] ?? [symbol];
 }));
 const [never, byRow] = [new Set(bothWidths(NEVER_IMPORTED)), new Set([...bothWidths(IMPORTED_BY_ROW), FLOAT_REMAINDER, `${FLOAT_REMAINDER_IN_C}f`])];
+const referenceMac = process.platform === 'darwin' && process.arch === 'arm64';
+const unjudged = [];
 const says = (name) => rows.some((row) => row.function === name && String(row.why ?? '').trim());
 for (const name of [...new Set([...imported, ...rows.map((row) => row.function)])].sort()) {
   if (blocked) break;
   if (imported.has(name) && never.has(name)) fail(name, `${read_from} imports ${name} from the system's math library; a trigonometric, exponential, logarithm or power function goes through the pinned libm, and no row allows one`);
   else if (imported.has(name) && byRow.has(name) && !says(name)) fail(name, `${read_from} imports ${name} from the system's math library, and no row of ${named(rowsFile)} says why it may`);
+  else if (!imported.has(name) && !referenceMac) unjudged.push(name);
   else if (!imported.has(name)) fail(name, `its row in ${named(rowsFile)} is stale: ${read_from} doesn't import ${name}`);
 }
 
@@ -115,4 +118,4 @@ if (fails.length || blocked) {
 }
 const allowed = [...imported].filter((name) => byRow.has(name)).sort();
 const [rapier, flat] = [of('rapier3d')[0], of('rapier2d')[0]];
-console.log(`PASS physics-build: rapier3d ${rapier.version} [${rapier.features.join(', ')}], parry3d ${of('parry3d')[0].version}, rapier2d ${flat.version} [${flat.features.join(', ')}], parry2d ${of('parry2d')[0].version}, none of ${[...new Set(Object.values(REFUSED).flat())].join(', ')}, and no rustflags with target-cpu=native or +fma; ${read_from} imports no trigonometric, exponential, logarithm or power function of the system's math library${allowed.length ? `, and ${allowed.join(', ')} by ${allowed.length === 1 ? 'its row' : 'their rows'}` : ''}`);
+console.log(`PASS physics-build: rapier3d ${rapier.version} [${rapier.features.join(', ')}], parry3d ${of('parry3d')[0].version}, rapier2d ${flat.version} [${flat.features.join(', ')}], parry2d ${of('parry2d')[0].version}, none of ${[...new Set(Object.values(REFUSED).flat())].join(', ')}, and no rustflags with target-cpu=native or +fma; ${read_from} imports no trigonometric, exponential, logarithm or power function of the system's math library${allowed.length ? `, and ${allowed.join(', ')} by ${allowed.length === 1 ? 'its row' : 'their rows'}` : ''}${unjudged.length ? `; NOT JUDGED on ${process.platform} ${process.arch}, which is not the arm64 reference Mac: whether the ${unjudged.length === 1 ? 'row' : 'rows'} for ${unjudged.join(', ')} in ${named(rowsFile)} ${unjudged.length === 1 ? 'is' : 'are'} stale` : ''}`);

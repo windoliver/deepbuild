@@ -1,0 +1,23 @@
+The suite's output on the base (commit 9cfbd1cd7), each file run once through the throttle on the base's own
+deep-show (the full set) and deep-physics, built into <checkout>/target/debug. 3 tests: 1 fails at an assertion of the suite and 2 pass (README: At the base).
+Per file: each test, the first line of each assertion that failed, vitest's count and its exit status.
+
+## sample-accurate.test.ts
+     × #164.a92cdba9 impulses started by nine contact occurrences of a 70 Hz world, inside and across 128-sample quanta, land on exactly their occurrence's sample and nowhere else; a mixer that starts voices per quantum is rejected
+  AssertionError: the film: media_mix answers a mix, not a refusal: {"code":"foley.unbound","job":"foley.hit","what":"spawn knock plays foley.hit, an action alone, but no collection holding its occurrences' item has a material in foley_materials","core":"core@0.0.0","set_digest":"<sha256>"}: expected 'foley.unbound' to be undefine
+Tests  1 failed (1)
+exit 1
+
+## panner-equalpower.test.ts
+ ✓ panner-equalpower.test.ts (1 test)
+   ✓ #164.30d41db3 oracle: upstream's equal-power panner, run on hits spawned at their contact points about the camera (1)
+     ✓ #164.30d41db3 nine hits on a semicircle at unit distance, from full right to full left, each render the equal-power gains of their azimuth on their occurrence's sample; a mix with its channels swapped is rejected
+Tests  1 passed (1)
+exit 0
+
+## distance-inverse.test.ts
+ ✓ distance-inverse.test.ts (1 test)
+   ✓ #164.30d41db3 oracle: upstream's inverse distance model, run on hits spawned at their contact points along the camera's axis (1)
+     ✓ #164.30d41db3 hits at upstream's first nine distances and at 4 m, with distance {model: inverse, ref: 1 m}, each render ref ÷ (ref + rolloff (d − ref)) of their level with no distance; 4 m plays 12.04 dB quieter; the mix with no distance is rejected
+Tests  1 passed (1)
+exit 0
