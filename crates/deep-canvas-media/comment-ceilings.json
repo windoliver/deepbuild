@@ -32,7 +32,7 @@
   "crates/deep-canvas-media/src/ring.rs": 12,
   "crates/deep-canvas-media/src/script.rs": 9,
   "crates/deep-canvas-media/src/shape.rs": 28,
-  "crates/deep-canvas-media/src/spawn.rs": 37,
+  "crates/deep-canvas-media/src/spawn.rs": 36,
   "crates/deep-canvas-media/src/synth/check.rs": 17,
   "crates/deep-canvas-media/src/synth/mod.rs": 13,
   "crates/deep-canvas-media/src/synth/play.rs": 28,
