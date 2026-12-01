@@ -1,0 +1,4 @@
+{
+  "alone": true,
+  "why": "shared: the screen; its files show the real app's window, which must stay uncovered, build deep-app, deep-replica, deep-show and deep-hook, and two of them run #1002's and #994's first-screen suites as child vitest runs"
+}

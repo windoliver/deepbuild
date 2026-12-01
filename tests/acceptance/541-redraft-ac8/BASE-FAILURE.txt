@@ -1,0 +1,61 @@
+tests/acceptance/541-redraft-ac8 run once at base commit b78ab9d336deec8ea72041bf10dfc10913e1c7c6 (no implementation
+of #541), on 2026-11-30 at 13:00 PST, on macOS 27.2 arm64 (18 cores, rustc 1.99.1, Node 24.22.2, vitest 5.0.5), shared
+with other sessions: the one-minute load was 37.12 when the run was asked for and 36.71 when it ended. The owner
+waived the throttle and the lease for this job, so the run was direct. From <checkout>, deep-input already built
+there at the base:
+
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/541-redraft-ac8 --no-file-parallelism
+
+Test Files 1 failed (1); Tests 1 failed (1); Duration 2.84 s; exit 1. No test passes and none is BLOCKED.
+
+Why it fails: the criterion's arithmetic passes first (64, 32, and 56 with outer ignored; line 22). Then, at the
+first reading (raw x 0.9), deep-input refuses the session: {"ok":false,"code":"out_of_range","path":
+"controls/moves/kind"}. The base's input module has no control of kind actions, so no stick entry is reached. The
+failure is the assertion "deep-input plays the session (ok: true)" in helpers.ts, not a typo, a crash in a helper or a
+missing build: cargo build --locked --bin deep-input succeeded and the binary answered.
+
+Not reached at the base: the two entries (64, 0) and (32, 0), and the message that starts "the stick left".
+
+The type-check, `node node_modules/typescript/bin/tsc -p tests/acceptance/541-redraft-ac8/tsconfig.json`, run on the
+same files before the test run, exits 0. No twin was run: its lines are the implementer's.
+
+The run's output, the checkout's path written <checkout>:
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/541-redraft-ac8
+
+ ❯ ac08-outer.test.ts (1 test | 1 failed) 2638ms
+   ❯ AC8 #541.e0eb18c0 a stick's outer edge (1)
+     × AC8 #541.e0eb18c0 with dead_zone 0.2 and outer 0.9, a coarse stick whose raw x holds 0.9 writes 64, and one whose raw x holds 0.55 writes 32; a shaper that ignores outer writes 56 for the first and fails here, the failure naming the stick 165ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac08-outer.test.ts > AC8 #541.e0eb18c0 a stick's outer edge > AC8 #541.e0eb18c0 with dead_zone 0.2 and outer 0.9, a coarse stick whose raw x holds 0.9 writes 64, and one whose raw x holds 0.55 writes 32; a shaper that ignores outer writes 56 for the first and fails here, the failure naming the stick
+AssertionError: the left stick's raw x held at 0.9 with dead_zone 0.2 and outer 0.9 at 60 frames a second: deep-input plays the session (ok: true); it answered {"ok":false,"code":"out_of_range","path":"controls/moves/kind"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ trackOfOneSession helpers.ts:132:122
+    130|   try { parsed = JSON.parse(out[0]!) as JsonValue; } catch { parsed = …
+    131|   const a = obj(parsed, `${what} at 60 frames a second: the answer`);
+    132|   expect(a['ok'], `${what} at 60 frames a second: deep-input plays the…
+       |                                                                                                                          ^
+    133|   return entriesOf(a['track'], `${what} at 60 frames a second: track`);
+    134| }
+ ❯ held ac08-outer.test.ts:17:10
+ ❯ ac08-outer.test.ts:25:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  13:00:55
+   Duration  2.84s (tests 98%, transform 1%, import 1%)
+

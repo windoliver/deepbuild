@@ -602,13 +602,13 @@ fn mesh_row_vs(
     @location(2) row: u32,
     @location(13) uv: vec4<f32>,
     @location(14) tangent: vec4<f32>,
-    @builtin(instance_index) place: u32,
+    @builtin(instance_index) place: u32, @builtin(vertex_index) vertex: u32,
 ) -> MeshOut {
     var e = elements[row];
     if IDS_BY_PLACE {
         e.pick = elements[place].pick;
     }
-    return mesh_out(p, n, e, uv, tangent);
+    return cycled_out(p, n, e, uv, tangent, vertex);
 }
 
 fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec4<f32>) -> MeshOut {

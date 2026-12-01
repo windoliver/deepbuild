@@ -1,0 +1,3 @@
+Nothing was run by the job that wrote this suite. No wrong program was built, and imports.test.ts was not run on
+either twin (twins/reads-only-plain-strings, twins/refuses-own-scripts) or on any other wrong program.
+What each twin is expected to do is in twins/README.md; it is an expectation, not a result.

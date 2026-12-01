@@ -2429,6 +2429,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-canvas-popup"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-canvas-record"
 version = "0.0.0"
 dependencies = [
@@ -2528,6 +2536,10 @@ name = "deep-contracts"
 version = "0.0.0"
 
 [[package]]
+name = "deep-dieline-reader"
+version = "0.0.0"
+
+[[package]]
 name = "deep-effects-render"
 version = "0.0.0"
 dependencies = [
@@ -2550,9 +2562,11 @@ dependencies = [
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [
+ "ash",
  "blake3",
  "deep-canvas",
  "deep-canvas-seams",
+ "libloading",
  "objc2-core-foundation",
  "objc2-core-video",
  "objc2-io-surface",
@@ -2982,6 +2996,7 @@ dependencies = [
  "deep-canvas-media",
  "deep-canvas-motion",
  "deep-canvas-physics",
+ "deep-canvas-popup",
  "deep-canvas-record",
  "deep-canvas-sandbox",
  "deep-canvas-scene3d",
@@ -2990,6 +3005,7 @@ dependencies = [
  "deep-canvas-test-modules",
  "deep-canvas-vector",
  "deep-codecs",
+ "deep-dieline-reader",
  "deep-effects-render",
  "deep-gpu",
  "deep-groups-render",

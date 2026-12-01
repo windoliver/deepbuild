@@ -1,0 +1,19 @@
+export default function (deep: any): void {
+  deep.registerAction('ext.unload-terminals.open', {
+    declares: 'change',
+    input: {
+      type: 'object',
+      properties: { argv: { type: 'array', items: { type: 'string' }, minItems: 1 }, cwd: { type: 'string' }, title: { type: 'string' } },
+      required: ['argv', 'cwd', 'title'],
+      additionalProperties: false,
+    },
+  }, async (input: any) => {
+    const t = await deep.terminal.open({ argv: input.argv, cwd: input.cwd, cols: 80, rows: 24, title: input.title });
+    return { opened: { terminal: t.terminal, run: t.run, pid: t.pid } };
+  });
+
+  deep.registerAction('ext.unload-terminals.list', { declares: 'read', input: { type: 'object' } }, async () => {
+    const terminals: any[] = await deep.terminal.list();
+    return { terminals: terminals.map((t) => ({ terminal: t.terminal, run: t.run, pid: t.pid, title: t.title })) };
+  });
+}

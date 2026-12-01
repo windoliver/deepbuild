@@ -321,7 +321,11 @@ impl<'a> Hub<'a> {
                         reviews[&r.id].clone()
                     }
                     (_, Some(a), _) if !missing && !docs.is_empty() => {
-                        film_row(r, &a.issues, &a.blocked, &a.not_run)
+                        let mut row = film_row(r, &a.issues, &a.blocked, &a.not_run);
+                        if !a.lens.is_empty() {
+                            row["lens"] = json!(a.lens);
+                        }
+                        row
                     }
                     (_, _, Some((f, counters))) if !missing && !docs.is_empty() => {
                         let mut row = match f {
