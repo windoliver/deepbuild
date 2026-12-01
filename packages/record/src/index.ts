@@ -970,7 +970,7 @@ class SqliteRecord implements RecordStore {
   }
 
   /**
-   * The open's rebuild, for a projection whose columns differ (#3544). `replaying` hears how far it is, and it leaves
+   * The open's rebuild, for a projection whose columns differ (#3544) or a fold whose digest does (#1591). `replaying` hears how far it is, and it leaves
    * one reading in `meta`, inside its one commit: the table, the events replayed and the time it took.
    */
   async rebuildStale(): Promise<void> {
