@@ -590,3 +590,21 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     await expect(overruling).rejects.toThrow('refused');
   });
 });
+
+it('a worktree whose own remote is spelled user@host:path places that host and repo as repo, with no warning (#2129)', async () => {
+  const git = repo();
+  execFileSync('git', ['-C', git.path, 'remote', 'add', 'origin', 'git@example.com:octo/shop.git']);
+  await start('SSCP', 'TSCP', git.path);
+  const push: Obj = {
+    kind: 'authority', may_answer: 'trusted_path', question: 'Push the fix?', options: [{ id: 'push', label: 'Push', decision: 'allow' }, { id: 'hold', label: 'Hold', decision: 'deny' }],
+    recommended: null, deadline: T0 + 24 * HOUR, fallback: 'you', default: 'hold', provisional: false, owner: 'you', key: sha('push'), pinned_to: { kind: 'commit', ref: sha('push').slice(0, 40) },
+  };
+  const targets = [{ kind: 'repo', ref: 'octo/shop' }, { kind: 'host', ref: 'example.com' }];
+  const plan = { steps: [{ does: 'Push the branch', changes: ['origin'], undo: 'git push --delete', public: true, cost: 0, targets }], diff: sha('push') };
+  await asks.raise({ writer: 'core', ...who, session: 'SSCP' }, 'effect.push', push, plan);
+  const [proposed] = await events('plan.proposed');
+  expect(((proposed!.data as Obj).targets as Obj[]).map(({ kind, ref, origin, warning }) => ({ kind, ref, origin, warning }))).toEqual([
+    { kind: 'repo', ref: 'octo/shop', origin: 'repo', warning: null },
+    { kind: 'host', ref: 'example.com', origin: 'repo', warning: null },
+  ]);
+});

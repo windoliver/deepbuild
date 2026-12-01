@@ -1,0 +1,30 @@
+{
+  "name": "fall",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "34148c3efc4b545109d920f6ce000702adcc383f5a502d4a1d24293510dacd7f",
+      "step_rate": 120,
+      "writes": {
+        "drop": {
+          "type": "f64"
+        }
+      }
+    }
+  },
+  "track": [],
+  "steps": 120,
+  "expect": {
+    "arrays": {
+      "119": {
+        "drop": [
+          4.905
+        ]
+      }
+    },
+    "tolerance": {
+      "rel": 0.01
+    }
+  },
+  "answer": "The physics behavior kit's free fall, as physics2d.lib@1 holds it: ½gt² with g = 9.81 m/s² and t = 1 s is 4.905 m within 1%, the drop at step 119 of 120 Hz from 10 m up."
+}

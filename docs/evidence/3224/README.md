@@ -2,7 +2,7 @@
 
 Taken on November 30 and December 1, 2026 on a reference Mac (Mac17,10, arm64, 18 cores) shared with other sessions. The one-minute load was 30 to 65 through every run below and the thermal state was "fair", so no timing here is a budget result.
 
-The base is `eebfcf019`. Main was merged in at `6f374693a` (the ADR list conflicted; this change's page took 0045) and again at `4e9963fe9` (the comment ceilings conflicted; `crates/deep-canvas/src/registry/mod.rs` takes main's ceiling less the one comment this change removes). Every run under "On the change" is on the second merge, with the review fixes below.
+The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0047. Every run under "On the change" is on the second merge, with the review fixes below.
 
 ## The blind suite
 

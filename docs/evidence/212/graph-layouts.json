@@ -1,0 +1,40 @@
+{
+ "fixtures": [
+  {
+   "fixture": "layered",
+   "outcome_before": "presented",
+   "outcome_after": "presented",
+   "nodes": 13,
+   "layout_nodes": 1,
+   "every_node_same_on_1_thread": true,
+   "every_node_same_on_8_threads": true
+  },
+  {
+   "fixture": "tie",
+   "outcome_before": "presented",
+   "outcome_after": "presented",
+   "nodes": 7,
+   "layout_nodes": 1,
+   "every_node_same_on_1_thread": true,
+   "every_node_same_on_8_threads": true
+  },
+  {
+   "fixture": "fixed-blocks",
+   "outcome_before": "presented",
+   "outcome_after": "presented",
+   "nodes": 7,
+   "layout_nodes": 1,
+   "every_node_same_on_1_thread": true,
+   "every_node_same_on_8_threads": true
+  },
+  {
+   "fixture": "over_budget",
+   "outcome_before": "presented",
+   "outcome_after": "presented",
+   "nodes": 7,
+   "layout_nodes": 1,
+   "every_node_same_on_1_thread": true,
+   "every_node_same_on_8_threads": true
+  }
+ ]
+}

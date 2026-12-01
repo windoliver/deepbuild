@@ -1,6 +1,7 @@
 // Internal host primitives shared by the loading, source and job seams.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { SlotFill, SlotKit } from '@deepbuild/conformance';
 import type { Connection } from '@deepbuild/record';
 import { after } from '@deepbuild/supervisor';
 
@@ -13,6 +14,15 @@ export function trustedPath(connection: Connection, what: string): void {
   if ((connection.writer !== 'app' && connection.writer !== 'cli') || connection.session !== undefined) {
     throw Error(`${what} only on your trusted path, the app or the CLI, not by ${connection.writer}${connection.session ? ` in session ${connection.session}` : ''}`);
   }
+}
+
+export async function heldToKit<F extends SlotFill>(slot: string, what: string, fill: (revision: number) => F): Promise<string[]> {
+  const { runKit, slotKits } = await import('@deepbuild/conformance');
+  const kit = slotKits().find((k) => k.slot === slot) as SlotKit<F> | undefined;
+  if (!kit) return [`the conformance package ships no ${slot} kit, so its ${what} is unkitted`];
+  const report = await runKit(kit, fill(kit.revision), { parts: ['fixed'] });
+  const failed = report.cases.find((c) => c.outcome !== 'PASS');
+  return report.verdict === 'PASS' ? [] : [`its ${what} reads ${report.verdict} on ${slot}'s kit${failed ? ` at ${failed.id}: ${failed.message}` : ''}`];
 }
 
 /** The host's existing atomic JSON files, kept under extensions/. */
