@@ -1470,8 +1470,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "focused_panel_takes_escape" => Planted::FocusedPanelTakesEscape,
                 "terminal_30_per_second" => Planted::Terminal30PerSecond,
                 "cells_a_frame_late" => Planted::CellsAFrameLate,
-                "cells_one_cell_wide" => Planted::CellsOneCellWide,
-                "cells_draws_mid_update" => Planted::CellsDrawsMidUpdate,
                 "video_shows_late" => Planted::VideoShowsLate,
                 "video_drops_uncounted" => Planted::VideoDropsUncounted,
                 "tab_draws_text" => Planted::TabDrawsText,
@@ -1531,7 +1529,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
-                _ => return None,
+                other => terminal::planted(other)?,
             }),
         },
     };

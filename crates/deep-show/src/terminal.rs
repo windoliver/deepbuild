@@ -126,6 +126,14 @@ impl Term {
     }
 }
 
+pub fn planted(name: &str) -> Option<Planted> {
+    match name {
+        "cells_one_cell_wide" => Some(Planted::CellsOneCellWide),
+        "cells_draws_mid_update" => Some(Planted::CellsDrawsMidUpdate),
+        _ => None,
+    }
+}
+
 fn color_json(c: Color) -> Value {
     match c {
         Color::Default => Value::Null,
