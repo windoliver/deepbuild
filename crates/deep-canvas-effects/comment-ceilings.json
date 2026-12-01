@@ -1,5 +1,5 @@
 {
-  "crates/deep-canvas-effects/src/audit.rs": 8,
+  "crates/deep-canvas-effects/src/audit.rs": 4,
   "crates/deep-canvas-effects/src/check.rs": 95,
   "crates/deep-canvas-effects/src/check/inner.rs": 28,
   "crates/deep-canvas-effects/src/chrome_fx.rs": 60,
@@ -16,7 +16,7 @@
   "crates/deep-canvas-effects/src/interp/inputs.rs": 6,
   "crates/deep-canvas-effects/src/lib.rs": 8,
   "crates/deep-canvas-effects/src/look_finish.rs": 9,
-  "crates/deep-canvas-effects/src/module.rs": 96,
+  "crates/deep-canvas-effects/src/module.rs": 95,
   "crates/deep-canvas-effects/src/particles/bake.rs": 19,
   "crates/deep-canvas-effects/src/particles/births.rs": 11,
   "crates/deep-canvas-effects/src/particles/bounds.rs": 19,
