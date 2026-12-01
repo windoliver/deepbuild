@@ -153,6 +153,7 @@ impl Hub<'_> {
         let toured = (unattended && crate::physics::derives_inputs(form))
             .then(|| crate::tour::entries(form));
         let track = toured.as_deref().unwrap_or(track);
+        self.plant_colliders(form, track)?;
         // #194: what the items fire, baked before the worlds that take it.
         let mut rows = Vec::new();
         for _ in 0..TURNS_MOST {
@@ -180,7 +181,8 @@ impl Hub<'_> {
             track.extend(read);
         }
         track.extend(rows);
-        let compares = deep_play::logic::inline_logic(form, piece, &track, drops)?;
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
         self.compares.borrow_mut().extend(compares);
         Ok(())
     }
@@ -450,7 +452,8 @@ impl Hub<'_> {
 }
 
 /// #1164: the logic twins a scenario's `planted` may name, alone or as a list applied together.
-const PLANTED: [&str; 4] = [
+const PLANTED: [&str; 5] = [
+    "occurrences_drop_offset",
     "restore_zeroes_move_count",
     "check_compares_step_hashes",
     // #1250: the planted piece that reads the wall clock, in the live play and its clip's replica.
@@ -493,3 +496,35 @@ pub(crate) fn copy_fit(form: &Value) -> (Vec<Issue>, f64) {
 }
 
 pub(crate) use deep_play::logic::raised_at;
+
+static SUMS_IN_FINISH_ORDER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn started(mut args: Vec<String>) -> Vec<String> {
+    use deep_canvas::schedule::fixed_blocks::SUMS_IN_FINISH_ORDER as NAME;
+    let mut at = 1;
+    while at + 1 < args.len() {
+        let (flag, value) = (args[at].as_str(), args[at + 1].as_str());
+        if flag == "--verdict" {
+            let Some(verdict) = deep_logic::world::step_blocks::Form::named(value) else {
+                println!("{}", crate::bad_input());
+                std::process::exit(2);
+            };
+            deep_logic::world::step_blocks::answer_as(verdict);
+        } else if flag == "--planted" && value == NAME {
+            SUMS_IN_FINISH_ORDER.store(true, std::sync::atomic::Ordering::Relaxed);
+        } else {
+            at += 2;
+            continue;
+        }
+        args.drain(at..at + 2);
+    }
+    args
+}
+
+pub(crate) fn planted_module(given: Option<String>) -> Option<String> {
+    let planted = SUMS_IN_FINISH_ORDER.load(std::sync::atomic::Ordering::Relaxed);
+    given.or_else(|| {
+        planted.then(|| deep_canvas::schedule::fixed_blocks::SUMS_IN_FINISH_ORDER.to_string())
+    })
+}

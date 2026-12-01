@@ -88,6 +88,7 @@ struct Voice {
     strip: Strip,
     /// Its occurrence's step was replaced and the corrected run hasn't made it again yet.
     unsure: bool,
+    ended: bool,
 }
 
 struct Media {
@@ -106,6 +107,7 @@ struct Media {
     ran_to: i64,
     /// The planted module's own checkpoints: the head and how many voices it had, by step.
     kept: BTreeMap<i64, (i64, usize)>,
+    replan: bool,
 }
 
 impl Media {
@@ -136,6 +138,7 @@ impl Media {
             dirty: false,
             ran_to: 0,
             kept: BTreeMap::new(),
+            replan: false,
         }
     }
 
@@ -145,7 +148,7 @@ impl Media {
 
     /// The voices the spawns plan over the occurrence lists as `rows` hold them, as a live play
     /// plans them (#525): each with its spawn, its row and its strip.
-    fn planned(&self, rows: &[Value]) -> Vec<(String, Value, Strip)> {
+    fn planned(&self, rows: &[Value]) -> Vec<(String, Value, Strip, bool)> {
         let mut lists = Map::new();
         for l in &self.lists {
             lists.insert(l.clone(), json!([]));
@@ -169,12 +172,15 @@ impl Media {
             return Vec::new();
         };
         (info.iter().zip(strips))
-            .filter_map(|(v, strip)| {
+            .filter_map(|(v, mut strip)| {
+                if let Some(air) = strip.emitter.as_mut().and_then(|e| e.air.as_mut()) {
+                    air.send = None;
+                }
                 let spawn = v["spawn"].as_str()?.to_string();
                 let list = d["spawns"][&spawn]["on"]["list"].as_str()?;
                 let k = v["occurrence"].as_u64()? as usize;
                 let row = d["occurrences"][list].get(k)?.clone();
-                Some((spawn, row, strip))
+                Some((spawn, row, strip, v.get("ended_by").is_some()))
             })
             .collect()
     }
@@ -184,32 +190,55 @@ impl Media {
     /// before the first sample a strip hasn't rendered yet.
     fn ran(&mut self, step: i64, until: i64, rows: &[Value]) {
         self.ran_to = self.ran_to.max(until);
-        if !rows.iter().any(|r| r["step"].as_i64() == Some(step)) {
+        let replan = std::mem::take(&mut self.replan);
+        if !replan && !rows.iter().any(|r| r["step"].as_i64() == Some(step)) {
             return;
         }
         let first = (self.head + self.lead) * self.per_sample();
-        for (spawn, row, mut strip) in self.planned(rows) {
-            if row["step"].as_i64() != Some(step) {
+        let mut planned_keys = Vec::new();
+        for (spawn, row, mut strip, ended) in self.planned(rows) {
+            let key = format!("{spawn} {row}");
+            let made_now = row["step"].as_i64() == Some(step);
+            planned_keys.push(key.clone());
+            if let Some(v) = self.voices.iter_mut().find(|v| v.key == key) {
+                if made_now {
+                    v.unsure = false;
+                }
+                let span = if ended {
+                    (strip.start + strip.span - v.strip.start).max(0)
+                } else {
+                    strip.span
+                };
+                let changed = v.ended != ended || (ended && v.strip.span != span);
+                if v.faded.is_none() && changed {
+                    v.strip.span = span;
+                    v.strip.fade_out = strip.fade_out;
+                    v.ended = ended;
+                    self.dirty = true;
+                }
                 continue;
             }
-            {
-                let key = format!("{spawn} {row}");
-                if let Some(v) = self.voices.iter_mut().find(|v| v.key == key) {
-                    v.unsure = false;
-                    continue;
-                }
-                strip.start = strip.start.max(first);
-                let start = strip.start / self.per_sample();
-                self.voices.push(Voice {
-                    key,
-                    spawn,
-                    row: row.clone(),
-                    start,
-                    faded: None,
-                    strip,
-                    unsure: false,
-                });
-                self.dirty = true;
+            if !made_now && strip.start < first {
+                continue;
+            }
+            strip.start = strip.start.max(first);
+            let start = strip.start / self.per_sample();
+            self.voices.push(Voice {
+                key,
+                spawn,
+                row: row.clone(),
+                start,
+                faded: None,
+                strip,
+                unsure: false,
+                ended,
+            });
+            self.dirty = true;
+        }
+        for v in &mut self.voices {
+            let lost_its_line = rows.contains(&v.row) && !planned_keys.contains(&v.key);
+            if lost_its_line && v.faded.is_none() {
+                v.unsure = true;
             }
         }
     }
@@ -217,6 +246,7 @@ impl Media {
     /// A rollback to `step`: the voices of the steps it replaces wait to be made again; the planted
     /// module restores its own checkpoint there.
     fn back(&mut self, step: i64, restores: bool) {
+        self.replan = self.voices.iter().any(|v| v.ended);
         for v in &mut self.voices {
             if v.row["step"].as_i64().is_some_and(|k| k >= step) && v.faded.is_none() {
                 v.unsure = true;
@@ -521,6 +551,7 @@ mod tests {
                 synth: None,
             },
             unsure: false,
+            ended: false,
         });
         m.dirty = true;
         m.ran_to = 1_000_000 * per;
@@ -546,5 +577,82 @@ mod tests {
         assert!(peak(to, to + 2_400) < 1e-3, "and is silent after");
         let ends: Vec<i64> = m.blocks.iter().map(|(f, c)| f + c).collect();
         assert!(m.blocks.iter().skip(1).zip(&ends).all(|((f, _), e)| f == e));
+    }
+
+    fn two_tracks(second: Value) -> (Media, Vec<Value>) {
+        let rate = 48_000;
+        let tone = |hertz: f64| {
+            let sample = |i: i64| {
+                (0.5 * (std::f64::consts::TAU * hertz * i as f64 / rate as f64).cos()) as f32
+            };
+            Arc::new(Source {
+                rate,
+                channels: 1,
+                samples: (0..12 * rate).map(sample).collect::<Vec<f32>>().into(),
+                loop_region: None,
+            })
+        };
+        let track = |asset: &str, pan: i64| {
+            json!({"on": {"list": "music.occurrences", "kinds": [asset]}, "pan": pan,
+                "play": {"src": {"asset": asset}, "in": 0, "out": 12 * FLICKS}})
+        };
+        let mut b = track("b", 1);
+        b["quantize"] = json!({"tempo": 120, "grid": "bar"});
+        b["ends"] = second;
+        let spec = MediaSpec {
+            form: json!({"transport": {"sample_rate": rate}, "spawns": {"a": track("a", -1), "b": b}}),
+            sources: [
+                ("a".to_string(), tone(330.0)),
+                ("b".to_string(), tone(660.0)),
+            ]
+            .into(),
+            rate,
+        };
+        let step = FLICKS / 60;
+        let row = |k: i64, kind: &str| json!({"item": "music", "step": k, "t": k * step, "kind": kind, "a": k, "b": 0});
+        let mut m = Media::new(spec);
+        let mut rows = vec![row(0, "a")];
+        m.ran(0, step, &rows);
+        m.ran(311, 312 * step, &rows);
+        m.render(5 * FLICKS);
+        rows.push(row(312, "b"));
+        m.ran(312, 313 * step, &rows);
+        (m, rows)
+    }
+
+    fn peak(m: &Media, channel: usize, from: f64, to: f64) -> f32 {
+        let at = |seconds: f64| (seconds * 48_000.0) as usize;
+        (at(from)..at(to))
+            .map(|s| m.out[2 * s + channel].abs())
+            .fold(0f32, f32::max)
+    }
+
+    #[test]
+    fn a_track_that_starts_on_a_bar_line_fades_the_one_it_ends_while_it_plays() {
+        let step = FLICKS / 60;
+        let (mut m, rows) = two_tracks(json!({"spawns": ["a"]}));
+        m.ran(479, 480 * step, &rows);
+        m.render(8 * FLICKS);
+        assert!(
+            peak(&m, 0, 5.9, 6.0) > 0.4,
+            "A sounds whole up to the bar line"
+        );
+        assert!(
+            peak(&m, 0, 6.6, 7.5) < 1e-3,
+            "and is gone half a second after it"
+        );
+        assert!(peak(&m, 1, 5.3, 5.99) < 1e-3, "B waits for the line");
+        assert!(peak(&m, 1, 6.01, 7.0) > 0.4, "and sounds from it");
+    }
+
+    #[test]
+    fn a_track_change_rolled_back_before_its_line_leaves_the_first_track_playing() {
+        let step = FLICKS / 60;
+        let (mut m, rows) = two_tracks(json!({"spawns": ["a"]}));
+        m.back(312, false);
+        m.ran(479, 480 * step, &rows[..1]);
+        m.render(8 * FLICKS);
+        assert!(peak(&m, 0, 6.6, 7.5) > 0.4, "A plays on");
+        assert!(peak(&m, 1, 5.3, 7.5) < 1e-3, "and B never sounds");
     }
 }

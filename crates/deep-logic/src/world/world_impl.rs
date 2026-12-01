@@ -135,6 +135,8 @@ impl World {
                 previewed: None,
                 preview: preview_region(item),
                 paged,
+                stepping: Default::default(),
+                standing: Vec::new(),
             });
         }
         let published = lives.iter().map(|l| l.arrays.clone()).collect();
@@ -230,18 +232,6 @@ impl World {
             .map(|s| s.step)
             .filter(|k| self.has_checkpoint(*k))
             .collect()
-    }
-
-    /// #211: each item with pages' meters: `pages.late`, the moves whose page was still on the
-    /// store's disk when their step came, which held the step.
-    pub fn meters(&self) -> Map<String, Value> {
-        let mut out = Map::new();
-        for (item, l) in self.piece.items.iter().zip(&self.lives) {
-            if let Some(st) = &l.paged {
-                out.insert(item.id.clone(), json!({"pages.late": st.late}));
-            }
-        }
-        out
     }
 
     /// #211: item `i`'s pages that arrived fresh, each with its bytes' hash now.
@@ -436,7 +426,7 @@ impl World {
             }
             // #2662: the group reads every item's arrays as earlier steps left them, in place;
             // its own are published after it.
-            let snapshot = std::mem::take(&mut self.published);
+            let mut snapshot = std::mem::take(&mut self.published);
             let mut held = Vec::new();
             self.seen += 1;
             let stops = self
@@ -444,20 +434,7 @@ impl World {
                 .rewind
                 .as_ref()
                 .is_some_and(|r| group.contains(&r.item));
-            for &i in &group {
-                let started = rec.ns.is_some().then(std::time::Instant::now);
-                self.step(i, &snapshot, rec, &mut held);
-                if let (Some(ns), Some(s)) = (rec.ns.as_mut(), started) {
-                    ns.push((i, s.elapsed().as_nanos() as u64));
-                }
-                // Right after the step, before any checkpoint or step k + 1 (Logic: between-step
-                // services); the planted module answers after the next checkpoint instead.
-                if self.planted.services_after_checkpoint {
-                    self.lives[i].late = !self.piece.items[i].services.is_empty();
-                } else {
-                    self.serve(i, rec);
-                }
-            }
+            self.step_group(&group, &mut snapshot, rec, &mut held);
             self.published = snapshot;
             for i in group {
                 self.published[i].clone_from(&self.lives[i].arrays);
@@ -579,18 +556,20 @@ impl World {
         drawn(&self.piece, shown, t, &self.planted)
     }
 
-    pub(super) fn step(
+    pub(super) fn step_reads(
         &mut self,
         i: usize,
+        thread: usize,
         snapshot: &[Vec<u8>],
         rec: &mut Record,
-        held: &mut mirrors::Held,
-    ) {
+    ) -> Option<step_blocks::Reads> {
         let piece = self.piece.clone();
         let item = &piece.items[i];
         let k = self.lives[i].next;
         let t = k * item.step;
         let before = self.lives[i].last * item.step; // #277: `net.seats` since the step before
+        let commits = self.planted.cells_commit_on_read_completion;
+        crate::pages::cells::before_step(item, &mut self.lives[i], &snapshot[i], rec, commits);
         let read_started = web_time::Instant::now();
         // Each read control's entries stamped by now, at most PER_STEP a step, the step's own by
         // time, player and seq, never by arrival (Input track); each reading's values as recorded.
@@ -656,6 +635,7 @@ impl World {
         l.ran += 1;
         l.last = k;
         l.filled = None;
+        l.stepping.starts(thread);
         l.mirror_ns = 0;
         l.read_ns = 0;
         l.pages_ns = 0;
@@ -665,7 +645,7 @@ impl World {
         }
         if l.failed {
             report(rec, item, k, l, None, 0, Vec::new(), &Vec::new());
-            return;
+            return None;
         }
         // #211: the moves queued for this step, ahead of the read region fill; the pages they
         // load are the module's own writes, so no slot counts them as written.
@@ -852,7 +832,7 @@ impl World {
             l.failed = true;
             rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": "bounds", "region": "reads", "function": null, "offset": null, "inputs": inputs}));
             report(rec, item, k, l, None, 0, Vec::new(), &Vec::new());
-            return;
+            return None;
         }
         let memory = l.runner.memory_mut("memory").expect("a memory");
         // The bitmap starts each step with the pages the logic module's own writes touched: the
@@ -917,36 +897,28 @@ impl World {
             stack: item.stack,
             deadline: None,
         };
-        let out = l.runner.call(&call);
-        let left = match l.runner.global(FUEL) {
-            Some(Val::I64(f)) => f,
-            _ => 0,
-        };
-        let fuel = (item.fuel - left).clamp(0, item.fuel);
-        let mut pages = Vec::new();
-        for (w, n) in names.pages.iter().enumerate() {
-            if let Some(Val::I64(bits)) = l.runner.global(n) {
-                for b in 0..64 {
-                    if (bits as u64) >> b & 1 == 1 {
-                        pages.push(w as u32 * 64 + b);
-                    }
-                }
-            }
-        }
-        l.mark(pages.iter().copied());
-        if !rec.none {
-            rec.fuel.entry(i).or_default().push((k, fuel));
-        }
-        let trap = match out {
-            Ok(o) => o.trap.map(|t| (t.kind, Some(t.function), Some(t.offset))),
-            Err(e) => Some((format!("run_failed: {e}"), None, None)),
-        };
-        if let Some((kind, function, offset)) = trap {
+        Some(step_blocks::Reads { k, t, inputs, call })
+    }
+
+    pub(super) fn step_writes(
+        &mut self,
+        i: usize,
+        reads: step_blocks::Reads,
+        called: step_blocks::Called,
+        rec: &mut Record,
+        held: &mut mirrors::Held,
+    ) {
+        let piece = self.piece.clone();
+        let item = &piece.items[i];
+        let step_blocks::Reads { k, t, inputs, .. } = reads;
+        let l = &mut self.lives[i];
+        let (fuel, pages, trap) = called.taken(item, l, (i, k), rec);
+        if let Some((kind, function, offset, block)) = trap {
             l.failed = true;
             let src = function
                 .zip(offset)
                 .and_then(|(f, o)| source(item, &self.planted, f, o));
-            rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": kind, "function": function, "offset": offset, "inputs": inputs, "source": src}));
+            rec.traps.push(step_blocks::named(json!({"item": item.id, "step": k, "t": t, "kind": kind, "function": function, "offset": offset, "inputs": inputs, "source": src}), item, block));
             report(rec, item, k, l, None, fuel, pages, &Vec::new());
             return;
         }
@@ -971,9 +943,11 @@ impl World {
         let mut rows = match emitted(item, memory, &self.planted) {
             Ok(rows) => rows,
             // A count past its kind's max_per_step traps as any trap does: no row is dropped.
-            Err((kind, count)) => {
+            Err(unfit) => {
                 l.failed = true;
-                rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "occurrence": kind, "count": count, "function": null, "offset": null, "inputs": inputs}));
+                let mut trap = json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "function": null, "offset": null, "inputs": inputs});
+                extend(&mut trap, unfit.named());
+                rec.traps.push(trap);
                 report(rec, item, k, l, None, fuel, pages, &Vec::new());
                 return;
             }
@@ -1444,6 +1418,7 @@ impl World {
         }
         live.cursor = s.cursor.clone();
         live.pending = s.pending.clone();
+        live.standing = s.standing.clone();
         live.mirrors = match self.planted.mirror_restores_whole {
             true => vec![None; s.mirrors.len()],
             false => s.mirrors.clone(),

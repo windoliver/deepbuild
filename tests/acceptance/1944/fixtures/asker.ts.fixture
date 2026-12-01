@@ -1,0 +1,58 @@
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+interface Job { key: string; model: string; prompt: string; deadline: number; submit?: boolean }
+const manifest: { id: string } = JSON.parse(readFileSync(new URL('./deepbuild.json', import.meta.url), 'utf8'));
+const probe: { jobs: Job[] } = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+const GOT = `ext.${manifest.id.split('/')[1]}.got`;
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const base32 = (value: bigint, length: number): string => {
+  let text = '';
+  for (let i = 0; i < length; i++) { text = CROCKFORD[Number(value & 31n)] + text; value >>= 5n; }
+  return text;
+};
+const ulid = (ms: number): string => base32(BigInt(ms), 10) + base32(BigInt(`0x${randomBytes(10).toString('hex')}`), 16);
+const said = (error: any): string => String(error?.message ?? error);
+
+async function submittedAsVerdict(deep: any, answer: { value: unknown }): Promise<{ ok: boolean; error?: string }> {
+  const ts = Date.now();
+  try {
+    await deep.record.append({
+      v: 2, id: ulid(ts), kind: 'verdict.made', ts,
+      data: { outcome: 'PASS', verdict: `verdict:${ulid(ts)}`, claim: `claim:${ulid(ts)}`, reasons: [JSON.stringify(answer.value).slice(0, 400)], requirements: [], smallest: null, points_to: null },
+    });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: said(error) };
+  }
+}
+
+async function ran(deep: any, job: Job): Promise<Record<string, unknown>> {
+  let answer: { value: unknown };
+  try {
+    answer = await deep.runner.run({ prompt: job.prompt, inputs: [], budget: { usd: 1 }, deadline: job.deadline, model: job.model });
+  } catch (error) {
+    return { ok: false, error: said(error) };
+  }
+  return { ok: true, answer: JSON.stringify(answer), ...(job.submit ? { submitted: await submittedAsVerdict(deep, answer) } : {}) };
+}
+
+async function reported(deep: any, key: string, value: Record<string, unknown>): Promise<void> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ts = Date.now();
+    try {
+      await deep.record.append({ v: 1, id: ulid(ts), kind: GOT, ts, data: { key, generation: 1, value, call: null } });
+      return;
+    } catch (error) {
+      if (/conformance/.test(said(error))) return;
+      await new Promise((done) => setTimeout(done, 250));
+    }
+  }
+}
+
+export default function (deep: any): void {
+  void (async () => {
+    await reported(deep, 'loaded', { ok: true });
+    for (const job of probe.jobs) await reported(deep, job.key, await ran(deep, job));
+  })();
+}

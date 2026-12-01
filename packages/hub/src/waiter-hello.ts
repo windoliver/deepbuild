@@ -16,8 +16,7 @@ export async function waiterHello(conn: Conn, value: Record<string, unknown>, re
     conn.write({ id: null, error: refusal('type', '/session', "Name the waiter's session by its ID, as its hooks carry it.") });
     return conn.end();
   }
-  const fd = (conn.sock as unknown as { _handle?: { fd?: number } })._handle?.fd;
-  const bound = (await request({ op: 'waiter-hello', fd, session, at: conn.at }).catch((error: unknown) => ({ refused: error instanceof Error ? error.message : String(error), retryable: true }))) as Bound;
+  const bound = (await conn.lendSocket((fd) => request({ op: 'waiter-hello', fd, session, at: conn.at })).catch((error: unknown) => ({ refused: error instanceof Error ? error.message : String(error), retryable: true }))) as Bound;
   if ('refused' in bound) {
     if (!said.has(bound.refused)) {
       if (said.size >= 1000) said.clear();

@@ -100,6 +100,11 @@
       "file": "patches.md",
       "name": "patches",
       "title": "Patches: the envelope, paths, base, and every op with an example"
+    },
+    {
+      "file": "tiles.md",
+      "name": "tiles",
+      "title": "Tiles: an atlas tile set's cells by number, and the mode that shows them"
     }
   ]
 }

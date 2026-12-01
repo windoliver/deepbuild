@@ -61,6 +61,7 @@ export interface Deep {
             usd: number;
         };
         deadline: number;
+        model?: string;
     }): Promise<unknown>;
     "schedule.read"(params: {
         source: string;
@@ -226,6 +227,11 @@ export interface Deep {
             }>;
             needs?: Array<string>;
         };
+    }): Promise<unknown>;
+    registerModel(params: {
+        name: string;
+        endpoint: string;
+        host?: string;
     }): Promise<unknown>;
     registerPort(params: {
         name: string;

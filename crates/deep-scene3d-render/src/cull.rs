@@ -14,6 +14,7 @@
 use std::sync::Arc;
 
 use deep_gpu::counted::Written;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::structural::{Plan, Structural};
 
@@ -338,7 +339,7 @@ impl DrawCount {
             label: Some("scene3d draw count"),
             timestamp_writes: None,
         });
-        pass.set_pipeline(&self.pipeline);
+        pass.uses(&self.pipeline);
         pass.set_bind_group(0, &self.bind, &[]);
         pass.dispatch_workgroups(1, 1, 1);
     }
@@ -397,7 +398,7 @@ impl Occlude {
                 label: Some("scene3d occlusion"),
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, &pyramid.test, &[]);
             pass.dispatch_workgroups(self.groups, 1, 1);
@@ -468,7 +469,7 @@ impl Run {
                     .as_ref()
                     .and_then(|w| deep_gpu::structural::spanned(Some(w), 0, 1)),
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.dispatch_workgroups(self.groups, 1, 1);
         }
@@ -1042,10 +1043,10 @@ impl Pyramid {
             timestamp_writes,
         });
         let size_of = |l: u32| self.size.map(|v| (v >> l).max(1));
-        pass.set_pipeline(&self.first.0);
+        pass.uses(&self.first.0);
         pass.set_bind_group(0, &self.first.1, &[]);
         pass.dispatch_workgroups(self.size[0].div_ceil(8), self.size[1].div_ceil(8), 1);
-        pass.set_pipeline(&self.down);
+        pass.uses(&self.down);
         for (k, bind) in self.downs.iter().enumerate() {
             let [w, h] = size_of(k as u32 + 1);
             pass.set_bind_group(0, bind, &[]);

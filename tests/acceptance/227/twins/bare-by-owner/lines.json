@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/document/packs/entries.rs": [
+    {
+      "find": [
+        "    listed.get(id.text()).and_then(Value::as_str) == Some(digest)"
+      ],
+      "wrong": [
+        "    listed.get(id.text()).is_some() || digest.is_empty()"
+      ]
+    }
+  ]
+}

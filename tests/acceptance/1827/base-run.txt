@@ -1,0 +1,59 @@
+ 1:24  up 6 days, 19:14, 2 users, load averages: 13.37 12.45 18.63
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-1827-fix-records-53eb8b
+
+ ❯ tests/acceptance/1827/fix-records.test.ts (3 tests | 3 failed) 128067ms
+   × AC2 #1827.cda1a8bb on a fixture repo, a closed task with one rework keeps one fix record with all five fields, each citing a record handle 127189ms
+   × AC1 #1827.1c701dc1 a check suggested to repo B's task from repo A's fix record names that record and the condition it depends on 1ms
+   × AC2 #1827.cda1a8bb (wrong program) a planted recorder that leaves out the proving check (DEEP_HUB_PLANT=fix-record-without-proving-check) fails, naming the task 845ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1827/fix-records.test.ts > AC2 #1827.cda1a8bb on a fixture repo, a closed task with one rework keeps one fix record with all five fields, each citing a record handle
+AssertionError: AC2 #1827.cda1a8bb task session:9c9d8102c3494f859a005a9a7ebbc402#0, closed by verdict:01M8REQ81MSGRHY01KANH00TKK after one rework (sent back on verdict:01M8REQ5NH6PEYJQ0MP2FMFN85), keeps one fix.recorded with data.task_ref session:9c9d8102c3494f859a005a9a7ebbc402#0; the record holds 0: none: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ judgeRecord tests/acceptance/1827/helpers.ts:204:320
+
+ ❯ tests/acceptance/1827/fix-records.test.ts:13:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/1827/fix-records.test.ts > AC1 #1827.1c701dc1 a check suggested to repo B's task from repo A's fix record names that record and the condition it depends on
+AssertionError: AC1 #1827.1c701dc1 repo B's task session:d8215333af6a4a149ddebc8c6ef0a37c#0 (make the billing middleware reject expired tokens) shares its keywords with repo A's task session:9c9d8102c3494f859a005a9a7ebbc402#0, so its drafting gets a check.suggested whose data.record names repo A's fix record (repo A's task keeps no fix.recorded); the suggestions for session:d8215333af6a4a149ddebc8c6ef0a37c#0 are none: expected 0 to be greater than 0
+ ❯ judgeSuggestion tests/acceptance/1827/helpers.ts:236:326
+
+ ❯ tests/acceptance/1827/fix-records.test.ts:17:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/1827/fix-records.test.ts > AC2 #1827.cda1a8bb (wrong program) a planted recorder that leaves out the proving check (DEEP_HUB_PLANT=fix-record-without-proving-check) fails, naming the task
+AssertionError: AC2 #1827.cda1a8bb the hub plants no wrong program fix-record-without-proving-check (DEEP_HUB_PLANT, listed in packages/hub/src/plant.ts): BLOCKED: the hub with the plant DEEP_HUB_PLANT=fix-record-without-proving-check did not start: file://~/private/deepbuild-core/.claude/worktrees/issue-1827-fix-records-53eb8b/packages/hub/dist/plant.js:157
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=fix-record-without-proving-check names no planted program
+    at pla
+ ❯ plantedRework tests/acceptance/1827/helpers.ts:159:62
+    157|   } catch (error) {
+    158|     const message = error instanceof Error ? error.message : String(er…
+    159|     if (message.includes('names no planted program')) expect.fail(`${A…
+       |                                                              ^
+    160|     throw error;
+    161|   }
+ ❯ tests/acceptance/1827/fix-records.test.ts:21:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  01:24:31
+   Duration  128.21s (tests 100%)
+
+vitest exit 1

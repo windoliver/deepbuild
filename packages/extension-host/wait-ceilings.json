@@ -1,0 +1,8 @@
+{
+  "packages/extension-host/test/environment-late-start.test.ts": 1,
+  "packages/extension-host/test/environment-timeout.test.ts": 1,
+  "packages/extension-host/test/host.test.ts": 30,
+  "packages/extension-host/test/leases.test.ts": 1,
+  "packages/extension-host/test/schedules.test.ts": 1,
+  "packages/extension-host/test/slots.test.ts": 3
+}

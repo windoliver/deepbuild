@@ -3,7 +3,7 @@
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
-import { planWindowSignature, spentWindows, type WindowReadings } from '@deepbuild/asks';
+import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
 import { scrubText } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
@@ -245,6 +245,8 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   if (request.notes) meta.notes = request.notes;
   if (request.stage) meta.stage = request.stage;
   if (request.heavy) meta.heavy = request.heavy;
+  if (request.head) meta.head = request.head;
+  if (request.reach) meta.reach = request.reach;
   if (request.event === 'SessionStart' && typeof request.inbox === 'string' && request.inbox) meta.inbox = request.inbox;
   const fields: NonNullable<HookMeta['fields']> = {};
   for (const key of ['prompt_id', 'prompt', 'error', 'agent_id', 'source', 'last_assistant_message', 'turn_id', 'file_path', 'model'] as const) if (str(payload[key])) fields[key] = str(payload[key]);
@@ -367,8 +369,9 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         const server = str(call.server) || 'unknown';
         // The tool's own name: Codex's call has it as `name` beside the payload's full `tool`, Claude Code's as `tool`.
         const named = str(call.name) || str(call.tool) || tool || 'unknown';
-        Object.assign(data, { server, tool: named });
-        if (kind === 'tool.before') Object.assign(data, countMcp(server, named, meta.cwd, plant === 'unknown-tool-read' ? 'read' : 'change', plant === 'trusts-hints'));
+        const source = kind === 'tool.before' && typeof call.source === 'string' && call.source ? call.source.slice(0, 8192) : undefined;
+        Object.assign(data, { server, tool: named, ...(source === undefined ? {} : { source }) });
+        if (kind === 'tool.before') Object.assign(data, countMcp(server, named, meta.cwd, plant === 'unknown-tool-read' ? 'read' : 'change', plant === 'trusts-hints', source));
       }
       if (kind === 'tool.before') {
         // A call names the guard entries deep-hook matched, so a watched match is recorded; one deep-hook let
@@ -380,7 +383,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         const host = url && URL.canParse(url) ? scrub(new URL(url).hostname) : '';
         if (host) data.host = host.slice(0, 253);
         // Only a fetch that names its host needs the version that has the field.
-        v = host ? 4 : 3;
+        v = data.source !== undefined ? 5 : host ? 4 : 3;
       } else {
         Object.assign(data, failure(mapped.outcome === 'failed', payload, callKind, meta.cwd));
         v = 2;
@@ -602,22 +605,28 @@ export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string,
 type PlanWindows = Pick<Runner, 'account' | 'windowsOf'> | undefined;
 const WINDOW_WORDS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' };
 
-export function planWindowsOf(runner: PlanWindows, blockSignature: string): WindowReadings | undefined {
-  const account = runner?.account('claude-code');
-  return account && planWindowSignature(account) === blockSignature ? runner!.windowsOf(account) : undefined;
+export const WINDOW_AGENT = 'claude-code';
+export interface SpentWindow { errors: string[]; share: number }
+export const spentWindowOf = (agent: string): SpentWindow | undefined =>
+  (((adapterOf(agent)?.facts as JsonObject | undefined)?.stop as JsonObject | undefined)?.cause as JsonObject | undefined)?.spentWindow as SpentWindow | undefined;
+
+export function planWindowsOf(runner: PlanWindows, rule: SpentWindow | undefined, blockSignature: string): HeldWindows | undefined {
+  const account = runner?.account(WINDOW_AGENT);
+  const readings = rule && account && planWindowSignature(account) === blockSignature ? runner!.windowsOf(account) : undefined;
+  return readings && { readings, share: rule!.share };
 }
 
-export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, runner: PlanWindows, now: number, plant: Plant | undefined, says: (reading: string) => void): string | undefined {
-  const error = meta.fields?.error;
+export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, rule: SpentWindow | undefined, runner: PlanWindows, now: number, plant: Plant | undefined, says: (reading: string) => void): string | undefined {
+  const error = meta.fields?.error ?? '';
   const everyLimit = plant === 'every-limit-spent';
-  if (data.cause !== 'rate_limited' || (meta.agent !== 'claude-code' && meta.agent !== 'claude') || !(error === 'rate_limit' || (everyLimit && error === 'overloaded'))) return undefined;
-  const account = runner?.account('claude-code');
+  if (!rule || data.cause !== 'rate_limited' || !(rule.errors.includes(error) || (everyLimit && error === 'overloaded'))) return undefined;
+  const account = runner?.account(WINDOW_AGENT);
   const windows = [...(account ? runner!.windowsOf(account) ?? [] : [])];
   if (!account || !windows.length) {
     says('The plan window is unknown: this account has sent no window reading, so this stop reads as a rate limit.');
     return undefined;
   }
-  const last = spentWindows(windows, now, everyLimit ? 0 : undefined).at(-1);
+  const last = spentWindows(windows, now, everyLimit ? 0 : rule.share).at(-1);
   if (!last) return undefined;
   const [name, window] = last;
   const fiveHourResets = windows.find(([other]) => other === 'five_hour')?.[1].resets;

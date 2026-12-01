@@ -43,7 +43,7 @@ import { duration } from './duration.js';
 export { duration } from './duration.js';
 
 export { AskRefused, CANT_UNDO, cantUndo, HOLD_MS, HOLD_PLANTS } from './model.js';
-export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
+export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, HeldWindows, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
 export { subjectKey } from './decision-keys.js';
 
 export type { CardTarget, Target } from './targets.js';
@@ -315,7 +315,7 @@ class AsksCore implements Asks {
       await this.sync();
       const ask = this.asks.get(id)!;
       const route = isTheirs(data, connection.actor) ? null : await firstRoute({ worktree: this.sessions.get(ask.session)?.worktree, labels: async () => (await this.options.labels?.(ask.session)) ?? [], approval: source === APPROVAL_SOURCE }, connection.actor, String(data.question), this.options.plant);
-      if (route) await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.routed', subject: ask.handle, ts: now, data: { ...route, first: null } }).then(() => this.sync());
+      if (route) await this.options.record.append(asCore(connection), { v: 2, id: ulid(now), kind: 'ask.routed', subject: ask.handle, ts: now, data: { ...route, first: null } }).then(() => this.sync());
       if (this.covering(ask).length) ask.consulting = true;
       // A provisional taste call or choice goes on with the recommended option at once.
       if (data.provisional) this.hand(ask, data.recommended as string, null, true, null);
@@ -1672,7 +1672,7 @@ class AsksCore implements Asks {
         } else if (await this.reoffer(ask, as, now)) {
           // Offered again on the new commit: the new ask supersedes this one.
         } else if (secondRouteDue(ask, now)) {
-          await this.options.record.append(as, { ...base, kind: 'ask.routed', data: { to: ask.next!, first: ask.routes[0]!, next: null, because: 'half_deadline' } });
+          await this.options.record.append(as, { ...base, v: 2, kind: 'ask.routed', data: { to: ask.next!, first: ask.routes[0]!, next: null, because: 'half_deadline' } });
         } else if (now >= (ask.data.deadline as number) && (seen.has(ask.handle) || ask.theirs) && (this.notificationsOff === undefined || this.seenCard(ask))) {
           // Shown before this call: an ask the hub first shows now, after downtime past its deadline, stays in
           // Needs you until a later call, so it can be seen before its default. A block someone else owns never

@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { baselineMessages, CLASSIFIED, checkClassifier, decisionOneInputs, freshness, isItDone, isRework, lifecycleNumbers, panelRows, readingsOf, recompute, recomputeBaseline, searchReadings, update, type BaselineMeasure, type LabelledMessage, type MergedPr, type Reading, type ReadingsState, type RecordEvent } from '@deepbuild/readings';
+import { baselineMessages, CLASSIFIED, checkClassifier, decisionOneInputs, freshness, isItDone, isRework, lifecycleNumbers, panelRows, readingsOf, recompute, recomputeBaseline, searchReadings, taskUsage, update, type BaselineMeasure, type LabelledMessage, type MergedPr, type Reading, type ReadingsState, type RecordEvent } from '@deepbuild/readings';
 import { scrubText } from '@deepbuild/evidence';
 import { landedReadings, readPushes, type PushesRead } from '@deepbuild/github';
 import { ulid, type Connection, type EventInput } from '@deepbuild/record';
@@ -147,7 +147,42 @@ export class Numbers {
   }
   async read(): Promise<{ rows: ReturnType<typeof panelRows>; decision_one: ReturnType<typeof decisionOneInputs> }> {
     await this.catchUp();
-    return { rows: panelRows(planted(await this.checked([...readingsOf(this.state), ...landedReadings(this.landed)]), this.o.plant), { now: this.o.now(), fresh_for: FRESH_FOR }), decision_one: decisionOneInputs(await this.checks()) };
+    return { rows: panelRows(planted(await this.checked([...readingsOf(this.state), ...landedReadings(this.landed), ...await this.taskTokens()]), this.o.plant), { now: this.o.now(), fresh_for: FRESH_FOR }), decision_one: decisionOneInputs(await this.checks()) };
+  }
+  private async taskTokens(): Promise<Reading[]> {
+    const tasks = new Map<string, { sessions: string[]; as_of: number }>();
+    const starts = new Map<string, RecordEvent>();
+    for (const e of this.events) {
+      if (!e.session) continue;
+      if (e.kind === 'session.start') starts.set(letters(e.session), e);
+      if (e.kind !== 'user.ask' || !Array.isArray(e.data.tasks)) continue;
+      for (const task of e.data.tasks.filter((t): t is string => typeof t === 'string')) {
+        const seen = tasks.get(task) ?? { sessions: [], as_of: 0 };
+        tasks.set(task, { sessions: seen.sessions.includes(e.session) ? seen.sessions : [...seen.sessions, e.session], as_of: Math.max(seen.as_of, e.ts) });
+      }
+    }
+    if (!tasks.size) return [];
+    const kept = new Map(((await this.o.raw('SELECT id, agent, transcript FROM sessions')) as { id: string; agent: string | null; transcript: string | null }[]).map((s) => [letters(s.id), s]));
+    const texts = new Map<string, string[]>();
+    const textOf = async (session: string): Promise<string[]> => {
+      const sha = kept.get(letters(session))?.transcript?.replace(/^ev:/, '');
+      if (!texts.has(session)) texts.set(session, sha ? [await this.o.evidence(sha)].flatMap((bytes) => (bytes ? [Buffer.from(bytes).toString('utf8')] : [])) : []);
+      return texts.get(session)!;
+    };
+    const readings: Reading[] = [];
+    for (const [task, { sessions, as_of }] of tasks) {
+      const usage = taskUsage(task, await Promise.all(sessions.map(async (session) => {
+        const start = starts.get(letters(session));
+        const agent = String(start?.data.agent ?? kept.get(letters(session))?.agent ?? 'claude-code');
+        const route = start?.data.route, billing = start?.data.billing;
+        return { session, agent, account: null, start: route && billing ? { route: route as Record<string, boolean>, billing: billing as Record<string, boolean> } : null, transcripts: await textOf(session) };
+      })));
+      const at = { subject: task, source: 'transcripts', as_of };
+      readings.push({ ...at, id: 'tokens.task', value: usage.tokens.input + usage.tokens.output + usage.tokens.cache_write + usage.tokens.cache_read, unit: 'tokens', basis: 'observed', complete: !usage.not_captured, detail: [{ line: usage.lines[0] }, ...usage.sessions.map((row) => ({ session: row.session, line: row.line }))] });
+      readings.push({ ...at, id: 'share.task', value: 'not read yet', unit: '% of the 5-hour window', basis: 'modeled' });
+      for (const m of usage.money) readings.push({ ...at, id: 'money.task', value: m.usd, unit: 'usd', basis: 'modeled', detail: [{ channel: m.channel, line: m.text }] });
+    }
+    return readings;
   }
   /** Readings for deep_search: a call reads its own session's and those of no session, never another session's. */
   async search(query: string, session: string | undefined | { everyone: true }) {

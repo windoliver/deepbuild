@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-physics with cargo into this checkout's target/ (the test build with --features test-nan-plant, and ac6 the release build and the merge base's release build in its own checkout); ac6's budget test is a timing file" }

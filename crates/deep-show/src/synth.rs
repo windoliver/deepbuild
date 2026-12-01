@@ -221,8 +221,8 @@ pub struct Plants {
 }
 
 impl Plants {
-    pub fn now() -> Plants {
-        let p = deep_canvas_media::planted;
+    pub fn of(module: Option<&str>) -> Plants {
+        let p = |name: &str| module == Some(name);
         Plants {
             twists: Twists {
                 phase_f32: p("osc_phase_f32"),

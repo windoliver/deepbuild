@@ -1,0 +1,15 @@
+{
+  "packages/reading/src/claims.ts": 4,
+  "packages/reading/src/index.ts": 63,
+  "packages/reading/src/plan.ts": 6,
+  "packages/reading/src/slices.ts": 54,
+  "packages/reading/src/tools.mts": 11,
+  "packages/reading/test/claims.test.ts": 2,
+  "packages/reading/test/failed.test.ts": 3,
+  "packages/reading/test/invalid.test.ts": 3,
+  "packages/reading/test/plan-start.test.ts": 5,
+  "packages/reading/test/plan.test.ts": 2,
+  "packages/reading/test/slicer.test.ts": 13,
+  "packages/reading/test/tools-hints.test.ts": 2,
+  "packages/reading/test/wiki-refused.test.ts": 7
+}

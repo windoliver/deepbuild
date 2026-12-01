@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: Rust integration tests of deep-canvas-scene3d and deep-scene3d-render, each file its own cargo test binary built in the shared target dir; dead_export.rs starts cargo check of deep-canvas-scene3d in target/acceptance-2142, and no file here is a vitest file, so none is timed or slow" }

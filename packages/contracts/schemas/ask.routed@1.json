@@ -86,10 +86,9 @@
           "enum": [
             "owners",
             "approver",
-            "approvers",
             "half_deadline"
           ],
-          "description": "owners: a rule of .deepbuild/owners.json matched a path its session changed or a label of the issue it works on; approver: none did, so its task's approver; approvers: a signed approval its run needs, to the people .deepbuild/approvers lists at the merge base; half_deadline: unanswered at half its deadline.",
+          "description": "owners: a rule of .deepbuild/owners.json matched a path its session changed; approver: none did, so its task's approver; half_deadline: unanswered at half its deadline.",
           "x-closure": {
             "closed": "each value is a route the design names",
             "reopens": "a new major of this schema",
