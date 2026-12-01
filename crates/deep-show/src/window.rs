@@ -445,7 +445,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 return refused("unsupported_platform");
             }
             // #1729: its assets and maps from the evidence store, as render-back reads them.
-            let Ok(frame) = hub.evaluate3d(&Value::Object(stamped.clone()), t, drawn_size) else {
+            let mut live = Value::Object(stamped.clone());
+            hub.lens_into(&panel_id, &mut live, t);
+            let Ok(frame) = hub.evaluate3d(&live, t, drawn_size) else {
                 continue;
             };
             let Some(mut drawn) = hub.gpu3().and_then(|g| g.draw(&frame)) else {

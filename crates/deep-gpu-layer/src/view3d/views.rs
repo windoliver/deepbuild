@@ -7,10 +7,13 @@
 //! role just outside it.
 
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::reading;
 use deep_canvas_scene3d::views::{self, Placed};
 use serde_json::{json, Value};
 
 use crate::{refused, App};
+
+const SMALLEST_TEXT: f64 = 11.0;
 
 /// A view overlay's frames, as its own run drew them, in the order the call draws them: a file
 /// each in a folder gone with it.
@@ -119,4 +122,35 @@ pub(super) fn composite(shown: &[Shown], k: usize, bgra: &mut [u8], size: [u32; 
         let [r, g, b] = s.placed.border;
         views::lay(&s.placed, &frame, bgra, size, [b, g, r, 255]);
     }
+}
+
+pub(super) fn lensed(
+    pictures: &mut crate::insets::Pictures,
+    args: &super::parse::Args,
+    n: u64,
+    doc: &Value,
+    scene: &mut deep_canvas_scene3d::scene::Scene,
+) -> Result<Option<reading::Lens>, Value> {
+    let placed = |(frame, v): &&(u64, Value)| *frame <= n && v.get("pointer").is_some();
+    let latest = args
+        .viewer
+        .iter()
+        .filter(placed)
+        .max_by_key(|(frame, _)| *frame);
+    let pointer =
+        latest.and_then(|(_, v)| Some([v["pointer"][0].as_f64()?, v["pointer"][1].as_f64()?]));
+    let roles = args.look_json.get("type").and_then(Value::as_object);
+    let sizes = roles
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, role)| role.get("size")?.as_f64());
+    let viewer = reading::Viewer {
+        pointer,
+        focus: None,
+    };
+    let smallest = sizes.reduce(f64::min).unwrap_or(SMALLEST_TEXT);
+    let open = pointer.and_then(|_| reading::open(doc, scene, &viewer, smallest));
+    let lens = open.map(|open| open.staged(doc, scene));
+    pictures.paint(scene)?;
+    Ok(lens.map(|lens| reading::painted(lens, scene)))
 }
