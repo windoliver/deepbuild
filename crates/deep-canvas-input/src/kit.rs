@@ -17,6 +17,8 @@ use serde_json::{json, Map, Value};
 
 use crate::session::{Behavior, Planted, Session, KINDS};
 
+mod game;
+
 pub const REGISTRY: &str = "control@1";
 /// The kit's parts, each a rule of the registry's kit.
 pub const PARTS: [&str; 5] = ["replay", "read_region", "keyboard", "input", "edges"];
@@ -187,9 +189,8 @@ pub fn edges(b: Behavior) -> Value {
 }
 
 /// #1048: a control's edge values, as `logic.edges` puts them: the edges its kind declares in its
-/// `control@1` entry, on the control's own declared range, options or byte limit. The text and
-/// scroll kinds the input module holds beside the registry's entries declare theirs here. A kind
-/// that declares none gives none.
+/// `control@1` entry, on the control's own declared range, options or byte limit. A kind that
+/// declares none gives none.
 pub fn edge_values(control: &Value) -> Vec<Value> {
     let kind = control.get("kind").and_then(Value::as_str).unwrap_or("");
     let names: Vec<String> = match KINDS.iter().find(|(n, _)| *n == kind) {
@@ -199,11 +200,10 @@ pub fn edge_values(control: &Value) -> Vec<Value> {
             .flatten()
             .filter_map(|e| e.as_str().map(str::to_string))
             .collect(),
-        None => match kind {
-            "text" => vec!["empty".into(), "bytes:256".into()],
-            "scroll" => vec!["min".into(), "max".into()],
-            _ => Vec::new(),
-        },
+        None => {
+            let declared = game::edges(kind).into_iter().flatten();
+            declared.map(|e| e.to_string()).collect()
+        }
     };
     let at = |p: &str| control.pointer(p).and_then(Value::as_f64);
     let range = [
@@ -214,7 +214,8 @@ pub fn edge_values(control: &Value) -> Vec<Value> {
         .get("options")
         .or(control.get("stages"))
         .and_then(Value::as_array)
-        .map(Vec::len);
+        .map(Vec::len)
+        .or_else(|| control.get("actions")?.as_object().map(Map::len));
     let mut out: Vec<Value> = Vec::new();
     for name in names {
         let v = match name.as_str() {
@@ -239,7 +240,7 @@ pub fn edge_values(control: &Value) -> Vec<Value> {
             out.push(v);
         }
     }
-    out
+    out.into_iter().map(|v| game::held_as(kind, v)).collect()
 }
 
 /// The kind's value fields, as its read region lays them out.
@@ -259,10 +260,13 @@ fn bytes_of(fields: &Value) -> Option<u64> {
     for ty in fields.as_object()?.values() {
         n += match ty.as_str()? {
             "f64" => 8,
-            "f64x2" => 16,
-            "bool" => 1,
-            "i32" | "u32" => 4,
-            _ => return None,
+            "f64x2" | "i64x2" => 16,
+            "f64x3" => 24,
+            "f64x6" => 48,
+            "f64x12" => 96,
+            "bool" | "u8" => 1,
+            "i32" | "u32" | "zero4" => 4,
+            utf8 => utf8.strip_prefix("utf8:")?.parse().ok()?,
         };
     }
     Some(n)
@@ -383,10 +387,9 @@ pub fn entry(name: &str, b: Behavior, planted: Planted) -> Value {
 
 /// The input module's entries, each kind run with the planted program `planted` gives it.
 pub fn entries(planted: impl Fn(&str) -> Planted) -> Vec<(&'static str, Value)> {
-    KINDS
-        .iter()
-        .map(|(n, b)| (*n, entry(n, *b, planted(n))))
-        .collect()
+    let core = KINDS.iter().map(|(n, b)| (*n, entry(n, *b, planted(n))));
+    let games = game::KINDS.iter().map(|n| (*n, game::entry(n, planted(n))));
+    core.chain(games).collect()
 }
 
 fn field<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
@@ -548,7 +551,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_nine_kinds_pass_the_kit_and_each_planted_entry_breaks_its_rule_alone() {
+    fn the_thirteen_kinds_pass_the_kit_and_each_planted_entry_breaks_its_rule_alone() {
         let def = registry();
         for (name, value) in entries(|_| Planted::default()) {
             let r = def.run_kit(name, &value);

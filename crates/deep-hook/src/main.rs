@@ -7,7 +7,7 @@
 //! As `deep-hook statusline`, Claude Code's status line command, it sends the hub the plan windows the
 //! status line reads (#159), then runs your own status line command and prints what it prints. As
 //! `deep-hook <agent> waiter`, Claude Code's background Stop entry, it waits for an answer to its session and
-//! wakes the session with it (#25). As `deep-hook mcp actions`, it is the deep-actions MCP server (actions.rs).
+//! wakes the session with it (#25). As `deep-hook mcp [actions]`, it is the deep or deep-actions MCP server (actions.rs).
 
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
@@ -22,16 +22,19 @@ use std::{env, io};
 use deep_contracts::generated::{HookAckV2, HookReplyV2};
 use deep_contracts::{parse, parse_lossy, Contract, Value};
 
-use deep_hook::matcher;
+use deep_hook::{matcher, reach};
 
+mod account;
 mod actions;
 mod cow;
+mod head;
 mod heavy;
 mod heavy_entry;
 mod matching;
 mod remote;
 mod session_start;
 mod spool_file;
+mod tables;
 mod tool_paths;
 mod waiter;
 
@@ -54,26 +57,6 @@ fn hub_plant() -> Option<String> {
     return env::var("DEEP_HUB_PLANT").ok();
     #[cfg(not(feature = "env-plants"))]
     None
-}
-
-/// Who is calling: Cursor's CLI and Grok run the hooks in Claude Code's settings file, so a hook installed for Claude
-/// Code may come from either. Each sets variables of its own in its hooks' environment, and a hook that has another
-/// tool's is sent under that tool's name. Claude Code's CLAUDECODE says nothing here: a tool started from a shell
-/// inside a Claude Code session inherits it (#993). The hub checks the name against the payload's own fields.
-const CALLERS: &[(&str, &[&str])] = &[
-    ("grok", &["GROK_HOOK_EVENT", "GROK_SESSION_ID"]),
-    ("cursor", &["CURSOR_VERSION", "CURSOR_PROJECT_DIR"]),
-];
-
-/// The agent a hook comes from: the one its command names, unless another tool's variables say it runs it.
-fn caller(agent: &str) -> &str {
-    if agent != "claude-code" {
-        return agent;
-    }
-    CALLERS
-        .iter()
-        .find(|(_, vars)| vars.iter().any(|v| env::var_os(v).is_some()))
-        .map_or(agent, |(name, _)| name)
 }
 
 /// The features this build supports; the request carries only those the hub lists too.
@@ -241,6 +224,7 @@ struct Rules {
     guards: Vec<Guard>,
     classes: Vec<(String, String)>,
     standing: Vec<String>,
+    tables: tables::Tables,
 }
 
 /// Why rules.json can't be read when it is missing though setup finished (#1856): setup wrote it, so it was removed.
@@ -280,6 +264,7 @@ fn rules() -> Result<Rules, String> {
         guards,
         classes: classes(member(&rules, "classes"))?,
         standing: standing(member(&rules, "standing")),
+        tables: tables::Tables::read(&rules)?,
     })
 }
 
@@ -395,44 +380,20 @@ const READ_TOOLS: &[&str] = &[
     "Grep",
 ];
 
-/// The call a tool hook makes, as guards read it: a shell command (Bash's `tool_input.command`), a file tool's
-/// path (Edit, MultiEdit, Write, NotebookEdit; Read and Grep read theirs), a patch's (Codex's apply_patch) or an MCP
-/// call's path arguments (#1848), and for every tool, what it counts as: the class `classes` gives it, else change, and
-/// destructive for a tool whose name starts with `delete_`, whatever it is given. None for a payload that names no tool.
-fn call(payload: &Value, classes: &[(String, String)]) -> Option<matcher::Call> {
+/// The call a tool hook makes, as guards read it: a shell command, a file tool's path or a patch's, each where the
+/// tools table (rules.json's, else the compiled one, #1893) says the tool carries it, or an MCP call's path arguments
+/// (#1848), and for every tool, what it counts as: the class `classes` gives it, else change, and destructive for a
+/// tool whose name starts with `delete_`, whatever it is given. None for a payload that names no tool.
+fn call(
+    payload: &Value,
+    classes: &[(String, String)],
+    tables: &tables::Tables,
+) -> Option<matcher::Call> {
     let Some(Value::String(tool)) = member(payload, "tool_name") else {
         return None;
     };
     let input = member(payload, "tool_input");
-    let field = |key: &str| match input.and_then(|i| member(i, key)) {
-        Some(Value::String(text)) => Some(text.as_str()),
-        _ => None,
-    };
-    let (command, paths, read) = match tool.as_str() {
-        "Bash" => (Some(field("command")?), Vec::new(), false),
-        "Edit" | "MultiEdit" | "Write" => (None, vec![field("file_path")?.to_string()], false),
-        "NotebookEdit" => (None, vec![field("notebook_path")?.to_string()], false),
-        "apply_patch" => (None, matcher::patched(field("command")?), false),
-        "Read" => (None, vec![field("file_path")?.to_string()], true),
-        "Grep" => (
-            None,
-            field("path").map(str::to_string).into_iter().collect(),
-            true,
-        ),
-        // pi's tools, whose calls name a `path` that may be relative.
-        "bash" => (field("command"), Vec::new(), false),
-        "edit" | "write" => (
-            None,
-            field("path").map(tool_paths::pi_path).into_iter().collect(),
-            false,
-        ),
-        "read" | "grep" | "find" | "ls" => (
-            None,
-            field("path").map(tool_paths::pi_path).into_iter().collect(),
-            true,
-        ),
-        _ => (None, Vec::new(), false),
-    };
+    let (command, paths, read) = tables.reads(tool, payload);
     let cwd = match member(payload, "cwd") {
         Some(Value::String(cwd)) if Path::new(cwd).is_absolute() => Some(PathBuf::from(cwd)),
         _ => None,
@@ -471,8 +432,7 @@ fn call(payload: &Value, classes: &[(String, String)]) -> Option<matcher::Call> 
         None => (Vec::new(), paths, if read { Reads } else { Writes }),
     };
     let mut call = matcher::Call::new(
-        tool,
-        command,
+        command.as_deref(),
         (&paths, &args, names),
         cwd.as_deref(),
         &home,
@@ -485,33 +445,27 @@ fn call(payload: &Value, classes: &[(String, String)]) -> Option<matcher::Call> 
 /// The heavy.command@1 entry a shell call's command matches (#1015), read from the payload as the agent sent it.
 fn heavy_call(
     payload: &Value,
+    tables: &tables::Tables,
     called: Option<&matcher::Call>,
     plant: Option<&str>,
 ) -> Option<(heavy::Hit, String)> {
     let Some(Value::String(tool)) = member(payload, "tool_name") else {
         return None;
     };
-    if tool != "Bash" && tool != "bash" {
-        return None;
-    }
-    let Some(Value::String(command)) =
-        member(payload, "tool_input").and_then(|i| member(i, "command"))
-    else {
-        return None;
-    };
+    let command = tables.command(tool, payload)?;
     let cwd = match member(payload, "cwd") {
         Some(Value::String(cwd)) if Path::new(cwd).is_absolute() => Some(PathBuf::from(cwd)),
         _ => None,
     };
     // The call the rules were matched on read this same line, in this folder and home: its runs serve.
-    let hit = match called.filter(|call| call.command.as_deref() == Some(command.as_str())) {
+    let hit = match called.filter(|call| call.command.as_deref() == Some(command)) {
         Some(call) => heavy::matched_in(&call.runs, command, cwd.as_deref(), plant),
         None => {
             let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
             heavy::matched(command, cwd.as_deref(), &home, plant)
         }
     };
-    hit.map(|hit| (hit, command.clone()))
+    hit.map(|hit| (hit, command.to_string()))
 }
 
 /// `deep-hook peer`: the PID of the process at the other end of the Unix socket on stdin, by the OS's peer
@@ -547,7 +501,8 @@ fn check() -> ExitCode {
         Ok(classes) => classes,
         Err(why) => return refuse(&format!("the input {why}")),
     };
-    let Some(called) = member(&value, "call").and_then(|c| call(c, &classes)) else {
+    let tables = rules().map(|r| r.tables).unwrap_or_default();
+    let Some(called) = member(&value, "call").and_then(|c| call(c, &classes, &tables)) else {
         return refuse("call names no tool_name");
     };
     println!(
@@ -1024,7 +979,6 @@ fn mark_late(request: &mut String) {
 
 fn forward(agent: &str, event: &str) -> ExitCode {
     let start = Instant::now();
-    let agent = caller(agent);
     // Guards hold a tool's call before it runs, so only a PreToolUse reads rules.json: no other hook waits on it.
     // It is marked before the watchdog starts and before rules.json is read, then the call: until the call is read
     // and matched, the watchdog doesn't let it through while a fail_closed entry is installed.
@@ -1048,6 +1002,10 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     } else {
         Ok(Rules::default())
     };
+    let agent = &rules.as_ref().map_or_else(
+        |_| tables::Tables::default().caller(agent),
+        |r| r.tables.caller(agent),
+    );
     // A running hub puts a removed rules.json back before it says hello (#1856): the call is matched against that
     // one, and the hub's time to acknowledge it runs from then, the watchdog's with it. No hub there costs no wait.
     let mut asked = start;
@@ -1166,7 +1124,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     let called = parsed
         .as_ref()
         .filter(|_| ruling)
-        .and_then(|p| call(p, &rules.classes));
+        .and_then(|p| call(p, &rules.classes, &rules.tables));
     let matched = met(&rules.guards, called.as_ref());
     // A cloud resource a standing rule the hub copied covers is let through, and spooled like any call (#23).
     // With the hub away, each fail_closed entry the call matched still denies it, each in its own words.
@@ -1191,16 +1149,17 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .map(|(g, _)| quoted(&g.name))
         .collect::<Vec<_>>()
         .join(",");
-    let read = read_fields(called.as_ref(), &matched);
+    let read = read_fields(called.as_ref(), &matched) + &reach::field(event, called.as_ref());
     // A shell call that runs a heavy command (#1015), for the hub to run under `deep lease`; spooled with it, so a
     // hub that was away reads that it ran unleased.
     let plant = hub_plant();
     let heavy = parsed
         .as_ref()
         .filter(|_| event == "PreToolUse")
-        .and_then(|p| heavy_call(p, called.as_ref(), plant.as_deref()));
+        .and_then(|p| heavy_call(p, &rules.tables, called.as_ref(), plant.as_deref()));
     let heavy_field = heavy::field(heavy.as_ref());
     let billing = session_start::session_start_fields(event);
+    let head = head::head_field(event, current_cwd().as_deref());
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
     let line = |on: &[&str]| {
@@ -1210,7 +1169,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             ""
         };
         format!(
-            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":{payload}{billing}{f_test}}}\n",
+            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":{payload}{billing}{head}{f_test}}}\n",
             quoted(agent),
             quoted(event),
             std::process::id(),
@@ -1285,16 +1244,21 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             ExitCode::from(2)
         }
         // A heavy command with the hub up but late is leased all the same (#1015): matching never waits on the hub.
-        None if late => leased_alone(agent, parsed.as_ref(), heavy.as_ref(), plant.as_deref()),
+        None if late => leased_alone(
+            rules.tables.late(agent),
+            parsed.as_ref(),
+            heavy.as_ref(),
+            plant.as_deref(),
+        ),
         None => ExitCode::SUCCESS,
     }
 }
 
-/// A heavy call's decision with the hub up but late: rewritten into its `deep lease` form for an agent whose calls
-/// can be rewritten (Claude Code), denied once with that form for one whose calls can't (Codex); any other runs as
+/// A heavy call's decision with the hub up but late, as the agents table marks the agent (#1893): rewritten into its
+/// `deep lease` form (Claude Code's calls can be), denied once with that form (Codex's can't); an unmarked one runs as
 /// written. A call already in its leased form is let through, unless the planted wrong program for AC2 denies it again.
 fn leased_alone(
-    agent: &str,
+    late: Option<tables::Late>,
     payload: Option<&Value>,
     heavy: Option<&(heavy::Hit, String)>,
     plant: Option<&str>,
@@ -1306,7 +1270,7 @@ fn leased_alone(
             Value::String(s) => Some(s.as_str()),
             _ => None,
         });
-    if agent == "codex"
+    if late == Some(tables::Late::Deny)
         && plant == Some("denies-every-retry")
         && command.is_some_and(|c| c.trim_start().starts_with("deep lease"))
     {
@@ -1321,12 +1285,12 @@ fn leased_alone(
         return ExitCode::SUCCESS;
     }
     let form = heavy::form(command, &hit.kinds);
-    match agent {
-        "codex" => {
+    match late {
+        Some(tables::Late::Deny) => {
             eprintln!("{}", heavy::denial(command, &form, &hit.name));
             ExitCode::from(2)
         }
-        "claude-code" => {
+        Some(tables::Late::Rewrite) => {
             let mut input = match payload.and_then(|p| member(p, "tool_input")) {
                 Some(Value::Object(members)) => members.clone(),
                 _ => Vec::new(),
@@ -1346,7 +1310,7 @@ fn leased_alone(
             println!("{}", deep_contracts::jcs(&out));
             ExitCode::SUCCESS
         }
-        _ => ExitCode::SUCCESS,
+        None => ExitCode::SUCCESS,
     }
 }
 
@@ -1457,15 +1421,6 @@ fn unanswered() -> ! {
     }
 }
 
-/// The account Claude Code records beside your sign-in: `oauthAccount.accountUuid` in ~/.claude.json.
-fn account() -> Option<String> {
-    let text = fs::read_to_string(PathBuf::from(env::var_os("HOME")?).join(".claude.json")).ok()?;
-    match member(member(&parse(&text).ok()?, "oauthAccount")?, "accountUuid")? {
-        Value::String(id) if !id.is_empty() => Some(id.clone()),
-        _ => None,
-    }
-}
-
 /// How long the status line's sender waits for the hub's hello, and then for its answer.
 const SEND_BUDGET: Duration = Duration::from_secs(5);
 
@@ -1494,7 +1449,7 @@ fn statusline() -> ExitCode {
     let status = parse(&input).ok();
     if let (Some(limits), Some(account)) = (
         status.as_ref().and_then(|s| member(s, "rate_limits")),
-        account(),
+        account::account(),
     ) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1667,7 +1622,7 @@ fn main() -> ExitCode {
         [arg] if arg == "--version" => println!("{}", env!("CARGO_PKG_VERSION")),
         [arg] if arg == "--contract" => println!("{CONTRACT}"),
         [arg] if arg == "--help" => println!(
-            "Usage: deep-hook [--help | --version]\n       deep-hook --contract         the contract version it speaks\n       deep-hook <agent> <event>    the hook's JSON on stdin\n       deep-hook statusline         Claude Code's status line JSON on stdin\n       deep-hook <agent> waiter     the background Stop entry: the hook's JSON on stdin\n       deep-hook mcp actions        the deep-actions MCP server, on stdin and stdout\n       deep-hook check              an entry and a call as JSON on stdin: whether the entry matches\n       deep-hook match              a tool hook's JSON per line on stdin: what guards match, per line\n       deep-hook heavy              a command line on stdin: the heavy command entry it matches here\n       deep-hook peer               a Unix socket on stdin: the PID at its other end\n       deep-hook clone <from> <to>  a copy-on-write clone, for staging a destructive command"
+            "Usage: deep-hook [--help | --version]\n       deep-hook --contract         the contract version it speaks\n       deep-hook <agent> <event>    the hook's JSON on stdin\n       deep-hook statusline         Claude Code's status line JSON on stdin\n       deep-hook <agent> waiter     the background Stop entry: the hook's JSON on stdin\n       deep-hook mcp                the deep MCP server, on stdin and stdout\n       deep-hook mcp actions        the deep-actions MCP server, on stdin and stdout\n       deep-hook check              an entry and a call as JSON on stdin: whether the entry matches\n       deep-hook match              a tool hook's JSON per line on stdin: what guards match, per line\n       deep-hook heavy              a command line on stdin: the heavy command entry it matches here\n       deep-hook peer               a Unix socket on stdin: the PID at its other end\n       deep-hook clone <from> <to>  a copy-on-write clone, for staging a destructive command"
         ),
         [arg] if arg == "statusline" => return statusline(),
         [arg] if arg == "check" => return check(),
@@ -1686,7 +1641,7 @@ fn main() -> ExitCode {
             };
         }
         [arg, hub] if arg == "spool-send" => return remote::send_spool(&home(), hub),
-        [arg, server] if arg == "mcp" && server == "actions" => return actions::serve(),
+        [arg, rest @ ..] if arg == "mcp" && rest.len() < 2 => return actions::serve(rest),
         [agent, event] if !agent.starts_with('-') && event == "waiter" => return waiter::waiter(),
         [agent, event] if !agent.starts_with('-') => return forward(agent, event),
         _ => {

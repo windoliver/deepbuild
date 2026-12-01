@@ -236,11 +236,18 @@ pub fn matches(
 }
 
 /// A payload field's number, NaN where the occurrence lacks one.
-fn field(payload: &Value, path: &[String]) -> f64 {
+pub(crate) fn field(payload: &Value, path: &[String]) -> f64 {
     path.iter()
-        .try_fold(payload, |v, k| v.get(k))
+        .try_fold(payload, |v, k| match v {
+            Value::Array(parts) => parts.get(part_index(k)?),
+            _ => v.get(k),
+        })
         .and_then(Value::as_f64)
         .unwrap_or(f64::NAN)
+}
+
+fn part_index(name: &str) -> Option<usize> {
+    ["x", "y", "z", "w"].iter().position(|p| *p == name)
 }
 
 const FUNCTIONS: [&str; 6] = ["count", "last", "since", "next", "rank", "inside"];
@@ -494,6 +501,22 @@ mod tests {
         let read = read_of(found, &kept).unwrap();
         assert_eq!(read.at((3.0 * F) as i64), Some(0.8));
         assert_eq!(read.at(0), None);
+    }
+
+    #[test]
+    fn a_vector_field_reads_its_part_by_name() {
+        let landing = Occurrence {
+            payload: json!({"point": [10.19, 0.25, -1.5]}),
+            ..kick(1.0, 0.0, "kick")
+        };
+        let read = |text: &str| {
+            let found = &rewrite(text, &["k"]).unwrap().1[0];
+            let list = std::slice::from_ref(&landing);
+            read_of(found, list).unwrap().at((2.0 * F) as i64)
+        };
+        assert_eq!(read("last(k).point.x"), Some(10.19));
+        assert_eq!(read("last(k).point.z"), Some(-1.5));
+        assert_eq!(read("last(k).point.q"), None);
     }
 
     #[test]

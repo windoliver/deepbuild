@@ -133,5 +133,9 @@ export const CODES = {
     meaning: 'A control a shell screen lists as enabled changed neither the full-state hash nor the screen within its step budget once activated.',
     fix: 'Bind the control named to what it says it does, or disable it.',
   },
+  'side.feel': {
+    meaning: 'A side controller\'s time to run speed, time to stop, coyote window or jump buffer, read in steps from probes of the piece, is more than a step from the locked feel\'s, or one press gave two jumps.',
+    fix: 'Open the probe at the step named: step the x speed by the feel\'s rates, count each window as round(seconds × rate) steps, and spend the press and the window when a jump fires.',
+  },
 } as const;
 export type Code = keyof typeof CODES;

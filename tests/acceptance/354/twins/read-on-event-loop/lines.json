@@ -1,0 +1,21 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';"
+      ],
+      "wrong": [
+        "import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';"
+      ]
+    },
+    {
+      "find": [
+        "    const writes = this.pathsLeased ? edited ?? (data.kind === 'shell' ? meta.reach : undefined) : undefined;"
+      ],
+      "wrong": [
+        "    const writes = this.pathsLeased ? edited ?? (data.kind === 'shell' ? meta.reach : undefined) : undefined;",
+        "    if (writes && !writes.known) for (const name of readdirSync(meta.cwd, { recursive: true })) try { lstatSync(join(meta.cwd, String(name))); } catch { continue; }"
+      ]
+    }
+  ]
+}

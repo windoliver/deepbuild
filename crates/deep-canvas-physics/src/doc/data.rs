@@ -24,12 +24,13 @@ pub fn compile(text: &str) -> Result<Expr, String> {
 /// field) or a value isn't finite: that entry derives no input.
 pub fn fields(
     exprs: &BTreeMap<String, Expr>,
-    entry: &Value,
-    track: &[Value],
+    held: &BTreeMap<&str, &Value>,
+    defaults: &Map<String, Value>,
 ) -> Option<Map<String, Value>> {
     let mut out = Map::new();
     for (field, e) in exprs {
-        let vars: Option<Vec<V>> = e.vars.iter().map(|v| read(v, entry, track)).collect();
+        let read_at_flick = |v: &String| read(v, held, defaults);
+        let vars: Option<Vec<V>> = e.vars.iter().map(read_at_flick).collect();
         let value = match e.eval(&vars?) {
             v if !v.is_finite() => return None,
             V::S(x) => json!(x),
@@ -48,27 +49,13 @@ pub fn fields(
     Some(out)
 }
 
-/// An entry's place on the track: its flick, then its `seq`.
-fn key(e: &Value) -> (i64, i64) {
-    (e["t"].as_i64().unwrap_or(0), e["seq"].as_i64().unwrap_or(0))
-}
-
-/// The var `<control>.<path>` at `entry`'s flick: that control's last entry at or before it (the
-/// entry itself when it's that control's), its value walked by the path, a number or 2 to 4.
-fn read(var: &str, entry: &Value, track: &[Value]) -> Option<V> {
+fn read(var: &str, held: &BTreeMap<&str, &Value>, defaults: &Map<String, Value>) -> Option<V> {
     let (control, path) = var.split_once('.').unwrap_or((var, ""));
-    let last = if entry["control"] == control {
-        entry
-    } else {
-        track
-            .iter()
-            .filter(|e| e["control"] == control && key(e) <= key(entry))
-            .max_by_key(|e| key(e))?
-    };
+    let value = held.get(control).copied().or(defaults.get(control))?;
     let v = path
         .split('.')
         .filter(|s| !s.is_empty())
-        .try_fold(&last["value"], |v, s| v.get(s))?;
+        .try_fold(value, |v, s| v.get(s))?;
     match v {
         Value::Number(n) => n.as_f64().map(V::S),
         Value::Array(a) if (2..=4).contains(&a.len()) => {
@@ -92,6 +79,19 @@ mod tests {
             "ground": null, "hit": null, "ray": {"origin": origin, "dir": dir}}})
     }
 
+    fn held_at(track: &[Value], i: usize) -> BTreeMap<&str, &Value> {
+        let place = |e: &Value| (e["t"].as_i64(), e["seq"].as_i64());
+        let mut by_then: Vec<&Value> = track
+            .iter()
+            .filter(|e| place(e) <= place(&track[i]))
+            .collect();
+        by_then.sort_by_key(|e| place(e));
+        let named = by_then
+            .into_iter()
+            .filter_map(|e| Some((e["control"].as_str()?, &e["value"])));
+        named.collect()
+    }
+
     fn exprs(fields: &[(&str, &str)]) -> BTreeMap<String, Expr> {
         fields
             .iter()
@@ -111,7 +111,7 @@ mod tests {
             aim(100, 0, "press", [0.0, 2.0, 5.0], [0.0, 0.0, -1.0]),
             aim(900, 1, "release", [3.0, 2.0, 0.0], [-1.0, 0.0, 0.0]),
         ];
-        let at = |i: usize| fields(&e, &track[i], &track).unwrap();
+        let at = |i: usize| fields(&e, &held_at(&track, i), &Map::new()).unwrap();
         assert_eq!(at(0)["from"], json!({"pos": [0.0, 2.0, 5.0]}));
         assert_eq!(at(0)["linear"], json!([0.0, 0.0, -20.0]));
         assert_eq!(at(1)["from"], json!({"pos": [3.0, 2.0, 0.0]}));
@@ -134,12 +134,25 @@ mod tests {
             speed(500, 4, 9.0),
             aim(700, 5, "release", [0.0; 3], [0.0, 0.0, 1.0]),
         ];
+        let none = Map::new();
         assert_eq!(
-            fields(&e, &go, &track).unwrap()["linear"],
+            fields(&e, &held_at(&track, 3), &none).unwrap()["linear"],
             json!([0.0, 4.0, 0.0])
         );
-        assert_eq!(fields(&e, &track[0], &track), None);
+        assert_eq!(fields(&e, &held_at(&track, 0), &none), None);
         let missing = exprs(&[("linear", "aim.surface.normal")]);
-        assert_eq!(fields(&missing, &track[0], &track), None);
+        assert_eq!(fields(&missing, &held_at(&track, 0), &none), None);
+    }
+
+    #[test]
+    fn a_control_with_no_entry_yet_reads_its_default() {
+        let e = exprs(&[("linear", "speed * aim.ray.dir")]);
+        let track = [aim(100, 0, "press", [0.0; 3], [1.0, 0.0, 0.0])];
+        let defaults = json!({"speed": 10.0});
+        let defaults = defaults.as_object().unwrap();
+        assert_eq!(
+            fields(&e, &held_at(&track, 0), defaults).unwrap()["linear"],
+            json!([10.0, 0.0, 0.0])
+        );
     }
 }

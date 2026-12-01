@@ -9,7 +9,7 @@ import { isPlain } from './host-shared.js';
  * What a check's input gives `deep.canvas.play` (Check input: extension reads, #184): the piece, the seed, the runs (20
  * by default), the bots and the recorded tracks it may play; a playtest's input holds more, which the host ignores.
  */
-export interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
+export interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; subject?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
 /**
  * One play a running check made: its seed, its bot, its track's hash, whether it read values, and (#1047) the save its
  * run gave it to start from, none for a play from step 0, with the step it started at, its first checkpoint's.
@@ -37,6 +37,11 @@ export function runSeed(seed: number, i: number): number {
   b.writeUInt32LE(i, 8);
   return Number(createHash('sha256').update(b).digest().readBigUInt64BE(0) >> 11n);
 }
+export function holdToInput(id: string, run: Record<string, unknown>, input: PlayInput): void {
+  for (const [field, name] of [['play', 'play interface'], ['subject', 'subject']] as const) {
+    if (run[field] !== undefined && canonical(run[field]) !== canonical(input[field])) throw Error(`deep.canvas.play: the ${name} isn't the one ${id}'s check input gives`);
+  }
+}
 /** #1047: a `from` as plays and inputs compare it: none, or its save. */
 const saveOf = (from: unknown): string | undefined => (from === undefined || from === null ? undefined : canonical(from));
 /** #1047: where a play started: the save its run gave it, and the step of its reply's first checkpoint. */
@@ -53,6 +58,18 @@ export function lackOf(plays: Played[], input: PlayInput): string | undefined {
   const elsewhere = plays.find((p) => p.from !== saveOf(input.from));
   if (elsewhere) return ` started from what its input gives: it started at step ${elsewhere.first}`;
   return plays.some((p) => p.values) ? undefined : '\'s values: its play read none';
+}
+export function feelProbe(bot: unknown, play: unknown): boolean {
+  const policy = isPlain(bot) && Object.keys(bot).length === 1 && isPlain(bot.policy) ? bot.policy : undefined;
+  const actions = isPlain(play) && isPlain(play.side) && isPlain(play.actions) ? play.actions : undefined;
+  if (!policy || !actions || Object.keys(policy).length !== 1 || !isPlain(policy.keys)) return false;
+  const controls = ['move', 'jump'].map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
+  return Object.keys(policy.keys).every((control) => controls.includes(control));
+}
+export function unprobed(played: Played[], result: CheckResult): string[] {
+  const probes = played.filter((p) => p.values);
+  const lacks = probes.filter((p) => !result.evidence.includes(p.track)).map((p) => `a probe's track ${p.track} among its evidence`);
+  return result.testsRun === probes.length ? lacks : [...lacks, `counting its ${probes.length} probes: it counted ${result.testsRun}`];
 }
 /** A bot as a play runs it: without the authorship, bands and expectations a check's input adds (#184, #555). */
 export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect')) : bot);

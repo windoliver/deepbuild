@@ -212,6 +212,7 @@ export interface Ask {
   next?: string | null;
   by?: string;
   consulting?: true;
+  reopened?: true;
 }
 
 /**
@@ -226,3 +227,4 @@ export interface HeldDecision {
 
 export interface WindowReading { used: number; resets: number | null; at: number }
 export type WindowReadings = Iterable<[string, WindowReading]>;
+export interface HeldWindows { readings: WindowReadings; share: number }

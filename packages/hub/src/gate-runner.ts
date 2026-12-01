@@ -14,7 +14,7 @@
 // rules live in @deepbuild/gate; this module drives them with the hub's runs and record.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
+import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
 import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
@@ -28,6 +28,7 @@ import type { Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import type { GateOptions, RunKey, Surface } from './gate-options.js';
+import { SlowQueue } from './slow-queue.js';
 
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
 
@@ -164,7 +165,7 @@ export class GateRunner {
   /** Turn-end replies waiting for their fast lanes, including claims still making their snapshots. */
   private readonly turnEnds = new Map<string, TurnEnd>();
   /** The slow lane's queue: at most one place per session and check, the newest snapshot's. */
-  private readonly queue = new Map<string, Entry>();
+  private readonly queue = new SlowQueue<Entry>();
   /** The held places, at most one per session and check; and the place each newest record stands for, until it starts. */
   private readonly holding = new Map<string, Held>();
   /** The queued places recorded as waiting for a slot (#3562), each until it starts or a newer snapshot takes it. */
@@ -238,7 +239,7 @@ export class GateRunner {
    */
   async keyed(key: RunKey, run: string, record: RecordedRun, used?: Used): Promise<KeyFacts> {
     const paths = key.paths ?? (this.o.plant === 'key-leaves-out-reads' ? [] : keyPaths(record.read));
-    const id = key.id ?? keyId(key.stem, paths, await contents(key.dir, paths));
+    const id = key.id ?? keyId(key.stem, paths, await contents(key.dir, paths, key.check));
     const facts: KeyFacts = { id, stem: key.stem, paths, claim: key.claim, session: key.session, base: key.base, withheld: key.withheld, plain: plain(record) };
     // A head run that read nothing but its check's own files (its script among them) saw none of the code under test, as
     // a program the tracers can't see into reads nothing they record: its key can't tell a change to that code, so it never carries.
@@ -783,9 +784,9 @@ export class GateRunner {
       if (superseded.has(c.check)) continue;
       const key = `${r.session}\0${c.check}`;
       const queued = this.queue.get(key);
+      this.queue.replaced(key, r.claim);
       if (queued) {
         queued.stale = true;
-        this.queue.delete(key);
         this.leftQueue(queued, { replaced_by: snapshot });
         const owner = older.find((o) => o.claim === queued.claim);
         if (owner) this.cleanup(owner);
@@ -957,7 +958,7 @@ export class GateRunner {
       shared = !this.onStack(e, dir);
       const stem = await this.stemOf(c, e, c.base, dir);
       const paths = [...new Set(this.ownOf(e))].sort();
-      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, await contents(dir, paths)), paths };
+      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, await contents(dir, paths, check)), paths };
     } catch {
       return;
     }
@@ -1371,9 +1372,9 @@ export class GateRunner {
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
     const machine = this.o.load;
-    if (!e.check.timing || outcome !== 'failed' || e.loaded || !machine) return outcome;
+    if (!e.check.timing || outcome !== 'failed' || !machine) return outcome;
     const { load, cores } = machine();
-    if (!(load > cores)) return outcome;
+    if (!setAsideUnderLoad(load, cores, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
     e.loaded = { run, load, cores };
     const ts = this.o.now();
     await this.o.append(this.o.core, { v: 1, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, load, cores } });

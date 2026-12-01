@@ -1,0 +1,92 @@
+{
+  "id": "mech.gear",
+  "version": "1.0",
+  "title": "Spur gear",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A spur gear built from its tooth count, module and pressure angle: involute flanks on its base circle, an addendum of 1 module and a dedendum of 1.25 modules, each tooth thinned by the backlash. Its axis is its own z, through its origin, and a tooth points along its own x. Below 17 teeth at 20 degrees the flank under the base circle is radial, with no undercut.",
+  "inputs": {
+    "teeth": {
+      "type": "integer",
+      "default": null,
+      "min": 8,
+      "max": 400,
+      "about": "how many teeth"
+    },
+    "module": {
+      "type": "number",
+      "unit": "mm",
+      "default": null,
+      "about": "the pitch diameter over the tooth count",
+      "min": 0.25,
+      "max": 50
+    },
+    "pressure_angle": {
+      "type": "number",
+      "unit": "deg",
+      "default": 20,
+      "min": 14.5,
+      "max": 25,
+      "about": "the pressure angle at the pitch circle"
+    },
+    "width": {
+      "type": "number",
+      "unit": "mm",
+      "default": null,
+      "about": "the face width, along the axis",
+      "min": 0.5,
+      "max": 500
+    },
+    "bore": {
+      "type": "number",
+      "unit": "mm",
+      "default": 0,
+      "about": "the diameter of the hole on the axis; 0 for none",
+      "min": 0
+    },
+    "backlash": {
+      "type": "number",
+      "unit": "mm",
+      "default": 0.05,
+      "about": "how much thinner than half the pitch each tooth is, along the pitch circle",
+      "min": 0,
+      "max": 0.5
+    }
+  },
+  "steps": {
+    "body": {
+      "op": "builder",
+      "kind": "mesh.asset@1",
+      "parent": "instance",
+      "params": {
+        "sha256": {
+          "gen": "\\mech.gear",
+          "params": {
+            "teeth": "teeth",
+            "module": "module",
+            "pressure_angle": "pressure_angle",
+            "width": "width",
+            "bore": "bore",
+            "backlash": "backlash"
+          }
+        },
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    }
+  },
+  "outputs": {
+    "parts": [
+      "body"
+    ],
+    "values": {
+      "pitch_radius": "teeth * module / 2",
+      "base_radius": "teeth * module / 2 * cos(rad(pressure_angle))",
+      "tip_radius": "teeth * module / 2 + module",
+      "root_radius": "teeth * module / 2 - 1.25 * module"
+    }
+  }
+}

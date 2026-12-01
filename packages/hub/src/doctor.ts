@@ -3,22 +3,23 @@
 // reads not_checked, never ok: the test prompt spends plan usage, so it runs only with --prompt. The exit status is
 // the one table's: 1 when any item failed, else 3 when any wasn't checked, else 0.
 import { execFile } from 'node:child_process';
-import { constants, existsSync, readFileSync, realpathSync, statfsSync, statSync } from 'node:fs';
+import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statfsSync, statSync } from 'node:fs';
 import { access } from 'node:fs/promises';
 import net from 'node:net';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join, sep } from 'node:path';
+import { basename, delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADAPTERS, readFacts } from '@deepbuild/adapters';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { canvasItems } from './canvas-doctor.js';
 import { appFootprintItem } from './footprint-doctor.js';
+import { wikiItems } from './wiki-doctor.js';
 import { claudeSettings, commands, FORWARDER, installed, readJson, shadowedBy, topLevel } from './claude-settings.js';
 import { call } from './client.js';
 import { deprecatedCalls, rpcTable } from './contracts.js';
 import { keychain } from './keychain.js';
 import { addedHosts } from './host-sessions.js';
-import { controlToken, hubAddress, installedRoot, rootOf, underTemp } from './paths.js';
+import { controlToken, hubAddress, installedRoot, onPath, rootOf, underTemp } from './paths.js';
 import { sizeOf } from './disk.js';
 import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
@@ -37,7 +38,7 @@ import type { DoctorItem } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
 export interface Item { item: string; agent: string; code: DoctorItem['code']; level: 'ok' | 'warn' | 'fail' | 'skip'; evidence: string; fix: string }
-import { hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
+import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
 const OURS = /deep-hook|packages\/cli\/dist\/main\.js/;
 
 /** Runs a program with a 10 s cap; its exit code and output, or null when it couldn't start. */
@@ -211,6 +212,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   items.push(...(await canvasItems(env)));
   // The app's footprint beside the gauges for what it owns (#1431).
   items.push(await appFootprintItem(env));
+  items.push(...(await wikiItems(root)));
   return items;
 }
 
@@ -293,6 +295,15 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
     for (const text of changed) add('codex.hooks', agent, 'hooks_modified', 'fail', text, `Put the entry back as ${root}/codex-hooks.json has it, then approve it once in /hooks if Codex asks.`);
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');
+  } else {
+    const binary = onPath(facts(agent).process.binary);
+    if (binary) {
+      const since = lstatSync(binary).mtimeMs;
+      const sessions = join(dirname(codexHooks()), 'sessions');
+      const unwatched = existsSync(sessions) ? readdirSync(sessions, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl') && statSync(join(sessions, f)).mtimeMs > since).map((f) => basename(f)) : [];
+      const ran = unwatched.length ? `; ${unwatched.length} Codex session${unwatched.length === 1 ? '' : 's'} ran unwatched since it appeared: ${unwatched.join(', ')}` : '';
+      add('codex.hooks', agent, 'not_set_up', 'fail', `${binary} is on your PATH, but setup hasn't set Codex up: ${codexHooks()} holds none of DeepBuild's entries${ran}`, `Run \`deep setup\` once Codex has made ${dirname(codexHooks())} (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are.`);
+    }
   }
   // Trust is Codex's to say, by its own hook list, as the hub read it at a Codex session's start: doctor starts no Codex.
   const ours = readTrust(root);

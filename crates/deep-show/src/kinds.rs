@@ -76,6 +76,9 @@ pub enum Planted {
     /// #548: the bindings generator orders each region's fields by name before laying them out.
     BindingsByName,
     VehicleReaderOtherDefaults, // #2717: the world reader takes other defaults for a vehicle body.
+    CountsGeneratedSentence,
+    KeepsGeneratedKindLine,
+    LogicThreadsCores,
 }
 
 impl Planted {
@@ -93,6 +96,7 @@ impl Planted {
             "step_ceilings_publish_fuel_cap" => Planted::StepCeilingsCap,
             "guide_dice_rolls_from_step_seed" => Planted::DiceFromStepSeed,
             "field_listing_without_corner" => Planted::FieldWithoutCorner,
+            "logic_threads_publish_core_count" => Planted::LogicThreadsCores,
             "field_line_600_bytes" => Planted::FieldLine600Bytes,
             "field_object_by_name" => Planted::FieldObjectByName,
             "patches_guide_without_reorder" => Planted::PatchesWithoutReorder,
@@ -101,6 +105,8 @@ impl Planted {
             "defaults_compared_with_dump_only" => Planted::DefaultsComparedWithDumpOnly,
             "defaults_skip_json" => Planted::DefaultsSkipJson,
             "bindings_fields_by_name" => Planted::BindingsByName,
+            "counts_generated_sentence" => Planted::CountsGeneratedSentence,
+            "keeps_generated_kind_line" => Planted::KeepsGeneratedKindLine,
             _ => return crate::physics::defaults::planted(name),
         })
     }
@@ -660,31 +666,23 @@ pub(crate) struct KindRow {
     pub(crate) example: Option<String>,
 }
 
-/// One-line descriptions of the kinds the core and its first-party modules register.
-fn kind_description(name: &str, module: &str, version: Option<&Version>) -> String {
-    let params = version
-        .map(|v| {
-            v.params
-                .iter()
-                .map(|p| p.name)
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
-        .unwrap_or_default();
-    let what = match name {
-        "circle@1" => "a dot or a ring about its center",
-        "rect@1" => "a filled box",
-        "text@1" => "shaped text in a box",
-        "path@1" => "a path from SVG path data",
-        "camera@1" => "the camera a 3D view looks through",
-        _ if module == "core" => "a core kind",
-        _ => "a kind",
-    };
-    if params.is_empty() {
-        format!("{what} ({module})")
-    } else {
-        format!("{what} ({module}): {params}")
+/// The one-line descriptions written by hand for kinds that register none of their own.
+fn hand_written(name: &str) -> Option<&'static str> {
+    match name {
+        "circle@1" => Some("a dot or a ring about its center"),
+        "rect@1" => Some("a filled box"),
+        "text@1" => Some("shaped text in a box"),
+        "path@1" => Some("a path from SVG path data"),
+        "camera@1" => Some("the camera a 3D view looks through"),
+        _ => None,
     }
+}
+
+fn generated_kind_line(module: &str, version: Option<&Version>) -> String {
+    let params: Vec<&str> = version
+        .map(|v| v.params.iter().map(|p| p.name).collect())
+        .unwrap_or_default();
+    format!("a kind ({module}): {}", params.join(", "))
 }
 
 /// Every kind the build draws: the kind registry's, then the marks module's and scene3d's drawn
@@ -731,7 +729,11 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
         fields.extend(crate::forms::of(&name));
         let description = kind
             .and_then(|k| k.description.clone())
-            .unwrap_or_else(|| kind_description(&name, &module, version));
+            .or_else(|| hand_written(&name).map(str::to_string))
+            .or_else(|| {
+                (planted == Some(Planted::KeepsGeneratedKindLine))
+                    .then(|| generated_kind_line(&module, version))
+            });
         let shape = json!({"schema": schema, "fields": fields});
         let mut e = json!({
             "name": name, "registry": "kind@1", "origin": "first_party", "module": module,
@@ -740,8 +742,11 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
             "since": since, "digest": entry_digest("kind@1", &name, &shape, since),
             "kit": {"verdict": "PASS", "rules": [{"rule": "sealed", "verdict": "PASS"}]},
             "cost": Value::Null, "stability": stability, "available": stability != "retired",
-            "description": description, "fields": fields,
+            "fields": fields,
         });
+        if let Some(d) = description {
+            e["description"] = json!(d);
+        }
         if let Some(p) = preview {
             e["tracking"] = json!(p.tracking);
             e["preview_since"] = json!(p.since);
@@ -907,14 +912,12 @@ fn one_shape(e: &mut Value, row: &Value, sealed: &Sealed, planted: Option<Plante
     }
     o.entry("available").or_insert(json!(pass && !retired));
     let registry = row["name"].as_str().unwrap_or_default();
-    if !o.contains_key("description") {
-        let from = o
-            .get("pack")
-            .or(o.get("module"))
-            .and_then(Value::as_str)
-            .unwrap_or("core");
-        let text = format!("an entry of {registry}, from {from}");
-        o.insert("description".into(), json!(text));
+    if planted == Some(Planted::CountsGeneratedSentence) && !o.contains_key("description") {
+        let from = o.get("module").and_then(Value::as_str).unwrap_or("core");
+        o.insert(
+            "description".into(),
+            json!(format!("an entry of {registry}, from {from}")),
+        );
     }
     if let Some(def) = sealed.registry(registry).map(|r| &r.def) {
         if let (Some(moves), Some(value)) = (def.moves, o.get("value")) {
@@ -1183,7 +1186,7 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
                     let mut d = json!({"name": e["name"], "registry": r["name"], "origin": e["origin"],
                                        "since": e["since"], "stability": e["stability"], "digest": e["digest"],
                                        "fields": fields});
-                    for k in ["migrations", "paths"] {
+                    for k in ["migrations", "paths", "description"] {
                         if let Some(m) = e.get(k) {
                             d[k] = m.clone();
                         }
@@ -1191,7 +1194,9 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
                     d
                 })
                 .collect();
-            json!({"name": r["name"], "owner": r["owner"], "since": r["since"], "digest": r["digest"], "entries": entries})
+            let described = entries.iter().filter(|e| e["description"].is_string()).count();
+            json!({"name": r["name"], "owner": r["owner"], "since": r["since"], "digest": r["digest"],
+                   "described": described, "total": entries.len(), "entries": entries})
         })
         .collect();
     let mut out = l.header;

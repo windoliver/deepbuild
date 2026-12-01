@@ -52,6 +52,7 @@ pub enum Given {
 /// #860: the key a track keeps its rewinds under, which no control's ID can be (each of an ID's
 /// segments starts with a letter or a digit).
 pub const REWIND: &str = ":rewind";
+pub const ROW_BYTES: usize = 64;
 /// #277: the key a track keeps the net module's seat entries under, `seat {player, state}`, each
 /// entry's value the state's number in `SEATS`.
 pub const SEAT: &str = ":seat";
@@ -92,7 +93,7 @@ impl Given {
             _ => None,
         }
     }
-    fn action(v: &Value) -> Option<Given> {
+    pub(crate) fn action(v: &Value) -> Option<Given> {
         let int = |name: &str| i32::try_from(v.get(name)?.as_i64()?).ok();
         let side = |name: &str, sides: [&str; 2]| {
             let named = v.get(name)?.as_str()?;
@@ -102,8 +103,23 @@ impl Given {
             let (tag, of, values) = (0, u32::try_from(of).ok()?, [int("repeat")?, 0]);
             return Some(Given::Action { tag, of, values });
         }
+        if let Some(of) = v.get("release").and_then(Value::as_u64) {
+            let (tag, of, values) = (3, u32::try_from(of).ok()?, [0, 0]);
+            return Some(Given::Action { tag, of, values });
+        }
+        if v.get("lock_end").and_then(Value::as_str) == Some("esc") {
+            return Some(Given::Action {
+                tag: 4,
+                of: 0,
+                values: [0, 0],
+            });
+        }
         if let Some(of) = side("stick", ["left", "right"]) {
             let (tag, values) = (1, [int("x")?, int("y")?]);
+            return Some(Given::Action { tag, of, values });
+        }
+        if let (Some(dx), Some(dy)) = (int("dx"), int("dy")) {
+            let (tag, of, values) = (2, 0, [dx, dy]);
             return Some(Given::Action { tag, of, values });
         }
         let (tag, of, values) = (5, side("trigger", ["l2", "r2"])?, [int("value")?, 0]);
@@ -145,6 +161,9 @@ impl Given {
                 let stick = ["left", "right"][*of as usize % 2];
                 json!({"stick": stick, "x": values[0], "y": values[1]})
             }
+            Given::Action { tag: 2, values, .. } => json!({"dx": values[0], "dy": values[1]}),
+            Given::Action { tag: 3, of, .. } => json!({"release": of}),
+            Given::Action { tag: 4, .. } => json!({"lock_end": "esc"}),
             Given::Action { of, values, .. } => {
                 let trigger = ["l2", "r2"][*of as usize % 2];
                 json!({"trigger": trigger, "value": values[0]})
@@ -268,6 +287,20 @@ impl Entry {
                 })
             }
         };
+        if let Some(row) = v.get("row") {
+            use base64::Engine as _;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(row.as_str()?);
+            return Some(Entry {
+                t: v.get("t")?.as_i64()?,
+                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
+                control: v.get("list")?.as_str()?.to_string(),
+                value: Given::Record(bytes.ok()?),
+                writer: "physics".to_string(),
+                player: 1,
+                as_of: None,
+                arrived: 0,
+            });
+        }
         // #277: a seat entry the net module writes: `{seat: {player, state}, writer: "net"}`.
         if let Some(seat) = v.get("seat") {
             let state = SEATS
@@ -388,7 +421,11 @@ mod tests {
             words(json!({"trigger": "r2", "value": 8192})),
             [5, 1, 8192, 0]
         );
+        assert_eq!(words(json!({"release": 7})), [3, 7, 0, 0]);
+        assert_eq!(words(json!({"lock_end": "esc"})), [4, 0, 0, 0]);
         for written in [
+            json!({"release": 7}),
+            json!({"lock_end": "esc"}),
             json!({"action": 3, "repeat": 2}),
             json!({"stick": "left", "x": -64, "y": 0}),
             json!({"trigger": "l2", "value": 0}),

@@ -41,6 +41,7 @@ pub struct Plants {
     /// draw's number); and the draw that hashes its step in place of its number.
     pub alone_secure: Option<fn() -> u64>,
     pub draw_hashes_step: bool,
+    pub side_pos_takes_vec3: bool,
 }
 
 /// A document's logic items as one piece, as the logic module checks one: its seed, its budget
@@ -72,6 +73,10 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     let reads = world_reads(form);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
+    }
+    let lists = occurrence_reads(form);
+    if !lists.is_empty() {
+        piece["occurrence_reads"] = json!(lists);
     }
     if let Some(class) = form.pointer("/budget/class") {
         piece["class"] = class.clone();
@@ -129,6 +134,12 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 })
         })
         .collect()
+}
+
+pub fn occurrence_reads(form: &Value) -> Vec<String> {
+    let worlds = form.get("worlds").and_then(Value::as_object);
+    let lists = worlds.into_iter().flatten();
+    lists.map(|(w, _)| format!("{w}.occurrences")).collect()
 }
 
 /// A refusal before any step, naming what.
@@ -243,7 +254,8 @@ fn policy(
         {
             let (Some(t), Some(v)) = (
                 k.get(0).and_then(Value::as_f64),
-                k.get(1).filter(|v| v.is_number() || v.is_string()),
+                k.get(1)
+                    .filter(|v| v.is_number() || v.is_string() || v.get("stick").is_some()),
             ) else {
                 return Err(bad("keys are [t, value] pairs"));
             };
@@ -519,7 +531,7 @@ pub fn play(
     let iface = call
         .get("play")
         .filter(|p| !p.is_null())
-        .map(|p| Iface::of(p, &piece))
+        .map(|p| Iface::of(p, &piece, plants.side_pos_takes_vec3))
         .transpose()?;
     let mut walker = bot
         .map(|b| GridBot::of(b, iface.as_ref(), seed))
@@ -618,6 +630,14 @@ pub fn play(
         // A number is the control's value; a name, an action the play interface declares on
         // that control, as its gesture's entries.
         let values = |control: &str, v: &Value| -> Result<Vec<Given>, Value> {
+            if v.get("stick").is_some() {
+                return Given::action(v).map(|stick| vec![stick]).ok_or_else(|| {
+                    refused(
+                        "bad_input",
+                        json!(format!("bot.policy: {v} on {control} isn't a stick entry's value, {{stick: left | right, x, y}}")),
+                    )
+                });
+            }
             let Some(name) = v.as_str() else {
                 return Ok(vec![Given::Number(v.as_f64().unwrap_or(0.0))]);
             };
