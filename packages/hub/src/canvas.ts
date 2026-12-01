@@ -173,20 +173,26 @@ const HANDLE = /\b(?:ask|reading):[0-9A-Za-z]+/g;
 type CanvasCall = Obj;
 /** What a failed answer says: a core that exited, in its own last words. */
 const why = (answer: Obj): string => {
+  if (answer.code === 'helper_timeout') return `it gave no answer within its ${Number(answer.after_ms) / 1000} s deadline (helper_timeout): the hub stopped it by its process ID, and the next call starts a fresh one`;
   const said = answer.code === 'canvas_core_exited' && typeof answer.said === 'string' ? `, saying: ${answer.said}` : '';
   if (typeof answer.unmatched === 'string') return `the hub ended it (canvas_core_exited): its reply repeated ${answer.unmatched === 'none' ? 'no ID' : `the ID ${answer.unmatched}`}, not the pending call's${said}`;
   return said ? `it exited${said}` : JSON.stringify(answer).slice(0, 300);
 };
 
 const FOLLOW_A_LATE_ANSWER_MS = PRESENT_MS / 2;
-interface Waiting { id: string; answer: (line: Obj) => void; follow: NodeJS.Timeout | undefined }
-interface Core { child: ChildProcessWithoutNullStreams; waiting: Waiting[]; unmatched: string | undefined }
+interface Waiting { id: string; answer: (line: Obj) => void; follow: NodeJS.Timeout | undefined; deadline: NodeJS.Timeout }
+interface Core { child: ChildProcessWithoutNullStreams; waiting: Waiting[]; unmatched: string | undefined; expire: () => void }
+const DEADLINE_MS = ((ms) => (Number.isSafeInteger(ms) && ms > 0 ? ms : 60_000))(Number(process.env.DEEP_HUB_TEST_CANVAS_DEADLINE_MS));
+interface Queued { revises: string | undefined; whole: boolean; arrived: number; play: () => Promise<void>; answer: (reply: Obj) => void; reject: (error: unknown) => void }
+const SHOWS = new Set(['deep_show', 'deep show']);
 const idText = (id: unknown): string => (typeof id === 'string' ? id : JSON.stringify(id) ?? 'none').slice(0, 200);
 
-/** The long-lived canvas core: one call at a time, in order. */
+/** The long-lived canvas core: one call at a time, each session's in order, sessions taking turns (Admission and latch). */
 export class Canvas {
   private core: Core | undefined;
-  private chain: Promise<unknown> = Promise.resolve();
+  private readonly lanes = new Map<string, Queued[]>();
+  private playing = false;
+  private arrivals = 0;
   private world = '';
   private worldLine: Obj = {};
   /**
@@ -206,14 +212,21 @@ export class Canvas {
   private start(): Core {
     if (this.core) return this.core;
     const child = spawn(canvasCore(), ['canvas'], { stdio: ['pipe', 'pipe', 'pipe'] });
-    const core: Core = { child, waiting: [], unmatched: undefined };
+    const core: Core = { child, waiting: [], unmatched: undefined, expire: () => undefined };
     // The end of what the core says on stderr, so a core that exits says why (#1495: a read its sandbox refused).
     let said = '';
     child.stderr.setEncoding('utf8').on('data', (d: string) => { said = (said + d).slice(-2000); });
     child.stdin.on('error', () => undefined);
     const letGo = (): void => {
       if (this.core === core) { this.core = undefined; this.world = ''; }
-      for (const w of core.waiting) clearTimeout(w.follow);
+      for (const w of core.waiting) { clearTimeout(w.follow); clearTimeout(w.deadline); }
+    };
+    core.expire = () => {
+      if (this.core !== core) return;
+      letGo();
+      for (const w of core.waiting.splice(0)) w.answer({ ok: false, code: 'helper_timeout', after_ms: DEADLINE_MS });
+      this.rejectWaiting();
+      child.kill('SIGKILL');
     };
     createInterface({ input: child.stdout }).on('line', (line) => {
       if (this.core !== core) return;
@@ -223,6 +236,7 @@ export class Canvas {
       if (oldest && isObj(value) && value.id === oldest.id) {
         core.waiting.shift();
         clearTimeout(oldest.follow);
+        clearTimeout(oldest.deadline);
         return oldest.answer(value);
       }
       core.unmatched = idText(isObj(value) ? value.id : undefined);
@@ -249,38 +263,76 @@ export class Canvas {
     const id = ulid(Date.now());
     return new Promise((answer) => {
       const follow = followedWhenLate ? setTimeout(() => void this.send(this.worldLine, false), FOLLOW_A_LATE_ANSWER_MS).unref() : undefined;
-      core.waiting.push({ id, answer, follow });
+      // deadline: 60 s, a hung core is stopped and its calls read helper_timeout (Liveness and recovery).
+      const deadline = setTimeout(core.expire, DEADLINE_MS).unref();
+      core.waiting.push({ id, answer, follow, deadline });
       core.child.stdin.write(`${JSON.stringify({ ...line, id })}\n`);
     });
   }
 
-  /** Plays one call against the world as it stands, after every call before it: its reply, and the revision it presented. */
-  call(world: CanvasWorld, call: CanvasCall): Promise<{ reply: Obj; presented?: Obj }> {
-    const run = this.chain.then(async () => {
-      if (!this.core) { this.opened.clear(); this.named.clear(); }
-      for (const doc of world.docs) {
-        if (this.opened.has(doc)) continue;
-        const held = (await world.recorded?.(doc)) ?? [];
-        for (const { hash } of held) this.name((await world.text?.(String(hash))) ?? '');
-        this.opened.set(doc, held);
-      }
-      const shaped = shape(world, this.evidence, this.opened);
-      const text = ` ${JSON.stringify(shaped)}`;
-      if (!this.world.endsWith(text)) this.name(text);
-      this.name(JSON.stringify(call));
-      const { objects, rev } = typeof world.record === 'function' ? await world.record(this.named) : { objects: world.record, rev: JSON.stringify(world.record) };
-      if (rev + text !== this.world) {
-        this.worldLine = { world: { ...shaped, record: objects } };
-        const set = await this.send(this.worldLine);
-        if (set.ok !== true) throw refuse('unavailable', '', `The canvas core refused the hub's world: ${why(set)}`, 'canvas', true);
-        this.world = rev + text;
-      }
-      const answer = await this.send({ call });
-      if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${why(answer)}`, String(call.call), true);
-      return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: answer.presented } : {}) };
+  arrival(): number {
+    return ++this.arrivals;
+  }
+
+  /** Plays one call in its turn; a session's whole document supersedes its older waiting revisions of that document. */
+  call(world: CanvasWorld, call: CanvasCall, arrived = this.arrival()): Promise<{ reply: Obj; presented?: Obj }> {
+    const lane = typeof call.session === 'string' ? call.session : isObj(call.peer) ? 'you' : '';
+    const revises = SHOWS.has(String(call.call)) && typeof call.doc === 'string' && (call.document !== undefined || call.patch !== undefined) ? call.doc : undefined;
+    const whole = revises !== undefined && call.document !== undefined;
+    const superseded = (): { reply: Obj } => ({ reply: { outcome: 'superseded', superseded_by: { session: lane || null, doc: revises }, issues: [], snapshots: [] } });
+    return new Promise((resolve, reject) => {
+      const queue = this.lanes.get(lane) ?? [];
+      if (revises !== undefined && queue.some((q) => q.whole && q.revises === revises && q.arrived > arrived)) return resolve(superseded());
+      const kept = whole ? queue.filter((q) => q.revises !== revises || q.arrived > arrived) : queue;
+      for (const q of queue) if (!kept.includes(q)) q.answer(superseded().reply);
+      const play = () => this.play(world, call).then(resolve, reject);
+      kept.splice(kept.filter((q) => q.arrived < arrived).length, 0, { revises, whole, arrived, play, answer: (reply) => resolve({ reply }), reject });
+      this.lanes.set(lane, kept);
+      this.next();
     });
-    this.chain = run.catch(() => undefined);
-    return run;
+  }
+
+  private next(): void {
+    if (this.playing) return;
+    for (const [lane, queue] of this.lanes) {
+      this.lanes.delete(lane);
+      const turn = queue.shift();
+      if (!turn) continue;
+      if (queue.length) this.lanes.set(lane, queue);
+      this.playing = true;
+      void turn.play().finally(() => { this.playing = false; this.next(); });
+      return;
+    }
+  }
+
+  private rejectWaiting(): void {
+    const error = refuse('unavailable', '', `The canvas core gave no answer within its ${DEADLINE_MS / 1000} s deadline (helper_timeout) while this call waited behind it: the hub stopped it; call again, and a fresh core answers.`, 'canvas', true);
+    for (const queue of this.lanes.values()) for (const q of queue) q.reject(error);
+    this.lanes.clear();
+  }
+
+  private async play(world: CanvasWorld, call: CanvasCall): Promise<{ reply: Obj; presented?: Obj }> {
+    if (!this.core) { this.opened.clear(); this.named.clear(); }
+    for (const doc of world.docs) {
+      if (this.opened.has(doc)) continue;
+      const held = (await world.recorded?.(doc)) ?? [];
+      for (const { hash } of held) this.name((await world.text?.(String(hash))) ?? '');
+      this.opened.set(doc, held);
+    }
+    const shaped = shape(world, this.evidence, this.opened);
+    const text = ` ${JSON.stringify(shaped)}`;
+    if (!this.world.endsWith(text)) this.name(text);
+    this.name(JSON.stringify(call));
+    const { objects, rev } = typeof world.record === 'function' ? await world.record(this.named) : { objects: world.record, rev: JSON.stringify(world.record) };
+    if (rev + text !== this.world) {
+      this.worldLine = { world: { ...shaped, record: objects } };
+      const set = await this.send(this.worldLine);
+      if (set.ok !== true) throw refuse('unavailable', '', `The canvas core refused the hub's world: ${why(set)}`, 'canvas', true);
+      this.world = rev + text;
+    }
+    const answer = await this.send({ call });
+    if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${why(answer)}`, String(call.call), true);
+    return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: answer.presented } : {}) };
   }
 
   close(): void {
