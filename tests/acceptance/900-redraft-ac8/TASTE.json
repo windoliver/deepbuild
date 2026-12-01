@@ -1,0 +1,19 @@
+{
+  "issue": 900,
+  "criterion": "#900.76102d4f",
+  "verdict": "looks_right",
+  "who": "Devin (the implementing session), on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated)",
+  "when": "2026-12-01T21:08:54.000Z",
+  "screenshots": {
+    "find-chang.png": "5537e6d4db6aa2c25d81fb7424ff48bb2bc3988835e5c94b8d6a09a057f07fd3",
+    "card-xian.png": "77b2f49648b8ee200da1360c7c139aa13d9dc63f4a283d12b719714c93dc8ac0",
+    "type-pick-goto.apng": "c963d6653c437c93a665821ea05fd3ea5c1aa4026ee74a49dd21103ed321e16e"
+  },
+  "note": "The find box holds \"chang\" and the list beside it ranks the seven places it finds in the issue's bands: Changsha, Changchun, Changzhou and Changde, whose names start with it, then Xi'an by its alias Chang'an, then Nanchang and Yichang, which contain it; the card under the box is empty. On the click on Xi'an's row the card lists its four rows, Chang'an under the Han and the Tang, Xi'an under the Ming and today, and over the next 0.4 s the view glides to centre the row, easing in and out with no jump, the whole list and card staying in view.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}

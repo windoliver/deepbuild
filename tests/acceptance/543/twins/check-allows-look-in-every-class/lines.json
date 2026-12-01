@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-input/src/look.rs": [
+    {
+      "find": [
+        "    let without = class.filter(|class| CLASSES_WITHOUT.contains(class));"
+      ],
+      "wrong": [
+        "    let without = class.filter(|class| CLASSES_WITHOUT.contains(class) && class.is_empty());"
+      ]
+    }
+  ]
+}

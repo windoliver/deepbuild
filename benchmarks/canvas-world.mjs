@@ -17,16 +17,20 @@ const TESTS = {
   'tests/acceptance/269-redraft-ac6/ac6-budgets.test.ts': '#269.6ad7e180',
   'tests/acceptance/3530/ac3-writes.test.ts': '#3530.9355f915',
   'tests/acceptance/3530/ac4-metering.test.ts': '#3530.80a29246',
+  'tests/acceptance/214/ac7-budget.test.ts': '#214.571429f4',
   'tests/acceptance/307/ac2-budget.test.ts': '#307.3fbf67ca',
+  'tests/acceptance/543/ac07-budgets.test.ts': '#543.f5ff3dd2',
+  'tests/acceptance/291/ac07-budgets.test.ts': '#291.f8f02fbf',
   'tests/acceptance/212/ac9-merge.test.ts': '#212.bc3751ef',
   'tests/acceptance/212/ac9-copy-on-write.test.ts': '#212.bc3751ef',
+  'tests/acceptance/1467/budget.test.ts': '#1467.41fa94ba',
 };
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url));
 
 /** The test's verdict: PASS only when its one test passed and none failed, else the state its failure opens with. */
 function verdictOf(code, output) {
   if (code === 0 && /^ℹ pass 1$/m.test(output) && /^ℹ fail 0$/m.test(output)) return { status: 'PASS', reason: 'the test passed: all five runs within 1.20 times the reference record\'s time (empty for cells, 1,000 run events for deep_status) on a reference Mac' };
-  if (code === 0 && /^\s*Tests\s+1 passed/m.test(output)) return { status: 'PASS', reason: 'the test passed: all five runs within its limit on a reference Mac' };
+  if (code === 0 && /^\s*Tests\s+\d+ passed/m.test(output)) return { status: 'PASS', reason: 'the test passed: all five runs within its limit on a reference Mac' };
   const message = /AssertionError[^:]*: (.+)/.exec(output)?.[1] ?? /Error: (.+)/.exec(output)?.[1] ?? `the test exited ${code}`;
   // Never PASS here: the test did not pass. A failure with no state of its own (an assertion on the reply, say) is
   // the change failing the criterion.

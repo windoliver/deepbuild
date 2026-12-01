@@ -87,18 +87,14 @@ fn common(light: &Light) -> Vec<f32> {
                 spread_deg,
                 intensity,
             }) => {
-                let n = direction
-                    .iter()
-                    .map(|d| d * d)
-                    .sum::<f32>()
-                    .sqrt()
-                    .max(1e-6);
+                let squares: f32 = direction.iter().map(|d| d * d).sum();
+                let n = (deep_canvas::ops::sqrt(f64::from(squares)) as f32).max(1e-6);
                 [
                     1.0,
                     direction[0] / n,
                     direction[1] / n,
                     direction[2] / n,
-                    spread_deg.to_radians().tan(),
+                    deep_canvas::ops::tan(f64::from(spread_deg.to_radians())) as f32,
                     *intensity,
                 ]
             }

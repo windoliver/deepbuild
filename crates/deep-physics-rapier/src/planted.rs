@@ -101,6 +101,28 @@ impl Rapier {
     }
 }
 
+/// #3443's test build: as step 11 starts, body `nan_velocity`'s linear velocity goes non-finite and
+/// body `nan_shape`'s shape use 1 becomes a ball of non-finite radius.
+#[cfg(feature = "test-nan-plant")]
+impl Rapier {
+    pub(crate) fn plant_nan(&mut self) {
+        if self.step != 10 {
+            return;
+        }
+        for (id, h) in &self.bodies {
+            if id == "nan_velocity" {
+                let v = Vector::new(f32::NAN, 0.0, 0.0);
+                self.world.bodies[*h].set_linvel(v, true);
+            }
+        }
+        let mut used = self.uses.iter();
+        let shape = used.find(|(_, u)| u.body == "nan_shape" && u.index == 1);
+        if let Some(c) = shape.map(|(c, _)| *c) {
+            self.world.colliders[c].set_shape(SharedShape::ball(f32::NAN));
+        }
+    }
+}
+
 #[cfg(feature = "test-f32-sin-by-method")]
 pub(crate) fn sin_by_method(x: f32) -> f32 {
     x.sin()

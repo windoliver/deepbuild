@@ -480,7 +480,8 @@ impl Hub<'_> {
     }
 
     pub fn gate_call(&mut self, call: &GateCall) -> Value {
-        let planted = self.scenario.planted;
+        let scenario = self.scenario;
+        let planted = scenario.planted;
         let now = self.now;
         match call {
             GateCall::Open {
@@ -669,7 +670,7 @@ impl Hub<'_> {
                 // #499: the media document plays from its time 0 on the live transport.
                 if let Some(mix) = o.media.clone() {
                     let mut player =
-                        Player::new(mix.clone(), crate::mixdown::planted_of(planted, true));
+                        Player::new(mix.clone(), crate::mixdown::planted_of(scenario, true));
                     crate::mixdown::synth::bake(&mut player);
                     o.live = Some(Live {
                         rate: mix.rate,

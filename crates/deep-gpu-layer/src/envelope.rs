@@ -1187,6 +1187,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         args.display = Some(s.layer.refresh_hz());
     }
     let on_screen = screen.clone();
+    let memo = app.memo.clone();
     let mut reply = app.worker.call(move |state| {
         let screen = on_screen;
         let device = match state.gpu.recover() {
@@ -1194,7 +1195,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
             Err(e) => return refused("no_device", e),
         };
         let plants = Plants::of(planted);
-        let mut labels = Labels::new();
+        let mut labels = Labels::sharing(memo);
         let environment = args.environment.clone().unwrap_or_else(this_machine);
         let reference = is_reference(&environment);
         let device_id = json!({"model": environment["model"], "chip": environment["chip"]});
@@ -1349,13 +1350,14 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
         }
     }
     let planted = app.planted;
+    let memo = app.memo.clone();
     app.worker.call(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),
         };
         let plants = Plants::of(planted);
-        let mut labels = Labels::new();
+        let mut labels = Labels::sharing(memo);
         let counted = || device.device.counts().read();
         let before = counted();
         let (_, a) = match checked(

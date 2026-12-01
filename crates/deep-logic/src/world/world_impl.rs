@@ -943,9 +943,11 @@ impl World {
         let mut rows = match emitted(item, memory, &self.planted) {
             Ok(rows) => rows,
             // A count past its kind's max_per_step traps as any trap does: no row is dropped.
-            Err((kind, count)) => {
+            Err(unfit) => {
                 l.failed = true;
-                rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "occurrence": kind, "count": count, "function": null, "offset": null, "inputs": inputs}));
+                let mut trap = json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "function": null, "offset": null, "inputs": inputs});
+                extend(&mut trap, unfit.named());
+                rec.traps.push(trap);
                 report(rec, item, k, l, None, fuel, pages, &Vec::new());
                 return;
             }
