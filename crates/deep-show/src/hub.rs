@@ -1845,6 +1845,7 @@ impl<'a> Hub<'a> {
                 let rules_ms = timing.then(|| {
                     crate::packs::timings(&doc, &result, &self.startup.sealed, &self.packs)
                 });
+                let built = crate::packs::drawn(&doc, &result.expansions);
                 fresh = Some((result.expansions, (check_ms, rules_ms)));
                 notices = self.notices_reply(&show.doc, &result.notices);
                 skipped = crate::verdict::unknown_items(&result.notices);
@@ -1872,7 +1873,18 @@ impl<'a> Hub<'a> {
                 }
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
                 // #238: the providers the document names run at its check, once per content key.
-                issues.extend(self.sandbox.provide(&self.startup.sealed, &show.doc, &doc));
+                issues.extend(
+                    self.sandbox
+                        .provide(&self.startup.sealed, &show.doc, &built),
+                );
+                let rows = self
+                    .sandbox
+                    .provided
+                    .get(&show.doc)
+                    .cloned()
+                    .unwrap_or_default();
+                let off = crate::mech::follower_contact(&doc, &rows, &issues);
+                issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
@@ -2037,7 +2049,7 @@ impl<'a> Hub<'a> {
         }
         let wants_pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
         // A revision with 3D writer layers renders back on the GPU (#378).
-        let three = visible && wants_pixels && crate::geometry::popup::draws_3d(&doc);
+        let three = visible && wants_pixels && self.draws_3d(&doc);
         // A 3D writer layer draws its 2D items as overlays (Writer layer): the 2D frame of the
         // same revision at `t`, drawn over the 3D frame (#1162).
         let drawn = if visible && wants_pixels {

@@ -1,0 +1,432 @@
+{
+  "name": "mech",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "mech@1 (#902): spur gears, racks and cams built from the numbers an engineer quotes, each a pack kind whose mesh the pack's gen@1 providers write at check and whose values drivers and labels read, with a mesh's and a cam's rules and a planted twin per rule. The providers' source is src/mech.rs, built by scripts/mech-pack.mjs; plants/ holds the two planted providers the proof swaps in.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "scene3d": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "recipes": {
+    "mech.gear@1": "gear@1.json",
+    "mech.rack@1": "rack@1.json",
+    "mech.mesh@1": "mesh@1.json",
+    "mech.cam@1": "cam@1.json"
+  },
+  "kinds": {
+    "mech.gear@1": {
+      "minor": 0,
+      "recipe": "mech.gear@1",
+      "children": [],
+      "capabilities": {
+        "pickable": true,
+        "snap": false
+      },
+      "rules": [],
+      "examples": [
+        "125bdc4cb03ee34a01eb7086a1bca2c6c5ee1829df4acccd2b73ee491015cda8"
+      ],
+      "twins": [],
+      "migrate": {},
+      "cost": {
+        "class": "figure",
+        "at_defaults": {
+          "cpu_ms": 0.2,
+          "gpu_ms": 0.5,
+          "items": 1
+        }
+      }
+    },
+    "mech.rack@1": {
+      "minor": 0,
+      "recipe": "mech.rack@1",
+      "children": [],
+      "capabilities": {
+        "pickable": true,
+        "snap": false
+      },
+      "rules": [],
+      "examples": [
+        "2f34f338cb239170e19c19959789b8016de76dd0a54797d068e94b08e6666a78"
+      ],
+      "twins": [],
+      "migrate": {},
+      "cost": {
+        "class": "figure",
+        "at_defaults": {
+          "cpu_ms": 0.2,
+          "gpu_ms": 0.5,
+          "items": 1
+        }
+      }
+    },
+    "mech.mesh@1": {
+      "minor": 0,
+      "recipe": "mech.mesh@1",
+      "children": [],
+      "capabilities": {
+        "pickable": true,
+        "snap": false
+      },
+      "rules": [
+        {
+          "code": "mech.same_module",
+          "expr": "same_module == 1",
+          "at": "rest",
+          "fix": "Give both parts one module and one pressure angle.",
+          "refuses": true,
+          "names": {
+            "gears": [
+              "driver",
+              "driven"
+            ]
+          }
+        },
+        {
+          "code": "mech.center_distance",
+          "expr": "abs(distance - wanted) <= 0.01",
+          "at": "rest",
+          "fix": "Set the centers the two pitch radii apart, or the rack's pitch line one pitch radius from the gear's center on its tooth side.",
+          "names": {
+            "gears": [
+              "driver",
+              "driven"
+            ],
+            "distance": "distance",
+            "pitch_radii": "wanted"
+          }
+        },
+        {
+          "code": "mech.parallel_axes",
+          "expr": "parallel == 1",
+          "at": "rest",
+          "fix": "Turn the driven part until its axis is parallel to the driver's.",
+          "names": {
+            "gears": [
+              "driver",
+              "driven"
+            ]
+          }
+        }
+      ],
+      "examples": [
+        "160c25f035a5489815c5cdcb737973f711e2899eedfe2cc04e910137633b3e0b"
+      ],
+      "twins": [
+        {
+          "example": "0039b00c37fc7f970ac973f1e0d5df328c9841d65597a4bb61ff7e3b2757b6df",
+          "expect": "mech.same_module"
+        },
+        {
+          "example": "c1ecb41b2866a45638eeea35008ad1e4caac3644bff93e743b32d63e6696a820",
+          "expect": "mech.center_distance"
+        },
+        {
+          "example": "97d23e3440bfa4ba8a0620e8398a29e50cf2cb5e1f5be1c66330cc7c41f25b40",
+          "expect": "mech.parallel_axes"
+        }
+      ],
+      "migrate": {},
+      "cost": {
+        "class": "figure",
+        "at_defaults": {
+          "cpu_ms": 0.05,
+          "gpu_ms": 0.05,
+          "items": 0
+        }
+      }
+    },
+    "mech.cam@1": {
+      "minor": 0,
+      "recipe": "mech.cam@1",
+      "children": [],
+      "capabilities": {
+        "pickable": true,
+        "snap": false
+      },
+      "rules": [
+        {
+          "code": "mech.cam_convex",
+          "expr": "flat_rides > 0",
+          "at": "rest",
+          "fix": "Raise the base radius or lengthen the rise and fall until base_radius + s + s″ stays above 0 at every angle.",
+          "refuses": true,
+          "names": {
+            "range": [
+              "flat_from",
+              "flat_to"
+            ]
+          }
+        },
+        {
+          "code": "mech.follower_contact",
+          "expr": "roller_rides > 0",
+          "at": "rest",
+          "fix": "Lengthen the rise and fall, raise the base radius or take a smaller roller, so the follower stays on the lobe at every angle.",
+          "names": {
+            "range": [
+              "roller_from",
+              "roller_to"
+            ]
+          }
+        }
+      ],
+      "examples": [
+        "df83384c896d6ec675fb0dd8fd95a7bf7b43b007fc1ca9ed66a5cf158264e260",
+        "3f19fcd6628633b0b7c967c4ca3c719d79b0556667982e2a7dd18936e1c1fbae"
+      ],
+      "twins": [
+        {
+          "example": "dd0f4a57294be65b7e1465a0ae2a2683ee065293e724a5a034351d987b3f8e5c",
+          "expect": "mech.cam_convex"
+        },
+        {
+          "example": "bb5260ebeea554d1aafdf5682c583486c2b9df6f21585fe49c87acf105cf40f2",
+          "expect": "mech.follower_contact"
+        }
+      ],
+      "migrate": {},
+      "cost": {
+        "class": "figure",
+        "at_defaults": {
+          "cpu_ms": 0.2,
+          "gpu_ms": 0.5,
+          "items": 1
+        }
+      }
+    }
+  },
+  "providers": {
+    "gear": {
+      "program": "f7b8bbd0eed939e972e8d64b868225f59078e0f05fea60a47f88b03724311e91",
+      "params": {
+        "backlash": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 0.05,
+          "range": [0, 0.5]
+        },
+        "bore": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 0,
+          "range": [0, 30]
+        },
+        "module": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 2,
+          "range": [0.25, 50]
+        },
+        "pressure_angle": {
+          "type": "f64",
+          "unit": "deg",
+          "default": 20,
+          "range": [14.5, 25]
+        },
+        "teeth": {
+          "type": "u32",
+          "default": 20,
+          "range": [8, 400]
+        },
+        "width": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 10,
+          "range": [0.5, 500]
+        }
+      },
+      "out": {
+        "mesh": {
+          "max_vertices": 196608,
+          "closed": true
+        }
+      },
+      "budget": {
+        "fuel": 1000000000,
+        "memory": 12
+      }
+    },
+    "rack": {
+      "program": "bb012039738ac0430fe76aeefb47bc5606c0332974df6b53a296e944dfc858d8",
+      "params": {
+        "height": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 120,
+          "range": [5, 1000]
+        },
+        "module": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 2,
+          "range": [0.25, 50]
+        },
+        "pressure_angle": {
+          "type": "f64",
+          "unit": "deg",
+          "default": 20,
+          "range": [14.5, 25]
+        },
+        "teeth": {
+          "type": "u32",
+          "default": 10,
+          "range": [1, 400]
+        },
+        "width": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 10,
+          "range": [0.5, 500]
+        }
+      },
+      "out": {
+        "mesh": {
+          "max_vertices": 16384,
+          "closed": true
+        }
+      },
+      "budget": {
+        "fuel": 1000000000,
+        "memory": 2
+      }
+    },
+    "cam": {
+      "program": "fe3c7bddefe5a0b04f7ba902b063ee361773380fc98b600e1eb3cf0e143e49bf",
+      "params": {
+        "base_radius": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 15,
+          "range": [1, 1000]
+        },
+        "roller_radius": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 0,
+          "range": [0, 500]
+        },
+        "width": {
+          "type": "f64",
+          "unit": "mm",
+          "default": 8,
+          "range": [0.5, 500]
+        }
+      },
+      "assets": [
+        "b8d4a11f39d6891435d23d8c3cb3489beadf01c7c0a305f0ea001fc4ca059ce3"
+      ],
+      "out": {
+        "mesh": {
+          "max_vertices": 16384,
+          "closed": true
+        }
+      },
+      "budget": {
+        "fuel": 1000000000,
+        "memory": 2
+      }
+    }
+  },
+  "assets": [
+    {
+      "path": "examples/gear.json",
+      "sha256": "125bdc4cb03ee34a01eb7086a1bca2c6c5ee1829df4acccd2b73ee491015cda8",
+      "size": 601,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "examples/rack.json",
+      "sha256": "2f34f338cb239170e19c19959789b8016de76dd0a54797d068e94b08e6666a78",
+      "size": 609,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "examples/pair.json",
+      "sha256": "160c25f035a5489815c5cdcb737973f711e2899eedfe2cc04e910137633b3e0b",
+      "size": 1130,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "examples/cam.json",
+      "sha256": "df83384c896d6ec675fb0dd8fd95a7bf7b43b007fc1ca9ed66a5cf158264e260",
+      "size": 10583,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "examples/cam-roller.json",
+      "sha256": "3f19fcd6628633b0b7c967c4ca3c719d79b0556667982e2a7dd18936e1c1fbae",
+      "size": 10557,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/pair-two-modules.json",
+      "sha256": "0039b00c37fc7f970ac973f1e0d5df328c9841d65597a4bb61ff7e3b2757b6df",
+      "size": 1142,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/pair-apart.json",
+      "sha256": "c1ecb41b2866a45638eeea35008ad1e4caac3644bff93e743b32d63e6696a820",
+      "size": 1144,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/pair-askew.json",
+      "sha256": "97d23e3440bfa4ba8a0620e8398a29e50cf2cb5e1f5be1c66330cc7c41f25b40",
+      "size": 1145,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/cam-concave.json",
+      "sha256": "dd0f4a57294be65b7e1465a0ae2a2683ee065293e724a5a034351d987b3f8e5c",
+      "size": 8216,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/cam-undercut.json",
+      "sha256": "bb5260ebeea554d1aafdf5682c583486c2b9df6f21585fe49c87acf105cf40f2",
+      "size": 8202,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "objects/gear.wasm",
+      "sha256": "f7b8bbd0eed939e972e8d64b868225f59078e0f05fea60a47f88b03724311e91",
+      "size": 18095,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "objects/rack.wasm",
+      "sha256": "bb012039738ac0430fe76aeefb47bc5606c0332974df6b53a296e944dfc858d8",
+      "size": 5526,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "objects/cam.wasm",
+      "sha256": "fe3c7bddefe5a0b04f7ba902b063ee361773380fc98b600e1eb3cf0e143e49bf",
+      "size": 11077,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "tables/disc.fn-table",
+      "sha256": "b8d4a11f39d6891435d23d8c3cb3489beadf01c7c0a305f0ea001fc4ca059ce3",
+      "size": 48,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "plants/straight_teeth/gear.wasm",
+      "sha256": "60314b4f28b26dd0694f493d1b1e4a13cb44a673fd1b09c07704b230c9d7a389",
+      "size": 18377,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "plants/other_table/cam.wasm",
+      "sha256": "2787eb71522d91913d1296633b41fc4b52601a5a510532eefe7fcdd6e1f5d6b7",
+      "size": 11507,
+      "license": "Apache-2.0"
+    }
+  ]
+}

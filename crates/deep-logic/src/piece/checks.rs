@@ -497,6 +497,10 @@ pub(super) fn region_map(
                     read.clone(),
                 ),
                 Read::Centre => (24, "vec3".to_string(), Read::Centre),
+                Read::Rows => {
+                    let size = 8 + super::PER_STEP * crate::track::ROW_BYTES;
+                    (size as u32, "rows".to_string(), Read::Rows)
+                }
                 other => (4, "i32".to_string(), other.clone()),
             }
         } else if let Some((other, "hover")) =
@@ -835,7 +839,12 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
     {
         sources.insert(name.to_string(), Read::World);
     }
-    for (field, read) in [("count_reads", Read::Count), ("centre_reads", Read::Centre)] {
+    let published = [
+        ("count_reads", Read::Count),
+        ("centre_reads", Read::Centre),
+        ("occurrence_reads", Read::Rows),
+    ];
+    for (field, read) in published {
         let names = piece.get(field).and_then(Value::as_array);
         for name in names.into_iter().flatten().filter_map(Value::as_str) {
             sources.insert(name.to_string(), read.clone());

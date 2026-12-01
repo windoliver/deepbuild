@@ -507,10 +507,100 @@ pub fn gap_below(solids: &[Solid], i: usize) -> Option<f64> {
 
 /// How far part `a` passes into part `b`: the deepest of their pieces' pairs.
 pub fn pair_depth(a: &Solid, b: &Solid) -> f64 {
-    a.shapes
-        .iter()
-        .flat_map(|x| b.shapes.iter().map(move |y| depth(x, y)))
-        .fold(f64::NEG_INFINITY, f64::max)
+    if a.shapes.len() * b.shapes.len() <= FEW_PAIRS {
+        return a
+            .shapes
+            .iter()
+            .flat_map(|x| b.shapes.iter().map(move |y| depth(x, y)))
+            .fold(f64::NEG_INFINITY, f64::max);
+    }
+    let pieces = AlongX::of(&b.shapes);
+    let around: Vec<[V3; 2]> = a.shapes.iter().map(Shape::aabb).collect();
+    let [low, high] = [bounds(a), bounds(b)];
+    let across = (0..3)
+        .map(|k| low[1][k].max(high[1][k]) - low[0][k].min(high[0][k]))
+        .fold(0.0, f64::max);
+    let mut within = FIRST_REACH;
+    loop {
+        let mut deepest = f64::NEG_INFINITY;
+        for (x, about) in a.shapes.iter().zip(&around) {
+            for j in pieces.within(*about, within) {
+                deepest = deepest.max(depth(x, &b.shapes[j]));
+            }
+        }
+        if deepest >= -within || within > across {
+            return deepest;
+        }
+        within *= 8.0;
+    }
+}
+
+const FEW_PAIRS: usize = 4096;
+const FIRST_REACH: f64 = 0.0005;
+
+struct AlongX {
+    order: Vec<usize>,
+    bounds: Vec<[V3; 2]>,
+    widest: f64,
+}
+
+impl AlongX {
+    fn of(shapes: &[Shape]) -> AlongX {
+        let bounds: Vec<[V3; 2]> = shapes.iter().map(Shape::aabb).collect();
+        let mut order: Vec<usize> = (0..shapes.len()).collect();
+        order.sort_by(|&i, &j| bounds[i][0][0].total_cmp(&bounds[j][0][0]));
+        let widest = bounds.iter().map(|b| b[1][0] - b[0][0]).fold(0.0, f64::max);
+        AlongX {
+            order,
+            bounds,
+            widest,
+        }
+    }
+
+    fn within(&self, about: [V3; 2], reach: f64) -> impl Iterator<Item = usize> + '_ {
+        let starts = |x: f64| self.order.partition_point(|&i| self.bounds[i][0][0] < x);
+        let from = starts(about[0][0] - reach - self.widest);
+        let to = starts(about[1][0] + reach).max(from);
+        self.order[from..to].iter().copied().filter(move |&i| {
+            let [low, high] = self.bounds[i];
+            (0..3).all(|k| low[k] - about[1][k] <= reach && about[0][k] - high[k] <= reach)
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    pub c: V3,
+    pub v: V3,
+    pub w: V3,
+}
+
+pub type Moves<'a> = dyn FnMut(f64, f64, &[Solid]) -> Vec<Option<Motion>> + 'a;
+
+fn passes_in(
+    a: &Solid,
+    b: &Solid,
+    [ma, mb]: [&Motion; 2],
+    width: f64,
+    reach: f64,
+    sunk: f64,
+) -> bool {
+    let pieces = AlongX::of(&b.shapes);
+    let turns = len(ma.w) + len(mb.w);
+    let past = |p: V3| {
+        let (ra, rb) = (cross(ma.w, sub(p, ma.c)), cross(mb.w, sub(p, mb.c)));
+        len([0, 1, 2].map(|k| ma.v[k] + ra[k] - mb.v[k] - rb[k]))
+    };
+    a.shapes.iter().any(|x| {
+        let about = x.aabb();
+        let fastest = (0..8)
+            .map(|c| past([0, 1, 2].map(|k| about[c >> k & 1][k])))
+            .fold(0.0, f64::max);
+        let closes = reach.min(width * (fastest + turns * reach));
+        pieces
+            .within(about, closes - sunk)
+            .any(|j| depth(x, &b.shapes[j]) + closes > sunk)
+    })
 }
 
 /// How far part `a` passes into part `b` outside the joints between them (#1636): the deepest of
@@ -874,6 +964,18 @@ pub fn sweep(
     state_at: &mut dyn FnMut(f64) -> Vec<Solid>,
     reach: &mut Reach<'_>,
 ) -> Swept {
+    sweep_moving(samples, cfg, state_at, reach, &mut |_, _, s| {
+        vec![None; s.len()]
+    })
+}
+
+pub fn sweep_moving(
+    samples: &[f64],
+    cfg: &Config,
+    state_at: &mut dyn FnMut(f64) -> Vec<Solid>,
+    reach: &mut Reach<'_>,
+    moves: &mut Moves<'_>,
+) -> Swept {
     let mut out = Swept::default();
     let mut found: BTreeSet<(String, String)> = BTreeSet::new();
     let mut audit_at = |v: f64, out: &mut Swept, found: &mut BTreeSet<(String, String)>| {
@@ -912,15 +1014,22 @@ pub fn sweep(
             unbounded[root].insert(s.id.clone());
         }
         let grow = r.iter().flatten().copied().fold(0.0, f64::max) * 2.0;
+        let uniform = moves(a, b, &start);
         let open = near_pairs(&start, grow).into_iter().any(|(i, j)| {
             let (x, y) = (&start[i], &start[j]);
             let (Some(ri), Some(rj)) = (r[i], r[j]) else {
                 return false;
             };
-            ri + rj > 0.0
+            let unsettled = ri + rj > 0.0
                 && !cfg.related(&x.id, &y.id)
-                && !found.contains(&(x.id.clone(), y.id.clone()))
-                && pair_depth(x, y) + ri + rj > cfg.sunk
+                && !found.contains(&(x.id.clone(), y.id.clone()));
+            match (unsettled, uniform.get(i), uniform.get(j)) {
+                (false, _, _) => false,
+                (true, Some(Some(mx)), Some(Some(my))) => {
+                    passes_in(x, y, [mx, my], b - a, ri + rj, cfg.sunk)
+                }
+                (true, _, _) => pair_depth(x, y) + ri + rj > cfg.sunk,
+            }
         });
         if !open {
             continue;
