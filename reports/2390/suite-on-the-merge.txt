@@ -1,0 +1,47 @@
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/2390
+
+stdout | ac6-budget.test.ts > #2390.c523bc27 what a reply of 256 cells adds to a render-back snapshot, and a render-back with no mode beside the merge base's > #2390.c523bc27 a reply of 256 cells adds under 20 ms to a render-back snapshot of the same size, and a render-back with no mode gains no work over the merge base's
+#2390.c523bc27 one reading, debug build, load 53.1 to 50.1: a reply of 256 cells adds 235.84 ms to a render-back snapshot of 904 × 1160 px, which takes 42.34 ms (target 20 ms)
+
+ ❯ ac6-budget.test.ts (2 tests | 1 failed) 30318ms
+   ❯ #2390.c523bc27 what a reply of 256 cells adds to a render-back snapshot, and a render-back with no mode beside the merge base's (2)
+     × #2390.c523bc27 a reply of 256 cells adds under 20 ms to a render-back snapshot of the same size, and a render-back with no mode gains no work over the merge base's 11007ms
+ ❯ ac5-names-refusal.test.ts (2 tests | 1 failed) 6875ms
+   ❯ #2390.0614d72e the names a set's atlas.index gives its cells, and an item that is no atlas tile set (2)
+     × #2390.0614d72e a set with no index gets none for all; the names door_open and wall from a set's atlas.index are INCONCLUSIVE by design until #2387 lands, never PASS 3480ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-names-refusal.test.ts > #2390.0614d72e the names a set's atlas.index gives its cells, and an item that is no atlas tile set > #2390.0614d72e a set with no index gets none for all; the names door_open and wall from a set's atlas.index are INCONCLUSIVE by design until #2387 lands, never PASS
+AssertionError: INCONCLUSIVE: a set whose atlas.index names cells door_open and wall can't be written until #2387 lands: #2387 adds atlas.index and the form of the index it names, and this leg is INCONCLUSIVE by design until then, never PASS; it does not hold the PR open; this is not a pass
+ ❯ inconclusive ../2386/helpers.ts:48:10
+     46| /** A reading that can't count here fails with this, never passes (inv…
+     47| export function inconclusive(reason: string): never {
+     48|   expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |          ^
+     49| }
+     50| /** Runs `make` once per file, the first time a test asks: the tests o…
+ ❯ ac5-names-refusal.test.ts:15:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac6-budget.test.ts > #2390.c523bc27 what a reply of 256 cells adds to a render-back snapshot, and a render-back with no mode beside the merge base's > #2390.c523bc27 a reply of 256 cells adds under 20 ms to a render-back snapshot of the same size, and a render-back with no mode gains no work over the merge base's
+AssertionError: INCONCLUSIVE: one reading, debug build, load 53.1 to 50.1: a reply of 256 cells adds 235.84 ms to a render-back snapshot of 904 × 1160 px, which takes 42.34 ms (target 20 ms); a budget is judged only on a reference Mac at rest, on release builds of the change and of the merge base, and neither was built or timed here: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 50.13525390625 at a run's start or end is above the 18 cores; this is not a pass
+ ❯ inconclusive ../2386/helpers.ts:48:10
+     46| /** A reading that can't count here fails with this, never passes (inv…
+     47| export function inconclusive(reason: string): never {
+     48|   expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |          ^
+     49| }
+     50| /** Runs `make` once per file, the first time a test asks: the tests o…
+ ❯ ac6-budget.test.ts:117:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 5 passed (7)
+      Tests  2 failed | 12 passed (14)
+   Start at  23:46:39
+   Duration  71.29s (tests 99%)
+

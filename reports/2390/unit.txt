@@ -1,8 +1,28 @@
-$ cargo test --locked -p deep-show --bin deep-show atlas_cells   (2026-12-01T05:31Z, the final code)
+$ cargo test --locked -p deep-show --bin deep-show atlas_cells   (2026-12-01T06:57Z, on the merge with main)
 running 5 tests
 test modes::atlas_cells::tests::a_clear_cell_shows_a_two_shade_checker_and_its_index_in_ink_under_it_and_no_status_color ... ok
 test modes::atlas_cells::tests::an_item_that_is_no_tile_set_is_refused_by_name_and_the_mode_mints_no_revision ... ok
-test modes::atlas_cells::tests::a_search_for_tile_finds_the_guide_that_lists_the_mode ... ok
 test modes::atlas_cells::tests::a_cell_is_drawn_at_the_smallest_whole_multiple_whose_shorter_side_reaches_48_px ... ok
+test modes::atlas_cells::tests::a_search_for_tile_finds_the_guide_that_lists_the_mode ... ok
 test modes::atlas_cells::tests::cells_too_large_for_one_snapshot_come_a_row_at_a_time_or_are_refused ... ok
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 2.18s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 68 filtered out; finished in 2.62s
+
+$ the same, against one wrong program: no index labels, floor in place of the smallest whole multiple, a refusal that names no item, no row limit, no tiles guide   (06:56Z)
+running 5 tests
+test modes::atlas_cells::tests::an_item_that_is_no_tile_set_is_refused_by_name_and_the_mode_mints_no_revision ... FAILED
+test modes::atlas_cells::tests::a_clear_cell_shows_a_two_shade_checker_and_its_index_in_ink_under_it_and_no_status_color ... FAILED
+test modes::atlas_cells::tests::a_search_for_tile_finds_the_guide_that_lists_the_mode ... FAILED
+test modes::atlas_cells::tests::a_cell_is_drawn_at_the_smallest_whole_multiple_whose_shorter_side_reaches_48_px ... FAILED
+test modes::atlas_cells::tests::cells_too_large_for_one_snapshot_come_a_row_at_a_time_or_are_refused ... FAILED
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 68 filtered out; finished in 2.95s
+
+thread 'modes::atlas_cells::tests::an_item_that_is_no_tile_set_is_refused_by_name_and_the_mode_mints_no_revision' panicked at crates/deep-show/src/modes/atlas_cells.rs:496:13:
+assertion `left == right` failed: {"outcome":"refused","code":"not_an_atlas_tile_set","mode":"atlas_cells","snapshots":[],"drawn":[],"core":"core@0.0.0","set_digest":"7a0e730e969de63051662deeb4f2b647ef7a20c03420f2b7a3a1d19e864f02ed"}
+thread 'modes::atlas_cells::tests::a_clear_cell_shows_a_two_shade_checker_and_its_index_in_ink_under_it_and_no_status_color' panicked at crates/deep-show/src/modes/atlas_cells.rs:410:9:
+the index is set in ink in the strip under the box
+thread 'modes::atlas_cells::tests::a_search_for_tile_finds_the_guide_that_lists_the_mode' panicked at crates/deep-show/src/modes/atlas_cells.rs:581:9:
+assertion `left == right` failed: {"hits":[],"code":"no_match","core":"core@0.0.0","set_digest":"7a0e730e969de63051662deeb4f2b647ef7a20c03420f2b7a3a1d19e864f02ed"}
+thread 'modes::atlas_cells::tests::a_cell_is_drawn_at_the_smallest_whole_multiple_whose_shorter_side_reaches_48_px' panicked at crates/deep-show/src/modes/atlas_cells.rs:447:9:
+assertion `left == right` failed: {"outcome":"presented","rev":1,"issues":[],"snapshots":[{"sha256":"fd0e0d5b28a947603f343c3ba444746971c2b224b92ae2815309b4585846a2c6","w":160,"h":62,"display_only":true}],"cells":4,"next":null,"mode":"atlas_cells","display_only":true,"drawn":[{"index":0,"name":null,"box":[8,8,30,30],"atlas_rect":
+thread 'modes::atlas_cells::tests::cells_too_large_for_one_snapshot_come_a_row_at_a_time_or_are_refused' panicked at crates/deep-show/src/modes/atlas_cells.rs:538:9:
+assertion `left == right` failed: {"outcome":"presented","rev":1,"issues":[],"snapshots":[{"sha256":"04dc7860abb5ee3592b5331165b9ab75649e5ac4435be6a92c7165b146063beb","w":904,"h":8194,"display_only":true}],"cells":17,"next":null,"mode":"atlas_cells","display_only":true,"drawn":[{"index":0,"name":null,"box":[8,8,48,4069],"atlas_r
