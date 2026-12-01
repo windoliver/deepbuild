@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/models.ts": [
+    {
+      "find": [
+        "    await this.used(piece, provider.entry.id);"
+      ],
+      "wrong": [
+        "    for (const user of loaded) for (const serves of loaded) if (serves.models.size && user !== serves) await this.used(user.entry.id, serves.entry.id);"
+      ]
+    }
+  ]
+}

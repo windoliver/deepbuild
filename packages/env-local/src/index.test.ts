@@ -370,3 +370,19 @@ test('a service whose container holds an anonymous volume is recreated, keeping 
     await downStack(host, stack.id);
   }
 });
+test('a docker context inspect that failed is asked again once its hold has passed, never kept for the hub\'s life', () => {
+  const marks = mkdtempSync(join(tmpdir(), 'env-local-inspected-'));
+  dirs.push(marks);
+  fakeDocker(`case "$1" in context) if [ -e '${marks}/once' ]; then echo unix:///nonexistent.sock; else touch '${marks}/once'; exit 1; fi;; esac`);
+  const hub = mkdtempSync(join(tmpdir(), 'env-local-hub-'));
+  dirs.push(hub);
+  const kind = composeKind(hub);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    expect(kind.release!.grant!.sockets).toEqual([]);
+    vi.setSystemTime(Date.now() + 31_000);
+    expect(kind.release!.grant!.sockets).toEqual(['/nonexistent.sock']);
+  } finally {
+    vi.useRealTimers();
+  }
+});

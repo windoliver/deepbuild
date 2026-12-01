@@ -153,6 +153,7 @@ export function lean(spec: ProofSpec, ctx: CheckContext, fault: Fault): Checked 
     evidence.push(redact(c.out, work));
     if (c.status === 2) throw new Missing(`comparator could not start: ${c.out.trim().split('\n').pop() ?? ''}`);
     const said = c.out.split('\n').find((l) => l.startsWith('error')) ?? '';
+    if (c.status === null || (c.status !== 0 && !said)) throw new Missing(`comparator exited ${String(c.status)} without naming a refusal: ${c.out.trim().split('\n').pop() ?? ''}`);
     const illegal = /Illegal axiom detected: '(.+?)'/.exec(said)?.[1];
     const mismatch = /statement do not match: '(.+?)'/.exec(said)?.[1];
     if (illegal) {

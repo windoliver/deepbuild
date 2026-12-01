@@ -32,8 +32,11 @@ pub fn item_pos(scene: &Scene, id: &str) -> Option<V3> {
 pub fn resampled(points: &[V3]) -> (Vec<V3>, f64) {
     let n = shipped::CURVE_POINTS as usize;
     let seg = |a: V3, b: V3| {
-        let squared = |i: usize| deep_canvas::ops::powi(b[i] - a[i], 2);
-        deep_canvas::ops::sqrt(squared(0) + squared(1) + squared(2))
+        deep_canvas::ops::sqrt(
+            deep_canvas::ops::powi(b[0] - a[0], 2)
+                + deep_canvas::ops::powi(b[1] - a[1], 2)
+                + deep_canvas::ops::powi(b[2] - a[2], 2),
+        )
     };
     let total: f64 = points.windows(2).map(|w| seg(w[0], w[1])).sum();
     let mut out = Vec::with_capacity(n);

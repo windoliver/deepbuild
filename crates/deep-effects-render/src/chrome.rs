@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use deep_canvas_effects::check::Checked;
 use deep_canvas_effects::chrome_fx;
 use deep_canvas_effects::interp;
+use deep_canvas_effects::lit;
 use deep_canvas_effects::shipped::{frost, FROST_TAPS};
 use serde_json::{json, Value};
 
@@ -54,6 +55,14 @@ pub const OPERATORS: &[&str] = &["frost@1"];
 
 /// A chrome operator, compiled and written as Metal source; `None` for a name that isn't one.
 pub fn operator(name: &str) -> Option<Result<Operator, String>> {
+    if let Some(name) = lit::NAMES.iter().find(|n| **n == name) {
+        return lit::graph(name).map(|g| {
+            graph(&g).map(|g| Operator {
+                name,
+                graphs: vec![g],
+            })
+        });
+    }
     if let Some(name) = chrome_fx::NAMES.iter().find(|n| **n == name) {
         return Some(pack_operator(name).and_then(|op| {
             graph(&op.graph).map(|g| Operator {
@@ -103,6 +112,10 @@ pub fn params(name: &str, given: &Value) -> Result<Vec<f32>, String> {
 impl Operator {
     /// The runs an effect with `params` takes, in order; the last one's output is the effect's.
     pub fn plan(&self, params: &[f32]) -> Vec<Run> {
+        if lit::NAMES.contains(&self.name) {
+            let named = Value::Object(lit::named(self.name, params).into_iter().collect());
+            return vec![self.run(0, &named, |_| Input::Backdrop)];
+        }
         if chrome_fx::NAMES.contains(&self.name) {
             let named = chrome_fx::named(&self.graphs[0].checked, params);
             let named: serde_json::Map<String, Value> = named.into_iter().collect();
@@ -244,4 +257,15 @@ fn graph(graph: &Value) -> Result<Graph, String> {
         msl,
         checked,
     })
+}
+
+#[cfg(test)]
+mod lit_tests {
+    #[test]
+    fn lit_operators_compile() {
+        for name in deep_canvas_effects::lit::NAMES {
+            let op = super::operator(name).expect("a lit operator");
+            assert!(op.is_ok(), "{name}: {:?}", op.err());
+        }
+    }
 }

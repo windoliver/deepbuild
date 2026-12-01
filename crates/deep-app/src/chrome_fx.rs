@@ -348,7 +348,11 @@ fn register() {
     use gpui_apple::metal_renderer::chrome_layers::{
         register_operator, ChromeGraph, ChromeInput, ChromeOperator, ChromeRun,
     };
-    for name in chrome::OPERATORS.iter().chain(&pack::NAMES) {
+    for name in chrome::OPERATORS
+        .iter()
+        .chain(&pack::NAMES)
+        .chain(&deep_canvas_effects::lit::NAMES)
+    {
         let operator = match chrome::operator(name) {
             Some(Ok(operator)) => operator,
             Some(Err(why)) => {
@@ -367,9 +371,15 @@ fn register() {
                 fragment: g.fragment.clone(),
             })
             .collect();
+        let lit = deep_canvas_effects::lit::NAMES.contains(name);
         let plan = std::sync::Arc::new(move |params: &[f32]| {
+            let params = if lit {
+                crate::lit_chrome::patch(params)
+            } else {
+                params.to_vec()
+            };
             operator
-                .plan(params)
+                .plan(&params)
                 .into_iter()
                 .map(|run| ChromeRun {
                     graph: run.graph,
@@ -513,6 +523,9 @@ fn paint_effect(
     if crate::chrome_fixture::omitted(&effect.name) {
         return;
     }
+    if !crate::lit_chrome::effects() {
+        return;
+    }
     let mut moving = false;
     let params = match &effect.fx {
         None => effect.params.clone(),
@@ -537,6 +550,7 @@ fn paint_effect(
             }
         }
     };
+    crate::lit_chrome::painted(&effect.operator, &params, bounds);
     let painted = window.paint_chrome_effect(
         bounds,
         effect.name.clone(),

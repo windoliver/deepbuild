@@ -121,6 +121,7 @@ export interface HookMeta {
   stage?: Record<string, string[]>;
   /** The heavy.command@1 entry a shell call matched in deep-hook (#1015): the hub runs it under `deep lease` with its kinds. */
   heavy?: { name: string; kinds: string[]; form: string };
+  reach?: { writes: string[]; known: boolean };
   /** A spooled call deep-hook let through because the hub was late, and the guard entries it matched. */
   late?: { matched: string[] };
   /** Only the writer-from-payload plant reads it. */
@@ -232,6 +233,7 @@ export interface Gated {
   pr?: boolean;
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
+  writes?: { writes: string[]; known: boolean };
 }
 /**
  * How long the hub holds a call it stages (#347): under Claude Code's 60 s PreToolUse timeout with room for the reply,
