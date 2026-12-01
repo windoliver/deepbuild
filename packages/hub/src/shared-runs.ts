@@ -7,7 +7,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import type { RecordedRun } from '@deepbuild/gate';
@@ -46,9 +46,13 @@ const installed = (path: string): boolean => INSTALLS.some((d) => path === d || 
 /** The files a run read that the key holds: those outside installed dependencies, in order. */
 export const keyPaths = (read: readonly string[]): string[] => [...new Set(read.filter((p) => !installed(p)))].sort();
 
-/** The contents of `paths` in `dir` as one digest: each path with its bytes' digest, or `-` where it's absent. */
-export async function contents(dir: string, paths: readonly string[]): Promise<string> {
-  const lines = await Promise.all(paths.map(async (p) => `${p}\0${await readFile(join(dir, p)).then(sha, () => '-')}`));
+/** The contents of `paths` in `dir` as one digest: each path with its bytes' digest and, but for `check`'s, its exec bit, or `-` where it's absent. */
+export async function contents(dir: string, paths: readonly string[], check: string): Promise<string> {
+  const fileOf = async (p: string): Promise<string> => {
+    const [bytes, s] = await Promise.all([readFile(join(dir, p)), stat(join(dir, p))]);
+    return p === check ? sha(bytes) : `${sha(bytes)}\0${s.mode & 0o100 ? '755' : '644'}`;
+  };
+  const lines = await Promise.all(paths.map(async (p) => `${p}\0${await fileOf(p).catch(() => '-')}`));
   return sha(lines.join('\n'));
 }
 export const keyId = (stem: string, paths: readonly string[], digest: string): string => sha(`${stem}\0${paths.join('\0')}\0${digest}`);
@@ -178,7 +182,7 @@ export class SharedRuns {
   async find(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void): Promise<Group[]> {
     const found: Group[] = [];
     for (const paths of (await this.pathsOf(stem)).values()) {
-      const g = await this.fetch(check, keyId(stem, paths, await contents(dir, paths)), kept);
+      const g = await this.fetch(check, keyId(stem, paths, await contents(dir, paths, check)), kept);
       if (g) found.push(g);
     }
     return found.sort((a, b) => b.runs.length - a.runs.length);
