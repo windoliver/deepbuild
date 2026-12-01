@@ -373,7 +373,7 @@ export class Core {
    * only where an answer may come back through it (#19: right after install no stop is held for anything else);
    * `acking` hears a session with a message typed mid-turn to acknowledge, so its next tool call's hook is held (#340); `forgot` one the core forgot (#1866).
    */
-  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, caught?: boolean) => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void) {
+  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, caught?: boolean) => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void) {
     this.options = { ...options, forge: options.forge ?? 'https://api.github.com' };
     this.wireHookServices();
     this.wireWorkServices();
@@ -523,7 +523,7 @@ export class Core {
       acking: (session) => this.acking(session), queue: (work) => void this.queue(work).catch(() => undefined), wake: (session, text) => this.noticeWake(session, text),
       over: (session) => { const s = this.sessionStarts.runOf(session); return s !== undefined && !this.sessionStarts.live(s.run); },
       ...(this.options.plant ? { plant: this.options.plant } : {}),
-      gone: (hook) => this.abandoned.has(hook),
+      gone: (hook) => this.abandoned.has(hook), leases: () => this.leases.leases(), background: (session, call) => this.state.live.get(session)?.background.has(call) === true, leased: () => this.askingNow(),
     });
     this.delivery.answers = new Answers({
       raw: this.raw, settled: (except) => Promise.allSettled([...this.inflight].flatMap(([append, { id, kind }]) => (id !== except && readsAnswer(kind) ? [append] : []))),
@@ -1503,7 +1503,7 @@ export class Core {
     return done;
   }
   private async settleHook(drafts: Draft[], meta: HookMeta, verified: boolean, replayed: boolean, session: Session | undefined, call: string | undefined, appends: Promise<void>[], claimed: boolean, live: Live, typed: { text: string; task: string | undefined }[]): Promise<{ settled: Promise<void> }> {
-    this.state.follow(drafts, meta, verified);
+    const reading = this.state.follow(drafts, meta, verified);
     if (typed.length) {
       this.state.acks.set(meta.session, [...(this.state.acks.get(meta.session) ?? []), ...typed]);
       this.state.midTurn.set(meta.session, [...(this.state.midTurn.get(meta.session) ?? []), ...typed.map((t) => t.text)].slice(-32));
@@ -1572,6 +1572,8 @@ export class Core {
     void settled.then(() => this.variants.called(meta, drafts)).catch((error: unknown) => process.stderr.write(`deep hub: what ${meta.id} reached of a held-out variant was not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
     if (meta.session) await this.products.hook(meta);
     if (meta.event === 'SessionStart') void this.products.sessionStart(meta.session, meta.cwd, meta.id).catch(() => undefined);
+    // A call that made commits holds the queue until they are in the record, so the session's next hook lands after them (#1726).
+    if (reading) await reading;
     return { settled };
   }
 
@@ -2142,10 +2144,10 @@ export class Core {
     const judged = [...this.state.live].filter(([id, l]) => l.judged || this.judging.nudgeable.has(id)).map(([id]) => id).sort();
     // A session whose cut-off turn started a send with no recorded end has its tool calls held for the gate (#85).
     const resend = [...this.delivery.unknownSends].filter(([, sends]) => sends.size).map(([id]) => id).sort();
-    const key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}`;
+    const key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}|${this.siblings.paths.any}`;
     if (key === this.askingSent) return;
     this.askingSent = key;
-    this.asking(sessions, judged, resend, this.cantRun);
+    this.asking(sessions, judged, resend, this.cantRun, this.siblings.paths.any);
   }
 
   /**
@@ -2157,6 +2159,8 @@ export class Core {
     // A synced server is called only from a session in its scope (#148).
     const scoped = call.mcp ? this.agents.scopeDenial(call.mcp.server, meta.cwd) : undefined;
     if (scoped) return { deny: scoped, rule: "the server's scope (#148)" };
+    const leased = call.writes && meta.session && !FOREIGN.has(meta.agent) ? await this.siblings.paths.gate(meta, call.writes, call.label) : undefined;
+    if (leased || (call.writes && !call.classes.length && !call.named && !call.mcp && !call.decided?.length && call.stage === undefined && !call.resend && !call.pr)) return leased ?? {};
     // A question card is sorted like a question at a stop (#84).
     if (call.card) {
       if (FOREIGN.has(meta.agent) || !meta.session) return {};
@@ -2172,10 +2176,8 @@ export class Core {
       if (!call.classes.length && !call.named && !call.mcp && !call.decided?.length && call.stage === undefined && !call.screen && !call.resend) return {};
     }
     // Computer use stays on what the session leases (#332), so your own screen and browser are never touched.
-    if (call.screen && meta.call) {
-      const deny = offScreen(await this.leases.leases(), meta.session, this.state.onScreen.get(meta.session), meta.call.tool, meta.call.input);
-      if (deny) return { deny };
-    }
+    const off = call.screen && meta.call ? offScreen(await this.leases.leases(), meta.session, this.state.onScreen.get(meta.session), meta.call.tool, meta.call.input) : undefined;
+    if (off) return { deny: off };
     // A send the cut-off turn started with no recorded end isn't made again (#85): denied with the earlier result. The
     // hooks before this one go first, so a resume's start has said which sends its cut-off turn made (#1033).
     if (call.resend) {

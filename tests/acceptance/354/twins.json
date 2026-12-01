@@ -1,0 +1,39 @@
+{
+  "#354.0fadec3a": [
+    "patch-updates-only"
+  ],
+  "#354.39ba4ecd": [
+    "path-ignores-mode"
+  ],
+  "#354.909b20b4": [
+    "edits-and-patches-only"
+  ],
+  "#354.459e6b0b": [
+    "edits-and-patches-only"
+  ],
+  "#354.8154520c": [
+    "lease-under-holder-only",
+    "compare-own-worktree-only"
+  ],
+  "#354.7cd90ece": [
+    "counts-every-change"
+  ],
+  "#354.ecd71f00": [
+    "compares-at-post-only"
+  ],
+  "#354.905de162": [
+    "stamp-without-inode"
+  ],
+  "#354.26eb530d": [
+    "read-on-event-loop"
+  ],
+  "#354.c61c4f4b": [
+    "keys-as-plain-strings"
+  ],
+  "#354.773a65d7": [
+    "glob-against-text"
+  ],
+  "#354.0d7778fb": [
+    "star-as-plain-name"
+  ]
+}
