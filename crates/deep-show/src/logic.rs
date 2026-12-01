@@ -508,6 +508,12 @@ pub(crate) fn started(mut args: Vec<String>) -> Vec<String> {
                 std::process::exit(2);
             };
             deep_logic::world::step_blocks::answer_as(verdict);
+        } else if flag == "--metering" {
+            let read = std::fs::read_to_string(value).map_err(|e| e.to_string());
+            if read.and_then(|t| deep_logic::budget::record_from(&t)).is_err() {
+                println!("{}", crate::bad_input());
+                std::process::exit(2);
+            }
         } else if flag == "--planted" && value == NAME {
             SUMS_IN_FINISH_ORDER.store(true, std::sync::atomic::Ordering::Relaxed);
         } else {
