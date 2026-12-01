@@ -57,6 +57,7 @@ enum Entry {
         /// and its button. #552's Join while no one has clicked it (a piece that reads `match.me`
         /// adds the courtesy line), or #278's Start while the first player may press it.
         prompt: Option<(String, &'static str, [f64; 4])>,
+        overlay: Vec<String>,
     },
     Card,
 }
@@ -102,7 +103,12 @@ impl Scene {
                 ..
             } = e
             {
-                out.extend(prompt_labels(text, word));
+                let [words, word] = prompt_labels(text, word);
+                out.push(words);
+                out.extend((!word.text.is_empty()).then_some(word));
+            }
+            if let Entry::Layer { overlay, .. } = e {
+                out.extend(overlay.iter().cloned().map(Label::new));
             }
         }
         if let Some((question, options, _)) = &self.card {
@@ -128,7 +134,9 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             name,
             button,
             prompt,
+            overlay,
         } => {
+            let below = (*button).map_or(0., |b| (b[1] + b[3] - panel[1]) as f32);
             let panel = bounds(*panel);
             window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {
                 let _ = w.paint_image(panel, panel, Corners::default(), picture.clone(), 0, false);
@@ -161,6 +169,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                 if let Some((text, word, b)) = prompt {
                     prompt_card(scene, text, word, *b, w);
                 }
+                overlay_card(scene, overlay, panel, below, w);
             });
         }
         Entry::Card => {
@@ -229,7 +238,8 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
         ),
         size: size(px(PROMPT_WIDTH), px(height)),
     };
-    for (r, radius) in [(card, 8.), (bounds(b), 6.)] {
+    let button = (!word.text.is_empty()).then_some((bounds(b), 6.));
+    for (r, radius) in [(card, 8.)].into_iter().chain(button) {
         window.paint_quad(quad(
             r,
             px(radius),
@@ -245,9 +255,47 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
         hsla(scene.ink),
         window,
     );
+    if word.text.is_empty() {
+        return;
+    }
     let w = f32::from(deep_text_gpui::measure(&word).width);
     let at = point(px(centre - w / 2.), px(b[1] as f32 + 8.));
     deep_text_gpui::paint_label(at, &word, hsla(scene.ink), window);
+}
+
+const OVERLAY_ROW: f32 = 20.;
+
+fn overlay_card(
+    scene: &Scene,
+    lines: &[String],
+    panel: Bounds<Pixels>,
+    below: f32,
+    window: &mut Window,
+) {
+    if lines.is_empty() {
+        return;
+    }
+    let labels: Vec<Label> = lines.iter().cloned().map(Label::new).collect();
+    let widths = labels
+        .iter()
+        .map(|l| f32::from(deep_text_gpui::measure(l).width));
+    let width = widths.fold(0., f32::max) + 24.;
+    let card = Bounds {
+        origin: panel.origin + point(panel.size.width - px(width + 12.), px(below + 12.)),
+        size: size(px(width), px(OVERLAY_ROW * labels.len() as f32 + 16.)),
+    };
+    window.paint_quad(quad(
+        card,
+        px(6.),
+        hsla(scene.ground),
+        px(1.),
+        hsla(scene.muted),
+        BorderStyle::Solid,
+    ));
+    for (row, label) in labels.iter().enumerate() {
+        let at = card.origin + point(px(12.), px(8. + OVERLAY_ROW * row as f32));
+        deep_text_gpui::paint_label(at, label, hsla(scene.ink), window);
+    }
 }
 
 /// The full-screen button (#383): a ground square outlined in muted, four ink corner ticks.
@@ -486,6 +534,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
             (text, word, at)
         });
+        let overlay = hub.window_overlay(&panel_id);
         keyed.push((
             key,
             Entry::Layer {
@@ -494,6 +543,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 name,
                 button,
                 prompt,
+                overlay,
             },
         ));
     }

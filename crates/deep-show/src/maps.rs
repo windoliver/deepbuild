@@ -53,6 +53,8 @@ impl Hub<'_> {
         let doc = skipped.as_ref().unwrap_or(doc);
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
+        let stood = crate::geometry::popup::lowered(doc, t);
+        let doc = stood.as_ref().unwrap_or(doc);
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
         let dressed = self.look3(doc)?;
         let gpu = self

@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/geometry_audit.rs": [
+    {
+      "find": [
+        "                                crate::geometry::popup::travel(&folds, &id, a, b, solids)"
+      ],
+      "wrong": [
+        "                                let _ = (a, b, &folds);",
+        "                                vec![Some(0.0); solids.len()]"
+      ]
+    }
+  ]
+}
