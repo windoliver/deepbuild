@@ -524,9 +524,12 @@ impl Hub<'_> {
                 )
             })
             .collect();
-        let mut shown = doc.clone();
-        shown["items"] = Value::Object(targets);
-        match scope.hit(&shown, pos) {
+        let mut shown: Map<String, Value> = (doc.as_object().into_iter().flatten())
+            .filter(|(key, _)| key.as_str() != "items")
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        shown.insert("items".into(), Value::Object(targets));
+        match scope.hit(&Value::Object(shown), pos) {
             Hit::Item(id) => rows.iter().find(|r| r.id == id).cloned(),
             _ => None,
         }
