@@ -184,7 +184,7 @@ async function judged({ runs, loads }: { runs: Record<Limit, number[]>; loads: L
   const machine = fingerprint();
   const reference = REFERENCES.some((row) => row.model === machine.model && row.chip === machine.chip && row.memoryBytes === machine.memoryBytes);
   const lines = (Object.keys(LIMITS) as Limit[]).map((limit) => {
-    const verdict = judgeLimit({ limit: LIMITS[limit], runs: runs[limit], fingerprint: machine, loads });
+    const verdict = judgeLimit({ limit: LIMITS[limit], runs: runs[limit].map((run) => Math.max(0, run)), fingerprint: machine, loads });
     const status = reference ? verdict.status : 'INCONCLUSIVE';
     return { status, line: `${SAID[limit]}: five runs ${runs[limit].map((r) => r.toFixed(2)).join(', ')} ms against ${LIMITS[limit]} ms, margin ${((verdict.margin ?? 0) * 100).toFixed(1)}%: ${status}${verdict.reason ? ` (${verdict.reason})` : ''}` };
   });
