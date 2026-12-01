@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readRun } from '../scripts/lanes.mjs';
+
+const checkout = fileURLToPath(new URL('../', import.meta.url));
+const retiredId = 'tests/old.test.ts › retired by its redraft';
+const skippedId = 'tests/old.test.ts › skipped without a redraft';
+const otherId = 'tests/old.test.ts › still judged';
+const redraft = 'tests/old-redraft/old.test.ts';
+const retired = { id: retiredId, note: '', reason: 'retired by #9001: tests/old-redraft/old.test.ts is its test', approval: '#9001', redraft };
+const skipped = { id: skippedId, note: '', reason: 'gated on the opt-in variable DEEP_FIXTURE', approval: '#9002' };
+
+function tree(t, files) {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'deep-retired-')));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(cwd, file)), { recursive: true });
+    writeFileSync(join(cwd, file), text);
+  }
+  return cwd;
+}
+const knownFailures = (skips) => JSON.stringify({ failures: {}, lint: {}, timing: [], skips });
+const stateOf = (run, id) => run.tests.find((row) => row.id === id)?.state;
+
+test('a retired test that still runs reads LISTED whether it fails or passes, and its failure explains the run', (t) => {
+  const cwd = tree(t, { 'scripts/known-failures.json': knownFailures([retired, skipped]) });
+  const failed = readRun({ failures: [{ id: retiredId, state: 'FAIL', message: 'timed out in 5000ms' }], passed: [otherId] }, 1, cwd, []);
+  assert.equal(stateOf(failed, retiredId), 'LISTED');
+  assert.equal(failed.explained, true);
+  const passed = readRun({ failures: [], passed: [retiredId, otherId] }, 0, cwd, []);
+  assert.equal(stateOf(passed, retiredId), 'LISTED');
+  assert.equal(stateOf(passed, otherId), 'PASS');
+});
+
+test('a run of a test whose skips entry names no redraft, or of a test no entry names, stays FAIL', (t) => {
+  const cwd = tree(t, { 'scripts/known-failures.json': knownFailures([retired, skipped]) });
+  const run = readRun({ failures: [{ id: skippedId, state: 'FAIL', message: 'ran' }, { id: otherId, state: 'FAIL', message: 'new failure' }], passed: [] }, 1, cwd, []);
+  assert.equal(stateOf(run, skippedId), 'FAIL');
+  assert.equal(stateOf(run, otherId), 'FAIL');
+  assert.equal(run.explained, false);
+});
+
+function check(t, files) {
+  const cwd = tree(t, files);
+  mkdirSync(join(cwd, 'scripts'), { recursive: true });
+  copyFileSync(join(checkout, 'scripts/known-failures-check.mjs'), join(cwd, 'scripts/known-failures-check.mjs'));
+  return spawnSync(process.execPath, ['scripts/known-failures-check.mjs'], { cwd, encoding: 'utf8' });
+}
+
+test('the known-failures check fails a retired entry whose redraft file the tree does not hold, naming it', (t) => {
+  const source = "import { test } from 'vitest';\ntest('retired by its redraft', () => {});\n";
+  const missing = check(t, { 'scripts/known-failures.json': knownFailures([retired]), 'tests/old.test.ts': source });
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, new RegExp(`^FAIL known-failures\\.json: skips ${retiredId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: its redraft ${redraft} is not in the tree`, 'm'));
+  const held = check(t, { 'scripts/known-failures.json': knownFailures([retired]), 'tests/old.test.ts': source, [redraft]: source });
+  assert.equal(held.status, 0, held.stdout + held.stderr);
+});

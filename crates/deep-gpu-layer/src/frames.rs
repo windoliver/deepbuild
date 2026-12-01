@@ -345,9 +345,9 @@ fn session_ui(app: &mut App, key: &str, path: Path, workers: usize) -> Result<Ui
         .map_err(|e| refused("no_session", e))?;
     if !app.watched.get(key).is_some_and(|w| w.is(&ui)) {
         if let Some(old) = app.watched.insert(key.to_string(), ui.clone()) {
-            deep_app::gpu_view::unwatch(&old);
+            crate::window::unwatch(&old);
         }
-        deep_app::gpu_view::watch(&ui);
+        crate::window::watch(&ui);
     }
     Ok(ui)
 }
