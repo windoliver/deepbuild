@@ -1,4 +1,4 @@
-# 0037: The archive's text index follows a copy by its parts
+# 0041: The archive's text index follows a copy by its parts
 
 Status: accepted (#3476). The design's `archive` row gives the index and what a search owes: a hit never depends on the index. These are the choices #3476 leaves open, each with the symbol that holds it.
 
