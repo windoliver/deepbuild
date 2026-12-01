@@ -56,7 +56,8 @@ format.
 
 ## Deviations
 
-- A Matroska or WebM file with a video track reads as that track alone (#3464): its sound, if any, isn't read.
+- A Matroska or WebM file with a video track reads as that track alone (#3464): its sound, if any, isn't read, and
+  one whose video is in a codec other than VP9 is refused naming it, where the merge base read its sound.
 - HEVC's own colour description (its SPS VUI) isn't read; an HEVC stream's color comes from its `colr` box, else the untagged rule.
 - A proxy is raw I420 frames after a one-line header, every frame whole, so the worker makes one without an encoder.
 - Audio (#503): a file with video keeps an audio stream in an unlisted codec in its probe, marked `refused`, and

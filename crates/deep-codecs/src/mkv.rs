@@ -16,7 +16,10 @@ const VIDEO: u32 = 0xe0;
 const CLUSTER: u32 = 0x1f43_b675;
 const BLOCK_GROUP: u32 = 0xa0;
 const SIMPLE_BLOCK: u32 = 0xa3;
-const LEVEL_ONE: [u32; 7] = [
+const LEVEL_ONE: [u32; 10] = [
+    0x1a45_dfa3,
+    SEGMENT,
+    0x114d_9b74,
     CLUSTER,
     INFO,
     TRACKS,
