@@ -41,11 +41,13 @@ mod captured;
 mod in_look;
 mod parse;
 mod reports;
+mod window3;
 pub(crate) use parse::*;
 
 use captured::captured;
 use in_look::in_look_status;
 use reports::{fill_lights, ground_reports, light_reports};
+use window3::Window3;
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     match run(app, out, call) {
