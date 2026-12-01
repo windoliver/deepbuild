@@ -115,8 +115,11 @@ function readList() {
     return { error: `${cratesList}: ${error.code ? `cannot be read (${error.code})` : error.message}` };
   }
   if (!list || typeof list !== 'object' || Array.isArray(list)) return { error: `${cratesList} is not an object` };
-  for (const [name, entry] of Object.entries(list))
-    for (const field of ['version', 'class', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) return { error: `${cratesList}: ${name} has no ${field}` };
+  for (const [name, entry] of Object.entries(list)) {
+    const several = Array.isArray(entry?.versions) && entry.versions.length > 1 && entry.versions.every((version) => typeof version === 'string' && version.trim()) && new Set(entry.versions).size === entry.versions.length;
+    if (entry?.versions !== undefined && (!several || entry.version !== undefined)) return { error: `${cratesList}: ${name} gives versions, which is two or more different versions and no version beside them` };
+    for (const field of several ? ['class', 'why'] : ['version', 'class', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) return { error: `${cratesList}: ${name} has no ${field}` };
+  }
   return { list };
 }
 
@@ -488,9 +491,12 @@ function checkList(thirdParty, list) {
   for (const [name, resolved] of [...byName].sort(([a], [b]) => a.localeCompare(b))) {
     resolved.sort((a, b) => a.version.localeCompare(b.version, 'en', { numeric: true }));
     const [{ version, via }] = resolved;
-    if (resolved.length > 1) report('FAIL', `${name} is resolved at ${resolved.map((entry) => `${entry.version} for ${entry.via}`).join(' and ')}, but the listing audits one version`, fixes.split);
+    const audited = Object.hasOwn(list, name) ? list[name].versions ?? [list[name].version] : [];
+    const each = audited.length === resolved.length && resolved.every((entry) => audited.includes(entry.version));
+    if (resolved.length > 1 && !each) report('FAIL', `${name} is resolved at ${resolved.map((entry) => `${entry.version} for ${entry.via}`).join(' and ')}, but the listing audits ${audited.length > 1 ? audited.join(' and ') : 'one version'}`, fixes.split);
+    else if (resolved.length > 1) continue;
     else if (!Object.hasOwn(list, name)) report('FAIL', `${via} depends on ${name} ${version}, which ${cratesList} doesn't list`, fixes.unlisted);
-    else if (list[name].version !== version) report('FAIL', `${name} is listed at ${list[name].version}, but ${version} is resolved for ${via}; the listing audited another version`, fixes.bumped);
+    else if (!each) report('FAIL', `${name} is listed at ${audited.join(' and ')}, but ${version} is resolved for ${via}; the listing audited another version`, fixes.bumped);
   }
   // The list describes the linted tree's closure, so an entry no scope crate depends on is stale.
   for (const name of Object.keys(list))

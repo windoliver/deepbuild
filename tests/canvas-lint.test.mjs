@@ -305,6 +305,26 @@ test('two resolved versions of one third-party crate fail the canvas lint, which
   }
 });
 
+test('two resolved versions pass once the listing audits each; a listing that names another version, or two where one is resolved, fails', (t) => {
+  const source = 'pub fn tick() -> u128 {\n    7\n}\n';
+  const registry = [{ name: 'tick', version: '0.1.0', source }, { name: 'tick', version: '0.2.0', source, via: 'helper' }];
+  const lib = `${TWIN}\npub fn stamped() -> u128 {\n    tick::tick() + helper::stamped()\n}\n`;
+  const helper = 'pub fn stamped() -> u128 {\n    tick::tick()\n}\n';
+  const entry = { class: 'no float math', why: 'A test stand-in.' };
+  const both = lint(t, lib, { registry, helper, listing: { tick: { ...entry, versions: ['0.1.0', '0.2.0'] } } });
+  assert.equal(both.status, 0, both.output);
+  const other = lint(t, lib, { registry, helper, listing: { tick: { ...entry, versions: ['0.1.0', '0.3.0'] } } });
+  assert.equal(other.status, 1, other.output);
+  assert.match(other.output, /^FAIL canvas-lint: tick is resolved at 0\.1\.0 for deep-canvas-planted and 0\.2\.0 for helper, but the listing audits 0\.1\.0 and 0\.3\.0/m, other.output);
+  const single = [{ name: 'tick', version: '0.1.0', source }];
+  const stale = lint(t, `${TWIN}\npub fn stamped() -> u128 {\n    tick::tick()\n}\n`, { registry: single, listing: { tick: { ...entry, versions: ['0.1.0', '0.2.0'] } } });
+  assert.equal(stale.status, 1, stale.output);
+  assert.match(stale.output, /^FAIL canvas-lint: tick is listed at 0\.1\.0 and 0\.2\.0, but 0\.1\.0 is resolved for deep-canvas-planted/m, stale.output);
+  const one = lint(t, lib, { registry, helper, listing: { tick: { ...entry, versions: ['0.1.0'] } } });
+  assert.notEqual(one.status, 0, one.output);
+  assert.match(one.output, /tick gives versions, which is two or more different versions/, one.output);
+});
+
 test('a #[path] module under the build directory, which the walk skips, fails the canvas lint', (t) => {
   // target/ is skipped as build output, so a source file compiled from there is never scanned.
   const lib = TWIN.replace('pub mod ops;', 'pub mod ops;\n#[path = "../target/evil.rs"] // plant: path module under target\nmod evil;');
