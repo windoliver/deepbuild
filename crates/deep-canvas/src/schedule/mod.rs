@@ -28,6 +28,7 @@
 
 mod bytes;
 pub mod core_ops;
+mod outside;
 mod perturb;
 mod steps;
 mod tree;
@@ -499,6 +500,7 @@ pub struct Outside {
     pub readings: BTreeMap<String, Value>,
     /// `<source>.<column>` → its column.
     pub columns: BTreeMap<String, Column>,
+    pub decoded: BTreeMap<String, Arc<Value>>,
 }
 
 impl Outside {
@@ -511,6 +513,9 @@ impl Outside {
         }
         for (name, c) in &self.columns {
             h.text(name).bytes(&c.sha256);
+        }
+        for handle in self.decoded.keys() {
+            h.text(handle);
         }
         h.finish()
     }
@@ -1435,15 +1440,6 @@ impl Session {
                 r(&mut n.last_run);
             }
             l.array_at.iter_mut().for_each(r);
-        }
-    }
-
-    /// Sets the record's readings; a change stamps a new epoch for every reader of `reading`.
-    pub fn set_readings(&mut self, readings: BTreeMap<String, Value>) {
-        if readings != self.outside.readings {
-            self.outside.readings = readings;
-            self.outside_key = self.outside.key(self.hash);
-            self.reading_at = self.bump();
         }
     }
 

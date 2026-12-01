@@ -911,6 +911,8 @@ Object.assign(redrafted, { 'tests/acceptance/2696/base.test.mjs': 'tests/accepta
 byHand.push('tests/acceptance/2696/base.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/3066/same-failures.test.mjs': 'tests/acceptance/3066-redraft-3699/' });
 byHand.push('tests/acceptance/3066/same-failures.test.mjs');
+Object.assign(redrafted, { 'tests/acceptance/2122/canvas.test.ts': 'tests/acceptance/2122-redraft-3824/' });
+byHand.push('tests/acceptance/2122/canvas.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3519/words.test.ts': 'tests/acceptance/3519-redraft-ceiling/' });
 byHand.push('tests/acceptance/3519/words.test.ts');
 
@@ -1070,5 +1072,7 @@ byHand.push('tests/acceptance/313/fakes.test.ts', 'tests/acceptance/313-redraft-
 
 Object.assign(redrafted, { 'tests/acceptance/2434/ac1-decomposition.test.ts': 'tests/acceptance/2434-redraft-ac1/' });
 byHand.push('tests/acceptance/2434/ac1-decomposition.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/541/ac08-outer.test.ts': 'tests/acceptance/541-redraft-ac8/' });
+byHand.push('tests/acceptance/541/ac08-outer.test.ts');
 byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
