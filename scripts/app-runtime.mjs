@@ -19,6 +19,7 @@ import { closeSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtemp
 import { cpus, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importsOf, VISUAL_CPP_RUNTIME } from './pe-imports.mjs';
 
 const fail = (message) => {
   console.error(`app-runtime: ${message}`);
@@ -159,6 +160,11 @@ try {
     }
   };
   if (!WINDOWS) walk(staged);
+  const windowsPrograms = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) return dir === staged && entry.name === 'git' ? [] : windowsPrograms(join(dir, entry.name));
+    return /[.](exe|dll|node)$/i.test(entry.name) ? [join(dir, entry.name)] : [];
+  });
+  if (WINDOWS) for (const program of windowsPrograms(staged)) for (const library of importsOf(program).filter((name) => VISUAL_CPP_RUNTIME.test(name))) outside.push(`${program.slice(staged.length + 1)} links ${library}`);
   if (outside.length) fail(`programs in the runtime link libraries outside the system's:\n  ${outside.join('\n  ')}`);
 
   rmSync(out, { recursive: true, force: true });
