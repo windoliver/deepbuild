@@ -355,7 +355,10 @@ impl Graph {
                 }
             }
             for d in [1.0, -1.0] {
-                if let Some(b) = sim.off(a, d, false, plants).filter(|b| *b != a) {
+                if let Some(b) = sim
+                    .off(a, d, false, plants)
+                    .filter(|&b| tops[b].y1 < tops[a].y1 - NEAR)
+                {
                     add(Kind::Drop, a, b, d, 0);
                 }
             }
