@@ -93,7 +93,7 @@ impl Given {
             _ => None,
         }
     }
-    fn action(v: &Value) -> Option<Given> {
+    pub(crate) fn action(v: &Value) -> Option<Given> {
         let int = |name: &str| i32::try_from(v.get(name)?.as_i64()?).ok();
         let side = |name: &str, sides: [&str; 2]| {
             let named = v.get(name)?.as_str()?;

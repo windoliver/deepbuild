@@ -84,6 +84,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0043](0043-measured-physics-labs.md): what a measured physics lab's change decides: a press re-bakes the session's worlds, a launch from an anchor is a cut, a spring's half kicks, a logic item's rows of a world's list, balances, and a hit's sound by its contact material's tag.
 - [0044](0044-mech-1-pack.md): the mech@1 pack: its provider's meshes, what a pack kind hands to drivers and rules, the cam's rules, and how the audit reads a built mesh and a pair that moves uniformly
 - [0045](0045-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
+- [0046](0046-a-packs-graph-layouts.md): where a pack's graph layout runs, how its kit is judged, the form every view reads it in, and the list a bare name is matched against
 
 ## Open
 
