@@ -2,7 +2,7 @@
 
 Taken on November 30 and December 1, 2026 on a reference Mac (Mac17,10, arm64, 18 cores) shared with other sessions. The one-minute load was 30 to 65 through every run below and the thermal state was "fair", so no timing here is a budget result.
 
-The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0047. Every run under "On the change" is on the second merge, with the review fixes below.
+The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0047. The frozen suite, the integration tests and deep-canvas's unit tests ran on the third merge, at `b77150997`, with the review fixes below. deep-show's unit tests, clippy and the mutants ran on the second.
 
 ## The blind suite
 
@@ -24,7 +24,7 @@ The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f
 | `#3224.5e138a09` a base the history lost, an edited bound | `ac6-history-bound.test.ts` | fails | passes |
 | `#3224.0a5393b3` the budget | `ac7-budget.test.ts` | fails | its row passes; the timing reads INCONCLUSIVE |
 
-`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 00:10 on December 1 under a build grant. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
+`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 01:08 on December 1 under a build grant. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
 
 **Criterion 7's timing is set aside by the owner.** Its test reads the row first: PASS, 1 changed and 9,999 unchanged, with `timing.check_ms`. It then refuses to judge the time: thermal state "fair" and a load near 45 on 18 cores. No release build was made. `budget-reading-debug-build.json` is one reading outside the suite, on the unoptimized debug build at a load of 35 to 36: 37.7 ms for the first run, then 11.6, 26.4 and 15.3 ms over three fresh processes, against the 50 ms the criterion gives a release build. It is a reading, never a budget result.
 
@@ -43,14 +43,14 @@ Two gaps the first round of this pull request left open are closed:
 
 ## Unit tests and mutants
 
-`unit-tests.txt`: `cargo test -p deep-canvas --lib` passes, 375 tests, seven of them the reader's, and the two integration tests pass.
+`unit-tests.txt`: `cargo test -p deep-canvas --lib` passes, 376 tests, seven of them the reader's; the two integration tests pass; `cargo test -p deep-show --bin deep-show` passes, 68 tests, the paths listing among them.
 
 `mutants.json`: seven mutants of the reader and three of the row, each a wrong line put in by hand and taken out after. All ten are killed: the reader's by its unit tests, the row's by the frozen suite's criterion 6 and by the integration test above.
 
 ## Lints and generated lists
 
 - **Pass:** `cargo clippy --all-targets --no-deps -- -D warnings` on deep-canvas and on deep-show; `cargo test -p deep-show --bin deep-show`, 68 tests, the paths listing among them; `proof.mjs guard`; `rustfmt --check` on the files the change adds and edits; `canvas-skill.mjs --check`; `kit-ledger.mjs` (22 modules at the tree's digests); `canvas-closures.mjs closures` and `paths`; `doc-ceilings`, `glossary-lint`, `design-links`, `plant-lint`, `loads-lint`, `reading-rule`, `unread-exports` and `repo-rules`; `comment-ratchet`, after the ceiling of `crates/deep-canvas/src/registry/mod.rs` dropped by one.
-- **Fail on main's own files, none of the change's:** `size-ratchet` (seven files), `twins-lint` (suites 992 and 995-sweep-2047), `alone-lint` (`164-oracle`), `canvas-lint` (three findings), and `canvas-closures.mjs drift` (`card@1`), which fails the same way on the base.
+- **Fail on main's own files, none of the change's:** `canvas-skill.mjs --check` (the skill's line 3, which main's generator now writes otherwise; the change's one line, the kind's name, is in the skill), `kit-ledger.mjs` (the logic module's digest), `repo-rules.mjs` (`licenses` on opuscule, `player-shaders`, `physics-build`); `size-ratchet` (seven files), `twins-lint` (suites 992 and 995-sweep-2047), `alone-lint` (`164-oracle`), `canvas-lint` (three findings), and `canvas-closures.mjs drift` (`card@1`), which fails the same way on the base.
 
 ## Not run
 
