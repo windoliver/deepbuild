@@ -85,6 +85,10 @@ try {
   mkdirSync(join(staged, 'runtime'));
   for (const f of WINDOWS ? ['node.exe', 'LICENSE'] : ['bin/node', 'LICENSE']) cpSync(join(unpacked, f), join(staged, 'runtime', f.replace('bin/', '')));
 
+  if (plant !== 'system-git' && WINDOWS) {
+    mkdirSync(join(staged, 'git'));
+    run(TAR, ['-xf', pinned('app/MinGit-', process.arch === 'arm64' ? '-arm64.zip' : '-64-bit.zip').file, '-C', join(staged, 'git')]);
+  }
   // git, built once per source and kept: its built-in commands, the https helper on the system's libcurl, templates.
   if (plant !== 'system-git' && !WINDOWS) {
     const source = pinned('app/git-');

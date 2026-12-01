@@ -48,4 +48,6 @@ if (!existsSync(sqlite) || !existsSync(core)) {
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
   if (existsSync(join(platform, 'bin', 'deep-show'))) link(join(platform, 'bin', 'deep-show'), core);
 }
+const git = join(root, 'git', 'cmd');
+if (process.platform === 'win32' && existsSync(git)) process.env.PATH = `${git};${process.env.PATH ?? ''}`;
 await import(pathToFileURL(join(root, 'packages', 'cli', 'dist', 'main.js')).href);

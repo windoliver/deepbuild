@@ -242,7 +242,8 @@ const BACKSLASHES_AT_THE_END = new RegExp(`(${BACKSLASH}${BACKSLASH}+)$`);
 const asOneArgument = (word: string): string => (/^[^ "]+$/.test(word) ? word : `"${word.replace(BACKSLASHES_BEFORE_A_QUOTE, `$1$1${BACKSLASH}"`).replace(BACKSLASHES_AT_THE_END, '$1$1')}"`);
 function logonTask(program: string[], logs: string): string {
   const you = spawnSync('whoami', { encoding: 'utf8', windowsHide: true }).stdout.trim();
-  const env = { PATH: process.env.PATH ?? '', USERPROFILE: homedir(), LOCALAPPDATA: dirname(installedRoot()), APPDATA: process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming') };
+  const thisVersionsGit = join(dirname(WINDOWS_SERVICE), '..', '..', '..', 'git', 'cmd');
+  const env = { PATH: (process.env.PATH ?? '').split(';').filter((folder) => folder !== thisVersionsGit).join(';'), USERPROFILE: homedir(), LOCALAPPDATA: dirname(installedRoot()), APPDATA: process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming') };
   const current = join(installedRoot(), 'versions', 'current');
   const shipped = program[0]!.startsWith(`${current}${sep}`);
   const words = ['--headless', shipped ? program[0]! : process.execPath, shipped ? join(current, 'packages', 'hub', 'dist', 'service-windows.js') : WINDOWS_SERVICE, join(logs, 'hub.log'), ...Object.entries(env).map(([name, value]) => `${name}=${value}`), '--', ...program];
