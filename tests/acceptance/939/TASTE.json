@@ -1,0 +1,20 @@
+{
+  "issue": 939,
+  "criterion": "#939.6c301ddf",
+  "verdict": "looks_right",
+  "who": "The owner (GitHub windoliver), by leaving the call to the coding agent that built the change: shown the side level's still and two of its recording's frames in the #939 session and told which files look right and which don't, the owner answered that the agent's validation is fine and to close the issue",
+  "when": "2026-12-01T07:33:20Z",
+  "files": {
+    "one-way-mid-run.png": "b9f2a95e39c62553bc33a62e55263e2e253234774cf6066036b9eabb3f069999",
+    "ladder-mid-run.png": "6e3df4c5b21a14e8f9070b59748113e6c666c89d026a772c638829bce29d3f63",
+    "side-level.png": "c4309c3ea3275415d38d6b17809171f74275ed43a20fcc3922a264847aab3a8c",
+    "side-level-run.apng": "bf1ef7c8e5f7ee4aa8db4a0568257e5540152f5c978f8e4dba216db4e16807f9"
+  },
+  "note": "Made by the agent on the owner's word. Looked at side-level.png whole and at three of the recording's five frames (steps 150, 230 and 269): the level reads as a side view (the floor, the start ledge, the ladder with its rungs, the ledge at its top, the higher ledge with the exit's dashed outline, the hazard hatched at the left), and the unit is on the ladder mid-climb at step 150, in the air toward the higher ledge at step 230, and standing on that one-way ledge inside the exit at step 269, having come up through it. Most open to another reading: the two fixture stills, one-way-mid-run.png and ladder-mid-run.png, are still one short band of grey squares on black, a square a byte of the fixture item's arrays, since a fixture's piece carries no interface and publishes no shapes; the call takes the level's run as showing the one-way ledge and the ladder in use, which is what the owner was told and accepted.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}

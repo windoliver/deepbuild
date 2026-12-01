@@ -961,6 +961,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             return Some(Answer::Now(checked));
         }
         let item = input.get("item")?.as_str()?;
+        let pick = graphs::point(input.get("pick"))?;
         let t = input.get("t").map_or(Some(0), Value::as_i64)?;
         let color_at: Option<Vec<f64>> = match input.get("color_at") {
             None => None,
@@ -979,7 +980,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     deep_canvas_graph::view::Router::Orthogonal
                 };
                 let look = look.as_ref().map(|(l, _)| l);
-                raster::geometry(
+                let answer = raster::geometry(
                     &doc,
                     item,
                     t,
@@ -994,7 +995,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     ),
                     (look, timing),
                     (&ctx, color_at.as_deref()),
-                )
+                );
+                graphs::pick(answer, pick)
             },
         )));
     }
