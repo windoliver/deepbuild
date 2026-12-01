@@ -111,7 +111,7 @@ impl Host {
         serde_json::from_str(&line).map_err(|_| format!("the panel host wrote {line:?}"))
     }
 
-    fn wait(&mut self) -> Result<Option<Value>, String> {
+    fn next_reply(&mut self) -> Result<Option<Value>, String> {
         let line = match self.lines.recv_timeout(Duration::from_secs(1)) {
             Ok(line) => line,
             Err(mpsc::RecvTimeoutError::Timeout) => return Ok(None),
@@ -561,6 +561,11 @@ enum Update {
     Failed(String),
 }
 
+fn refusal(kind: &str) -> String {
+    // copy-exception: a refusal's code and the node it names, the reason the table's sentence quotes
+    format!("unknown_element {kind}")
+}
+
 fn update_of(reply: &Value) -> Option<Update> {
     if reply.get("pressed").is_some() || reply.get("keyed").is_some() {
         return None;
@@ -574,12 +579,9 @@ fn update_of(reply: &Value) -> Option<Update> {
         return Some(match parse(text) {
             Ok(tree) => match unknown_element(&tree) {
                 None => Update::Tree(tree),
-                // copy-exception: a refusal's code and the node it names, the reason the table's sentence quotes
-                Some(kind) => Update::Failed(format!("unknown_element {kind}")),
+                Some(kind) => Update::Failed(refusal(&kind)),
             },
-            Err(error) => Update::Failed(
-                unknown_kind(text).map_or(error, |kind| format!("unknown_element {kind}")),
-            ),
+            Err(error) => Update::Failed(unknown_kind(text).map_or(error, |kind| refusal(&kind))),
         });
     }
     sent.get("error").map(|error| {
@@ -695,7 +697,7 @@ fn mount_with(
         loop {
             let (back, next) = cx
                 .background_spawn(async move {
-                    let next = host.wait();
+                    let next = host.next_reply();
                     (host, next)
                 })
                 .await;
