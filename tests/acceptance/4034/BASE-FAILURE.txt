@@ -1,0 +1,70 @@
+#4034 acceptance tests at the base, 5522cf282 (origin/main), before any implementation.
+Run on 2026-12-01, Node 24.22.0, vitest 5.0.5, macOS 27.2 (darwin, arm64), 1-minute load 8.2 from other sessions, with
+the base's packages built (npm run build --workspaces) and deep-hook built (cargo build -p deep-hook, for the hub the
+sweep tests start). Command:
+
+  npx vitest run tests/acceptance/4034 --no-file-parallelism
+
+Source excerpts and blank lines are left out, and the home folder is written as ~; nothing else is. Every test fails on
+the base at its named assertion: 4 of 4. compaction.test.ts and kill.test.ts at the record store's missing storage()
+and compact(); sweep.test.ts and mtime.test.ts at the hub's missing hub.maintain. The temp folders (deep-4034-*) were
+gone after the run.
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-3938-idle-shutdown-050bcd
+ ❯ tests/acceptance/4034/compaction.test.ts (1 test | 1 failed) 2479ms
+   × #4034.b97c1d62 after 500 MB of projection rows are inserted and deleted in a fixture ledger.db, compaction shrinks the .db and -wal bytes by at least 80% of dead_bytes and keeps every event and the tip seq bit-identical 2409ms
+ ❯ tests/acceptance/4034/sweep.test.ts (1 test | 1 failed) 927ms
+   × #4034.31adedf3 past retention, the hub's maintenance sweep removes an evidence file no decision, claim or ask cites and keeps byte-for-byte the files of the same age a decision, a claim and an open ask cite 858ms
+ ❯ tests/acceptance/4034/kill.test.ts (1 test | 1 failed) 5207ms
+   × #4034.7894c2d7 a process killed mid-compaction leaves a ledger.db that reopens valid and readable with 0 lost committed events 5126ms
+ ❯ tests/acceptance/4034/mtime.test.ts (1 test | 1 failed) 1412ms
+   × #4034.b401eb12 the hub's maintenance sweep keeps byte-for-byte the evidence a decision and a claim cite even when their files' mtimes are long past retention, and removes an uncited file of the same stored age 1286ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/4034/compaction.test.ts > #4034.b97c1d62 after 500 MB of projection rows are inserted and deleted in a fixture ledger.db, compaction shrinks the .db and -wal bytes by at least 80% of dead_bytes and keeps every event and the tip seq bit-identical
+AssertionError: the record's store reads its storage (storage(): ledger_bytes, dead_bytes, wal_bytes): it has no storage(): expected 'undefined' to be 'function' // Object.is equality
+Expected: "function"
+Received: "undefined"
+ ❯ tests/acceptance/4034/compaction.test.ts:18:144
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+ FAIL  tests/acceptance/4034/kill.test.ts > #4034.7894c2d7 a process killed mid-compaction leaves a ledger.db that reopens valid and readable with 0 lost committed events
+AssertionError: the record's store compacts its file (compact()): the process that opened it found no compact(): expected true to be false // Object.is equality
+- Expected
++ Received
+- false
++ true
+ ❯ tests/acceptance/4034/kill.test.ts:15:122
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ FAIL  tests/acceptance/4034/mtime.test.ts > #4034.b401eb12 the hub's maintenance sweep keeps byte-for-byte the evidence a decision and a claim cite even when their files' mtimes are long past retention, and removes an uncited file of the same stored age
+AssertionError: the hub's on-demand maintenance action (hub.maintain) runs and answers: expected { code: 'unknown_method', …(5) } to be undefined
+- Expected:
+undefined
++ Received:
+{
+  "actual": "hub.maintain",
+  "code": "unknown_method",
+  "evidence": [],
+  "path": "/method",
+  "remediation": "The hub serves no method hub.maintain.",
+  "retryable": false,
+}
+ ❯ tests/acceptance/4034/mtime.test.ts:20:128
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  tests/acceptance/4034/sweep.test.ts > #4034.31adedf3 past retention, the hub's maintenance sweep removes an evidence file no decision, claim or ask cites and keeps byte-for-byte the files of the same age a decision, a claim and an open ask cite
+AssertionError: the hub's on-demand maintenance action (hub.maintain) runs and answers: expected { code: 'unknown_method', …(5) } to be undefined
+- Expected:
+undefined
++ Received:
+{
+  "actual": "hub.maintain",
+  "code": "unknown_method",
+  "evidence": [],
+  "path": "/method",
+  "remediation": "The hub serves no method hub.maintain.",
+  "retryable": false,
+}
+ ❯ tests/acceptance/4034/sweep.test.ts:21:128
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  4 failed (4)
+      Tests  4 failed (4)
+   Start at  01:26:14
+   Duration  10.65s (tests 97%, import 2%, transform 1%)
