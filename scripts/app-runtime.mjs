@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The app's runtime folder (#1349): one version folder holding everything a workspace needs, so a Mac with no Node,
 // git or developer tools runs DeepBuild from the download alone.
-//   node scripts/app-runtime.mjs [--archives <dir>] [--out <dir>] [--plant system-git | checkout-font]
+//   node scripts/app-runtime.mjs [--archives <dir>] [--out <dir>] [--plant system-git | checkout-font | hub:<name>]
 // --archives is a scripts/release-pack.mjs out folder: the `deepbuild` archive and this host's deep-hook archive, each
 // checked against its manifest.json. Without it, scripts/release-stage.mjs --here stages this checkout as it is built.
 // The folder (default target/app-runtime) holds the package tree with its deep-hook package beside it as npm installs
@@ -12,7 +12,7 @@
 // It runs bin/deep --version once with an empty PATH and a fresh HOME, which makes the launcher's links, and refuses
 // a program in the folder that links a library outside the system's, naming the program.
 // --plant system-git lays out the same folder with no git/: the build that needs a system git. --plant checkout-font
-// lays out one whose canvas core reads a font from this checkout at run time (#1495's AC7 catches it).
+// lays out one whose canvas core reads a font from this checkout at run time (#1495's AC7 catches it). --plant hub:<name>, without --archives, stages this checkout with the hub plant <name> baked in, since no environment variable picks one (#2137).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -31,7 +31,9 @@ const flag = (name) => {
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const [archives, plant] = [flag('archives'), flag('plant')];
 const out = resolve(flag('out') ?? join(REPO, 'target', 'app-runtime'));
-if (plant !== undefined && plant !== 'system-git' && plant !== 'checkout-font') fail(`--plant ${plant} names no planted runtime; they are system-git and checkout-font`);
+const hubPlant = plant?.startsWith('hub:') ? plant.slice(4) : undefined;
+if (plant !== undefined && plant !== 'system-git' && plant !== 'checkout-font' && !hubPlant) fail(`--plant ${plant} names no planted runtime; they are system-git, checkout-font and hub:<name>`);
+if (hubPlant && archives) fail(`--plant ${plant} stages this checkout: the release's archives carry no plant`);
 const run = (cmd, args, options = {}) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...options });
   if (r.status !== 0) fail(`${cmd} ${args.join(' ')} failed: ${(r.stderr || r.stdout || String(r.error)).slice(-4000)}`);
@@ -69,7 +71,7 @@ try {
     }
   } else {
     const stage = join(work, 'stage');
-    run(process.execPath, [join(REPO, 'scripts', 'release-stage.mjs'), '--out', stage, '--here'], { cwd: REPO });
+    run(process.execPath, [join(REPO, 'scripts', 'release-stage.mjs'), '--out', stage, '--here', ...(hubPlant ? ['--plant', hubPlant] : [])], { cwd: REPO });
     renameSync(join(stage, 'deepbuild'), staged);
     mkdirSync(join(staged, 'node_modules', '@deepbuild'), { recursive: true });
     renameSync(join(stage, `deep-hook-${platform}`), join(staged, 'node_modules', hookPackage));
