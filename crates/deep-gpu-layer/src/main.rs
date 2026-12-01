@@ -87,6 +87,7 @@ mod validation;
 mod video;
 mod view3d;
 mod warm;
+#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -97,7 +98,6 @@ use deep_gpu::device::{Backend, Gpu};
 use deep_gpu::guard::Declarations;
 use deep_gpu::seam::Startup;
 use deep_gpu::surface::Path;
-use gpui_kit::HeadlessAppContext;
 use serde_json::{json, Value};
 
 // #1561: the 2D compositor and the drawn passes are a render crate's, which deep-show draws
@@ -106,7 +106,7 @@ pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
 use crate::scene::Scene;
 use crate::serve::serve;
-use crate::window::Win;
+use crate::window::{HeadlessAppContext, Win};
 use crate::worker::Worker;
 
 /// The wrong programs, each reachable only through `--planted` (README: Planted programs).
@@ -1058,6 +1058,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1422,7 +1423,7 @@ fn main() {
         Path::Copy
     };
     let mut app = App {
-        cx: deep_replica::headless_context(),
+        cx: window::headless_context(),
         worker,
         backend,
         planted,

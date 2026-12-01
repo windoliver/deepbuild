@@ -48,4 +48,6 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("arrange", "motion"),
     // #222: a cue list is the motion module's, expanded at check.
     ("cues", "motion"),
+    ("spread", "popup"),
+    ("card", "popup"),
 ];
