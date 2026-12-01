@@ -1,0 +1,115 @@
+Base: b93fa5d0dbffe277960f1ce4a41b34a6b887fa00 (origin/main, last merge #4072), checkout written as <checkout>.
+Run 2026-12-01 on the reference Mac17,10 (arm64 macOS, Node 24.22), shared with many other sessions; one-minute load
+18 to 54 over the runs. deep-gpu: the caller's debug build, cargo build --locked --bin deep-gpu with
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 (build-base.log: exit 0); each file's own build found it fresh and
+compiled nothing. The merge base's own deep-gpu (target/acceptance-2704-main/<base>/debug/deep-gpu) was still in the
+build queue at the end, so timing.test.ts's first test and taste.test.ts are NOT RUN at the base (below).
+
+Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/2704/tsconfig.json   exit 0
+
+Each file run once, through the machine's throttle, one at a time:
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2704 \
+    --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000 <file>
+Every failure below is an AssertionError thrown by an expect in the suite's own files; none fails at load or by a
+crash of a helper.
+
+judges.test.ts            10 passed (10), 1.1 s. No product code: the patches' geometry and each judge on planted
+                          numbers. Passes at the base and should.
+
+scope-design.test.ts      1 failed (1), 0.2 s
+  × Scope: No field is added, and the design's samples line and the look's ao line say so
+      The fields are the ones the base names (those assertions pass); then:
+      AssertionError: the design's samples line says `light` moves the occlusion's directions too: expected
+      '- `vary: [pixel | lens | light | time…' to match /occlusion/i
+      Received: "- `vary: [pixel | lens | light | time] = [pixel]` (sub-pixel offsets, lens positions for depth of
+      field, points on each light for area shadows, shutter times for motion blur)"
+       ❯ scope-design.test.ts:31:100
+      The expected reason: neither design line says it yet.
+
+pattern.test.ts           3 failed (3), 7.3 s
+  × AC1 #2704.469838d1 on each of the three patches, at half and full resolution, the standard deviation of the per-pixel readings is at most 0.03 at 8 samples and 0.02 at 16
+      Each patch first held its pixels (object-ID, depth and ao-none checks passed) and its mean (within 0.05 of the
+      closed form at every setting); then:
+      AssertionError: every patch reads its closed form on average, and its per-pixel bound, at every setting:
+        the row of floor pixels 10 cm from the wall, 8 samples, half resolution: the standard deviation of the per-pixel readings is 0.0543, above 0.03
+        the row of floor pixels 20 cm from the wall, 8 samples, half resolution: ... is 0.0468, above 0.03
+        the patch of floor under the middle of the slab, 8 samples, half resolution: ... is 0.0433, above 0.03
+        the row of floor pixels 10 cm from the wall, 8 samples, full resolution: ... is 0.0793, above 0.03
+        the row of floor pixels 20 cm from the wall, 8 samples, full resolution: ... is 0.0409, above 0.03
+        the patch of floor under the middle of the slab, 8 samples, full resolution: ... is 0.0451, above 0.03
+        the row of floor pixels 10 cm from the wall, 16 samples, half resolution: ... is 0.0447, above 0.02
+        the row of floor pixels 20 cm from the wall, 16 samples, half resolution: ... is 0.0332, above 0.02
+        the patch of floor under the middle of the slab, 16 samples, half resolution: ... is 0.0401, above 0.02
+        the row of floor pixels 10 cm from the wall, 16 samples, full resolution: ... is 0.0622, above 0.02
+        the row of floor pixels 20 cm from the wall, 16 samples, full resolution: ... is 0.0332, above 0.02
+        the patch of floor under the middle of the slab, 16 samples, full resolution: ... is 0.0416, above 0.02
+       ❯ pattern.test.ts:41:5
+      The expected reason: the base's pattern is main's. Means read: 10 cm row 0.634 to 0.651 (closed form 0.629),
+      20 cm row 0.755 to 0.761 (0.749), slab 0.245 (0.25). The issue's CPU model, beside them: 0.070 / 0.058 at the
+      10 cm row, 0.043 / 0.039 under the slab.
+  × AC1 #2704.469838d1 the pattern as it is on main, planted, fails on each patch, naming the patch and its reading
+      AssertionError: BLOCKED: deep-gpu run has no planted program ao_main_pattern, the wrong program its criterion
+      names (README: Two planted programs); this is not a pass
+       ❯ pattern.test.ts:20:44
+      The expected reason: the plant is the work's to add (deep-gpu answers {"ok":false,"code":"bad_input"}, exit 2).
+  × AC2 #2704.c44503e1 at 8 samples each patch reads a smaller standard deviation than main's pattern, planted, reads at 16 samples in the same run
+      AssertionError: BLOCKED: deep-gpu run has no planted program ao_main_pattern, ...; this is not a pass
+       ❯ pattern.test.ts:20:44
+      The same refusal, after the shipped program's frames were drawn. Were the plant the base's own program, the
+      judge would fail on every patch: the base reads 0.0543 at 8 samples against its own 0.0447 at 16 (10 cm row,
+      half), 0.0433 against 0.0401 under the slab.
+
+samples.test.ts           2 failed | 1 passed (3), 20.9 s
+  × AC3 #2704.d2f90c2d a frame of 16 samples per frame with `vary: [pixel, light]` at 8 occlusion samples reads at most 0.01 on each patch
+      Every frame reported samples {drawn: 16, settling: false}, its ao-none frame too, and each mean held; then:
+      AssertionError: the frame holds 16 sub-samples, reads each patch's closed form on average, and at most 0.01 per pixel:
+        the row of floor pixels 10 cm from the wall, 16 samples per frame at 8 samples, half resolution, vary [pixel, light]: the standard deviation of the per-pixel readings is 0.0533, above 0.01
+        the row of floor pixels 20 cm from the wall, ...: ... is 0.0462, above 0.01
+        the patch of floor under the middle of the slab, ...: ... is 0.0432, above 0.01
+       ❯ samples.test.ts:36:5
+      The expected reason: the base's 16 sub-samples repeat one set of directions (one sample a frame reads 0.0543,
+      0.0468 and 0.0433 on the same patches; the issue's model reads 0.070 at the wall both ways).
+  × AC3 #2704.d2f90c2d a planted pattern that reads no sample index reads above 0.01 there and fails, naming the patch
+      AssertionError: BLOCKED: deep-gpu run has no planted program ao_no_sample_index, ...; this is not a pass
+       ❯ samples.test.ts:22:44
+  ✓ AC3 #2704.d2f90c2d without `light` in `vary` the same frame repeats its directions and reads above 0.01 on each patch, as the pattern that reads no sample index does
+      Passes at the base, and should: the base moves no direction whatever vary holds (0.0533, 0.0462, 0.0432).
+      It is the guard against a change that moves the directions whether or not light is in vary.
+
+scope-frames.test.ts      1 passed (1), 12.8 s
+  ✓ Scope: the directions move from the sample index alone, and at one sample a frame nothing reads a frame number or an earlier frame, as today
+      Passes at the base, and should: "as today". Frames 0, 1 and 2 played and 2 sought share one linear target at
+      one sample (and differ from ao none); frames 0 and 1 played and 1 sought share another at 16 sub-samples, each
+      frame reporting the samples it holds.
+
+unedited.test.ts          3 passed (3), 48.1 s (578 s with the throttle's wait)
+  ✓ AC4 #2704.20bc1ff6 ... hold no edit since the merge base
+  ✓ AC4 #2704.20bc1ff6 #2516's wall, slab and cube suites pass with no edit at every setting
+      The child's report: wall.test.ts 4 passed, slab.test.ts 3 passed, cube.test.ts 2 passed,
+      redraft-ac4/cube.test.ts 3 passed.
+  ✓ AC4 #2704.20bc1ff6 #418's three occlusion tests pass with no edit ...
+      The child's report: #418.4d39a1c0, #418.fdc46ec6, #418.9a0b4a91 passed.
+      Pass at the base, and should: guards that fail on an edit to those files or a change that breaks them.
+
+timing.test.ts            run with -t on its two tests that need no merge-base binary: 2 passed | 1 skipped (3), 1.9 s
+  ✓ AC5 #2704.a0f069c7 the lane times the merge base and the change in five rounds that alternate, after one round it throws away
+  ✓ AC5 #2704.a0f069c7 a run timed while another GPU job holds a lease reads INCONCLUSIVE, never a number
+      Pass at the base, and should: they hold the suite's own lane to its rules.
+  NOT RUN AT THE BASE: AC5 #2704.a0f069c7 on #2516's timing lane, in rounds that alternate with the merge base ...
+      It needs target/acceptance-2704-main/<base>/debug/deep-gpu, which was still in the build queue; running it would
+      have started that cold build inside the test. Read from the code: at the base the merge base is the base, so it
+      times one program against itself and, on a quiet reference Mac, is expected to pass (a median of five rounds
+      no higher than the highest of the other five); under a load above 18 it writes docs/evidence/2704/timings-*.json
+      and reads INCONCLUSIVE. A probe of the castle lane on the base binary (one process, four settings, 40 frames
+      each) read scene3d.ao p50 0.67, 3.19, 0.90 and 1.54 ms at 8 half, 8 full, 16 half and 16 full under load 54,
+      with wgpu-profiler and 40 frames reported each: the calls the test makes are answered.
+
+taste.test.ts             NOT RUN AT THE BASE: it needs the merge base's deep-gpu, as above.
+  AC6 #2704.0cb8c5e5 the check run takes the castle and #418's room ... as main draws them and after the change ...
+      Read from the code: at the base "after the change" is main, so it is expected to fail at its assertion
+      "the room with ao at its defaults draws differently after the change than on main". A probe on the base binary
+      found the corners the test would enlarge: the room's 160 × 120 at (74, 182), 13,086 pixels ao darkens by 2 of
+      255 or more (the guard asks 100); the castle's 320 × 200 at (411, 416), 2,070. The enlargements read back with
+      no enlargedProblems.
+
+Nothing was left in docs/evidence/2704/ or under tests/acceptance/2516/ or 418/ by these runs.
