@@ -66,6 +66,20 @@ Status: accepted (#2381). The canvas lint refuses state a check could carry betw
   - `SCOPE`, the thread's scope under #856's planted cache per document, is no cache and declares nothing, so the lint still names it.
 - **The lint's rule for a declared cache is a proposal until the owner approves it.** `scripts/canvas-lint.mjs`, `boundedCache`. A static is let through when it declares both bounds as the cache lint reads them (`cache: entries <bound>, bytes <bound>`), on its line or in the comment and attribute lines just above. A `static mut` is refused whatever it declares. The lint reads the declaration and does not check that the code holds the cache to it; `scripts/cache-lint.mjs` counts the declared caches.
 
+- **The bundled faces declare their bound.** `crates/deep-text/src/fonts.rs`, `FACES`. It is one static so that a face's bytes have one address (the issue's group 2): a table built at compile time and never written. It declares `entries 11, bytes 15_146_600`, the eleven face files' sizes, and the test `the_faces_are_the_eleven_files_their_declared_bound_counts` holds the declaration to the files.
+
+## The lint's other proposals
+
+Each is a commit of its own that changes `scripts/canvas-lint.mjs` and its test alone, and is a proposal until the owner approves it.
+
+- **The listing audits a crate at each version it resolves.** `checkList` and `readList`. An entry of `lint/canvas/crates.json` gives `versions`, two or more different versions, in place of `version` (the issue's group 6, its third choice). Two resolved versions pass only when the listing names exactly those. `embedded-io` is listed at 0.4.0 and 0.6.1: postcard names both as optional dependencies, no build here compiles either, and `cargo metadata`, which the lint reads, resolves both through postcard's weak `?/alloc` features.
+- **A predicate on a feature only a test build turns on is let through.** `readScope`'s `shipped` and `testFeatures`. Every feature the predicate names is the crate's own, is named `test-…`, and is asked for by no package's normal or build dependency and by no feature outside the `test-` names, the default among them (the issue's group 5). Clippy still reads the code under it. It settles `deep-text`'s `test-fonts-next`, #140's next version of the fonts backend.
+- **A crate may include a data file this repository tracks.** `versioned`. `include_str!` and `include_bytes!` of a file `git ls-files` names, by a literal path through no symlink (the issue's group 3). It settles `crates/deep-canvas-effects/src/fx.rs`, `PACK`: `fx::library()` takes no manifest, and #3799's blind suite calls it so, which is why fx@1's manifest did not move to its host as chrome-fx@1's did.
+
+## A blind suite's Rust file outside the scope
+
+- **#3023's seal test is deep-logic's target.** `crates/deep-logic/Cargo.toml`, `acceptance_3023`. The lint reads only files inside a scope crate and reports a target rooted outside one. As #2382 did for #1397's, #3799's and #2662's files, the target moves to a crate outside the scope, with its name and path unchanged and no suite file edited. The suite's README still names `-p deep-canvas-test-modules`.
+
 ## The hosts
 
 - **deep-gpu owns one memo for the run.** `crates/deep-gpu-layer/src/main.rs`, `App::memo`. Every `Labels` its calls make shares it, so a set, field or tile derived for one call is read by the next.
