@@ -27,7 +27,7 @@
   "lint": {
     "canvas-lint: crates/deep-canvas-effects/src/fx.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 1,
     "canvas-lint: crates/deep-canvas-marks/src/check.rs a static item, state a check could carry between runs": 2,
-    "canvas-lint: crates/deep-canvas-marks/src/scene.rs a static item, state a check could carry between runs": 3,
+    "canvas-lint: crates/deep-canvas-marks/src/scene.rs a static item, state a check could carry between runs": 2,
     "canvas-lint: crates/deep-canvas-marks/src/story.rs a static item, state a check could carry between runs": 2,
     "canvas-lint: crates/deep-canvas-marks/src/vector_field.rs a static item, state a check could carry between runs": 3,
     "canvas-lint: crates/deep-canvas-marks/src/warp.rs a static item, state a check could carry between runs": 3,
