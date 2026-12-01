@@ -1430,7 +1430,14 @@ fn main() {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU
         // layer drawn into its offscreen slots (#140).
         serve(|out, call| match call["call"].as_str() {
-            Some("snapshot") => parity::snapshot(&worker, backend, out, call),
+            Some("snapshot") => {
+                worker.serve("snapshot");
+                if let Some(stopped) = calls::stopped(&worker) {
+                    return stopped;
+                }
+                let reply = parity::snapshot(&worker, backend, out, call);
+                calls::stopped(&worker).unwrap_or(reply)
+            }
             _ => refused("bad_input", "the headless worker answers snapshot alone"),
         });
         return;
