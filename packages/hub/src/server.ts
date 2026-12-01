@@ -1122,7 +1122,8 @@ class Hub {
       conn.role = value.hello;
       conn.name = value.hello;
       const peer = value.peer;
-      if (isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string') conn.peer = { pid: peer.pid as number, start: peer.start };
+      const named = isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string' ? { pid: peer.pid as number, start: peer.start } : undefined;
+      conn.peer = await (this.core.request({ op: 'cli-peer', fd: (conn.sock as unknown as { _handle?: { fd?: number } })._handle?.fd, named }) as Promise<Conn['peer']>).catch(() => named);
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'mcp') {

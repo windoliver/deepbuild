@@ -1,7 +1,6 @@
 //! #194, #1834: what a document's logic items fire into its worlds (canvas primitives: Logic
 //! `logic@1`, its fire region). At check each fired input must be one the world declares with
-//! `on: {logic: <item>}`, and each such input one the item's `fires` lists; an item that both
-//! fires into a world and reads it is refused until #164 runs the two in turn. The piece the
+//! `on: {logic: <item>}`, and each such input one the item's `fires` lists. The piece the
 //! logic module checks takes each input's number fields, in its kind's order, so the program's slot
 //! holds them after its count. The fires are baked before the worlds that take them, and kept in
 //! the form as `logic_fires`, which the shared derivation (derive.rs) reads.
@@ -70,23 +69,6 @@ pub fn expand(form: &Value, piece: &mut Value) -> Result<(), Box<Issue>> {
                 inputs.insert(input.into(), json!(number_fields(kind)));
             }
             out.insert(world.clone(), Value::Object(inputs));
-        }
-        let reads = form["items"][item.as_str()]
-            .pointer("/params/reads")
-            .and_then(Value::as_array);
-        if let Some(world) = out.keys().find(|w| {
-            reads
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .any(|r| r.starts_with(&format!("{w}.")))
-        }) {
-            let what =
-                format!("{item} both fires into world {world} and reads it, which waits on #164");
-            return Err(Box::new(refused(
-                json!({"ok": false, "code": "logic_refused", "item": item,
-                "refusals": [{"rule": "fires_and_reads", "what": what, "field": "fires", "world": world}]}),
-            )));
         }
         piece["items"][item.as_str()]["params"]["fires"] = Value::Object(out);
     }

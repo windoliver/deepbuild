@@ -518,6 +518,10 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
     }
+    let lists = crate::play::occurrence_reads(doc);
+    if !lists.is_empty() {
+        piece["occurrence_reads"] = json!(lists);
+    }
     // A service answers on the document's worlds, so a piece that asks one is the document's.
     let key = match asks {
         true => sha256_hex(&canonical(&json!([piece, doc]))),

@@ -192,6 +192,9 @@ pub fn install(
                         Ok(pack) => {
                             let (rows, mut issues) = host.vet(&manifest, &pack, sealed);
                             issues.extend(kind_meshes(&pack, sealed, evidence));
+                            if issues.is_empty() {
+                                issues.extend(host.kit_builds(&manifest, &pack, sealed, packs));
+                            }
                             layouts = rows;
                             let ours = pack.id.text();
                             if issues.is_empty() {
