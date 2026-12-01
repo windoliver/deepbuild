@@ -1093,5 +1093,6 @@ Object.assign(redrafted, {
   'tests/acceptance/184/ac01-clean-maze.test.ts': 'tests/acceptance/184-redraft-3442-maze/',
   'tests/acceptance/184/ac05-over-budget.test.ts': 'tests/acceptance/184-redraft-3442-over/',
   'tests/acceptance/959/ac4-budget.test.ts': 'tests/acceptance/959-redraft-3442/',
+  'tests/acceptance/953/ac05-planted-budget.test.ts': 'tests/acceptance/953-redraft-3442/',
 });
-byHand.push('tests/acceptance/184/ac01-clean-maze.test.ts', 'tests/acceptance/184/ac05-over-budget.test.ts', 'tests/acceptance/959/ac4-budget.test.ts');
+byHand.push('tests/acceptance/184/ac01-clean-maze.test.ts', 'tests/acceptance/184/ac05-over-budget.test.ts', 'tests/acceptance/959/ac4-budget.test.ts', 'tests/acceptance/953/ac05-planted-budget.test.ts');
