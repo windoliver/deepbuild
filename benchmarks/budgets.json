@@ -848,6 +848,23 @@
       "initialReason": "Issue #2365 first measurement: a 100 MB Claude Code transcript, 94% tool results and one 2 MB line, is archived and gains 1 MB. One warm-up and five fresh-process passes report only that added-megabyte pass's wall time, longest 5 ms timer gap, RSS rise and evidence bytes; the targets judge uses the issue's exact limits and the reference-Mac/load policy. Existing archive-live, archive-month and archive-backlog definitions remain unchanged."
     },
     {
+      "id": "archive-index-growth",
+      "command": [
+        "node",
+        "benchmarks/archive-index-growth.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "ms": 1000,
+        "maxGapMs": 50,
+        "rise": 64000000,
+        "readBytes": 4000000
+      },
+      "criteria": ["#3476.9936caa6", "#3476.6918c1a9", "#3476.7234981a"],
+      "initialReason": "Issue #3476 first measurement: at the merge base the index's refresh reads a grown session's whole copy and puts every message again in one commit. #2365's first fixture, a 100 MB Claude Code transcript, is archived and indexed, gains 1 MB and is archived again. One warm-up and five fresh-process refreshes report only that refresh's wall time, longest 5 ms timer gap, RSS rise and the bytes it read from the evidence store; the targets judge uses the issue's limits, drafted from #2365's for the pass, and the reference-Mac and load policy. The report also gives the first index's bytes in the ledger beside the bytes of the text it indexed, a reading with no limit."
+    },
+    {
       "id": "archive-live",
       "command": [
         "node",
@@ -2582,6 +2599,24 @@
       ]
     },
     {
+      "id": "canvas-particle-landing",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "particle-landing"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "landing_operator_ms": 4,
+        "landing_storage_bytes": 134217728
+      },
+      "initialReason": "Issue #267 first measurement (#267.4e877ceb): the merge base refuses land.maps and land.layers and has no such task. A release deep-gpu draws tests/acceptance/267's arena, 65,536 particles landing on a 94 x 62 m floor with four walls and a bridge through five maps of two layers at 0.05 m, frames 60 to 359 at 60 fps with timings, five runs after a warm-up one, each a fresh process; a run's landing_operator_ms is the 95th percentile of the particles pass's GPU time and its landing_storage_bytes the check's operator storage, with the maps' bytes printed beside them. canvas.mjs judge holds the bytes on any machine and the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#267.4e877ceb"
+      ]
+    },
+    {
       "id": "canvas-pack-checks",
       "command": [
         "node",
@@ -2813,6 +2848,42 @@
       "initialReason": "Issue #164 first measurement (#164.cd0ad6e1): the merge base has no derive_ms and no such task. One deep-show process presents the launch lab and a chart of 1,000 marker rows, bakes the lab's world on a track of 1,000 control entries (500 presses) and draws the four frames about the 1,000th row; it reads the time deriving the world's inputs took and the time the chart's update took at the frame that row appears, each against 1 ms on a reference Mac at rest; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#164.cd0ad6e1"
+      ]
+    },
+    {
+      "id": "logic-step-blocks",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/212/ac9-merge.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "merge_1mb_ms": 0.1,
+        "idle_work": 0
+      },
+      "initialReason": "Issue #212 first measurement (#212.bc3751ef): the merge base runs no step block and has no such task. Eight blocks that each fill a 125,000-byte slice, 1 MB of slices together, merged into the step's memory after the blocks, under either verdict; and a logic item without parallel, charged the fuel its step's instructions come to with none of the readings step blocks add. The vitest file runs the blind acceptance test itself, which reads a release deep-logic's merge_ns over steps 10 to 199, five readings a verdict after a warm-up, and judges each five against 0.1 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#212.bc3751ef"
+      ]
+    },
+    {
+      "id": "logic-step-blocks-copy-on-write",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/212/ac9-copy-on-write.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "step_times_one_instance": 0.5,
+        "mapping_and_faults_ms": 0.3
+      },
+      "initialReason": "Issue #212 first measurement (#212.bc3751ef): the merge base runs no step block and has no such task. The 8,000-agent fixture's step with 8 blocks in the copy-on-write form on 4 logic threads, as a multiple of its one-instance step's wall time, and its time mapping the step's state and taking page faults, summed over the blocks. The vitest file runs the blind acceptance test itself, which is BLOCKED while spikes/245/record.json stores the verdict one_instance, since the app then runs no copy-on-write step; under a stored copy_on_write it takes five readings on a release deep-logic and judges them against 0.5 and 0.3 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#212.bc3751ef"
       ]
     }
   ]

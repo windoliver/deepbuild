@@ -1,0 +1,18 @@
+{
+  "crates/deep-groups-render/src/frame2.rs": 19,
+  "crates/deep-groups-render/src/groups.rs": 100,
+  "crates/deep-groups-render/src/groups.wgsl": 12,
+  "crates/deep-groups-render/src/groups/compose.rs": 12,
+  "crates/deep-groups-render/src/groups/passes.rs": 21,
+  "crates/deep-groups-render/src/indexed.rs": 40,
+  "crates/deep-groups-render/src/indexed.wgsl": 24,
+  "crates/deep-groups-render/src/indexed_up.wgsl": 5,
+  "crates/deep-groups-render/src/lib.rs": 13,
+  "crates/deep-groups-render/src/lightfx.rs": 38,
+  "crates/deep-groups-render/src/lightfx.wgsl": 56,
+  "crates/deep-groups-render/src/paintfx.rs": 15,
+  "crates/deep-groups-render/src/paintfx.wgsl": 22,
+  "crates/deep-groups-render/src/read.rs": 5,
+  "crates/deep-groups-render/src/shader_layout.rs": 9,
+  "crates/deep-groups-render/src/shader_layout.wgsl": 2
+}

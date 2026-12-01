@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-vector/src/lib.rs": 30,
+  "crates/deep-canvas-vector/src/lower.rs": 54,
+  "crates/deep-canvas-vector/src/module.rs": 28,
+  "crates/deep-canvas-vector/src/outline_source.rs": 16,
+  "crates/deep-canvas-vector/src/svg.rs": 166,
+  "crates/deep-canvas-vector/src/svg/tests.rs": 6
+}

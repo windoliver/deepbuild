@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use deep_canvas_sandbox::rewrite::{self, BLOCK, FUEL, GLOBAL, PAGES, START};
+use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
 use deep_sandbox_wasmtime::Val;
@@ -105,6 +105,7 @@ pub struct Record {
     pub traps: Vec<Value>,
     /// Each item's fuel at each step it ran.
     pub fuel: BTreeMap<usize, Vec<(i64, i64)>>,
+    pub blocks: BTreeMap<usize, BTreeMap<i64, Vec<i64>>>,
     /// #538: each item's comparison of its arrays after each step with their values before it,
     /// as `(step, bytes compared, ms)`: a proof reading of the bake's cost, never part of a run.
     pub compares: BTreeMap<String, Vec<(i64, usize, f64)>>,
@@ -312,6 +313,7 @@ pub(crate) struct Live {
     preview: Vec<u8>,
     /// #211: its world pages as it steps.
     pub(crate) paged: Option<crate::pages::State>,
+    pub(crate) stepping: step_blocks::Stepping,
 }
 
 /// The rows a step emitted, in list order: each its kind's index and its bytes.
@@ -526,6 +528,7 @@ impl Live {
     pub(crate) fn mark(&mut self, pages: impl IntoIterator<Item = u32> + Clone) {
         self.dirty.extend(pages.clone());
         self.kdirty.extend(pages.clone());
+        self.stepping.mark(pages.clone());
         self.rdirty.extend(pages);
     }
     /// The step hash: the program's globals, the arrays it wrote and the rows it emitted, each
@@ -683,6 +686,7 @@ mod net;
 mod rewind;
 pub mod rollback;
 pub mod seats;
+pub mod step_blocks;
 mod world_impl;
 
 impl World {
@@ -835,6 +839,7 @@ fn report(
     if let Some(f) = &l.filled {
         row["filled"] = f.clone();
     }
+    l.stepping.fill(&mut row);
     items.insert(item.id.clone(), row);
     // Each write's hash: runs compare these; the bake's values are its ranges (crate::bake).
     for w in &item.writes {

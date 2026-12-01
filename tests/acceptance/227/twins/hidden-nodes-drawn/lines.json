@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-graph/src/view.rs": [
+    {
+      "find": [
+        "    for n in graph.nodes.iter().filter(|n| n.appear > 0.0) {"
+      ],
+      "wrong": [
+        "    for n in graph.nodes.iter().filter(|n| n.appear >= 0.0) {"
+      ]
+    }
+  ]
+}

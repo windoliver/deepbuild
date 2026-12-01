@@ -101,9 +101,6 @@ pub fn listing() -> Value {
     })
 }
 
-/// One field of a logic item this task doesn't build yet: refused by name, never ignored.
-const LATER: [&str; 1] = ["parallel"];
-
 /// A refusal as `check` answers it.
 #[derive(Debug)]
 pub struct Refused(pub Value);
@@ -574,6 +571,7 @@ pub struct Item {
     pub saves: Option<Saves>,
     /// Its world pages (Logic: world pages; #211).
     pub pages: Option<crate::pages::Pages>,
+    pub parallel: Option<crate::world::step_blocks::Parallel>,
     /// #189: the record it gives and the record it takes (Logic: carry records); #276: its profile.
     pub carry: Option<crate::carry::Carry>,
     pub carry_in: Option<crate::carry::CarryIn>,

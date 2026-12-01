@@ -103,6 +103,7 @@ pub struct Planted {
     pub fixture_checks_piece_twice: bool,
     pub item_compiles_own_program: bool,
     pub items_share_instance: bool,
+    pub step_blocks: crate::world::step_blocks::Plants,
 }
 
 impl Planted {
@@ -181,6 +182,13 @@ impl Planted {
             "fixture_checks_piece_twice" => p.fixture_checks_piece_twice = true,
             "item_compiles_own_program" => p.item_compiles_own_program = true,
             "items_share_instance" => p.items_share_instance = true,
+            "form_disagrees_with_verdict" => p.step_blocks.form_disagrees_with_verdict = true,
+            "blocks_run_without_restore" => p.step_blocks.run_without_restore = true,
+            "cow_blocks_share_scratch" => p.step_blocks.cow_share_scratch = true,
+            "block_count_from_threads" => p.step_blocks.count_from_threads = true,
+            "second_item_reads_same_step" => p.step_blocks.second_item_reads_same_step = true,
+            "check_caps_each_block_alone" => p.step_blocks.check_caps_each_block_alone = true,
+            "blocks_share_fuel_counter" => p.step_blocks.share_fuel_counter = true,
             _ => return None,
         }
         Some(self)
