@@ -294,6 +294,7 @@ impl Hub<'_> {
             open: None,
             web: None,
             prompts: Map::new(),
+            timings: false,
             corpus: None,
         });
         let reached = first_holding(&logic, when, held.example.steps as usize);

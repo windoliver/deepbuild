@@ -182,6 +182,7 @@ pub enum Planted {
     AppliesLateAtArrival,
     /// #551: it records each prediction as an entry on its track.
     RecordsPredicted,
+    PredictsRelease,
     /// #551: a frame's late entries roll it back to the step of the last one it read.
     RewindsToLastRead,
     /// #551: it never holds its clock, whatever its lead.
@@ -249,6 +250,7 @@ impl Planted {
             "net_hash_rounds_floats" => Planted::HashRoundsFloats,
             "net_applies_at_arrival" => Planted::AppliesLateAtArrival,
             "net_records_predicted" => Planted::RecordsPredicted,
+            "net_predicts_release" => Planted::PredictsRelease,
             "net_rewinds_to_last_read" => Planted::RewindsToLastRead,
             "net_ignores_lead_rule" => Planted::IgnoresLeadRule,
             "net_resends_from_newest" => Planted::ResendsFromNewest,

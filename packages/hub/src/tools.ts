@@ -29,7 +29,7 @@ const LOCATOR = object({
   label: maybe(str('The form control whose accessible name, or else visible label, is this.')),
 });
 /** deep_show's diagnostic modes, the canvas core's closed list (crates/deep-show/src/modes.rs, MODES; #411, #427). */
-const MODES = ['lighting_only', 'overdraw', 'normals', 'cascade_splits', 'shadow_atlas', 'luminance_false_color', 'lights_per_cluster', 'lod_per_item', 'receivers_casters', 'skeleton', 'lights_cameras', 'bounds', 'physics_shapes', 'uv_checker', 'deviation', 'tangents', 'probes', 'sound_sources', 'motion_paths', 'pick_hierarchy'] as const;
+const MODES = ['lighting_only', 'overdraw', 'normals', 'cascade_splits', 'shadow_atlas', 'luminance_false_color', 'lights_per_cluster', 'lod_per_item', 'receivers_casters', 'skeleton', 'lights_cameras', 'bounds', 'physics_shapes', 'uv_checker', 'deviation', 'tangents', 'probes', 'sound_sources', 'motion_paths', 'pick_hierarchy', 'atlas_cells'] as const;
 /** The same fields where another locator goes: every session loads this schema, so they are described once, above. */
 const LOCATOR_BARE = object(Object.fromEntries(Object.keys(LOCATOR.properties as object).map((field) => [field, maybe(str())])));
 
@@ -89,11 +89,12 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     sheet: maybe({ ...object({ views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'three_quarter'] }, description: 'The named views, each framing the whole scene.' } }), description: 'With no document or patch, a contact sheet of a 3D revision in one call: one snapshot per view, each with its view and its own visible table. Display only, never evidence. null for one frame through its camera.' }),
     mode: oneOf([...MODES], 'A diagnostic mode: the same frame at t drawn as a view in place of the look, with what it drew as numbers in drawn; with no document or patch, of the current revision. Display only, never evidence. null for none.'),
     cursor: maybe(str('mode: where the readings an earlier page cut left off, as its next gave it.')),
-    item: maybe(str('mode deviation: the item measured, by its ID.')),
+    item: maybe(str('mode deviation: the item measured, by its ID; mode atlas_cells: the atlas tile set whose cells it draws, by its ID.')),
     reference: maybe(str('mode deviation: the reference asset, by its SHA-256.', '^[0-9a-f]{64}$')),
     select: maybe({ type: 'array', items: str(), description: 'mode motion_paths: the items whose paths it draws, by ID.' }),
     span: maybe({ type: 'array', items: str(), description: 'mode motion_paths: [from, to] in the time grammar.' }),
     depth: maybe({ type: 'integer', description: 'mode pick_hierarchy: the deepest level drawn, the root\'s 0.' }),
+    from: maybe({ type: 'integer', description: 'mode atlas_cells: the first cell drawn, by its index, as an earlier reply\'s next gave it; null for 0.' }),
   }),
   deep_query: object({
     doc: str('The document, by its doc ID.', '^[0-9A-Za-z]{26}$'),

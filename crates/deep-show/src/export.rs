@@ -472,10 +472,7 @@ impl Hub<'_> {
     ) -> (Vec<String>, bool) {
         let hz = mix.rate as u32;
         let span = |k: i64| self.span_start(k, shard.frame, hz);
-        let mut player = Player::new(
-            mix.clone(),
-            crate::mixdown::export_planted(self.scenario.planted),
-        );
+        let mut player = Player::new(mix.clone(), crate::mixdown::export_planted(self.scenario));
         player.delivery = amp(shard.gain);
         if let Some(db) = shard.ceiling {
             player.set_ceiling(db);
@@ -849,7 +846,7 @@ pub(crate) fn no_software_adapter() -> Value {
 
 pub(crate) fn adapter_named(a: &wgpu::AdapterInfo) -> Value {
     json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
-        "software": a.device_type == wgpu::DeviceType::Cpu})
+        "software": deep_gpu::seam::software_adapter(a)})
 }
 
 pub(crate) fn bundled_adapter_removed() -> Option<Value> {
@@ -1035,10 +1032,10 @@ const SIDECAR_24: &str = "sidecar_times_at_24fps";
 /// The planted normalizer (#502): it rides gain to −23 LUFS.
 const NORMALIZER: &str = "normalizer_rides_gain";
 
-/// The captions as a sidecar writes them: as they are, or, planted, each time's frame count
-/// at 1/24 s a frame.
-fn sidecar_cues(captions: &[Caption], frame: i64) -> Vec<Caption> {
-    if !deep_canvas_media::planted(SIDECAR_24) {
+/// The captions as a sidecar writes them: as they are, or, when `planted`, each time's frame
+/// count at 1/24 s a frame.
+fn sidecar_cues(captions: &[Caption], frame: i64, planted: bool) -> Vec<Caption> {
+    if !planted {
         return captions.to_vec();
     }
     let at_24 = |t: i64| t / frame * (deep_canvas::grammar::FLICKS_PER_SECOND / 24);

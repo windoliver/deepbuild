@@ -8932,6 +8932,30 @@ export interface CheckHeld {
   evidence?: Array<string>;
 }
 
+/** check.suggested@1 */
+export interface CheckSuggested {
+  v: 1;
+  id: string;
+  kind: "check.suggested";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    task_ref: string;
+    record: string;
+    repo?: string;
+    check: string;
+    mechanism: string;
+    condition: string;
+    keywords: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
 /** check@1 */
 export interface Check {
   kind: "validity" | "command" | "journey" | "review" | "numbers" | "docs" | "draft" | "narrowing" | "document" | "physics_golden" | "media";
@@ -10281,7 +10305,7 @@ export interface DocPatchedV2 {
 
 /** doctor.item@1 */
 export interface DoctorItem {
-  code: "healthy" | "binary_missing" | "version_uncovered" | "hooks_missing" | "hooks_disabled" | "hooks_untrusted" | "mcp_unregistered" | "statusline_missing" | "signed_out" | "nested_session" | "timing_relation_broken" | "telemetry_unreadable" | "not_checked" | "hub_unreachable" | "disk_low" | "ports_taken" | "billing_api_key" | "binary_differs" | "token_expiring" | "prompt_failed" | "deprecated_used" | "gpu_unsupported" | "render_failed" | "job_failing" | "hook_program_missing" | "notifications_off" | "service_unpromoted" | "statusline_shadowed" | "pack_refused" | "polkit_action_missing" | "hooks_modified" | "mod_overrides_guard" | "not_loaded" | "handler_set_aside" | "footprint_unknown" | "proofs_unreadable" | "hook_outside_contract" | "source_unresolved" | "not_set_up" | "unknown";
+  code: "healthy" | "binary_missing" | "version_uncovered" | "hooks_missing" | "hooks_disabled" | "hooks_untrusted" | "mcp_unregistered" | "statusline_missing" | "signed_out" | "nested_session" | "timing_relation_broken" | "telemetry_unreadable" | "not_checked" | "hub_unreachable" | "disk_low" | "ports_taken" | "billing_api_key" | "binary_differs" | "token_expiring" | "prompt_failed" | "deprecated_used" | "gpu_unsupported" | "render_failed" | "job_failing" | "hook_program_missing" | "notifications_off" | "service_unpromoted" | "statusline_shadowed" | "pack_refused" | "polkit_action_missing" | "hooks_modified" | "mod_overrides_guard" | "not_loaded" | "handler_set_aside" | "footprint_unknown" | "proofs_unreadable" | "hook_outside_contract" | "source_unresolved" | "not_set_up" | "page_restates_sources" | "unknown";
   level: "ok" | "warn" | "fail" | "skip";
   evidence: string;
   fix: string;
@@ -10489,6 +10513,46 @@ export interface ExtensionManifest {
   codes?: Array<string>;
   notices?: Array<string>;
   actions?: Array<string>;
+}
+
+/** fix.recorded@1 */
+export interface FixRecorded {
+  v: 1;
+  id: string;
+  kind: "fix.recorded";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    task_ref: string;
+    repo?: string;
+    problem: {
+      text: string;
+      cites: Array<string>;
+    };
+    failure_class: {
+      text: string;
+      cites: Array<string>;
+    };
+    class_new: boolean;
+    definition_gap: {
+      text: string;
+      cites: Array<string>;
+    };
+    mechanism: {
+      text: string;
+      cites: Array<string>;
+    };
+    proving_check: {
+      text: string;
+      cites: Array<string>;
+    };
+  };
+  evidence?: Array<string>;
 }
 
 /** forge.refused@1 */
@@ -11709,6 +11773,64 @@ export interface McpToolsListedV4 {
   data: {
     server: string;
     scope: "user" | "local" | "project" | "codex" | "pi";
+    version: string | null;
+    tools: Array<{
+      name: string;
+      digest: string;
+      hints: unknown;
+      tool: string;
+    }>;
+    instructions: string | null;
+    unread?: string;
+    held?: {
+      ask: string;
+      tools: Array<string>;
+    };
+    limit?: {
+      client: string | null;
+      client_version: string | null;
+      from: string;
+      result: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error_cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+    };
+    handshake?: boolean;
+  };
+  evidence?: Array<string>;
+}
+
+/** mcp.tools_listed@5 */
+export interface McpToolsListedV5 {
+  v: 5;
+  id: string;
+  kind: "mcp.tools_listed";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    server: string;
+    scope: "user" | "local" | "project" | "codex" | "pi" | "plugin";
     version: string | null;
     tools: Array<{
       name: string;
@@ -15680,6 +15802,84 @@ export interface ToolBeforeV4 {
     command: string | null;
     server: string;
     tool: string;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+    counts: "read" | "change" | "send" | "destructive";
+    effect?: "push" | "merge" | "dispatch" | "send" | "delete";
+  } | {
+    kind: "unknown";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  };
+  evidence?: Array<string>;
+}
+
+/** tool.before@5 */
+export interface ToolBeforeV5 {
+  v: 5;
+  id: string;
+  kind: "tool.before";
+  subject?: string;
+  writer: "hook";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    kind: "shell";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "read";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "edit";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "write";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "search";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "fetch";
+    paths: Array<string>;
+    command: string | null;
+    host?: string;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "mcp";
+    paths: Array<string>;
+    command: string | null;
+    server: string;
+    tool: string;
+    source?: string;
     late?: boolean;
     matched?: Array<string>;
     call?: string;

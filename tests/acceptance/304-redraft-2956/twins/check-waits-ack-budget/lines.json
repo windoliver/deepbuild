@@ -1,0 +1,17 @@
+{
+  "crates/deep-hook/src/main.rs": [
+    {
+      "find": [
+        "    let _ = io::stdin().read_to_string(&mut input);",
+        "    let refuse = |why: &str| {",
+        "        eprintln!(\"deep-hook check: {why}\");"
+      ],
+      "wrong": [
+        "    let _ = io::stdin().read_to_string(&mut input);",
+        "    sleep_until(Instant::now(), ACK_BUDGET);",
+        "    let refuse = |why: &str| {",
+        "        eprintln!(\"deep-hook check: {why}\");"
+      ]
+    }
+  ]
+}
