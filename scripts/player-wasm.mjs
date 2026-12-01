@@ -3,8 +3,8 @@
 // lockfile and only this script's flags (the caller's *RUSTFLAGS cleared), its source paths written relative so no
 // machine's home or checkout enters it, then bound to the page by wasm-bindgen at the lockfile's version. The export
 // embeds those bytes, so nothing compiles per export and bundles are byte-identical on every machine. Rebuild it when
-// a crate the player links changes; the bytes' sha256 is the receipt's `player.hash`. #4076: a set's new bytes go on
-// a commit of their own, which refs/player/<set> takes on top of its last, and sets.json names that commit.
+// a crate the player links changes; the bytes' sha256 is the receipt's `player.hash`. #4076: a set's new module and glue go
+// on a commit of their own, which refs/player/<set> takes on top of its last, and sets.json names that commit.
 //
 // It builds once per module set (#1490), each the deep-player feature of its name, into dist/<set>/, and records each
 // set's compressed size (Brotli at quality 11 of its WebAssembly and page glue, as the player's budget measures them)
@@ -85,13 +85,16 @@ const brotli = (b) => brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_
 const record = {};
 const previous = existsSync(join(dist, 'sets.json')) ? JSON.parse(readFileSync(join(dist, 'sets.json'), 'utf8')).sets : {};
 const moved = [];
-function commitOf(set, file, sha256) {
-  if (previous[set]?.wasm?.sha256 === sha256 && previous[set].wasm.commit) return previous[set].wasm.commit;
-  const path = `crates/deep-player/web/dist/${set}/player_bg.wasm`;
+function commitOf(set, out, files) {
+  const was = previous[set];
+  if (was?.wasm?.sha256 === files['player_bg.wasm'] && was?.glue?.sha256 === files['player.js'] && was.wasm.commit && was.wasm.commit === was.glue.commit) return was.wasm.commit;
   const index = join(target, `player-wasm-${set}.index`);
   rmSync(index, { force: true });
-  const blob = run('git', ['hash-object', '-w', file]).trim();
-  run('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env: { ...env, GIT_INDEX_FILE: index } });
+  for (const name of ['player_bg.wasm', 'player.js']) {
+    const blob = run('git', ['hash-object', '-w', join(out, name)]).trim();
+    run('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},crates/deep-player/web/dist/${set}/${name}`], { env: { ...env, GIT_INDEX_FILE: index } });
+  }
+  const sha256 = files['player_bg.wasm'];
   const tree = run('git', ['write-tree'], { env: { ...env, GIT_INDEX_FILE: index } }).trim();
   rmSync(index, { force: true });
   const bytes = run('git', ['commit-tree', tree, '-m', `player(${set}): sha256 ${sha256}`]).trim();
@@ -122,11 +125,12 @@ for (const set of SETS) {
   const about = JSON.parse(glue.about());
   writeFileSync(join(out, 'player.json'), `${JSON.stringify({ wasm_bindgen: locked, set, files, ...about }, null, 2)}\n`);
   const at = (f) => `crates/deep-player/web/dist/${set}/${f}`;
+  const commit = commitOf(set, out, files);
   record[set] = {
     modules: about.modules,
     module_set_digest: about.set_digest,
-    wasm: { path: at('player_bg.wasm'), sha256: files['player_bg.wasm'], commit: commitOf(set, join(out, 'player_bg.wasm'), files['player_bg.wasm']) },
-    glue: { path: at('player.js'), sha256: files['player.js'] },
+    wasm: { path: at('player_bg.wasm'), sha256: files['player_bg.wasm'], commit },
+    glue: { path: at('player.js'), sha256: files['player.js'], commit },
     compressed: brotli(wasm) + brotli(js),
   };
   console.log(`${set}: player_bg.wasm ${wasm.length} bytes sha256 ${files['player_bg.wasm']}, ${record[set].compressed} bytes Brotli-11`);

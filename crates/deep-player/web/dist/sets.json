@@ -18,7 +18,8 @@
       },
       "glue": {
         "path": "crates/deep-player/web/dist/figure/player.js",
-        "sha256": "47e405a1457b126d88657d9d42568296d86b6ea6c38b9537cd0c8f03f3390988"
+        "sha256": "47e405a1457b126d88657d9d42568296d86b6ea6c38b9537cd0c8f03f3390988",
+        "commit": "f3a56873053a550ea8bc7c629239f5f457f30d31"
       },
       "compressed": 2653114
     },
@@ -42,7 +43,8 @@
       },
       "glue": {
         "path": "crates/deep-player/web/dist/game2d/player.js",
-        "sha256": "cd8bd4dcdc01310445a6217a8f9f34873e5c9025f2e9a6fdd6eacec1db75f9ce"
+        "sha256": "cd8bd4dcdc01310445a6217a8f9f34873e5c9025f2e9a6fdd6eacec1db75f9ce",
+        "commit": "f3a56873053a550ea8bc7c629239f5f457f30d31"
       },
       "compressed": 5078982
     },
@@ -77,7 +79,8 @@
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
-        "sha256": "1acd1df5893f451dfd0129b901c6dd8bde2daacbdd2e68f1bd2a0b49dd028f8b"
+        "sha256": "1acd1df5893f451dfd0129b901c6dd8bde2daacbdd2e68f1bd2a0b49dd028f8b",
+        "commit": "f3a56873053a550ea8bc7c629239f5f457f30d31"
       },
       "compressed": 8147616
     }

@@ -44,15 +44,15 @@ export function laySets(root) {
   } catch (error) {
     return [['BLOCKED', `${SETS} can't be read (${error.code ?? error.message})`]];
   }
-  return Object.entries(record.sets ?? {}).map(([set, { wasm }]) => lay(root, set, wasm ?? {}));
+  return Object.entries(record.sets ?? {}).flatMap(([set, { wasm, glue }]) => [lay(root, set, wasm ?? {}), lay(root, set, glue ?? {})]);
 }
 
 function trackedPlayers(root) {
   const listed = git(root, ['ls-files', '-z', '--', DIST]);
   if (listed.status !== 0) return [['BLOCKED', `git can't list ${DIST} (${listed.stderr.toString().trim()})`]];
-  return listed.stdout.toString().split('\0').filter((path) => path.endsWith('/player_bg.wasm')).map((path) => {
+  return listed.stdout.toString().split('\0').filter((path) => /\/(player_bg\.wasm|player\.js)$/.test(path)).map((path) => {
     const bytes = existsSync(join(root, path)) ? readFileSync(join(root, path)) : Buffer.alloc(0);
-    return ['FAIL', `${path} is in the tree, ${bytes.length} bytes, sha256 ${sha256(bytes)}; a set's bytes live on refs/player/<set>, named by sets.json`];
+    return ['FAIL', `${path} is in the tree, ${bytes.length} bytes, sha256 ${sha256(bytes)}; a set's built files live on refs/player/<set>, named by sets.json`];
   });
 }
 

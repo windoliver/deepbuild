@@ -63,7 +63,7 @@ fn main() {
 
 /// Issue #2892: each of the player's module sets (crates/deep-player/web/dist) as the web bundle
 /// stores it, `<set>.wasm.gz` in OUT_DIR, so no export spends its time deflating the player. Issue
-/// #4076: each set's bytes are laid from the commit sets.json names and checked against its SHA-256
+/// #4076: each set's files are laid from the commit sets.json names and checked against their SHA-256
 /// first; a set is deflated again only when its player or the compressor changed (the key beside it).
 fn stored_players(manifest_dir: &Path, out_dir: &Path) {
     let root = manifest_dir.join("../..");
@@ -72,7 +72,10 @@ fn stored_players(manifest_dir: &Path, out_dir: &Path) {
     let text = std::fs::read_to_string(&record).expect("the player's sets.json is in the checkout");
     let record: serde_json::Value = serde_json::from_str(&text).expect("sets.json parses");
     for set in ["figure", "game2d", "full"] {
-        let bytes = match lay(&root, set, &record["sets"][set]["wasm"]) {
+        let entry = &record["sets"][set];
+        let laid = lay(&root, set, &entry["wasm"])
+            .and_then(|wasm| lay(&root, set, &entry["glue"]).map(|_| wasm));
+        let bytes = match laid {
             Ok(bytes) => bytes,
             Err(line) => {
                 eprintln!("{line}");
@@ -127,7 +130,9 @@ fn lay(root: &Path, set: &str, wasm: &serde_json::Value) -> Result<Vec<u8>, Stri
     if hash != named {
         return Err(format!("FAIL player set {set}: commit {commit} holds {path} with sha256 {hash}, and sets.json names {named}"));
     }
-    let fresh = file.with_extension(format!("wasm.laying-{}", std::process::id()));
+    let mut fresh = file.clone().into_os_string();
+    fresh.push(format!(".laying-{}", std::process::id()));
+    let fresh = PathBuf::from(fresh);
     std::fs::write(&fresh, &bytes).expect("the laid player is written");
     let when = git(root, &["show", "-s", "--format=%ct", commit], None)
         .and_then(|out| String::from_utf8(out).ok()?.trim().parse::<u64>().ok())
