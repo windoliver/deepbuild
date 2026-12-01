@@ -368,8 +368,6 @@ export class SessionState {
       const stopped = (meta.event === 'Stop' || meta.event === 'StopFailure') && !meta.fields?.agent_id;
       const read = (live.reading ?? Promise.resolve()).then(() => this.commits(meta, live, made, verified)).catch(() => undefined);
       live.reading = read.then(() => (stopped ? this.options.flags().unpushed(meta.session, live.agent) : undefined)).catch(() => undefined);
-      // A call that makes commits has them in the record before the session's next hook is (#1726); any other
-      // hook's reading goes on beside the hooks that follow.
       if (made) return read;
     }
     return undefined;
@@ -871,8 +869,6 @@ export class SessionState {
   private async commits(meta: HookMeta, live: Live, made: boolean, verified: boolean): Promise<void> {
     // A host's folder is read over SSH (#999): at a start, a stop and a call that makes commits, not at every call's end.
     if (meta.host && !made && meta.event.startsWith('PostToolUse')) return;
-    // The head as the hook fired, where deep-hook read it in a hook the session's own (#1726): the folder may have
-    // moved on by the time a late hook is read here, to a commit someone else made after the session's.
     const head = (verified ? meta.head : undefined) ?? await this.head(meta.session, meta.cwd).catch(() => undefined);
     // A folder with no commit yet: the first one a call makes is a commit too.
     if (!head) { live.unborn = true; return; }

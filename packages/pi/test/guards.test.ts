@@ -108,6 +108,32 @@ describe('guards on a pi call', () => {
     expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(false);
   }, 90_000);
 
+  async function lost(script: Step[]): Promise<{ pi: Pi; cwd: string; home: string }> {
+    const w = await world(script);
+    w.hub.child.kill();
+    await new Promise((done) => w.hub.child.once('exit', done));
+    const file = join(w.home, '.deepbuild/config.json');
+    const { hook: _, ...rest } = JSON.parse(readFileSync(file, 'utf8')) as Line;
+    writeFileSync(file, JSON.stringify(rest));
+    rmSync(join(w.home, '.deepbuild/rules.json'));
+    return w;
+  }
+
+  it('#3477.38d1fd38 with no deep-hook recorded, rules.json removed after setup holds a call with the hub away', async () => {
+    const w = await lost([bash('touch ran.txt')]);
+    const end = await run(w.pi);
+    expect(end.isError, said(end)).toBe(true);
+    expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(false);
+  }, 90_000);
+
+  it('#3477.2f3bbca8 with no deep-hook recorded and no rules.json, a home whose setup never finished lets a call run with the hub away', async () => {
+    const w = await lost([bash('touch ran.txt')]);
+    rmSync(join(w.home, '.deepbuild/setup-finished.json'));
+    const end = await run(w.pi);
+    expect(end.isError, said(end)).toBe(false);
+    expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(true);
+  }, 90_000);
+
   it('a line deep-hook can\'t read is unread, never a call that matched nothing', () => {
     const out = execFileSync(join(REPO, 'target/debug/deep-hook'), ['match'], { input: '{"tool_name":"bash","tool_input":{"command":"pkill -f x; echo \\ud800"}}\n' });
     expect(JSON.parse(out.toString('utf8'))).toMatchObject({ unread: true });
