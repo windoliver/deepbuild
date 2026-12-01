@@ -54,6 +54,18 @@ export function lackOf(plays: Played[], input: PlayInput): string | undefined {
   if (elsewhere) return ` started from what its input gives: it started at step ${elsewhere.first}`;
   return plays.some((p) => p.values) ? undefined : '\'s values: its play read none';
 }
+export function feelProbe(bot: unknown, play: unknown): boolean {
+  const policy = isPlain(bot) && Object.keys(bot).length === 1 && isPlain(bot.policy) ? bot.policy : undefined;
+  const actions = isPlain(play) && isPlain(play.side) && isPlain(play.actions) ? play.actions : undefined;
+  if (!policy || !actions || Object.keys(policy).length !== 1 || !isPlain(policy.keys)) return false;
+  const controls = ['move', 'jump'].map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
+  return Object.keys(policy.keys).every((control) => controls.includes(control));
+}
+export function unprobed(played: Played[], result: CheckResult): string[] {
+  const probes = played.filter((p) => p.values);
+  const lacks = probes.filter((p) => !result.evidence.includes(p.track)).map((p) => `a probe's track ${p.track} among its evidence`);
+  return result.testsRun === probes.length ? lacks : [...lacks, `counting its ${probes.length} probes: it counted ${result.testsRun}`];
+}
 /** A bot as a play runs it: without the authorship, bands and expectations a check's input adds (#184, #555). */
 export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect')) : bot);
 /**

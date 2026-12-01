@@ -29,6 +29,7 @@ const SIZE: (u32, u32) = (640, 360);
 /// Each byte of the state is a square this many pixels wide, `ROW` to a band.
 const CELL: u32 = 10;
 const ROW: usize = (SIZE.0 / CELL) as usize;
+const RECORDING_FPS: u16 = 2;
 
 /// The call's piece, and its programs by hash: inline `assets`, the piece's own, or the evidence store.
 struct Stored {
@@ -128,6 +129,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         alone_secure: (plant == Some(Plant::AloneBitsFromSecure))
             .then_some(secure_u64 as fn() -> u64),
         draw_hashes_step: plant == Some(Plant::DrawHashesStep),
+        side_pos_takes_vec3: plant == Some(Plant::SidePosTakesVec3),
     };
     let asked: Vec<i64> = call
         .get("frames")
@@ -155,11 +157,35 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         }
         Some(json!({"step": k, "sha256": sha}))
     };
-    let reply = play(piece, &stored, call, plants, &mut frame).map_err(refusal)?;
+    let mut reply = play(piece, &stored, call, plants, &mut frame).map_err(refusal)?;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));
     }
+    if call.get("recording").and_then(Value::as_bool) == Some(true) {
+        reply["recording"] = json!(recording(&reply, &dir)?);
+    }
     Ok(reply)
+}
+
+fn recording(reply: &Value, dir: &Path) -> Result<String, Fail> {
+    let kept: Vec<PathBuf> = reply["frames"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| Some(dir.join(format!("{}.png", f.get("sha256")?.as_str()?))))
+        .collect();
+    if kept.is_empty() {
+        return Err(fail(
+            "bad_input",
+            "a recording is the play's kept frames, and the play asks for none",
+        ));
+    }
+    let apng =
+        super::animated_png::animated_png(&kept, RECORDING_FPS).map_err(|e| fail("blocked", e))?;
+    let sha = format!("{:x}", Sha256::digest(&apng));
+    std::fs::write(dir.join(format!("{sha}.png")), &apng)
+        .map_err(|e| fail("blocked", format!("{}: {e}", dir.display())))?;
+    Ok(sha)
 }
 
 /// The piece's state at a step as a PNG of the frame's size: each logic item's arrays, a band of `ROW` bytes a row,

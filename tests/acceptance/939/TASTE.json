@@ -1,0 +1,20 @@
+{
+  "issue": 939,
+  "criterion": "#939.6c301ddf",
+  "verdict": "looks_wrong",
+  "who": "The agent that built this change, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated); the owner has not seen these pictures and overrules by reopening",
+  "when": "2026-12-01T03:49:01Z",
+  "files": {
+    "one-way-mid-run.png": "b9f2a95e39c62553bc33a62e55263e2e253234774cf6066036b9eabb3f069999",
+    "ladder-mid-run.png": "6e3df4c5b21a14e8f9070b59748113e6c666c89d026a772c638829bce29d3f63",
+    "side-level.png": "c3d3eadfdcc3f23544bbe1a2cf27bb3bf85a979d03e654767efe5a94621b597f",
+    "side-level-run.apng": "80f659dc30f62f18212549332e7b8330d6143cbae075fd992fcb76e9ff233f35"
+  },
+  "note": "Looked at the three stills whole; the recording's five frames were compared by their decoded bytes, and each differs from the others. Each still is a black 640 x 360 frame with one short band of grey squares at its top left: the replica's play frame, one square a byte of the logic item's arrays (#184's render). So each picture is of a run under way, but no ledge, ladder, level, box or unit can be seen in any of them, and they can't be read as the one-way ledge and ladder fixtures mid-run or as a side level being played, which is what the criterion puts to a person. They don't look right for that. What would: the replica drawing a side view (the level's rows by class, the regions and each unit's box at its position) for a play that carries a side interface, and fixture stills taken from pieces that publish their shapes, which the two interface fixtures don't.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}
