@@ -159,7 +159,8 @@ describe('ask-tasks hardening', () => {
         for (const text of [BAD, FOLDER, GOOD]) await s.typed(text);
         await l.settle(() => l.events('task.created').length === 3);
         await l.settle(() => l.locked(s.handle(2)).length > 0);
-        await new Promise((r) => setTimeout(r, 1500));
+        // A hub's stop drains every lock it started before it exits, so each refused lock has settled by then.
+        await hub.restart(w.env);
         expect(l.locked(s.handle(2)).length, 'a definition whose handles are each its own locks').toBe(1);
         expect(l.locked(s.handle(0)), 'R1 listed twice refuses the lock').toEqual([]);
         expect(l.locked(s.handle(1)), 'R2 then a second row, whose handle is R2 by its place, refuses the lock').toEqual([]);
