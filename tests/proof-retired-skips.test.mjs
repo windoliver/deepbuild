@@ -40,3 +40,17 @@ test('a skips entry with no redraft, or one naming another test, retires nothing
   const other = proof(scene(t, { id: `${draft} › ${held} the old reading`, note: '', reason: `retired by its redraft ${redraft}`, approval: `#${N}`, redraft }), ['before', 'trace']);
   line(other, ['FAIL'], 'before', retiredId, 'fails on the change');
 });
+
+test('a retired test whose tag names no criterion of the issue still fails trace', (t) => {
+  const stale = criterionId(N, 'Half a number is it divided by three');
+  const scenery = repo(t, {
+    base: { 'src/cart.mjs': 'export const half = (n) => n;\n' },
+    issues: { [N]: C },
+    commits: [{
+      files: { 'src/cart.mjs': 'export const half = (n) => n / 2;\n', [draft]: oldFile.replace(`it('${held} the old reading`, `it('${stale} the old reading`), [redraft]: newFile, 'scripts/known-failures.json': skips({ id: `${draft} › ${stale} the old reading of a half`, note: '', reason: `retired by its redraft ${redraft}`, approval: `#${N}`, redraft }) },
+      message: `Fix half\n\nPart of #${N}`,
+    }],
+  });
+  const result = proof(scenery, ['before', 'trace']);
+  line(result, ['FAIL'], 'trace', stale, 'names no criterion', 'retired');
+});
