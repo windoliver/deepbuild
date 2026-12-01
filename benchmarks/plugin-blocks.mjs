@@ -90,7 +90,6 @@ writeFileSync(join(folder, 'index.ts'), CODE);
 const manifest = {
   id: 'bench/bench', version: '1.0.0', digest: '', access: { words: ['hosts'] }, stores: ['ext.bench.item'], actions: ['ext.bench.fill', 'ext.bench.lookup', 'ext.bench.fired'],
   sources: [{ name: 'ext.bench.price', variant: 'polled' }, { name: 'ext.bench.fleet', variant: 'polled' },
-    // A stream source listed must be registered at install for source@1's kit, so only work-item, whose code registers it, lists it.
     ...(task === 'work-item' ? [{ name: 'ext.bench.work', variant: 'stream', reading: 'work.item@1' }] : [])], requires: { preview: ['deep.registerSource', 'deep.store', 'deep.store.put', 'deep.store.get', 'deep.registerAction', 'deep.schedule'] },
 };
 writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));

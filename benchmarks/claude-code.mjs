@@ -84,8 +84,6 @@ async function count(app, after) {
 }
 
 const modes = {
-  // Every recorded scenario's payloads (each a folder; the version's other files, like mcp-initialize.json, aren't hooks),
-  // cycled until 1,000 are timed, each a request line as deep-hook sends it, through the parser.
   async map() {
     const scenarios = readdirSync(corpus, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
     const payloads = scenarios.flatMap((scenario) => readFileSync(join(corpus, scenario, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).payload));
