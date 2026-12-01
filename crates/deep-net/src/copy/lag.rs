@@ -32,11 +32,12 @@ impl Lags {
             .collect();
         lags.sort_unstable();
         let mid = lags.len() / 2;
-        match lags.len() % 2 {
-            _ if lags.is_empty() => None,
-            1 => Some(lags[mid]),
-            _ => Some((lags[mid - 1] + lags[mid]) / 2),
-        }
+        let median = match lags.len() % 2 {
+            _ if lags.is_empty() => return None,
+            1 => lags[mid],
+            _ => (lags[mid - 1] + lags[mid]) / 2,
+        };
+        Some(median.max(0))
     }
 }
 
@@ -108,6 +109,18 @@ mod tests {
         assert_eq!(b.report()["overlay"], json!([{"player": 1, "lag": 30.0}]));
         assert_eq!(b.lags_ms(now + 2 * FLICKS), Vec::new());
         assert!(!b.record().to_string().contains("lag"));
+    }
+
+    #[test]
+    fn a_message_that_came_before_its_step_ran_is_0_ms_late() {
+        let mut lags = Lags::new(2);
+        let step = FLICKS / 20;
+        let behind = FLICKS / 100;
+        let ran_at: Vec<i64> = (0..10).map(|k| k * step + behind).collect();
+        for k in 2..10 {
+            lags.heard(1, k, (k - 2) * step);
+        }
+        assert_eq!(lags.median(1, 10 * step, 2, &ran_at), Some(0));
     }
 
     #[test]
