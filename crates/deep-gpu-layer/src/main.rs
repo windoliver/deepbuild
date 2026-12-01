@@ -86,6 +86,7 @@ mod trails;
 mod validation;
 mod video;
 mod view3d;
+mod waiver;
 mod warm;
 mod window;
 mod worker;
@@ -141,6 +142,7 @@ pub enum Planted {
     ShadowBrightens,
     InstancesSkipNormalTarget,
     LaneAdapterFromConfiguration,
+    LaneReadsDeviceTypeOnly,
     AbsoluteF32WorldPositions,
     LightCutAbsoluteIlluminance,
     /// #2054's: a local light faded by (1 − (d ÷ range)²)², not the design's window.
@@ -699,6 +701,7 @@ impl Planted {
             "shadow_brightens" => Planted::ShadowBrightens,
             "instances_skip_normal_target" => Planted::InstancesSkipNormalTarget,
             "lane_adapter_from_configuration" => Planted::LaneAdapterFromConfiguration,
+            "lane_reads_device_type_only" => Planted::LaneReadsDeviceTypeOnly,
             "absolute_f32_world_positions" => Planted::AbsoluteF32WorldPositions,
             "light_cut_absolute_illuminance" => Planted::LightCutAbsoluteIlluminance,
             "light_window_squared" => Planted::LightWindowSquared,

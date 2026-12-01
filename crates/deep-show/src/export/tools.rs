@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use deep_gpu::degradations::{Kind, Row};
 use serde_json::{json, Value};
 
 use super::Job;
@@ -36,6 +37,30 @@ pub struct Tool {
     pub pinned_only: bool,
     /// It takes each frame as a slot of the export's ring of GPU surfaces, not as a copy.
     pub surface: bool,
+    pub registers_surface: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Registered {
+    pub tools: Vec<Tool>,
+    pub attach_fails: Option<String>,
+}
+
+const ATTACH_FAILS: &str = "surface_attach_fails";
+
+pub(crate) fn faults(fault: &Value) -> bool {
+    fault.get(ATTACH_FAILS).is_some()
+}
+
+fn copied(tool: &Tool) -> Row {
+    Row::new(
+        Kind::EncodeFallback,
+        "copy",
+        format!(
+            "{} registers surface input, and its frames reached it by a copy through memory",
+            tool.id
+        ),
+    )
 }
 
 impl Tool {
@@ -58,6 +83,7 @@ impl Tool {
             run: Run::Own(stub_open_ms),
             pinned_only: stub_open_ms.is_some(),
             surface: false,
+            registers_surface: false,
         }
     }
 }
@@ -78,7 +104,9 @@ pub(crate) fn yuv420(codec: &str) -> bool {
 fn first_party() -> Vec<Tool> {
     let mut tools = Vec::new();
     if cfg!(target_os = "macos") {
-        tools.push(Tool::own(PLATFORM, &PLATFORM_CODECS, true, None));
+        let mut platform = Tool::own(PLATFORM, &PLATFORM_CODECS, true, None);
+        (platform.surface, platform.registers_surface) = (true, true);
+        tools.push(platform);
     }
     tools.push(Tool::own(PNG_SEQUENCE, &["png_seq"], false, None));
     tools
@@ -127,6 +155,7 @@ fn test_tools() -> Vec<Tool> {
             },
             pinned_only: true,
             surface,
+            registers_surface: surface,
         });
     }
     tools
@@ -140,9 +169,16 @@ fn test_tools() -> Vec<Tool> {
 /// The scenario's `job_tools`: the encode tools the hub holds from installed plug-ins, each as
 /// its plug-in registered it with the command its host runs it by; `None` for a list that isn't
 /// one.
-pub(crate) fn parse(list: Option<&Value>) -> Option<Vec<Tool>> {
-    let Some(list) = list else {
-        return Some(Vec::new());
+pub(crate) fn parse(scenario: &serde_json::Map<String, Value>) -> Option<Registered> {
+    let attach_fails = match scenario.get("fault").and_then(|f| f.get(ATTACH_FAILS)) {
+        None => None,
+        Some(tool) => Some(tool.as_str()?.to_string()),
+    };
+    let Some(list) = scenario.get("job_tools") else {
+        return Some(Registered {
+            tools: Vec::new(),
+            attach_fails,
+        });
     };
     let texts = |v: &Value| -> Option<Vec<String>> {
         let list = v.as_array()?.iter().map(|t| Some(t.as_str()?.to_string()));
@@ -164,6 +200,7 @@ pub(crate) fn parse(list: Option<&Value>) -> Option<Vec<Tool>> {
             },
             pinned_only: false,
             surface: false,
+            registers_surface: t.get("input").and_then(Value::as_str) == Some("surface"),
         };
         let encode = named && t.get("kind").and_then(Value::as_str) == Some("encode");
         // Whichever input it registers, this build hands it each frame by a copy through memory.
@@ -173,7 +210,11 @@ pub(crate) fn parse(list: Option<&Value>) -> Option<Vec<Tool>> {
         );
         (encode && input).then_some(tool)
     };
-    list.as_array()?.iter().map(tool).collect()
+    let tools = list.as_array()?.iter().map(tool).collect::<Option<_>>()?;
+    Some(Registered {
+        tools,
+        attach_fails,
+    })
 }
 
 /// An export that names a tool its brief didn't pin, refused at check, naming the tool.
@@ -201,9 +242,45 @@ impl Hub<'_> {
     /// order, then a test build's.
     pub(super) fn encode_tools(&self) -> Vec<Tool> {
         let mut tools = first_party();
-        tools.extend(self.scenario.job_tools.iter().cloned());
+        tools.extend(self.scenario.job_tools.tools.iter().cloned());
         tools.extend(test_tools());
         tools
+    }
+
+    pub(super) fn handed_copies(&self, tool: &Tool) {
+        if tool.registers_surface {
+            self.fell_back(copied(tool));
+        }
+    }
+
+    pub(super) fn in_software(&self, job: &Job, tool: &Tool) -> Option<Row> {
+        let tools = self.encode_tools();
+        let hardware = |t: &&Tool| t.hardware && !t.pinned_only && t.codecs.contains(&job.codec);
+        let first = tools.iter().find(hardware).filter(|_| !tool.hardware)?;
+        Some(Row::new(
+            Kind::EncodeFallback,
+            "software",
+            format!(
+                "{} encoded {} in software, though the hardware tool {} is registered for it on this machine",
+                tool.id, job.codec, first.id
+            ),
+        ))
+    }
+
+    pub(super) fn encode_fallbacks(&self, job: &Job, receipt: &Value) -> Vec<Row> {
+        let encoder = &receipt["encoder"];
+        let (Some(name), Some(version)) = (encoder["name"].as_str(), encoder["version"].as_str())
+        else {
+            return Vec::new();
+        };
+        let id = format!("{name}@{version}");
+        let tools = self.encode_tools();
+        let Some(tool) = tools.iter().find(|t| t.id == id) else {
+            return Vec::new();
+        };
+        let by_copy = tool.registers_surface && receipt["handoff"] == "copy";
+        let rows = by_copy.then(|| copied(tool)).into_iter();
+        rows.chain(self.in_software(job, tool)).collect()
     }
 
     /// #231: the first encode tool that registers `codec` and takes GPU surfaces, by its ID.

@@ -8,6 +8,7 @@
 use deep_gpu::device::Device;
 
 use crate::{pipeline, target, texture2d, DEPTH};
+use deep_gpu::degradations::Pipelined as _;
 
 /// The emission target's format: linear radiance, half floats.
 pub const EMISSION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -300,7 +301,7 @@ impl NormalFrame {
             }),
             ..Default::default()
         });
-        pass.set_pipeline(&self.pipe);
+        pass.uses(&self.pipe);
         for (i, b) in self.binds.iter().enumerate() {
             pass.set_bind_group(i as u32, b, &[]);
         }
@@ -337,7 +338,7 @@ impl EmissionFrame {
                     color_attachments: &[Some(color)],
                     ..Default::default()
                 });
-                pass.set_pipeline(pipe);
+                pass.uses(pipe);
                 pass.set_bind_group(0, bind, &[]);
                 pass.draw(0..3, 0..1);
             }
@@ -355,7 +356,7 @@ impl EmissionFrame {
                     }),
                     ..Default::default()
                 });
-                pass.set_pipeline(pipe);
+                pass.uses(pipe);
                 for (i, b) in binds.iter().enumerate() {
                     pass.set_bind_group(i as u32, b, &[]);
                 }

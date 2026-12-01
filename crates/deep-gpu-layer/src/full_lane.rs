@@ -81,7 +81,8 @@ fn adapter(app: &mut App) -> Option<Adapter> {
 /// a hardware adapter.
 pub fn software(app: &mut App) -> Option<String> {
     let a = adapter(app)?;
-    (a.kind == "cpu").then(|| {
+    let named = app.planted != Some(Planted::LaneReadsDeviceTypeOnly);
+    (a.kind == "cpu" || (named && deep_gpu::seam::software(&a.name, &a.kind))).then(|| {
         format!(
             "the full lane judges only on a hardware GPU: the adapter is {}, device type {}",
             a.name, a.kind

@@ -41,6 +41,38 @@ pub(crate) struct Part {
     owed: Option<i64>,
     busy: f64,
     handoff: Duration,
+    ring: Option<Ring>,
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) struct Ring {
+    slots: Vec<deep_gpu::surface::PlanesSlot>,
+    offer: deep_codecs::surface::Offer,
+    next: usize,
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) struct Ring;
+
+#[cfg(target_os = "macos")]
+impl Ring {
+    pub(crate) fn offer(gpu: &deep_gpu::device::Device, size: [u16; 2]) -> Result<Ring, String> {
+        static RINGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let k = RINGS.fetch_add(1, Ordering::Relaxed);
+        let name = format!("deepbuild.encode.own.{}.{k}", std::process::id());
+        let made = (0..2).map(|_| deep_gpu::surface::PlanesSlot::new(gpu, size.map(u32::from)));
+        Ok(Ring {
+            slots: made.collect::<Result<_, _>>()?,
+            offer: deep_codecs::surface::Offer::new(&name)?,
+            next: 0,
+        })
+    }
+
+    fn hand(self) -> Option<Ring> {
+        let surfaces: Vec<_> = self.slots.iter().map(|s| s.surface()).collect();
+        let sent = unsafe { self.offer.send(&surfaces, WAIT.as_millis() as u32) };
+        sent.is_ok().then_some(self)
+    }
 }
 
 impl Drop for Part {
@@ -63,7 +95,12 @@ impl Part {
         n: i64,
         nv12: bool,
         unfinished: Arc<AtomicBool>,
+        ring: Option<Ring>,
     ) -> Result<Part, Value> {
+        #[cfg(target_os = "macos")]
+        if let Some(ring) = &ring {
+            ask["ring"] = json!(ring.offer.name);
+        }
         ask["frames"] = json!(n);
         ask["first"] = json!(first);
         ask["out"] = json!(path);
@@ -72,6 +109,8 @@ impl Part {
         if !tool.send(&ask) {
             return Err(stalled(first));
         }
+        #[cfg(target_os = "macos")]
+        let ring = ring.and_then(Ring::hand);
         Ok(Part {
             path,
             next: first,
@@ -83,7 +122,35 @@ impl Part {
             owed: None,
             busy: 0.0,
             handoff: Duration::ZERO,
+            ring,
         })
+    }
+
+    pub(crate) fn by_surface(&mut self, tool: &mut Helper) -> Result<bool, Value> {
+        self.ready(tool)?;
+        Ok(self.ring.is_some())
+    }
+
+    pub(crate) fn handed(&self) -> &'static str {
+        match self.ring {
+            Some(_) => "surface",
+            None => "copy",
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn push_slot(
+        &mut self,
+        tool: &mut Helper,
+        k: i64,
+        key: bool,
+        fill: impl FnOnce(&deep_gpu::surface::PlanesSlot) -> Result<(), Value>,
+    ) -> Result<(), Value> {
+        let ring = self.ring.as_mut().ok_or_else(|| stalled(k))?;
+        let slot = ring.next;
+        ring.next ^= 1;
+        fill(&ring.slots[slot])?;
+        self.send(tool, json!({"frame": k, "slot": slot, "key": key}), &[])
     }
 
     /// The tool's answer to its open, heard once: its encoder is open.
@@ -94,6 +161,9 @@ impl Part {
         match tool.hear_within(WAIT) {
             Some(r) if r.get("ready").is_some() => {
                 self.opened = Some(r["ready"]["open_seconds"].as_f64().unwrap_or(0.0));
+                if r["ready"]["handoff"] != "surface" {
+                    self.ring = None;
+                }
                 Ok(())
             }
             Some(r) => Err(

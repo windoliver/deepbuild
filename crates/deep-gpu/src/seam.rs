@@ -103,7 +103,19 @@ pub struct Identity {
     pub test: bool,
 }
 
+pub fn software(name: &str, kind: &str) -> bool {
+    kind == "cpu" || name.to_lowercase().contains("paravirtual")
+}
+
+pub fn software_adapter(info: &wgpu::AdapterInfo) -> bool {
+    software(&info.name, kind(info.device_type))
+}
+
 impl Identity {
+    pub fn software(&self) -> bool {
+        software(&self.name, &self.kind)
+    }
+
     pub fn json(&self) -> Value {
         json!({"name": self.name, "vendor": self.vendor, "device": self.device, "driver": self.driver,
             "type": self.kind, "memory": self.memory, "test": self.test})
@@ -239,6 +251,7 @@ pub struct Choice {
     pub reported: Vec<&'static str>,
     /// Those withheld at device creation by `--withhold` or a quirk row.
     pub withheld: Vec<&'static str>,
+    pub quirked: Vec<&'static str>,
     /// The quirk table's digest.
     pub quirks: String,
     pub request: wgpu::Features,
@@ -335,7 +348,7 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
     };
     let mut best: Option<(usize, Choice)> = None;
     for (adapter, reported, raw) in candidates {
-        let rows: Vec<&str> = startup
+        let rows: Vec<&'static str> = startup
             .quirks
             .rows
             .iter()
@@ -376,6 +389,11 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
                 instance: instance.clone(),
                 instance_flags,
                 reported,
+                quirked: withheld
+                    .iter()
+                    .copied()
+                    .filter(|f| rows.contains(f))
+                    .collect(),
                 withheld,
                 quirks: startup.quirks.digest.clone(),
                 request,
