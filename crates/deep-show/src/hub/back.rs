@@ -20,13 +20,17 @@ fn behind(row: &mut Row, newer: &Row) {
 }
 
 pub(super) fn push(rows: &mut Vec<Row>, mut row: Row) {
-    if row.state == "current" {
-        for r in rows.iter_mut().filter(|r| r.state == "current") {
-            r.state = "superseded";
-            behind(r, &row);
+    let current = rows.iter().position(|r| r.state == "current");
+    match current {
+        Some(k) if row.state != "current" => behind(&mut row, &rows[k]),
+        _ => {
+            for r in rows.iter_mut().filter(|r| r.back.is_none()) {
+                if r.state == "current" {
+                    r.state = "superseded";
+                }
+                behind(r, &row);
+            }
         }
-    } else if let Some(current) = rows.iter().find(|r| r.state == "current") {
-        behind(&mut row, current);
     }
     rows.push(row);
 }
@@ -73,6 +77,8 @@ mod tests {
     #[test]
     fn every_older_row_rebuilds_to_the_bytes_it_was_shown_with() {
         let shown = [
+            ("refused", json!({"items": {"r": {"x": -0.0}}, "z": 1})),
+            ("refused", json!({"items": {"r": {"x": 0.0}}, "z": 1})),
             (
                 "current",
                 json!({"z": 1, "items": {"a": {"x": 1.5, "y": [1, 2]}, "b": {"k": "v"}}, "m": null}),

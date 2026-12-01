@@ -9,8 +9,24 @@ pub(crate) enum Delta {
     },
 }
 
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|((ka, va), (kb, vb))| ka == kb && same(va, vb))
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+        }
+        (Value::Number(a), Value::Number(b)) => a.to_string() == b.to_string(),
+        _ => a == b,
+    }
+}
+
 pub(crate) fn diff(newer: &Value, older: &Value) -> Delta {
-    if newer == older {
+    if same(newer, older) {
         return Delta::Same;
     }
     let (Value::Object(n), Value::Object(o)) = (newer, older) else {
@@ -84,9 +100,12 @@ impl Stack {
     }
 
     pub(crate) fn pop(&mut self) {
-        match (self.newest.as_mut(), self.older.pop()) {
-            (Some(newest), Some(delta)) => apply(newest, &delta),
-            _ => self.newest = None,
+        let Some(delta) = self.older.pop() else {
+            self.newest = None;
+            return;
+        };
+        if let Some(newest) = self.newest.as_mut() {
+            apply(newest, &delta);
         }
     }
 

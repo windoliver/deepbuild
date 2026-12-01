@@ -38,8 +38,8 @@ struct CanvasSide {
     /// The world's documents the hub's record holds (#1721), read from the evidence store when they
     /// change and then shared by every call's scenario.
     recorded: std::sync::Arc<BTreeMap<String, Vec<shared::Recorded>>>,
-    /// #2694: the calls kept to play again, each at the time it was first played; #3262: as its
-    /// JSON text, which is read again only by a hub that plays them again.
+    /// #2694: the calls kept to play again, each at the time it was first played; #1416: the
+    /// newest whole and each older one as a reverse delta, rebuilt only by a hub that plays them.
     calls: crate::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     played: i64,
