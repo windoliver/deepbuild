@@ -168,6 +168,7 @@ const INSTALLED: &[(&str, &str)] = &[
         include_str!("../gallery/familiar-names.md"),
     ),
     ("logic.md", include_str!("../gallery/logic.md")),
+    ("tiles.md", include_str!("../gallery/tiles.md")),
     // #548: logic@1's example, and its program's source.
     (
         "logic-counter.json",

@@ -12,8 +12,10 @@ mod ask;
 mod audio;
 mod bake;
 mod base64;
+mod call_fields;
 mod caption_design;
 mod capture;
+use call_fields::{eval_rows, rect, strings};
 mod clip;
 mod clock;
 mod costs;
@@ -170,16 +172,6 @@ pub(crate) fn optional<T>(
     value.map_or(Some(None), |v| read(v).map(Some))
 }
 
-fn rect(value: Option<&Value>) -> Option<[f64; 4]> {
-    let parts: Vec<f64> = value?
-        .as_array()?
-        .iter()
-        .map(Value::as_f64)
-        .collect::<Option<_>>()?;
-    let r = <[f64; 4]>::try_from(parts.as_slice()).ok()?;
-    (r.iter().all(|v| v.is_finite()) && r[2] > 0.0 && r[3] > 0.0).then_some(r)
-}
-
 /// An optional object field as a map of `parse`d entries; absent is empty.
 fn entries<T>(
     input: &Map<String, Value>,
@@ -207,17 +199,6 @@ fn px_size(value: Option<&Value>, ok: impl Fn(&u16) -> bool) -> Option<Option<[u
         .map(|n| n.as_u64().and_then(|n| u16::try_from(n).ok()).filter(&ok))
         .collect::<Option<_>>()?;
     Some(Some(<[u16; 2]>::try_from(s.as_slice()).ok()?))
-}
-
-fn strings(value: Option<&Value>) -> Option<Vec<String>> {
-    match value {
-        None => Some(Vec::new()),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|s| s.as_str().map(str::to_string))
-            .collect(),
-    }
 }
 
 /// Who a call names: a `deep_show` call's session, or a `deep show` call's peer process.
@@ -678,6 +659,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 shown: flag("shown")?,
                 carried: flag("carried")?,
                 tour_pointer: flag("tour_pointer")?,
+                rows: optional(c.get("rows"), eval_rows)?.unwrap_or_default(),
             })));
         }
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
@@ -939,28 +921,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         None => Some(Call::Show(show)),
         Some(m) => {
             let mode = m.as_str().filter(|m| modes::owner(m).is_some())?;
-            // #412: where the readings an earlier answer cut at 64 KB left off.
-            let cursor = optional(c.get("cursor"), |n| n.as_str()?.parse().ok())?.unwrap_or(0);
-            // #427: what the deviation, motion paths and pick hierarchy modes read.
-            let span = match c.get("span") {
-                None => None,
-                Some(s) => {
-                    let s = s.as_array().filter(|s| s.len() == 2)?;
-                    Some([flicks(s[0].as_str()?)?, flicks(s[1].as_str()?)?])
-                }
-            };
-            Some(Call::Mode(
-                show,
-                Box::new(modes::ModeArgs {
-                    mode: mode.to_string(),
-                    cursor,
-                    item: optional(c.get("item"), |s| Some(s.as_str()?.to_string()))?,
-                    reference: optional(c.get("reference"), |s| Some(s.as_str()?.to_string()))?,
-                    select: strings(c.get("select"))?,
-                    span,
-                    depth: optional(c.get("depth"), Value::as_u64)?.map(|d| d as usize),
-                }),
-            ))
+            Some(Call::Mode(show, Box::new(modes::ModeArgs::read(mode, c)?)))
         }
     }
 }
@@ -1237,7 +1198,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
-                || deep_canvas_marks::copy::PLANTED.contains(p)
+                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p)
@@ -1258,7 +1219,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
