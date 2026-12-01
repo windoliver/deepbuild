@@ -45,7 +45,12 @@ const COVERED = readFacts<{ versions: string[] }>('claude-code.facts.json').vers
 export class Owned {
   readonly pids = new Set<number>();
   readonly dirs: string[] = [];
-  add(pid: number | undefined): void { if (pid) this.pids.add(pid); }
+  add(pid: number | undefined, child?: ChildProcess): void {
+    if (!pid) return;
+    this.pids.add(pid);
+    child?.once('exit', () => this.ended(pid));
+  }
+  ended(pid: number | undefined): void { if (pid) this.pids.delete(pid); }
   async stop(): Promise<void> {
     for (const pid of this.pids) { try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ } }
     const deadline = Date.now() + 3000;
@@ -157,7 +162,7 @@ export async function startHub(owned: Owned, w: World, env: Record<string, strin
     cwd: REPO, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     env: worldEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_GITHUB: w.github, DEEP_HUB_PLANT: process.env.DEEP_HUB_PLANT, ...env }),
   });
-  owned.add(child.pid);
+  owned.add(child.pid, child);
   let out = '';
   let err = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => { err = `${err}${d}`.slice(-20_000); });
@@ -168,7 +173,7 @@ export async function startHub(owned: Owned, w: World, env: Record<string, strin
     idle(120_000).then(() => undefined),
   ]);
   if (ready?.ready !== true) throw Error(`BLOCKED: the hub did not start: ${err.slice(-800)}`);
-  owned.add(Number(ready.pid));
+  if (Number(ready.pid) !== child.pid) owned.add(Number(ready.pid));
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), root: w.root, exit, stderr: () => err };
 }
 /** Kills the hub as `kill` does (SIGTERM), mid-run, and waits for it to be gone; a SIGKILL is a power cut, whose open claims the record reads as events lost. */
@@ -222,9 +227,10 @@ class Agent {
   private n = 0;
   private buffer = '';
   private readonly pending = new Map<number, (r: Ran) => void>();
+  private readonly runs = new Map<number, number>();
   constructor(owned: Owned, w: World, cwd: string) {
     const child: ChildProcess = spawn(NODE, [AGENT, DEEP_HOOK], { cwd: w.tmp, env: worldEnv(w.home, { CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_PROJECT_DIR: cwd }), stdio: ['pipe', 'pipe', 'ignore'] });
-    owned.add(child.pid);
+    owned.add(child.pid, child);
     child.stdin!.on('error', () => undefined);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       this.buffer += d;
@@ -233,7 +239,9 @@ class Agent {
         const line = parse(this.buffer.slice(0, i));
         this.buffer = this.buffer.slice(i + 1);
         if (!line || typeof line.n !== 'number') continue;
-        if ('pid' in line && !('code' in line)) { owned.add(Number(line.pid)); continue; }
+        if ('pid' in line && !('code' in line)) { owned.add(Number(line.pid)); this.runs.set(line.n, Number(line.pid)); continue; }
+        owned.ended(this.runs.get(line.n));
+        this.runs.delete(line.n);
         const done = this.pending.get(line.n);
         this.pending.delete(line.n);
         done?.(line as Ran);
