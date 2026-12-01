@@ -52,7 +52,8 @@ export async function installVersion({ home, archive, manifest, signature, publi
   if (digest !== meta.sha256) throw Error(`refused: the download's sha256 ${digest} is not the manifest's ${String(meta.sha256)}, so nothing was installed`);
 
   return place(home, version, (staging) => {
-    const untar = spawnSync('tar', ['-xzf', '-', '-C', staging], { input: archive, stdio: ['pipe', 'ignore', 'pipe'] });
+    const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe') : 'tar';
+    const untar = spawnSync(tar, ['-xzf', '-', '-C', staging], { input: archive, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
     if (untar.status !== 0) throw Error(`the archive won't unpack: ${untar.stderr.toString().trim()}`);
   }, failAt);
 }
