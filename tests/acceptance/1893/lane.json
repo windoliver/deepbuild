@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times deep-hook's PreToolUse at p95 over a native no-op; every file builds deep-hook with cargo, and the two suite files run #316's and #1503's suites, which build it and start hubs too", "timed": ["budget.test.ts"] }
