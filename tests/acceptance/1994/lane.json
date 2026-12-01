@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac5-nearest.test.mjs draws one frame on the Metal device through deep-gpu, and every file starts cargo for deep-gpu or for the library of deep-canvas-scene3d, reads it from target/, and builds the reader against the library with rustc; a sibling's cargo build rewrites them under it" }

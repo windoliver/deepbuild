@@ -20,6 +20,7 @@ pub mod fields;
 mod implementation;
 mod known;
 pub mod lists;
+mod operators;
 pub mod paths;
 mod semver;
 mod shapes;
@@ -490,6 +491,7 @@ pub struct Operator {
     pub rate: Option<StepRate>,
     /// It isn't thread-safe: its nodes run only on the scheduler's own thread (#857).
     pub serial: bool,
+    pub blocks: Option<usize>,
     /// Its determinism class (Determinism class): `exact` for CPU work and GPU work of integer
     /// steps only, `same_machine` for any GPU float work, as its steps compute it (#411).
     pub determinism: &'static str,
@@ -927,31 +929,6 @@ impl Registrar {
             last.make = Some(make);
         }
         self
-    }
-
-    pub fn operator(
-        &mut self,
-        name: &str,
-        phase: &str,
-        reads: &[&str],
-        writes: &[&str],
-    ) -> &mut Operator {
-        self.operators.push(Operator {
-            name: name.into(),
-            phase: phase.into(),
-            reads: reads.iter().map(|s| s.to_string()).collect(),
-            writes: writes.iter().map(|s| s.to_string()).collect(),
-            per: Per::Item,
-            applies: None,
-            run: None,
-            step: None,
-            rate: None,
-            serial: false,
-            determinism: "exact",
-            keyed: None,
-            cost: None,
-        });
-        self.operators.last_mut().expect("just pushed")
     }
 
     /// A fixture document, with the record's readings its bound values read.

@@ -486,9 +486,15 @@ pub(super) fn asset_mesh(
         return refused("asset_missing", format!("{path}/sha256"));
     };
     let node = params.get("node").cloned().unwrap_or(Value::from(0));
-    let mesh = crate::gltf::mesh(&bytes, &node).map_err(|_| Refused {
-        code: "out_of_range",
-        path: format!("{path}/sha256"),
+    let mesh = crate::gltf::mesh(&bytes, &node).map_err(|p| match crate::gltf::code(&p) {
+        "out_of_range" => Refused {
+            code: "out_of_range",
+            path: format!("{path}/sha256"),
+        },
+        code => Refused {
+            code,
+            path: format!("items/{id}/{p}"),
+        },
     })?;
     if item.get("skin").is_none() {
         return Ok((mesh, Some(format!("{sha}#{node}"))));
@@ -683,7 +689,7 @@ pub(super) fn asset_scene(
         .unwrap_or(0) as usize;
     let one = params.get("node").filter(|n| n.get("scene").is_none());
     let imported = crate::gltf::import(&bytes, sha, scene_i, read).map_err(|p| Refused {
-        code: "out_of_range",
+        code: crate::gltf::code(&p),
         path: format!("items/{id}/{p}"),
     })?;
     let skinned = match one.filter(|_| item.get("skin").is_some()) {
