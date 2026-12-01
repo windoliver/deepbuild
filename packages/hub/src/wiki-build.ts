@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { cwdOf } from '@deepbuild/archive';
 import { scrubText } from '@deepbuild/evidence';
 import { claimId, openReading } from '@deepbuild/reading';
@@ -19,17 +19,17 @@ import { openWiki, type Candidate, type Wiki } from '@deepbuild/wiki';
 import { rulesAppendix } from './rules.js';
 import { writeJson } from './claude-settings.js';
 import { captureRejected } from './memory.js';
-import type { WikiBuildOptions, WikiBuilt } from './knowledge-port.js';
+import type { WikiBuild, WikiBuildOptions, WikiBuilt } from './knowledge-port.js';
+import { openWikiLearning } from './wiki-learning.js';
 export type { WikiBuilt } from './knowledge-port.js';
 
 /** The pages that always exist: about you, the setup, and your rules. */
 const STANDING = ['you', 'setup', 'rules'];
 const REMEMBER = /remember:[ \t]*([^\n]*?)\.(?=\s|$)/g;
-/** A cheap "worth keeping?" before a message goes to the agent: it states something to keep, in your words. */
-const WORTH = /\b(remember|always|never|must|prefer|needs?|requires?|uses?)\b/i;
+const WORD_GATE = /\b(remember|always|never|must|prefer|needs?|requires?|uses?)\b/i;
 const MESSAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-/** Handles to a reading job, as few as keep a job's context small. */
-const JOB = 30;
+const SESSIONS_A_JOB = 10;
+const FAILURES_ONLY = 'Read these sessions and say what DeepBuild\'s wiki should keep from them: record only what failed, and nothing that worked. Quote the exact words each finding rests on.';
 /** A command that starts a stack, and a check that passes against it: a health request or a test run. */
 const START = /^(?:(?:npm|pnpm|yarn|bun)(?: run)? (?:dev|start|serve)|docker[ -]compose up|make (?:serve|dev|run|up|start)|cargo run|uvicorn|flask run|rails s(?:erver)?|python3? manage\.py runserver)(?=\s|$)/;
 const CHECK = /^curl\b.*\/(?:health|healthz|ready|status|ping)(?=[\s"'?]|$)|^(?:(?:npm|pnpm|yarn|bun)(?: run)? test|npx vitest|vitest|jest|pytest|cargo test|go test|make test)(?=\s|$)/;
@@ -82,7 +82,7 @@ interface Row { id: string; project: string | null; transcript: string; agent: s
 /** Two folders of one name, one of them gone, and the ask whose key names the pair. */
 interface Pair { gone: string; live: string; key: string }
 
-export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt>; forget(claim: string): Promise<string>; writeRules(): Promise<void> } {
+export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
   const { record, root, now } = o;
   const folder = root.wiki;
   /** The sessions a reading job still has, so a build run while one waits doesn't hand them to another. */
@@ -387,7 +387,9 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
     const accounts = obj(config.accounts);
     let changed = false;
     if (typeof plan.reserve_pct !== 'number') { config.plan = { ...plan, reserve_pct: 10 }; changed = true; }
-    if (reading.agent === undefined) { config.reading = { ...reading, agent: AGENTS.find(signedIn) ?? 'claude-code' }; changed = true; }
+    if (reading.agent === undefined) { config.reading = { ...obj(config.reading), agent: AGENTS.find(signedIn) ?? 'claude-code' }; changed = true; }
+    if (reading.after_sessions === undefined) { config.reading = { ...obj(config.reading), after_sessions: 10 }; changed = true; }
+    if (reading.every_hours === undefined) { config.reading = { ...obj(config.reading), every_hours: 6 }; changed = true; }
     for (const agent of AGENTS) {
       const seen = repos.get(agent);
       if (accounts[agent] === undefined && seen?.length) { accounts[agent] = { repos: seen }; config.accounts = accounts; changed = true; }
@@ -395,6 +397,56 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
     if (changed) writeJson(file, config);
     const chosen = obj(config.reading).agent;
     return AGENTS.find((a) => a === chosen) ?? 'claude-code';
+  }
+
+  async function proposed(wiki: Wiki): Promise<string[]> {
+    const rows = (await record.raw(`SELECT l.handle AS handle, l.target AS target, l.diff AS diff, l.evidence AS evidence FROM learned_layer l WHERE l.kind = 'learn.proposed' AND l.target LIKE 'wiki:%' AND NOT EXISTS (SELECT 1 FROM events e WHERE e.kind = 'wiki.read' AND json_extract(e.data, '$.source') = l.handle) ORDER BY l.log_pos`)) as { handle: string; target: string; diff: string | null; evidence: string }[];
+    const judged: string[] = [];
+    const reading = `reading:${ulid(now())}`;
+    for (const row of rows) {
+      const text = (row.diff ?? '').replace(/^\+ /, '').replace(/\s+/g, ' ').trim();
+      const cited = (JSON.parse(row.evidence) as { at: string; quote: string }[]).filter((c) => !c.at.startsWith('ask:'));
+      const [page, named] = row.target.slice('wiki:'.length).replace(/\.md(?=#|$)/, '').split('#') as [string, string | undefined];
+      const target = named ? `wiki:${page}#${named}` : undefined;
+      const held = target ? ((await record.raw(`SELECT known FROM wiki_claims WHERE handle = ? AND state = 'in force'`, [target])) as { known: string }[])[0] : undefined;
+      const drop = async (at: string, quote: string, reason: string): Promise<void> => {
+        const ts = now();
+        await record.append(o.core, { v: 1, id: ulid(ts), kind: 'reading.dropped', ts, data: { reading, at, quote: quote.slice(0, 8192), reason: reason.slice(0, 8192) } });
+      };
+      if (o.plant === 'job-judges-proposals') judged.push(...cited.map((c) => c.at));
+      else if (text && held && (held.known === 'you' || held.known === 'decision') && o.plant !== 'learns-over-your-answer') await question(target!, text, row.handle);
+      else if (text && cited.length && o.plant === 'proposal-skips-quote-check') {
+        mkdirSync(dirname(join(folder, `${page}.md`)), { recursive: true });
+        appendFileSync(join(folder, `${page}.md`), `- ${text} <!-- deep:claim ${JSON.stringify({ id: claimId(text), known: 'inferred', proof: cited.length, sources: cited })} -->\n`);
+      } else if (text && cited.length) {
+        const projects = new Set<string | null>();
+        for (const c of cited) {
+          const id = /^session:([0-9A-Za-z]+)/.exec(c.at)?.[1];
+          projects.add(id ? (((await record.raw('SELECT project_id FROM sessions WHERE id = ?', [id])) as { project_id: string | null }[])[0]?.project_id ?? null) : null);
+        }
+        const project = projects.size === 1 ? [...projects][0] : null;
+        const scope = project && page === `repos/${project.toLowerCase()}` ? `repo:${project}` : 'all';
+        const candidate: Candidate = { page, id: claimId(text), text, sources: cited, scope, ...(held ? { supersedes: target! } : {}) };
+        const learned = await wiki.learn([candidate]);
+        for (const d of learned.dropped) for (const c of cited) await drop(c.at, c.quote, `${row.handle}: ${d.reason}`);
+      } else await drop(row.handle, text, `${row.handle} proposes ${text ? 'a claim that cites nothing' : 'no words'}`);
+      const ts = now();
+      await record.append(o.core, { v: 1, id: ulid(ts), kind: 'wiki.read', ts, data: { source: row.handle, count: 1, last: null } });
+    }
+    return judged;
+  }
+  async function question(claim: string, text: string, proposal: string): Promise<void> {
+    const key = sha256(`wiki.question:${claim}\n${text}`);
+    if (((await record.raw("SELECT 1 FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.key') = ? LIMIT 1", [key])) as unknown[]).length) return;
+    const [held] = (await record.raw('SELECT text FROM wiki_claims WHERE handle = ?', [claim])) as { text: string }[];
+    const ts = now();
+    await o.asks.raise(o.core, 'wiki.question', {
+      kind: 'exception', may_answer: 'trusted_path',
+      question: `An agent says ${claim}, which you gave as "${held?.text ?? claim}", is now: "${text}". Your answer stays in force until you change it. Is it still so?`,
+      options: [{ id: 'keep', label: 'It still holds', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
+      recommended: 'keep', deadline: ts + 7 * 86_400_000, fallback: 'you', default: 'later', provisional: false, owner: o.core.actor,
+      key, pinned_to: { kind: 'doc_revision', ref: proposal },
+    });
   }
 
   async function run(): Promise<WikiBuilt> {
@@ -468,18 +520,15 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
           if (env && !seen.has(env) && existsSync(env)) { seen.add(env); appendFileSync(join(folder, 'log.md'), `${readFileSync(env, 'utf8')}`); }
         }
       }
+      const judged = await proposed(wiki);
       bookkeeping(changedSince(before));
       let seen = pagesOf();
 
-      // The reading: what the patterns left in the user's own words, by message handle, a few sessions to a job.
       const batches: Unread[][] = [];
-      const own = new Map<string, string[]>();
       for (const u of unread) {
-        const handles = u.messages.slice(u.from).filter((m) => m.role === 'user' && !m.outside && m.tool === undefined && MESSAGE_ID.test(m.id) && WORTH.test(m.text)).map((m) => `session:${u.session}#${m.id}`);
-        if (!handles.length) { await advance(u); continue; }
-        own.set(u.session, handles);
+        if (o.plant === 'gates-by-word-list' && !u.messages.slice(u.from).some((m) => m.role === 'user' && !m.outside && m.tool === undefined && WORD_GATE.test(m.text))) { await advance(u); continue; }
         const last = batches[batches.length - 1];
-        if (last && last.reduce((n, x) => n + own.get(x.session)!.length, 0) + handles.length <= JOB) last.push(u);
+        if (last && last.length < SESSIONS_A_JOB) last.push(u);
         else batches.push([u]);
       }
       const built: WikiBuilt = { changed: [], reading: { jobs: 0, waiting: false } };
@@ -490,7 +539,7 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
           for (const batch of batches) {
             try {
               built.reading.jobs++;
-              const result = await agent.run({ kind: 'install', agent: readingAgent, handles: batch.flatMap((u) => own.get(u.session)!) });
+              const result = await agent.run({ kind: 'install', agent: readingAgent, handles: [...batch.map((u) => `session:${u.session}`), ...(batch === batches[0] ? judged : [])], ...(o.plant === 'brief-records-failures-only' ? { question: FAILURES_ONLY } : {}), ...(o.plant === 'job-writes-wiki' ? { writes: [folder] } : {}) });
               const ended = result.runs.length ? (await o.runner.status(result.runs[0]!)).state : undefined;
               if (ended === 'finished') for (const u of batch) await advance(u);
             } catch (error) {
@@ -518,8 +567,11 @@ export function openWikiBuild(o: WikiBuildOptions): { build(): Promise<WikiBuilt
       reader.close();
     }
   }
+  const build = (): Promise<WikiBuilt> => (building ??= run().finally(() => { building = undefined; }));
+  const learning = o.learning && openWikiLearning({ record, now, ...o.learning, build });
   return {
-    build: () => (building ??= run().finally(() => { building = undefined; })),
+    build,
+    ended: async () => learning?.ended(),
     /** Your removal of a claim (#111), once any build has finished: the pages and their index and log follow. */
     async forget(claim) {
       await building?.catch(() => undefined);

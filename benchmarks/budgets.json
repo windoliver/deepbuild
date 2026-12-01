@@ -970,6 +970,20 @@
       "initialReason": "Issue #111 first measurement: the merge base reads only Claude Code's and Codex's user-level files and refuses their lines. One process compiles four agents' memory files, 200 rules each with 100 shared, as setup does, failing unless a shared rule is one claim with four sources and a second compile changes no page. The issue's 60 s stays in tests/acceptance/111/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "wiki-read-decision",
+      "command": [
+        "node",
+        "benchmarks/wiki.mjs",
+        "decide"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #1567 first measurement (#1567.87aa0767): the merge base reads the wiki only at setup and decides nothing when a session ends. One process archives 212 seeded sessions in four repos, builds the wiki from them as setup does with a reading agent that finds nothing, then makes the hub's decision whether to start the wiki's read once for each of the 212 ended sessions, failing unless it starts none, since every session is read. The issue's 5 ms per ended session and nothing added to the hook path stay in tests/acceptance/1567/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1567.87aa0767"
+      ]
+    },
+    {
       "id": "deep-hook-day-overhead",
       "command": [
         "node",

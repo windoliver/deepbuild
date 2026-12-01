@@ -19,12 +19,14 @@ export interface WikiBuildOptions {
   cli: Connection;
   plant?: string | undefined;
   held?: readonly string[] | undefined;
+  learning?: { live(): ReadonlySet<string>; settings(): { after: number; everyMs: number } } | undefined;
 }
 export interface WikiBuilt { changed: string[]; reading: { jobs: number; waiting: boolean } }
 export interface WikiBuild {
   build(): Promise<WikiBuilt>;
   forget(claim: string): Promise<string>;
   writeRules(): Promise<void>;
+  ended(): Promise<void>;
 }
 export interface KnowledgeProvider {
   /** The outer eval provider owns planning/replay; the core owns recording and the conditional file change. */

@@ -1418,6 +1418,43 @@
     }
   },
   {
+    "source": "wiki.question",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "trusted_path",
+        "question": "An agent says wiki:repos/api#a1b2c3d4, which you gave as \"api listens on 4000\", is now: \"api listens on 4100\". Your answer stays in force until you change it. Is it still so?",
+        "options": [
+          {
+            "id": "keep",
+            "label": "It still holds",
+            "decision": "none"
+          },
+          {
+            "id": "later",
+            "label": "Not now",
+            "decision": "none"
+          }
+        ],
+        "recommended": "keep",
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "later",
+        "provisional": false,
+        "owner": "you",
+        "key": "3b5d7f9a2c4e6b8d0f1a3c7a1e5c3b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e",
+        "pinned_to": {
+          "kind": "doc_revision",
+          "ref": "doc:01JA0000000000000000000000"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
     "source": "effect.dependency",
     "kind": "authority",
     "fixture": {

@@ -54,7 +54,7 @@ export interface JobSpec {
   /** Sub-agents it may hand work to, by name, each on its own model: Claude Code's `--agents`, with its Task tool. */
   subagents?: Record<string, Subagent>;
   /** What its MCP servers need besides its own folder: the programs they run from, and the sockets they reach. */
-  grant?: { read?: string[]; sockets?: string[] };
+  grant?: { read?: string[]; sockets?: string[]; write?: string[] };
   /** Held through the supervisor while any of its processes runs. */
   leases?: { kind: string; key?: string }[];
   /** From its start; the deadline stops its group. */

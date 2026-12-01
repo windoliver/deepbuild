@@ -72,7 +72,7 @@ export function createCore(
       wiki: (o) => {
         let wiki: Promise<WikiBuild> | undefined;
         const load = () => (wiki ??= import('./wiki-build.js').then(({ openWikiBuild }) => openWikiBuild(o)));
-        return { build: async () => (await load()).build(), forget: async (claim) => (await load()).forget(claim), writeRules: async () => (await load()).writeRules() };
+        return { build: async () => (await load()).build(), forget: async (claim) => (await load()).forget(claim), writeRules: async () => (await load()).writeRules(), ended: async () => (await load()).ended() };
       },
       cwdOf, writtenOf,
       index: async (wiki, module) => {

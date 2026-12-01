@@ -991,7 +991,7 @@ class LocalRunner implements Runner {
     const writes = job.spec.writes ? join(job.rec.folder, job.spec.writes) : job.spec.workspace ? job.rec.folder : undefined;
     if (writes) mkdirSync(writes, { recursive: true });
     const grant: Grant = {
-      read: [...this.programs(binary.real, parts), ...(home ? parts.signIn(home, this.o.env) : []), ...(job.spec.grant?.read ?? [])], write: [temp, ...(writes ? [writes] : [])], hosts: [`127.0.0.1:${port}`],
+      read: [...this.programs(binary.real, parts), ...(home ? parts.signIn(home, this.o.env) : []), ...(job.spec.grant?.read ?? [])], write: [temp, ...(writes ? [writes] : []), ...(job.spec.grant?.write ?? [])], hosts: [`127.0.0.1:${port}`],
       ...(job.spec.grant?.sockets?.length ? { sockets: job.spec.grant.sockets } : {}),
     };
     // A launch that ends in `-`, the prompt on stdin, keeps it last.
