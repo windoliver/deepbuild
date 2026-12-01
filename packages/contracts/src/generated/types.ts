@@ -8412,6 +8412,26 @@ export interface AskSuperseded {
   evidence?: Array<string>;
 }
 
+/** ask.unanswerable@1 */
+export interface AskUnanswerable {
+  v: 1;
+  id: string;
+  kind: "ask.unanswerable";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    because: "session_gone" | "session_ended";
+    session: string;
+    ended_at: number;
+  };
+  evidence?: Array<string>;
+}
+
 /** attempt.started@1 */
 export interface AttemptStarted {
   v: 1;

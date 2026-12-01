@@ -68,6 +68,7 @@ export type Plant =
   | 'env-kills-by-port' | 'env-leases-port-again' | 'env-holds-lease-for-helper' | 'compose-default-project' | 'env-clone-without-record'
   | 'stops-at-first-bad-line' | 'remove-spool-after-normal' | 'drops-post-tool-use' | 'replay-appends-twice'
   | 'answer-on-peer-check' | 'answer-on-token' | 'answer-inside-session' | 'skip-default-at-deadline'
+  | 'gone-card-stays-live' | 'child-ask-unanswerable' | 'gone-ask-row-stays'
   // #70's: a hub that starts kept runs and terminals with no user scope of their own, in its service's cgroup.
   | 'kept-in-service-cgroup'
   // #2199's: a `deep inbox` that shows each ask's options by their labels, never the IDs `deep inbox answer` takes.
@@ -522,6 +523,7 @@ const PLANTS: readonly string[] = [
   'drops-job-failure',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
+  'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

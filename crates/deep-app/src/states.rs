@@ -392,6 +392,13 @@ pub fn closing() -> &'static [String] {
     })
 }
 
+pub fn ended(events: &[Value], handle: &str) -> Option<u64> {
+    let end = events.iter().find(|event| closes(event, handle))?;
+    (end["kind"] == "ask.unanswerable")
+        .then(|| end["data"]["ended_at"].as_u64().or(end["ts"].as_u64()))
+        .flatten()
+}
+
 /// An ask's handle, `ask:<the id of its ask.created>`.
 pub fn handle(ask: &Value) -> String {
     format!("ask:{}", ask["id"].as_str().unwrap_or_default())

@@ -1,6 +1,6 @@
 {
   "id": "ask.machine@2",
-  "description": "An ask's life, as the record's asks table holds it: open (or later) until it is answered, defaulted at its deadline, decided for you, escalated, or closed without an answer. The first of them to append decides; the core's undo reopens a defaulted ask, and an answered one whose held steps you withdrew before they started (#1101).",
+  "description": "An ask's life, as the record's asks table holds it: open (or later) until it is answered, defaulted at its deadline, decided for you, escalated, closed without an answer, or unanswerable once its asker is gone (its thread ended with no task carrying it, #1584). The first of them to append decides; the core's undo reopens a defaulted ask, and an answered one whose held steps you withdrew before they started (#1101).",
   "x-since": "R1",
   "x-stability": "stable",
   "states": [
@@ -12,7 +12,8 @@
     "decided",
     "cancelled",
     "moot",
-    "superseded"
+    "superseded",
+    "unanswerable"
   ],
   "initial": "open",
   "final": [
@@ -22,7 +23,8 @@
     "escalated",
     "cancelled",
     "moot",
-    "superseded"
+    "superseded",
+    "unanswerable"
   ],
   "moves": [
     {
@@ -149,6 +151,18 @@
       "event": "approval.withdrawn",
       "guard": "core",
       "to": "open"
+    },
+    {
+      "from": "open",
+      "event": "ask.unanswerable",
+      "guard": "core",
+      "to": "unanswerable"
+    },
+    {
+      "from": "later",
+      "event": "ask.unanswerable",
+      "guard": "core",
+      "to": "unanswerable"
     }
   ],
   "conflicts": [

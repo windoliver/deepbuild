@@ -1315,6 +1315,10 @@
     "text": "发送",
     "source": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778"
   },
+  "question.session_ended": {
+    "text": "会话已于 {0} 结束，回答无法送达。请在它的行上恢复会话。",
+    "source": "dd28df20bf31d2fb12827ba49d9efb83cb423e04bd071b93aa8c5e8685ec7cd0"
+  },
   "question.sign_in": {
     "text": "登录",
     "source": "bfd402b2f6f3812529b55596136d3a11c51616317e3b1cd999928e2d4eae7d3f"

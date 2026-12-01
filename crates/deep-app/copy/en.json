@@ -367,6 +367,7 @@
   "question.said_words": "your words, “{0}”",
   "question.say_no": "Say no",
   "question.send": "Send",
+  "question.session_ended": "The session ended at {0}, so no answer can reach it. Resume it from its row.",
   "question.sign_in": "Sign in",
   "question.starts_in": {
     "one": "Starts in {0} s",

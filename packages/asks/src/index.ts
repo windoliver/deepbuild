@@ -80,7 +80,7 @@ const CORE = { writer: 'core' } as const;
  */
 const PAGE = 100;
 /** The kinds `apply` reads, which the core's reads of the log name: an event of any other kind is never decoded (#2646). */
-const APPLIED = ['session.start', 'agent.stop', 'session.continued', 'session.end', 'session.gone', 'task.closed', 'ask.created', 'plan.proposed', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'decision.applied', 'ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'default.undone', 'deadline.moved', 'doc.patched', 'ask.batched', 'ask.later', 'approval.held', 'approval.started', 'approval.withdrawn', 'ask.routed', 'tool.before', 'user.ask', 'verdict.made', 'claim.made', 'tool.after'];
+const APPLIED = ['session.start', 'agent.stop', 'session.continued', 'session.end', 'session.gone', 'task.closed', 'ask.created', 'plan.proposed', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'decision.applied', 'ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'ask.unanswerable', 'default.undone', 'deadline.moved', 'doc.patched', 'ask.batched', 'ask.later', 'approval.held', 'approval.started', 'approval.withdrawn', 'ask.routed', 'tool.before', 'user.ask', 'verdict.made', 'claim.made', 'tool.after'];
 /** Time the hub didn't run, down or with the Mac asleep, moves deadlines once it is longer than this (#908). */
 const AWAY = 10_000;
 /** How many ended sessions' closed asks stay in memory; the record keeps them all. */
@@ -88,7 +88,7 @@ const ENDED_KEPT = 64;
 
 const CLOSING: Readonly<Record<string, string>> = {
   'ask.answered': 'answered', 'ask.defaulted': 'defaulted', 'ask.escalated': 'escalated', 'ask.cancelled': 'cancelled',
-  'ask.superseded': 'superseded', 'ask.moot': 'moot',
+  'ask.superseded': 'superseded', 'ask.moot': 'moot', 'ask.unanswerable': 'unanswerable',
 };
 
 class AsksCore implements Asks {
@@ -381,6 +381,7 @@ class AsksCore implements Asks {
           data: { outcome, closed_at: at, via, option: option ?? null },
         });
         await this.sync();
+        if (outcome === 'unanswerable') throw new AskRefused(`${ask.handle} can't be answered: session ${ask.session} ended at ${new Date(ask.closed.ended ?? at).toISOString()}, so nothing can take your answer; resume the session from its row`, { ask: ask.handle, outcome, closed_at: at });
         throw new AskRefused(`${ask.handle} closed as ${outcome} at ${new Date(at).toISOString()}`, { ask: ask.handle, outcome, closed_at: at });
       }
       const already = this.covering(ask).find((d) => d.state === 'active' && d.pos > ask.pos && ask.options.some((o) => o.id === d.answer));
@@ -1203,6 +1204,15 @@ class AsksCore implements Asks {
    * decisions back (`rehydrate`), so it is never asked what it answered (invariant 4). One overruled at a scope stays,
    * since the record's table doesn't keep the scopes. Its stops and what was said of them (#85) go too.
    */
+  private askerGone(e: Event): void {
+    const session = e.session!;
+    if (e.kind === 'session.end' && e.writer !== 'hook' && e.writer !== 'core') return;
+    const thread = this.threadOf(session);
+    if ([...this.sessions].some(([other, info]) => other !== session && info.thread === thread && !this.endOrder.has(other))) return;
+    const gone = { because: e.kind === 'session.gone' ? 'session_gone' : 'session_ended', session: `session:${letters(session)}`, ended_at: e.ts };
+    for (const a of this.open()) if (a.session === session && !a.block && !a.signIn && !a.theirs && !a.request && a.data.kind !== 'unblock') a.pending.unanswerable ??= gone;
+  }
+
   private forgetEnded(): void {
     for (const session of [...this.endOrder.keys()].slice(0, Math.max(0, this.endOrder.size - ENDED_KEPT))) {
       // A thread with an ask open reads its sessions' attempts and exceptions, and its session's asks may be among them.
@@ -1321,7 +1331,10 @@ class AsksCore implements Asks {
         if (!e.session || e.writer !== 'hook') return;
         // A child session's stop (a subagent's, agent.stop@5 naming the child) is no turn end of the session: it
         // neither starts the continue count again nor makes the session's own newest stop stale.
-        if (typeof d.child === 'string') return;
+        if (typeof d.child === 'string') {
+          if (this.options.plant === 'child-ask-unanswerable') for (const a of this.open()) if (a.session === e.session) a.pending.unanswerable ??= { because: 'session_ended', session: `session:${letters(e.session)}`, ended_at: e.ts };
+          return;
+        }
         const cause = String(d.cause);
         const stop: Stop = {
           id: e.id, session: e.session, ts: e.ts, pos: e.log_pos, cause, owner: typeof d.owner === 'string' ? d.owner : 'agent',
@@ -1361,7 +1374,7 @@ class AsksCore implements Asks {
         // isn't resumed by a task closing: a continue would wake nobody.
         if (e.kind === 'session.end' && (e.writer === 'hook' || e.writer === 'core') && e.session) this.ended.set(e.session, e.ts);
         // Only a verified end counts toward forgetting: an unverified one ends nothing, as in the hub.
-        if (e.session && !e.unverified) { this.endOrder.set(e.session, e.kind); this.forgetEnded(); }
+        if (e.session && !e.unverified) { this.endOrder.set(e.session, e.kind); this.askerGone(e); this.forgetEnded(); }
         return;
       case 'task.closed': {
         // A task closed by a verdict: the session whose prompt opened it (task_ref session:<id>#<message>), and the
@@ -1462,7 +1475,8 @@ class AsksCore implements Asks {
       case 'ask.escalated':
       case 'ask.cancelled':
       case 'ask.superseded':
-      case 'ask.moot': {
+      case 'ask.moot':
+      case 'ask.unanswerable': {
         const ask = e.kind === 'decision.applied' ? this.asks.get(bare(String(d.ask))) : target;
         // The first close to append decides, and no agent closes an ask.
         if (!ask || ask.closed || isAgent(e.writer)) return;
@@ -1472,6 +1486,7 @@ class AsksCore implements Asks {
         }
         ask.closed = {
           outcome: CLOSING[e.kind] ?? 'decided_for_you', at: e.ts, ...(typeof d.answer === 'string' ? { answer: d.answer } : {}),
+          ...(e.kind === 'ask.unanswerable' && typeof d.ended_at === 'number' ? { ended: d.ended_at } : {}),
           ...(e.kind === 'decision.applied' ? { decision: String(d.decision), answer: this.decisions.get(String(d.decision))?.answer ?? '' } : {}),
         };
         if (e.kind === 'ask.answered') {
@@ -1657,6 +1672,8 @@ class AsksCore implements Asks {
           await this.options.record.append(as, { ...base, kind: 'ask.superseded', data: { by: ask.pending.superseded } });
         } else if (ask.pending.moot) {
           await this.options.record.append(as, { ...base, v: MOOT_V2.has(String(ask.pending.moot.because)) ? 2 : 1, kind: 'ask.moot', data: ask.pending.moot });
+        } else if (ask.pending.unanswerable) {
+          await this.options.record.append(as, { ...base, kind: 'ask.unanswerable', data: ask.pending.unanswerable });
         } else if (ask.pending.dropped) {
           // The agent read your message and ended its turn without raising this again: it no longer stands (#84).
           await this.options.record.append(as, { ...base, kind: 'ask.cancelled', data: { answer: ask.data.default as string, plan_hash: null, decision: 'none' } });
