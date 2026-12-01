@@ -62,6 +62,19 @@ pub const NEEDS: &[&str] = &[
     "canvas.drawn",
     "canvas.user",
     "find.read",
+    "device.pair",
+    "ask.answer",
+    "ask.undo",
+    "ask.confirm",
+    "ask.later",
+    "views.installed",
+    "command.run",
+    "agents.read",
+    "session.pause",
+    "session.rename",
+    "signin.open",
+    "box.say",
+    "evidence.paste",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";
