@@ -1,0 +1,56 @@
+{
+  "label": "head",
+  "head": "04bbfb8f316afef6362b75699c29e2d7f8f7f0ea",
+  "dist_diff_vs_head": "",
+  "view": {
+    "width": 960,
+    "height": 600
+  },
+  "pieces": [
+    {
+      "wanted": "figure",
+      "document": "172 stagesDoc (A walk in four stages)",
+      "module_set": "figure",
+      "set_of_digest": "figure",
+      "module_set_digest": "c8c6ee89b798b891090df0a26bee982c656c7662c182f45432933188b5624c7f",
+      "player_sha256": "e26ccb078fc01f84f88c527feeb96d91901771e673ffaa999f5e3260111c9651",
+      "sets_json_wasm_sha256": "c67dd42ce5c179dab5432a8c02c5bd4cf42006a15a87b1d90c019059dd456e15",
+      "at_seconds": 6,
+      "ok": false,
+      "current_time": 6,
+      "notices": [],
+      "png": "~/mac-runs/rshots/out/head-figure.png",
+      "png_sha256": "cafeaa9e2d1776046e8083171ad5ac415cbb0c0fe268c79f3e47ceac6afe35a8"
+    },
+    {
+      "wanted": "game2d",
+      "document": "4076 DOCS.game2d (A flat card that needs physics)",
+      "module_set": "game2d",
+      "set_of_digest": "game2d",
+      "module_set_digest": "aa9a17893f0e221e53ffcbfaca834b75e3ef7a421dd47aacdfcae2e471ec433c",
+      "player_sha256": "f587a662a47717f82e5969c2c11688cc1811c6fd40ec7163f504934a57c47b45",
+      "sets_json_wasm_sha256": "b6a1212503bdc6fb9794ece1e71d18b1372bb8697428d784ba420016001597cc",
+      "at_seconds": 2,
+      "ok": false,
+      "current_time": 2,
+      "notices": [],
+      "png": "~/mac-runs/rshots/out/head-game2d.png",
+      "png_sha256": "b2e1a74750d70e1db7e95e74040aed1972b2bd6b49737c6dd966c7df43aff345"
+    },
+    {
+      "wanted": "full",
+      "document": "172 labDoc on labTrack (A kicking lab)",
+      "module_set": "full",
+      "set_of_digest": "full",
+      "module_set_digest": "b814042c96f40a84884acc3d3902201d2ed3cb2daa7472fc8dea30d74a673b8b",
+      "player_sha256": "3b7873e78be4c0669971e806175e5c8845e43ccf9197e3eaf267cb2b426103c6",
+      "sets_json_wasm_sha256": "0ee60227b2dae005573d7f7954f2ab61bc2cf0828b6a9940049c4844a71914d7",
+      "at_seconds": 1,
+      "ok": false,
+      "current_time": 1,
+      "notices": [],
+      "png": "~/mac-runs/rshots/out/head-full.png",
+      "png_sha256": "8df86505338c2a8a6a51c5b96f955ab5481ffcb99b55844ffd7a9bb024e760b2"
+    }
+  ]
+}

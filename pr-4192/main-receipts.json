@@ -1,0 +1,56 @@
+{
+  "label": "main",
+  "head": "04bbfb8f316afef6362b75699c29e2d7f8f7f0ea",
+  "dist_diff_vs_head": "crates/deep-player/web/dist/figure/player.json |  2 +-\n crates/deep-player/web/dist/full/player.json   |  6 ++---\n crates/deep-player/web/dist/game2d/player.json |  6 ++---\n crates/deep-player/web/dist/sets.json          | 32 +++++++++++++-------------\n 4 files changed, 23 insertions(+), 23 deletions(-)",
+  "view": {
+    "width": 960,
+    "height": 600
+  },
+  "pieces": [
+    {
+      "wanted": "figure",
+      "document": "172 stagesDoc (A walk in four stages)",
+      "module_set": "figure",
+      "set_of_digest": "figure",
+      "module_set_digest": "c8c6ee89b798b891090df0a26bee982c656c7662c182f45432933188b5624c7f",
+      "player_sha256": "73239e8d2c4a777ad1fc0a3f3634149b838692591d4ac1ed52b18e62650905ff",
+      "sets_json_wasm_sha256": "16434d2e00fa4ff239be6cb6e2110ed70d99b6bd21fa81311685213ea78671e5",
+      "at_seconds": 6,
+      "ok": false,
+      "current_time": 6,
+      "notices": [],
+      "png": "~/mac-runs/rshots/out/main-figure.png",
+      "png_sha256": "cafeaa9e2d1776046e8083171ad5ac415cbb0c0fe268c79f3e47ceac6afe35a8"
+    },
+    {
+      "wanted": "game2d",
+      "document": "4076 DOCS.game2d (A flat card that needs physics)",
+      "module_set": "game2d",
+      "set_of_digest": "game2d",
+      "module_set_digest": "acd44d2ad7d272c7883f20c003df7b058a94e76f9032b0a0d072903ee1bf4ec8",
+      "player_sha256": "91982e66a33a694ef12b66ab85b65d729079b3d064c97116dc6fab9067897701",
+      "sets_json_wasm_sha256": "980ab1b62b930844e40a2216c4f630333363ea084e3181a40498280f1377fd44",
+      "at_seconds": 2,
+      "ok": false,
+      "current_time": 2,
+      "notices": [],
+      "png": "~/mac-runs/rshots/out/main-game2d.png",
+      "png_sha256": "b2e1a74750d70e1db7e95e74040aed1972b2bd6b49737c6dd966c7df43aff345"
+    },
+    {
+      "wanted": "full",
+      "document": "172 labDoc on labTrack (A kicking lab)",
+      "module_set": "full",
+      "set_of_digest": "full",
+      "module_set_digest": "3fd7a47c50ee922997989fd238acba67a2d9b4fb89135e84f7ad150e475c6f2d",
+      "player_sha256": "0602c8088dfeee595466a4869c4bc070a0247ccb9efa366a399a426af09dbb1a",
+      "sets_json_wasm_sha256": "2b77aaf833fb46952c64b70c0b03e39646b245b88629768866d817dba3653be3",
+      "at_seconds": 1,
+      "ok": false,
+      "current_time": 1,
+      "notices": [],
+      "png": "~/mac-runs/rshots/out/main-full.png",
+      "png_sha256": "8df86505338c2a8a6a51c5b96f955ab5481ffcb99b55844ffd7a9bb024e760b2"
+    }
+  ]
+}
