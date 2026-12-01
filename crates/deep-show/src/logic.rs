@@ -164,7 +164,9 @@ impl Hub<'_> {
             track.extend(read);
         }
         let planted = self.scenario.logic_planted.unwrap_or_default();
-        deep_play::logic::inline_logic(form, piece, &track, drops, planted)
+        let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
+        self.compares.borrow_mut().extend(compares);
+        Ok(())
     }
 
     /// `form`'s logic items as one piece, checked by the logic module, each program read from the

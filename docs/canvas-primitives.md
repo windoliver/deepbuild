@@ -1417,6 +1417,13 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `camera@1.user.zoom_at` | `pointer`, `center` | closed: determinism | a zoom needs an anchor other than the pointer or the view's center | nothing |
 | `camera@1.yield.ease` | `in_out_cubic` | closed: interval_forms | a camera's ease back needs a curve other than in_out_cubic | `yield.ease_back` sets how long it takes |
 
+#### Field lists: `card`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `card@1.art.back` | `blank` | closed: determinism | a card's back needs something other than an image or nothing | an image of one color, by its sha256 |
+| `card@1.folds.kind` | `valley`, `mountain` | closed: determinism | never: a fold bends toward the card's front or away from it | nothing |
+
 #### Field lists: `circle`
 
 | Field list | Words | Closure | Reopens if | Instead |
@@ -1555,6 +1562,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `instance@1.attrs.<name>.as` | `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, `f64` | closed: determinism | a logic array holds a value type none of the seven is | leave `as` out to read the array as its own type |
 | `instance@1.attrs.<name>.part` | `x`, `y`, `z`, `w` | closed: determinism | never: x, y, z and w name every part of a vector | nothing |
+| `instance@1.cycle.phase` | `hashed` | closed: determinism | an element's phase needs a source that is neither a hash of its seed nor a column | a `phase` column, written or read from a logic array |
 | `instance@1.pos.as` | `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, `f64` | closed: determinism | a logic array holds a value type none of the seven is | leave `as` out to read the array as its own type |
 | `instance@1.pos.part` | `x`, `y`, `z`, `w` | closed: determinism | never: x, y, z and w name every part of a vector | nothing |
 | `instance@1.proto.as` | `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, `f64` | closed: determinism | a logic array holds a value type none of the seven is | leave `as` out to read the array as its own type |

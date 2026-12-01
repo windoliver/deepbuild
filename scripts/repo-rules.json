@@ -1502,6 +1502,14 @@
           "spec": "* path=../deep-canvas-export",
           "why": "Issue #162: the export canvas module joins the build set; deep-show writes the Lottie file and the export page it lists."
         },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #829: the popup canvas module joins the build set; deep-show answers its poses, sweeps its spreads in the geometry audit and writes its dieline."
+        },
+        "deep-dieline-reader": {
+          "spec": "* path=../deep-dieline-reader",
+          "why": "Issue #829: the dieline export's fidelity reader, which shares nothing with the writer and refolds the written sheets before a delivery takes its name."
+        },
         "deep-lottie-reader": {
           "spec": "* path=../deep-lottie-reader",
           "why": "Issue #162: `deep-show lottie-reader`, the reference renderer served as its own process for the export's read-back."
@@ -2945,6 +2953,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #204: reads a note's request, its preset among it, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-canvas-popup/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #829: the registry the popup module seals into, the ops module and interval forms its closed forms run on, and base64 for a sheet's art."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #829: the document's spreads, cards and glued constraints are read from its JSON, and the kinds' fixtures and the export's options are JSON."
         }
       }
     },

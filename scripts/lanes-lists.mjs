@@ -326,6 +326,7 @@ alone.push('tests/acceptance/503/', 'tests/acceptance/503-oracle/', 'tests/accep
 byHand.push('tests/acceptance/503-redraft-ac4/');
 alone.push('tests/acceptance/935/', 'tests/acceptance/935-oracle/');
 byHand.push('tests/acceptance/408/machines.test.ts');
+byHand.push('tests/acceptance/3278/opening.test.ts');
 alone.push('tests/acceptance/405/broken-fixture.test.ts', 'tests/acceptance/405/floating-exception.test.ts', 'tests/acceptance/405/lid-sweep.test.ts');
 alone.push('tests/acceptance/405-redraft-ac4/');
 timed.push('tests/acceptance/405-redraft-ac4/budgets.test.ts');
@@ -890,8 +891,10 @@ Object.assign(redrafted, {
   'tests/acceptance/1492/idle-energy.test.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1492/helpers.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1551/lane.test.ts': 'tests/acceptance/1551/redraft-3300/',
+  'tests/acceptance/1851/waiter.test.ts': 'tests/acceptance/1851/redraft/',
+  'tests/acceptance/1851/helpers.ts': 'tests/acceptance/1851/redraft/',
 });
-byHand.push('tests/acceptance/1492/idle-energy.test.ts', 'tests/acceptance/1551/lane.test.ts');
+byHand.push('tests/acceptance/1492/idle-energy.test.ts', 'tests/acceptance/1551/lane.test.ts', 'tests/acceptance/1851/waiter.test.ts');
 redrafted['tests/acceptance/854/redraft-3300/idle.test.ts'] = 'tests/acceptance/854/redraft-3370/';
 byHand.push('tests/acceptance/854/redraft-3300/idle.test.ts');
 
