@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/record.rs": [
+    {
+      "find": ["        client.call(\"stream.subscribe\", json!({ \"after\": self.view.log_pos }))?;"],
+      "wrong": ["        client.call(\"stream.subscribe\", json!({}))?;"]
+    }
+  ]
+}

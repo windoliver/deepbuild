@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/record.rs": [
+    {
+      "find": ["        if start != self.view.start {"],
+      "wrong": ["        if self.view.start.is_empty() {"]
+    }
+  ]
+}

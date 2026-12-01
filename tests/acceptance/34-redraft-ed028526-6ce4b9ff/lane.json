@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test builds deep-live with cargo into the checkout's target/ and shows its real window, which another suite's build or window would race or cover", "slow": ["cold-start.test.ts", "power-cut.test.ts"] }
