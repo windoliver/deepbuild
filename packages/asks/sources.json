@@ -2178,6 +2178,43 @@
     }
   },
   {
+    "source": "lease.broken",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "verified_channel",
+        "question": "Session 7b0d4e22 (codex) ran `sh scripts/bump.sh`, and when it ended src/api/routes.ts under session 3f2a9c1e (claude-code)'s exclusive path lease src/api/** (lease:01K9ZC4T6V8N2M5Q7R3S1W0XYZ) had changed. Let the change stand?",
+        "options": [
+          {
+            "id": "stand",
+            "label": "Let it stand",
+            "decision": "none"
+          },
+          {
+            "id": "back",
+            "label": "Have 7b0d4e22 put it back",
+            "decision": "none"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "stand",
+        "provisional": false,
+        "owner": "you",
+        "key": "006eb916b58100bdc4b9b39afad8b5027219cc6d4189ea0a208655df852961ab",
+        "pinned_to": {
+          "kind": "commit",
+          "ref": "0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
     "source": "done.size",
     "kind": "taste",
     "fixture": {
