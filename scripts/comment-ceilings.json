@@ -204,7 +204,7 @@
   "crates/deep-app/tests/hub_client.rs": 5,
   "crates/deep-app/tests/sweep_995_panel.rs": 21,
   "crates/deep-app/tests/unseen.rs": 10,
-  "crates/deep-canvas-cells/src/emulator.rs": 93,
+  "crates/deep-canvas-cells/src/emulator.rs": 88,
   "crates/deep-canvas-cells/src/keys.rs": 17,
   "crates/deep-canvas-cells/src/lib.rs": 8,
   "crates/deep-canvas-cells/src/logic_grid.rs": 28,
