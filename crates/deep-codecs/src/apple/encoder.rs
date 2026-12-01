@@ -44,8 +44,13 @@ extern "C" {
 /// kVTEncodeInfo_FrameDropped.
 const DROPPED: u32 = 1 << 1;
 
-/// How long an H.264 or HEVC session waits for the hardware encoder to hold it.
-const HARDWARE_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long an H.264 session waits for the hardware encoder to hold it: under the 10 s
+/// deep-show's export gives the encode tool to open a part, so the export hears why.
+const HARDWARE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// What creating a session that requires the hardware encoder answers while the encoder holds
+/// all the sessions it can (kVTInvalidSessionErr, seen on an M3 with 48 sessions open).
+const HARDWARE_FULL: OSStatus = -12903;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Codec {
@@ -204,11 +209,13 @@ impl<'a> Encoder<'a> {
                 (kCVPixelBufferWidthKey, width.0),
                 (kCVPixelBufferHeightKey, height.0),
             ]);
-            // #2172: H.264 and HEVC run only on the hardware encoder. Past the sessions it holds,
+            // #2172: H.264 runs only on the hardware encoder. Past the sessions it holds,
             // VideoToolbox would fall back to its software encoder, whose bytes differ, so the
             // same frames would give another file beside other encodes; a session waits for a
-            // hardware one to come free instead.
-            let hardware = s.codec != Codec::ProRes4444;
+            // hardware one to come free instead. Any other answer fails at once. HEVC and
+            // ProRes 4444 are left to the platform's choice: their parts aren't the same bytes
+            // from one session to the next, and most Apple chips encode ProRes only in software.
+            let hardware = s.codec == Codec::H264;
             let spec = dict(&[(
                 kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
                 kCFBooleanTrue,
@@ -228,17 +235,28 @@ impl<'a> Encoder<'a> {
                     &*out as *const Mutex<Out> as *mut c_void,
                     &mut session,
                 );
+                if st != 0 && !session.is_null() {
+                    CFRelease(session);
+                    session = null();
+                }
                 match st {
                     0 => break,
-                    _ if hardware && since.elapsed() < HARDWARE_WAIT => {
+                    HARDWARE_FULL if hardware && since.elapsed() < HARDWARE_WAIT => {
                         std::thread::sleep(std::time::Duration::from_millis(10))
                     }
-                    _ if hardware => {
+                    HARDWARE_FULL if hardware => {
                         return Err(format!(
                             "no hardware {} encoder came free in {} s: \
                              VTCompressionSessionCreate: {st}",
                             s.codec.name(),
                             HARDWARE_WAIT.as_secs()
+                        ))
+                    }
+                    _ if hardware => {
+                        return Err(format!(
+                            "the hardware {} encoder refused the session: \
+                             VTCompressionSessionCreate: {st}",
+                            s.codec.name()
                         ))
                     }
                     _ => return Err(format!("VTCompressionSessionCreate: {st}")),
