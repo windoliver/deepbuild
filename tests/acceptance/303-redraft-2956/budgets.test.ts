@@ -236,7 +236,7 @@ async function fiveRuns(root: string, headHook: string): Promise<{ runs: number[
 async function judged(what: string, { runs, loads }: { runs: number[]; loads: Load[] }): Promise<{ status: Verdict['status']; shown: string }> {
   const { fingerprint, judgeLimit } = await benchmark();
   const machine = fingerprint();
-  const verdict = judgeLimit({ limit: LIMIT_MS, runs, fingerprint: machine, loads });
+  const verdict = judgeLimit({ limit: LIMIT_MS, runs: runs.map((run) => Math.max(0, run)), fingerprint: machine, loads });
   const reference = REFERENCES.some((row) => row.model === machine.model && row.chip === machine.chip && row.memoryBytes === machine.memoryBytes);
   const status = reference ? verdict.status : 'INCONCLUSIVE';
   const shown = `${what}: five runs ${runs.map((r) => r.toFixed(2)).join(', ')} ms against ${LIMIT_MS} ms, margin ${((verdict.margin ?? 0) * 100).toFixed(1)}%, one-minute load at each run's start and end ${loads.map((l) => `${l.start.toFixed(1)}/${l.end.toFixed(1)}`).join(', ')}, merge base ${base?.commit ?? 'unbuilt'}${base?.root === REPO ? ' (this checkout\'s tree outside tests/)' : ''}, on ${JSON.stringify(machine)}: ${status}${reference ? '' : ' (none of the design\'s four reference Macs: Mac15,7 M3 Pro 36 GB, Mac15,12 M3 16 GB, Mac17,10 M5 Max 64 GB, Mac18,1 M6 32 GB)'}${verdict.reason ? ` (${verdict.reason})` : ''}`;
