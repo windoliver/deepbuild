@@ -675,6 +675,22 @@ test("a test's own static, threads and fixture outside the crate are let through
   for (const mark of ['// twin: include in a test item', '// twin: static in tests', '// twin: include in tests', '// twin: thread in tests']) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:`, 'm'), output);
 });
 
+test("include_str! of a file this repository tracks, outside the crate, is let through; one it doesn't track, or one reached through a symlink, is refused", (t) => {
+  const lib = `${TWIN}\npub const TABLE: &str = include_str!("../../data/table.txt"); // twin: tracked\npub const LOCAL: &str = include_str!("../../data/local.txt"); // plant: untracked\npub const LINKED: &str = include_str!("../../linked/table.txt"); // plant: through a symlink\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const root = workspace(lib);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'data'));
+  for (const name of ['table.txt', 'local.txt']) writeFileSync(join(root, 'data', name), 'a row\n');
+  symlinkSync(join(root, 'data'), join(root, 'linked'));
+  for (const args of [['init', '-q'], ['add', 'data/table.txt']]) assert.equal(spawnSync('git', args, { cwd: root }).status, 0);
+  const run = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const output = `${run.stdout}\n${run.stderr}`;
+  assert.equal(run.status, 1, output);
+  for (const mark of ['// plant: untracked', '// plant: through a symlink']) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:\\d+ include_str! of a file the lint can't read`, 'm'), output);
+  assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at('// twin: tracked')}:`, 'm'), output);
+});
+
 test('an attribute macro, a derive or an import in the ops module is refused as a macro the lint cannot read', (t) => {
   // An attribute macro (`#[helper::leak(libm)]`) sees the item's tokens, libm included; every
   // path-qualified attribute is refused, so a tool attribute plants the form and still compiles.

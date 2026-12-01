@@ -54,7 +54,7 @@
 // Prints one line per finding and one PASS line on success; exits 1 on a finding, 2 when cargo can't run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, posix, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripRust } from './rust-source.mjs';
 
@@ -192,6 +192,8 @@ function readScope(list) {
 // or a Cargo rename) is a finding. A text scan, since clippy's disallowed paths can't be scoped to
 // a file. A build script is refused outright: its output and its build dependencies compile into
 // the crate, and neither clippy nor this scan reads them.
+let tracked = null;
+
 function scanLibm(scope) {
   for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps } of scope) {
     if (buildScript) report('FAIL', `${name} has a build script, whose generated code and build dependencies the lint can't read`, fixes.build);
@@ -349,6 +351,12 @@ function scanLibm(scope) {
       if (!inside(real)) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: outside the crate, or under its target/ directory`, fixes.include);
       else if (!real.endsWith('.rs')) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: not a .rs file`, fixes.include);
     }
+    const versioned = (from, literal, target) => {
+      if (resolve(realpathSync(dirname(from)), JSON.parse(literal)) !== target) return false;
+      tracked ??= new Set((spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).stdout ?? '').split('\0').filter(Boolean));
+      const top = realpathSync(root);
+      return target.startsWith(top + sep) && tracked.has(toPosix(relative(top, target)));
+    };
     const cfgTest = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*/g;
     const visible = '(?:pub(?:\\s*\\([^)]*\\))?\\s+)?';
     const testModules = [];
@@ -459,7 +467,7 @@ function scanLibm(scope) {
         let target = null;
         try { target = literal && realpathSync(join(dirname(path), JSON.parse(literal))); } catch { target = null; }
         if (data) {
-          if (!target || (!inside(target) && !inTest(match.index))) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
+          if (!target || (!inside(target) && !inTest(match.index) && !versioned(path, literal, target))) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
         } else if (!target || !inside(target) || !target.endsWith('.rs')) report('FAIL', `${where(match.index)} ${kind} of source the lint can't read`, fixes.include);
         // The privileged file compiled again under another module would be a second ops module.
         else if (target === join(crateReal, opsFile)) report('FAIL', `${where(match.index)} ${kind} of the ops module, which is compiled once as src/ops.rs`, fixes.include);
