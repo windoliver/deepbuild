@@ -320,6 +320,14 @@ impl RenderModule for Module3 {
             0.01,
             Determinism::SameMachine,
         ));
+        passes.push(pass(
+            crate::targets::lens::LENS_PASS,
+            4,
+            vec!["slot"],
+            vec!["slot"],
+            0.05,
+            Determinism::LiveOnly,
+        ));
         if let Some(after) = s.after.as_ref() {
             passes.extend(after.passes());
         }
@@ -385,9 +393,12 @@ impl RenderModule for Module3 {
         }
         renderer.prepare(device, &scene, &look);
         renderer.stage_window(device, &scene);
-        renderer.jobs(
+        renderer.core.lens.open.clone_from(&look.lens);
+        crate::targets::lens::jobs(
+            renderer,
             device,
             &target.view,
+            target.size,
             post.as_deref_mut().map(|p| p as &mut dyn Post),
             after.as_deref_mut().map(|a| a as &mut dyn After),
         )
@@ -606,12 +617,9 @@ pub fn draw_offscreen_texture(
     renderer.feed(post.as_mut().map_or(Vec::new(), |p| p.sources(device)));
     renderer.prepare(device, scene, look);
     let mut encoder = device.device.create_command_encoder(&Default::default());
-    for (_, job) in renderer.jobs(
-        device,
-        &texture.create_view(&Default::default()),
-        post,
-        None,
-    ) {
+    renderer.core.lens.open.clone_from(&look.lens);
+    let slot = texture.create_view(&Default::default());
+    for (_, job) in crate::targets::lens::jobs(renderer, device, &slot, size, post, None) {
         job(&mut encoder);
     }
     device.queue.submit([encoder.finish()]);
