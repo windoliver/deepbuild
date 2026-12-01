@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AC, PROBE, PROBES, TEST_MS, WIDTH, brief, codesOf, deepShowOf, drawBoard, flood, floodRound, isOverQuota, moveTo, newestRev, outcomeCounts,
-  patchOf, retryAfterOf, sleep, t26, useWorld,
+  patchOf, retryAfterOf, t26, useWorld,
 } from './helpers.ts';
 
 describe('a scripted writer on the live path, through the hub', () => {
@@ -44,7 +44,8 @@ describe('a scripted writer on the live path, through the hub', () => {
       expect(Number.isInteger(wait) && (wait as number) > 0, `the probe's over_quota refusal carries an integer retry_after_ms above 0: ${brief(first.reply)}`).toBe(true);
       const ms = wait as number;
       const remaining = ms - (performance.now() - first.receivedAt);
-      if (remaining > 0) await sleep(Math.ceil(remaining));
+      // deadline: the criterion is the same patch sent once its retry_after_ms has passed; the hub signals no refill, so that wait is what is tested
+      if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, Math.ceil(remaining)));
       const again = await deepShowOf(writer!, probe, `the same probe patch ${String(probe.patch['patch'])} sent ${ms} ms after its refusal`);
       expect(again.reply['outcome'], `the same patch sent ${ms} ms (its retry_after_ms) after its over_quota refusal is applied; it answered ${String(again.reply['outcome'])} [${codesOf(again.reply).join(', ')}]: ${brief(again.reply)}`).toBe('applied');
       expect(again.reply['rev'], `the applied patch makes the revision after ${rev}: ${brief(again.reply)}`).toBe(rev + 1);

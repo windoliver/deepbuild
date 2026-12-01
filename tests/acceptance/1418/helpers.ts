@@ -1,12 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect } from 'vitest';
 import { showArgs, showSchema } from '../806/helpers.ts';
 import { t26, t96, useWorld, type JsonObject, type Session } from '../1721/helpers.ts';
 
-export { sleep, t26, t96, useWorld, type JsonObject, type Session };
+export { t26, t96, useWorld, type JsonObject, type Session };
 
 export const AC = {
   rate: '#1418.bd81ec99',
@@ -40,11 +39,11 @@ export interface Answer { reply: JsonObject; isError: boolean; receivedAt: numbe
 
 export async function deepShowOf(s: Session, call: JsonObject, what: string): Promise<Answer> {
   const args = showArgs(call, await showSchema(s.stand));
-  for (const until = Date.now() + 90_000; ;) {
+  for (let attempt = 1, until = Date.now() + 90_000; ; attempt++) {
     const o = await t26.callTool(s.stand, 'deep_show', args, 300_000);
     const receivedAt = performance.now();
     const reply = o.value as JsonObject | undefined;
-    if (reply?.['code'] === 'unavailable' && /nothing was recorded/.test(String(reply['remediation'])) && Date.now() < until) { await sleep(1000); continue; }
+    if (reply?.['code'] === 'unavailable' && /nothing was recorded/.test(String(reply['remediation'])) && attempt < 10 && Date.now() < until) continue;
     expect(o.protocolError, `${what}: answered as a tool result, not a JSON-RPC error: ${brief(o.reply)}`).toBe(false);
     expect(isObj(reply), `${what}: answers an object: ${brief(o.reply)}`).toBe(true);
     return { reply: reply!, isError: o.isError, receivedAt };
