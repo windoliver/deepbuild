@@ -219,6 +219,24 @@ async function replayCommand(options) {
   return failed ? 1 : 0;
 }
 
+function listedValuesFactsCase(file, facts) {
+  if (!facts?.events?.versions) return [];
+  const failures = [];
+  for (const [version, hooks] of Object.entries(facts.events.versions)) {
+    for (const [hook, schema] of Object.entries(hooks)) {
+      for (const [field, values] of Object.entries(schema.values ?? {})) {
+        const rule = facts.mapping?.[hook];
+        const read = rule?.stop && facts.stop?.cause?.payload?.field === field ? facts.stop.cause.payload : rule?.cause?.field === field ? rule.cause : undefined;
+        const where = `${facts.agent} ${version}'s ${hook} ${field}`;
+        if (!read) { failures.push([`the ${facts.agent} facts (${file}) list values for ${where}, which they map nowhere`, `Map ${field} under the stop's cause or the hook's own cause, or take the values off.`]); continue; }
+        for (const value of values.filter((one) => !Object.hasOwn(read.values ?? {}, one))) failures.push([`the ${facts.agent} facts (${file}) have no row for ${value}, which the hooks reference lists for ${where}`, `Give ${value} its cause from the closed set, or unknown with the reason it stays so.`]);
+        for (const value of values.filter((one) => read.values?.[one] === 'unknown' && !read.reasons?.[one])) failures.push([`the ${facts.agent} facts (${file}) read ${value}, listed for ${where}, as unknown with no reason it stays so`, `Say under reasons why ${value} stays unknown, or give it its cause.`]);
+      }
+    }
+  }
+  return failures;
+}
+
 async function checkCommand(options) {
   const started = performance.now();
   const failures = [];
@@ -245,6 +263,7 @@ async function checkCommand(options) {
   failures.push(...ruleLoadFactsCase('claude-code.facts.json', 'Claude Code', facts['claude-code']?.facts), ...ruleLoadFactsCase('codex.facts.json', 'Codex', facts.codex?.facts));
   failures.push(...toolResultFactsCase('claude-code.facts.json', 'Claude Code', facts['claude-code']?.facts), ...toolResultFactsCase('codex.facts.json', 'Codex', facts.codex?.facts));
   failures.push(...handshakeFactsCase('claude-code.facts.json', facts['claude-code']?.facts), ...handshakeFactsCase('codex.facts.json', facts.codex?.facts));
+  for (const [agent, { facts: file }] of Object.entries(facts)) failures.push(...listedValuesFactsCase(`${agent}.facts.json`, file));
   const bytes = size(options.corpus);
   say({ type: 'size', bytes, limit: LIMIT });
   if (bytes >= LIMIT) failures.push([`the corpus is ${bytes} bytes, over the 200 MB limit (${LIMIT} bytes)`, 'Trim transcripts or drop sessions that add no event, version or tag.']);
