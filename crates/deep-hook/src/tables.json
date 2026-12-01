@@ -1,0 +1,26 @@
+{
+  "tools": {
+    "Bash": { "command": "tool_input.command" },
+    "Read": { "path": "tool_input.file_path", "reads": true, "agent": "claude" },
+    "Edit": { "path": "tool_input.file_path", "reads": false, "agent": "claude" },
+    "MultiEdit": { "path": "tool_input.file_path", "reads": false, "agent": "claude" },
+    "NotebookEdit": { "path": "tool_input.notebook_path", "reads": false, "agent": "claude" },
+    "Write": { "path": "tool_input.file_path", "reads": false, "agent": "claude" },
+    "Grep": { "path": "tool_input.path", "reads": true, "agent": "claude" },
+    "apply_patch": { "patch": "tool_input.command" },
+    "bash": { "command": "tool_input.command" },
+    "shell": { "command": "tool_input.command" },
+    "read": { "path": "tool_input.path", "reads": true, "agent": "pi" },
+    "edit": { "path": "tool_input.path", "reads": false, "agent": "pi" },
+    "write": { "path": "tool_input.path", "reads": false, "agent": "pi" },
+    "grep": { "path": "tool_input.path", "reads": true, "agent": "pi" },
+    "find": { "path": "tool_input.path", "reads": true, "agent": "pi" },
+    "ls": { "path": "tool_input.path", "reads": true, "agent": "pi" }
+  },
+  "agents": {
+    "claude-code": { "late": "rewrite" },
+    "codex": { "late": "deny" },
+    "grok": { "runs": "claude-code", "env": ["GROK_HOOK_EVENT", "GROK_SESSION_ID"] },
+    "cursor": { "runs": "claude-code", "env": ["CURSOR_VERSION", "CURSOR_PROJECT_DIR"] }
+  }
+}

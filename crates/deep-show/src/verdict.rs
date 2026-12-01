@@ -43,12 +43,25 @@ const KIND_RULES: &str = "kind_rules";
 /// The verdicts a claim can get, worst first: the claim's is the worst of its requirements'.
 const WORST_FIRST: [&str; 5] = ["INVALID", "BLOCKED", "FAIL", "INCONCLUSIVE", "PASS"];
 
+fn unread(
+    out: deep_canvas::registry::Report,
+    why: Value,
+    blocked: &mut Vec<Value>,
+    results: &mut Vec<Value>,
+) -> deep_canvas::registry::Report {
+    if out.raised.iter().any(|(_, r, _)| r.severity == "error") {
+        results.push(json!({"unread": why}));
+    } else {
+        blocked.push(why);
+    }
+    out
+}
+
 /// The items of a kind this build doesn't know among `notices`, by kind: the check's
-/// `unknown_kind` notices, less the kinds the build draws without a registry entry (`knows`).
-fn unknown_by_kind(notices: &[Notice], into: &mut BTreeMap<String, Vec<String>>) {
+fn unknown_by_kind(notices: &[Notice], particles: bool, into: &mut BTreeMap<String, Vec<String>>) {
     for n in notices.iter().filter(|n| n.code == "unknown_kind") {
         let kind = n.actual.as_str().unwrap_or_default();
-        if knows(kind) {
+        if knows(kind) || (particles && kind == "particles@1") {
             continue;
         }
         let ids = into.entry(kind.to_string()).or_default();
@@ -64,7 +77,7 @@ fn unknown_by_kind(notices: &[Notice], into: &mut BTreeMap<String, Vec<String>>)
 /// which the check skipped (sorted).
 pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
     let mut by_kind = BTreeMap::new();
-    unknown_by_kind(notices, &mut by_kind);
+    unknown_by_kind(notices, false, &mut by_kind);
     let mut ids: Vec<String> = by_kind.into_values().flatten().collect();
     ids.extend(missing_packs(notices).flat_map(|n| n.ids.iter().cloned()));
     ids.sort();
@@ -159,7 +172,7 @@ impl<'a> Hub<'a> {
             return rows;
         }
         let mut by_kind = BTreeMap::new();
-        unknown_by_kind(notices, &mut by_kind);
+        unknown_by_kind(notices, false, &mut by_kind);
         rows.extend(blocked_rows(by_kind));
         rows
     }
@@ -905,6 +918,7 @@ impl<'a> Hub<'a> {
         let mut ran: std::collections::BTreeSet<(String, String)> = Default::default();
         let mut broken = false;
         let mut unbounded: Vec<Value> = Vec::new();
+        let mut refused: Vec<Value> = Vec::new();
         // Honest numbers (canvas primitives: Honest numbers, the check): every number each
         // deliverable shows, with what it traces to.
         let mut numbers: Vec<Value> = Vec::new();
@@ -921,7 +935,9 @@ impl<'a> Hub<'a> {
             // it, as its show did (#200).
             let checked = check_packed(cur.doc, sealed, &self.packs);
             if !self.planted(Planted::ChecksSkipUnknownKind) {
-                unknown_by_kind(&checked.notices, &mut by_kind);
+                let reads_particles =
+                    kind == deep_canvas_effects::audit::KIND && crate::probe::draws_3d(cur.doc);
+                unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
                 blocked.extend(missing_rows(&checked.notices));
             }
             // A document that requires a canvas module the build lacks is BLOCKED, never a
@@ -966,6 +982,11 @@ impl<'a> Hub<'a> {
                 ran.extend(checked.rules_ran.iter().cloned());
                 for i in &checked.issues {
                     match i.code {
+                        deep_canvas::document::packs::KIND_RULE if i.severity == "error" => {
+                            let mut refusal = i.to_json();
+                            refusal["doc"] = json!(doc);
+                            refused.push(refusal);
+                        }
                         deep_canvas::document::packs::KIND_RULE => broken = true,
                         // A rule the check can't read or bound is never passed.
                         "sweep_unbounded" | "not_run" if i.actual.get("rule").is_some() => {
@@ -973,6 +994,22 @@ impl<'a> Hub<'a> {
                         }
                         _ => {}
                     }
+                }
+                let built = self
+                    .sandbox
+                    .provided
+                    .get(doc.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                for issue in
+                    crate::mech::follower_contact(&checked.lowered, &built, &checked.issues)
+                {
+                    ran.insert((
+                        crate::mech::FOLLOWER_CONTACT.to_string(),
+                        "mech".to_string(),
+                    ));
+                    broken = true;
+                    raised.push(issue.to_json());
                 }
                 // #1219: the building module's kind rules on a hall's items, each run listed
                 // with whether it holds; a rule that fails raises its issue.
@@ -1036,6 +1073,12 @@ impl<'a> Hub<'a> {
                     };
                     // #457: the check's own time on the requirement, and its parts' times.
                     let started = std::time::Instant::now();
+                    let undrawn = || {
+                        check
+                            .report
+                            .map(|run| run(&checked.lowered, &input))
+                            .unwrap_or_default()
+                    };
                     // #1938: a pixel check runs on the frames drawn for it here, or not at all.
                     let out = match (check.frames, drawn.and_then(|d| d.get(doc))) {
                         (_, Some(crate::pixels::Drawn::Refused(issue))) => {
@@ -1075,17 +1118,16 @@ impl<'a> Hub<'a> {
                         }
                         (Some(_), Some(crate::pixels::Drawn::Elsewhere(e))) => {
                             elsewhere.push(in_doc(e.clone()));
-                            Default::default()
+                            undrawn()
                         }
                         (Some(_), Some(crate::pixels::Drawn::Blocked(b))) => {
                             let mut b = in_doc(b.clone());
                             b["kind"] = json!(kind);
-                            blocked.push(b);
-                            Default::default()
+                            unread(undrawn(), b, &mut blocked, &mut results)
                         }
                         (Some(_), None) => {
-                            blocked.push(in_doc(json!({"code": "not_drawn", "kind": kind})));
-                            Default::default()
+                            let b = in_doc(json!({"code": "not_drawn", "kind": kind}));
+                            unread(undrawn(), b, &mut blocked, &mut results)
                         }
                         // #1164: a report reads the revision as played, its input track inlined.
                         (None, _) => check
@@ -1166,6 +1208,10 @@ impl<'a> Hub<'a> {
             && !own_rules.is_empty()
             && own_rules.len() == ran.len()
             && !self.planted(Planted::OwnRuleCountsAsCover);
+        if !refused.is_empty() && blocked.is_empty() {
+            row.insert("issues".into(), Value::Array(issues));
+            return done(row, "INVALID", refused);
+        }
         if !unbounded.is_empty() && blocked.is_empty() && !errors {
             row.insert("issues".into(), Value::Array(issues));
             return done(row, "INVALID", unbounded);
