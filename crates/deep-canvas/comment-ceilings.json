@@ -94,7 +94,7 @@
   "crates/deep-canvas/src/schedule/bytes.rs": 8,
   "crates/deep-canvas/src/schedule/classes_changed.rs": 4,
   "crates/deep-canvas/src/schedule/core_ops.rs": 53,
-  "crates/deep-canvas/src/schedule/mod.rs": 423,
+  "crates/deep-canvas/src/schedule/mod.rs": 419,
   "crates/deep-canvas/src/schedule/perturb.rs": 3,
   "crates/deep-canvas/src/schedule/steps.rs": 90,
   "crates/deep-canvas/src/schedule/tests.rs": 22,
