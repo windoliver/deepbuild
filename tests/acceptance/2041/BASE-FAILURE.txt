@@ -1,0 +1,48 @@
+#2041 acceptance tests on the merge base
+Base commit 6f374693a; this Mac, aarch64, cargo 1.99.1, Node 24. Temp folders are written <tmp>.
+
+===== 1. As committed: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node --test --test-concurrency=1 tests/acceptance/2041/ac1-undescribed-entry.test.mjs tests/acceptance/2041/ac2-restated-and-copied.test.mjs tests/acceptance/2041/ac3-length.test.mjs tests/acceptance/2041/ac4-dump-counts.test.mjs tests/acceptance/2041/ac5-kind-line.test.mjs
+
+The base can't express any of the five test features, so every test fails at its first build, before an assertion:
+
+✖ #2041 AC1 a new module entry with no description is listed and sheeted with none and counted missing, fails the lane against its recorded count naming it, and a lane that raises the count itself fails this test
+  Error: BLOCKED: cargo build --locked --bin deep-show --no-default-features --features core,test-bare failed: error: none of the selected packages contains this feature: test-bare
+✖ #2041 AC2 test.rounded_rect@1 described "Rounded rect" fails the lane naming it, "A rectangle with rounded corners" passes, and a sibling entry's copied description fails naming both
+  Error: BLOCKED: cargo build --locked --bin deep-show --no-default-features --features core,test-rounded-restated failed: error: none of the selected packages contains this feature: test-rounded-restated
+✖ #2041 AC3 a description of 201 characters fails the lane naming the entry and its length, and one of 200 passes
+  Error: BLOCKED: cargo build --locked --bin deep-show --no-default-features --features core,test-long-descriptions failed: error: none of the selected packages contains this feature: test-long-descriptions
+✖ #2041 AC4 deep-show kinds --dump carries described and total per registry equal to a count over its own entries, a listing counting the generated sentence fails naming the registry and entry, and a recorded count one above the real one fails the lane as stale
+  Error: BLOCKED: cargo build --locked --bin deep-show --no-default-features --features core,test-bare failed: error: none of the selected packages contains this feature: test-bare
+✖ #2041 AC5 a new module kind with two params and no description is listed with none and counted missing in kind@1, a listing keeping the per-kind generated line fails naming the kind, and text@1 keeps its hand-written line as a description
+  Error: BLOCKED: cargo build --locked --bin deep-show --no-default-features --features core,test-bare failed: error: none of the selected packages contains this feature: test-bare
+ℹ tests 5
+ℹ pass 0
+ℹ fail 5
+exit 1 after 2 s
+
+===== 2. The lane on the base: node scripts/canvas-closures.mjs descriptions --listing <dump> --counts <file>
+
+BLOCKED closures: usage: canvas-closures.mjs closures|drift|fields|table|paths [--root <tree>] [--listing <dump>] [--base <dump>] [--built]
+exit 3
+
+The base has no description lane, so AC1's, AC2's, AC3's and AC4's lane runs would each fail on this exit 3 and no
+FAIL descriptions line, even with their fixture modules built.
+
+===== 3. With the fixture modules laid into the base: INCONCLUSIVE, not run
+
+To reach each criterion's assertion on the base's listing, test-bare, test-rounded-restated and
+test-long-descriptions were laid into the base as uncommitted scratch edits (crates/deep-canvas-test-modules and
+crates/deep-show's Cargo.toml and src/test_registries.rs) and the five files run once under scripts/lease. No build
+grant came: the first try ended "INCONCLUSIVE no grant: no build grant came within 30 min" (exit 3), and the second,
+at DEEP_LEASE_WAIT=25, was stopped by its PID unstarted when the hour for testing ran out. The edits were reverted
+(git status shows only tests/acceptance/2041/). Nothing was built, so no assertion ran on the base's listing.
+
+What the base's source gives instead, read and not run (crates/deep-show/src/kinds.rs at 6f374693a):
+- one_shape inserts "an entry of {registry}, from {from}" for an entry with no description: AC1's knob would be
+  listed with "an entry of test.bare@1, from test.bare", failing its first assertion.
+- kind_description writes "a kind ({module}): {params}" for a kind with no description and "shaped text in a box
+  ({module}): {params}" for text@1: AC5's test.bare.tile@1 would be listed with "a kind (test.bare): width, height",
+  failing its first check.
+- dump_value writes each registry as name, owner, since, digest and entries, with no described or total and no
+  entry description: AC4's check would fail on every registry.
+- AC2 and AC3 would build and dump, then fail at the lane's exit 3 above.

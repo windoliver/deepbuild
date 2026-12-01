@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 46c447ac39e4eece80fc7ef89076802cd0bccba59d0a829486380bc01e910c9d; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set c78a88beff030513126be29eb93c33a81ee92dbeccf2f18fefdf2f05e3dab688; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 46c447ac39e4eece80fc7ef89076802cd0bccba59d0a829486380bc01e910c9d)
+## Kinds (module set c78a88beff030513126be29eb93c33a81ee92dbeccf2f18fefdf2f05e3dab688)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -196,7 +196,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### control@1
 
-- slider, toggle, choice, stages, transport, drag_along, turn, press, hover
+- slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, actions, text, scroll
 
 ### data.layout@1
 

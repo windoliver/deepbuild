@@ -1,0 +1,171 @@
+# #312's blind redraft of the facts criterion (tests/acceptance/312-redraft-facts/), on its base: main 98464c189
+# with this folder added (branch head 7b039bd0c, tree 0f314467a9ae), then each of its nine twins laid over that tree.
+#
+#   npx vitest run tests/acceptance/312-redraft-facts/ --reporter=verbose
+#
+# Run on 2026-12-01 on the Spark (Linux, Node v24.22.0) in fresh GitHub clones, runs lredraft (10:12-10:16Z) and
+# lredraft2 (10:52-10:59Z): npm ci and the workspace build, then the suite on cores 4-15. tsc --noEmit -p the folder: exit 0.
+# A twin was laid by its lines.json (each find matched at exactly one place, as scripts/proof-runs.mjs lays it), then
+# npm run build --workspaces (exit 0 for each), then the suite; the tree was checked out clean between twins.
+# lredraft laid five; its applier matched substrings and refused the other four as matching twice, which proof-runs'
+# whole-line matching does not, so lredraft2 laid those four by proof-runs' rule.
+#
+# The criterion is #312's Scope line on adapter.facts, not an Acceptance-criteria checkbox, so it has no #312.<sha8> ID;
+# the tests carry the tag #312.facts.
+
+
+## The base: all seven tests pass
+
+The criterion holds on the base: the shipped facts files already name frozen adapter.facts versions and the versions
+they cover. This draft replaces the first draft's two facts@1 tests (tests/acceptance/312/contract.test.ts), which
+hold those files to adapter.facts@1.
+
+$ npx vitest run tests/acceptance/312-redraft-facts/ --reporter=verbose
+RUN  v5.0.5 ~/runs/lredraft
+
+ ✓ tests/acceptance/312-redraft-facts/facts.test.ts > #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it 16ms
+ ✓ tests/acceptance/312-redraft-facts/facts.test.ts > #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once 1ms
+ ✓ tests/acceptance/312-redraft-facts/facts.test.ts > #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any 2ms
+ ✓ tests/acceptance/312-redraft-facts/facts.test.ts > #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover 13ms
+ ✓ tests/acceptance/312-redraft-facts/facts.test.ts > #312.facts each facts section the core reads names the rule that reads it and its conformance case 1ms
+ ✓ tests/acceptance/312-redraft-facts/facts.test.ts > #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped 6ms
+ ✓ tests/acceptance/312-redraft-facts/facts.test.ts > #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list 12ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+
+
+## Each twin fails the suite
+
+### claude-versions-empty (lredraft2)
+
+ × #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+   → claude-code.facts.json validates against adapter.facts@14: expected [ { code: 'length', …(5) } ] to deeply equal []
+ × #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+   → claude-code.facts.json covers at least one version: expected 0 to be greater than 0
+ × #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+   → claude-code.facts.json's payload schemas are for exactly the versions it covers: expected [ '2.1.299', '2.1.304', '2.1.308' ] to deeply equal []
+ × #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+   → claude-code.facts.json covers at least one version: expected 0 to be greater than 0
+ ✓ #312.facts each facts section the core reads names the rule that reads it and its conformance case
+ × #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+   → length at /facts/versions: []
+ × #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+   → length at /facts/versions: []
+
+Tests  6 failed | 1 passed (7)
+
+### claude-version-floating (lredraft2)
+
+ ✓ #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+ × #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+   → claude-code.facts.json names a released version, never a range or a tag: expected 'latest' to match /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0…/
+ × #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+   → claude-code.facts.json's payload schemas are for exactly the versions it covers: expected [ '2.1.299', '2.1.304', '2.1.308' ] to deeply equal [ '2.1.299', '2.1.304', 'latest' ]
+ × #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+   → claude-code.facts.json lists a UserPromptSubmit payload for latest: expected false to be true // Object.is equality
+ ✓ #312.facts each facts section the core reads names the rule that reads it and its conformance case
+ ✓ #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+ ✓ #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+
+Tests  3 failed | 4 passed (7)
+
+### claude-version-twice (lredraft2)
+
+ ✓ #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+ × #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+   → claude-code.facts.json names each version once: expected 3 to be 4 // Object.is equality
+ × #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+   → claude-code.facts.json's payload schemas are for exactly the versions it covers: expected [ '2.1.299', '2.1.304', '2.1.308' ] to deeply equal [ '2.1.299', '2.1.304', …(2) ]
+ ✓ #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+ ✓ #312.facts each facts section the core reads names the rule that reads it and its conformance case
+ ✓ #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+ ✓ #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+
+Tests  2 failed | 5 passed (7)
+
+### codex-schema-unpublished (lredraft)
+
+ × #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+   → codex.facts.json names adapter.facts@99, a published schema: expected false to be true // Object.is equality
+ ✓ #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+ ✓ #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+ × #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+   → const at /facts/schema: adapter.facts@99
+ ✓ #312.facts each facts section the core reads names the rule that reads it and its conformance case
+ × #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+   → const at /facts/schema: adapter.facts@99
+ × #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+   → const at /facts/schema: adapter.facts@99
+
+Tests  4 failed | 3 passed (7)
+
+### codex-version-without-payloads (lredraft2)
+
+ ✓ #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+ ✓ #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+ × #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+   → codex.facts.json's payload schemas are for exactly the versions it covers: expected [ '0.144.0', '0.160.0', …(2) ] to deeply equal [ '0.144.0', '0.160.0', …(3) ]
+ × #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+   → codex.facts.json lists a UserPromptSubmit payload for 0.170.0: expected false to be true // Object.is equality
+ ✓ #312.facts each facts section the core reads names the rule that reads it and its conformance case
+ ✓ #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+ ✓ #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+
+Tests  2 failed | 5 passed (7)
+
+### codex-readby-dropped (lredraft)
+
+ × #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+   → codex.facts.json validates against adapter.facts@9: expected [ { code: 'required', …(5) } ] to deeply equal []
+ ✓ #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+ ✓ #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+ × #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+   → required at /facts/hookTimeouts/readBy:
+ × #312.facts each facts section the core reads names the rule that reads it and its conformance case
+   → codex.facts.json's hookTimeouts names the core rule that reads it: expected false to be true // Object.is equality
+ × #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+   → required at /facts/hookTimeouts/readBy:
+ × #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+   → required at /facts/hookTimeouts/readBy:
+
+Tests  5 failed | 2 passed (7)
+
+### claude-conformance-unnamed (lredraft)
+
+ ✓ #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+ ✓ #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+ ✓ #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+ ✓ #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+ × #312.facts each facts section the core reads names the rule that reads it and its conformance case
+   → claude-code.facts.json's usage names its conformance case: expected false to be true // Object.is equality
+ ✓ #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+ ✓ #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+
+Tests  1 failed | 6 passed (7)
+
+### registry-skips-facts-check (lredraft)
+
+ ✓ #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+ ✓ #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+ ✓ #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+ ✓ #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+ ✓ #312.facts each facts section the core reads names the rule that reads it and its conformance case
+ ✓ #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+ × #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+   → claude-code.facts.json with no versions is refused: expected [Function] to throw an error
+
+Tests  1 failed | 6 passed (7)
+
+### mapping-ignores-version (lredraft)
+
+ ✓ #312.facts the Claude Code and Codex facts files each name a published, frozen adapter.facts version and validate against it
+ ✓ #312.facts the Claude Code and Codex facts files each name the released agent versions they cover, at least one, each once
+ ✓ #312.facts every version the facts files cover has its hooks strict payload schemas, and no version they leave out has any
+ × #312.facts a well-formed prompt payload maps verified on each covered version and unverified on a version the facts do not cover
+   → claude-code.facts.json leaves a prompt on 0.0.1 unverified: expected true to be false // Object.is equality
+ ✓ #312.facts each facts section the core reads names the rule that reads it and its conformance case
+ ✓ #312.facts the shipped registry loads Claude Code and Codex under the names their facts give, holding the facts as shipped
+ ✓ #312.facts registration refuses Claude Code or Codex facts with no versions or an empty versions list
+
+Tests  1 failed | 6 passed (7)

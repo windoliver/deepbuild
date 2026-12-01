@@ -112,6 +112,7 @@ pub enum Event {
     Paste(String),
     Ime(String),
     Pad,
+    Motion,
     /// An entry on one of the canvas's view controls (Scope and input classes: view class), the
     /// value `null` to clear it: `filter` `{kinds, writers}`, `isolate` an item ID, `lens`
     /// `writer` or `changed`, `time` the flicks the view shows the record as of, `compare` the
@@ -394,7 +395,7 @@ pub struct Scope {
     pub focus: Option<(String, Option<String>)>,
     /// #1498: the text selection.
     text: Option<TextRange>,
-    glide: Option<glide::Glide>,
+    glide: glide::Glide,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -583,7 +584,7 @@ impl Scope {
             kept: None,
             focus: None,
             text: None,
-            glide: None,
+            glide: Default::default(),
         })
     }
 
@@ -1235,7 +1236,6 @@ impl Scope {
     ) -> Done {
         let mut done = Done::default();
         let commit = |done: &mut Done| done.commits.push(serial);
-        self.take_over(t, event);
         match event {
             Event::Down {
                 pos: p,
@@ -1391,7 +1391,7 @@ impl Scope {
                     query.push_str(text);
                 }
             }
-            Event::Paste(_) | Event::Ime(_) | Event::Pad => {}
+            Event::Paste(_) | Event::Ime(_) | Event::Pad | Event::Motion => {}
             Event::Control { control, value } => {
                 if self.control(control, value) {
                     commit(&mut done);

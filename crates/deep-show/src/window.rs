@@ -364,38 +364,6 @@ pub(crate) fn refused(code: &str) -> Value {
 /// Draws the window the scenario's calls left and writes it to `out` as a PNG: each document at
 /// `t` (flicks), on a display of `scale` device pixels per point (#1162: the reference window
 /// is 1512 × 982 points at 2×).
-fn through_camera(scope: &deep_canvas::scope::Scope, rgba: &mut [u8], size: [u16; 2]) {
-    let (now, authored) = (scope.pose(), scope.authored_pose());
-    if !now.flat || (now.target == authored.target && now.view_width == authored.view_width) {
-        return;
-    }
-    let [w, h] = size.map(usize::from);
-    let px = w as f64 / now.view_width;
-    let authored_px = w as f64 / authored.view_width;
-    let source = rgba.to_vec();
-    for y in 0..h {
-        for x in 0..w {
-            let u = [0, 1].map(|k| {
-                let (p, c) = ([x, y][k] as f64 + 0.5, [w, h][k] as f64 / 2.0);
-                now.target[k] + (p - c) / px
-            });
-            let [sx, sy] = [0, 1].map(|k| {
-                let c = [w, h][k] as f64 / 2.0;
-                (c + (u[k] - authored.target[k]) * authored_px).floor()
-            });
-            let o = (y * w + x) * 4;
-            let inside = sx >= 0.0 && sy >= 0.0 && (sx as usize) < w && (sy as usize) < h;
-            let pixel = if inside {
-                let i = (sy as usize * w + sx as usize) * 4;
-                [source[i], source[i + 1], source[i + 2], source[i + 3]]
-            } else {
-                [0; 4]
-            };
-            rgba[o..o + 4].copy_from_slice(&pixel);
-        }
-    }
-}
-
 pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f64) -> Value {
     let [w, h] = hub.scenario.window.expect("screen has a window");
     let palette = hub.look.light.clone();
@@ -536,10 +504,6 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 items.push(json!({"id": id, "layer": row.layer, "box": at}));
             }
             let mut rgba = hub.renderer.raster(&drawn, size, None);
-            if let Ok(s) = hub.panel_scope(&panel_id) {
-                s.scope.at(t);
-                through_camera(&s.scope, &mut rgba, size);
-            }
             if let Some(form) = toured {
                 hub.pointer_over(&form, t, &mut rgba, size);
             }

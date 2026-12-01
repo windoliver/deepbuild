@@ -9,7 +9,7 @@
 //! a trap holds the copy until its step is. A copy whose lead on its peers passes one match step,
 //! averaged over a second, holds its clock one step in every 10.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use deep_relay::wire::Frame;
 use serde_json::{json, Map, Value};
@@ -36,6 +36,7 @@ pub(super) struct Roll {
     beats: i64,
     /// The steps its clock held.
     pub(super) held: Vec<i64>,
+    pub(super) guessed: BTreeSet<(i64, u8)>,
 }
 
 impl Roll {
@@ -75,6 +76,13 @@ impl<S: Stepper> Copy<S> {
     /// A message for a step already run: nothing new rolls nothing back; an entry joins the
     /// track at its step and the copy rolls back there at its next tick.
     pub(super) fn late(&mut self, player: u8, step: i64, entries: Vec<(String, Value)>) {
+        if self.roll.guessed.remove(&(step, player)) {
+            if let Some(list) = self.log.get_mut(&step) {
+                list.retain(|(p, _)| *p != player);
+            }
+            self.roll.late = Some(self.roll.late.map_or(step, |l| l.min(step)));
+            self.late_came();
+        }
         if entries.is_empty() {
             return;
         }
@@ -92,8 +100,27 @@ impl<S: Stepper> Copy<S> {
         self.late_came();
     }
 
+    fn guessed_release(&mut self, k: i64) {
+        let waiting =
+            (1..=self.players).filter(|p| *p != self.me && self.through[*p as usize - 1] <= k);
+        for p in waiting.collect::<Vec<u8>>() {
+            let last = (self.log.range(..k).rev())
+                .find_map(|(_, list)| list.iter().rev().find(|(q, _)| *q == p))
+                .and_then(|(_, entries)| entries.last().cloned());
+            let Some((control, value)) = last.filter(|(_, v)| v["repeat"] == 0) else {
+                continue;
+            };
+            let release = json!({"release": value["action"]});
+            self.logged(k, p, vec![(control, release)]);
+            self.roll.guessed.insert((k, p));
+        }
+    }
+
     /// The planted copy records each player's predicted input at step `k` as an entry.
     pub(super) fn predicted(&mut self, k: i64) {
+        if self.planted == Planted::PredictsRelease && self.cfg.window > 0 {
+            return self.guessed_release(k);
+        }
         if self.planted != Planted::RecordsPredicted || self.cfg.window == 0 {
             return;
         }
