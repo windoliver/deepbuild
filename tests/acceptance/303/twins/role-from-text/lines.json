@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "      if (this.o.plant === 'role-from-text' && /\\brepo owner\\b/i.test(reading.body)) return { handle: first.handle, role: 'owner' };"
+      ],
+      "wrong": [
+        "      if (/\\brepo owner\\b/i.test(reading.body)) return { handle: first.handle, role: 'owner' };"
+      ]
+    }
+  ]
+}

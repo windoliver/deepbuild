@@ -2,5 +2,11 @@
   "#303.ec3af335": [
     "hash-check-paths",
     "runs-disk-bytes"
+  ],
+  "#303.c870ae54": [
+    "role-from-text"
+  ],
+  "#303.e3713b99": [
+    "outsider-taken-in"
   ]
 }
