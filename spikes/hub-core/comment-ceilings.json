@@ -1,0 +1,15 @@
+{
+  "spikes/hub-core/bench.mjs": 5,
+  "spikes/hub-core/effect/holds.ts": 15,
+  "spikes/hub-core/effect/main.ts": 12,
+  "spikes/hub-core/effect/ports.ts": 3,
+  "spikes/hub-core/effect/processes.ts": 18,
+  "spikes/hub-core/hub.mjs": 3,
+  "spikes/hub-core/plain/clock.ts": 3,
+  "spikes/hub-core/plain/hold.ts": 14,
+  "spikes/hub-core/plain/ledger.ts": 13,
+  "spikes/hub-core/plain/main.ts": 11,
+  "spikes/hub-core/plain/pool.ts": 3,
+  "spikes/hub-core/startup.mjs": 3,
+  "spikes/hub-core/typecheck.mjs": 4
+}

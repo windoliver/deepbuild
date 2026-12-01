@@ -105,6 +105,9 @@ function render(delivers: WorkDecl['delivers'], title: string, r: WorkResult): s
   return text.length <= TEXT_MAX ? text : `${text.slice(0, TEXT_MAX - r.receipt.length - 20)}…\nReceipt: ${r.receipt}`;
 }
 
+const RETRY_FIRST_MS = 5_000;
+const RETRY_CAP_MS = 6 * 60 * 60_000;
+
 export class WorkSources {
   private loaded: Promise<void> | undefined;
   private readonly states = new Map<string, SourceState>();
@@ -115,6 +118,7 @@ export class WorkSources {
   private readonly inFlight = new Set<string>();
   /** Claims this process made that got no answer: settled by their marker at the next tick. */
   private delivering: Promise<void> | undefined;
+  private readonly waits = new Map<string, { gap: number; until: number }>();
   private order = 0;
   private closed = false;
 
@@ -412,6 +416,10 @@ export class WorkSources {
     await this.h.record.append(CORE, { v: 1, id: ulid(now), kind: 'work.delivery', ts: now, data: data as unknown as JsonValue });
     if (sync) await this.h.record.sync();
     this.applyDelivery(data as never, now);
+    if (phase === 'tried') {
+      const gap = Math.min(RETRY_CAP_MS, (this.waits.get(x.key)?.gap ?? RETRY_FIRST_MS / 2) * 2);
+      this.waits.set(x.key, { gap, until: now + gap });
+    } else if (phase !== 'claimed') this.waits.delete(x.key);
   }
   /** Records a result for the task's thread; the hub's timer sends it. Its send key. */
   async deliverResult(task_ref: string, result: WorkResult): Promise<string> {
@@ -456,7 +464,7 @@ export class WorkSources {
     })));
   }
   private async advance(x: Delivery): Promise<void> {
-    if (this.inFlight.has(x.key) || this.closed) return;
+    if (this.inFlight.has(x.key) || this.closed || (x.phase === 'tried' && this.h.now() < (this.waits.get(x.key)?.until ?? 0))) return;
     const a = this.h.added()[x.source];
     // One queued while its source is off waits.
     if (!a?.on || !this.h.decl(a.source)) return;

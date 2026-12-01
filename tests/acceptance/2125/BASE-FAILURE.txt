@@ -1,0 +1,72 @@
+The #2125 acceptance tests at the base, 91f756592ce521baf526015ce5dd0047ba37b5bd ("Merge pull request #4049 from
+windoliver/feat/294-web-compressed-sound"), on Linux 7.0.0-1025-nvidia (aarch64), Node 24.22.0, bubblewrap, with the
+checkout's node_modules and the packages' dist as they stood (none rebuilt), in a detached systemd user unit
+(AppArmorProfile=claude-desktop, MemoryMax=24G):
+
+  npx vitest run --root tests/acceptance/2125 --no-file-parallelism
+
+ Test Files  8 failed (8)
+      Tests  12 failed (12)
+   Duration  26.86s
+
+Every test fails, each at its criterion's own assertion; none fails in its set-up, and none passes.
+
+ac1-series.test.ts (AC1)
+ x AC1 #2125.a28a46d1 two values landed in 10:00 before a restart and one with as_of 10:00:59 landed after a tick at
+   10:01:01 make one 10:00 rollup with count 3
+   AssertionError: the 10:00 minute's rollup as the record holds it: expected { min: 6, max: 6, mean: 6, …(2) } to
+   deeply equal { min: 1, max: 6, mean: 3, …(2) }  (count 1, not 3)
+
+ac2-served.test.ts (AC2)
+ x AC2 #2125.9a27e74d a status that is a $ref to an extensible enum of ok and unknown reads paused as unknown
+   AssertionError: expected { status: 'paused' } to deeply equal { status: 'unknown' }
+ x AC2 #2125.9a27e74d a later minor's answer with a new member below the $ref and a new field reads unknown with the
+   field left out
+   AssertionError: expected { status: 'paused' } to deeply equal { status: 'unknown' }
+ x AC2 #2125.9a27e74d inside a map's values a field added since is left out and a member added since reads unknown
+   AssertionError: expected { status: 'ok', rows: { …(2) } } to deeply equal { status: 'ok', rows: { …(2) } }
+   (rows.k keeps "b": 2 and "state": "paused")
+
+ac3-schedule.test.ts (AC3)
+ x AC3 #2125.6d971d6d registered at every 60 s, dropped and registered again at every 10 s with no saved settings, its
+   next run is 10 s on
+   AssertionError: ms from its run under the second registration to its next run: expected 60000 to be 10000
+ x AC3 #2125.6d971d6d a later save carries no cadence, so after a restart it still runs every 10 s
+   AssertionError: runs in the minute after the restart, ticked every 10 s: at ms 40000 after it: expected 1 to be
+   greater than or equal to 5
+
+ac4-delivery.test.ts (AC4)
+ x AC4 #2125.e1638415 over ten minutes of 250 ms ticks against a tracker answering 503, the delivery's work.delivery
+   events number in the tens, with growing gaps
+   AssertionError: the delivery's work.delivery events after ten minutes of 503: expected 4801 to be less than 100
+
+ac5-project.test.ts (AC5)
+ x AC5 #2125.0aceef43 a trusted project with one good pack and one that fails conformance: enterProject rejects,
+   projectViews() is empty and loaded() holds neither pack
+   AssertionError: what the app shows of the project nobody is in: expected [ { name: 'ext.board.main', …(2) } ] to
+   deeply equal []
+ x AC5 #2125.0aceef43 after a failed enter, one enter that succeeds and one leave leave nobody in the project
+   AssertionError: what the app shows once the one who entered has left: expected [ { name: 'ext.board.main', …(2) } ]
+   to deeply equal []
+
+ac6-close.test.ts (AC6)
+ x AC6 #2125.ec950c98 two loaded release packages, the first one's environment down throws: close() rejects, the second
+   package is unloaded and the terminals closed
+   AssertionError: the packages still loaded after close(): expected [ 'test/shell' ] to deeply equal []
+
+ac7-canvas-keys.test.ts (AC7)
+ x AC7 #2125.591e3955 a run that read the canvas, under way while a run of the package's other kind starts and ends,
+   reports passed without its keys: its result is failed naming the missing keys
+   AssertionError: the reader's outcome, having reported passed without its keys as evidence: expected 'passed' to be
+   'failed'
+
+ac8-ready.test.ts (AC8)
+ x AC8 #2125.86c67cb2 load(p) resumes after ready() set the host ready and before ready's loop reads the loaded
+   packages: p was started once and is loaded
+   AssertionError: ready(): expected 'rejected: not every package loaded be…' to be 'resolved'
+   Received: "rejected: not every package loaded before ready started: test/late: run:<id> has already started"
+
+The type check, `npx tsc -p tests/acceptance/2125/tsconfig.json --noEmit`, exits 0 at the base: the suite uses no
+surface the base lacks.
+
+Not run here: the suite on a correct program (none exists for this job), and the suite on macOS.

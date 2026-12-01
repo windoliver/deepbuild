@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file starts a hub of its own, which runs deep-hook from this checkout's target/ as it starts; ac2-newest-wins.test.mjs also sends hooks and binds two sessions by their process trees" }

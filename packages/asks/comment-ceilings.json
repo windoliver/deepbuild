@@ -1,0 +1,21 @@
+{
+  "packages/asks/src/answers.ts": 13,
+  "packages/asks/src/api.ts": 105,
+  "packages/asks/src/changes.ts": 6,
+  "packages/asks/src/decision-keys.ts": 40,
+  "packages/asks/src/duration.ts": 1,
+  "packages/asks/src/index.ts": 371,
+  "packages/asks/src/model.ts": 93,
+  "packages/asks/src/resolver-gate.ts": 10,
+  "packages/asks/src/settings.ts": 19,
+  "packages/asks/src/showing.ts": 52,
+  "packages/asks/src/steps.ts": 3,
+  "packages/asks/src/stops.ts": 25,
+  "packages/asks/src/targets.ts": 31,
+  "packages/asks/test/asks.test.ts": 13,
+  "packages/asks/test/block.test.ts": 5,
+  "packages/asks/test/continues.test.ts": 17,
+  "packages/asks/test/sign-in.test.ts": 12,
+  "packages/asks/test/stops-held.test.ts": 10,
+  "packages/asks/test/timing.test.ts": 28
+}

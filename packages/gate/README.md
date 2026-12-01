@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The core's gate runner (#29): which stops and calls make a claim, the floor every claim passes before any check runs, head trust, the lanes and queue on a virtual clock, and the real runs under `cpu.slot` leases. The hub drives it from its stops; checks-command reads its masked-exit rule, github its head trust, checks-journey the tree a stack served and config-eval its error shape.
+The core's gate runner (#29): which stops and calls make a claim, the floor every claim passes before any check runs, head trust, the lanes and queue on a virtual clock, and the real runs under `cpu.slot` leases. What calls it: the hub, from its stops. `packages/hub/src/stop-judging.ts` reads a stop as a claim through `claimsFor` and holds it to the floor's `validityGate`; `packages/hub/src/gate-runner.ts` runs the claim's checks, reads whose checks count through `ownChanges` and sets a timing check's failed run aside under load through `setAsideUnderLoad`, the rule `runTiming` keeps. Checks-command reads its masked-exit rule, github its head trust, checks-journey the tree a stack served and config-eval its error shape. Only tests call `lockDefinition`, `recomputeHash`, `floor`, `checkSource`, `runTiming`, `executeClaim`, `runHeavy`, `verdictMemory`, `pushRecordKit`, `runPushRecordKit` and `simulate`: the hub keeps its own definition hash (`packages/hub/src/ask-tasks.ts`) and its own scheduling, and #1982 tracks moving the hub onto them or taking them out.
 
 ## Where new code goes
 

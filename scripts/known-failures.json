@@ -1,5 +1,8 @@
 {
   "failures": {
+    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/*.ts is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)",
+    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/a* is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)",
+    "packages/leases/test/keys.test.ts › glob keys, settled when asked › refuses a**, naming it: a star inside the name": "fails since #354, which grants a glob key with a star inside a name and matches the star inside its segment, where #3863 refused it; the case goes or turns with the owner's ruling (#4116, added 2026-11-30)",
     "tests/acceptance/668-redraft-1713/doctor.test.ts › AC4 #668.3ee80c65 after setup and the session no item of `deep doctor` is failed and it exits 0 or 3, and the entry removed by hand is still named with its fix › AC4 #668.3ee80c65 after setup and the session, deep doctor shows no failed item and exits 0 or 3 as the exit-code table sets it; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits 1, and that fix puts the entry back": "fails on main 9fd3774c7 on four items outside #668 AC4: hub.service fails for a hub run from any checkout, and canvas.gpu, canvas.headless and canvas.verdict fail with no deep-gpu built, both of which #3596 owns (#3596, added 2026-11-27)",
     "tests/acceptance/668-redraft-1713/doctor.test.ts › AC4 #668.3ee80c65 after setup and the session no item of `deep doctor` is failed and it exits 0 or 3, and the entry removed by hand is still named with its fix › AC4 #668.3ee80c65 (planted doctors) a doctor that exits 0 with an item not checked, one that exits 3 over a failed item, and one that trusts setup's record of its hooks each fail the same check, naming the criterion": "fails on main 9fd3774c7 on four items outside #668 AC4: hub.service fails for a hub run from any checkout, and canvas.gpu, canvas.headless and canvas.verdict fail with no deep-gpu built, both of which #3596 owns (#3596, added 2026-11-27)",
     "tests/acceptance/668/fast.test.ts › AC4 #668.3ee80c65 `deep doctor` exits 0 with every item OK or \"not checked\"; with DeepBuild's hook entry removed by hand it names the missing installation with its exact fix and exits non-zero › AC4 #668.3ee80c65 after setup and the session, deep doctor --prompt shows every item OK or \"not checked\" and exits 0; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits non-zero, and that fix puts the entry back": "fails on main 9fd3774c7: it expects deep doctor to exit 0 with items not checked, which the exit-code table and the owner decision on #1713 (2026-11-27) answer with 3; its blind redraft runs in tests/acceptance/668-redraft-1713/, and the same four items fail it too; #3596 owns the redraft's wording (#3596, added 2026-11-27)",
@@ -22,7 +25,10 @@
     "tests/acceptance/3525/lookups.test.ts › every form of deep_kinds changes nothing › AC2 #3525.aacef461 each form deep_kinds' schema takes, called on a fixture hub with a library that serves the model, leaves no new asset, ask, job, evidence or revision, no new file in the store and no process started; a planted deep_kinds that still takes fetch fails, naming the asset it brought in": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
     "tests/acceptance/3525/plan.test.ts › a session in plan mode can look up what the canvas draws › AC5 #3525.db140e2e a stand-in client that holds every call not listed read-only, as the facts say Claude Code's plan mode does, sends list, field, read and word: all four answer; on the merge base all four are held and the test fails naming the first": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
     "tests/acceptance/3525/together.test.ts › lookups sent together answer as they would alone › AC6 #3525.92738dfb with a deep_wait held, four deep_kinds lookups sent together each answer before the wait ends, with the bytes each gives when sent alone; a planted server that answers one with another's reply fails, naming both request IDs": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
-    "tests/acceptance/3525-redraft/forms.test.ts › every form of deep_kinds changes nothing › AC2 #3525.aacef461 each form deep_kinds' schema takes is called on a fixture hub with a library source that serves one model, and the record gains no asset, ask, job, evidence or revision, the store no file, and no process starts; a planted deep_kinds that still takes fetch fails, naming the asset it brought in": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)"
+    "tests/acceptance/3525-redraft/forms.test.ts › every form of deep_kinds changes nothing › AC2 #3525.aacef461 each form deep_kinds' schema takes is called on a fixture hub with a library source that serves one model, and the record gains no asset, ask, job, evidence or revision, the store no file, and no process starts; a planted deep_kinds that still takes fetch fails, naming the asset it brought in": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
+    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a size ceilings: a file over 1,500 lines shrunk in each of two disjoint crates or packages, each followed by scripts/size-ratchet.mjs's Fix line, edits no list file in common and no list naming the other": "fails at 5709b1819: both changes edit scripts/size-ceilings.json, which #1432's checkout test (tests/acceptance/1432/ratchet.test.mjs) requires to hold every big crates file, so its split waits on the owner (#3937, added 2026-11-30)",
+    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a known failures: every file that lists a known failure or skip, as scripts/lanes.mjs's readRun reads them, lists those of one suite or package only": "fails at 5709b1819: scripts/known-failures.json still lists the entries of many suites, which landed suites (1890, 2084, 2179, 2551, 2784, 689-redraft-2047 and others) read there as main's list, so moving them waits on the owner (#3937, added 2026-11-30)",
+    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a budget task definitions: the frozen tasks of six disjoint benchmarks (hook-startup, evidence-put-5mb, canvas-patch-apply, wiki-build, record-append-20k, asks-raise-answer) are each defined, and no two of them in a common file": "fails at 5709b1819: the landed tasks stay in benchmarks/budgets.json, where suites such as 70, 96, 3440 and 3545 and every validateBudgets caller read them, so moving them waits on the owner (#3937, added 2026-11-30)"
   },
   "lint": {
     "canvas-lint: crates/deep-canvas-effects/src/chrome_fx.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 1,
@@ -98,7 +104,12 @@
   },
   "timing": [],
   "skips": [
-    {"id": "tests/acceptance/2063/ac1-recorded-tracker.test.mjs › #2063.1fc4ef66 criterion 1: on the recorded tracker copy (77 open issues of November 14) the lane fails with an empty list, naming plan.overlay, move.feel, process.conserve, archive.scene and stack.slot with their issues, and passes with the list recorded that day, which holds each name beside a recorded issue that names it", "note": "", "reason": "retired with the owner's approval on #2063's PR #2572: its recorded list holds brief.uncited, which the owner ruled an event kind; ac1-recorded-tracker-exact.test.mjs is criterion 1's test", "approval": "#2063, owner's ruling on brief.uncited"},
+    {
+      "id": "tests/acceptance/2063/ac1-recorded-tracker.test.mjs › #2063.1fc4ef66 criterion 1: on the recorded tracker copy (77 open issues of November 14) the lane fails with an empty list, naming plan.overlay, move.feel, process.conserve, archive.scene and stack.slot with their issues, and passes with the list recorded that day, which holds each name beside a recorded issue that names it",
+      "note": "",
+      "reason": "retired with the owner's approval on #2063's PR #2572: its recorded list holds brief.uncited, which the owner ruled an event kind; ac1-recorded-tracker-exact.test.mjs is criterion 1's test",
+      "approval": "#2063, owner's ruling on brief.uncited"
+    },
     {
       "id": "packages/pi/test/lifecycle.test.ts › the pi package › a hub restarted mid-turn leaves the turn's stop judged",
       "note": "",
@@ -417,6 +428,34 @@
       "reason": "retired by #2560: vitest's default 5 s judges it, and its walk over every schema's 1,000 draws takes longer (11–12 s on the Spark): 313-redraft-2560/generator.test.ts is its test, with the neighbouring AC15 test's 600 s. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "#3673, the owner's approval of a way for a retired test that still runs to read as retired (2026-11-30, relayed)",
       "redraft": "tests/acceptance/313-redraft-2560/generator.test.ts"
+    },
+    {
+      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the panel host's fresh run of gpui-shell's own benchmark source is 443 nodes, across a process with the JIT off, and lands on the same side of 4 ms as the record",
+      "note": "",
+      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
+      "redraft": "tests/acceptance/358-redraft-2956/"
+    },
+    {
+      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the cost measures the script: a panel that burns its update reports over 4 ms and doesn't fit, and a one-node panel costs less than the 443-node one",
+      "note": "",
+      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
+      "redraft": "tests/acceptance/358-redraft-2956/"
+    },
+    {
+      "id": "tests/acceptance/312/contract.test.ts › adapter.facts@1 names the agent versions it covers, and each field names the core rule that reads it with a conformance case › the claude facts file is a valid adapter.facts@1 naming versions",
+      "note": "",
+      "reason": "retired by #312: the first draft holds the claude facts file to adapter.facts@1, where the facts files moved to later majors in #1330 (a42393300) and each names its own frozen version; tests/acceptance/312-redraft-facts/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#312, the owner's choice relayed by the merger session on 2026-12-01: \"New majors + redraft\"",
+      "redraft": "tests/acceptance/312-redraft-facts/"
+    },
+    {
+      "id": "tests/acceptance/312/contract.test.ts › adapter.facts@1 names the agent versions it covers, and each field names the core rule that reads it with a conformance case › the codex facts file is a valid adapter.facts@1 naming versions",
+      "note": "",
+      "reason": "retired by #312: the first draft holds the codex facts file to adapter.facts@1, where the facts files moved to later majors in #1330 (a42393300) and each names its own frozen version; tests/acceptance/312-redraft-facts/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#312, the owner's choice relayed by the merger session on 2026-12-01: \"New majors + redraft\"",
+      "redraft": "tests/acceptance/312-redraft-facts/"
     }
   ]
 }

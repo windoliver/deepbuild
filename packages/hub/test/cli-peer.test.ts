@@ -1,0 +1,66 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import { NODE, allEvents, cleanup, deep, shown, waitFor, world, type Line, type World } from '../../../tests/acceptance/19/authority/helpers.ts';
+
+afterEach(cleanup, 60_000);
+
+const PROBE = `import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import net from 'node:net';
+const [socket, tokenFile, peer, method, params] = process.argv.slice(2);
+const own = { pid: process.pid, start: execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8' }).trim() };
+const named = peer === 'own' ? { peer: own } : peer === 'forged' ? { peer: { pid: 1, start: 'Thu Jan  1 00:00:00 1970' } } : {};
+const sock = net.connect(socket);
+const done = (line) => { process.stdout.write(JSON.stringify(line)); sock.destroy(); process.exit(0); };
+setTimeout(() => done({ unanswered: method }), 60_000);
+let buffer = '';
+sock.setEncoding('utf8').on('data', (chunk) => {
+  buffer += chunk;
+  for (let i; (i = buffer.indexOf('\\n')) >= 0; buffer = buffer.slice(i + 1)) {
+    const line = JSON.parse(buffer.slice(0, i));
+    if ('role' in line) sock.write(JSON.stringify({ v: 1, id: 1, method, params: JSON.parse(params) }) + '\\n');
+    else if ('error' in line || line.id === 1) done(line);
+  }
+});
+sock.write(JSON.stringify({ v: 1, hello: 'cli', token: readFileSync(tokenFile, 'utf8').trim(), ...named }) + '\\n');
+`;
+
+async function fromAgent(w: World, peer: 'own' | 'none' | 'forged', method: string, params: Line = {}): Promise<Line> {
+  const probe = join(w.h.tmp, 'probe.mjs');
+  writeFileSync(probe, PROBE);
+  const quoted = [NODE, probe, w.hub.socket, join(w.hub.root, 'control.token'), peer, method, JSON.stringify(params)].map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
+  const ran = await w.claude.exec(quoted, w.worktree);
+  if (ran.code !== 0) throw Error(`BLOCKED: the probe failed in the agent's shell: ${shown(ran)}`);
+  return JSON.parse(ran.stdout) as Line;
+}
+
+const refusedWithRole = (reply: Line) => reply.error?.code === 'role';
+
+it('a process in an agent session\'s tree that leaves its peer out of the cli hello, or forges it, is refused numbers.refresh with role; you are served from your terminal', async () => {
+  const w = await world();
+  await waitFor(async () => refusedWithRole(await fromAgent(w, 'own', 'numbers.refresh')), 60_000, `numbers.refresh, naming its own process, refused inside agent session ${w.s.id}'s tree`);
+  for (const peer of ['none', 'forged'] as const) {
+    const reply = await fromAgent(w, peer, 'numbers.refresh');
+    expect(refusedWithRole(reply), `numbers.refresh with the peer ${peer === 'none' ? 'left out' : 'forged'}, from agent session ${w.s.id}'s tree: ${JSON.stringify(reply)}`).toBe(true);
+  }
+  const yours = await deep(w.h.home, ['numbers', 'refresh', '--json']);
+  expect(yours.code, `deep numbers refresh from your terminal: ${shown(yours)}`).toBe(0);
+}, 600_000);
+
+it('a process in an agent session\'s tree is refused land.round, land.judge, work.once, workspace.revert, record.backup and acceptance.start with role, and nothing lands', async () => {
+  const w = await world();
+  await waitFor(async () => refusedWithRole(await fromAgent(w, 'own', 'numbers.refresh')), 60_000, `numbers.refresh, naming its own process, refused inside agent session ${w.s.id}'s tree`);
+  const calls: [string, Line][] = [
+    ['land.round', { repo: w.worktree }],
+    ['land.judge', { repo: w.worktree }],
+    ['work.once', { repo: w.worktree, issues: [1] }],
+    ['workspace.revert', { id: 'ws-1' }],
+    ['record.backup', { folder: join(w.h.tmp, 'backup') }],
+    ['acceptance.start', { issue: 1, repo: w.worktree }],
+  ];
+  const replies: Record<string, Line> = {};
+  for (const [method, params] of calls) replies[method] = await fromAgent(w, 'own', method, params);
+  expect(Object.entries(replies).filter(([, reply]) => !refusedWithRole(reply)), `served or refused for another reason, from agent session ${w.s.id}'s tree`).toEqual([]);
+  expect((await allEvents(w.hub)).filter((e) => e.kind === 'landing.made')).toEqual([]);
+}, 600_000);

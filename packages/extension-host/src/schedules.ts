@@ -305,7 +305,7 @@ export class Schedules {
     return this.serial(async () => {
       // Loaded again in this hub, as after a new install: its runs go on as they were, under its new declaration.
       const before = this.all.get(decl.name);
-      if (before) return void Object.assign(before, { decl, live: true });
+      if (before) return void Object.assign(before, { decl, live: true, cadence: history.settings.cadence ?? decl.cadence });
       const cadence = history.settings.cadence ?? decl.cadence;
       const runs = history.runs;
       const last = runs.reduce((m, r) => Math.max(m, r.due), -Infinity);

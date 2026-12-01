@@ -4,7 +4,7 @@
 // replaying it. An event's ID is its identity; its `seq` is its order within its session; its `log_pos`
 // is its position in the log, assigned here at append inside the commit that writes it.
 import { ulid } from '@deepbuild/record/ids';
-import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
@@ -12,7 +12,7 @@ import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
+import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
@@ -175,6 +175,8 @@ export interface RecordStore {
    * it holds every event committed before it began, while appends go on, and never a commit half landed.
    */
   backup(path: string): Promise<void>;
+  storage(): Promise<{ ledger_bytes: number; dead_bytes: number; wal_bytes: number }>;
+  compact(): ReturnType<RecordStore['storage']>;
   close(): Promise<void>;
 }
 
@@ -223,6 +225,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 
 /** The evidence store's own events: only the core, which runs the store, appends them; they stream. */
 const STORE_ONLY = new Set(['evidence.stored', 'evidence.removed']);
+const CORE_MOVES = new Set(['open_item.closed', 'lease.acquired', 'lease.released']);
 /** The core's check of a learned change: only the core appends it, in the change's own batch. */
 const LEARN_CHECK = 'learn_check.made';
 /** A plug-in's own kind, ext.<plugin>.<name> (#363): an item of its store, held to store.item@1, written only by that plug-in. */
@@ -291,6 +294,7 @@ function versionsOf(entries: readonly SchemaEntry[], into: Map<string, number[]>
 }
 /** Published versions generated from the schemas at build: one small read, with no work deferred to a hook. */
 let published: ReadonlyMap<string, number[]> | undefined;
+let fold: string | undefined;
 /** A string cut to at most `max` UTF-16 units without splitting a surrogate pair. */
 function cut(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -372,6 +376,7 @@ class SqliteRecord implements RecordStore {
   private indexing: Promise<void> = Promise.resolve();
   /** The first projection an older version made with other columns, when one had: the open replays the log before any read. */
   readonly stale: string | undefined;
+  readonly refold: boolean;
 
   constructor(private readonly options: RecordOptions, backend: Backend) {
     this.backend = backend;
@@ -393,6 +398,11 @@ class SqliteRecord implements RecordStore {
     this.db.exec(DDL);
     this.projector = new Projector(this.db, options.plant);
     this.stale = this.projector.ensure();
+    fold ??= (JSON.parse(readFileSync(new URL('../dist/fold.json', import.meta.url), 'utf8')) as { digest: string }).digest;
+    const folded = (this.db.prepare("SELECT value FROM meta WHERE key = 'fold'").get() as { value: string } | undefined)?.value;
+    const empty = this.db.prepare('SELECT 1 FROM events LIMIT 1').get() === undefined;
+    this.refold = this.stale === undefined && folded !== fold && !empty;
+    if (empty && folded !== fold) this.db.prepare("INSERT INTO meta (key, value) VALUES ('fold', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(fold);
     const extra = options.schemas ?? [];
     this.registry = registry([...listSchemas(), ...extra]);
     published ??= new Map(JSON.parse(readFileSync(new URL('../dist/versions.json', import.meta.url), 'utf8')) as [string, number[]][]);
@@ -542,7 +552,7 @@ class SqliteRecord implements RecordStore {
     }
     const kind = typeof input.kind === 'string' ? input.kind : '';
     if (kind === 'ask.created' && isObj(input.data) && 'action' in input.data && connection.writer !== 'core') throw new RecordError('writer', 'only the core records what a done-gate ask does', { kind });
-    if ((CORE_ONLY.has(kind) || STORE_ONLY.has(kind) || kind === LEARN_CHECK) && connection.writer !== 'core') throw new RecordError('writer', `${kind} is appended only by the core, not by ${connection.writer}`, { kind });
+    if ((CORE_ONLY.has(kind) || STORE_ONLY.has(kind) || CORE_MOVES.has(kind) || kind === LEARN_CHECK) && connection.writer !== 'core') throw new RecordError('writer', `${kind} is appended only by the core, not by ${connection.writer}`, { kind });
     const plugin = this.versions.has(kind) ? undefined : PLUGIN_KIND.exec(kind)?.[1];
     if (plugin !== undefined && /^ext:[^/]+\/(.+)$/.exec(connection.writer)?.[1] !== plugin) throw new RecordError('writer', `${kind} is appended only by the plug-in ${plugin}, not by ${connection.writer}`, { kind });
     const versions = plugin === undefined ? this.versions.get(kind) : [1];
@@ -962,7 +972,7 @@ class SqliteRecord implements RecordStore {
   }
 
   /**
-   * The open's rebuild, for a projection whose columns differ (#3544). `replaying` hears how far it is, and it leaves
+   * The open's rebuild, for a projection whose columns differ (#3544) or a fold whose digest does (#1591). `replaying` hears how far it is, and it leaves
    * one reading in `meta`, inside its one commit: the table, the events replayed and the time it took.
    */
   async rebuildStale(): Promise<void> {
@@ -972,7 +982,7 @@ class SqliteRecord implements RecordStore {
     await this.replay((replayed) => replaying?.({ replayed, events }), (replayed) => {
       replaying?.({ replayed, events });
       const kept = JSON.parse((this.stmt("SELECT value FROM meta WHERE key = 'rebuilds'").get() as { value: string } | undefined)?.value ?? '[]') as unknown[];
-      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale, events: replayed, ms: now() - began }]));
+      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale ?? null, ...(this.refold ? { fold: true } : {}), events: replayed, ms: now() - began }]));
     });
     replaying?.();
   }
@@ -1004,6 +1014,7 @@ class SqliteRecord implements RecordStore {
           if (rows.length < REPLAY_PAGE) break;
         }
         done?.(replayed);
+        this.stmt("INSERT INTO meta (key, value) VALUES ('fold', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(fold);
       });
     } finally {
       this.projector.forget();
@@ -1075,8 +1086,7 @@ class SqliteRecord implements RecordStore {
   }
 
   indexTranscripts(): Promise<void> {
-    // One refresh at a time; each commits a session's rows on its own, so appends go between them.
-    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, this.options.readers ?? [], sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
+    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, { parts: (sha) => copyParts(this.options.evidence, sha), lines: (parts, from, lines) => copyLines(this.options.evidence!, this.options.readers ?? [], parts, from, lines) }, (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
     return this.indexing;
   }
 
@@ -1130,6 +1140,26 @@ class SqliteRecord implements RecordStore {
   async backup(path: string): Promise<void> {
     if (this.closing) throw new RecordError('closed', 'the record is closed');
     await this.db.backup(path);
+  }
+
+  async storage(): ReturnType<RecordStore['storage']> {
+    if (this.closing) throw new RecordError('closed', 'the record is closed');
+    const bytes = (file: string) => statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    const free = Number(this.db.pragma('freelist_count', { simple: true })) * Number(this.db.pragma('page_size', { simple: true }));
+    return { ledger_bytes: bytes(this.options.path), dead_bytes: free, wal_bytes: bytes(`${this.options.path}-wal`) };
+  }
+
+  async compact(): ReturnType<RecordStore['storage']> {
+    if (this.closing) throw new RecordError('closed', 'the record is closed');
+    while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.waiting.length) await new Promise<void>((resolve) => setImmediate(resolve));
+    const tip = () => JSON.stringify(this.db.prepare('SELECT count(*) AS n, (SELECT seq FROM events ORDER BY log_pos DESC LIMIT 1) AS seq FROM events').safeIntegers(true).get(), (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
+    const before = tip();
+    this.db.pragma('wal_checkpoint(TRUNCATE)');
+    this.db.exec('VACUUM');
+    this.db.pragma('wal_checkpoint(TRUNCATE)');
+    const after = tip();
+    if (after !== before) throw new RecordError('storage', `the log read ${before} before compaction and ${after} after`);
+    return this.storage();
   }
 
   /**
@@ -1238,7 +1268,7 @@ export async function openRecord(options: RecordOptions): Promise<RecordStore> {
   if (!isBackend(storage)) throw new RecordError('storage', `storage ${storage.name} is not one the record can write through`);
   const record = new SqliteRecord(options, storage);
   // A projection remade with new columns is filled again from the log, before recovery reads the tables.
-  if (record.stale) await record.rebuildStale();
+  if (record.stale || record.refold) await record.rebuildStale();
   record.start();
   return record;
 }

@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use deep_gpu::view::Ui;
 
-const NO_CAPTURE: &str = "this platform's build draws headless only: no window holds a picture to capture";
+const NO_CAPTURE: &str =
+    "this platform's build draws headless only: no window holds a picture to capture";
 
 pub struct HeadlessAppContext;
 
@@ -90,7 +91,10 @@ impl Win {
     pub fn present(&self, _: &mut HeadlessAppContext) {
         let mut paint = self.paint.borrow_mut();
         paint.ui_time = Duration::ZERO;
-        let latched = paint.ui.as_ref().and_then(|ui| Some((ui.clone(), ui.latch()?)));
+        let latched = paint
+            .ui
+            .as_ref()
+            .and_then(|ui| Some((ui.clone(), ui.latch()?)));
         let Some((ui, (shown, frame))) = latched else {
             return;
         };

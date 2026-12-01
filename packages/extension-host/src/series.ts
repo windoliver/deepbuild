@@ -80,7 +80,7 @@ interface Window { span: Span; start: number; series: Map<string, Acc> }
 class Rollups {
   private readonly open = new Map<string, Window>();
 
-  constructor(private readonly timeout: number) {}
+  constructor(public timeout: number) {}
 
   /** A call's values, at its as-of time, into its minute and its hour, or only the spans named. */
   add(asOf: number, values: ReadonlyMap<string, number>, spans: readonly Span[] = ['minute', 'hour']): void {
@@ -237,7 +237,9 @@ export class SeriesStore {
     const { log_pos } = await this.o.record.append(this.o.connection, { v: 1, id, kind: 'reading.batch', ts: this.o.now(), data: { source: source.name, as_of: asOf, file } } as EventInput);
     this.landed.get(source.name)?.push({ log_pos, as_of: asOf, handle, file });
     this.latest.set(source.name, { as_of: asOf, values });
-    this.windowsOf(source.name, source.timeout).add(asOf, values);
+    const windows = this.windowsOf(source.name, source.timeout);
+    windows.timeout = source.timeout;
+    windows.add(asOf, values);
     return { handle, source: source.name, as_of: asOf, file, count: values.size };
   }
 
@@ -246,6 +248,7 @@ export class SeriesStore {
     await this.reopenOnce();
     const now = this.o.now();
     for (const [source, windows] of this.windows) {
+      windows.timeout = this.o.timeoutOf?.(source) ?? windows.timeout;
       for (const w of windows.close(now)) {
         const order = [...w.series.keys()].sort();
         const names = await this.namesOf(order, source);

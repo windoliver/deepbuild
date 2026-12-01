@@ -237,6 +237,7 @@ impl Ring {
                 }
             }
             l.dirty.extend(restored[i].iter().copied());
+            l.stepping.forget();
             l.kdirty.extend(restored[i].iter().copied());
             rec.drop_from(i, &w.piece.items[i].id, l.next);
         }
