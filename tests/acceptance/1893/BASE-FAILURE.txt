@@ -1,0 +1,142 @@
+Base run of the blind #1893 suite at its own commit e8ad39d38 (tests only, on 0899f101d), Spark unit i1893a, 2026-12-01T06:31Z.
+node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/1893/differences.test.ts tests/acceptance/1893/facts-only.test.ts tests/acceptance/1893/budget.test.ts
+suite-316.test.ts and suite-1503.test.ts are regression-only (#1893.f724b383) and were not run on base.
+
+
+ RUN  v5.0.5 <clone>
+
+stdout | tests/acceptance/1893/differences.test.ts > #1893.079e5e51 every agent, caller and path-carrying tool input deep-hook knows against every one the facts list > #1893.079e5e51 deep-hook, reading the rules.json the hub wrote, knows exactly the tool inputs, agents and callers the facts list; any difference is named
+deep-hook knows: Bash tool_input.command command; Edit tool_input.file_path path writes plain; Grep tool_input.path path reads plain; MultiEdit tool_input.file_path path writes plain; NotebookEdit tool_input.notebook_path path writes plain; Read tool_input.file_path path reads plain; Write tool_input.file_path path writes plain; apply_patch tool_input.command patch; bash tool_input.command command; claude-code late rewrite; codex late deny; cursor runs claude-code when CURSOR_PROJECT_DIR; cursor runs claude-code when CURSOR_VERSION; edit tool_input.path path writes pi; find tool_input.path path reads pi; grep tool_input.path path reads pi; grok runs claude-code when GROK_HOOK_EVENT; grok runs claude-code when GROK_SESSION_ID; ls tool_input.path path reads pi; read tool_input.path path reads pi; write tool_input.path path writes pi
+the facts list: Bash tool_input.command command; Edit tool_input.file_path path writes plain; MultiEdit tool_input.file_path path writes plain; NotebookEdit tool_input.notebook_path path writes plain; Read tool_input.file_path path reads plain; Write tool_input.file_path path writes plain; apply_patch tool_input.command patch; bash tool_input.command command; edit tool_input.path path writes pi; read tool_input.path path reads pi; shell tool_input.command command; write tool_input.path path writes pi
+
+ ❯ tests/acceptance/1893/differences.test.ts (2 tests | 2 failed) 1459ms
+   ❯ #1893.079e5e51 every agent, caller and path-carrying tool input deep-hook knows against every one the facts list (2)
+     × #1893.079e5e51 deep-hook, reading the rules.json the hub wrote, knows exactly the tool inputs, agents and callers the facts list; any difference is named 1162ms
+     × #1893.079e5e51 the facts list what the issue decided: Grep's and pi's grep, find and ls paths, paseo's shell command, and in adapters/hooks.facts.json the agents and callers deep-hook treats apart, which the hub writes as rules.json's agents 2ms
+ ❯ tests/acceptance/1893/facts-only.test.ts (2 tests | 2 failed) 1096ms
+   ❯ #1893.ccda1246 a path guard holds for a tool input added only to a facts file, with no Rust edit (2)
+     × #1893.ccda1246 a write tool added only to claude-code.facts.json: deep-hook's real hook denies its write into the guarded folder, naming the guard, and lets its write elsewhere through; the same build with the facts as shipped lets it through 426ms
+     × #1893.ccda1246 a read tool added only to pi.facts.json: deep-hook's match mode, as pi reads each call, matches its read of the guarded folder and denies it with the hub away, and not its read elsewhere; with the facts as shipped it matches neither 416ms
+ ❯ tests/acceptance/1893/budget.test.ts (1 test | 1 failed) 641ms
+   ❯ #1893.99b71e47 the hook's time reading stays within its budget (1)
+     × #1893.99b71e47 a forwarded PreToolUse that deep-hook reads through the tools and agents the hub wrote into rules.json stays within 10 ms at p95 over a native no-op 609ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1893/budget.test.ts > #1893.99b71e47 the hook's time reading stays within its budget > #1893.99b71e47 a forwarded PreToolUse that deep-hook reads through the tools and agents the hub wrote into rules.json stays within 10 ms at p95 over a native no-op
+AssertionError: the timed hook must read the tables from rules.json: the hub must write its tools and agents members there; it wrote tools undefined and agents undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1893/budget.test.ts:22:251
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/1893/differences.test.ts > #1893.079e5e51 every agent, caller and path-carrying tool input deep-hook knows against every one the facts list > #1893.079e5e51 deep-hook, reading the rules.json the hub wrote, knows exactly the tool inputs, agents and callers the facts list; any difference is named
+AssertionError: deep-hook and the facts must list the same agents, callers and path-carrying tool inputs; they differ:
+tool input "Grep tool_input.path path reads plain": deep-hook knows it, the facts don't list it
+tool input "find tool_input.path path reads pi": deep-hook knows it, the facts don't list it
+tool input "grep tool_input.path path reads pi": deep-hook knows it, the facts don't list it
+tool input "ls tool_input.path path reads pi": deep-hook knows it, the facts don't list it
+tool input "shell tool_input.command command": the facts list it, deep-hook doesn't know it
+agent or caller "claude-code late rewrite": deep-hook knows it, the facts don't list it
+agent or caller "codex late deny": deep-hook knows it, the facts don't list it
+agent or caller "cursor runs claude-code when CURSOR_PROJECT_DIR": deep-hook knows it, the facts don't list it
+agent or caller "cursor runs claude-code when CURSOR_VERSION": deep-hook knows it, the facts don't list it
+agent or caller "grok runs claude-code when GROK_HOOK_EVENT": deep-hook knows it, the facts don't list it
+agent or caller "grok runs claude-code when GROK_SESSION_ID": deep-hook knows it, the facts don't list it: expected [ …(11) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "tool input \"Grep tool_input.path path reads plain\": deep-hook knows it, the facts don't list it",
++   "tool input \"find tool_input.path path reads pi\": deep-hook knows it, the facts don't list it",
++   "tool input \"grep tool_input.path path reads pi\": deep-hook knows it, the facts don't list it",
++   "tool input \"ls tool_input.path path reads pi\": deep-hook knows it, the facts don't list it",
++   "tool input \"shell tool_input.command command\": the facts list it, deep-hook doesn't know it",
++   "agent or caller \"claude-code late rewrite\": deep-hook knows it, the facts don't list it",
++   "agent or caller \"codex late deny\": deep-hook knows it, the facts don't list it",
++   "agent or caller \"cursor runs claude-code when CURSOR_PROJECT_DIR\": deep-hook knows it, the facts don't list it",
++   "agent or caller \"cursor runs claude-code when CURSOR_VERSION\": deep-hook knows it, the facts don't list it",
++   "agent or caller \"grok runs claude-code when GROK_HOOK_EVENT\": deep-hook knows it, the facts don't list it",
++   "agent or caller \"grok runs claude-code when GROK_SESSION_ID\": deep-hook knows it, the facts don't list it",
++ ]
+
+ ❯ tests/acceptance/1893/differences.test.ts:70:146
+     68|     const found = [...differences('tool input', ...tools), ...differen…
+     69|     console.log(`deep-hook knows: ${[...tools[0], ...agents[0]].sort()…
+     70|     expect(found, `deep-hook and the facts must list the same agents, …
+       |                                                                                                                                                  ^
+     71|   }, LIMIT_MS);
+     72|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/1893/differences.test.ts > #1893.079e5e51 every agent, caller and path-carrying tool input deep-hook knows against every one the facts list > #1893.079e5e51 the facts list what the issue decided: Grep's and pi's grep, find and ls paths, paseo's shell command, and in adapters/hooks.facts.json the agents and callers deep-hook treats apart, which the hub writes as rules.json's agents
+AssertionError: the facts (adapters/*.facts.json toolKinds, toolDetail and patch) must list each of these tool inputs; missing: Grep tool_input.path path reads plain; grep tool_input.path path reads pi; find tool_input.path path reads pi; ls tool_input.path path reads pi: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Grep tool_input.path path reads plain",
++   "grep tool_input.path path reads pi",
++   "find tool_input.path path reads pi",
++   "ls tool_input.path path reads pi",
++ ]
+
+ ❯ tests/acceptance/1893/differences.test.ts:76:168
+     74|     const facts = factsTools();
+     75|     const missingTools = [...DECIDED_TOOLS, ...AGREED_TOOLS].filter((t…
+     76|     expect(missingTools, `the facts (adapters/*.facts.json toolKinds, …
+       |                                                                                                                                                                        ^
+     77|     expect(existsSync(join(ADAPTERS, 'hooks.facts.json')), 'adapters/h…
+     78|     const { rules } = await hubWrittenHome();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/1893/facts-only.test.ts > #1893.ccda1246 a path guard holds for a tool input added only to a facts file, with no Rust edit > #1893.ccda1246 a write tool added only to claude-code.facts.json: deep-hook's real hook denies its write into the guarded folder, naming the guard, and lets its write elsewhere through; the same build with the facts as shipped lets it through
+AssertionError: the hub, reading facts that list Stamp, must write it into rules.json's tools member; rules.json has tools undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1893/facts-only.test.ts:34:181
+     32|     const added = await guarded(withTool('claude-code.facts.json', 'St…
+     33|     const tools = added.rules.tools;
+     34|     expect(isObj(tools) && 'Stamp' in tools, `the hub, reading facts t…
+       |                                                                                                                                                                                     ^
+     35|     const into = await hook(BIN, added.h, 'claude-code', payload(added…
+     36|     expect(decision(into), `Stamp writing ${added.h.inside} must be de…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/1893/facts-only.test.ts > #1893.ccda1246 a path guard holds for a tool input added only to a facts file, with no Rust edit > #1893.ccda1246 a read tool added only to pi.facts.json: deep-hook's match mode, as pi reads each call, matches its read of the guarded folder and denies it with the hub away, and not its read elsewhere; with the facts as shipped it matches neither
+AssertionError: peek reading /tmp/dh1893-MlG0Qz/p/f.txt must match guard-1893-facts-only (read:/tmp/dh1893-MlG0Qz/p/*): {"matched":[],"denials":[]}: expected [] to include 'guard-1893-facts-only'
+ ❯ tests/acceptance/1893/facts-only.test.ts:49:132
+     47|     const call = (h: Home, path: string): Obj => ({ cwd: h.work, hook_…
+     48|     const [into, elsewhere] = await matchMode(BIN, added.h, [call(adde…
+     49|     expect(into!.matched, `peek reading ${added.h.inside} must match $…
+       |                                                                                                                                    ^
+     50|     expect(into!.denials.some((d) => d.includes(GUARD)), `peek reading…
+     51|     expect(elsewhere!.matched, `peek reading ${added.h.outside} must n…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  5 failed (5)
+   Start at  22:31:10
+   Duration  3.50s (tests 97%, transform 1%, import 1%)
+
