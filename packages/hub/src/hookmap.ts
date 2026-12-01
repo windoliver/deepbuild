@@ -602,12 +602,13 @@ export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string,
 type PlanWindows = Pick<Runner, 'account' | 'windowsOf'> | undefined;
 const WINDOW_WORDS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' };
 
+export const WINDOW_AGENT = 'claude-code';
 export interface SpentWindow { errors: string[]; share: number }
 export const spentWindowOf = (agent: string): SpentWindow | undefined =>
   (((adapterOf(agent)?.facts as JsonObject | undefined)?.stop as JsonObject | undefined)?.cause as JsonObject | undefined)?.spentWindow as SpentWindow | undefined;
 
 export function planWindowsOf(runner: PlanWindows, rule: SpentWindow | undefined, blockSignature: string): HeldWindows | undefined {
-  const account = runner?.account('claude-code');
+  const account = runner?.account(WINDOW_AGENT);
   const readings = rule && account && planWindowSignature(account) === blockSignature ? runner!.windowsOf(account) : undefined;
   return readings && { readings, share: rule!.share };
 }
@@ -616,7 +617,7 @@ export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, r
   const error = meta.fields?.error ?? '';
   const everyLimit = plant === 'every-limit-spent';
   if (!rule || data.cause !== 'rate_limited' || (meta.agent !== 'claude-code' && meta.agent !== 'claude') || !(rule.errors.includes(error) || (everyLimit && error === 'overloaded'))) return undefined;
-  const account = runner?.account('claude-code');
+  const account = runner?.account(WINDOW_AGENT);
   const windows = [...(account ? runner!.windowsOf(account) ?? [] : [])];
   if (!account || !windows.length) {
     says('The plan window is unknown: this account has sent no window reading, so this stop reads as a rate limit.');

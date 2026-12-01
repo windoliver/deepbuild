@@ -51,6 +51,12 @@ test('a spentWindow entry that reads the windows at an error its payload does no
   assert.match(failures[0], /at server_error, which the stop's payload maps to timed_out, not rate_limited/);
 });
 
+test('a spentWindow entry that names no error fails the check', () => {
+  const failures = spentWindowFailures((cause) => { cause.spentWindow.errors = []; });
+  assert.equal(failures.length, 1, failures.join('\n'));
+  assert.match(failures[0], /names no error that reads the account's windows/);
+});
+
 test('a share outside a whole percent from 1 to 100 fails the check, naming the share', () => {
   for (const share of [0, 101, 95.5]) {
     const failures = spentWindowFailures((cause) => { cause.spentWindow.share = share; });

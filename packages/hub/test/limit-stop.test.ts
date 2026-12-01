@@ -34,11 +34,15 @@ it("a spent window's block is answered by its own account's readings and by no o
   expect(blockSignature).toMatch(/^sig:[0-9a-f]{16}$/);
   expect(limitStopRead(windows).blockSignature, 'the same account in another session').toBe(blockSignature);
   expect(planWindowsOf(runnerHolding(windows), SHIPPED, blockSignature!)).toEqual({ readings: windows, share: 95 });
+  expect(planWindowsOf(runnerHolding(windows), { errors: ['rate_limit'], share: 90 }, blockSignature!)?.share, "the share is the facts'").toBe(90);
+  expect(planWindowsOf(runnerHolding(windows), undefined, blockSignature!), 'facts with no spentWindow entry').toBeUndefined();
   expect(planWindowsOf(runnerHolding(windows), SHIPPED, 'sig:0000000000000000'), "another block's signature").toBeUndefined();
 });
 
 it("Claude Code's facts name the stop errors that read the account's windows and the share past which one is spent", () => {
   expect(spentWindowOf('claude-code')).toMatchObject(SHIPPED);
+  expect(spentWindowOf('claude'), 'the name its hooks send').toMatchObject(SHIPPED);
+  expect(spentWindowOf('codex'), 'an agent whose facts give no such entry').toBeUndefined();
 });
 
 it('the share and the errors that read the windows are the ones the facts give', () => {
@@ -48,6 +52,7 @@ it('the share and the errors that read the windows are the ones the facts give',
   expect(limitStopRead(windows, { errors: ['overloaded'], share: 90 }).data, 'a rate_limit stop the facts do not list').toEqual({ cause: 'rate_limited' });
   expect(limitStopRead(windows, { errors: ['overloaded'], share: 90 }, 'overloaded').data, 'an overloaded stop the facts list').toEqual({ cause: 'plan_window_spent', plan_resets: NOW + 2 * HOUR });
   const data = { cause: 'rate_limited' };
-  expect(claudeLimitStop(data, stopFailure('rate_limit'), undefined, runnerHolding(windows), NOW, undefined, () => undefined), 'facts with no spentWindow entry').toBeUndefined();
-  expect(data).toEqual({ cause: 'rate_limited' });
+  const said: string[] = [];
+  expect(claudeLimitStop(data, stopFailure('rate_limit'), undefined, runnerHolding(windows), NOW, undefined, (reading) => said.push(reading)), 'facts with no spentWindow entry').toBeUndefined();
+  expect({ data, said }).toEqual({ data: { cause: 'rate_limited' }, said: [] });
 });
