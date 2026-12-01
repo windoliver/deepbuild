@@ -101,7 +101,7 @@ describe('a slow lane whose one slot is taken', () => {
     const nextStart = (): Promise<void> => within(new Promise<void>((done) => { host.started = done; }), 'the next start');
     /** The record's places as they stand: the newest `check.held` of each snapshot, as `snapshot reason started_by replaced_by`. */
     const held = (): string[] => [...new Map(places.map((p) => [p.snapshot, `${String(p.snapshot)} ${String(p.reason)} ${String(p.started_by)} ${String(p.replaced_by)}`])).values()];
-    return { gate, started, ends, host, stop, nextStart, within, held };
+    return { gate, started, ends, host, stop, nextStart, within, held, snapshots };
   }
 
   it('returns each turn\'s end with its place queued, gives a queued place to a newer snapshot, and starts the places in the queue\'s order', async () => {
@@ -115,17 +115,34 @@ describe('a slow lane whose one slot is taken', () => {
     expect(w.started, 'no run starts while the slow slot is taken').toEqual(['a1']);
     expect(w.gate.slowUnstarted('claim:b1'), "b's check is still queued when its turn's end returns").toEqual(['journey']);
     expect(w.held(), 'each place that waits is in the record when its turn\'s end returns; a\'s, which started at once, has none').toEqual(['b1 a check slot null null', 'c1 a check slot null null']);
-    // b stops again on a newer snapshot: it takes the queued place, behind c's.
+    // b stops again on a newer snapshot: it takes the queued place b1 had, ahead of c's.
     await w.stop('b', 'b2');
-    for (const [ending, next] of [['a1', 'c1'], ['c1', 'b2']] as const) {
+    for (const [ending, next] of [['a1', 'b2'], ['b2', 'c1']] as const) {
       start = w.nextStart();
       w.host.taken--;
       w.ends.get(`run:${ending}`)!();
       await start;
       expect(w.started.at(-1), `the place that starts once ${ending}'s run ends`).toBe(next);
     }
-    expect(w.started, 'no run ever starts on the snapshot b1, whose place b2 took').toEqual(['a1', 'c1', 'b2']);
+    expect(w.started, 'no run ever starts on the snapshot b1, whose place b2 took').toEqual(['a1', 'b2', 'c1']);
     expect(w.held(), 'the record shows b1\'s place taken by b2, and the two that waited started by their slot').toEqual(['b1 a check slot null b2', 'c1 a check slot slot null', 'b2 a check slot slot null']);
+  });
+
+  it('keeps a queued place for the newest snapshot when a newer stop comes before the older one\'s turn ends (#3932)', async () => {
+    const w = world();
+    const start = w.nextStart();
+    await w.stop('a', 'a1');
+    await start;
+    await w.stop('b', 'b1');
+    w.snapshots.set('/w/b', 'b2');
+    await w.gate.stop({ session: 'b', claim: 'claim:b2', task: 'task:b', cwd: '/w/b', base: 'b', requirements: [], checks: [{ check: 'journey', approved: 'a', command: "sh 'journey'", covers: ['R1'], depth: 'unit', on_base: 'passes', asserts: [], expected_ms: 300_000 }], stopAt: 0 });
+    await w.stop('c', 'c1');
+    await w.stop('b', 'b3');
+    const next = w.nextStart();
+    w.host.taken--;
+    w.ends.get('run:a1')!();
+    await next;
+    expect(w.started).toEqual(['a1', 'b3']);
   });
 
   it('names a check it took off the queue as starting until its run has started', async () => {
