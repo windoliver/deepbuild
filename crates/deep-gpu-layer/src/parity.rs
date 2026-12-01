@@ -345,7 +345,7 @@ fn live(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let opened = match &ev.gpu {
         Some((_, _, settings)) => {
             let opened = open_gpu(&On::of(app), case.size, settings)?;
-            deep_app::gpu_view::watch(&opened.ui);
+            crate::window::watch(&opened.ui);
             app.window(case.size)?;
             let win = app.window.as_ref().expect("opened above");
             let mut p = win.paint.borrow_mut();
@@ -419,7 +419,7 @@ fn live(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         _ => None,
     };
     if let Some(opened) = &opened {
-        deep_app::gpu_view::unwatch(&opened.ui);
+        crate::window::unwatch(&opened.ui);
         if let Some(win) = app.window.as_ref() {
             win.paint.borrow_mut().ui = None;
         }

@@ -9,8 +9,8 @@
 //!   matches any of its arguments instead.
 //! - `write:<path>…`: the call writes a path matching one of the globs, by Edit, Write, a patch, a
 //!   recognizable shell write or an MCP call that names it (#1848), unless its tool counts as read, the path as
-//!   written and as its links and `..` resolve, against each glob and
-//!   the file it links to. `~` is the home folder, `*` matches any run, slashes included, a glob that
+//!   written, as its links and `..` resolve and as any shell pattern in it may expand, or a hard link sharing a guarded
+//!   file's (dev, ino) (#3913), against each glob and the file it links to. `~` is home, `*` any run, slashes included, a glob that
 //!   doesn't start with `/` or `~` matches a path's end, and a glob after `!` takes the paths it matches out.
 //! - `kill:by-name`: a kill by name or port: pkill, killall, `fuser -k`, kill-port, or `kill` fed from a
 //!   lookup by name or port (pgrep, lsof, …) through a pipe, a substitution, a variable or a loop.
@@ -66,8 +66,10 @@ use crate::shell::{self, glob, lexical, real, same_name, Arg, Run, Unread};
 mod deps;
 mod forge;
 mod paths;
+mod written;
 
 use forge::{gh, merge_read, merges, opens_pr, posts_comment, pushes};
+use written::written;
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
 pub struct Call {
@@ -173,15 +175,13 @@ impl Call {
     /// paths an MCP call's arguments name, `args` naming the argument of each; `names` says whether they are read,
     /// written or both.
     pub fn new(
-        tool: &str,
         command: Option<&str>,
         (paths, args, names): (&[String], &[String], Names),
         cwd: Option<&Path>,
         home: &Path,
         hub: &Path,
     ) -> Call {
-        let shell_tool = tool == "Bash" || tool == "bash";
-        let runs = match command.filter(|_| shell_tool) {
+        let runs = match command {
             Some(line) => shell::runs(line, cwd, home),
             None => Vec::new(),
         };
@@ -229,7 +229,7 @@ impl Call {
                     None => {}
                 }
             }
-            writes.extend(run.writes.iter().cloned());
+            writes.extend(run.writes.iter().flat_map(|w| shell::reach::spread(w)));
             by.0.resize(writes.len(), Some((k, true)));
             writes.extend(written(run).iter().filter_map(|p| match &run.cwd {
                 _ if Path::new(p).is_absolute() => Some(PathBuf::from(p)),
@@ -243,7 +243,7 @@ impl Call {
             by.1.resize(reads.len(), Some((k, false)));
         }
         Call {
-            command: command.filter(|_| shell_tool).map(str::to_string),
+            command: command.map(str::to_string),
             runs,
             writes,
             reads,
@@ -1461,11 +1461,6 @@ fn starts_service(run: &Run) -> bool {
         || (run.is("pm2") && op(0) == "start")
 }
 
-/// `*` matching any run, slashes included, as path globs here read.
-fn glob_path(pattern: &[u8], text: &[u8]) -> bool {
-    glob(pattern, text)
-}
-
 fn quote(word: &str) -> String {
     if !word.is_empty()
         && word
@@ -1491,96 +1486,6 @@ fn args_match(run: &Run, wanted: &[&str]) -> bool {
                 .is_some_and(|w| glob(same_name(want).as_bytes(), same_name(w).as_bytes()))
         }
     })
-}
-
-/// The files a recognizable shell write changes, beyond its redirections.
-fn written(run: &Run) -> Vec<String> {
-    let words = run.words();
-    let plain = |skip_values: &[&str]| -> Vec<String> {
-        let mut out = Vec::new();
-        let mut k = 0;
-        while k < words.len() {
-            let w = words[k];
-            if skip_values.contains(&w) {
-                k += 2;
-                continue;
-            }
-            if !w.starts_with('-') || w == "-" {
-                out.push(w.to_string());
-            }
-            k += 1;
-        }
-        out
-    };
-    let p = run.program.as_str();
-    match p {
-        "tee" | "rm" | "unlink" | "truncate" | "touch" | "sponge" | "mkdir" | "rmdir" | "chmod"
-        | "chown" | "shred" => plain(&["-s", "--size", "-m", "--mode", "-r", "--reference"]),
-        // sed and perl write every file they're given in place; the script among them names no file.
-        "sed" | "gsed" | "perl"
-            if words.iter().any(|w| {
-                w.starts_with("-i")
-                    || w.starts_with("--in-place")
-                    || (p != "sed" && w.starts_with("-pi"))
-                    || w.starts_with("-I")
-            }) =>
-        {
-            plain(&["-e", "-f", "--expression", "--file", "-l"])
-        }
-        "cp" | "mv" | "install" | "ln" | "rsync" | "ditto" => {
-            let all = plain(&[
-                "-t",
-                "--target-directory",
-                "-m",
-                "--mode",
-                "-o",
-                "-g",
-                "-S",
-                "--suffix",
-            ]);
-            let target = words
-                .iter()
-                .position(|w| *w == "-t" || *w == "--target-directory")
-                .and_then(|k| words.get(k + 1))
-                .map(|t| t.to_string());
-            let mut out: Vec<String> = Vec::new();
-            if let Some(t) = target {
-                out.push(t);
-            } else if let Some(last) = all.last() {
-                out.push(last.clone());
-            }
-            // A move takes its sources away too.
-            if p == "mv" {
-                out.extend(all.iter().take(all.len().saturating_sub(1)).cloned());
-            }
-            out
-        }
-        // A database client writes the database it opens.
-        "sqlite3" | "sqlite" | "litecli" | "sqlite-utils" | "duckdb" => {
-            plain(&["-cmd", "-init", "-separator", "-newline", "-nullvalue"])
-                .into_iter()
-                .take(1)
-                .collect()
-        }
-        "dd" => words
-            .iter()
-            .filter_map(|w| w.strip_prefix("of=").map(str::to_string))
-            .collect(),
-        "curl" | "wget" => {
-            let mut out = Vec::new();
-            for (k, w) in words.iter().enumerate() {
-                if matches!(*w, "-o" | "--output" | "-O" | "--output-document") {
-                    if let Some(f) = words.get(k + 1) {
-                        if !(p == "curl" && *w == "-O") {
-                            out.push(f.to_string());
-                        }
-                    }
-                }
-            }
-            out
-        }
-        _ => Vec::new(),
-    }
 }
 
 fn kills_by_name(run: &Run) -> bool {

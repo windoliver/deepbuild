@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: replay.test.ts builds deep-show (the full set) with cargo into this checkout's target/ and copies it out, as #1834's and #3036's files do" }

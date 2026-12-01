@@ -25,6 +25,7 @@ import { handleOf as ruleHandle, noticeText } from './rules.js';
 import { dropTestSettings, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
 import { shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
+import { ProcessVersions } from './process-versions.js';
 import { replay } from './replay.js';
 import { Waits, type HookSeen, type OpenCall, type Restored } from './waits.js';
 import { waiterHello } from './waiter-hello.js';
@@ -37,6 +38,7 @@ import { HostLinks } from './host-link.js';
 import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refuse, refusal, Refused, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scope, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { writeSynced } from './vfs.js';
+import { restoreShippedEntries, writeHookTables } from './guards.js';
 import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
@@ -245,6 +247,7 @@ class Hub {
   private off = false;
   /** The agents whose hook entries run a program that can't run, as the core's last check found (#993): their gates are watch-only. */
   private cantRun = new Set<string>();
+  private readonly versions = new ProcessVersions('codex', (session, text) => this.core.post({ op: 'line', session, agent: 'codex', text }));
   /** The published JSON-RPC methods: a deprecated one is served through its replacement, with a notice (#139). */
   private readonly adapter = contractAdapter(rpcTable());
   readonly start = ulid(Date.now());
@@ -317,7 +320,9 @@ class Hub {
     this.helloLine = line({ hello: 'deep-hub', start: this.start, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
     this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at));
     this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
-    // Read once before any hook, so a rules.json spoiled later can be written again as it was.
+    // Shipped entries back first (#3913), then read once before any hook, so a rules.json spoiled later is written again.
+    try { if (existsSync(join(this.root.dir, 'setup-finished.json'))) restoreShippedEntries(this.root.dir); } catch (error) { process.stderr.write(`deep hub: the shipped guard entries couldn't be written back to rules.json: ${(error as Error).message}\n`); }
+    try { writeHookTables(this.root.dir); } catch (error) { process.stderr.write(`deep hub: deep-hook's tool and agent tables couldn't be written into rules.json: ${(error as Error).message}\n`); }
     this.rules();
     this.server.on('connection', (sock) => this.accept(sock));
     // Out of descriptors, the accept loop keeps going: libuv sheds the connections it can't take, and the next one is served.
@@ -614,6 +619,7 @@ class Hub {
     if (person) meta.person = person;
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
+    if (meta.agent === 'codex' && meta.session && !meta.host) this.versionHeard(meta);
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
@@ -673,6 +679,13 @@ class Hub {
     else if (gated) void this.gateReply(conn, meta, gated, hold!, before?.data, ruled);
     else if (before) void this.extensionReply(conn, meta, before.data, hold!, ruled);
     else if (held !== null) void this.coreReply(conn, meta, held, ruled);
+  }
+
+  private versionHeard(meta: HookMeta): void {
+    this.versions.heard(meta.ppid, meta.session, meta.event === 'SessionStart');
+    const read = this.versions.read(meta.ppid);
+    if (read?.version) Object.assign(meta, { version: read.version, watchOnly: !read.covered });
+    else if (read) Object.assign(meta, { version: undefined, watchOnly: false });
   }
 
   /**
@@ -908,7 +921,8 @@ class Hub {
     // With DeepBuild off every gate is watch-only: a status answer shows beside the prompt, never in its place.
     const shown = reply && this.off && meta.event === 'UserPromptSubmit' && reply.block ? { ...(reply.context ? { context: reply.context } : {}), message: reply.block } : reply;
     const watch = meta.event === 'SessionStart' && !meta.watchOnly && meta.session && this.watches(meta.agent) ? [this.ticker(meta.session)] : undefined;
-    conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled);
+    const sent = (error?: Error | null) => { if (reply && meta.agent === 'codex') this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
+    conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
   }
 
   /**
@@ -1121,7 +1135,8 @@ class Hub {
       conn.role = value.hello;
       conn.name = value.hello;
       const peer = value.peer;
-      if (isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string') conn.peer = { pid: peer.pid as number, start: peer.start };
+      const named = isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string' ? { pid: peer.pid as number, start: peer.start } : undefined;
+      conn.peer = await (this.core.request({ op: 'cli-peer', fd: (conn.sock as unknown as { _handle?: { fd?: number } })._handle?.fd, named }) as Promise<Conn['peer']>).catch(() => named);
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'mcp') {

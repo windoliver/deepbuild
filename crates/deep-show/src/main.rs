@@ -24,6 +24,7 @@ mod entries;
 mod evidence;
 mod export;
 mod extended;
+mod extruded;
 mod familiar;
 mod fields;
 mod film;
@@ -55,6 +56,7 @@ mod logic;
 mod maps;
 mod matched;
 mod math_twins;
+mod mech;
 mod media;
 mod mixdown;
 mod modes;
@@ -558,6 +560,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
+        "export_plan" => return Some(Call::ExportPlan),
         "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
@@ -1260,7 +1263,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #542's in the text field and the scroll control's router.
                 || deep_canvas_input::text::PLANTED.contains(p)
                 || deep_canvas_input::scroll::PLANTED.contains(p)
-                || deep_canvas_scene3d::pointer::PLANTED.contains(p)
+                || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
                 || deep_canvas_marks::copy::PLANTED.contains(p)
@@ -2092,6 +2095,18 @@ fn modules(set: BuildSet) -> Vec<Module> {
         }
         out.retain(|m| !gone.contains(&m.manifest.name));
     }
+    #[cfg(feature = "test-export-needs-scene3d")]
+    for m in &mut out {
+        if m.manifest.name == "export" {
+            m.manifest.depends_on.insert(
+                "scene3d".into(),
+                deep_canvas::registry::Dependency {
+                    range: deep_canvas::registry::Range::parse("*").expect("a range"),
+                    optional: false,
+                },
+            );
+        }
+    }
     // #485's planted layout: effects declares gpu.output@1, which the core then leaves to it.
     #[cfg(feature = "test-gpu-output-in-effects")]
     for m in &mut out {
@@ -2393,7 +2408,7 @@ pub fn shipped_manifests() -> Vec<deep_canvas::registry::Manifest> {
 fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, Box<SealError>> {
     let started = Instant::now();
     hub::SEAL_RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut held = modules(build_set());
+    let mut held = physics::ordered(modules(build_set()));
     // #221: marks2d with a planted relation solve, whose entries the constraint kit refuses.
     if let Some(StartPlanted::Relations(p)) = planted {
         for m in held.iter_mut().filter(|m| m.manifest.name == "marks2d") {
@@ -2726,7 +2741,7 @@ fn clock_ms() -> f64 {
 fn main() {
     // #225: the check times each vector field's integration by this host's clock.
     deep_canvas_marks::vector_field::time_with(Some(clock_ms));
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = logic::started(std::env::args().skip(1).collect());
     let command = args.first().cloned().unwrap_or_default();
     // #402: the terminal side on the wall clock, and a terminal's panel host; neither seals.
     match command.as_str() {
@@ -2771,7 +2786,7 @@ fn main() {
         let _ = out.flush();
         std::process::exit(code);
     }
-    let Ok((fault, costs, cache)) = start_args(&args) else {
+    let Ok((fault, costs, cache)) = start_args(&physics::register_first(&args)) else {
         let _ = writeln!(out, "{}", bad_input());
         std::process::exit(2);
     };

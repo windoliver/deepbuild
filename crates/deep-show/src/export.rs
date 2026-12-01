@@ -845,6 +845,23 @@ pub(crate) fn no_software_adapter() -> Value {
         "why": "no software adapter opens in this build (#230); the frames draw and hash on the GPU only"})
 }
 
+pub(crate) fn adapter_named(a: &wgpu::AdapterInfo) -> Value {
+    json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
+        "software": a.device_type == wgpu::DeviceType::Cpu})
+}
+
+pub(crate) fn bundled_adapter_removed() -> Option<Value> {
+    let refusal = deep_gpu::seam::pick(&deep_gpu::seam::Startup::default()).err()?;
+    let adapter = (refusal.code == "software_adapter_missing")
+        .then_some(refusal.adapter)
+        .flatten()?;
+    Some(
+        json!({"outcome": "blocked", "state": "BLOCKED", "code": "software_adapter_unavailable", "adapter": adapter,
+        "frames_drawn": 0, "frames_hashed": 0,
+        "issues": [{"code": "software_adapter_unavailable", "severity": "error", "adapter": adapter, "what": refusal.reason}]}),
+    )
+}
+
 mod run;
 
 impl Hub<'_> {
@@ -876,8 +893,13 @@ impl Hub<'_> {
 
     /// `frame_hash`: the export's GPU hash pass on BGRA8 frames from the evidence store, each
     /// its own BLAKE3.
+    pub(crate) fn draws_on_software_adapter(&mut self) -> bool {
+        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone());
+        adapter.is_some_and(|a| a.device_type == wgpu::DeviceType::Cpu)
+    }
+
     pub fn frame_hash(&mut self, frames: &[([u32; 2], String)], software: bool) -> Value {
-        if software {
+        if software && !self.draws_on_software_adapter() {
             return no_software_adapter();
         }
         let mut hashes = Vec::new();
@@ -896,7 +918,8 @@ impl Hub<'_> {
         let adapter = self
             .gpu3()
             .and_then(|g| g.device().adapter.as_ref().map(|a| a.name.clone()));
-        json!({"outcome": "hashed", "hashes": hashes, "adapter": {"name": adapter, "software": false}})
+        let software = self.draws_on_software_adapter();
+        json!({"outcome": "hashed", "hashes": hashes, "adapter": {"name": adapter, "software": software}})
     }
 
     /// One BGRA8 frame's BLAKE3 through the export's GPU pass.

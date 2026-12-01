@@ -129,11 +129,13 @@ impl<'a> Hub<'a> {
             .ops
             .iter()
             .map(|o| {
-                (
-                    o.key.clone(),
-                    json!({"module": o.module, "phase": o.op.phase, "reads": o.op.reads, "writes": o.op.writes,
-                           "thread_safe": !o.op.serial}),
-                )
+                let mut listed = json!({"module": o.module, "phase": o.op.phase, "reads": o.op.reads, "writes": o.op.writes,
+                           "thread_safe": !o.op.serial, "parallel": "none"});
+                if let Some(blocks) = o.op.blocks {
+                    listed["parallel"] = json!("fixed_blocks");
+                    listed["blocks"] = json!(blocks);
+                }
+                (o.key.clone(), listed)
             })
             .collect();
         // #379: every render pass the build registers, and every operator's and pass's cost
@@ -404,6 +406,9 @@ impl<'a> Hub<'a> {
                        "key": n.key, "result": n.result, "run": n.run.name(), "thread": n.thread});
                 if e.debug_text {
                     node["debug"] = debug_digest(&n.values);
+                }
+                if let Some(blocks) = &n.blocks {
+                    node["blocks"] = json!(blocks);
                 }
                 node
             })
@@ -879,6 +884,10 @@ impl<'a> Hub<'a> {
             // #1732: the solves of each arrangement this frame ran, from the scheduler's nodes.
             frame["solves"] = solves(&self.sched, &self.sessions[&f.doc], revised_now);
             frame["remaps"] = remaps(&self.sched, &self.sessions[&f.doc]);
+            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step);
+            if let Some(all) = frame["remaps"].as_array_mut() {
+                all.extend(appeared);
+            }
             if let (Some(before), Some(doc)) = (&before, self.sessions[&f.doc].document()) {
                 let after = crate::timings::mappings(&self.sched, &self.sessions[&f.doc]);
                 let kept = &self.compares.borrow();
@@ -1205,6 +1214,33 @@ fn remaps(
         );
     }
     Value::Array(out)
+}
+
+fn row_updates(
+    sched: &deep_canvas::schedule::Scheduler<'_>,
+    session: &deep_canvas::schedule::Session,
+    t: i64,
+    since: i64,
+) -> Vec<Value> {
+    use deep_canvas_motion::rows::{sets, shown_params};
+    let held = session.value(sched, "motion.program", None);
+    let program = held
+        .as_ref()
+        .and_then(|v| v.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>());
+    let Some(program) = program else {
+        return Vec::new();
+    };
+    let count = |at: i64, set: &str| {
+        shown_params(&program, set, at).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
+    };
+    let update = |set: &&str| {
+        let before = count(since, set);
+        let started = std::time::Instant::now();
+        let now = count(t, set);
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        json!({"set": set, "rows": now.saturating_sub(before), "ms": ms})
+    };
+    sets(&program).iter().map(update).collect()
 }
 
 fn solves(

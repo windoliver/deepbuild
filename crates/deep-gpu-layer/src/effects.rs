@@ -829,6 +829,7 @@ pub fn family(gpu: &str) -> String {
         Some(2) => "apple8".into(),
         Some(3 | 4) => "apple9".into(),
         Some(k) => format!("apple{}", k + 5),
+        None if gpu.starts_with("llvmpipe") => "llvmpipe".into(),
         None => "unknown".into(),
     }
 }

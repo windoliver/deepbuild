@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::geometry_audit::{Change, Config, Fault, PartOf, Seat, Shape, Solid, V3};
+use deep_canvas::geometry_audit::{Change, Config, Fault, Motion, PartOf, Seat, Shape, Solid, V3};
 use deep_canvas::interval::Iv;
 use deep_canvas_motion::program::{Program, TRANSFORM};
 use deep_canvas_scene3d::scene::{self, Affine3};
@@ -286,6 +286,30 @@ pub(crate) fn solids_at(
                     seat_of(item, numbers, m, mesh.bounds(), boundary_edges(&mesh, m)),
                 )
             }
+            "mesh.asset@1" => {
+                let sha = item.pointer("/params/sha256").and_then(Value::as_str);
+                let Some(skin) = sha.and_then(crate::extruded::kept) else {
+                    continue;
+                };
+                let hangs = item.get("parent").and_then(Value::as_str);
+                let instance =
+                    hangs.filter(|p| id.strip_prefix(p).is_some_and(|r| r.starts_with('.')));
+                out.push(Solid {
+                    id: id.clone(),
+                    shapes: skin
+                        .iter()
+                        .map(|s| deep_canvas_scene3d::shapes::placed(s, m))
+                        .collect(),
+                    ends: Vec::new(),
+                    moved: moved.contains(id),
+                    seat: None,
+                    part_of: Some(PartOf {
+                        item: instance.unwrap_or(id).to_string(),
+                        joints: Vec::new(),
+                    }),
+                });
+                continue;
+            }
             // #1219: a timber hall's items enter with their true shapes: a bay frame and a
             // bracket set each one solid, a roof on a frame one solid per part,
             // `<item>#<part>`, so a rafter in a purlin or a tile in a ridge is an overlap.
@@ -408,6 +432,170 @@ pub(crate) fn reach_over(
         iv.is_bounded().then_some(iv.hi - iv.lo)
     };
     reach(&stretched, t, &program, solids, &spread)
+}
+
+fn affine_in(driver: &Value, control: &str) -> bool {
+    use deep_canvas::document::packs::ExprStep;
+    let plain = driver.get("range").is_none() && driver.get("fallback").is_none();
+    let steps = driver["expr"].as_str().filter(|_| plain);
+    let Some(Ok(steps)) = steps.map(deep_canvas::document::packs::postfix) else {
+        return false;
+    };
+    let swept = format!("controls/{control}/value");
+    let mut varies: Vec<bool> = Vec::new();
+    for step in steps {
+        match step {
+            ExprStep::Num(_) => varies.push(false),
+            ExprStep::Name(name) => match driver["vars"].get(&name).and_then(Value::as_str) {
+                Some(source) if source == swept => varies.push(true),
+                Some("time") => varies.push(false),
+                Some(source) if !source.contains('/') && source.contains('.') => varies.push(false),
+                None if name == "pi" || name == "tau" => varies.push(false),
+                _ => return false,
+            },
+            ExprStep::Neg => {}
+            ExprStep::Bin(op) => {
+                let (Some(right), Some(left)) = (varies.pop(), varies.pop()) else {
+                    return false;
+                };
+                let affine = match op {
+                    '+' | '-' => true,
+                    '*' => !(left && right),
+                    '/' => !right,
+                    _ => !left && !right,
+                };
+                if !affine {
+                    return false;
+                }
+                varies.push(left || right);
+            }
+            ExprStep::Call(_, count) => {
+                let from = varies.len().saturating_sub(count);
+                if varies.drain(from..).any(|v| v) {
+                    return false;
+                }
+                varies.push(false);
+            }
+        }
+    }
+    true
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Moving {
+    Still,
+    Uniformly,
+    Otherwise,
+}
+
+fn moving(doc: &Value, program: &Program, control: &str, item: &str) -> Moving {
+    let Some(i) = program.items.iter().position(|x| x == item) else {
+        return Moving::Still;
+    };
+    let slots = i * TRANSFORM..(i + 1) * TRANSFORM;
+    if !program.writes(slots.clone()) {
+        return Moving::Still;
+    }
+    let onto = |d: &Value, field: &str| {
+        let target = d["target"].as_str().unwrap_or_default();
+        let axis = target.strip_prefix(&format!("items/{item}/at/{field}/"));
+        axis.is_some_and(|k| k.parse::<usize>().is_ok())
+    };
+    let mut rest = doc.clone();
+    let mut turns = 0;
+    if let Some(drivers) = rest.get_mut("drivers").and_then(Value::as_object_mut) {
+        drivers.retain(|_, d| {
+            let own = (onto(d, "pos") || onto(d, "rot")) && affine_in(d, control);
+            turns += usize::from(own && onto(d, "rot"));
+            !own
+        });
+    }
+    let others = rest.as_object().and_then(|m| Program::compile(m).ok());
+    match others {
+        Some(p) if turns <= 1 && !p.writes(slots) => Moving::Uniformly,
+        _ => Moving::Otherwise,
+    }
+}
+
+fn motion_between(from: &(Value, Affine3), to: &(Value, Affine3), width: f64) -> Option<Motion> {
+    let turned = |k: usize| {
+        let at = |v: &Value| v["at"]["rot"][k].as_f64().unwrap_or(0.0);
+        (at(&to.0) - at(&from.0)).abs()
+    };
+    let (ma, mb) = (&from.1, &to.1);
+    let square = (0..3).all(|i| {
+        (0..3).all(|j| {
+            let along: f64 = (0..3).map(|k| ma[k][i] * ma[k][j]).sum();
+            (along - f64::from(u8::from(i == j))).abs() < 1e-9
+        })
+    });
+    if !square || (0..3).any(|k| turned(k) > 170.0) || width <= 0.0 {
+        return None;
+    }
+    let r = |i: usize, j: usize| -> f64 { (0..3).map(|k| mb[i][k] * ma[j][k]).sum() };
+    let angle = ((r(0, 0) + r(1, 1) + r(2, 2) - 1.0) / 2.0)
+        .clamp(-1.0, 1.0)
+        .acos();
+    let about = [r(2, 1) - r(1, 2), r(0, 2) - r(2, 0), r(1, 0) - r(0, 1)];
+    let w = match angle.sin() {
+        sine if sine.abs() < 1e-12 => [0.0; 3],
+        sine => about.map(|x| x / (2.0 * sine) * angle / width),
+    };
+    Some(Motion {
+        c: [ma[0][3], ma[1][3], ma[2][3]],
+        v: [0, 1, 2].map(|k| (mb[k][3] - ma[k][3]) / width),
+        w,
+    })
+}
+
+pub(crate) fn moves_over(
+    doc: &Value,
+    id: &str,
+    a: f64,
+    b: f64,
+    t: i64,
+    solids: &[Solid],
+) -> Vec<Option<Motion>> {
+    const STILL: Motion = Motion {
+        c: [0.0; 3],
+        v: [0.0; 3],
+        w: [0.0; 3],
+    };
+    let Some(program) = doc.as_object().and_then(|m| Program::compile(m).ok()) else {
+        return vec![None; solids.len()];
+    };
+    let mut known: std::collections::BTreeMap<String, Moving> = Default::default();
+    let mut placed: Option<[Vec<(String, Value, Affine3)>; 2]> = None;
+    solids
+        .iter()
+        .map(|s| {
+            let owner = s.id.split('#').next().unwrap_or(&s.id);
+            let mut movers = Vec::new();
+            for m in chain(doc, owner) {
+                let how = *known
+                    .entry(m.clone())
+                    .or_insert_with(|| moving(doc, &program, id, &m));
+                match how {
+                    Moving::Still => {}
+                    Moving::Uniformly => movers.push(m),
+                    Moving::Otherwise => return None,
+                }
+            }
+            let mover = match movers.as_slice() {
+                [] => return Some(STILL),
+                [one] => one,
+                _ => return None,
+            };
+            let ends = placed.get_or_insert_with(|| {
+                [a, b].map(|v| scene::placed_at(&with_control(doc, id, v), t).unwrap_or_default())
+            });
+            let at = |k: usize| {
+                let found = ends[k].iter().find(|(item, _, _)| item == mover);
+                found.map(|(_, held, world)| (held.clone(), *world))
+            };
+            motion_between(&at(0)?, &at(1)?, b - a)
+        })
+        .collect()
 }
 
 /// How far any point of each part can move over the flicks `[a, b]` as the document plays.
@@ -1055,11 +1243,18 @@ impl Audit<'_> {
                             }
                             reach_over(doc, &id, a, b, t0, solids)
                         };
-                        let swept = deep_canvas::geometry_audit::sweep(
+                        let mut uniform = |a: f64, b: f64, solids: &[Solid]| {
+                            if !continuous || self.samples_only {
+                                return vec![None; solids.len()];
+                            }
+                            moves_over(doc, &id, a, b, t0, solids)
+                        };
+                        let swept = deep_canvas::geometry_audit::sweep_moving(
                             &vs,
                             &cfg,
                             &mut state_at,
                             &mut bound,
+                            &mut uniform,
                         );
                         out.not_run.extend(failed);
                         for (v, faults) in &swept.failed {
@@ -1219,6 +1414,18 @@ impl crate::hub::Hub<'_> {
                 let mut drawn = revision.drawn;
                 if drawn.get("size").is_none() {
                     drawn["size"] = json!([640, 480]);
+                }
+                for item in drawn["items"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|m| m.values())
+                {
+                    let sha = item.pointer("/params/sha256").and_then(Value::as_str);
+                    if let Some(sha) = sha.filter(|_| item["kind"] == "mesh.asset@1") {
+                        crate::extruded::skin(sha, || {
+                            crate::evidence::read(&self.scenario.evidence, sha)
+                        });
+                    }
                 }
                 let assemblies_at_rest =
                     self.planted(crate::hub::Planted::SweepPosesAssembliesAtRest);

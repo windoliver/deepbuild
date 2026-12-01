@@ -58,7 +58,7 @@ pub const SIDECAR_KEYS: [&str; 9] = [
     "inputs",
     "at_times",
 ];
-pub const CHECK_KEYS: [&str; 13] = [
+pub const CHECK_KEYS: [&str; 17] = [
     "kind",
     "probe",
     "at_times",
@@ -72,6 +72,10 @@ pub const CHECK_KEYS: [&str; 13] = [
     "instruments",
     // logic.tuning's catalog records by hash, which a verdict reads from the store (#194).
     "catalogs",
+    "count_peak",
+    "bounds",
+    "overdraw",
+    "gpu_ms",
     "entry",
     "loudness",
 ];
