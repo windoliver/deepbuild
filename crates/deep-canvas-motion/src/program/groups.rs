@@ -780,12 +780,15 @@ impl Program {
                 &format!("{path}/from"),
             )?;
             // The payload fields its columns name.
+            let names_control = |c: &&str| controls.is_some_and(|all| all.contains_key(*c));
             let fields: Vec<&str> = rows
                 .get("columns")
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
                 .filter_map(|(_, c)| c.as_str())
+                .filter(|c| !names_control(c))
+                .map(|c| c.split('.').next().unwrap_or(c))
                 .collect();
             let entries = self
                 .occurrences(&filter, doc, &format!("items/{id}"), &fields)?
