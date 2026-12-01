@@ -24,8 +24,8 @@
   "crates/deep-gpu-layer/src/live.rs": 3111,
   "crates/deep-gpu-layer/src/view3d.rs": 2108,
   "crates/deep-hook/src/main.rs": 1701,
-  "crates/deep-hook/src/matcher.rs": 1958,
-  "crates/deep-hook/src/shell.rs": 2518,
+  "crates/deep-hook/src/matcher.rs": 1869,
+  "crates/deep-hook/src/shell.rs": 2470,
   "crates/deep-marks-render/src/macos.rs": 2800,
   "crates/deep-marks-render/src/raster.rs": 1667,
   "crates/deep-replica/src/drive/mod.rs": 2235,
@@ -34,6 +34,6 @@
   "crates/deep-show/src/hub.rs": 2405,
   "crates/deep-show/src/main.rs": 2879,
   "packages/asks/src/index.ts": 2040,
-  "packages/extension-host/src/host.ts": 3074,
+  "packages/extension-host/src/host.ts": 3058,
   "packages/hub/src/core.ts": 2607
 }

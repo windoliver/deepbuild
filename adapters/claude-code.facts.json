@@ -1,5 +1,5 @@
 {
-  "schema": "adapter.facts@9",
+  "schema": "adapter.facts@12",
   "versions": ["2.1.299", "2.1.304", "2.1.308"],
   "agent": "claude",
   "hookTimeouts": {
@@ -737,7 +737,8 @@
             "agent_type": "string",
             "error_details": "any",
             "last_assistant_message": "string"
-          }
+          },
+          "values": { "error": ["rate_limit", "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "invalid_request", "model_not_found", "server_error", "max_output_tokens", "cloud_credential_error", "unknown"] }
         },
         "FileChanged": {
           "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "event": "string" },
@@ -1068,7 +1069,7 @@
     "conformance": "claude/stop/cause-and-usage",
     "turn": { "payload": "prompt_id", "transcript": "promptId", "elsewhere": "agent_id" },
     "cause": {
-      "readBy": "the first that names a cause: the StopFailure payload's error, then an API error entry of the turn (isApiErrorMessage, its error taking the same values), never the agent's text; Claude Code's hooks reference lists the values; billing_error, a spend limit or credits run out, is a rate limit (the hub places it as yours to raise, #85), and server_error, which is what a refused connection, an unknown host or a request timeout reads as (recorded live on 2.1.308), a timeout; it records rate limits only as those errors, with no reset time in any field, so at a rate_limit stop the hub reads the account's newest window reading: a window at or above 95% used with its reset still ahead makes the stop plan_window_spent with that reset, the later one when two qualify, and any other rate_limit stop, and every overloaded one, stays rate_limited (#1532); a value not listed, and a stop nothing names a cause for, is unknown",
+      "readBy": "the first that names a cause: the StopFailure payload's error, then an API error entry of the turn (isApiErrorMessage, its error taking the same values), never the agent's text; Claude Code's hooks reference lists the values; billing_error, a spend limit or credits run out, is a rate limit (the hub places it as yours to raise, #85), and server_error, which is what a refused connection, an unknown host or a request timeout reads as (recorded live on 2.1.308), a timeout; it records rate limits only as those errors, with no reset time in any field, so at a rate_limit stop the hub reads the account's newest window reading: a window at or above 95% used with its reset still ahead makes the stop plan_window_spent with that reset, the later one when two qualify, and any other rate_limit stop, and every overloaded one, stays rate_limited (#1532); every value the hooks reference lists for the error at a version (events.versions, StopFailure values) has its row here, and one whose cause stays unknown says why under reasons (#3160), and names no cause, so the search goes on to the next record; a value not listed, and a stop nothing names a cause for, is unknown",
       "payload": {
         "field": "error",
         "values": {
@@ -1076,8 +1077,22 @@
           "overloaded": "rate_limited",
           "authentication_failed": "sign_in_required",
           "oauth_org_not_allowed": "sign_in_required",
+          "account_on_hold": "unknown",
           "billing_error": "rate_limited",
-          "server_error": "timed_out"
+          "invalid_request": "unknown",
+          "model_not_found": "unknown",
+          "server_error": "timed_out",
+          "max_output_tokens": "unknown",
+          "cloud_credential_error": "unknown",
+          "unknown": "unknown"
+        },
+        "reasons": {
+          "account_on_hold": "an account on hold is cleared only with Anthropic, and no cause in the closed set names it, so the hub asks you as for any stop it can't place",
+          "invalid_request": "the API refused the request as malformed, which a prompt past the context window and a tool schema it rejects both read as; no session has been recorded ending on its context limit (#3160's first criterion), so neither cause is read from this value alone",
+          "model_not_found": "no cause in the closed set names a model the account can't reach",
+          "max_output_tokens": "the answer was cut at its output cap, not its context window, and no cause in the closed set names that",
+          "cloud_credential_error": "a cloud provider's credentials failed, not the agent's own sign-in, so sign_in_required's probe can't clear it",
+          "unknown": "Claude Code itself names no cause"
         }
       },
       "errors": {
@@ -1088,8 +1103,14 @@
           "overloaded": "rate_limited",
           "authentication_failed": "sign_in_required",
           "oauth_org_not_allowed": "sign_in_required",
+          "account_on_hold": "unknown",
           "billing_error": "rate_limited",
-          "server_error": "timed_out"
+          "invalid_request": "unknown",
+          "model_not_found": "unknown",
+          "server_error": "timed_out",
+          "max_output_tokens": "unknown",
+          "cloud_credential_error": "unknown",
+          "unknown": "unknown"
         }
       },
       "otherwise": "unknown"
@@ -1112,6 +1133,29 @@
       "exact": true,
       "model": { "record": "message.model" }
     }
+  },
+  "jobResult": {
+    "readBy": "a headless job's result line names how its turn ended in terminal_reason (#3160): a reason its version lists under stops means the turn gave no answer, so the job is stopped with that cause whatever is_error says, and its text is not its result; its mapped cause comes before the unknown that is_error or an API error entry gives it, never before a named one; a line with no reason, a reason its version doesn't list and a version with no entry leave the job to is_error as before, since the record has no field yet for a reason read unverified",
+    "conformance": "claude/jobResult/reason-stops-job",
+    "field": "terminal_reason",
+    "versions": {
+      "2.1.308": {
+        "stops": {
+          "blocking_limit": "context_overflow",
+          "prompt_too_long": "context_overflow",
+          "rapid_refill_breaker": "context_overflow",
+          "image_error": "unknown",
+          "model_error": "unknown",
+          "api_error": "unknown",
+          "malformed_tool_use_exhausted": "unknown",
+          "budget_exhausted": "unknown",
+          "structured_output_retry_exhausted": "unknown",
+          "tool_deferred_unavailable": "unknown",
+          "turn_setup_failed": "unknown"
+        }
+      }
+    },
+    "source": "read from Claude Code 2.1.316's and 2.1.317's own programs on Nov 30 2026, not from a run: the result line's terminal_reason takes one of nineteen values, the program sets is_error for the eleven under stops and not for the other eight (aborted_streaming, aborted_tools, stop_hook_prevented, hook_stopped, tool_deferred, max_turns, background_requested and completed), and its own reading of a turn's end takes blocking_limit, prompt_too_long and rapid_refill_breaker as a context limit; 2.1.308's program was not on this machine, so its list is the later programs' until #3160's recorded job confirms it"
   },
   "toolKinds": {
     "readBy": "a tool call's kind (shell, read, edit, write, search, fetch, mcp or unknown, which guards treat as change), by tool name, then by name prefix; deep_query changes nothing, so it is a read (#1801)",

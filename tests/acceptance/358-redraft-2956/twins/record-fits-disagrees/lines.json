@@ -1,0 +1,12 @@
+{
+  "docs/spikes/358/record.json": [
+    {
+      "find": [
+        "  \"fits\": true"
+      ],
+      "wrong": [
+        "  \"fits\": false"
+      ]
+    }
+  ]
+}

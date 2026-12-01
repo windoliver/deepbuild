@@ -307,6 +307,7 @@ fn main() {
             "keyed_on_width" => cache::plant(Planted::WidthKeyed),
             "key_without_font" => cache::plant(Planted::Fontless),
             "whole_text" => cache::plant(Planted::WholeText),
+            "cuts_wrapped_label" => cache::plant(Planted::CutsWrappedLabel),
             _ => {
                 writeln!(out, "{}", bad_input()).expect("stdout");
                 std::process::exit(2);
