@@ -152,6 +152,13 @@ export class LogReads {
     // later log_pos, so it is live however soon it lands.
     await this.o.settled();
     const head = Number(((await this.o.raw('SELECT coalesce(max(log_pos), 0) AS head FROM events')) as { head: number }[])[0]!.head);
+    // A cursor is always a log_pos the log held when it was handed out, and the log keeps every event it made durable
+    // (#3924): one it lacks was a stream event a power cut dropped after a frame carried it, so what the reader holds
+    // past it may be gone too, and it reads a fresh snapshot instead of resuming.
+    if (after > 0 && !(await this.o.raw('SELECT 1 FROM events WHERE log_pos = ?', [after])).length) {
+      if (this.subscribers.get(sub) === s) this.subscribers.delete(sub);
+      return { head, snapshot: true };
+    }
     const [behind] = (await this.o.raw(`SELECT count(*) AS n, coalesce(sum(octet_length(json)), 0) AS bytes FROM (SELECT ${EVENT_TEXT} AS json FROM events WHERE log_pos > ? AND log_pos <= ?${where.sql}${this.o.ownerSeen()} ORDER BY log_pos LIMIT ?)`, [after, head, ...where.values, REPLAY_EVENTS + 1])) as { n: number; bytes: number }[];
     if (behind!.n > REPLAY_EVENTS || behind!.bytes > REPLAY_BYTES) {
       if (this.subscribers.get(sub) === s) this.subscribers.delete(sub);
