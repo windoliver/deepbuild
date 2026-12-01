@@ -88,7 +88,7 @@ const PARAMS: [(&str, &str); 28] = [
         "profile",
         "{arrays: {name → {type, count?: u32}}, request: name}",
     ),
-    ("settings", "{name → default number}"),
+    ("settings", "{name → number}"),
     (
         "preview",
         "{reads?: [control ID | path], writes?: {name → {type, count?: u32}}}",
@@ -517,6 +517,10 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     let reads = crate::play::world_reads(doc);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
+    }
+    let lists = crate::play::occurrence_reads(doc);
+    if !lists.is_empty() {
+        piece["occurrence_reads"] = json!(lists);
     }
     // A service answers on the document's worlds, so a piece that asks one is the document's.
     let key = match asks {

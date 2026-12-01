@@ -1,0 +1,23 @@
+{
+  "builder": {
+    "image": "rust:1.99.1-bookworm",
+    "digest": {
+      "linux/amd64": "sha256:4715c3ad743951a3cea90e8b432f2a17e0ef5f3f3c3abf75108879e783b396f0",
+      "linux/arm64": "sha256:e566673f94ee3013baae79d08125b5ca1e66e9be2db8d4e07f2e4f81b5b99807"
+    }
+  },
+  "runtime": {
+    "image": "debian:trixie-slim",
+    "digest": {
+      "linux/amd64": "sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d",
+      "linux/arm64": "sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b"
+    }
+  },
+  "node": {
+    "version": "24.22.0",
+    "sha256": {
+      "arm64": "fef00bb4d36e1c50104a9775a10359beee98f162b4104dd12472c75065c6a143",
+      "x64": "cc2f601cee82d9a5a233302fe307abc600727035fd7d2c3a3571755989e95008"
+    }
+  }
+}

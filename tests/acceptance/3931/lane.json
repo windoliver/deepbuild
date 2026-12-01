@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: climb.test.ts builds deep-gpu with --features test-meter with cargo into this checkout's target/ and copies it out, then runs the live call on the noop backend and the virtual clock" }

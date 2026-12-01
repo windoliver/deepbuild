@@ -65,7 +65,7 @@ export interface Refusal { ask: string; resolver: string; decision: string | nul
  */
 export type AsksPlant = 'decision-exists-only'
   | 'origin-from-agent-message' | 'first-recipient-origin' | 'rule-by-recipient-kind' | 'push-target-as-repo' | 'wider-scope-offered'
-  | 'asks-without-tool-before' | 'route-by-words' | HoldPlant;
+  | 'asks-without-tool-before' | 'route-by-words' | 'continues-before-reset' | HoldPlant;
 /**
  * #1101's planted wrong programs of the hold, which the hub passes on: a yes that starts its step at the click, an Undo
  * that lets the step run anyway or closes the ask as declined, a hub that runs held steps when it starts again, a batch
@@ -212,6 +212,7 @@ export interface Ask {
   next?: string | null;
   by?: string;
   consulting?: true;
+  reopened?: true;
 }
 
 /**
@@ -223,3 +224,6 @@ export interface HeldDecision {
   handle: string; key: string; scope: string; answer: string; ask: string; state: RuleState;
   kind: string; subject: Obj | null; bound: number | null; overruled: Set<string>; pos: number;
 }
+
+export interface WindowReading { used: number; resets: number | null; at: number }
+export type WindowReadings = Iterable<[string, WindowReading]>;

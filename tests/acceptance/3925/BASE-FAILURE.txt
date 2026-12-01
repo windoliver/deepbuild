@@ -1,0 +1,144 @@
+#3925's acceptance suite, run at the base af92a2df95496c690554b45f69a18668f384c47e (origin/main; no implementation;
+only tests/acceptance/3925/ untracked).
+
+Machine: macOS 27.2; Node v24.22.0; vitest 5.0.5. Load averages 23.35 28.97 18.79 when the run ended. The suite measures
+no time and the test reached no timeout. Nothing was built for it; node node_modules/typescript/bin/tsc --noEmit -p
+tests/acceptance/3925 exits 0.
+
+Run once, as delivered (2026-11-30, exit 1; the checkout's path is written <checkout>):
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/3925/order.test.ts
+
+The one test fails at its own assertion (order.test.ts:101), for the reason the issue gives: 1,280 combinations, 1,184
+agree, 96 differ: 64 read "needs you" and 32 read "stuck" where the design says "flagged".
+
+---- output ----
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/3925/order.test.ts (1 test | 1 failed) 69ms
+   × #3925.e64e724f packages/hub/src/status.ts (TABLE) and the design's precedence list agree on all 1,280 fact combinations (0 mismatches) 10ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3925/order.test.ts > #3925.e64e724f packages/hub/src/status.ts (TABLE) and the design's precedence list agree on all 1,280 fact combinations (0 mismatches)
+AssertionError: 1280 combinations checked: 1184 agree with the design's order, 96 differ
+- 32 read "stuck" where the design says "flagged"
+- 64 read "needs you" where the design says "flagged"
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, claim FAIL
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, claim BLOCKED
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, claim INVALID
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, claim INCONCLUSIVE
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, claim stale
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, claim unjudged
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, claim PASS
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, claim FAIL
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, claim BLOCKED
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, claim INVALID
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, claim INCONCLUSIVE
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, claim stale
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, claim unjudged
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, claim PASS
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due, claim FAIL
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due, claim BLOCKED
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due, claim INVALID
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due, claim INCONCLUSIVE
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due, claim stale
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due, claim unjudged
+decide reads "stuck" where the design says "flagged": process gone, status working, hooks can't run, promised check due, claim PASS
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due, claim FAIL
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due, claim BLOCKED
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due, claim INVALID
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due, claim INCONCLUSIVE
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due, claim stale
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due, claim unjudged
+decide reads "stuck" where the design says "flagged": process gone, status waiting, hooks can't run, promised check due, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, promised check due, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, promised check due, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status working, words stalled or timed out, hooks can't run, promised check due, claim PASS
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due, claim FAIL
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due, claim BLOCKED
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due, claim INVALID
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due, claim INCONCLUSIVE
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due, claim stale
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due, claim unjudged
+decide reads "needs you" where the design says "flagged": process gone, status waiting, words stalled or timed out, hooks can't run, promised check due, claim PASS: expected 96 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 96
+
+ ❯ tests/acceptance/3925/order.test.ts:101:33
+     99|     ...differ,
+    100|   ].join('\n');
+    101|   expect(differ.length, report).toBe(0);
+       |                                 ^
+    102| });
+    103|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  12:24:19
+   Duration  558ms (transform 68%, import 16%, tests 14%, setup 1%)
+

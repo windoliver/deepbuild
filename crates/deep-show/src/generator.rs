@@ -329,12 +329,32 @@ impl Hub<'_> {
                 continue;
             }
             let list = sp.pointer("/on/list").and_then(Value::as_str).unwrap_or("");
-            let material = self.material_of(d, &bound, list);
+            let one = self.material_of(d, &bound, list);
+            let world = list.strip_suffix(".occurrences");
+            let of_a_world = world.is_some_and(|w| d.pointer(&format!("/worlds/{w}")).is_some());
+            let by_tag = of_a_world && !self.module_planted_is(FIRST_COLLECTION);
+            let mut tagged: Vec<Option<String>> = bound.values().cloned().map(Some).collect();
+            tagged.dedup();
             let mut play = Vec::new();
-            for (t, entry) in templates(&sp)
+            let taken: Vec<(Value, Value)> = (templates(&sp))
                 .map(|(t, e)| (t.clone(), e.clone()))
-                .collect::<Vec<_>>()
-            {
+                .collect();
+            let alone = |job: &str| job.strip_prefix("foley.").is_some_and(|a| !a.contains('.'));
+            let each = taken.iter().flat_map(|(t, entry)| {
+                let by_action = t
+                    .get("src")
+                    .and_then(generator_of)
+                    .is_some_and(|g| alone(g.0));
+                let materials = match by_tag && by_action && !tagged.is_empty() {
+                    true => tagged.clone(),
+                    false => vec![one.clone()],
+                };
+                let tags = by_tag && by_action;
+                materials
+                    .into_iter()
+                    .map(move |m| (t.clone(), entry.clone(), m, tags))
+            });
+            for (t, entry, material, tags) in each.collect::<Vec<_>>() {
                 let Some((job, output)) = t.get("src").and_then(generator_of) else {
                     play.push(entry);
                     continue;
@@ -342,6 +362,10 @@ impl Hub<'_> {
                 let whose = format!("spawn {sid}");
                 let (job, outputs) =
                     self.job_assets(d, job, output, material.as_deref(), &whose)?;
+                let mut entry = entry;
+                if let (true, Some(m)) = (tags, &material) {
+                    entry["material"] = json!(m);
+                }
                 let take = |name: &str, level: Value| -> Result<Value, Value> {
                     let sha = outputs.get(name).ok_or_else(|| {
                         bad(format!("{whose}: the job {job} has no output {name}"))

@@ -210,6 +210,14 @@ function rewriteRules(dir: string, change: (current: Obj & { entries: Obj }) => 
   if (changed) writeSynced(file, Buffer.from(`${JSON.stringify({ ...current, ...changed }, null, 2)}\n`));
 }
 
+export function restoreShippedEntries(dir: string): void {
+  const { entries: shipped } = shippedRules();
+  rewriteRules(dir, ({ entries }) => {
+    const missing = Object.keys(shipped).filter((name) => !(name in entries));
+    return missing.length ? { entries: { ...entries, ...Object.fromEntries(missing.map((name) => [name, shipped[name]])) } } : undefined;
+  });
+}
+
 /**
  * Copies your standing rules for cloud resources into `<dir>/rules.json` (#23), keeping every other member, so
  * deep-hook lets a call one covers through with the hub down. Written only when they changed.

@@ -24,6 +24,8 @@ use crate::document::Issue;
 use crate::registry::lists::SealedEntry;
 use crate::schedule::Canonical;
 
+pub const HELD_ALWAYS: i64 = -(1 << 53);
+
 /// The registry the core declares for column sources.
 pub const REGISTRY: &str = "column.source@1";
 

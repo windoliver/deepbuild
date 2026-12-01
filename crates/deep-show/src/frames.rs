@@ -560,13 +560,26 @@ impl<'a> Hub<'a> {
             .map(|h| json!({"of": h.of, "bytes": h.bytes}))
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
-            let drawn = match (&sides, &document) {
-                (Some(sides), Some(doc)) => self.film_png(&drawing, e.size, sides, doc),
-                _ => self.canonical_png(&drawing, e.size),
+            let folded = document
+                .as_ref()
+                .filter(|doc| crate::geometry::popup::has_spreads(doc));
+            let drawn = match (&folded, &sides, &document) {
+                (Some(stood), _, _) => self
+                    .rgba3d(stood, t, &drawing, e.size)
+                    .and_then(|(rgba, size)| Ok((self.put_png(rgba, size)?, None, size))),
+                (_, Some(sides), Some(doc)) => self
+                    .film_png(&drawing, e.size, sides, doc)
+                    .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
+                _ => self
+                    .canonical_png(&drawing, e.size)
+                    .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
             };
             match drawn {
-                Ok((sha, drawn, size)) => {
+                Ok((sha, Some(drawn), size)) => {
                     reply["snapshots"] = json!([snapshot::entry(&sha, &drawn, size)]);
+                }
+                Ok((sha, None, size)) => {
+                    reply["snapshots"] = json!([{"sha256": sha, "w": size[0], "h": size[1], "marks": [], "legend": []}]);
                 }
                 Err(Unfit { code, path }) => {
                     reply["issues"]
@@ -866,9 +879,14 @@ impl<'a> Hub<'a> {
             // #1732: the solves of each arrangement this frame ran, from the scheduler's nodes.
             frame["solves"] = solves(&self.sched, &self.sessions[&f.doc], revised_now);
             frame["remaps"] = remaps(&self.sched, &self.sessions[&f.doc]);
+            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step);
+            if let Some(all) = frame["remaps"].as_array_mut() {
+                all.extend(appeared);
+            }
             if let (Some(before), Some(doc)) = (&before, self.sessions[&f.doc].document()) {
                 let after = crate::timings::mappings(&self.sched, &self.sessions[&f.doc]);
-                crate::timings::add(&mut frame, (doc, before, &after, t), &mut seen);
+                let kept = &self.compares.borrow();
+                crate::timings::add(&mut frame, (doc, before, &after, t), kept, &mut seen);
                 let (tokens, aligns) =
                     crate::timings::code(&self.sched, &self.sessions[&f.doc], doc);
                 frame["tokens"] = tokens;
@@ -1191,6 +1209,33 @@ fn remaps(
         );
     }
     Value::Array(out)
+}
+
+fn row_updates(
+    sched: &deep_canvas::schedule::Scheduler<'_>,
+    session: &deep_canvas::schedule::Session,
+    t: i64,
+    since: i64,
+) -> Vec<Value> {
+    use deep_canvas_motion::rows::{sets, shown_params};
+    let held = session.value(sched, "motion.program", None);
+    let program = held
+        .as_ref()
+        .and_then(|v| v.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>());
+    let Some(program) = program else {
+        return Vec::new();
+    };
+    let count = |at: i64, set: &str| {
+        shown_params(&program, set, at).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
+    };
+    let update = |set: &&str| {
+        let before = count(since, set);
+        let started = std::time::Instant::now();
+        let now = count(t, set);
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        json!({"set": set, "rows": now.saturating_sub(before), "ms": ms})
+    };
+    sets(&program).iter().map(update).collect()
 }
 
 fn solves(
