@@ -518,7 +518,8 @@ impl Hub<'_> {
         let mut out = json!({"ok": true, "key": reply["key"], "steps": steps, "step_hashes": reply["step_hashes"], "inputs": kept});
         if deep_canvas_physics::planted("replay_press_skips_world") {
             let step = step_flicks(&w);
-            let replayed = first_replayed_step(&doc, &reply["occurrences"]).map(|k| k as i64 * step);
+            let replayed =
+                first_replayed_step(&doc, &reply["occurrences"]).map(|k| k as i64 * step);
             let in_replay = |e: &&Value| {
                 let at = e["t"].as_i64().unwrap_or(0);
                 replayed.is_some_and(|from| from < at && at < from + REPLAY_DEFAULT_RUN)

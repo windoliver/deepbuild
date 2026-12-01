@@ -106,11 +106,11 @@ export interface LeaseTable {
 /** ID prefixes are `.`-separated parts: whether b's parts start a's. Two overlap when either starts the other. */
 const prefixes = (a: string[], b: string[]): boolean => b.length <= a.length && b.every((part, i) => part === a[i]);
 /**
- * Path globs are `/`-separated, each segment a name, `*` (one segment) or `**` (zero or more): two overlap when
- * some path matches both. A walk over both globs at once, each step either `**` matching nothing or one segment
- * both can match.
+ * Path globs are `/`-separated, each segment a name, `*` (one segment), `**` (zero or more) or a name with stars in
+ * it, each star any run of the name's characters: two overlap when some path matches both. A walk over both globs at
+ * once, each step either `**` matching nothing or one segment both can match.
  */
-function globs(a: string[], b: string[]): boolean {
+function meeting(a: readonly string[], b: readonly string[], both: (x: string, y: string) => boolean, run: string): boolean {
   const memo = new Map<number, boolean>();
   const walk = (i: number, j: number): boolean => {
     const at = i * (b.length + 1) + j;
@@ -118,15 +118,17 @@ function globs(a: string[], b: string[]): boolean {
     if (shared !== undefined) return shared;
     const [x, y] = [a[i], b[j]];
     shared = (i === a.length && j === b.length)
-      || (x === '**' && walk(i + 1, j))
-      || (y === '**' && walk(i, j + 1))
-      || (x !== undefined && y !== undefined && !(x === '**' && y === '**') && (x === y || x === '*' || x === '**' || y === '*' || y === '**')
-        && walk(x === '**' ? i : i + 1, y === '**' ? j : j + 1));
+      || (x === run && walk(i + 1, j))
+      || (y === run && walk(i, j + 1))
+      || (x !== undefined && y !== undefined && !(x === run && y === run) && (x === run || y === run || both(x, y))
+        && walk(x === run ? i : i + 1, y === run ? j : j + 1));
     memo.set(at, shared);
     return shared;
   };
   return walk(0, 0);
 }
+const named = (x: string, y: string): boolean => x === y || (x.includes('*') || y.includes('*')) && meeting([...x], [...y], (c, d) => c === d, '*');
+const globs = (a: string[], b: string[]): boolean => meeting(a, b, named, '**');
 function settle(key: string): string {
   const refuse = (why: string): never => { throw Error(`the glob key ${key} ${why}`); };
   if (key.startsWith('/')) refuse('starts at /: a path key is relative to its repo root');
@@ -136,9 +138,7 @@ function settle(key: string): string {
     if (segment === '..') {
       const parent = settled.pop();
       if (parent === undefined) refuse('leaves its root with ..');
-      if (parent === '*' || parent === '**') refuse(`has .. after ${parent}, which names no one folder`);
-    } else if (segment.includes('*') && segment !== '*' && segment !== '**') {
-      refuse(`has a star inside the name ${segment}: a segment is a name, * or **`);
+      if (parent?.includes('*')) refuse(`has .. after ${parent}, which names no one folder`);
     } else settled.push(segment);
   }
   if (!settled.length) refuse('names no path under its root');
@@ -571,7 +571,7 @@ class Table implements LeaseTable {
   }
 }
 
-/** Opens the table on the record, its state folded from the log; the core declares `cpu.slot` and `mem` before it resolves. */
+/** Opens the table on the record, its state folded from the log; the core declares `cpu.slot`, `mem` and `path` before it resolves. */
 export async function openLeases(options: LeasesOptions): Promise<LeaseTable> {
   const table = new Table(options);
   await table.sync();
@@ -581,5 +581,6 @@ export async function openLeases(options: LeasesOptions): Promise<LeaseTable> {
   // Memory in MB, less 4 GiB (drafted), read when the kind is declared; a run takes its expected peak (#3220).
   const mb = Math.floor((options.memory ?? totalmem()) / 2 ** 20) - MEM_KEPT_MB;
   await table.declare('core', { name: 'mem', match: `pool(${Math.min(999_999, Math.max(1, mb))})`, cap: 1000, cooldown: 0, cost: 0 });
+  await table.declare('core', { name: 'path', match: 'glob', cap: 1000, cooldown: 0, cost: 0 });
   return table;
 }

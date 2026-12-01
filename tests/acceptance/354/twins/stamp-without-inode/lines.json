@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/path-state-worker.ts": [
+    {
+      "find": [
+        "        seen.set(path, { stamp: `${stat.size}:${stat.mtimeMs}:${stat.ino}`, path, lease, rel, top });"
+      ],
+      "wrong": [
+        "        seen.set(path, { stamp: `${stat.size}:${stat.mtimeMs}`, path, lease, rel, top });"
+      ]
+    }
+  ]
+}

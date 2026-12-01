@@ -11,9 +11,11 @@ mod access;
 mod ask;
 mod audio;
 mod bake;
+mod base64;
 mod caption_design;
 mod capture;
 mod clip;
+mod clock;
 mod costs;
 mod counting;
 mod data_hash;
@@ -139,6 +141,7 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
     flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
@@ -156,39 +159,6 @@ fn bad_input() -> Value {
 /// A refusal's code.
 fn refused(code: &str) -> Value {
     json!({"code": code})
-}
-
-/// Standard base64 (RFC 4648, with padding) to bytes; `None` for anything else.
-fn base64(text: &str) -> Option<Vec<u8>> {
-    let value = |c: u8| -> Option<u32> {
-        Some(match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        } as u32)
-    };
-    let bytes = text.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
-        return None;
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
-    for chunk in bytes.chunks(4) {
-        let pad = chunk.iter().rev().take_while(|c| **c == b'=').count();
-        if pad > 2 {
-            return None;
-        }
-        let mut n = 0u32;
-        for (i, c) in chunk.iter().enumerate() {
-            let v = if i >= 4 - pad { 0 } else { value(*c)? };
-            n = (n << 6) | v;
-        }
-        let three = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-        out.extend_from_slice(&three[..3 - pad]);
-    }
-    Some(out)
 }
 
 /// An optional field as `read` takes it: `Some(None)` when it's absent, `None` when `read` refuses it.
@@ -787,7 +757,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 if col.get("dtype")?.as_str()? != "f64" {
                     return None;
                 }
-                let bytes = base64(col.get("data")?.as_str()?)?;
+                let bytes = base64::decode(col.get("data")?.as_str()?)?;
                 let len = col.get("len")?.as_u64()? as usize;
                 if len.checked_mul(8) != Some(bytes.len()) {
                     return None;
@@ -2374,12 +2344,6 @@ fn assemble(set: BuildSet, held: Vec<Module>) -> Registry {
     registry
 }
 
-/// A monotonic clock for the seal's interface checks, in nanoseconds since its first reading.
-fn clock_ns() -> u64 {
-    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    u64::try_from(START.get_or_init(Instant::now).elapsed().as_nanos()).unwrap_or(u64::MAX)
-}
-
 /// The app's shipped panels, by the IDs its inventory lists (#882): the shipped plug-ins whose
 /// sound the device gate holds (#498).
 fn shipped_panels() -> Vec<&'static str> {
@@ -2726,16 +2690,6 @@ fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
         })?,
     };
     Coefficients::read(&text)
-}
-
-/// Milliseconds on a monotonic clock, which times a vector field's integration (#225).
-fn clock_ms() -> f64 {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START
-        .get_or_init(std::time::Instant::now)
-        .elapsed()
-        .as_secs_f64()
-        * 1000.0
 }
 
 fn main() {
