@@ -4,7 +4,7 @@
 // acceptance suite's (tests/acceptance/389/lint.test.ts); this covers the text scan those can't.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -689,6 +689,22 @@ test("include_str! of a file this repository tracks, outside the crate, is let t
   assert.equal(run.status, 1, output);
   for (const mark of ['// plant: untracked', '// plant: through a symlink']) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:\\d+ include_str! of a file the lint can't read`, 'm'), output);
   assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at('// twin: tracked')}:`, 'm'), output);
+});
+
+test("a predicate on a test- feature no shipped build turns on is let through; a feature under another name, one beside another predicate, and a test- feature the default turns on are refused", (t) => {
+  const lib = `${TWIN}\npub fn version() -> u8 {\n    if cfg!(feature = "test-next") { 2 } else { 1 } // twin: a test build's feature\n}\n\n#[cfg(feature = "fast")] // plant: no test- name\npub fn fast() {}\n\n#[cfg(any(feature = "test-next", debug_assertions))] // plant: beside another predicate\npub fn either() {}\n\n#[cfg(feature = "test-on")] // plant: on by default\npub fn on() {}\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const root = workspace(lib, { features: ['test-next', 'fast', 'test-on'] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = join(root, 'deep-canvas-planted', 'Cargo.toml');
+  const text = readFileSync(manifest, 'utf8');
+  assert.ok(text.includes('[features]\n'), text);
+  writeFileSync(manifest, text.replace('[features]\n', '[features]\ndefault = ["test-on"]\n'));
+  const run = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const output = `${run.stdout}\n${run.stderr}`;
+  assert.equal(run.status, 1, output);
+  for (const [mark, name] of [['// plant: no test- name', 'feature'], ['// plant: beside another predicate', 'feature'], ['// plant: on by default', 'feature']]) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:\\d+ a build predicate \\(${name}\\)`, 'm'), output);
+  assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at('// twin: a test build')}:`, 'm'), output);
 });
 
 test('an attribute macro, a derive or an import in the ops module is refused as a macro the lint cannot read', (t) => {

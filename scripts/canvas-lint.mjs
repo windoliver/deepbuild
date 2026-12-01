@@ -159,10 +159,24 @@ function readScope(list) {
     }
   };
   for (const id of marked) walk(id);
+  const shipped = new Set();
+  for (const pkg of metadata.packages) {
+    if (pkg.source) continue;
+    const named = new Map(pkg.dependencies.map((dep) => [dep.rename ?? dep.name, dep.name]));
+    for (const dep of pkg.dependencies) if (dep.kind !== 'dev') for (const feature of dep.features) shipped.add(`${dep.name}/${feature}`);
+    for (const [feature, enables] of Object.entries(pkg.features)) {
+      if (feature.startsWith('test-')) continue;
+      for (const on of enables) {
+        const [dep, of] = on.replace('?/', '/').split('/');
+        shipped.add(of ? `${named.get(dep) ?? dep}/${of}` : `${pkg.name}/${on}`);
+      }
+    }
+  }
   const scope = [...closure].map((id) => {
     const pkg = packages.get(id);
     return {
       name: pkg.name,
+      testFeatures: Object.keys(pkg.features).filter((feature) => feature.startsWith('test-') && !shipped.has(`${pkg.name}/${feature}`)),
       member: members.has(id),
       root: dirname(pkg.manifest_path),
       // The names this crate reaches the libm package by: `libm`, or a Cargo rename (`math = { package = "libm" }`).
@@ -195,7 +209,7 @@ function readScope(list) {
 let tracked = null;
 
 function scanLibm(scope) {
-  for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps } of scope) {
+  for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps, testFeatures } of scope) {
     if (buildScript) report('FAIL', `${name} has a build script, whose generated code and build dependencies the lint can't read`, fixes.build);
     if (procMacro) report('FAIL', `${name} is a procedural macro crate, whose expansion the scan never reads`, fixes.macro);
     for (const dep of targetDeps) report('FAIL', `${name} depends on ${dep.rename ?? dep.name}${dep.rename ? ` (${dep.name})` : ''} only under ${dep.target}, so what it compiles with differs per platform`, fixes.target);
@@ -433,8 +447,11 @@ function scanLibm(scope) {
         const family = familyPredicate.exec(tokens);
         if (family) report('FAIL', `${where(match.index)} a target predicate (${family[1]}), code that computes differently per platform`, fixes.finding);
         const predicate = match[0].includes('_attr') ? cfgPredicate(tokens) : tokens;
-        const other = [...predicate.matchAll(predicateName)].map((name) => name[0]).find((name) => !predicateWord.test(name));
-        if (other) report('FAIL', `${where(match.index)} a build predicate (${other}), code that computes differently per build`, fixes.finding);
+        const others = [...predicate.matchAll(predicateName)].map((name) => name[0]).filter((name) => !predicateWord.test(name));
+        const open = match.index + match[0].length - 1;
+        const features = [...source.slice(open, open + tokens.length).matchAll(/\bfeature\s*=\s*"([^"]*)"/g)].map((feature) => feature[1]);
+        const testBuild = others.every((name) => name === 'feature') && features.length === others.length && features.every((feature) => testFeatures.includes(feature));
+        if (others.length && !testBuild) report('FAIL', `${where(match.index)} a build predicate (${others[0]}), code that computes differently per build`, fixes.finding);
       }
       for (const match of code.matchAll(debugAssert)) report('FAIL', `${where(match.index)} debug_assert!, a check that runs in one build and not the other`, fixes.finding);
       for (const match of code.matchAll(pointerWidth)) report('FAIL', `${where(match.index)} the pointer width (${match[0].replace(/\s+/g, '')}), 32 on wasm32 and 64 on the reference Macs`, fixes.finding);
