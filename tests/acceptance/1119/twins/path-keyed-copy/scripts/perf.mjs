@@ -5,6 +5,7 @@ import { homedir, hostname, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compare, fingerprint, judgeInstructions, judgeLimit, measure, measureOnce, validateBudgets, warm } from './benchmark.mjs';
+import { budgetsText, budgetsTextAt } from '../../../../../../scripts/budget-tasks.mjs';
 // The machine's throttle table and the bays' replacement rule, beside this script in a checkout. A copy of perf alone,
 // as a test's fixture holds, has no table to wait on, and starts its copies afresh each run.
 const beside = (name) => existsSync(new URL(name, import.meta.url));
@@ -242,9 +243,9 @@ try {
   } catch {
     throw blocked('no merge base with origin/main to compare against', 'Fetch main so the merge base exists: git fetch origin main');
   }
-  const current = JSON.parse(readFileSync(join(root, manifest), 'utf8'));
+  const current = JSON.parse(budgetsText(join(root, manifest)));
   const base = run('git', ['ls-tree', '--name-only', baseCommit, manifest]).trim()
-    ? JSON.parse(run('git', ['show', `${baseCommit}:${manifest}`])) : null;
+    ? JSON.parse(budgetsTextAt(root, baseCommit)) : null;
   validateBudgets(current, base);
   if (!current.preflight) throw Error('missing preflight budget');
   // Each copy's checks may run as long as the budget allows this checkout's, margin included.

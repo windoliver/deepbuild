@@ -34,6 +34,7 @@ import {
   DARK_SKY, column, countsEntry, framesOf as gpuFramesOf, logicItem as logic3d, material, putAsset, requireMetal, runGpu, sessionDoc, sun, topDown,
   view3dCall, writeJson,
 } from '../537/helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 prebuild(['full', 'gpu']);
 const temp = useTemp();
@@ -153,7 +154,7 @@ describe(`AC8 ${ID} the budgets`, () => {
     console.log(`${AC[8]}: the debug build's readings (not budget results): ${JSON.stringify(debug)}`);
 
     // 3. The record.
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const entry = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
     expect(entry, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(entry!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);

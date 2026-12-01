@@ -26,6 +26,7 @@ import {
   AC, CASTLE_FPS, REPO, arr, castleOf, castleSky, clone, differing, frameAt, framesOf, idOf, inconclusive, isObject, judgeLimit, load, obj, readPng,
   requireMetal, runGpu, shown, timingProblem, useBin, useDir, validateBudgets, view3dCall, writeJson, type JsonObject,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bin = useBin();
 const dir = useDir();
@@ -51,7 +52,7 @@ const p50 = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b);
 describe(`${AC[6]} linear fog costs what exp does`, () => {
   it(`${AC[6]} the castle with fog_curve linear holds its p50 frame time within 2% of the castle with exp, recorded against the merge base and judged on the reference Mac`, async () => {
     // The record.
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const entry = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
     expect(entry, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(entry!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -61,7 +62,7 @@ describe(`${AC[6]} linear fog costs what exp does`, () => {
     expect(String(entry!['initialReason']), `${TASK.id} says why, naming #1992`).toMatch(/#1992\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
     const lanes = (await import(join(REPO, 'scripts', 'lanes.mjs'))) as { timed: string[] };

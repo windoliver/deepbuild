@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { openRecord } from '@deepbuild/record';
 import { conductRun, markStale, openItemId, recordVerdict, runContract, runsNeeded, selectReruns, staleReason, verdict, verdictHash } from '../src/index.js';
 import type { ClaimCheck, ClaimInput, Failure, Run } from '../src/index.js';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const D = 'd'.repeat(40), C = 'c'.repeat(40);
 const REQ = 'req:DEF#R1';
@@ -577,7 +578,7 @@ describe('the perf lane\'s verdict task', () => {
   // runs the built dist, as the lane does, so after editing src rebuild before reading a failure here.
   it('verdict-1000-runs, as budgets.json declares it, runs and exits 0', () => {
     const root = join(import.meta.dirname, '..', '..', '..');
-    const budgets = JSON.parse(readFileSync(join(root, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; command: string[] }[] };
+    const budgets = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; command: string[] }[] };
     const task = budgets.tasks.find(({ id }) => id === 'verdict-1000-runs');
     expect(task, 'budgets.json declares verdict-1000-runs').toBeDefined();
     const [command, ...args] = task!.command;

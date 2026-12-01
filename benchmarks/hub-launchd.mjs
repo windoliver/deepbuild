@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { onPath, underTemp } from '../packages/hub/dist/paths.js';
 import { PROCESS_TYPE } from '../packages/hub/dist/service.js';
 import { fingerprint, judgeLimit, references } from '../scripts/benchmark.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const REPO = fileURLToPath(new URL('../', import.meta.url));
@@ -268,7 +269,7 @@ const JUDGES = {
   },
 };
 function judge(current) {
-  const targets = JSON.parse(readFileSync(new URL('./budgets.json', import.meta.url), 'utf8')).tasks.find(({ id }) => id === current?.task)?.targets;
+  const targets = JSON.parse(budgetsText(new URL('./budgets.json', import.meta.url))).tasks.find(({ id }) => id === current?.task)?.targets;
   if (!targets) return { status: 'BLOCKED', reason: 'no report of a task that reads a hub launchd started', targets: {}, asks: [] };
   const { hub, machine, readings = {}, asks = [] } = current;
   if (!hub) return { status: 'BLOCKED', reason: asks.map(({ what }) => what).join('; ') || 'the report names no hub launchd started', targets: {}, asks };

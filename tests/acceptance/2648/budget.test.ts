@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { AC5, cleanup, gitEnv, mergeBaseCommit, NODE, REPO, run, type Line } from './helpers.ts';
+import { AC5, cleanup, mergeBaseCommit, NODE, REPO, run, type Line } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 120_000);
 
@@ -39,7 +40,7 @@ function reported(stdout: string, name: string): number | null {
 describe(`AC5 ${AC5} hub-idle reports wakeups and instructions a second beside its CPU, and its record keeps both`, () => {
   it(`AC5 ${AC5} hub-idle's report holds ${WAKEUPS} and ${INSTRUCTIONS} beside ${CPU}, and its limits hold report.${WAKEUPS} and report.${INSTRUCTIONS}`, async () => {
     const bench = (await import(pathToFileURL(join(REPO, 'scripts/benchmark.mjs')).href)) as Benchmark;
-    const manifest = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const manifest = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const task = manifest.tasks.find((t) => t.id === 'hub-idle');
     if (!task) throw Error('BLOCKED: benchmarks/budgets.json holds no hub-idle task');
     const [command, ...args] = task.command;
@@ -62,7 +63,7 @@ describe(`AC5 ${AC5} hub-idle reports wakeups and instructions a second beside i
     }
 
     // Its record: the budget window keeps a number's readings as a count ceiling's, so the task holds one on each.
-    const shown = await run('git', ['show', `${await mergeBaseCommit()}:benchmarks/budgets.json`], { cwd: REPO, env: gitEnv() });
+    const shown = (({ status, stdout, stderr }) => ({ code: status, stdout, stderr }))(budgetsShownAt(REPO, await mergeBaseCommit()));
     if (shown.code !== 0) throw Error(`BLOCKED: the merge base's benchmarks/budgets.json can't be read: ${shown.stderr}`);
     for (const name of [WAKEUPS, INSTRUCTIONS]) {
       const limit = task.limits[`report.${name}`];

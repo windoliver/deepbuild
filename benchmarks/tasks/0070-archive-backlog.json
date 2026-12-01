@@ -1,0 +1,11 @@
+{
+  "id": "archive-backlog",
+  "command": [
+    "node",
+    "benchmarks/archive.mjs",
+    "backlog"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #20 first measurement: the merge base has no transcript archive. One process archives a 100 MB backlog of twenty 5 MB transcripts in one pass, failing unless each copy reads back as its transcript, redacted. The issue's 1 GB in 5 minutes stays in tests/acceptance/20/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

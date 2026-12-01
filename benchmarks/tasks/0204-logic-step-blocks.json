@@ -1,0 +1,18 @@
+{
+  "id": "logic-step-blocks",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/212/ac9-merge.test.ts"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "merge_1mb_ms": 0.1,
+    "idle_work": 0
+  },
+  "initialReason": "Issue #212 first measurement (#212.bc3751ef): the merge base runs no step block and has no such task. Eight blocks that each fill a 125,000-byte slice, 1 MB of slices together, merged into the step's memory after the blocks, under either verdict; and a logic item without parallel, charged the fuel its step's instructions come to with none of the readings step blocks add. The vitest file runs the blind acceptance test itself, which reads a release deep-logic's merge_ns over steps 10 to 199, five readings a verdict after a warm-up, and judges each five against 0.1 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+  "criteria": [
+    "#212.bc3751ef"
+  ]
+}
