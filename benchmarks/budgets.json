@@ -987,6 +987,20 @@
       "initialReason": "Issue #111 first measurement: the merge base reads only Claude Code's and Codex's user-level files and refuses their lines. One process compiles four agents' memory files, 200 rules each with 100 shared, as setup does, failing unless a shared rule is one claim with four sources and a second compile changes no page. The issue's 60 s stays in tests/acceptance/111/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "wiki-read-decision",
+      "command": [
+        "node",
+        "benchmarks/wiki.mjs",
+        "decide"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #1567 first measurement (#1567.87aa0767): the merge base reads the wiki only at setup and decides nothing when a session ends. One process archives 212 seeded sessions in four repos, builds the wiki from them as setup does with a reading agent that finds nothing, then makes the hub's decision whether to start the wiki's read once for each of the 212 ended sessions, failing unless it starts none, since every session is read. The issue's 5 ms per ended session and nothing added to the hook path stay in tests/acceptance/1567/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1567.87aa0767"
+      ]
+    },
+    {
       "id": "deep-hook-day-overhead",
       "command": [
         "node",
@@ -2884,6 +2898,44 @@
       "initialReason": "Issue #212 first measurement (#212.bc3751ef): the merge base runs no step block and has no such task. The 8,000-agent fixture's step with 8 blocks in the copy-on-write form on 4 logic threads, as a multiple of its one-instance step's wall time, and its time mapping the step's state and taking page faults, summed over the blocks. The vitest file runs the blind acceptance test itself, which is BLOCKED while spikes/245/record.json stores the verdict one_instance, since the app then runs no copy-on-write step; under a stored copy_on_write it takes five readings on a release deep-logic and judges them against 0.5 and 0.3 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#212.bc3751ef"
+      ]
+    },
+    {
+      "id": "canvas-game-input",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/543/ac07-budgets.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "point_resolve_ms": 0.1,
+        "row_pick_ms": 0.1,
+        "focus_move_ms": 0.05,
+        "text_fill_us": 20,
+        "plain_frame_work": 0
+      },
+      "initialReason": "Issue #543 first measurement (#543.f5ff3dd2): the merge base times none of these and has no such task. The vitest file runs the blind acceptance test itself, which reads a release deep-show's own timings of four pieces of work, each timed around that work alone: point_resolve_ms, a point control's press on a 4,097 x 4,097 terrain plate resolved to its ground point; row_pick_ms, a press on a set of 10,000 rows picked; focus_move_ms, an arrow key moving the rows' focus; and text_fill_us, a 16 KiB text entry laid out in a logic item's read region. On a reference Mac at rest it judges five such runs of each against its limit by scripts/benchmark.mjs's judgeLimit; the benchmark prints that verdict and exits 0, and its judge gives it as the target. plain_frame_work is a count the load can't move: deep-input's input work over 600 frames of a document with none of these controls, held at 0. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#543.f5ff3dd2"
+      ]
+    },
+    {
+      "id": "canvas-held-input",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/291/ac07-budgets.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "entries_per_hold": 2
+      },
+      "initialReason": "Issue #291 first measurement (#291.f8f02fbf): the merge base writes no release, so a hold has no second entry, and has no such task. The vitest file runs the blind acceptance test itself, which plays a recorded 180 s play of the walk fixture, 60 holds of W, through deep-input and holds exactly two action entries per hold, a press and a release, where a planted key repeat standing in for holds writes one each step; entries_per_hold is a count the load can't move. The track's bytes and the step time of a logic step that reads a release are printed with the load as readings that decide nothing. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#291.f8f02fbf"
       ]
     }
   ]

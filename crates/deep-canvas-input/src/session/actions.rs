@@ -13,8 +13,8 @@ pub(super) struct Actions {
 }
 
 impl Actions {
-    pub(super) fn of(doc: &Value) -> Actions {
-        let live = Live::of(doc);
+    pub(super) fn of(doc: &Value, planted: Option<&str>) -> Actions {
+        let live = Live::of(doc).planted(planted);
         Actions {
             doc: match live.specs.is_empty() {
                 true => Value::Null,
@@ -42,6 +42,8 @@ impl Session {
         let appended = entries.len();
         let mut dropped = 0;
         for wrote in entries {
+            let unstamped =
+                self.planted.lock_end_without_serial && wrote.value.get("lock_end").is_some();
             dropped += self.track.append(Entry {
                 t: wrote.t,
                 seq: 0,
@@ -49,7 +51,7 @@ impl Session {
                 value: wrote.value,
                 samples: None,
                 writer: Writer::You,
-                serial: Some(wrote.serial),
+                serial: (!unstamped).then_some(wrote.serial),
                 player: None,
             });
         }
@@ -77,6 +79,20 @@ impl Session {
         let Actions { live, doc, .. } = &mut self.actions;
         let wrote = live.key(doc, code, down, t, serial);
         Ok(self.wrote(wrote))
+    }
+
+    pub(crate) fn lock_look(&mut self, button: &str) -> bool {
+        self.actions.live.lock_on(button)
+    }
+
+    pub(super) fn looked(&mut self, op: &Map<String, Value>, t: i64) -> Result<Value, Refused> {
+        let delta = pair(op.get("delta")).ok_or_else(|| refused("bad_input", "delta"))?;
+        self.advance(t, true);
+        let serial = self.next_serial();
+        let wrote = self.actions.live.look(delta, t, serial);
+        let mut done = self.wrote(wrote);
+        done["input_work"] = json!(1);
+        Ok(done)
     }
 
     pub(super) fn pad(&mut self, op: &Map<String, Value>, t: i64) -> Result<Value, Refused> {

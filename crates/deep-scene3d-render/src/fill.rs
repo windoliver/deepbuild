@@ -18,6 +18,7 @@ use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 
 use crate::{lock, read_back, Profiler};
+use deep_gpu::degradations::Pipelined as _;
 
 /// A cluster's cell and the fill lights its list holds, by ID with their weights (#1634).
 pub type Cluster = ([u32; 3], Vec<(String, f32)>);
@@ -590,7 +591,7 @@ impl Fill {
                     label: Some(PASS),
                     timestamp_writes,
                 });
-                pass.set_pipeline(&pipeline);
+                pass.uses(&pipeline);
                 pass.set_bind_group(0, &bind, &[]);
                 pass.dispatch_workgroups(groups, 1, 1);
             };

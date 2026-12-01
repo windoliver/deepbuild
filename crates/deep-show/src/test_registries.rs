@@ -57,6 +57,16 @@ pub fn modules() -> Vec<Module> {
     out.push(deep_canvas_test_modules::kinds::ring_b());
     #[cfg(feature = "test-sheet-wordy")]
     out.push(deep_canvas_test_modules::kinds::wordy());
+    #[cfg(feature = "test-bare")]
+    out.push(deep_canvas_test_modules::described::bare());
+    #[cfg(feature = "test-rounded-restated")]
+    out.push(deep_canvas_test_modules::described::rounded_restated());
+    #[cfg(feature = "test-rounded")]
+    out.push(deep_canvas_test_modules::described::rounded());
+    #[cfg(feature = "test-rounded-copied")]
+    out.push(deep_canvas_test_modules::described::rounded_copied());
+    #[cfg(feature = "test-long-descriptions")]
+    out.push(deep_canvas_test_modules::described::long());
     #[cfg(feature = "test-mark-dot-9")]
     out.push(deep_canvas_test_modules::registries::mark_dot_9());
     #[cfg(feature = "test-mark-no-planted")]

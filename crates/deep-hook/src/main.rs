@@ -7,7 +7,7 @@
 //! As `deep-hook statusline`, Claude Code's status line command, it sends the hub the plan windows the
 //! status line reads (#159), then runs your own status line command and prints what it prints. As
 //! `deep-hook <agent> waiter`, Claude Code's background Stop entry, it waits for an answer to its session and
-//! wakes the session with it (#25). As `deep-hook mcp actions`, it is the deep-actions MCP server (actions.rs).
+//! wakes the session with it (#25). As `deep-hook mcp [actions]`, it is the deep or deep-actions MCP server (actions.rs).
 
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
@@ -22,10 +22,12 @@ use std::{env, io};
 use deep_contracts::generated::{HookAckV2, HookReplyV2};
 use deep_contracts::{parse, parse_lossy, Contract, Value};
 
-use deep_hook::matcher;
+use deep_hook::{matcher, reach};
 
+mod account;
 mod actions;
 mod cow;
+mod head;
 mod heavy;
 mod heavy_entry;
 mod matching;
@@ -1147,7 +1149,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .map(|(g, _)| quoted(&g.name))
         .collect::<Vec<_>>()
         .join(",");
-    let read = read_fields(called.as_ref(), &matched);
+    let read = read_fields(called.as_ref(), &matched) + &reach::field(event, called.as_ref());
     // A shell call that runs a heavy command (#1015), for the hub to run under `deep lease`; spooled with it, so a
     // hub that was away reads that it ran unleased.
     let plant = hub_plant();
@@ -1157,6 +1159,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .and_then(|p| heavy_call(p, &rules.tables, called.as_ref(), plant.as_deref()));
     let heavy_field = heavy::field(heavy.as_ref());
     let billing = session_start::session_start_fields(event);
+    let head = head::head_field(event, current_cwd().as_deref());
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
     let line = |on: &[&str]| {
@@ -1166,7 +1169,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             ""
         };
         format!(
-            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":{payload}{billing}{f_test}}}\n",
+            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":{payload}{billing}{head}{f_test}}}\n",
             quoted(agent),
             quoted(event),
             std::process::id(),
@@ -1418,15 +1421,6 @@ fn unanswered() -> ! {
     }
 }
 
-/// The account Claude Code records beside your sign-in: `oauthAccount.accountUuid` in ~/.claude.json.
-fn account() -> Option<String> {
-    let text = fs::read_to_string(PathBuf::from(env::var_os("HOME")?).join(".claude.json")).ok()?;
-    match member(member(&parse(&text).ok()?, "oauthAccount")?, "accountUuid")? {
-        Value::String(id) if !id.is_empty() => Some(id.clone()),
-        _ => None,
-    }
-}
-
 /// How long the status line's sender waits for the hub's hello, and then for its answer.
 const SEND_BUDGET: Duration = Duration::from_secs(5);
 
@@ -1455,7 +1449,7 @@ fn statusline() -> ExitCode {
     let status = parse(&input).ok();
     if let (Some(limits), Some(account)) = (
         status.as_ref().and_then(|s| member(s, "rate_limits")),
-        account(),
+        account::account(),
     ) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1628,7 +1622,7 @@ fn main() -> ExitCode {
         [arg] if arg == "--version" => println!("{}", env!("CARGO_PKG_VERSION")),
         [arg] if arg == "--contract" => println!("{CONTRACT}"),
         [arg] if arg == "--help" => println!(
-            "Usage: deep-hook [--help | --version]\n       deep-hook --contract         the contract version it speaks\n       deep-hook <agent> <event>    the hook's JSON on stdin\n       deep-hook statusline         Claude Code's status line JSON on stdin\n       deep-hook <agent> waiter     the background Stop entry: the hook's JSON on stdin\n       deep-hook mcp actions        the deep-actions MCP server, on stdin and stdout\n       deep-hook check              an entry and a call as JSON on stdin: whether the entry matches\n       deep-hook match              a tool hook's JSON per line on stdin: what guards match, per line\n       deep-hook heavy              a command line on stdin: the heavy command entry it matches here\n       deep-hook peer               a Unix socket on stdin: the PID at its other end\n       deep-hook clone <from> <to>  a copy-on-write clone, for staging a destructive command"
+            "Usage: deep-hook [--help | --version]\n       deep-hook --contract         the contract version it speaks\n       deep-hook <agent> <event>    the hook's JSON on stdin\n       deep-hook statusline         Claude Code's status line JSON on stdin\n       deep-hook <agent> waiter     the background Stop entry: the hook's JSON on stdin\n       deep-hook mcp                the deep MCP server, on stdin and stdout\n       deep-hook mcp actions        the deep-actions MCP server, on stdin and stdout\n       deep-hook check              an entry and a call as JSON on stdin: whether the entry matches\n       deep-hook match              a tool hook's JSON per line on stdin: what guards match, per line\n       deep-hook heavy              a command line on stdin: the heavy command entry it matches here\n       deep-hook peer               a Unix socket on stdin: the PID at its other end\n       deep-hook clone <from> <to>  a copy-on-write clone, for staging a destructive command"
         ),
         [arg] if arg == "statusline" => return statusline(),
         [arg] if arg == "check" => return check(),
@@ -1647,7 +1641,7 @@ fn main() -> ExitCode {
             };
         }
         [arg, hub] if arg == "spool-send" => return remote::send_spool(&home(), hub),
-        [arg, server] if arg == "mcp" && server == "actions" => return actions::serve(),
+        [arg, rest @ ..] if arg == "mcp" && rest.len() < 2 => return actions::serve(rest),
         [agent, event] if !agent.starts_with('-') && event == "waiter" => return waiter::waiter(),
         [agent, event] if !agent.starts_with('-') => return forward(agent, event),
         _ => {

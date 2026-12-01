@@ -576,6 +576,7 @@ pub struct Item {
     pub carry: Option<crate::carry::Carry>,
     pub carry_in: Option<crate::carry::CarryIn>,
     pub profile: Option<crate::profile::Profile>,
+    pub cells: Vec<std::rc::Rc<crate::pages::cells::Streamed>>,
 }
 
 /// A logic item's saves (Logic: saves): its slots, where its `request` and `ends` arrays sit in

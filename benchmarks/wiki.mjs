@@ -17,6 +17,7 @@ import { openAsks } from '../packages/asks/dist/index.js';
 import { openEvidenceStore } from '../packages/evidence/dist/index.js';
 import { rootOf } from '../packages/hub/dist/index.js';
 import { openWikiBuild } from '../packages/hub/dist/wiki-build.js';
+import { openWikiLearning } from '../packages/hub/dist/wiki-learning.js';
 import { openRecord } from '../packages/record/dist/index.js';
 
 const T0 = 1_760_013_451_000;
@@ -24,7 +25,7 @@ const task = process.argv[2];
 const root = mkdtempSync(join(tmpdir(), 'deep-wiki-bench-'));
 const pages = (dir) => new Map(readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
 try {
-  if (task !== 'build' && task !== 'memory') throw Error(`Unknown task ${task}; one of: build, memory`);
+  if (task !== 'build' && task !== 'memory' && task !== 'decide') throw Error(`Unknown task ${task}; one of: build, memory, decide`);
   const now = () => T0;
   const env = { HOME: root, CLAUDE_CONFIG_DIR: join(root, 'claude') };
   const repos = ['api', 'web', 'cli', 'docs'].map((n) => join(root, 'work', n));
@@ -77,6 +78,14 @@ try {
     if (!line?.includes('"proof":4')) throw Error(`a shared rule isn't one claim with four sources: ${line}`);
     await build.build();
     if (pages(rootOf(hub).wiki).get('rules.md') !== written.get('rules.md')) throw Error('rules.md changed on a second compile of unchanged files');
+    await record.close();
+    process.exit(0);
+  }
+  if (task === 'decide') {
+    let started = 0;
+    const learning = openWikiLearning({ record, now, live: () => new Set(), settings: () => ({ after: 10, everyMs: 6 * 3_600_000 }), build: async () => { started++; } });
+    for (let i = 0; i < 212; i++) await learning.ended();
+    if (started) throw Error(`the decision started ${started} reads with every session read`);
     await record.close();
     process.exit(0);
   }
