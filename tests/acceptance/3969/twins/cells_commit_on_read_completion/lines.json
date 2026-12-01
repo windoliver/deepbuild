@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/world_impl.rs": [
+    {
+      "find": [
+        "        let commits = self.planted.cells_commit_on_read_completion;"
+      ],
+      "wrong": [
+        "        let commits = true;"
+      ]
+    }
+  ]
+}

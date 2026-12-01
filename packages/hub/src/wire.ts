@@ -121,6 +121,8 @@ export interface HookMeta {
   stage?: Record<string, string[]>;
   /** The heavy.command@1 entry a shell call matched in deep-hook (#1015): the hub runs it under `deep lease` with its kinds. */
   heavy?: { name: string; kinds: string[]; form: string };
+  /** The commit the hook's folder had checked out as the hook fired, and its branch, as deep-hook read them (#1726). */
+  head?: { sha: string; branch: string | null };
   reach?: { writes: string[]; known: boolean };
   /** A spooled call deep-hook let through because the hub was late, and the guard entries it matched. */
   late?: { matched: string[] };
