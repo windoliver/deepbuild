@@ -1,4 +1,4 @@
-# 0038: The shipped relay's one thread and bounds, a copy's limits and each peer's lag
+# 0040: The shipped relay's one thread and bounds, a copy's limits and each peer's lag
 
 Status: accepted (#281).
 
