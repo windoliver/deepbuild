@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "2ebab4c3506ff9c2f4bd93d47b9ee086ffb1a44218277237d4fe15851aa2f8c2",
+  "set_digest": "c78a88beff030513126be29eb93c33a81ee92dbeccf2f18fefdf2f05e3dab688",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -64,7 +64,7 @@
       }
     },
     "data@1": {
-      "digest": "2142cd1c512dd10e5b453dab41ba1e5ef47ce50d06b00be35d1009ef26d0fb29",
+      "digest": "58d7d07a222a1ab1a8c09dd5cc69c7595894ecb75b8080736e7c689791d6a164",
       "reference": "data",
       "kit": [
         "fixtures",
@@ -151,7 +151,7 @@
       }
     },
     "graph@1": {
-      "digest": "8245f5f5ac084732c688dcedafe59f7d7e3931a37df0533426b5a1388932cd24",
+      "digest": "300396250fcabd9f378ee72575873fee3cbd660498381a6e48b6a6725f0f47dd",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -180,7 +180,7 @@
       }
     },
     "input@1": {
-      "digest": "c5029a328914b5d10a5d4381cc3be730e0d0b35704f439eecf13d3506aed686b",
+      "digest": "f10079f4473a99a41d7548e387a6fd1cd88eade47812a7d7aef16558196068c6",
       "reference": "input",
       "kit": [
         "fixtures",
@@ -209,7 +209,7 @@
       }
     },
     "logic@1": {
-      "digest": "ebe57f1ada7628a62358954310616b22ce4dada1ccb3c405aafdc41b7e46dc23",
+      "digest": "d689ffe4a0c148efe7620d8a9338cf7e4bb541f0a2f3ae5721fa9ea4e308c15e",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -941,6 +941,20 @@
         "per": "item"
       },
       {
+        "operator": "data.match",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "data.match"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "data.vector_field",
         "module": "data",
         "version": "1.0.0",
@@ -1465,6 +1479,7 @@
     "core.fields": [
       "data.columns",
       "data.grid",
+      "data.match",
       "data.vector_field",
       "marks2d.warp",
       "motion.fields",

@@ -7,6 +7,7 @@ use crate::camera::{add, ease_in_out_cubic, scale, sub, Projector, Vec3, FLICKS_
 struct Eased {
     from: Vec3,
     to: Vec3,
+    zoom: (f64, f64),
     start: i64,
     span: i64,
 }
@@ -97,6 +98,7 @@ impl Scope {
         } else if let Some(eased) = self.glide.eased {
             let share = ease_in_out_cubic((t - eased.start) as f64 / eased.span as f64);
             self.offsets.pan = add(eased.from, scale(sub(eased.to, eased.from), share));
+            self.offsets.zoom = eased.zoom.0 + (eased.zoom.1 - eased.zoom.0) * share;
             if share >= 1.0 {
                 (self.offsets.pan, self.glide.eased) = (eased.to, None);
             }
@@ -104,20 +106,32 @@ impl Scope {
         }
     }
 
-    pub fn goto(&mut self, doc: &Value, point: Vec3, ease: f64, t: i64, cut: bool) {
+    pub fn goto(
+        &mut self,
+        doc: &Value,
+        point: Vec3,
+        fit: Option<[f64; 4]>,
+        ease: f64,
+        t: i64,
+        cut: bool,
+    ) {
         self.settle(doc, t);
-        let from = self.offsets.pan;
-        self.offsets.pan = sub(point, self.spec.target);
+        let (from, zoom) = (self.offsets.pan, self.offsets.zoom);
+        match fit.filter(|_| self.rig.flat) {
+            Some(rect) => self.frame(&Bounds::Rect(rect)),
+            None => self.offsets.pan = sub(point, self.spec.target),
+        }
         self.held_in(doc, from);
         let eased = Eased {
             from,
             to: self.offsets.pan,
+            zoom: (zoom, self.offsets.zoom),
             start: t,
             span: (ease * FLICKS_PER_SECOND as f64) as i64,
         };
         self.glide.eased = (!cut && eased.span > 0).then_some(eased);
         if self.glide.eased.is_some() {
-            self.offsets.pan = from;
+            (self.offsets.pan, self.offsets.zoom) = (from, zoom);
         }
     }
 

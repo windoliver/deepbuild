@@ -68,7 +68,18 @@ pub struct Mesh {
     /// A terrain plate's horizon table, baked with it (#1381; uv1 is the place on the plate's
     /// grid), or none.
     pub horizon: Option<std::sync::Arc<crate::horizon::Horizon>>,
+    pub chunk: Option<Chunk>,
     pub cycle: Option<std::sync::Arc<crate::cycle::Frames>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chunk {
+    pub item: std::sync::Arc<str>,
+    pub index: u32,
+    pub slot: u64,
+    pub caps: [u32; 2],
+    pub revision: u64,
+    pub bounds: [V3; 2],
 }
 
 /// What a mesh-edge line draws.
@@ -475,6 +486,9 @@ impl Mesh {
 
     /// The axis-aligned bounds of the positions.
     pub fn bounds(&self) -> [V3; 2] {
+        if let Some(c) = &self.chunk {
+            return c.bounds;
+        }
         let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
         for p in &self.positions {
             for k in 0..3 {
