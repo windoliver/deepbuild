@@ -1,0 +1,11 @@
+{
+  "crates/deep-canvas-sandbox/src/check.rs": 39,
+  "crates/deep-canvas-sandbox/src/interfaces.rs": 11,
+  "crates/deep-canvas-sandbox/src/kit.rs": 7,
+  "crates/deep-canvas-sandbox/src/layouts.rs": 68,
+  "crates/deep-canvas-sandbox/src/lib.rs": 9,
+  "crates/deep-canvas-sandbox/src/link.rs": 46,
+  "crates/deep-canvas-sandbox/src/module.rs": 10,
+  "crates/deep-canvas-sandbox/src/rewrite.rs": 104,
+  "crates/deep-canvas-sandbox/src/trap.rs": 5
+}

@@ -348,8 +348,20 @@ pub fn depth(x: &Shape, y: &Shape) -> f64 {
             &crate::plate::of_plate(pa, *ha),
             &crate::plate::of_plate(pb, *hb),
         ),
-        (Plate { corners, half: thin }, Obb { c, axes, half })
-        | (Obb { c, axes, half }, Plate { corners, half: thin }) => crate::plate::least_overlap(
+        (
+            Plate {
+                corners,
+                half: thin,
+            },
+            Obb { c, axes, half },
+        )
+        | (
+            Obb { c, axes, half },
+            Plate {
+                corners,
+                half: thin,
+            },
+        ) => crate::plate::least_overlap(
             &crate::plate::of_plate(corners, *thin),
             &crate::plate::of_box(*c, axes, *half),
         ),

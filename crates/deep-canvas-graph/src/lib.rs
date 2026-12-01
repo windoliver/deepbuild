@@ -14,6 +14,7 @@
 //! `pinned`, each under the memory's rules; [`lay`] lays a graph out by its layout's `algo`.
 
 pub mod labels;
+pub mod layouts;
 pub mod module;
 pub mod route;
 pub mod view;
@@ -29,7 +30,7 @@ pub struct Refused {
     pub names: String,
 }
 
-fn refuse<T>(code: &'static str, names: impl Into<String>) -> Result<T, Refused> {
+pub(crate) fn refuse<T>(code: &'static str, names: impl Into<String>) -> Result<T, Refused> {
     Err(Refused {
         code,
         names: names.into(),
@@ -47,6 +48,8 @@ pub struct Node {
     pub item: Option<String>,
     /// What a treemap gives its rectangle's area in proportion to: 1 unless set, never negative.
     pub size: f64,
+    pub pinned: bool,
+    pub appear: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +58,7 @@ pub struct Edge {
     pub a: String,
     pub b: String,
     pub min_len: u32,
+    pub weight: f32,
 }
 
 /// A graph's nodes and edges, each sorted by ID.
@@ -151,7 +155,19 @@ pub fn read_graph(value: &Value) -> Result<Graph, Refused> {
             None | Some(Value::Null) => None,
             some => Some(text(some, &format!("nodes/{i}/item"))?),
         };
+        let pinned = match n.get("pin").map(Value::as_str) {
+            None | Some(Some("none" | "rank" | "order")) => false,
+            Some(Some("xy")) => true,
+            _ => return refuse("bad_input", format!("nodes/{i}/pin")),
+        };
+        let appear = match n.get("appear").map(Value::as_f64) {
+            None => 1.0,
+            Some(Some(a)) if a.is_finite() => a.clamp(0.0, 1.0),
+            _ => return refuse("bad_input", format!("nodes/{i}/appear")),
+        };
         read_nodes.push(Node {
+            pinned,
+            appear,
             w: size(n.get("w"), &format!("nodes/{i}/w"))?,
             h: size(n.get("h"), &format!("nodes/{i}/h"))?,
             size: match n.get("size") {
@@ -182,7 +198,14 @@ pub fn read_graph(value: &Value) -> Result<Graph, Refused> {
                 _ => return refuse("bad_input", format!("edges/{i}/min_len")),
             },
         };
-        read_edges.push(Edge { id, a, b, min_len });
+        let weight = e.get("weight").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        read_edges.push(Edge {
+            id,
+            a,
+            b,
+            min_len,
+            weight,
+        });
     }
     read_nodes.sort_by(|p, q| p.id.cmp(&q.id));
     read_edges.sort_by(|p, q| p.id.cmp(&q.id));
@@ -194,8 +217,33 @@ pub fn read_graph(value: &Value) -> Result<Graph, Refused> {
 
 /// Reads `{algo: "layered" | "tree" | "treemap" | "grid" | "pinned", direction?, seed, spacing?}`,
 /// and a treemap's `box: [x, y, w, h]`.
+pub fn algo_name(algo: Option<&Value>) -> Option<&str> {
+    match algo? {
+        Value::String(name) => Some(name),
+        Value::Object(tagged) if tagged.len() == 1 => tagged.keys().next().map(String::as_str),
+        _ => None,
+    }
+}
+
+pub fn read_frame(value: &Value) -> Result<(Direction, [f64; 3]), Refused> {
+    let direction = match value.get("direction").map(Value::as_str) {
+        None | Some(Some("down")) => Direction::Down,
+        Some(Some("right")) => Direction::Right,
+        _ => return refuse("bad_input", "direction"),
+    };
+    let spacing = value.get("spacing");
+    let gap = |name: &str, default: f64| match spacing.and_then(|s| s.get(name)) {
+        None => Ok(default),
+        some => size(some, &format!("spacing/{name}")),
+    };
+    Ok((
+        direction,
+        [gap("node", 24.0)?, gap("rank", 48.0)?, gap("edge", 12.0)?],
+    ))
+}
+
 pub fn read_layout(value: &Value) -> Result<Layout, Refused> {
-    let algo = match value.get("algo").and_then(Value::as_str) {
+    let algo = match algo_name(value.get("algo")) {
         Some("layered") => Algo::Layered,
         Some("tree") => Algo::Tree,
         Some("treemap") => Algo::Treemap,
@@ -203,19 +251,10 @@ pub fn read_layout(value: &Value) -> Result<Layout, Refused> {
         Some("pinned") => Algo::Pinned,
         _ => return refuse("layout.algo_unsupported", "algo"),
     };
-    let direction = match value.get("direction").map(Value::as_str) {
-        None | Some(Some("down")) => Direction::Down,
-        Some(Some("right")) => Direction::Right,
-        _ => return refuse("bad_input", "direction"),
-    };
+    let (direction, [node, rank, edge]) = read_frame(value)?;
     let seed = match value.get("seed").and_then(Value::as_u64) {
         Some(s) if s != 0 => s,
         _ => return refuse("layout.seed_required", "seed"),
-    };
-    let spacing = value.get("spacing");
-    let gap = |name: &str, default: f64| match spacing.and_then(|s| s.get(name)) {
-        None => Ok(default),
-        some => size(some, &format!("spacing/{name}")),
     };
     let bounds = match value
         .get("box")
@@ -236,9 +275,9 @@ pub fn read_layout(value: &Value) -> Result<Layout, Refused> {
         algo,
         direction,
         seed,
-        node: gap("node", 24.0)?,
-        rank: gap("rank", 48.0)?,
-        edge: gap("edge", 12.0)?,
+        node,
+        rank,
+        edge,
         bounds,
     })
 }

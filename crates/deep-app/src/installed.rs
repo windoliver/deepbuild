@@ -234,7 +234,9 @@ pub fn load(
                     }
                     Err(why) => {
                         failed(&named, &why, cx);
-                        views_in_commands.borrow_mut().retain(|view| view.panel != panel);
+                        views_in_commands
+                            .borrow_mut()
+                            .retain(|view| view.panel != panel);
                     }
                 }
                 republish(cx);

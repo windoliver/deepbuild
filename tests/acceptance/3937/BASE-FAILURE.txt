@@ -1,0 +1,55 @@
+Base: 0899f101d70b48d019358c173ef6308a67757fd4 (origin/main)
+Command: node --test tests/acceptance/3937/*.test.mjs   (Node v22.22.1, node_modules linked from a checkout of main)
+Result: 5 tests, 0 pass, 5 fail, each at an assertion (ERR_ASSERTION), 127 s
+
+not ok 1 - \#3937.0430567a comment ceilings: a comment removed in each of two disjoint packages, each change run through scripts/comment-ratchet.mjs --write, edits no list file in common and no list naming the other package
+not ok 2 - \#3937.0430567a size ceilings: a file over 1,500 lines shrunk in each of two disjoint crates or packages, each followed by scripts/size-ratchet.mjs's Fix line, edits no list file in common and no list naming the other
+not ok 3 - \#3937.0430567a wait ceilings: a fixed wait removed from a test file in each of two disjoint crates or packages, each followed by scripts/wait-ratchet.mjs's Fix line, edits no list file in common and no list naming the other
+not ok 4 - \#3937.0430567a known failures: every file that lists a known failure or skip, as scripts/lanes.mjs's readRun reads them, lists those of one suite or package only
+not ok 5 - \#3937.0430567a budget task definitions: the frozen tasks of six disjoint benchmarks (hook-startup, evidence-put-5mb, canvas-patch-apply, wiki-build, record-append-20k, asks-raise-answer) are each defined, and no two of them in a common file
+
+  error: |-
+    lowering a comment in packages/adapters/src/facts.ts (packages/adapters) edits scripts/comment-ceilings.json; lowering one in packages/archive/src/copy-file.ts (packages/archive) edits scripts/comment-ceilings.json: two parallel PRs collide on scripts/comment-ceilings.json
+    + [
+    +   'scripts/comment-ceilings.json'
+    + ]
+    - []
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  error: |-
+    shrinking crates/deep-app/src/views.rs (crates/deep-app) edits scripts/size-ceilings.json; shrinking crates/deep-canvas-effects/src/check.rs (crates/deep-canvas-effects) edits scripts/size-ceilings.json: two parallel PRs collide on scripts/size-ceilings.json
+    + [
+    +   'scripts/size-ceilings.json'
+    + ]
+    - []
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  error: |-
+    removing a wait in crates/deep-gpu/tests/noop.rs (crates/deep-gpu) edits scripts/wait-ceilings.json; removing one in crates/deep-hook/tests/busy_disk.rs (crates/deep-hook) edits scripts/wait-ceilings.json: two parallel PRs collide on scripts/wait-ceilings.json
+    + [
+    +   'scripts/wait-ceilings.json'
+    + ]
+    - []
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  error: |-
+    a known-failures list two parallel PRs on disjoint suites would both edit
+    + [
+    +   'scripts/known-failures.json lists failures of 20 suites or packages: suite 668, suite 166, suite 451, suite 1141, suite 1425, suite 326, crate deep-replica, suite 327, …'
+    + ]
+    - []
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  error: |-
+    budget tasks of disjoint benchmarks share a definition file that two parallel PRs would both edit
+    + [
+    +   'hook-startup and evidence-put-5mb are both defined in benchmarks/budgets.json',
+    +   'hook-startup and canvas-patch-apply are both defined in benchmarks/budgets.json',
+    +   'hook-startup and wiki-build are both defined in benchmarks/budgets.json',
+    +   'hook-startup and record-append-20k are both defined in benchmarks/budgets.json',
+    +   'hook-startup and asks-raise-answer are both defined in benchmarks/budgets.json',
+    +   'evidence-put-5mb and canvas-patch-apply are both defined in benchmarks/budgets.json',
+
+# tests 5
+# pass 0
+# fail 5

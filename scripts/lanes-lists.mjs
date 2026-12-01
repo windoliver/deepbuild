@@ -1088,3 +1088,4 @@ Object.assign(redrafted, { 'tests/acceptance/2854/ac5-facts.test.ts': 'tests/acc
 byHand.push('tests/acceptance/2854/ac5-facts.test.ts');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
+byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
