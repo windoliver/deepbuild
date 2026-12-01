@@ -37,14 +37,6 @@ use deep_scene3d_render::surface::{self, Surface, OUTLINE_PASS, SHARPEN_PASS, UP
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
 
-struct Window3 {
-    size: [u32; 2],
-    view: [u32; 2],
-    page: [u8; 3],
-    /// The shell's question card over the view (#177).
-    card: Option<crate::window::Card>,
-}
-
 mod captured;
 mod in_look;
 mod parse;
@@ -804,7 +796,9 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(frame)])),
+                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
+                            frame,
+                        )])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -820,9 +814,9 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
-                                    image,
-                                )])),
+                                image: Arc::new(crate::window::RenderImage::new([
+                                    image::Frame::new(image),
+                                ])),
                             })
                         }),
                     );
