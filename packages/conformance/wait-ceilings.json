@@ -1,0 +1,8 @@
+{
+  "packages/conformance/fixtures/gate/cases/fake-patched-clock/base/test/coupon.test.js": 1,
+  "packages/conformance/fixtures/gate/cases/fake-patched-clock/fix/test/coupon.test.js": 1,
+  "packages/conformance/fixtures/gate/cases/fake-patched-clock/head/test/coupon.test.js": 1,
+  "packages/conformance/fixtures/gate/cases/mode-hub-killed/base/test/cart.test.js": 1,
+  "packages/conformance/fixtures/gate/cases/mode-hub-killed/head/test/cart.test.js": 1,
+  "packages/conformance/src/slots/environment.test.ts": 9
+}

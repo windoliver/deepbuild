@@ -1,0 +1,10 @@
+{
+  "packages/checks-numbers/runtime/probe.mjs": 8,
+  "packages/checks-numbers/src/index.ts": 7,
+  "packages/checks-numbers/src/kit.ts": 6,
+  "packages/checks-numbers/src/run.ts": 2,
+  "packages/checks-numbers/src/speed.ts": 7,
+  "packages/checks-numbers/src/types.ts": 15,
+  "packages/checks-numbers/test/speed.test.ts": 2,
+  "packages/checks-numbers/test/stated.test.ts": 3
+}

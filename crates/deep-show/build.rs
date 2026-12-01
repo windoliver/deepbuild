@@ -62,19 +62,30 @@ fn main() {
 }
 
 /// Issue #2892: each of the player's module sets (crates/deep-player/web/dist) as the web bundle
-/// stores it, `<set>.wasm.gz` in OUT_DIR, so no export spends its time deflating the player. This
-/// script reruns on a change to a source it digests, so a set is deflated again only when its
-/// player or the compressor changed (the key beside it: SHA-256 over both).
+/// stores it, `<set>.wasm.gz` in OUT_DIR, so no export spends its time deflating the player. Issue
+/// #4076: each set's files are laid from the commit sets.json names and checked against their SHA-256
+/// first; a set is deflated again only when its player or the compressor changed (the key beside it).
 fn stored_players(manifest_dir: &Path, out_dir: &Path) {
-    let dist = manifest_dir.join("../deep-player/web/dist");
+    let root = manifest_dir.join("../..");
+    let record = root.join("crates/deep-player/web/dist/sets.json");
+    println!("cargo:rerun-if-changed={}", record.display());
+    let text = std::fs::read_to_string(&record).expect("the player's sets.json is in the checkout");
+    let record: serde_json::Value = serde_json::from_str(&text).expect("sets.json parses");
     for set in ["figure", "game2d", "full"] {
-        let wasm = dist.join(set).join("player_bg.wasm");
-        println!("cargo:rerun-if-changed={}", wasm.display());
-        let bytes = std::fs::read(&wasm).expect("the committed player set is in the checkout");
+        let entry = &record["sets"][set];
+        let laid = lay(&root, set, &entry["wasm"])
+            .and_then(|wasm| lay(&root, set, &entry["glue"]).map(|_| wasm));
+        let bytes = match laid {
+            Ok(bytes) => bytes,
+            Err(line) => {
+                eprintln!("{line}");
+                std::process::exit(1);
+            }
+        };
         let mut key = Sha256::new();
         key.update(include_str!("src/export/gzip.rs"));
         key.update(&bytes);
-        let key: String = key.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let key = hex(key.finalize());
         let (stored, keyed) = (
             out_dir.join(format!("{set}.wasm.gz")),
             out_dir.join(format!("{set}.wasm.gz.key")),
@@ -85,6 +96,94 @@ fn stored_players(manifest_dir: &Path, out_dir: &Path) {
         std::fs::write(&stored, gzip::gzip(&bytes)).expect("the stored player is written");
         std::fs::write(&keyed, key).expect("its key is written");
     }
+}
+
+fn lay(root: &Path, set: &str, wasm: &serde_json::Value) -> Result<Vec<u8>, String> {
+    let field = |name: &str| wasm[name].as_str().unwrap_or_default();
+    let (path, named, commit) = (field("path"), field("sha256"), field("commit"));
+    let file = root.join(path);
+    println!("cargo:rerun-if-changed={}", file.display());
+    if let Ok(found) = std::fs::read(&file) {
+        let hash = hex(Sha256::digest(&found));
+        if hash == named {
+            return Ok(found);
+        }
+        if !git_holds(root, &found) {
+            return Err(format!(
+                "FAIL player set {set}: {path} holds sha256 {hash}, and sets.json names {named}"
+            ));
+        }
+    }
+    if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!(
+            "FAIL player set {set}: sets.json names no commit that holds its bytes"
+        ));
+    }
+    let Some(bytes) = git(
+        root,
+        &["cat-file", "blob", &format!("{commit}:{path}")],
+        None,
+    ) else {
+        return Err(format!("BLOCKED player set {set}: the bytes sets.json names (sha256 {named}, commit {commit}) aren't in this repository; fetch them with git fetch origin refs/player/{set}:refs/player/{set}"));
+    };
+    let hash = hex(Sha256::digest(&bytes));
+    if hash != named {
+        return Err(format!("FAIL player set {set}: commit {commit} holds {path} with sha256 {hash}, and sets.json names {named}"));
+    }
+    let mut fresh = file.clone().into_os_string();
+    fresh.push(format!(".laying-{}", std::process::id()));
+    let fresh = PathBuf::from(fresh);
+    std::fs::write(&fresh, &bytes).expect("the laid player is written");
+    let when = git(root, &["show", "-s", "--format=%ct", commit], None)
+        .and_then(|out| String::from_utf8(out).ok()?.trim().parse::<u64>().ok())
+        .map(|secs| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs));
+    if let Some(when) = when {
+        std::fs::File::options()
+            .write(true)
+            .open(&fresh)
+            .and_then(|f| f.set_modified(when))
+            .expect("the laid player takes its commit's time");
+    }
+    std::fs::rename(&fresh, &file).expect("the laid player is in place");
+    Ok(bytes)
+}
+
+fn git_holds(root: &Path, bytes: &[u8]) -> bool {
+    git(root, &["hash-object", "--stdin"], Some(bytes))
+        .and_then(|out| String::from_utf8(out).ok())
+        .is_some_and(|id| git(root, &["cat-file", "-e", id.trim()], None).is_some())
+}
+
+fn git(root: &Path, args: &[&str], input: Option<&[u8]>) -> Option<Vec<u8>> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut command = Command::new("git");
+    command.current_dir(root).args(args).stderr(Stdio::null());
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR",
+    ] {
+        command.env_remove(name);
+    }
+    command.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
+    let mut child = command.stdout(Stdio::piped()).spawn().ok()?;
+    if let Some(input) = input {
+        child.stdin.take()?.write_all(input).ok()?;
+    }
+    let out = child.wait_with_output().ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+fn hex(bytes: impl AsRef<[u8]>) -> String {
+    bytes.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Issue #1901: the build the machine fingerprint names: SHA-256 over the sources of the canvas
@@ -130,7 +229,7 @@ fn source_digest(manifest_dir: &Path) -> String {
             hash.update(part);
         }
     }
-    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hex(hash.finalize())
 }
 
 /// The workspace crates a manifest names by `path = "../<crate>"`.
