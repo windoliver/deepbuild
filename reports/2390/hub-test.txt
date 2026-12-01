@@ -1,0 +1,10 @@
+$ npx vitest run packages/hub/test/show-call.test.ts   (2026-12-01T09:40Z)
+
+ RUN  v5.0.5 <checkout>
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  01:40:01
+   Duration  1.30s (transform 63%, tests 29%, import 6%, setup 1%, worker 1%)
+

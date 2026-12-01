@@ -921,28 +921,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         None => Some(Call::Show(show)),
         Some(m) => {
             let mode = m.as_str().filter(|m| modes::owner(m).is_some())?;
-            // #412: where the readings an earlier answer cut at 64 KB left off.
-            let cursor = optional(c.get("cursor"), |n| n.as_str()?.parse().ok())?.unwrap_or(0);
-            // #427: what the deviation, motion paths and pick hierarchy modes read.
-            let span = match c.get("span") {
-                None => None,
-                Some(s) => {
-                    let s = s.as_array().filter(|s| s.len() == 2)?;
-                    Some([flicks(s[0].as_str()?)?, flicks(s[1].as_str()?)?])
-                }
-            };
-            Some(Call::Mode(
-                show,
-                Box::new(modes::ModeArgs {
-                    mode: mode.to_string(),
-                    cursor,
-                    item: optional(c.get("item"), |s| Some(s.as_str()?.to_string()))?,
-                    reference: optional(c.get("reference"), |s| Some(s.as_str()?.to_string()))?,
-                    select: strings(c.get("select"))?,
-                    span,
-                    depth: optional(c.get("depth"), Value::as_u64)?.map(|d| d as usize),
-                }),
-            ))
+            Some(Call::Mode(show, Box::new(modes::ModeArgs::read(mode, c)?)))
         }
     }
 }
@@ -1240,7 +1219,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.

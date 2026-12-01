@@ -47,7 +47,7 @@ impl Hub<'_> {
         issues.extend(deep_canvas_input::tour::check(&form));
         // #544: a spawn's reads of a logic item's occurrences, checked against its emits
         // before any step runs; then the logic items baked into the lists their readers read.
-        if !deep_canvas_media::planted("undeclared_field_reads_zero") {
+        if self.scenario.module_planted.as_deref() != Some("undeclared_field_reads_zero") {
             issues.extend(crate::spawn::undeclared_issues(&form));
         }
         issues.extend(self.inline_baked(&mut form));

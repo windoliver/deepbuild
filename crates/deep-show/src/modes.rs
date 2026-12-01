@@ -11,10 +11,13 @@ use deep_canvas_scene3d::scene::{Affine3, Layer3, Line, Scene, Segment};
 use deep_effects_render::scene::Staged;
 use serde_json::{json, Map, Value};
 
-use crate::hub::{Hub, Planted, Show};
+use crate::hub::{flicks, Hub, Planted, Show};
+use crate::optional;
+
+pub(crate) mod atlas_cells;
 
 /// The closed list, each with the canvas module whose data it draws.
-pub const MODES: [(&str, &str); 20] = [
+pub const MODES: [(&str, &str); 21] = [
     ("lighting_only", "scene3d"),
     ("overdraw", "scene3d"),
     ("normals", "scene3d"),
@@ -36,6 +39,7 @@ pub const MODES: [(&str, &str); 20] = [
     ("sound_sources", "media"),
     ("motion_paths", "scene3d"),
     ("pick_hierarchy", "scene3d"),
+    (atlas_cells::MODE, "data"),
 ];
 
 /// The modes that need data no module in this build evaluates yet: skeleton with skinned
@@ -60,6 +64,30 @@ pub struct ModeArgs {
     pub span: Option<[i64; 2]>,
     /// pick hierarchy: the deepest level drawn, the root's 0.
     pub depth: Option<usize>,
+    pub from: u32,
+}
+
+impl ModeArgs {
+    pub fn read(mode: &str, call: &Map<String, Value>) -> Option<ModeArgs> {
+        let text = |name: &str| optional(call.get(name), |s| Some(s.as_str()?.to_string()));
+        let span = match call.get("span") {
+            None => None,
+            Some(s) => {
+                let s = s.as_array().filter(|s| s.len() == 2)?;
+                Some([flicks(s[0].as_str()?)?, flicks(s[1].as_str()?)?])
+            }
+        };
+        Some(ModeArgs {
+            mode: mode.to_string(),
+            cursor: optional(call.get("cursor"), |n| n.as_str()?.parse().ok())?.unwrap_or(0),
+            item: text("item")?,
+            reference: text("reference")?,
+            select: crate::strings(call.get("select"))?,
+            span,
+            depth: optional(call.get("depth"), Value::as_u64)?.map(|d| d as usize),
+            from: optional(call.get("from"), |n| u32::try_from(n.as_u64()?).ok())?.unwrap_or(0),
+        })
+    }
 }
 
 /// A mode's canvas module, for a name on the closed list.
@@ -241,6 +269,7 @@ impl Hub<'_> {
             || cfg!(feature = "test-physics-shapes-empty") && module == "physics"
             || self.startup.sealed.modules.iter().any(|m| m.name == module)
                 && (module == "scene3d"
+                    || mode == atlas_cells::MODE
                     || self
                         .startup
                         .sealed
@@ -273,7 +302,12 @@ impl Hub<'_> {
         };
         reply["rev"] = json!(revision.rev);
         let three = crate::probe::draws_3d(&revision.drawn);
-        let drawn = if three {
+        let drawn = if mode == atlas_cells::MODE {
+            match self.atlas_cells(args, &revision, &mut reply) {
+                Ok(rows) => rows,
+                Err(refusal) => return refusal,
+            }
+        } else if three {
             let placed = self.arranged(&show.doc, &self.with_outputs(&show.doc, &revision.drawn));
             match self.mode_3d(show, args, &placed, &mut reply) {
                 Ok(rows) => rows,
