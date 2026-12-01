@@ -89,9 +89,8 @@ it("an agent's release of a session's lease, citing nothing, is refused: another
   const { record } = await open();
   await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: lease() });
   const hook: Connection = { writer: 'hook', actor: 'you', scope: 'you', session: 'S2', agent: 'claude-code' };
-  await record.append(hook, { v: 2, id: ulid(++t), kind: 'lease.released', subject: `lease:${ulid(t)}`, ts: t, data: lease({ proof: [] }) });
+  await expect(record.append(hook, { v: 2, id: ulid(++t), kind: 'lease.released', subject: `lease:${ulid(t)}`, ts: t, data: lease({ proof: [] }) })).rejects.toMatchObject({ code: 'writer' });
   expect(await leaseRow(record)).toBe('held');
-  expect((await refusals(record)).map((e) => (e.data as { guard?: string }).guard)).toEqual(['proven_ended']);
 });
 
 it('a verdict its claim refused marks nothing judged: the claim keeps no verdict', async () => {

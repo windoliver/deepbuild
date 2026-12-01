@@ -223,6 +223,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 
 /** The evidence store's own events: only the core, which runs the store, appends them; they stream. */
 const STORE_ONLY = new Set(['evidence.stored', 'evidence.removed']);
+const CORE_MOVES = new Set(['open_item.closed', 'lease.acquired', 'lease.released']);
 /** The core's check of a learned change: only the core appends it, in the change's own batch. */
 const LEARN_CHECK = 'learn_check.made';
 /** A plug-in's own kind, ext.<plugin>.<name> (#363): an item of its store, held to store.item@1, written only by that plug-in. */
@@ -542,7 +543,7 @@ class SqliteRecord implements RecordStore {
     }
     const kind = typeof input.kind === 'string' ? input.kind : '';
     if (kind === 'ask.created' && isObj(input.data) && 'action' in input.data && connection.writer !== 'core') throw new RecordError('writer', 'only the core records what a done-gate ask does', { kind });
-    if ((CORE_ONLY.has(kind) || STORE_ONLY.has(kind) || kind === LEARN_CHECK) && connection.writer !== 'core') throw new RecordError('writer', `${kind} is appended only by the core, not by ${connection.writer}`, { kind });
+    if ((CORE_ONLY.has(kind) || STORE_ONLY.has(kind) || CORE_MOVES.has(kind) || kind === LEARN_CHECK) && connection.writer !== 'core') throw new RecordError('writer', `${kind} is appended only by the core, not by ${connection.writer}`, { kind });
     const plugin = this.versions.has(kind) ? undefined : PLUGIN_KIND.exec(kind)?.[1];
     if (plugin !== undefined && /^ext:[^/]+\/(.+)$/.exec(connection.writer)?.[1] !== plugin) throw new RecordError('writer', `${kind} is appended only by the plug-in ${plugin}, not by ${connection.writer}`, { kind });
     const versions = plugin === undefined ? this.versions.get(kind) : [1];
