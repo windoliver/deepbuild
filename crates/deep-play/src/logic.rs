@@ -165,6 +165,7 @@ pub fn inline_logic(
     piece: Option<Piece>,
     track: &[Value],
     drops_last_range: bool,
+    planted: deep_logic::Planted,
 ) -> Result<BTreeMap<String, Vec<Value>>, Box<Issue>> {
     let Some(piece) = piece else {
         return Ok(BTreeMap::new());
@@ -198,7 +199,7 @@ pub fn inline_logic(
         piece.clone(),
         track_of(&entries),
         false,
-        Default::default(),
+        planted,
         &mut rec,
         None,
     )

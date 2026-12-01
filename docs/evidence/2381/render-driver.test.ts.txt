@@ -1,0 +1,48 @@
+import { describe, it } from 'vitest';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ANGLE, creaseEdges, edgeLine, look, runGpu, sessionDoc, view3d, writeFile } from './acceptance/1640/helpers.ts';
+import { foldedSheet, gltf } from './acceptance/1640/reference.ts';
+import { PILE_SHORE, STILL, camItem, look3d, pileDoc, runGpu as runGpu268, view3d as view3d268, writeJson as writeJson268 } from './acceptance/268/helpers.ts';
+import { HD, PLAIN, plateDoc, runGpu as runGpu2017, writeJson as writeJson2017 } from './acceptance/2017/helpers.ts';
+
+const BIN = process.env['RENDER_BIN'] ?? '';
+const OUT = process.env['RENDER_OUT'] ?? '';
+const FRAMES = Number(process.env['RENDER_FRAMES'] ?? 120);
+const FPS = Number(process.env['RENDER_FPS'] ?? 12);
+
+describe('render 2381', () => {
+  it('water shore', () => {
+    const dir = join(OUT, 'shore');
+    mkdirSync(dir, { recursive: true });
+    const size: [number, number] = [512, 512];
+    const cam = { position: [0, 8, 0], target: [0, 0, 0], fov: 30, size } as const;
+    const doc = writeJson268(dir, 'shore', pileDoc('pile-shore', size, camItem(cam as never), { ...STILL, shore: { ...PILE_SHORE, foam: { width: 0.5, breakup: 0.5 } } }));
+    const [reply] = runGpu268(BIN, dir, [view3d268({ doc, look: look3d('foam-268'), size, from: 30, frames: 1, fps: 30, capture: [30], targets: ['final', 'foam'] } as never)]);
+    writeFileSync(join(dir, 'reply.json'), JSON.stringify(reply));
+  }, 3_000_000);
+
+  it('terrain plate', () => {
+    const dir = join(OUT, 'plate');
+    mkdirSync(dir, { recursive: true });
+    const doc = writeJson2017(dir, 'plate', plateDoc(HD));
+    const [reply] = runGpu2017(BIN, dir, [{ call: 'view3d', doc, look: PLAIN, size: [...HD], frames: 1, lod: true, targets: ['final'], capture: [0] }]);
+    writeFileSync(join(dir, 'reply.json'), JSON.stringify(reply));
+  }, 3_000_000);
+
+  it('crease orbit', () => {
+    mkdirSync(OUT, { recursive: true });
+    const g = gltf(foldedSheet());
+    const asset = writeFile(OUT, `${g.sha}.gltf`, g.bytes);
+    const doc = writeFile(OUT, 'orbit.json', sessionDoc('Crease orbit', {
+      cam: { kind: 'camera@1', params: { projection: 'perspective', target: [0, 0.5, 0], orbit: { azimuth: 0, elevation: 35, distance: 9 }, fov: 40, near: 0.1 } },
+      sheet: { kind: 'mesh.asset@1', params: { sha256: g.sha, node: 0 }, at: { pos: [0, 0, 0] } },
+      sheet_crease: edgeLine({ edges: creaseEdges('sheet', ANGLE, false), width: 2 }),
+    }, {
+      transport: { span: '10s' },
+      channels: { spin: { target: 'items/cam/params/orbit/azimuth', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '10s', value: 360 } } } },
+    }));
+    const [reply] = runGpu(BIN, OUT, [view3d({ doc, look: look(), size: [640, 480], frames: FRAMES, fps: FPS, targets: ['final'], capture: 'every', counts: !process.env['RENDER_PLANTED'], assets: { [g.sha]: asset } })], process.env['RENDER_PLANTED'] ? { planted: process.env['RENDER_PLANTED'] } : {});
+    writeFileSync(join(OUT, 'reply.json'), JSON.stringify(reply));
+  }, 3_000_000);
+});

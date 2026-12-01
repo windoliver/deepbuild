@@ -2,6 +2,7 @@
 //! unpadded, hashed by compute passes, the 32-byte digest read back one frame late. The WGSL is
 //! `blake3.wgsl`. A lost device is `Err(Lost)`, never a panic (#157).
 
+use crate::degradations::Pipelined as _;
 use crate::frame_checks::{read_back, Lost};
 
 const SOURCE: &str = include_str!("blake3.wgsl");
@@ -200,7 +201,7 @@ impl Frames {
     fn hashed(&mut self, mut encoder: wgpu::CommandEncoder) -> Result<Option<[u8; 32]>, Lost> {
         for p in &self.passes {
             let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&p.pipeline);
+            pass.uses(&p.pipeline);
             pass.set_bind_group(0, &p.group, &[]);
             pass.dispatch_workgroups(p.groups, 1, 1);
         }

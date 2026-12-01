@@ -86,6 +86,7 @@ mod trails;
 mod validation;
 mod video;
 mod view3d;
+mod waiver;
 mod warm;
 #[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
 mod window;
@@ -141,6 +142,7 @@ pub enum Planted {
     ShadowBrightens,
     InstancesSkipNormalTarget,
     LaneAdapterFromConfiguration,
+    LaneReadsDeviceTypeOnly,
     AbsoluteF32WorldPositions,
     LightCutAbsoluteIlluminance,
     /// #2054's: a local light faded by (1 − (d ÷ range)²)², not the design's window.
@@ -199,10 +201,12 @@ pub enum Planted {
     EncodesEveryFrame,
     ReplaysAfterAdd,
     PairsNewestSlot,
-    /// #2516: wrong ambient-occlusion estimators (tests/acceptance/2516).
+    /// #2516's wrong occlusion estimators and #2704's wrong patterns (tests/acceptance/2516, 2704).
     AoMainLoop,
     AoUniformHemisphere,
     AoFullRadius,
+    AoMainPattern,
+    AoNoSampleIndex,
     /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
     HostUnclipped,
     SlowGlow,
@@ -705,6 +709,7 @@ impl Planted {
             "shadow_brightens" => Planted::ShadowBrightens,
             "instances_skip_normal_target" => Planted::InstancesSkipNormalTarget,
             "lane_adapter_from_configuration" => Planted::LaneAdapterFromConfiguration,
+            "lane_reads_device_type_only" => Planted::LaneReadsDeviceTypeOnly,
             "absolute_f32_world_positions" => Planted::AbsoluteF32WorldPositions,
             "light_cut_absolute_illuminance" => Planted::LightCutAbsoluteIlluminance,
             "light_window_squared" => Planted::LightWindowSquared,
@@ -758,6 +763,8 @@ impl Planted {
             "ao_main_loop" => Planted::AoMainLoop,
             "ao_uniform_hemisphere" => Planted::AoUniformHemisphere,
             "ao_full_radius" | "ao_points_at_radius" => Planted::AoFullRadius,
+            "ao_main_pattern" => Planted::AoMainPattern,
+            "ao_no_sample_index" => Planted::AoNoSampleIndex,
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
@@ -1070,6 +1077,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .find(|p| *p == name)?,
                 )
@@ -1116,6 +1124,7 @@ pub struct App {
     pub relation_reads: std::collections::BTreeSet<&'static str>,
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
+    pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 
 pub fn refused(code: &str, reason: impl Into<String>) -> Value {
@@ -1458,6 +1467,7 @@ fn main() {
         made: Default::default(),
         relation_reads: Default::default(),
         lane_adapter: None,
+        memo: Arc::default(),
     };
     serve(|out, call| app.call(out, call));
 }

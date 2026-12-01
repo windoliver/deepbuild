@@ -13,6 +13,7 @@ import { ADAPTERS, readFacts } from '@deepbuild/adapters';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { canvasItems } from './canvas-doctor.js';
 import { appFootprintItem } from './footprint-doctor.js';
+import { wikiItems } from './wiki-doctor.js';
 import { claudeSettings, commands, FORWARDER, installed, readJson, shadowedBy, topLevel } from './claude-settings.js';
 import { call } from './client.js';
 import { deprecatedCalls, rpcTable } from './contracts.js';
@@ -211,6 +212,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   items.push(...(await canvasItems(env)));
   // The app's footprint beside the gauges for what it owns (#1431).
   items.push(await appFootprintItem(env));
+  items.push(...(await wikiItems(root)));
   return items;
 }
 

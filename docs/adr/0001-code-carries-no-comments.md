@@ -75,6 +75,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0033](0033-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
 - [0034](0034-annotations-on-a-path.md): how `around`, `angle` and `at.fit` are built: a brace's depth, where two paths cross, which way an arc turns, and what a fit scales about
 - [0036](0036-sound-in-the-web-player.md): sound in the web player: the Opus decoder, the one decode at export, the sound module and the worklet's clock
+- [0036](0036-spawn-grid-lines-ends-and-air.md): a logic row's offset, a Spawn's grid lines and its ends, and a voice's air: what the design leaves open
 - [0037](0037-the-actions-control.md): the actions control: its one machine, repeats and steps, a stick with no `outer`, the code table, rebinding, prompts and what the hosts keep
 - [0038](0038-cycles-on-instancers.md): how an instancer plays a mesh sequence per element: where its frames live, how a frame is picked on the GPU, what a cycle column raises, and what a proxy band draws
 - [0039](0039-slices-link-onward.md): what a slice links and its line, how links share the cap, what an ask and a run read as, and what a link delivers
@@ -86,6 +87,11 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0045](0045-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
 - [0046](0046-a-packs-graph-layouts.md): where a pack's graph layout runs, how its kit is judged, the form every view reads it in, and the list a bare name is matched against
 - [0047](0047-leases-on-paths.md): leases on paths: a star inside a name, what a call writes and when that is known, when the leased files are read and compared, and the one ask and the holder's notice
+- [0048](0048-held-actions-and-lock-end.md): a release's value and the chord's last key, the lock end on Esc alone, a key let go in another panel held until your next input in the piece, and the kit's release and lock end
+- [0049](0049-canvas-check-boundary.md): what a canvas check takes from its host: the pool, a module's planted program, read-only tables and scene3d's memo
+- [0050](0050-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
+- [0051](0051-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
+- [0052](0052-h264-encodes-only-on-the-hardware-encoder.md): an H.264 session requires the hardware encoder and waits for one to come free rather than fall back to the software encoder; HEVC and ProRes 4444 are left to the platform
 
 ## Open
 

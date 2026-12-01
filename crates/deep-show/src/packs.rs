@@ -426,7 +426,7 @@ pub fn timings(
     let reads = packs.reads.as_ref().map(|r| r.0.as_ref());
     let started = std::time::Instant::now();
     for (id, item) in items.iter().filter(|(_, i)| i["kind"] == "cut.words@1") {
-        let _ = deep_canvas_media::cut::lower(doc, id, item, reads);
+        let _ = deep_canvas_media::cut::lower(doc, id, item, reads, packs.planted.module);
     }
     out.insert(
         "cut_ms".into(),
@@ -543,6 +543,15 @@ pub const PLANTED: [&str; 3] = [
     "bare_names_from_any_pack",
 ];
 
+pub(crate) fn lent(
+    scenario: &crate::hub::Scenario,
+    pool: Option<std::sync::Arc<dyn deep_canvas::schedule::Pool>>,
+) -> Packs {
+    let mut packs = Packs::new(planted(scenario));
+    packs.pool = pool;
+    packs
+}
+
 /// The expansion's and the pack check's wrong programs the scenario plants.
 pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
     use crate::hub::Planted;
@@ -576,6 +585,7 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         drops_moved: scenario.planted == Some(Planted::LoaderDropsMovedInstances),
         walk_inputs: (scenario.planted == Some(Planted::ExpandsInHashOrder))
             .then_some(walk_in_hash_order as deep_canvas::document::packs::WalkInputs),
+        module: module.and_then(|p| deep_canvas_media::PLANTED.into_iter().find(|m| *m == p)),
         // #222: the planted cue-list expander.
         expander: scenario
             .module_planted
