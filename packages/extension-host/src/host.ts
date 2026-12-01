@@ -530,9 +530,9 @@ class Host implements ExtensionHost {
     try {
       cpSync(from.from, folder, { recursive: true });
       const hosts = from.grant?.hosts?.map((h) => ({ host: h.host, quota: { calls: h.quota.calls, per_ms: h.quota.per_ms } }));
-      const digest = this.options.plant === 'trusts-envelope-digest' ? manifest.digest! : packageDigest(folder);
+      if (from.digest !== undefined && packageDigest(folder) !== from.digest) throw Error(`${id} changed since you confirmed it: its copy's digest isn't ${from.digest}`);
       entry = {
-        id, version, folder, digest, builtBy: from.builtBy, project, kits: [],
+        id, version, folder, digest: this.options.plant === 'trusts-envelope-digest' ? manifest.digest! : packageDigest(folder), builtBy: from.builtBy, project, kits: [],
         grant: {
           record: [...(from.grant?.record ?? [])], ...(from.grant?.text === true ? { text: true } : {}),
           ...(from.grant?.projects ? { projects: [...from.grant.projects] } : {}), ...(hosts ? { hosts } : {}),

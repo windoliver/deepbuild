@@ -195,6 +195,42 @@ describe('deep install', () => {
     }
   }, 120_000);
 
+  it('the prompt names the access words and the package digest it verified', async () => {
+    const confirm = join('/tmp', `deep-install-words-${process.pid}`);
+    writeFileSync(confirm, `#!/bin/sh\nprintf '%s' "$1" > "$0.said"\n`, { mode: 0o755 });
+    try {
+      await withHub(async (root, home) => {
+        const from = pkg(home, 'acme/words', { access: { words: ['record', 'programs'] }, conflicts: [] });
+        const done = install(home, from);
+        const said = readFileSync(`${confirm}.said`, 'utf8');
+        expect(said).toContain('record');
+        expect(said).toContain('programs');
+        expect(said).toContain(packageDigest(from));
+        expect(done.stdout).toContain('Installed acme/words@1.2.0');
+        expect(installed(root)).toEqual(['acme/words']);
+      }, { DEEP_HUB_TEST_CONFIRM: confirm });
+    } finally {
+      for (const f of [confirm, `${confirm}.said`]) rmSync(f, { force: true });
+    }
+  }, 120_000);
+
+  it('a package folder that changes between the prompt and the copy installs nothing', async () => {
+    const confirm = join('/tmp', `deep-install-late-${process.pid}`);
+    try {
+      await withHub(async (root, home) => {
+        const from = pkg(home, 'acme/late', { conflicts: [] });
+        const other = pkg(join(home, 'other'), 'acme/late');
+        writeFileSync(confirm, `#!/bin/sh\nrm -rf '${from}' && cp -R '${other}' '${from}'\n`, { mode: 0o755 });
+        const changed = install(home, from);
+        expect(changed.stderr).toMatch(/acme\/late changed since you confirmed it/);
+        expect(changed.status).toBe(1);
+        expect(installed(root)).toEqual([]);
+      }, { DEEP_HUB_TEST_CONFIRM: confirm });
+    } finally {
+      rmSync(confirm, { force: true });
+    }
+  }, 120_000);
+
   it('an update signed by another key is refused naming it; --trust-key trusts it once the OS confirms you, and it installs', async () => {
     const confirm = join('/tmp', `deep-install-key-${process.pid}`);
     writeFileSync(confirm, 'confirmed');

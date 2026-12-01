@@ -420,7 +420,8 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{shipped, stamp, Writer, WriterKind};
+    use super::shipped;
+    use deep_canvas::show::{stamp, Writer, WriterKind};
     use serde_json::json;
 
     /// A host checks a revision in the set deep_show's full build seals, and the live view in that
