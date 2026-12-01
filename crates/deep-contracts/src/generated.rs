@@ -71411,7 +71411,7 @@ impl Contract for DefinitionRevisedV2DataRequirementsItemReferencesItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["path", "sha256"])?;
         deep_contracts::check_member(members, at, "path", &RULE_6)?;
-        deep_contracts::check_member(members, at, "sha256", &RULE_93)?;
+        deep_contracts::check_member(members, at, "sha256", &RULE_94)?;
         Ok(Self {
             path: deep_contracts::required(members, at, "path")?,
             sha256: deep_contracts::required(members, at, "sha256")?,
@@ -71463,7 +71463,7 @@ pub struct DefinitionRevisedV2DataRequirementsItemHeldOutItem {
 impl Contract for DefinitionRevisedV2DataRequirementsItemHeldOutItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["files"])?;
-        deep_contracts::check_member(members, at, "files", &RULE_190)?;
+        deep_contracts::check_member(members, at, "files", &RULE_191)?;
         Ok(Self {
             files: deep_contracts::required(members, at, "files")?,
         })
@@ -71530,12 +71530,12 @@ pub struct DefinitionRevisedV2DataRequirementsItem {
 impl Contract for DefinitionRevisedV2DataRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["id", "text", "source_line", "refuted_by", "check", "check_sha256", "on_base", "asserts", "depth", "oracle", "near_misses", "author", "expected_ms", "deadline_ms", "surface", "references", "command", "criterion", "targets", "paid", "runs", "held_out", "timing", "settled_by"])?;
-        deep_contracts::check_member(members, at, "id", &RULE_187)?;
+        deep_contracts::check_member(members, at, "id", &RULE_188)?;
         deep_contracts::check_member(members, at, "text", &RULE_6)?;
         deep_contracts::check_member(members, at, "source_line", &RULE_6)?;
         deep_contracts::check_member(members, at, "refuted_by", &RULE_6)?;
         deep_contracts::check_member(members, at, "check", &RULE_14)?;
-        deep_contracts::check_member(members, at, "check_sha256", &RULE_103)?;
+        deep_contracts::check_member(members, at, "check_sha256", &RULE_104)?;
         deep_contracts::check_member(members, at, "asserts", &RULE_13)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "near_misses", &RULE_13)?;
@@ -71544,7 +71544,7 @@ impl Contract for DefinitionRevisedV2DataRequirementsItem {
         deep_contracts::check_member(members, at, "command", &RULE_6)?;
         deep_contracts::check_member(members, at, "criterion", &RULE_6)?;
         deep_contracts::check_member(members, at, "targets", &RULE_54)?;
-        deep_contracts::check_member(members, at, "runs", &RULE_188)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_189)?;
         Ok(Self {
             id: deep_contracts::required(members, at, "id")?,
             text: deep_contracts::required(members, at, "text")?,
@@ -71633,7 +71633,7 @@ pub struct DefinitionRevisedV2DataBudget {
 impl Contract for DefinitionRevisedV2DataBudget {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["runs", "cap_usd"])?;
-        deep_contracts::check_member(members, at, "runs", &RULE_162)?;
+        deep_contracts::check_member(members, at, "runs", &RULE_163)?;
         deep_contracts::check_member(members, at, "cap_usd", &RULE_4)?;
         Ok(Self {
             runs: deep_contracts::required(members, at, "runs")?,
@@ -71665,13 +71665,13 @@ pub struct DefinitionRevisedV2Data {
 impl Contract for DefinitionRevisedV2Data {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["definition", "task_ref", "requirements", "deliverables", "hash", "issue_rev", "base_commit", "budget", "dispute_ask", "added"])?;
-        deep_contracts::check_member(members, at, "definition", &RULE_93)?;
-        deep_contracts::check_member(members, at, "task_ref", &RULE_117)?;
+        deep_contracts::check_member(members, at, "definition", &RULE_94)?;
+        deep_contracts::check_member(members, at, "task_ref", &RULE_118)?;
         deep_contracts::check_member(members, at, "deliverables", &RULE_13)?;
-        deep_contracts::check_member(members, at, "hash", &RULE_93)?;
+        deep_contracts::check_member(members, at, "hash", &RULE_94)?;
         deep_contracts::check_member(members, at, "issue_rev", &RULE_6)?;
-        deep_contracts::check_member(members, at, "base_commit", &RULE_105)?;
-        deep_contracts::check_member(members, at, "dispute_ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "base_commit", &RULE_106)?;
+        deep_contracts::check_member(members, at, "dispute_ask", &RULE_110)?;
         deep_contracts::check_member(members, at, "added", &RULE_6)?;
         Ok(Self {
             definition: deep_contracts::required(members, at, "definition")?,
