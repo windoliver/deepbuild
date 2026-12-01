@@ -1,4 +1,4 @@
-# 0043: The fetch lock takes Git for Windows by its release
+# 0044: The fetch lock takes Git for Windows by its release
 
 Status: proposed with PR 3836, for the owner's merge. It changes what a check passes, so the merge is the approval.
 

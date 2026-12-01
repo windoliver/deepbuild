@@ -1,7 +1,7 @@
 // One lock file for every outside input (#1824). Each file the reference lane (#461) and the pack census (#1493) fetch
 // on first use is a row of scripts/fetch-lock.json, `{path, url, sha256, size, credit}`, its URL at a commit named by
 // its 40 hex characters, never a branch or a tag; the exceptions are a release's own files for an exact version, with
-// no commit in their address: Node's (https://nodejs.org/dist/v<x.y.z>/, #1349) and Git for Windows' (ADR 0043, #1355).
+// no commit in their address: Node's (https://nodejs.org/dist/v<x.y.z>/, #1349) and Git for Windows' (ADR 0044, #1355).
 // One fetcher reads the rows into one cache outside the checkout,
 // ~/.deepbuild/fetched/<path>. It skips a file whose hash already matches and never passes one whose hash doesn't. The
 // blind acceptance suites that fetch on first use keep their own pin tables.
