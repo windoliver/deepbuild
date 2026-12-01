@@ -80095,6 +80095,29 @@ impl Contract for HookRequestV3Heavy {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct HookRequestV3Reach {
+    pub writes: Vec<String>,
+    pub known: bool,
+}
+
+impl Contract for HookRequestV3Reach {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["writes", "known"])?;
+        deep_contracts::check_member(members, at, "writes", &RULE_239)?;
+        Ok(Self {
+            writes: deep_contracts::required(members, at, "writes")?,
+            known: deep_contracts::required(members, at, "known")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("writes".to_string(), self.writes.to_json()));
+        members.push(("known".to_string(), self.known.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct HookRequestV3 {
     pub v: HookRequestV3V,
     pub agent: String,
@@ -80107,6 +80130,7 @@ pub struct HookRequestV3 {
     pub notes: Option<std::collections::BTreeMap<String, String>>,
     pub stage: Option<std::collections::BTreeMap<String, Vec<String>>>,
     pub heavy: Option<HookRequestV3Heavy>,
+    pub reach: Option<HookRequestV3Reach>,
     pub payload: deep_contracts::Value,
     pub late: Option<bool>,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
@@ -80116,7 +80140,7 @@ pub struct HookRequestV3 {
 
 impl Contract for HookRequestV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "payload", "late", "billing", "route", "inbox"])?;
+        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "reach", "payload", "late", "billing", "route", "inbox"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_3)?;
         deep_contracts::check_member(members, at, "event", &RULE_3)?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
@@ -80140,6 +80164,7 @@ impl Contract for HookRequestV3 {
             notes: deep_contracts::optional(members, at, "notes")?,
             stage: deep_contracts::optional(members, at, "stage")?,
             heavy: deep_contracts::optional(members, at, "heavy")?,
+            reach: deep_contracts::optional(members, at, "reach")?,
             payload: deep_contracts::required(members, at, "payload")?,
             late: deep_contracts::optional(members, at, "late")?,
             billing: deep_contracts::optional(members, at, "billing")?,
@@ -80165,6 +80190,9 @@ impl Contract for HookRequestV3 {
         }
         if let Some(value) = &self.heavy {
             members.push(("heavy".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.reach {
+            members.push(("reach".to_string(), value.to_json()));
         }
         members.push(("payload".to_string(), self.payload.to_json()));
         if let Some(value) = &self.late {
@@ -81836,6 +81864,273 @@ pub struct JobEndedV2 {
 }
 
 impl Contract for JobEndedV2 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_2)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::optional(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.subject {
+            members.push(("subject".to_string(), value.to_json()));
+        }
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobEndedV3V;
+
+impl Contract for JobEndedV3V {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "3").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("3").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobEndedV3Kind;
+
+impl Contract for JobEndedV3Kind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"job.ended\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"job.ended\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobEndedV3Writer;
+
+impl Contract for JobEndedV3Writer {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobEndedV3DataBinary {
+    pub path: String,
+    pub version: String,
+}
+
+impl Contract for JobEndedV3DataBinary {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["path", "version"])?;
+        deep_contracts::check_member(members, at, "path", &RULE_6)?;
+        deep_contracts::check_member(members, at, "version", &RULE_6)?;
+        Ok(Self {
+            path: deep_contracts::required(members, at, "path")?,
+            version: deep_contracts::required(members, at, "version")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("path".to_string(), self.path.to_json()));
+        members.push(("version".to_string(), self.version.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobEndedV3DataUsage {
+    pub input: i64,
+    pub cached: i64,
+    pub output: i64,
+}
+
+impl Contract for JobEndedV3DataUsage {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["input", "cached", "output"])?;
+        deep_contracts::check_member(members, at, "input", &RULE_4)?;
+        deep_contracts::check_member(members, at, "cached", &RULE_4)?;
+        deep_contracts::check_member(members, at, "output", &RULE_4)?;
+        Ok(Self {
+            input: deep_contracts::required(members, at, "input")?,
+            cached: deep_contracts::required(members, at, "cached")?,
+            output: deep_contracts::required(members, at, "output")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("input".to_string(), self.input.to_json()));
+        members.push(("cached".to_string(), self.cached.to_json()));
+        members.push(("output".to_string(), self.output.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobEndedV3Data {
+    pub job: String,
+    pub state: String,
+    pub refused: Option<String>,
+    pub cause: Option<String>,
+    pub session: Option<String>,
+    pub model: Option<String>,
+    pub binary: Option<JobEndedV3DataBinary>,
+    pub usage: Option<JobEndedV3DataUsage>,
+    pub cost_usd: Option<f64>,
+    pub cost_gpu_hours: Option<f64>,
+    pub lingered: Option<Vec<String>>,
+    pub from: Option<i64>,
+    pub to: Option<i64>,
+    pub pid: Option<i64>,
+    pub pgid: Option<i64>,
+    pub start: Option<String>,
+    pub result: Option<String>,
+}
+
+impl Contract for JobEndedV3Data {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["job", "state", "refused", "cause", "session", "model", "binary", "usage", "cost_usd", "cost_gpu_hours", "lingered", "from", "to", "pid", "pgid", "start", "result"])?;
+        deep_contracts::check_member(members, at, "job", &RULE_140)?;
+        deep_contracts::check_member(members, at, "state", &RULE_6)?;
+        deep_contracts::check_member(members, at, "refused", &RULE_6)?;
+        deep_contracts::check_member(members, at, "cause", &RULE_6)?;
+        deep_contracts::check_member(members, at, "session", &RULE_6)?;
+        deep_contracts::check_member(members, at, "model", &RULE_6)?;
+        deep_contracts::check_member(members, at, "cost_usd", &RULE_63)?;
+        deep_contracts::check_member(members, at, "cost_gpu_hours", &RULE_63)?;
+        deep_contracts::check_member(members, at, "lingered", &RULE_13)?;
+        deep_contracts::check_member(members, at, "from", &RULE_4)?;
+        deep_contracts::check_member(members, at, "to", &RULE_4)?;
+        deep_contracts::check_member(members, at, "pid", &RULE_260)?;
+        deep_contracts::check_member(members, at, "pgid", &RULE_260)?;
+        deep_contracts::check_member(members, at, "start", &RULE_6)?;
+        deep_contracts::check_member(members, at, "result", &RULE_15)?;
+        Ok(Self {
+            job: deep_contracts::required(members, at, "job")?,
+            state: deep_contracts::required(members, at, "state")?,
+            refused: deep_contracts::optional(members, at, "refused")?,
+            cause: deep_contracts::optional(members, at, "cause")?,
+            session: deep_contracts::optional(members, at, "session")?,
+            model: deep_contracts::optional(members, at, "model")?,
+            binary: deep_contracts::optional(members, at, "binary")?,
+            usage: deep_contracts::optional(members, at, "usage")?,
+            cost_usd: deep_contracts::optional(members, at, "cost_usd")?,
+            cost_gpu_hours: deep_contracts::optional(members, at, "cost_gpu_hours")?,
+            lingered: deep_contracts::optional(members, at, "lingered")?,
+            from: deep_contracts::optional(members, at, "from")?,
+            to: deep_contracts::optional(members, at, "to")?,
+            pid: deep_contracts::optional(members, at, "pid")?,
+            pgid: deep_contracts::optional(members, at, "pgid")?,
+            start: deep_contracts::optional(members, at, "start")?,
+            result: deep_contracts::optional(members, at, "result")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("job".to_string(), self.job.to_json()));
+        members.push(("state".to_string(), self.state.to_json()));
+        if let Some(value) = &self.refused {
+            members.push(("refused".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.cause {
+            members.push(("cause".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.session {
+            members.push(("session".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.model {
+            members.push(("model".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.binary {
+            members.push(("binary".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.usage {
+            members.push(("usage".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.cost_usd {
+            members.push(("cost_usd".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.cost_gpu_hours {
+            members.push(("cost_gpu_hours".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.lingered {
+            members.push(("lingered".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.from {
+            members.push(("from".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.to {
+            members.push(("to".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.pid {
+            members.push(("pid".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.pgid {
+            members.push(("pgid".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.start {
+            members.push(("start".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.result {
+            members.push(("result".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobEndedV3 {
+    pub v: JobEndedV3V,
+    pub id: String,
+    pub kind: JobEndedV3Kind,
+    pub subject: Option<String>,
+    pub writer: JobEndedV3Writer,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: JobEndedV3Data,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for JobEndedV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
@@ -129960,6 +130255,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "issue.drafted@1" => <IssueDrafted as Contract>::from_json(&value, "")?.to_json(),
         "job.ended@1" => <JobEnded as Contract>::from_json(&value, "")?.to_json(),
         "job.ended@2" => <JobEndedV2 as Contract>::from_json(&value, "")?.to_json(),
+        "job.ended@3" => <JobEndedV3 as Contract>::from_json(&value, "")?.to_json(),
         "job.event@1" => <JobEvent as Contract>::from_json(&value, "")?.to_json(),
         "job.recorded@1" => <JobRecorded as Contract>::from_json(&value, "")?.to_json(),
         "landing.made@1" => <LandingMade as Contract>::from_json(&value, "")?.to_json(),
