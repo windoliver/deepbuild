@@ -466,7 +466,7 @@ fn run_view(
                 composed = without_layers(&composed, &args.hidden);
             }
             deep_canvas_physics::written::write(&mut composed, t);
-            baked.settle(&mut composed, t);
+            baked.settle(&mut composed, t, &memo);
             let mut frame_extra = Map::new();
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {
                 *memo.borrow_mut() = Default::default();
@@ -492,7 +492,7 @@ fn run_view(
                 let held = evaluate_sourced(&stored, t, &args.look, &mut labels, &read, outlines)?;
                 crate::trails::take_trails(&mut scene, &held);
             }
-            axes_mapped = memo.borrow_mut().take_mapped();
+            axes_mapped = crate::fed::mapped(&memo, (args.counts, args.timings), &mut frame_extra);
             if args.axes {
                 let axes = crate::axes::report(&scene, &composed, t, plant)?;
                 frame_extra.insert("axes".into(), axes);
@@ -1650,7 +1650,7 @@ fn run_view(
             if args.timings {
                 frame.insert("wall_ms".into(), json!(wall_ms));
                 // #538: each fed instancer's and overlaid plate's upload time this frame.
-                frame.insert("upload_ms".into(), json!(drawn.counts.upload_ms));
+                crate::fed::timed(&mut frame, &drawn.counts);
             }
             frame.insert("samples".into(), samples_report);
             if args.overlays {
@@ -1843,7 +1843,7 @@ fn run_view(
                 frame.insert("replayed".into(), json!(c.replayed));
                 frame.insert("instances_written".into(), json!(c.instances_written));
                 frame.insert("element_uploads".into(), json!(c.element_uploads));
-                frame.insert("row_uploads".into(), crate::fed::rows(&composed, c));
+                crate::fed::uploads(&mut frame, &composed, c);
                 frame.insert("cpu_culled".into(), json!(c.cpu_culled));
                 frame.insert("counts_read_back".into(), json!(c.counts_read_back));
                 let draws: Vec<Value> = c

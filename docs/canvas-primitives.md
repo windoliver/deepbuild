@@ -4563,12 +4563,19 @@ For: voxel worlds a library meshes during play, a fluid's surface, fracture piec
 - `mesh.logic@1 {logic: logic ID, chunks: u16 ≤ 1,024, max_vertices: u32 ≤ 65,536 a chunk, max_indices: u32 ≤ 196,608 a chunk, positions: array name (vec3), normals: array name (vec3, optional), uv0: array name (vec2, optional), colors: array name (vec4, optional), indices: array name (i32), counts: array name (i32), material: material ID | {by_chunk: array name (i32), of: [material ID] ≤ 16}, at: transform}`
 - Counts: each vertex array chunks × `max_vertices`, indices chunks × `max_indices`, `counts` chunks × 2 (vertices, then indices), all fixed at check
 - Issue: `mesh.out_of_range {item, chunk, index, value, step}`
+- As built (#214): `colors` reads an array of four numbers an element, r, g, b and a in linear light, which a logic item declares as `quat`, the four-number type its writes hold; r, g and b draw per vertex in place of the material's base color, and a is read and not drawn. `material` is the item's own, or `{by_chunk, of}` in its place
 
 **Semantics:** A logic item writes numbers and the core draws them: a mesh from logic is a scene3d item whose geometry is a pure function of the arrays the logic module gives at t (Logic `logic@1`), as an instancer fed by logic is (Instance `instance@1`: logic columns), so the logic item never draws by itself and seeking equals playing. Chunk c draws `counts`[2c] vertices from c × `max_vertices` and `counts`[2c + 1] indices from c × `max_indices` as triangles; without normals the core computes smooth ones. A chunk whose count passes its cap, whose index points past its vertex count, or whose value is NaN or infinite doesn't draw, isn't hit and raises `mesh.out_of_range` at its first step, naming the chunk, the value and the step; it never clamps or wraps. Only chunks whose arrays changed in a step rebuild and upload, from the changed ranges the core's column view reports (Array and table: column view), and only their bounds recompute. A mesh draws each step's values held, and an array it names that declares `interpolate: linear` is refused at check. It takes the scene's materials and look, casts and receives shadows, and is picked as `<item>#<chunk>`; it never becomes a physics shape, so collision against what logic built stays logic's own. The geometry audit and `geometry.shading` read it at the times a check samples, as evaluated data. Arrays whose counts don't match the caps, or that no logic item in the document writes, are refused at check, naming them.
 
 **Cost:** Per changed chunk, its vertex and index ranges upload (about 32 B a vertex and 4 B an index) with a bounds pass: a chunk meshed from 32 × 32 × 32 voxels, about 12,000 vertices, in about 0.1 ms; nothing for unchanged chunks; GPU memory chunks × caps, reserved at check (estimate). Budget class: as the scene.
 
 **It can never:** Draw anything a logic item didn't write; allocate during a run; change its caps, chunk count or materials during a run; become a physics shape; draw a chunk whose values are out of range; carry a shader or a look
+
+**Paths**
+
+| Entry | rays | final | web |
+|---|---|---|---|
+| `mesh.logic@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 
 **Lands:** R6, with the logic module and scene3d
 
@@ -4580,6 +4587,8 @@ For: a cape or a flag a cloth library steps in logic, a rope or a soft blob whos
 
 - `skin: {logic: logic ID, positions: array name (vec3), item: ID = auto, material}`
 - Lattice: a plate with nu × nv vertices for an array of count nu × nv, row-major; a tube whose path takes the array's points in order; a geodesic ball whose detail gives the array's count
+- `lattice: {plate: [nu, nv]} | {tube: radius m} | {ball: detail}` (with `item: auto`, required: a count alone doesn't say a plate's nu and nv); `material` is the built item's
+- As built (#214): a skin is a `mesh.logic@1` item whose params hold `skin`. With `auto` the built item is `<skin item>.auto`: a two-sided plate sized by the array's first spacing, a tube of the radius given or a geodesic ball. A skin with `auto` and no lattice, or a lattice of another count, is refused at check
 
 **Semantics:** A skin from logic draws a logic item's vec3 array of particle positions on an item built on its own lattice, exactly as a physics output skin draws a soft body's (Physics output): each frame it writes the positions as the item's vertices, by row and column, and recomputes smooth normals, while the item's UVs, materials and insets stay its own. With `auto` the core builds the plate, tube or ball as it does for a physics skin. With `interpolate: linear` on the array it draws the blend drawing reads (Logic: interpolated writes), else each step's values held. A value that is NaN, infinite or more than 10 km from the item's origin hides the skin for that step and raises `mesh.out_of_range`, naming the particle. An array whose count doesn't match the lattice is refused at check, naming both.
 

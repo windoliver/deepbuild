@@ -1073,6 +1073,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .find(|p| *p == name)?,
                 )
