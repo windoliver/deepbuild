@@ -31,7 +31,12 @@ impl Hub<'_> {
         // what the export compiles and decodes from here on.
         let began = self.began();
         self.media.readings = job.readings.clone();
-        let result = self.export_inner(job, doc, &scratch, began);
+        self.begin_render();
+        let mut result = self.export_inner(job, doc, &scratch, began);
+        let encoded = result
+            .as_ref()
+            .map_or_else(|_| Vec::new(), |r| self.encode_fallbacks(job, r));
+        self.end_render(result.as_mut().ok(), encoded);
         self.media.readings = Vec::new();
         self.media.captions = None;
         // #518: an encode job the export opened and didn't finish is ended first, so its tool
@@ -57,6 +62,7 @@ impl Hub<'_> {
                 }
                 let mut beside = |key: &str| receipt.as_object_mut().and_then(|r| r.remove(key));
                 let lifted = ["readback", "work", "reports"].map(|key| (key, beside(key)));
+                self.media.receipts.insert(job.out.clone(), receipt.clone());
                 let mut reply = json!({"outcome": "exported", "receipt": receipt});
                 for (key, value) in lifted {
                     if let Some(v) = value {
@@ -66,11 +72,20 @@ impl Hub<'_> {
                 reply
             }
             Err(mut why) => {
+                self.media.receipts.remove(&job.out);
                 if why.get("outcome").is_none() {
                     why["outcome"] = json!("refused");
                 }
                 why
             }
+        }
+    }
+
+    pub(crate) fn receipt_of(&self, out: &str) -> Value {
+        match self.media.receipts.get(out) {
+            Some(receipt) => json!({"receipt": receipt}),
+            None => json!({"outcome": "refused", "code": "no_receipt", "out": out,
+                "why": format!("no export finished at {out} in this run, so it has no receipt")}),
         }
     }
 
@@ -120,6 +135,9 @@ impl Hub<'_> {
             Some(_) if job.tool.is_none() => None,
             _ => Some(self.tool_for(job)?),
         };
+        if let Some(row) = tool.as_ref().and_then(|t| self.in_software(job, t)) {
+            self.fell_back(row);
+        }
         // A codec this machine's decode worker can't decode can't be checked from its own bytes:
         // BLOCKED, naming the codec, before a frame is drawn.
         if tool.is_some() && !deep_codecs::decodes(&job.codec) {

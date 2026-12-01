@@ -1,4 +1,4 @@
-# 0047: Each pixel's occlusion directions are its own
+# 0049: Each pixel's occlusion directions are its own
 
 Status: accepted (#2704).
 

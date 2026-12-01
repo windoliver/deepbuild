@@ -1,13 +1,8 @@
-//! The commit the session's folder had checked out when its hook fired (#1726): the hub reads a session's commits
-//! from it, never from the folder as it is when the hook reaches it, which may be later (the hub late, the hook
-//! spooled and replayed), after a commit someone else made there.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::quoted;
 
-/// The hooks the hub reads a session's commits at.
 const READ_AT: &[&str] = &[
     "SessionStart",
     "PostToolUse",
@@ -17,7 +12,6 @@ const READ_AT: &[&str] = &[
     "SessionEnd",
 ];
 
-/// `,"head":{"sha":…,"branch":…}` for such a hook in a git folder, read from git's files; nothing otherwise.
 pub(crate) fn head_field(event: &str, cwd: Option<&Path>) -> String {
     if !READ_AT.contains(&event) {
         return String::new();
@@ -42,7 +36,6 @@ fn read(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok().map(|t| t.trim().to_string())
 }
 
-/// The worktree's git folder and its repository's common folder, from the nearest `.git` up from `dir`.
 fn git_dirs(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let mut at = dir.to_path_buf();
     loop {
@@ -62,7 +55,6 @@ fn git_dirs(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     }
 }
 
-/// The commit `dir`'s worktree has checked out, and its branch (None when detached).
 fn head_of(dir: &Path) -> Option<(String, Option<String>)> {
     let (git, common) = git_dirs(dir)?;
     let head = read(&git.join("HEAD"))?;
