@@ -19,7 +19,7 @@ impl Hub<'_> {
 
     /// `frame_planes`: each frame's Y and CbCr planes by the export's conversion pass.
     pub fn frame_planes(&mut self, frames: &[([u32; 2], String)], software: bool) -> Value {
-        if software {
+        if software && !self.draws_on_software_adapter() {
             return no_software_adapter();
         }
         let Some(gpu) = self.gpu3().map(|g| g.device().clone()) else {
@@ -54,7 +54,8 @@ impl Hub<'_> {
             }
         }
         let adapter = gpu.adapter.as_ref().map(|a| a.name.clone());
+        let software = self.draws_on_software_adapter();
         json!({"outcome": "converted", "planes": planes, "conversion": deep_gpu::nv12::VERSION,
-            "adapter": {"name": adapter, "software": false}})
+            "adapter": {"name": adapter, "software": software}})
     }
 }

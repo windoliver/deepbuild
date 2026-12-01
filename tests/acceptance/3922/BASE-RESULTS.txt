@@ -1,0 +1,12 @@
+Base 91f756592ce521baf526015ce5dd0047ba37b5bd, macOS arm64, Node v24.22.0, packages built in packages/*/dist,
+deep-hook built with cargo build -p deep-hook (target/debug). Load average about 100 at the start.
+node_modules/.bin/vitest run tests/acceptance/3922/settle.test.ts --testTimeout=600000
+Test Files 1 failed (1); Tests 2 failed (2); 50.7 s.
+
+FAIL #3922.f8075d67 a redraft that passes and a third draft that fails on the work raise one ask naming the criterion, the test and both outcomes; a further dispute starts no job and asks nothing again (27.5 s)
+  tests/acceptance/3922/settle.test.ts:34 AssertionError: the dispute's outcome: {"test":"tests/acceptance/9001/widget.test.mjs › #9001.c225d071 the widget is blue","outcome":"stands","jobs":["run:…","run:…"],"commit":null,"refused":[]}: expected 'stands' to be 'asked'
+
+FAIL #3922.f8075d67 a redraft that also fails on the work leaves the dispute uncleared: one ask names the criterion, the test and that outcome; a further dispute starts no job and asks nothing again (22.6 s)
+  tests/acceptance/3922/settle.test.ts:54 AssertionError: the dispute's outcome: {"test":"tests/acceptance/9001/widget.test.mjs › #9001.c225d071 the widget is blue","outcome":"stands","jobs":["run:…"],"commit":null,"refused":[]}: expected 'stands' to be 'asked'
+
+Line numbers are of the file with its comment lines removed (the run itself had a 5-line comment header and two doc comments above them, at :39 and :59). Both fail at a vitest expect in this folder's file, on the outcome the issue names as the bug.

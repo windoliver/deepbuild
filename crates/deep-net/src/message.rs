@@ -28,6 +28,7 @@ pub(crate) struct Message {
     pub(crate) fields: Vec<(i64, Fields)>,
     /// #552's planted net module puts its copy's `match.me` here; a message never holds it.
     pub(crate) me: Option<u8>,
+    pub(crate) lag: Option<Value>,
 }
 
 /// #552: every message a relay@1 frame carries, as the relay's log reads them back.
@@ -145,6 +146,9 @@ impl Message {
         if let Some(me) = self.me {
             m.insert("m".into(), json!(me));
         }
+        if let Some(lag) = &self.lag {
+            m.insert("g".into(), lag.clone());
+        }
         if !self.fields.is_empty() {
             let at: Vec<Value> = self
                 .fields
@@ -233,6 +237,7 @@ impl Message {
             m.found = Some(l.clone());
         }
         m.me = v.get("m").and_then(Value::as_u64).map(|p| p as u8);
+        m.lag = v.get("g").cloned();
         if let Some(f) = v.get("f") {
             m.fields = f
                 .as_array()?
@@ -277,6 +282,9 @@ impl Message {
         }
         if let Some(me) = self.me {
             out["me"] = json!(me);
+        }
+        if let Some(lag) = &self.lag {
+            out["lag"] = lag.clone();
         }
         out
     }

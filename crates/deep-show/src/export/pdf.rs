@@ -42,7 +42,7 @@ const PAGE: f64 = 720.0;
 
 /// `rgb` as the zlib stream of a PNG's IDAT chunks: rows with PNG filters, as PDF's Flate
 /// filter with predictor 15 reads them.
-fn idat(rgb: &[u8], [w, h]: [u32; 2]) -> Result<Vec<u8>, String> {
+pub(super) fn idat(rgb: &[u8], [w, h]: [u32; 2]) -> Result<Vec<u8>, String> {
     let mut png = Vec::new();
     image::ImageEncoder::write_image(
         image::codecs::png::PngEncoder::new(&mut png),

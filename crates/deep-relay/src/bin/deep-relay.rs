@@ -1,11 +1,11 @@
-//! `deep-relay --listen <addr> --cert <pem> --key <pem> [--planted <name>]`: the relay DeepBuild
-//! ships, serving relay@1 over https until it is stopped. Once listening it prints one line,
-//! `{"listening": "<addr>"}`.
+//! `deep-relay --listen <addr> --cert <pem> --key <pem> [--frames-per-s <n>] [--frame-bytes <n>]
+//! [--connections <n>] [--planted <name>]`: the relay DeepBuild ships, serving relay@1 over https
+//! until it is stopped. Once listening it prints one line, `{"listening": "<addr>"}`.
 
 use std::net::TcpListener;
 use std::sync::Arc;
 
-use deep_relay::relay::{serve, Planted};
+use deep_relay::relay::{serve, Planted, Settings};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::ServerConfig;
@@ -24,11 +24,28 @@ fn start() -> Result<(), String> {
             .position(|a| a == name)
             .and_then(|i| args.get(i + 1))
     };
-    let usage = "usage: deep-relay --listen <addr> --cert <pem> --key <pem>";
+    let usage = "usage: deep-relay --listen <addr> --cert <pem> --key <pem> [--frames-per-s <n>] [--frame-bytes <n>] [--connections <n>]";
     let (Some(listen), Some(cert), Some(key)) = (flag("--listen"), flag("--cert"), flag("--key"))
     else {
         return Err(usage.into());
     };
+    let mut settings = Settings::default();
+    let count = |name: &str, most: u64| match flag(name) {
+        None => Ok(None),
+        Some(n) => match n.parse::<u64>() {
+            Ok(n) if (1..=most).contains(&n) => Ok(Some(n)),
+            _ => Err(format!("{name} takes a count from 1 to {most}, not {n}")),
+        },
+    };
+    if let Some(n) = count("--frames-per-s", u16::MAX.into())? {
+        settings.limits.frames_per_s = n;
+    }
+    if let Some(n) = count("--frame-bytes", u32::MAX.into())? {
+        settings.limits.frame_bytes = n;
+    }
+    if let Some(n) = count("--connections", u32::MAX.into())? {
+        settings.connections = n as usize;
+    }
     let planted = match flag("--planted") {
         None => None,
         Some(name) => Some(Planted::named(name).ok_or(format!("no planted relay {name}"))?),
@@ -47,6 +64,6 @@ fn start() -> Result<(), String> {
     let listener = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     println!("{}", serde_json::json!({"listening": addr.to_string()}));
-    serve(listener, tls, planted);
+    serve(listener, tls, planted, settings);
     Ok(())
 }

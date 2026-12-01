@@ -165,6 +165,7 @@ pub fn inline(
         .unwrap_or_default();
     let core = if track.is_empty() { &own[..] } else { track };
     let (mut lists, mut channels, mut arrays) = (Map::new(), Map::new(), Map::new());
+    let mut sampled = Map::new();
     let whole = host.whole_transform;
     // The scene its worlds are read in: the form, with the assets the host's store holds.
     let scene = match host.assets {
@@ -203,8 +204,11 @@ pub fn inline(
         let step = step_flicks(&w);
         // #525: over its own span; its inputs the ones the core input track derives (#522).
         let steps = steps_of(form, doc, span, step);
-        let call = json!({"call": "bake", "scene": &*scene, "world": id, "steps": steps, "frame_rate": rate,
+        let mut call = json!({"call": "bake", "scene": &*scene, "world": id, "steps": steps, "frame_rate": rate,
                           "track": crate::derive::track_of(&kept)});
+        if deep_canvas_physics::plot::plots(form) {
+            call["values"] = json!(true);
+        }
         let reply = run.answer(&call).unwrap_or(Value::Null);
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
@@ -215,6 +219,7 @@ pub fn inline(
             .map_err(|e| refused(id, e))?;
         arrays.extend(readings(form, id, &w, &reply["bodies"]).map_err(|e| refused(id, e))?);
         arrays.extend(written::arrays(id, &w, form, &reply));
+        sampled.extend(deep_canvas_physics::plot::sampled(id, &w, form, &reply));
         arrays.extend(deep_canvas_physics::skin::arrays(
             id,
             &w,
@@ -235,6 +240,63 @@ pub fn inline(
                 all.extend(add);
             }
         }
+        if !sampled.is_empty() {
+            doc.insert("sampled".into(), Value::Object(sampled));
+        }
     }
+    deep_canvas_physics::plot::write(form, 0);
     Ok(())
+}
+
+fn row_bytes(row: &Value, bodies: &[&String]) -> Vec<u8> {
+    let index_of = |id: &Value| {
+        let at = id
+            .as_str()
+            .and_then(|id| bodies.iter().position(|b| *b == id));
+        at.map_or(u32::MAX, |i| i as u32)
+    };
+    let kinds = deep_canvas_physics::occurrence::KINDS;
+    let kind = row["kind"]
+        .as_str()
+        .and_then(|k| kinds.iter().position(|x| *x == k));
+    let number = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let mut out = Vec::with_capacity(64);
+    out.extend((row["step"].as_u64().unwrap_or(0) as u32).to_le_bytes());
+    out.extend((kind.unwrap_or(0) as u32).to_le_bytes());
+    out.extend(index_of(&row["a"]).to_le_bytes());
+    out.extend(index_of(&row["b"]).to_le_bytes());
+    for part in 0..3 {
+        out.extend(number(&row["point"][part]).to_le_bytes());
+    }
+    out.extend(number(&row["speed"]).to_le_bytes());
+    out.extend(number(&row["impulse"]).to_le_bytes());
+    out.extend([0; 8]);
+    out
+}
+
+pub fn rows_read_by_logic(form: &Value) -> Vec<Value> {
+    let items = form.get("items").and_then(Value::as_object);
+    let read = |list: &str| {
+        items.into_iter().flatten().any(|(_, i)| {
+            let reads = i.pointer("/params/reads").and_then(Value::as_array);
+            reads.is_some_and(|r| r.iter().any(|name| name == list))
+        })
+    };
+    let mut out = Vec::new();
+    for (id, world) in form["worlds"].as_object().into_iter().flatten() {
+        let list = format!("{id}.occurrences");
+        if !read(&list) {
+            continue;
+        }
+        let mut bodies: Vec<&String> = (world["bodies"].as_object().into_iter().flatten())
+            .map(|(body, _)| body)
+            .collect();
+        bodies.sort();
+        let rows = form["occurrences"][&list].as_array();
+        for (seq, row) in rows.into_iter().flatten().enumerate() {
+            let bytes = deep_canvas::base64::encode(&row_bytes(row, &bodies));
+            out.push(json!({"t": row["t"], "seq": seq, "row": bytes, "list": list}));
+        }
+    }
+    out
 }

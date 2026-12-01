@@ -2707,6 +2707,100 @@
       "criteria": [
         "#307.3fbf67ca"
       ]
+    },
+    {
+      "id": "popup-fold-and-dieline",
+      "command": [
+        "node",
+        "benchmarks/popup.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "fold_check_ms": 2000,
+        "export_s": 10
+      },
+      "initialReason": "Issue #829 first measurement (#829.bc21281b): the merge base has no popup module. A release deep-show shows a spread of ten parallel-fold cards and judges its fold check, the geometry audit sweeping the spread's angle from 0 to 180 degrees with 19 samples and bounding the cards between them, and reads the row's timing.check_ms, held to 2,000 ms. It then shows a six-spread book of 40 cards and exports its dieline as PDF, fold check, bleed art, packing, the file and its read-back by the independent reader included, and reads the receipt's timing.wall, held to 10 s. One warm-up run and five, each a fresh process. popup.mjs judge holds both on a reference Mac at rest. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#829.bc21281b"
+      ]
+    },
+    {
+      "id": "net-join-refusal",
+      "command": [
+        "node",
+        "benchmarks/net-join.mjs",
+        "refusal"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. One release deep-relay refuses 21 joins with open false to matches it doesn't hold: a refusal reaches the Join prompt within that one round trip, whose median the script prints in ms. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#281.df2c2353"
+      ]
+    },
+    {
+      "id": "net-join-overlay",
+      "command": [
+        "node",
+        "benchmarks/net-join.mjs",
+        "overlay"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. One release deep-show plays the gallery's eight-seat fixture, eight copies for 600 match steps over the test relay at one-way latencies from 0 to 80 ms, with every copy's lag metered and each copy's overlay read once a second: the eight-copy match's wall time a frame with the overlay, in ms, which the window holds against the merge base's, and the match's highest frames a second and largest frame beside the limits' defaults, 240 and 65,536 B. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#281.df2c2353"
+      ]
+    },
+    {
+      "id": "net-join-limits",
+      "command": [
+        "node",
+        "benchmarks/net-join.mjs",
+        "limits"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. Eight connections seated in one match of a release deep-relay each send 600 frames of 77 B at 200 a second, under its limits of 240 frames_per_s and 65,536 B frame_bytes: the shipped relay's CPU time a frame with its limits counted, in microseconds, with no copy closed. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#281.df2c2353"
+      ]
+    },
+    {
+      "id": "canvas-reading-lens",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "reading-lens"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "lens_gpu_ms": 0.3,
+        "lens_cpu_ms": 0.2
+      },
+      "initialReason": "Issue #1184 first measurement (#1184.87533a37): the merge base draws no reading lens and has no such task. A release deep-gpu plays the open book of tests/acceptance/1184 (class showpiece, 1920 x 1080, 30 frames a second, a pencil rolling so every frame draws) through view3d with timings, once with no pointer and once with the viewer's pointer over the lesson, whose card opens beside the lens; a run's readings are the differences of the sides' median GPU and CPU frame times over 300 frames after 30 warm ones. One warm-up run and five, each a fresh process; canvas.mjs judge holds both differences on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1184.87533a37"
+      ]
+    },
+    {
+      "id": "physics-labs",
+      "command": [
+        "node",
+        "benchmarks/physics-labs.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "derive_1000_entries_ms": 1,
+        "chart_row_at_1000_ms": 1
+      },
+      "initialReason": "Issue #164 first measurement (#164.cd0ad6e1): the merge base has no derive_ms and no such task. One deep-show process presents the launch lab and a chart of 1,000 marker rows, bakes the lab's world on a track of 1,000 control entries (500 presses) and draws the four frames about the 1,000th row; it reads the time deriving the world's inputs took and the time the chart's update took at the frame that row appears, each against 1 ms on a reference Mac at rest; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#164.cd0ad6e1"
+      ]
     }
   ]
 }
