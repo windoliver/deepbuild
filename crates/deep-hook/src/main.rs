@@ -22,10 +22,11 @@ use std::{env, io};
 use deep_contracts::generated::{HookAckV2, HookReplyV2};
 use deep_contracts::{parse, parse_lossy, Contract, Value};
 
-use deep_hook::matcher;
+use deep_hook::{matcher, reach};
 
 mod actions;
 mod cow;
+mod head;
 mod heavy;
 mod heavy_entry;
 mod matching;
@@ -1147,7 +1148,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .map(|(g, _)| quoted(&g.name))
         .collect::<Vec<_>>()
         .join(",");
-    let read = read_fields(called.as_ref(), &matched);
+    let read = read_fields(called.as_ref(), &matched) + &reach::field(event, called.as_ref());
     // A shell call that runs a heavy command (#1015), for the hub to run under `deep lease`; spooled with it, so a
     // hub that was away reads that it ran unleased.
     let plant = hub_plant();
@@ -1157,6 +1158,8 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .and_then(|p| heavy_call(p, &rules.tables, called.as_ref(), plant.as_deref()));
     let heavy_field = heavy::field(heavy.as_ref());
     let billing = session_start::session_start_fields(event);
+    // The commit the folder had checked out as the hook fired, which the hub reads the session's commits by (#1726).
+    let head = head::head_field(event, current_cwd().as_deref());
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
     let line = |on: &[&str]| {
@@ -1166,7 +1169,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             ""
         };
         format!(
-            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":{payload}{billing}{f_test}}}\n",
+            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":{payload}{billing}{head}{f_test}}}\n",
             quoted(agent),
             quoted(event),
             std::process::id(),

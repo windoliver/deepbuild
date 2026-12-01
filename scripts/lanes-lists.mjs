@@ -1088,6 +1088,7 @@ Object.assign(redrafted, { 'tests/acceptance/2854/ac5-facts.test.ts': 'tests/acc
 byHand.push('tests/acceptance/2854/ac5-facts.test.ts');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
+byHand.push('tests/acceptance/1437/ac2-leave.live.test.ts', 'tests/acceptance/1437/ac4-xdr.live.test.ts', 'tests/acceptance/1437/ac7-budgets.live.test.ts', 'tests/acceptance/1437/ac8-recording.live.test.ts');
 byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
 
 const redrafted3975 = ['ac1-form', 'ac2-fixture', 'ac3-stray-writes', 'ac4-block-count', 'ac5-budget-threads', 'ac9-merge', 'ac10-block-fuel', 'ac9-copy-on-write']

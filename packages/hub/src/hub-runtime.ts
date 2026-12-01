@@ -27,7 +27,7 @@ const RECEIVER_CLOSE_MS = 5000;
 export function createCore(
   options: CoreOptions,
   emit: (sub: string, event: string, caught?: boolean) => void,
-  asking?: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void,
+  asking?: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void,
   acking?: (session: string) => void,
   scrubbing?: (values: string[]) => void,
   forgot?: (session: string) => void,
