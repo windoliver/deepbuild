@@ -16,6 +16,7 @@ use deep_gpu::encode::Job;
 pub use deep_canvas_scene3d::module::DOF_PASS;
 
 use crate::LINEAR;
+use deep_gpu::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("dof.wgsl");
 /// The side of the square of pixels each tile's largest circle covers (dof.wgsl: `TILE`).
@@ -399,7 +400,7 @@ impl Dofer {
                             .as_ref()
                             .and_then(|q| q.compute_pass_timestamp_writes()),
                     });
-                    pass.set_pipeline(pipe);
+                    pass.uses(pipe);
                     pass.set_bind_group(0, bind, &[]);
                     let groups = if k == 1 { tiles } else { pixels };
                     pass.dispatch_workgroups(groups[0], groups[1], 1);

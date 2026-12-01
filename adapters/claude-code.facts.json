@@ -208,7 +208,10 @@
             "permission_mode": "string",
             "effort": "object",
             "agent_id": "string",
-            "agent_type": "string"
+            "agent_type": "string",
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           },
           "tools": {
             "Bash": { "tool_input.command": "string" },
@@ -236,7 +239,9 @@
             "agent_id": "string",
             "agent_type": "string",
             "permission_suggestions": "array",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           },
           "tools": {
             "Bash": { "tool_input.command": "string" },
@@ -266,7 +271,9 @@
             "agent_id": "string",
             "agent_type": "string",
             "duration_ms": "number",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           }
         },
         "PostToolUseFailure": {
@@ -289,7 +296,9 @@
             "agent_type": "string",
             "is_interrupt": "boolean",
             "duration_ms": "number",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           }
         },
         "Stop": {
@@ -394,7 +403,10 @@
             "permission_mode": "string",
             "effort": "object",
             "agent_id": "string",
-            "agent_type": "string"
+            "agent_type": "string",
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           },
           "tools": {
             "Bash": { "tool_input.command": "string" },
@@ -422,7 +434,9 @@
             "agent_id": "string",
             "agent_type": "string",
             "permission_suggestions": "array",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           },
           "tools": {
             "Bash": { "tool_input.command": "string" },
@@ -452,7 +466,9 @@
             "agent_id": "string",
             "agent_type": "string",
             "duration_ms": "number",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           }
         },
         "PostToolUseFailure": {
@@ -475,7 +491,9 @@
             "agent_type": "string",
             "is_interrupt": "boolean",
             "duration_ms": "number",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           }
         },
         "Stop": {
@@ -622,7 +640,10 @@
             "permission_mode": "string",
             "effort": "object",
             "agent_id": "string",
-            "agent_type": "string"
+            "agent_type": "string",
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           },
           "tools": {
             "Bash": { "tool_input.command": "string" },
@@ -650,7 +671,9 @@
             "agent_id": "string",
             "agent_type": "string",
             "permission_suggestions": "array",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           },
           "tools": {
             "Bash": { "tool_input.command": "string" },
@@ -680,7 +703,9 @@
             "agent_id": "string",
             "agent_type": "string",
             "duration_ms": "number",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           }
         },
         "PostToolUseFailure": {
@@ -703,7 +728,9 @@
             "agent_type": "string",
             "is_interrupt": "boolean",
             "duration_ms": "number",
-            "mcp_server": "object"
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
           }
         },
         "Stop": {

@@ -482,6 +482,9 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             }
         }
     }
+    if let Some(spec) = crate::spec::of(crate::logic_mesh::KIND) {
+        r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
+    }
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
     // (#405: a document's checks reach it as a kind this module knows).
     r.kind(

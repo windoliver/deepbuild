@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
 use super::{
@@ -19,7 +20,10 @@ use crate::grammar::{
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
 };
-use crate::registry::{self, core_name, Cost, Range, Rule, Sealed, SealedModule, Semver};
+use crate::registry::{
+    self, core_name, Cost, PlantedRule, Range, Rule, Sealed, SealedModule, Semver,
+};
+use crate::schedule::Pool;
 
 /// The closed list of item roles.
 const ROLES: &[&str] = &["part", "control", "label", "data", "decoration"];
@@ -139,10 +143,18 @@ fn check_by(
     sizes: &Sizes,
     packs: &Packs,
 ) -> CheckResult {
-    let mut lowered = copy_of(doc);
+    let mut lowered = copy_of(doc, packs.pool.as_deref());
     let mut head = lower(doc, lowered.get_mut("items"), sealed, kinds, packs);
     settle(&mut lowered, &mut head, packs);
-    finish(&lowered, &mut head, sealed, kinds, coefficients, sizes);
+    finish(
+        &lowered,
+        &mut head,
+        sealed,
+        kinds,
+        coefficients,
+        sizes,
+        packs,
+    );
     let Head {
         mut issues,
         mut notices,
@@ -202,6 +214,7 @@ fn lower<'a>(
     let mut issues = Vec::new();
     let mut notices = Vec::new();
     let mut draws = Vec::new();
+    let pool = packs.pool.as_deref();
     // `fw` and `fh` read the document's design size (Units and axes).
     if let (Some(size), Some(Value::Object(items))) = (frame_of(doc), items.as_deref_mut()) {
         for item in items.values_mut() {
@@ -372,7 +385,7 @@ fn lower<'a>(
             // Each item checks on its own, so a big document's items check in chunks across the
             // cores, and the chunks' findings join in item order, as one pass would list them.
             let mut entries: Vec<(&String, &mut Value)> = items.iter_mut().collect();
-            let checked = in_chunks(&mut entries, |chunk| {
+            let checked = in_chunks(pool, &mut entries, |chunk| {
                 let (mut issues, mut notices, mut draws) = (Vec::new(), Vec::new(), Vec::new());
                 for (key, item) in chunk.iter_mut() {
                     if check_item(key, item, &ctx, &mut issues, &mut notices) {
@@ -422,8 +435,10 @@ fn finish(
     kinds: &Registry,
     coefficients: Option<&Coefficients>,
     sizes: &Sizes,
+    packs: &Packs,
 ) {
     let expansions = &head.expansions;
+    let pool = packs.pool.as_deref();
     // A big document's estimate runs on its own thread, beside the others, and the findings
     // join in this order.
     let big = member(lowered, "items")
@@ -431,12 +446,20 @@ fn finish(
         .is_some_and(|items| items.len() >= SPLIT_FROM);
     let mut tail = [Tail::Modules, Tail::Budget, Tail::Document];
     let threads = if big { tail.len() } else { 1 };
-    let found = in_threads(&mut tail, threads, |part| {
+    let found = in_threads(pool, &mut tail, threads, |part| {
         let (mut issues, mut notices) = (Vec::new(), Vec::new());
         for step in part.iter() {
             match step {
-                Tail::Modules => module_checks(lowered, sealed, &mut issues, &mut notices),
-                Tail::Budget => budget_check(lowered, sealed, coefficients, sizes, &mut issues),
+                Tail::Modules => module_checks(
+                    lowered,
+                    sealed,
+                    packs.planted.module,
+                    &mut issues,
+                    &mut notices,
+                ),
+                Tail::Budget => {
+                    budget_check(lowered, sealed, coefficients, sizes, pool, &mut issues)
+                }
                 Tail::Document => {
                     check_id_maps(lowered, &mut issues);
                     check_controls(lowered, sealed, &mut issues);
@@ -451,7 +474,7 @@ fn finish(
                     check_targets(lowered, "bound_values", true, kinds, sealed, &mut issues);
                     super::reads::check(lowered, kinds, &mut issues);
                     super::rules::check(lowered, &mut issues, |entries, work| {
-                        in_chunks(entries, work)
+                        in_chunks(pool, entries, work)
                     });
                 }
             }
@@ -464,96 +487,12 @@ fn finish(
     }
 }
 
-/// The items a document holds before its per-item work splits across threads (AC8 of #306: a
-/// 10,000-item document checks in under 50 ms); below it, threads cost more than they save.
-const SPLIT_FROM: usize = 2048;
-
-fn cores() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get().min(8))
-}
-
-/// Runs `work` over `entries` in one chunk per core, on scoped threads once there are
-/// [`SPLIT_FROM`] or more, and returns each chunk's result in order.
-fn in_chunks<T: Send, R: Send>(entries: &mut [T], work: impl Fn(&mut [T]) -> R + Sync) -> Vec<R> {
-    let few = entries.len() < SPLIT_FROM;
-    in_threads(entries, if few { 1 } else { cores() }, work)
-}
-
-/// Runs `work` on each index below `count`, a chunk of indexes per core, up to 8, on scoped threads
-/// when std reports more than one core, and on the caller's thread otherwise (#1172: a pack
-/// field's entries, each checked on its own).
-#[inline(never)]
-pub fn each_index(count: usize, work: &(dyn Fn(usize) + Sync)) {
-    let threads = cores().min(count);
-    let mut indexes: Vec<usize> = (0..count).collect();
-    in_threads(&mut indexes, threads, |chunk| {
-        for i in chunk.iter() {
-            work(*i);
-        }
-    });
-}
-
 /// The steps of a check after its items, in their order.
 #[derive(Clone, Copy)]
 enum Tail {
     Modules,
     Budget,
     Document,
-}
-
-/// Runs `work` over `entries` in `threads` chunks, each on a scoped thread when there are two or
-/// more, and returns each chunk's result in order.
-fn in_threads<T: Send, R: Send>(
-    entries: &mut [T],
-    threads: usize,
-    work: impl Fn(&mut [T]) -> R + Sync,
-) -> Vec<R> {
-    if threads <= 1 {
-        return vec![work(entries)];
-    }
-    let size = entries.len().div_ceil(threads);
-    let work = &work;
-    std::thread::scope(|s| {
-        let handles: Vec<_> = entries
-            .chunks_mut(size)
-            .map(|chunk| s.spawn(move || work(chunk)))
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
-            .collect()
-    })
-}
-
-/// A copy of `doc` to lower: its items copied in chunks across the cores, in their order.
-fn copy_of(doc: &Value) -> Value {
-    let Some(Value::Object(items)) = member(doc, "items") else {
-        return doc.clone();
-    };
-    let Some(fields) = doc.as_object() else {
-        return doc.clone();
-    };
-    let mut entries: Vec<(&String, &Value)> = items.iter().collect();
-    let parts = in_chunks(&mut entries, |chunk| {
-        chunk
-            .iter()
-            .map(|(k, v)| ((*k).clone(), (*v).clone()))
-            .collect::<Vec<_>>()
-    });
-    let mut copied = Map::with_capacity(items.len());
-    for part in parts {
-        copied.extend(part);
-    }
-    let mut out = Map::with_capacity(fields.len());
-    for (k, v) in fields {
-        let v = if k == "items" {
-            Value::Object(std::mem::take(&mut copied))
-        } else {
-            v.clone()
-        };
-        out.insert(k.clone(), v);
-    }
-    Value::Object(out)
 }
 
 /// The frame CPU the budget estimate allows a document, in ms (`document.budget`).
@@ -566,6 +505,7 @@ pub const FRAME_CPU_MS: f64 = 16.0;
 fn module_checks(
     lowered: &Value,
     sealed: &Sealed,
+    planted: Option<&str>,
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) {
@@ -575,21 +515,36 @@ fn module_checks(
     let mut cost = 0.0;
     let mut costly = Vec::new();
     // A document holds few kinds and many items: each kind text's rules and costs are looked up once.
-    type Registered<'s> = Option<(Vec<(&'s SealedModule, Rule)>, Vec<Cost>)>;
+    type Registered<'s> = Option<(
+        Vec<(&'s SealedModule, Rule)>,
+        Vec<(&'s SealedModule, PlantedRule)>,
+        Vec<Cost>,
+    )>;
     let mut by_kind: BTreeMap<&str, Registered<'_>> = BTreeMap::new();
     for (id, item) in items {
         let Some(text) = kind_text(item) else {
             continue;
         };
         let registered = by_kind.entry(text).or_insert_with(|| {
-            crate::kinds::parse_kind(text)
-                .map(|(full, _)| (sealed.rules_for(&full), sealed.costs_for(&full)))
+            crate::kinds::parse_kind(text).map(|(full, _)| {
+                (
+                    sealed.rules_for(&full),
+                    sealed.planted_rules_for(&full),
+                    sealed.costs_for(&full),
+                )
+            })
         });
-        let Some((rules, costs)) = registered else {
+        let Some((rules, planted_rules, costs)) = registered else {
             continue;
         };
-        for &(module, rule) in rules.iter() {
-            for r in rule(lowered, id, item) {
+        let raised = (rules.iter())
+            .map(|&(module, rule)| (module, rule(lowered, id, item)))
+            .chain(
+                (planted_rules.iter())
+                    .map(|&(module, rule)| (module, rule(lowered, id, item, planted))),
+            );
+        for (module, raised) in raised {
+            for r in raised {
                 // The value refused at the issue's path, as the document holds it.
                 let actual = lowered
                     .pointer(&format!("/{}", r.path))
@@ -720,6 +675,7 @@ fn budget_check(
     sealed: &Sealed,
     coefficients: Option<&Coefficients>,
     sizes: &Sizes,
+    pool: Option<&dyn Pool>,
     issues: &mut Vec<Issue>,
 ) {
     lights_check(lowered, issues);
@@ -729,7 +685,7 @@ fn budget_check(
     };
     let coefficients = coefficients.unwrap_or(&sealed.costs);
     let e = crate::cost::estimate_by(lowered, sealed, coefficients, sizes, |entries, work| {
-        in_chunks(entries, work)
+        in_chunks(pool, entries, work)
     });
     let over: Vec<String> = [
         ("CPU", e.cpu_ms, limits.cpu_ms, "ms"),
@@ -1037,10 +993,18 @@ fn recheck_by(
         let mut copy = lent.doc.clone();
         copy["items"] = lowered;
         settle(&mut copy, &mut head, packs);
-        finish(&copy, &mut head, sealed, kinds, None, &Sizes::new());
+        finish(&copy, &mut head, sealed, kinds, None, &Sizes::new(), packs);
     } else {
         lent.swap(lowered);
-        finish(lent.doc, &mut head, sealed, kinds, None, &Sizes::new());
+        finish(
+            lent.doc,
+            &mut head,
+            sealed,
+            kinds,
+            None,
+            &Sizes::new(),
+            packs,
+        );
     }
     drop(lent);
     let fresh = head.issues;

@@ -18,6 +18,7 @@
 
 mod apply;
 mod check;
+mod chunks;
 mod close;
 pub mod expands;
 mod merge;
@@ -41,9 +42,10 @@ pub use apply::{
 };
 pub use check::{
     check, check_costed, check_in, check_packed, check_sized, check_with, duration, duration_in,
-    each_index, frame_of, frame_rate_of, literal_forms, recheck, recheck_skipping_referrers,
-    recheck_with, CheckResult, Referrers,
+    frame_of, frame_rate_of, literal_forms, recheck, recheck_skipping_referrers, recheck_with,
+    CheckResult, Referrers,
 };
+pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
 pub use merge::{merge, Merged};
 pub use order::key_between;
@@ -318,6 +320,7 @@ impl Issue {
         if matches!(
             self.code,
             "column.out_of_range"
+                | "mesh.out_of_range"
                 | "terrain.overlay_range"
                 | "spectrum_band_empty"
                 | "surface.nonfinite"
@@ -532,6 +535,7 @@ pub fn fix_for(code: &str) -> String {
         "kind_too_new" => "Save the item at a major this build knows.",
         "module_missing" => "Open the document in a build with the module, or remove the field.",
         "column.out_of_range" => "Read the column as a type that holds the value, or fix the source's value.",
+        "mesh.out_of_range" => "Fix the count, index or value the logic item writes; the chunk or skin draws again once it is in range.",
         "pack_missing" => "Install the pack at that version, or open the document where it is installed; never draw it with another version.",
         "derived_item" => "Patch the instance's inputs, or break the item out first with `break_out {instance, item}`.",
         "out_of_range" => "Give the field a value of its type inside its range.",
