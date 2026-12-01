@@ -14,7 +14,7 @@
 // rules live in @deepbuild/gate; this module drives them with the hub's runs and record.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
+import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
 import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
@@ -1372,9 +1372,9 @@ export class GateRunner {
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
     const machine = this.o.load;
-    if (!e.check.timing || outcome !== 'failed' || e.loaded || !machine) return outcome;
+    if (!e.check.timing || outcome !== 'failed' || !machine) return outcome;
     const { load, cores } = machine();
-    if (!(load > cores)) return outcome;
+    if (!setAsideUnderLoad(load, cores, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
     e.loaded = { run, load, cores };
     const ts = this.o.now();
     await this.o.append(this.o.core, { v: 1, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, load, cores } });

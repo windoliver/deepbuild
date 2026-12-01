@@ -3,6 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { transcriptReaders } from '@deepbuild/adapters';
@@ -41,6 +42,33 @@ it('searches a session at its newest archived copy, before and after the index c
   await record.indexTranscripts();
   expect(await found('rewritten'), 'and once indexed, from the index').toEqual({ store: [`${S}#m1`], reader: [`${S}#m1`] });
   expect(await found('BackoffJit')).toEqual({ store: [], reader: [] });
+  await record.close();
+});
+
+it('drops what the index held of a copy that was one unfinished line when the archive rewrites it', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deep-archive-unfinished-'));
+  roots.push(root);
+  const store = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
+  const record = await openRecord({ path: join(root, 'ledger.db'), now: () => T0, evidence: store, readers: transcriptReaders });
+  const S = 'sa2';
+  const core: Connection = { writer: 'core', actor: 'you', scope: 'you', session: S };
+  await record.append({ ...core, writer: 'hook' }, { v: 1, id: ulid(T0), kind: 'session.start', ts: T0, data: { agent: 'claude-code', worktree: '/tmp/shop', branch: 'main', thread: S } });
+  const archive = async (at: number, uuid: string, text: string, ending: string) => {
+    const bytes = new Uint8Array(Buffer.from(`${JSON.stringify({ type: 'user', uuid, message: { role: 'user', content: text } })}${ending}`));
+    const put = await store.connect({ role: 'deepbuild', via: 'capture' }).put({ bytes, kind: 'transcript', source: 'claude-code', redaction: 'complete', license: { name: 'own', allows: [] } });
+    if (put.status !== 'stored') throw Error('transcript not stored');
+    await record.append(core, { v: 1, id: ulid(at), kind: 'transcript.archived', ts: at, data: { session: `session:${S}`, evidence: put.evidence.sha256 } });
+  };
+  const held = () => {
+    const ledger = new Database(join(root, 'ledger.db'), { readonly: true });
+    try { return ledger.prepare('SELECT message FROM archive_messages WHERE session = ? ORDER BY id').pluck().all(S); } finally { ledger.close(); }
+  };
+  await archive(T0 + 1, 'm1', 'the retryWithBackoffJitter fix', '');
+  await record.indexTranscripts();
+  expect(held(), 'the unfinished line is indexed').toEqual(['m1']);
+  await archive(T0 + 2, 'm2', 'the pool fix, rewritten', '\n');
+  await record.indexTranscripts();
+  expect(held(), 'the rewritten copy\'s index holds only its own message').toEqual(['m2']);
   await record.close();
 });
 

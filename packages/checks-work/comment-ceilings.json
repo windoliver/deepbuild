@@ -1,0 +1,11 @@
+{
+  "packages/checks-work/runtime/probe.mjs": 16,
+  "packages/checks-work/src/draft.ts": 2,
+  "packages/checks-work/src/index.ts": 10,
+  "packages/checks-work/src/kit.ts": 20,
+  "packages/checks-work/src/run.ts": 5,
+  "packages/checks-work/src/types.ts": 9,
+  "packages/checks-work/test/document.test.ts": 3,
+  "packages/checks-work/test/probe-host.test.ts": 1,
+  "packages/checks-work/test/service.test.ts": 3
+}

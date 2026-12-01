@@ -46,6 +46,7 @@
         "proofs_unreadable",
         "hook_outside_contract",
         "source_unresolved",
+        "not_set_up",
         "page_restates_sources",
         "unknown"
       ],
