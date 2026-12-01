@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/installed.rs": [
+    {
+      "find": [
+        "    cfg!(feature = \"plant-panel-skips-kit\") || view[\"kit\"] == \"PASS\""
+      ],
+      "wrong": [
+        "    cfg!(feature = \"plant-panel-skips-kit\") || view[\"kit\"] != \"PASS\""
+      ]
+    }
+  ]
+}

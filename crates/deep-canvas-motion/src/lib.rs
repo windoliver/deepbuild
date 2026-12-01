@@ -42,7 +42,7 @@ pub mod program;
 pub mod quat;
 pub mod relations;
 pub mod remap;
-mod rows;
+pub mod rows;
 pub mod schedule;
 pub mod score;
 pub mod shots;

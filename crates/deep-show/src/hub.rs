@@ -1575,6 +1575,7 @@ impl<'a> Hub<'a> {
             Call::FrameHash { frames, software } => self.frame_hash(frames, *software),
             Call::FramePlanes { frames, software } => self.frame_planes(frames, *software),
             Call::EncodeQualify(tool) => self.encode_qualify(tool),
+            Call::ExportPlan => self.export_plan(),
             Call::CrossMachine(wavs) => self.cross_machine(wavs),
             Call::PixelHash(frames) => self.pixel_hash(frames),
             Call::Play {
@@ -1886,6 +1887,7 @@ impl<'a> Hub<'a> {
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
                 // #238: the providers the document names run at its check, once per content key.
                 issues.extend(self.sandbox.provide(&self.startup.sealed, &show.doc, &doc));
+                issues.extend(crate::seams::capture_missing(&doc));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,
