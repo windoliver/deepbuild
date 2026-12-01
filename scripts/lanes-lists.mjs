@@ -914,6 +914,8 @@ Object.assign(redrafted, { 'tests/acceptance/2696/base.test.mjs': 'tests/accepta
 byHand.push('tests/acceptance/2696/base.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/3066/same-failures.test.mjs': 'tests/acceptance/3066-redraft-3699/' });
 byHand.push('tests/acceptance/3066/same-failures.test.mjs');
+Object.assign(redrafted, { 'tests/acceptance/1328/dispute.test.ts': 'tests/acceptance/1328-redraft-3922/' });
+byHand.push('tests/acceptance/1328/dispute.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/2122/canvas.test.ts': 'tests/acceptance/2122-redraft-3824/' });
 byHand.push('tests/acceptance/2122/canvas.test.ts');
 

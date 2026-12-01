@@ -191,7 +191,8 @@ export class AnswerDelivery {
     if (gone) this.promptReplyGone(hook);
   }
 
-  hookGone(hook: string, session: string): void {
+  hookGone(hook: string, session: string, sent = false): void {
+    if (sent) return this.hookSent(hook);
     for (const wake of this.waiting.get(session) ?? []) wake();
     for (const [ask, handed] of this.handed) if (handed.hook === hook) void this.options.schedule.queue(() => this.unwoken(handed.session, ask)).catch(() => undefined);
     this.promptReplyGone(hook);
@@ -627,11 +628,15 @@ export class AnswerDelivery {
     // The planted wrong program keeps no answer in flight, so each later route sends it again without reading the session.
     if (this.options.settings.plant === 'sends-shown-again') return this.answerText(rows);
     // Codex's rollout shows no hook's context, and its facts name no stable format to read one from (#39): its reply is
-    // delivered as written, and one deep-hook had already given up on reads stalled and goes by the next route.
+    // in flight until the hub writes it to deep-hook, and one deep-hook gave up on first reads stalled (#3923).
     if (this.options.state().sessions.get(hook.session)?.agent === 'codex') {
-      const outcome = this.options.schedule.abandoned.has(hook.id) ? 'stalled' : 'delivered';
-      for (const row of rows) await this.answers.outcome(row.id, via, outcome);
-      return outcome === 'delivered' ? this.answerText(rows) : undefined;
+      if (this.options.schedule.abandoned.has(hook.id)) {
+        for (const row of rows) await this.answers.outcome(row.id, via, 'stalled');
+        return undefined;
+      }
+      const at = Date.now();
+      for (const row of rows) this.handed.set(row.id, { session: hook.session, at, via, hook: hook.id, timer: setTimeout(() => void this.options.schedule.queue(() => this.unwoken(hook.session, row.id)).catch(() => undefined), WAKE_GRACE) });
+      return this.answerText(rows);
     }
     const shown = await this.shown(hook.session, rows.map((row) => said(row.id)));
     const fresh: Answer[] = [];
@@ -647,6 +652,16 @@ export class AnswerDelivery {
     // Claude Code writes a hook's reply into the transcript as the hook ends, so it is read for again soon after.
     else setTimeout(() => void this.options.schedule.queue(() => this.seen(fresh.map((row) => row.id))).catch(() => undefined), SHOWN_SOON).unref();
     return this.answerText(fresh);
+  }
+
+  private hookSent(hook: string): void {
+    for (const [ask, handed] of this.handed) {
+      if (handed.hook !== hook) continue;
+      clearTimeout(handed.timer);
+      this.handed.delete(ask);
+      const via = handed.via === 'wake' ? 'next_prompt' : handed.via;
+      void this.options.schedule.queue(() => this.answers.outcome(ask, via, 'delivered')).catch(() => undefined);
+    }
   }
 
   /** A call held on an ask ran again on your yes, so the session has that answer: its stop needn't be sent back to say it. */
@@ -957,7 +972,8 @@ export class AnswerDelivery {
     this.handed.delete(ask);
     const wake = handed.via === 'wake';
     const via = wake ? 'next_prompt' : handed.via;
-    const woken = (wake && (prompt ?? '').includes(`ask:${ask}`)) || await this.woken(session, said(ask));
+    const blind = handed.hook !== undefined && this.options.state().sessions.get(session)?.agent === 'codex';
+    const woken = (wake && (prompt ?? '').includes(`ask:${ask}`)) || (!blind && await this.woken(session, said(ask)));
     if (woken) {
       const r = this.routes.get(session);
       if (r && wake) r.wakes = true;

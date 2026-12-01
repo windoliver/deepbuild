@@ -16,6 +16,7 @@ pub mod module;
 pub mod nav;
 pub mod occurrence;
 pub mod pairs;
+pub mod plot;
 pub mod query;
 pub mod reading;
 pub mod ring;
@@ -26,3 +27,25 @@ pub mod through;
 pub mod track;
 pub mod wind;
 pub mod written;
+
+pub const PLANTED: [&str; 8] = [
+    "replay_reads_world_at_parent_time",
+    "replay_press_skips_world",
+    "logic_steps_in_registration_order",
+    "derive_reads_controls_latest",
+    "launch_from_blends_frames",
+    "grab_drags_on_view_plane",
+    "series_samples_at_frames",
+    "replay_stalls_world",
+];
+
+static PLANTED_NOW: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+pub fn plant(name: Option<&str>) {
+    let found = name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied());
+    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) = found;
+}
+
+pub fn planted(name: &str) -> bool {
+    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) == Some(name)
+}
