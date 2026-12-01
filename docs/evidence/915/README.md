@@ -1,6 +1,6 @@
 # #915: the pictures of the check run
 
-Written by `tests/acceptance/915/taste.test.ts` on the branch merged with main at `62d39f8d5`, from the canvas's own frames (`deep-show run`'s `eval` with `pixels`), and copied here from `target/acceptance/915/`. The taste call on them is `tests/acceptance/915/TASTE.json`, which names each file by its SHA-256.
+Written by `tests/acceptance/915/taste.test.ts` on the branch merged with main at `68776105a`, from the canvas's own frames (`deep-show run`'s `eval` with `pixels`), and copied here from `target/acceptance/915/`. The taste call on them is `tests/acceptance/915/TASTE.json`, which names each file by its SHA-256.
 
 | File | What it shows |
 |---|---|
