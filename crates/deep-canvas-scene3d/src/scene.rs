@@ -23,6 +23,7 @@ use serde_json::{Map, Value};
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
+use crate::memo::Memo;
 use crate::{light, look::Look3, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
@@ -995,49 +996,6 @@ impl Scene {
             m.lobes.dispersion = 0.0;
         }
     }
-
-    /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
-    /// read from the unwelded mesh, or drawn over what is in front of them; and #1640's
-    /// (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`).
-    pub fn plant_edges(&mut self, unwelded: bool, over: bool, planted: Option<&str>) {
-        let spans = planted.and_then(crate::spans::Planted::named);
-        for line in self.layers.iter_mut().flat_map(|l| &mut l.lines) {
-            let Some(mut edges) = line.edges.clone() else {
-                continue;
-            };
-            // #1782's: a line with a hidden style reads its spans from the planted program.
-            if spans.is_some() && edges.hidden.is_some() {
-                if let Some(h) = Arc::make_mut(&mut edges).hidden.as_mut() {
-                    h.planted = spans;
-                }
-                line.edges = Some(edges.clone());
-            }
-            if let (crate::geom::EdgeKind::Crease { angle, border, .. }, Some(name)) =
-                (edges.kind, planted)
-            {
-                if matches!(name, "crease_below_angle" | "edges_derive_every_frame")
-                    || name == crate::geom::PLANTED_SHARED
-                {
-                    let materials = edges.materials.as_deref().map(Vec::as_slice);
-                    let (list, derived) = edges.mesh.crease_set(angle, border, materials, planted);
-                    let source = EdgesOf {
-                        list,
-                        derived,
-                        ..(*edges).clone()
-                    };
-                    line.segments = source.segments(true);
-                    line.edges = Some(Arc::new(source));
-                }
-            }
-            if planted == Some("edges_dash_other_space") {
-                line.dash_world = !line.world;
-            }
-            if unwelded {
-                line.segments = edges.segments(false);
-            }
-            line.over |= over;
-        }
-    }
 }
 
 pub(crate) fn num(v: Option<&Value>) -> Option<f64> {
@@ -1702,6 +1660,7 @@ pub(crate) fn evaluate_compiled(
     // #265: the places trails and wakes read at earlier times, kept across frames by the
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
+    let kept = labels.memo().clone();
     if crate::trail::samples(doc_items) {
         memo.borrow_mut().of(map, program);
     }
@@ -1934,7 +1893,9 @@ pub(crate) fn evaluate_compiled(
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
-                    let l = edge_line(doc, &items, id, params, look, seconds, outlines, assets)?;
+                    let l = edge_line(
+                        doc, &items, id, params, look, seconds, outlines, assets, &kept,
+                    )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
                 }
@@ -2202,7 +2163,7 @@ pub(crate) fn evaluate_compiled(
                         // #3036: its tracks lower and darken what it draws, tiles and all.
                         let read = (doc, map, program, t);
                         let (built, hash) = crate::tracks::of(plate, read, &memo, &items, &ask)?;
-                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash) {
+                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash, &kept) {
                             let plate = layer.solids.pop().expect("just pushed");
                             let lod_px = crate::lod::lod_px(map);
                             for t in tiles.iter() {
@@ -2334,13 +2295,13 @@ pub(crate) fn evaluate_compiled(
                         axes(&m),
                         flicker,
                     ));
-                    crate::sets::read_light(
+                    crate::sets::read_light_in(
                         lights.last_mut(),
                         params,
                         &path,
                         map,
                         &mut tables,
-                        assets,
+                        (assets, &kept),
                     )?;
                     sun = Some(Sun {
                         id: id.clone(),
@@ -2369,13 +2330,13 @@ pub(crate) fn evaluate_compiled(
                         axes(&m),
                         flicker,
                     ));
-                    crate::sets::read_light(
+                    crate::sets::read_light_in(
                         lights.last_mut(),
                         params,
                         &path,
                         map,
                         &mut tables,
-                        assets,
+                        (assets, &kept),
                     )?;
                 }
                 // A material draws nothing itself; the objects naming it read it (#418). A group
@@ -2888,7 +2849,7 @@ pub(crate) fn evaluate_compiled(
                 &scene.layers,
                 &plates,
                 w.level,
-                crate::shore::Planted::None,
+                (crate::shore::Planted::None, &kept),
                 outlines.clock_ms,
             )?);
         }

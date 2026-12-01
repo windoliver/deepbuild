@@ -84,6 +84,8 @@ import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
 import { Runs } from './runs.js';
 import type { CheckKinds, ReviewOf } from './checks-port.js';
 import { ReviewPasses } from './review-passes.js';
+import { FixRecords } from './fix-records.js';
+import { testJob } from './test-job.js';
 import { ReviewRounds } from './review-rounds.js';
 import type { CheckSpec } from '@deepbuild/conformance';
 import type { DocSpec } from './doc-checks.js';
@@ -661,6 +663,7 @@ export class Core {
     this.record = counted(receipting(await openRecord({ path: this.root.ledger, now: this.now, evidence: this.store, readers: transcriptReaders, commitEach: true, ...(storage ? { storage } : {}), ...(this.options.plant === 'turn-closes-at-child-stop' ? { plant: this.options.plant } : {}), ...(this.replayTold ? { replaying: this.replayTold } : {}) })));
     if (process.env.DEEP_HUB_TEST_CRASH) this.record = crashing(this.record, process.env.DEEP_HUB_TEST_CRASH);
     if (process.env.DEEP_HUB_TEST_READS) this.record = readsLogged(this.record, process.env.DEEP_HUB_TEST_READS);
+    const fixRecords = new FixRecords({ plant: this.options.plant, raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra) });
     // Every append reaches the stream, whoever appends it: the hub, the asks core, the supervisor or the leases.
     this.record = streamed(this.record, (input, connection) => {
       const { kind, subject, data } = input;
@@ -670,6 +673,7 @@ export class Core {
       this.state.appended(input, connection.session);
       if (kind.startsWith('ask.') || kind === 'card.taken_over' || kind.startsWith('delivery.') || kind === 'session.start' || kind === 'session.end') this.askingSoon();
       if (kind === 'verdict.made') this.github?.verdicts();
+      fixRecords.appended(kind, data);
       // A deep_wait or deep_run waiting on what this event settles reads it again now, and answers before the
       // appender's next commit holds this thread with its sync (#823).
       const about = kind === 'decision.applied' && isObj(data) ? data.ask : subject;
@@ -849,7 +853,7 @@ export class Core {
       // the sandbox profile itself keeps every project's agent hook and MCP files. The runner's jobs/ is left to
       // each run's own grant: a job's checkout writes only its own folder.
       guarded: [
-        { path: this.root.dir, except: [join(this.root.dir, 'jobs'), join(this.root.dir, 'checkouts'), join(this.root.dir, 'products', '.building'), join(this.root.dir, 'jobserver')] }, join(homedir(), '.claude'), join(homedir(), '.codex'), realpathSync(resolve(fileURLToPath(import.meta.url), '../../..')),
+        { path: this.root.dir, except: [join(this.root.dir, 'jobs'), join(this.root.dir, 'checkouts'), join(this.root.dir, 'products', '.building'), join(this.root.dir, 'jobserver'), ...(this.options.plant === 'job-writes-wiki' ? [this.root.wiki] : [])] }, join(homedir(), '.claude'), join(homedir(), '.codex'), realpathSync(resolve(fileURLToPath(import.meta.url), '../../..')),
         join(homedir(), 'Library', 'LaunchAgents'),
         process.execPath, resolve(process.execPath, '../../lib/node_modules'),
         ...[process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((p): p is string => !!p && isAbsolute(p)),
@@ -890,7 +894,7 @@ export class Core {
     // The runner reaps or reports what a crash cut, and ticks itself.
     this.runner = await openRunner({
       record: this.record, asks, supervisor: this.supervisor, ledger, now: this.now, root: this.root.dir, loginPath: config.loginPath, env: process.env, keychain,
-      settings: { plan: { reserve_pct: config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } } },
+      settings: { plan: { reserve_pct: this.options.plant === 'starts-inside-reserve' ? 0 : config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } } },
       // #2650's planted runner, selected with the hub's variable.
       ...(this.options.plant === 'churn-keeps-every-output' ? { plant: this.options.plant } : {}),
     });
@@ -1009,11 +1013,11 @@ export class Core {
     await this.judging.judgedAcrossRestart();
     await this.runs.recover();
     await this.control.retain();
-    this.every('retention', DAY, () => this.control.retain());
+    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle());
     // Each staged copy is let go at its set time (#347): at start, then once an hour.
     await this.staging.prune().catch(() => undefined);
     this.every('staging', HOUR, () => this.staging.prune());
-    if (this.options.failJob) this.testJob(this.options.failJob);
+    if (this.options.failJob) testJob(this.options.failJob, this.jobs, this.timers, (name, job) => this.run(name, job));
   }
 
   private async startBackground(): Promise<void> {
@@ -1047,7 +1051,7 @@ export class Core {
     // Setup's wiki build (#356) starts from a pass of its own, after the one at start has finished.
     this.wikiBuild = this.providers.knowledge.wiki({
       record: this.record, root: this.root, store: this.store, runner: this.runner, asks, now: this.now, archive: async () => { await archiving; await archivePass(); },
-      core: this.connection('core'), cli: this.connection('cli'), plant: this.options.plant, held: this.options.held,
+      core: this.connection('core'), cli: this.connection('cli'), plant: this.options.plant, held: this.options.held, learning: { live: () => new Set([...this.state.sessions.values()].filter((x) => !x.ended).map((x) => letters(x.id))), settings: () => this.config().reading },
     });
     this.github = this.openGitHub();
     this.timers.push(setInterval(archivePass, HOUR), setInterval(() => void this.github?.pass(), GITHUB_PASS_MS), setInterval(() => void this.spaces.driftAll(), DRIFT_MS));
@@ -1151,16 +1155,6 @@ export class Core {
       const last = this.jobs.get(name);
       this.jobs.set(name, this.options.plant === 'drops-job-failure' ? null : { failures: (last?.failures ?? 0) + 1, since: last?.since ?? at, at, error: error instanceof Error ? error.message : String(error) });
     }
-  }
-  /** The test job (#909): one run per line a test appends to `file`, `fail` a failed run and `ok` a clean one. */
-  private testJob(file: string): void {
-    this.jobs.set('test', null);
-    let taken = 0;
-    this.timers.push(setInterval(() => {
-      const lines = readFileSync(file, 'utf8').split('\n').slice(0, -1);
-      for (const run of lines.slice(taken)) void this.run('test', async () => { if (run === 'fail') throw Error('the test job failed'); });
-      taken = lines.length;
-    }, 200));
   }
   /** A host's link came up or went down, or its deep-hook spooled (#999; host-sessions.ts): settles once the host's spool is in the record. */
   hostLink(host: string, state: 'up' | 'down' | 'spool', why: string): Promise<void> { return this.ready.then(() => this.hosts.sessions.link(host, state, why)); }
@@ -1381,7 +1375,7 @@ export class Core {
     if (drafts.some((d) => d.kind === 'session.end')) {
       void this.control.leftProject(meta.session);
       // Copied now, verified or not: a desktop app deletes what follows this hook (#342), and a copy changes nothing.
-      void this.archiveSession?.(meta.session, meta.transcript).catch((error: unknown) => process.stderr.write(`deep hub: archive of ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`));
+      void this.archiveSession?.(meta.session, meta.transcript).then(() => this.wikiBuild.ended()).catch((error: unknown) => process.stderr.write(`deep hub: archive of ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`));
     }
     if (meta.printed) void this.sessionStarts.refusals(meta.session, meta.toolUse, meta.printed).catch(() => undefined);
     if (meta.ran && meta.cwd) void this.teardowns.saw({ session: meta.session, agent: meta.agent, cwd: meta.cwd, call: meta.toolUse ?? meta.id, ...meta.ran }).catch(() => undefined);
@@ -1503,7 +1497,7 @@ export class Core {
     return done;
   }
   private async settleHook(drafts: Draft[], meta: HookMeta, verified: boolean, replayed: boolean, session: Session | undefined, call: string | undefined, appends: Promise<void>[], claimed: boolean, live: Live, typed: { text: string; task: string | undefined }[]): Promise<{ settled: Promise<void> }> {
-    this.state.follow(drafts, meta, verified);
+    const reading = this.state.follow(drafts, meta, verified);
     if (typed.length) {
       this.state.acks.set(meta.session, [...(this.state.acks.get(meta.session) ?? []), ...typed]);
       this.state.midTurn.set(meta.session, [...(this.state.midTurn.get(meta.session) ?? []), ...typed.map((t) => t.text)].slice(-32));
@@ -1572,6 +1566,8 @@ export class Core {
     void settled.then(() => this.variants.called(meta, drafts)).catch((error: unknown) => process.stderr.write(`deep hub: what ${meta.id} reached of a held-out variant was not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
     if (meta.session) await this.products.hook(meta);
     if (meta.event === 'SessionStart') void this.products.sessionStart(meta.session, meta.cwd, meta.id).catch(() => undefined);
+    // A call that made commits holds the queue until they are in the record, so the session's next hook lands after them (#1726).
+    if (reading) await reading;
     return { settled };
   }
 
@@ -1826,7 +1822,7 @@ export class Core {
         if (load) data.toolLoad = load;
         if (!foreign) void this.control.enteredProject(meta.session, meta.cwd);
         // Each server's tool list, read off this hook's path: recorded after the start, its changes held for you.
-        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
+        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd, meta.agent === 'claude-code' || meta.agent === 'claude' ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
         if (!foreign) await this.entries.recheck(meta.agent).catch(() => undefined);
         if (session) {
           data.thread = session.thread = await this.state.threadOf(session, meta.fields?.source);

@@ -799,6 +799,7 @@ pub(super) fn edge_line(
     seconds: f64,
     outlines: Outlines<'_>,
     assets: Option<Assets<'_>>,
+    memo: &crate::memo::Memo,
 ) -> Result<Line, Refused> {
     let path = format!("items/{id}/params");
     let edges = &params["edges"];
@@ -871,7 +872,7 @@ pub(super) fn edge_line(
     }
     let (list, derived) = match kind {
         crate::geom::EdgeKind::Crease { angle, border, .. } => {
-            mesh.crease_set(angle, border, materials.as_deref(), None)
+            mesh.crease_set(angle, border, materials.as_deref(), None, memo)
         }
         _ => (Arc::new(mesh.edge_list(kind, None, None)), true),
     };
@@ -991,4 +992,52 @@ fn euler_of(r: &[Vec3; 3]) -> Vec3 {
         deg(asin((-r[2][0]).clamp(-1.0, 1.0))),
         deg(atan2(r[1][0], r[0][0])),
     ]
+}
+
+impl Scene {
+    pub fn plant_edges(
+        &mut self,
+        unwelded: bool,
+        over: bool,
+        (planted, memo): (Option<&str>, &Memo),
+    ) {
+        let spans = planted.and_then(crate::spans::Planted::named);
+        for line in self.layers.iter_mut().flat_map(|l| &mut l.lines) {
+            let Some(mut edges) = line.edges.clone() else {
+                continue;
+            };
+            if spans.is_some() && edges.hidden.is_some() {
+                if let Some(h) = Arc::make_mut(&mut edges).hidden.as_mut() {
+                    h.planted = spans;
+                }
+                line.edges = Some(edges.clone());
+            }
+            if let (crate::geom::EdgeKind::Crease { angle, border, .. }, Some(name)) =
+                (edges.kind, planted)
+            {
+                if matches!(name, "crease_below_angle" | "edges_derive_every_frame")
+                    || name == crate::geom::PLANTED_SHARED
+                {
+                    let materials = edges.materials.as_deref().map(Vec::as_slice);
+                    let (list, derived) = edges
+                        .mesh
+                        .crease_set(angle, border, materials, planted, memo);
+                    let source = EdgesOf {
+                        list,
+                        derived,
+                        ..(*edges).clone()
+                    };
+                    line.segments = source.segments(true);
+                    line.edges = Some(Arc::new(source));
+                }
+            }
+            if planted == Some("edges_dash_other_space") {
+                line.dash_world = !line.world;
+            }
+            if unwelded {
+                line.segments = edges.segments(false);
+            }
+            line.over |= over;
+        }
+    }
 }

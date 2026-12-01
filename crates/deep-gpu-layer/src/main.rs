@@ -86,6 +86,7 @@ mod trails;
 mod validation;
 mod video;
 mod view3d;
+mod waiver;
 mod warm;
 #[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
 mod window;
@@ -141,6 +142,7 @@ pub enum Planted {
     ShadowBrightens,
     InstancesSkipNormalTarget,
     LaneAdapterFromConfiguration,
+    LaneReadsDeviceTypeOnly,
     AbsoluteF32WorldPositions,
     LightCutAbsoluteIlluminance,
     /// #2054's: a local light faded by (1 − (d ÷ range)²)², not the design's window.
@@ -705,6 +707,7 @@ impl Planted {
             "shadow_brightens" => Planted::ShadowBrightens,
             "instances_skip_normal_target" => Planted::InstancesSkipNormalTarget,
             "lane_adapter_from_configuration" => Planted::LaneAdapterFromConfiguration,
+            "lane_reads_device_type_only" => Planted::LaneReadsDeviceTypeOnly,
             "absolute_f32_world_positions" => Planted::AbsoluteF32WorldPositions,
             "light_cut_absolute_illuminance" => Planted::LightCutAbsoluteIlluminance,
             "light_window_squared" => Planted::LightWindowSquared,
@@ -1117,6 +1120,7 @@ pub struct App {
     pub relation_reads: std::collections::BTreeSet<&'static str>,
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
+    pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 
 pub fn refused(code: &str, reason: impl Into<String>) -> Value {
@@ -1459,6 +1463,7 @@ fn main() {
         made: Default::default(),
         relation_reads: Default::default(),
         lane_adapter: None,
+        memo: Arc::default(),
     };
     serve(|out, call| app.call(out, call));
 }

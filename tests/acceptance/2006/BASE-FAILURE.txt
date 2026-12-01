@@ -1,0 +1,193 @@
+# npx vitest run tests/acceptance/2006 on base 5522cf282 (Node 24.22.0), 2026-12-01: 13 tests, 13 fail, each because taskUsage or accountWindows isn't exported yet.
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-3588-suites-fbf012
+
+ ❯ tests/acceptance/2006/marked.test.ts (3 tests | 3 failed) 168ms
+   ❯ #2006 every count says exact or estimate, and a missing turn reads "not captured" (3)
+     × #2006.70f62a1e the token count is exact, and the API-price equivalent and a small task's window share are estimates 8ms
+     × #2006.70f62a1e a turn whose usage record never reached the transcript reads "not captured" on the session row, never 0 1ms
+     × #2006.70f62a1e the task's total says one turn wasn't captured 1ms
+ ❯ tests/acceptance/2006/money.test.ts (2 tests | 2 failed) 173ms
+   ❯ #2006 money says charged or estimate, and its channel (2)
+     × #2006.1818c569 two plan sessions and one API-key session show the plan's share as an estimate that is not a charge and the API key's cost as charged, each on its own line 6ms
+     × #2006.1818c569 no line adds the plan's estimate and the API key's charge into one dollar figure 3ms
+ ❯ tests/acceptance/2006/off-plan.test.ts (3 tests | 3 failed) 174ms
+   ❯ #2006 a session off the agent's own route is "not on a plan" (3)
+     × #2006.2b215b0b a Claude Code session on ANTHROPIC_BASE_URL at a local listener shows its tokens on the task marked "not on a plan" 5ms
+     × #2006.2b215b0b the account's 5-hour window and its learned tokens-to-percent mapping are the same with the local-listener session as without it 1ms
+     × #2006.2b215b0b the task's window share leaves out the local-listener session's tokens 3ms
+ ❯ tests/acceptance/2006/tokens.test.ts (5 tests | 5 failed) 193ms
+   ❯ #2006 a task's tokens come from its transcripts by each agent's counting rules (5)
+     × #2006.c6e73d55 a task's tokens equal a hand count of its two Claude Code transcripts, the subagent's file included and each message counted once 5ms
+     × #2006.c6e73d55 a session's subagent file adds its own tokens to the session, and nothing else 0ms
+     × #2006.aaae1bfe a resumed Codex thread counts its two rollouts once: the resumed rollout's carried total adds nothing 1ms
+     × #2006.aaae1bfe a task that holds only the resumed rollout counts only what grew after the resume 1ms
+     × #2006.aaae1bfe the first rollout alone counts its own two requests 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2006/marked.test.ts > #2006 every count says exact or estimate, and a missing turn reads "not captured" > #2006.70f62a1e the token count is exact, and the API-price equivalent and a small task's window share are estimates
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/marked.test.ts:13:19
+     11| describe('#2006 every count says exact or estimate, and a missing turn…
+     12|   it('#2006.70f62a1e the token count is exact, and the API-price equiv…
+     13|     const usage = taskUsage('task:2006f', [crashMidTurn()], { rates: R…
+       |                   ^
+     14|     expect(usage.tokens.exact).toBe(true);
+     15|     expect(tokensOf(usage.tokens)).toEqual(CAPTURED);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  tests/acceptance/2006/marked.test.ts > #2006 every count says exact or estimate, and a missing turn reads "not captured" > #2006.70f62a1e a turn whose usage record never reached the transcript reads "not captured" on the session row, never 0
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/marked.test.ts:31:19
+     29|
+     30|   it('#2006.70f62a1e a turn whose usage record never reached the trans…
+     31|     const usage = taskUsage('task:2006g', [crashMidTurn()], { rates: R…
+       |                   ^
+     32|     const row = usage.sessions[0]!;
+     33|     expect(row.session).toBe(CRASH_MID_TURN);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  tests/acceptance/2006/marked.test.ts > #2006 every count says exact or estimate, and a missing turn reads "not captured" > #2006.70f62a1e the task's total says one turn wasn't captured
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/marked.test.ts:43:19
+     41|
+     42|   it('#2006.70f62a1e the task\'s total says one turn wasn\'t captured'…
+     43|     const usage = taskUsage('task:2006h', [crashMidTurn()], { rates: R…
+       |                   ^
+     44|     expect(usage.not_captured).toBe(1);
+     45|     expect(usage.lines[0]).toContain('1 turn not captured');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  tests/acceptance/2006/money.test.ts > #2006 money says charged or estimate, and its channel > #2006.1818c569 two plan sessions and one API-key session show the plan's share as an estimate that is not a charge and the API key's cost as charged, each on its own line
+TypeError: taskUsage is not a function
+ ❯ mixedTask tests/acceptance/2006/money.test.ts:7:25
+      5| const PLAN_ESTIMATE = 0.00292674 + 0.00295902;
+      6| const API_KEY_CHARGED = 0.00321286;
+      7| const mixedTask = () => taskUsage('task:2006k', [
+       |                         ^
+      8|   subagentSession308(false),
+      9|   claudePlanSession(SUBAGENT_304, 'acct-1', [corpusText('claude-code/2…
+ ❯ tests/acceptance/2006/money.test.ts:15:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  tests/acceptance/2006/money.test.ts > #2006 money says charged or estimate, and its channel > #2006.1818c569 no line adds the plan's estimate and the API key's charge into one dollar figure
+TypeError: taskUsage is not a function
+ ❯ mixedTask tests/acceptance/2006/money.test.ts:7:25
+      5| const PLAN_ESTIMATE = 0.00292674 + 0.00295902;
+      6| const API_KEY_CHARGED = 0.00321286;
+      7| const mixedTask = () => taskUsage('task:2006k', [
+       |                         ^
+      8|   subagentSession308(false),
+      9|   claudePlanSession(SUBAGENT_304, 'acct-1', [corpusText('claude-code/2…
+ ❯ tests/acceptance/2006/money.test.ts:37:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  tests/acceptance/2006/off-plan.test.ts > #2006 a session off the agent's own route is "not on a plan" > #2006.2b215b0b a Claude Code session on ANTHROPIC_BASE_URL at a local listener shows its tokens on the task marked "not on a plan"
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/off-plan.test.ts:17:19
+     15| describe('#2006 a session off the agent\'s own route is "not on a plan…
+     16|   it('#2006.2b215b0b a Claude Code session on ANTHROPIC_BASE_URL at a …
+     17|     const usage = taskUsage('task:2006i', [subagentSession308(false), …
+       |                   ^
+     18|     const row = usage.sessions.find((s) => s.session === LOCAL_LISTENE…
+     19|     expect(row, `session ${LOCAL_LISTENER} has a row on the task`).toB…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  tests/acceptance/2006/off-plan.test.ts > #2006 a session off the agent's own route is "not on a plan" > #2006.2b215b0b the account's 5-hour window and its learned tokens-to-percent mapping are the same with the local-listener session as without it
+TypeError: accountWindows is not a function
+ ❯ tests/acceptance/2006/off-plan.test.ts:31:21
+     29|   it('#2006.2b215b0b the account\'s 5-hour window and its learned toke…
+     30|     const plan = [subagentSession308(false), crashSession308()];
+     31|     const without = accountWindows('acct-1', plan, READINGS);
+       |                     ^
+     32|     const withLocal = accountWindows('acct-1', [...plan, localSession(…
+     33|     expect(without.account).toBe('acct-1');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  tests/acceptance/2006/off-plan.test.ts > #2006 a session off the agent's own route is "not on a plan" > #2006.2b215b0b the task's window share leaves out the local-listener session's tokens
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/off-plan.test.ts:44:18
+     42|   it('#2006.2b215b0b the task\'s window share leaves out the local-lis…
+     43|     const rates = { 'claude-haiku-5-5': 70550.5 };
+     44|     const plan = taskUsage('task:2006j', [subagentSession308(false), c…
+       |                  ^
+     45|     const mixed = taskUsage('task:2006j', [subagentSession308(false), …
+     46|     expect(plan.share!.percent).toBeCloseTo(2, 6);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  tests/acceptance/2006/tokens.test.ts > #2006 a task's tokens come from its transcripts by each agent's counting rules > #2006.c6e73d55 a task's tokens equal a hand count of its two Claude Code transcripts, the subagent's file included and each message counted once
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/tokens.test.ts:13:19
+     11| describe('#2006 a task\'s tokens come from its transcripts by each age…
+     12|   it('#2006.c6e73d55 a task\'s tokens equal a hand count of its two Cl…
+     13|     const usage = taskUsage('task:2006a', [subagentSession308(true), c…
+       |                   ^
+     14|     expect(usage.task).toBe('task:2006a');
+     15|     expect(usage.sessions.map((s) => s.session)).toEqual([SUBAGENT_308…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  tests/acceptance/2006/tokens.test.ts > #2006 a task's tokens come from its transcripts by each agent's counting rules > #2006.c6e73d55 a session's subagent file adds its own tokens to the session, and nothing else
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/tokens.test.ts:23:21
+     21|
+     22|   it('#2006.c6e73d55 a session\'s subagent file adds its own tokens to…
+     23|     const without = taskUsage('task:2006b', [subagentSession308(false)…
+       |                     ^
+     24|     const withSub = taskUsage('task:2006b', [subagentSession308(true)]…
+     25|     expect(tokensOf(without.tokens), 'the main transcript alone').toEq…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  tests/acceptance/2006/tokens.test.ts > #2006 a task's tokens come from its transcripts by each agent's counting rules > #2006.aaae1bfe a resumed Codex thread counts its two rollouts once: the resumed rollout's carried total adds nothing
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/tokens.test.ts:30:19
+     28|
+     29|   it('#2006.aaae1bfe a resumed Codex thread counts its two rollouts on…
+     30|     const usage = taskUsage('task:2006c', [codexPlanSession(CODEX_THRE…
+       |                   ^
+     31|     expect(tokensOf(usage.tokens), 'the thread\'s four requests, cache…
+     32|     expect(usage.tokens.exact).toBe(true);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  tests/acceptance/2006/tokens.test.ts > #2006 a task's tokens come from its transcripts by each agent's counting rules > #2006.aaae1bfe a task that holds only the resumed rollout counts only what grew after the resume
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/tokens.test.ts:36:19
+     34|
+     35|   it('#2006.aaae1bfe a task that holds only the resumed rollout counts…
+     36|     const usage = taskUsage('task:2006d', [codexPlanSession(CODEX_THRE…
+       |                   ^
+     37|     expect(tokensOf(usage.sessions[0]!.tokens), 'the resumed rollout\'…
+     38|     expect(tokensOf(usage.tokens)).toEqual({ input: 7800, output: 128,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  tests/acceptance/2006/tokens.test.ts > #2006 a task's tokens come from its transcripts by each agent's counting rules > #2006.aaae1bfe the first rollout alone counts its own two requests
+TypeError: taskUsage is not a function
+ ❯ tests/acceptance/2006/tokens.test.ts:42:19
+     40|
+     41|   it('#2006.aaae1bfe the first rollout alone counts its own two reques…
+     42|     const usage = taskUsage('task:2006e', [codexPlanSession(CODEX_THRE…
+       |                   ^
+     43|     expect(tokensOf(usage.tokens)).toEqual({ input: 7526, output: 125,…
+     44|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  13 failed (13)
+   Start at  01:20:59
+   Duration  575ms (tests 49%, transform 38%, import 6%, setup 5%, worker 1%)
+

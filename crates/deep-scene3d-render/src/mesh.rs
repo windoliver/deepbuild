@@ -57,7 +57,7 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-pub(crate) fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
+pub fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
     let mut v = Vec::new();
     let mut i = Vec::new();
     match shape {
@@ -73,8 +73,8 @@ pub(crate) fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
             for (n, a, b) in faces {
                 let base = (v.len() / FLOATS) as u32;
                 // u runs along a and v against b, so the tangent is a; its handedness makes
-                // cross(n, t) × w point along +v.
-                let w = if dot(cross(n, a), b) > 0.0 { -1.0 } else { 1.0 };
+                // cross(n, t) × w point against +v, as a file's TANGENT does.
+                let w = if dot(cross(n, a), b) > 0.0 { 1.0 } else { -1.0 };
                 for (sa, sb) in [(-0.5f32, -0.5f32), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
                     let p = [
                         n[0] * 0.5 + a[0] * sa + b[0] * sb,
@@ -105,7 +105,7 @@ pub(crate) fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
             }
             for (y, ny) in [(0.5f32, 1f32), (-0.5, -1.)] {
                 let centre = (v.len() / FLOATS) as u32;
-                let t = [1., 0., 0., ny];
+                let t = [1., 0., 0., 1.];
                 push(&mut v, [0., y, 0.], [0., ny, 0.], [0.5, 0.5], t);
                 for k in 0..=SEGMENTS {
                     let (c, s) = around(k);
@@ -222,7 +222,7 @@ pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
                 } else {
                     o = o.map(|x| x / len);
                 }
-                let w = if dot(cross(n, o), bs[i]) < 0.0 {
+                let w = if dot(cross(n, o), bs[i]) > 0.0 {
                     -1.0
                 } else {
                     1.0

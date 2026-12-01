@@ -117,6 +117,9 @@ pub fn rust(item: &str, layout: &Layout, emits: &[Emit], by_name: bool) -> Value
             e.kind,
             row_name(&e.kind)
         ));
+        if e.offset {
+            src.push_str(", pub offset: u32, zero: u32");
+        }
         for (name, ty) in &e.fields {
             src.push_str(&format!(
                 ", pub {}: {}",

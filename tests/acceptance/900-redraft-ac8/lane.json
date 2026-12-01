@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen and the GPU; ac8-shown.test.ts builds deep-show with cargo and draws the app's window at the reference window on Metal, over forty times, writing its pictures into docs/evidence/900-redraft-ac8/; no timing" }

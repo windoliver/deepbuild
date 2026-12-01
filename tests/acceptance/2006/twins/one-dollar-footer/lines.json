@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/tasks.ts": [
+    {
+      "find": [
+        "  return { task, tokens: { ...tokens, exact: true as const }, not_captured: notCaptured, sessions: rows, share, money: moneyLines, lines: [total, ...moneyLines.map((m) => m.text)] };"
+      ],
+      "wrong": [
+        "  return { task, tokens: { ...tokens, exact: true as const }, not_captured: notCaptured, sessions: rows, share, money: moneyLines, lines: [total, ...moneyLines.map((m) => m.text), `total: ${dollars(moneyLines.reduce((n, m) => n + (m.usd ?? 0), 0))}`] };"
+      ]
+    }
+  ]
+}
