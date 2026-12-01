@@ -11,7 +11,7 @@ Status: accepted (#1069). The design states the jumper under Check input: playte
 ## The graph
 
 - **A span is the top of a solid or one-way row, in the level's row order.** `Level::parse`. Solid boxes are also what an arc must clear, with the level's hazards.
-- **Every link is found by stepping the side controller.** `Sim`, `Sim::off`. The step order is #939's (ADR 0044), with g = 9.81 m/s² along −y and one substep at the piece's rate. A walk-off from a standing start at a span's far end, held toward one end, finds the drop link; the same walk with a press at its last grounded step finds the jump link, which holds when the body next stands on the other span and never overlaps a solid box or a hazard on the way. So a jump link holds only for the speed the span lets the body reach, and `air` acts in the air.
+- **Every link is found by stepping the side controller.** `Sim`, `Sim::off`. The step order is #939's (ADR 0044), with g = 9.81 m/s² along −y and one substep at the piece's rate. A walk-off from a standing start at a span's far end, held toward one end, finds the drop link when it lands on a lower span; the same walk with a press at its last grounded step finds the jump link, which holds when the body next stands on the other span and never overlaps a solid box or a hazard on the way. So a jump link holds only for the speed the span lets the body reach, and `air` acts in the air.
 - **A walk link joins two spans at one height that touch.** `Graph::of`.
 - **A ladder link goes up only.** `Graph::of`. It joins a span whose top lies on the ladder's height to a span at the ladder's top. A body standing on the top doesn't overlap the ladder, so the controller can't take it down from there.
 - **A span a hazard covers is never on a route.** `Graph::deadly`. A body standing there overlaps the hazard; the graph keeps its links, and the search doesn't enter it.
@@ -24,7 +24,7 @@ Status: accepted (#1069). The design states the jumper under Check input: playte
 
 ## Its entries
 
-- **A move is the stick at full tilt, 64, only when the pair changes.** `Jumper::send_by`. Toward the next link's direction, toward the ladder's middle until the unit is over it, then up on the `climb` action, and toward the region's middle on its own span.
+- **A move is the stick at full tilt, 64, only when the pair changes.** `Jumper::send_by`. Toward the next link's direction, toward the ladder's middle until the unit's centre is over it, then up on the `climb` action, and toward the region's middle on its own span. Its last region stays its target until the unit stands inside it, and only then does it let go of the stick: a unit that enters the box from a ladder still climbs off the top, and one that passes through it in the air comes back to it.
 - **A jump press is due on the last grounded step.** `Jumper::act`. The press is sent at the step after which the controller would carry the unit off its take-off span's end, so the piece reads it on the last step the unit stands.
 - **Jitter delays a press by hash(the run's seed, the press's number in the run) mod (jitter + 1) steps.** `Jumper::delay`. The number counts the jumper's presses from 0, so a run played a step later draws the same delays.
 - **A press on an actions control is the action entry `{action, repeat: 0}`.** `crates/deep-logic/src/play.rs`, `gesture`. It wrote the action's index as a bare number before, which only an index of 0 read as a press. Policies and the grid bots take the same gesture.

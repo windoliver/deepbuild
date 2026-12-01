@@ -28,7 +28,7 @@ describe('the jumper on a course whose gap has a ledge under it and whose far si
     expect([has('walk', near!, far!), has('drop', start!, low!), has('jump', start!, near!), has('jump', low!, far!)], JSON.stringify(g!.links)).toEqual([true, true, true, true]);
   }, TIMEOUT);
 
-  it(`at jitter ${JITTER} a run whose late press drops it onto the ledge plans again from there, jumps to the farther span, walks back and still reaches the goal`, async () => {
+  it(`at jitter ${JITTER} a run whose late press drops it onto the ledge plans again from there and still reaches the goal, which no route from the ledge reaches without the walk link`, async () => {
     const s = await stage();
     const at = keep({ course: CATCH });
     const from = s.plays.length;

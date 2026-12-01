@@ -625,7 +625,7 @@ impl Jumper {
             return Vec::new();
         }
         let inside = |r: &Box2| x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
-        while self.to.get(self.next).is_some_and(inside) {
+        while self.next + 1 < self.to.len() && inside(&self.to[self.next]) {
             self.next += 1;
             self.route.clear();
         }
@@ -639,11 +639,12 @@ impl Jumper {
         };
         let standing = self.graph.sim().standing_on(&body);
         let Some(region) = self.to.get(self.next).copied() else {
-            if standing.is_some() {
-                self.send(&mut out, [0, 0]);
-            }
             return out;
         };
+        if self.next + 1 == self.to.len() && standing.is_some() && inside(&region) {
+            self.send(&mut out, [0, 0]);
+            return out;
+        }
         if let Some(s) = standing {
             while self
                 .route
