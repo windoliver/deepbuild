@@ -564,6 +564,23 @@
       "held_by": "document.determinism"
     }
   },
+  "mesh.logic@1": {
+    "section": "Mesh from logic `mesh.logic@1`",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
   "plate@1": {
     "section": "Builder",
     "rays": {

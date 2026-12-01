@@ -918,6 +918,7 @@ pub struct Scene {
     pub shadowing: crate::light::Shadowing,
     /// Under samples per frame, the angle this sample turns a soft shadow's disk by (#446).
     pub sample_turn: Option<f64>,
+    pub light_sample: u32,
     /// #464: what the look's print finish draws from at this frame's t and the document's seed.
     pub print: deep_canvas_marks::print::Frame,
     /// The view's mirror (#465; Material: mirror), which one extra pass draws.
@@ -1337,16 +1338,6 @@ fn linear3(v: &Value) -> Option<[f64; 3]> {
     Some(out)
 }
 
-fn encode8(v: f64) -> u8 {
-    let v = v.clamp(0.0, 1.0);
-    let e = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * deep_canvas::ops::pow(v, 1.0 / 2.4) - 0.055
-    };
-    (e * 255.0).round() as u8
-}
-
 /// What an object's material and `adjust` give its surface (#418; Material: alpha_mode, alpha,
 /// emission; Item: adjust.opacity): its base color when the material sets one, its coverage and
 /// its emission.
@@ -1623,6 +1614,8 @@ mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod chunked;
+use chunked::encode8;
 
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
@@ -1909,6 +1902,10 @@ pub(crate) fn evaluate_compiled(
                     )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
+                }
+                "mesh.logic@1" => {
+                    let at = (map, program, look, outlines, t);
+                    chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
                 }
                 "mesh.asset@1" if assets.is_none() => {}
                 // A glTF file's whole scene (#423): each node at its world transform in the file,
@@ -2630,6 +2627,7 @@ pub(crate) fn evaluate_compiled(
         (&bounds, &placed),
         &cam_path,
     )?;
+    chunked::cull(&mut layers, &camera);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
     let optics = crate::lens::read(cam_params, &cam_path, has(cam_params, "fov"))?;
     let rate = frame_interval(map) as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
@@ -2777,6 +2775,7 @@ pub(crate) fn evaluate_compiled(
         distributions: tables,
         shadowing: crate::sets::policy(map)?,
         sample_turn: None,
+        light_sample: 0,
         print: deep_canvas_marks::print::frame(
             &look.print,
             map.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32,
@@ -3288,7 +3287,7 @@ fn is_3d_or_contributed(kind: &str) -> bool {
     // A mesh read from the store draws in 3D too, so a scene of glTF models alone is one (#1729).
     is_3d(kind)
         || crate::contributed::draws(kind)
-        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1")
+        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1")
 }
 
 pub fn has_3d(doc: &Value) -> bool {
