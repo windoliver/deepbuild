@@ -10,6 +10,8 @@ import type { HeldJobs } from './job-kinds.js';
 import type { Declared } from './source-types.js';
 import type { Action } from './action-schema.js';
 type ChannelKind = 'device' | 'chat' | 'email' | 'text';
+export type ServiceAt = { socketPath: string } | { host: string; port: number };
+export interface RegisteredModel { name: string; endpoint: string; host: string | null; secret: string | null; refused?: string; at?: ServiceAt; served?: string }
 /** A host you approved for a package's outside calls, with its quota. */
 export interface HostGrant { host: string; quota: { calls: number; per_ms: number } }
 
@@ -53,6 +55,7 @@ export interface Manifest {
   /** The job kinds it registers and the tools it adds to a kind (#1922), each tool pinned by name@version. */
   jobs?: string[];
   job_tools?: { kind: string; tool: string; host?: string; provider?: string }[];
+  models?: { name: string; secret?: string }[];
 }
 
 /** An install: also the check kinds it holds, its own until a package that replaces one installs. */
@@ -94,6 +97,7 @@ export interface Ext {
   channels: Map<string, { kind: ChannelKind; steps: boolean }>;
   /** The state sources it registered (#67), by name; their read, compare, undo and fixture stay with the package. */
   stateSources: string[];
+  models: Map<string, RegisteredModel>;
   /** The index it registered, by name, with the kit revision it declares, and how the host reaches it once loaded. */
   index?: { name: string; revision: number; fill?: IndexFill };
   /** Whether a load of these bytes runs in the hub: a release package written by no agent, with an index.ts. */
