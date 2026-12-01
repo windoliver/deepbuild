@@ -12585,6 +12585,26 @@ export interface QuestionProceeded {
   evidence?: Array<string>;
 }
 
+/** quote.checked@1 */
+export interface QuoteChecked {
+  v: 1;
+  id: string;
+  kind: "quote.checked";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    change: string;
+    handle: string;
+    result: "asked" | "found" | "missing";
+    machine: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** race.started@1 */
 export interface RaceStarted {
   v: 1;

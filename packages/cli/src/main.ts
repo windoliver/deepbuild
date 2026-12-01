@@ -258,6 +258,7 @@ const usage = [
   'deep mcp-exec <name>   what an agent\'s entry for a synced MCP server runs: its command, its secrets by handle',
   'deep secret add <package> <name> | list [--json]   a package\'s secret, typed at your terminal and kept in the OS secret store',
   'deep join <repo link> --invite <invite>   a project\'s hub on another machine, from a clone of its repo',
+  'deep quotes   checks, on this machine, the quotes of learned changes from its sessions that the project\'s hub waits on, from a clone of the project',
   'deep person invite <login> --address <host>:<port> | revoke <login>   a one-time invite to this clone\'s project, for deep join; or a person\'s credentials ended *',
   'deep library on <library> | off <library> | rule <library> <license>...   an installed model library in or out of your agents\' asset search, and the licenses it fetches under with no ask *',
   'deep pack rule <owner/name> <license>...   the licenses an installed pack fetches its assets under with no ask *',
@@ -404,7 +405,7 @@ const hubCommands = {
   workspace: 'workspaceCommand', numbers: 'numbersCommand', show: 'showCommand', export: 'exportCommand',
   undo: 'undoCommand',
   // A project's hub on another machine, joined with the repo link and an invite (#1338).
-  join: 'joinCommand',
+  join: 'joinCommand', quotes: 'quotesCommand',
 } as const;
 
 if (help) {

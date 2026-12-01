@@ -44,6 +44,7 @@ export const numbersCommand = async (args: Args): Promise<number> => (await impo
 export const statusCommand = async (args: Args, setUp?: SetUp): Promise<number> => (await import('./list.js')).listCommand(args, true, setUp);
 export const listCommand = async (args: Args, setUp?: SetUp): Promise<number> => (await import('./list.js')).listCommand(args, false, setUp);
 export const joinCommand = async (args: Args): Promise<number> => (await import('./remote.js')).joinCommand(args);
+export const quotesCommand = async (args: Args): Promise<number> => (await import('./quotes-command.js')).quotesCommand(args);
 export const showCommand = async (args: Args): Promise<number> => (await import('./show.js')).showCommand(args);
 export const doctorCommand = async (args: Args, also: () => Promise<Item[]>): Promise<number> => (await import('./doctor.js')).doctorCommand(args, also);
 export const doctorItems = async (env: NodeJS.ProcessEnv, options: { prompt: boolean; cwd: string }): Promise<Item[]> => (await import('./doctor.js')).doctorItems(env, options);
