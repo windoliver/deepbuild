@@ -278,7 +278,7 @@ export function buildInPlace(cwd, builds, { compile = true } = {}) {
     const result = compile ? spawnSync(lease, ['cargo', 'build', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 })
       : spawnSync('cargo', ['build', ...args], { cwd, env: refusing(env), encoding: 'utf8', maxBuffer: 1 << 28 });
     if (!compile && result.status !== 0) return false;
-    if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build ${args.join(' ')} failed in ${cwd}: ${result.error?.message ?? (result.signal ? `stopped by ${result.signal}` : result.stderr?.trim().split('\n').slice(-20).join('\n'))}`);
+    if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build failed for ${args.flatMap((arg, i) => (args[i - 1] === '--bin' ? [arg] : [])).join(', ') || 'a build a test starts'}: \`cargo build ${args.join(' ')}\` in ${cwd}:${result.error?.message ?? (result.signal ? `stopped by ${result.signal}` : result.stderr?.trim().split('\n').slice(-20).join('\n'))}`);
   }
   return true;
 }
