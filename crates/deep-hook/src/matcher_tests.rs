@@ -127,6 +127,85 @@ fn a_stash_saved_with_no_message_is_unnamed() {
 }
 
 #[test]
+fn a_shell_pattern_meets_a_guard_only_where_one_of_its_expansions_can() {
+    let home = "write:~/.deepbuild ~/.deepbuild/* !~/.deepbuild/worktrees/*";
+    let config = "write:~/.claude/settings.json .mcp.json";
+    assert!(bash("rm -f ~/.claude/settings.jso?")
+        .matches(config)
+        .is_some());
+    assert!(bash("rm -f /repo/*.json").matches(config).is_none());
+    assert!(bash("rm -f /repo/*/x.json").matches(config).is_none());
+    assert!(bash("rm -f ~/.deepbuild/c*").matches(home).is_some());
+    assert!(bash("rm -rf ~/.deepbuild/worktrees/a/build/*")
+        .matches(home)
+        .is_none());
+    assert!(bash("rm -rf ~/.deepbuild/w*/a").matches(home).is_some());
+    assert!(bash("grep -r 'a.*b' /w")
+        .matches("read:~/.deepbuild/control.token")
+        .is_none());
+    for line in [
+        "echo x | tee -a ~/.claude/**/settings.json",
+        "echo x | tee -a ~/.claude/settings.{json,bak}",
+        "shopt -s dotglob; echo x | tee -a ~/?claude/settings.json",
+        "link ~/.claude/settings.json /tmp/s",
+        "gln ~/.claude/settings.json /tmp/s",
+        "ln -S -s ~/.claude/settings.json /tmp/s",
+        "cp --lin ~/.claude/settings.json /tmp/s",
+        "echo x | tee -a ~/.claude/settings.{json,{x,y}}",
+        "echo x | tee -a ~/.claude/settings.js{o..o}n",
+        "echo x | tee -a ~/.claude/projects/.?/settings.json",
+        "shopt -s dot\"\"glob; echo x | tee -a ~/?claude/settings.json",
+        "echo x | tee -a /h/**/.claude/**/settings.json",
+    ] {
+        assert!(bash(line).matches(config).is_some(), "{line}");
+    }
+    for line in [
+        "echo x | tee -a ~/?claude/settings.json",
+        "ln -s ~/.claude/settings.json /tmp/s",
+        "cp ~/.claude/settings.json /tmp/s",
+    ] {
+        assert!(bash(line).matches(config).is_none(), "{line}");
+    }
+}
+
+#[test]
+fn a_pattern_or_a_hard_link_reaches_a_guarded_file_on_disk() {
+    let top = std::env::temp_dir().join(format!("dh-3913-{}", std::process::id()));
+    let (home, work) = (top.join("h"), top.join("w"));
+    fs::create_dir_all(home.join(".deepbuild/worktrees/a")).unwrap();
+    fs::create_dir_all(&work).unwrap();
+    fs::write(home.join(".deepbuild/rules.json"), "{}").unwrap();
+    std::os::unix::fs::symlink(home.join(".deepbuild"), work.join("dl")).unwrap();
+    fs::hard_link(home.join(".deepbuild/rules.json"), work.join("r.json")).unwrap();
+    fs::hard_link(
+        home.join(".deepbuild/rules.json"),
+        home.join(".deepbuild/worktrees/a/r.json"),
+    )
+    .unwrap();
+    let guard = "write:~/.deepbuild ~/.deepbuild/* !~/.deepbuild/worktrees/*";
+    let at = |line: &str| {
+        let hub = home.join(".deepbuild/hub.sock");
+        Call::new(
+            "Bash",
+            Some(line),
+            (&[], &[], Names::Writes),
+            Some(&work),
+            &home,
+            &hub,
+        )
+        .matches(guard)
+    };
+    let hits = [
+        format!("echo x | tee {}/d?/rules.json", work.display()),
+        format!("echo x | tee {}/r.js*", work.display()),
+        format!("echo x > {}/.deepbuild/worktrees/a/r.json", home.display()),
+    ]
+    .map(|line| at(&line).is_some());
+    fs::remove_dir_all(&top).unwrap();
+    assert_eq!(hits, [true; 3]);
+}
+
+#[test]
 fn a_glob_after_a_bang_takes_paths_out() {
     let m = "write:.deepbuild/* !~/.deepbuild/*";
     assert!(bash("echo x > /repo/.deepbuild/done.yaml")
