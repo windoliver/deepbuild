@@ -458,7 +458,7 @@ impl Logic {
 
     pub fn handle(&mut self, line: &Value) -> Value {
         // #211: the page store this call's items with pages start with.
-        pages::configure(line.get("store"));
+        pages::configure(line.get("store"), line.get("cell_disk"));
         match line.get("call").and_then(Value::as_str) {
             Some("about") => json!({
                 "interface": "logic@1", "sandbox": deep_canvas_sandbox::module::INTERFACE,

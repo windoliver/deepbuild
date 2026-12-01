@@ -178,6 +178,7 @@ impl World {
             previewed: None,
             preview: preview_region(item),
             paged: None,
+            standing: Vec::new(),
         })
     }
 
@@ -217,6 +218,7 @@ impl World {
             live.pending = l.pending.clone();
             live.mirrors = l.mirrors.clone();
             live.paged = l.paged.clone();
+            live.standing = l.standing.clone();
             lives.push(live);
         }
         let len = self.piece.items.first().map_or(0, |i| i.step);

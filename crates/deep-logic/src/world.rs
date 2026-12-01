@@ -250,6 +250,7 @@ pub(crate) struct Stored {
     pub(crate) memory: Memory,
     /// #211: its world pages' map (whole or changes), slots and move queue.
     pub(crate) paged: Option<crate::pages::Kept>,
+    pub(crate) standing: Vec<crate::pages::cells::Standing>,
     /// The CPU time taking and storing it took, in ns, as the ring reports it (#548).
     ns: u64,
 }
@@ -311,6 +312,7 @@ pub(crate) struct Live {
     preview: Vec<u8>,
     /// #211: its world pages as it steps.
     pub(crate) paged: Option<crate::pages::State>,
+    pub(crate) standing: Vec<crate::pages::cells::Standing>,
 }
 
 /// The rows a step emitted, in list order: each its kind's index and its bytes.
@@ -440,6 +442,7 @@ impl Live {
             mirrors: self.mirrors.clone(),
             memory,
             paged: None,
+            standing: self.standing.clone(),
             ns: 0,
         }
     }
