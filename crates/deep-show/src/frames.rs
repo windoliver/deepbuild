@@ -129,11 +129,13 @@ impl<'a> Hub<'a> {
             .ops
             .iter()
             .map(|o| {
-                (
-                    o.key.clone(),
-                    json!({"module": o.module, "phase": o.op.phase, "reads": o.op.reads, "writes": o.op.writes,
-                           "thread_safe": !o.op.serial}),
-                )
+                let mut listed = json!({"module": o.module, "phase": o.op.phase, "reads": o.op.reads, "writes": o.op.writes,
+                           "thread_safe": !o.op.serial, "parallel": "none"});
+                if let Some(blocks) = o.op.blocks {
+                    listed["parallel"] = json!("fixed_blocks");
+                    listed["blocks"] = json!(blocks);
+                }
+                (o.key.clone(), listed)
             })
             .collect();
         // #379: every render pass the build registers, and every operator's and pass's cost
@@ -404,6 +406,9 @@ impl<'a> Hub<'a> {
                        "key": n.key, "result": n.result, "run": n.run.name(), "thread": n.thread});
                 if e.debug_text {
                     node["debug"] = debug_digest(&n.values);
+                }
+                if let Some(blocks) = &n.blocks {
+                    node["blocks"] = json!(blocks);
                 }
                 node
             })
