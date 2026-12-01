@@ -66108,12 +66108,13 @@ pub enum DoctorItemCode {
     ProofsUnreadable,
     HookOutsideContract,
     SourceUnresolved,
+    NotSetUp,
     Unknown,
 }
 
 impl DoctorItemCode {
     /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
-    pub const ALL: &'static [Self] = &[Self::Healthy, Self::BinaryMissing, Self::VersionUncovered, Self::HooksMissing, Self::HooksDisabled, Self::HooksUntrusted, Self::McpUnregistered, Self::StatuslineMissing, Self::SignedOut, Self::NestedSession, Self::TimingRelationBroken, Self::TelemetryUnreadable, Self::NotChecked, Self::HubUnreachable, Self::DiskLow, Self::PortsTaken, Self::BillingApiKey, Self::BinaryDiffers, Self::TokenExpiring, Self::PromptFailed, Self::DeprecatedUsed, Self::GpuUnsupported, Self::RenderFailed, Self::JobFailing, Self::HookProgramMissing, Self::NotificationsOff, Self::ServiceUnpromoted, Self::StatuslineShadowed, Self::PackRefused, Self::PolkitActionMissing, Self::HooksModified, Self::ModOverridesGuard, Self::NotLoaded, Self::HandlerSetAside, Self::FootprintUnknown, Self::ProofsUnreadable, Self::HookOutsideContract, Self::SourceUnresolved, Self::Unknown];
+    pub const ALL: &'static [Self] = &[Self::Healthy, Self::BinaryMissing, Self::VersionUncovered, Self::HooksMissing, Self::HooksDisabled, Self::HooksUntrusted, Self::McpUnregistered, Self::StatuslineMissing, Self::SignedOut, Self::NestedSession, Self::TimingRelationBroken, Self::TelemetryUnreadable, Self::NotChecked, Self::HubUnreachable, Self::DiskLow, Self::PortsTaken, Self::BillingApiKey, Self::BinaryDiffers, Self::TokenExpiring, Self::PromptFailed, Self::DeprecatedUsed, Self::GpuUnsupported, Self::RenderFailed, Self::JobFailing, Self::HookProgramMissing, Self::NotificationsOff, Self::ServiceUnpromoted, Self::StatuslineShadowed, Self::PackRefused, Self::PolkitActionMissing, Self::HooksModified, Self::ModOverridesGuard, Self::NotLoaded, Self::HandlerSetAside, Self::FootprintUnknown, Self::ProofsUnreadable, Self::HookOutsideContract, Self::SourceUnresolved, Self::NotSetUp, Self::Unknown];
 }
 
 impl Contract for DoctorItemCode {
@@ -66157,6 +66158,7 @@ impl Contract for DoctorItemCode {
             "proofs_unreadable" => Ok(Self::ProofsUnreadable),
             "hook_outside_contract" => Ok(Self::HookOutsideContract),
             "source_unresolved" => Ok(Self::SourceUnresolved),
+            "not_set_up" => Ok(Self::NotSetUp),
             "unknown" => Ok(Self::Unknown),
             other => Err(format!("{at}: {other:?} is not one of the listed values")),
         }
@@ -66201,6 +66203,7 @@ impl Contract for DoctorItemCode {
             Self::ProofsUnreadable => "proofs_unreadable",
             Self::HookOutsideContract => "hook_outside_contract",
             Self::SourceUnresolved => "source_unresolved",
+            Self::NotSetUp => "not_set_up",
             Self::Unknown => "unknown",
         }.to_string())
     }
@@ -76610,6 +76613,432 @@ pub struct McpToolsListedV3 {
 }
 
 impl Contract for McpToolsListedV3 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_2)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::optional(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.subject {
+            members.push(("subject".to_string(), value.to_json()));
+        }
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4V;
+
+impl Contract for McpToolsListedV4V {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "4").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("4").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4Kind;
+
+impl Contract for McpToolsListedV4Kind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"mcp.tools_listed\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"mcp.tools_listed\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4Writer;
+
+impl Contract for McpToolsListedV4Writer {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpToolsListedV4DataScope {
+    User,
+    Local,
+    Project,
+    Codex,
+    Pi,
+}
+
+impl McpToolsListedV4DataScope {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::User, Self::Local, Self::Project, Self::Codex, Self::Pi];
+}
+
+impl Contract for McpToolsListedV4DataScope {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "user" => Ok(Self::User),
+            "local" => Ok(Self::Local),
+            "project" => Ok(Self::Project),
+            "codex" => Ok(Self::Codex),
+            "pi" => Ok(Self::Pi),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::User => "user",
+            Self::Local => "local",
+            Self::Project => "project",
+            Self::Codex => "codex",
+            Self::Pi => "pi",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4DataToolsItem {
+    pub name: String,
+    pub digest: String,
+    pub hints: deep_contracts::Value,
+    pub tool: String,
+}
+
+impl Contract for McpToolsListedV4DataToolsItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["name", "digest", "hints", "tool"])?;
+        deep_contracts::check_member(members, at, "name", &RULE_6)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_93)?;
+        deep_contracts::check_member(members, at, "tool", &RULE_93)?;
+        Ok(Self {
+            name: deep_contracts::required(members, at, "name")?,
+            digest: deep_contracts::required(members, at, "digest")?,
+            hints: deep_contracts::required(members, at, "hints")?,
+            tool: deep_contracts::required(members, at, "tool")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("name".to_string(), self.name.to_json()));
+        members.push(("digest".to_string(), self.digest.to_json()));
+        members.push(("hints".to_string(), self.hints.to_json()));
+        members.push(("tool".to_string(), self.tool.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4DataHeld {
+    pub ask: String,
+    pub tools: Vec<String>,
+}
+
+impl Contract for McpToolsListedV4DataHeld {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["ask", "tools"])?;
+        deep_contracts::check_member(members, at, "ask", &RULE_109)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_114)?;
+        Ok(Self {
+            ask: deep_contracts::required(members, at, "ask")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("ask".to_string(), self.ask.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4DataLimitResult {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV4DataLimitResult {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4DataLimitError {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV4DataLimitError {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4DataLimitCap {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV4DataLimitCap {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4DataLimitErrorCap {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV4DataLimitErrorCap {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4DataLimit {
+    pub client: Option<String>,
+    pub client_version: Option<String>,
+    pub from: String,
+    pub result: McpToolsListedV4DataLimitResult,
+    pub error: McpToolsListedV4DataLimitError,
+    pub cap: McpToolsListedV4DataLimitCap,
+    pub error_cap: McpToolsListedV4DataLimitErrorCap,
+}
+
+impl Contract for McpToolsListedV4DataLimit {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["client", "client_version", "from", "result", "error", "cap", "error_cap"])?;
+        deep_contracts::check_member(members, at, "client", &RULE_16)?;
+        deep_contracts::check_member(members, at, "client_version", &RULE_16)?;
+        deep_contracts::check_member(members, at, "from", &RULE_6)?;
+        Ok(Self {
+            client: deep_contracts::required(members, at, "client")?,
+            client_version: deep_contracts::required(members, at, "client_version")?,
+            from: deep_contracts::required(members, at, "from")?,
+            result: deep_contracts::required(members, at, "result")?,
+            error: deep_contracts::required(members, at, "error")?,
+            cap: deep_contracts::required(members, at, "cap")?,
+            error_cap: deep_contracts::required(members, at, "error_cap")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("client".to_string(), self.client.to_json()));
+        members.push(("client_version".to_string(), self.client_version.to_json()));
+        members.push(("from".to_string(), self.from.to_json()));
+        members.push(("result".to_string(), self.result.to_json()));
+        members.push(("error".to_string(), self.error.to_json()));
+        members.push(("cap".to_string(), self.cap.to_json()));
+        members.push(("error_cap".to_string(), self.error_cap.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4Data {
+    pub server: String,
+    pub scope: McpToolsListedV4DataScope,
+    pub version: Option<String>,
+    pub tools: Vec<McpToolsListedV4DataToolsItem>,
+    pub instructions: Option<String>,
+    pub unread: Option<String>,
+    pub held: Option<McpToolsListedV4DataHeld>,
+    pub limit: Option<McpToolsListedV4DataLimit>,
+    pub handshake: Option<bool>,
+}
+
+impl Contract for McpToolsListedV4Data {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["server", "scope", "version", "tools", "instructions", "unread", "held", "limit", "handshake"])?;
+        deep_contracts::check_member(members, at, "server", &RULE_6)?;
+        deep_contracts::check_member(members, at, "version", &RULE_14)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_95)?;
+        deep_contracts::check_member(members, at, "instructions", &RULE_103)?;
+        deep_contracts::check_member(members, at, "unread", &RULE_6)?;
+        Ok(Self {
+            server: deep_contracts::required(members, at, "server")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            version: deep_contracts::required(members, at, "version")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+            instructions: deep_contracts::required(members, at, "instructions")?,
+            unread: deep_contracts::optional(members, at, "unread")?,
+            held: deep_contracts::optional(members, at, "held")?,
+            limit: deep_contracts::optional(members, at, "limit")?,
+            handshake: deep_contracts::optional(members, at, "handshake")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("server".to_string(), self.server.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("version".to_string(), self.version.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        members.push(("instructions".to_string(), self.instructions.to_json()));
+        if let Some(value) = &self.unread {
+            members.push(("unread".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.held {
+            members.push(("held".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.limit {
+            members.push(("limit".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.handshake {
+            members.push(("handshake".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV4 {
+    pub v: McpToolsListedV4V,
+    pub id: String,
+    pub kind: McpToolsListedV4Kind,
+    pub subject: Option<String>,
+    pub writer: McpToolsListedV4Writer,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: McpToolsListedV4Data,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for McpToolsListedV4 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
@@ -119314,6 +119743,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "mcp.tools_listed@1" => <McpToolsListed as Contract>::from_json(&value, "")?.to_json(),
         "mcp.tools_listed@2" => <McpToolsListedV2 as Contract>::from_json(&value, "")?.to_json(),
         "mcp.tools_listed@3" => <McpToolsListedV3 as Contract>::from_json(&value, "")?.to_json(),
+        "mcp.tools_listed@4" => <McpToolsListedV4 as Contract>::from_json(&value, "")?.to_json(),
         "merge.dry_run@1" => <MergeDryRun as Contract>::from_json(&value, "")?.to_json(),
         "model.call@1" => <ModelCall as Contract>::from_json(&value, "")?.to_json(),
         "move.refused@1" => <MoveRefused as Contract>::from_json(&value, "")?.to_json(),

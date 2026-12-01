@@ -8,7 +8,8 @@ use std::io::{BufRead as _, Write as _};
 
 use serde_json::{json, Value};
 
-use crate::panel_check::{unknown_element, Check, Host};
+use crate::hosted::{unknown_element, Host};
+use crate::panel_check::Check;
 use crate::panel_tree::{text_arg, Node, Op};
 
 /// The text `fold` crosses as, since a host function can't make a node: key, header and body after this mark.
@@ -678,7 +679,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         .map(str::to_owned)
         .to_vec();
     let mut check = Check::open(&window)?;
-    let mut host = Host::start(host_path.as_ref(), panel.as_ref(), false)?;
+    let mut host = Host::start(host_path.as_ref(), panel.as_ref(), false, None)?;
     let (tree, _) = host.update()?;
     let mut keys = Keys {
         by_position,

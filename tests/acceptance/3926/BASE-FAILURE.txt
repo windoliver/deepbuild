@@ -1,0 +1,61 @@
+# #3926's suite on the base, af92a2df9 (origin/main), before any fix; written blind.
+# Run on macOS, Nov 30 2026, Node 24.22.0, 1-minute load about 21:
+#   node node_modules/vitest/vitest.mjs run tests/acceptance/3926/ --no-file-parallelism
+# Both tests fail at their own assertion, for the reason the issue gives: after disable, and after the unload a
+# restart makes, the terminal is still among the package's terminals and its program still runs (10 s waited).
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-1688-unread-exports-928651
+
+ ❯ tests/acceptance/3926/unload.test.ts (2 tests | 2 failed) 26544ms
+   × #3926.d4618f73 disabled: the terminal a package opened without lives past_app is no longer among its terminals and its program is stopped 14083ms
+   × #3926.d4618f73 unloaded: a restart unloads the package, and the terminal it opened without lives past_app is no longer among its terminals and its program is stopped 11475ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3926/unload.test.ts > #3926.d4618f73 disabled: the terminal a package opened without lives past_app is no longer among its terminals and its program is stopped
+AssertionError: after disable(test/unload-terminals), its terminals (deep.terminal.list() once loaded again) and whether the program of term:01M8Q24XERPM2FKBWW421BT4EW (pid 97371) still runs: expected { …(2) } to deeply equal { terminals: [], programRuns: false }
+
+- Expected
++ Received
+
+  {
+-   "programRuns": false,
+-   "terminals": [],
++   "programRuns": true,
++   "terminals": [
++     "term:01M8Q24XERPM2FKBWW421BT4EW",
++   ],
+  }
+
+ ❯ tests/acceptance/3926/unload.test.ts:17:203
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/3926/unload.test.ts > #3926.d4618f73 unloaded: a restart unloads the package, and the terminal it opened without lives past_app is no longer among its terminals and its program is stopped
+AssertionError: after restart(test/unload-terminals) unloaded it, its terminals (deep.terminal.list()) and whether the program of term:01M8Q258Q6CNF0DQRZ6CKPNAHH (pid 3215) still runs: expected { …(2) } to deeply equal { terminals: [], programRuns: false }
+
+- Expected
++ Received
+
+  {
+-   "programRuns": false,
+-   "terminals": [],
++   "programRuns": true,
++   "terminals": [
++     "term:01M8Q258Q6CNF0DQRZ6CKPNAHH",
++   ],
+  }
+
+ ❯ tests/acceptance/3926/unload.test.ts:31:197
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:25:35
+   Duration  27.08s (tests 98%, transform 1%)
+

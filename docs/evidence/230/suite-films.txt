@@ -1,0 +1,105 @@
+start 2026-12-01T01:09:55Z load { 43.39 46.10 41.34 }
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/230
+
+stdout | films.test.ts > AC2 #230.8a47990d linux/amd64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/amd64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte
+AC2 #230.8a47990d linux/amd64 (emulated): evaluated data equal to the reference Mac's for camera-and-transitions (60 times), strokes-and-paper (60 times)
+
+stdout | films.test.ts > AC2 #230.8a47990d linux/arm64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/arm64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte
+AC2 #230.8a47990d linux/arm64: evaluated data equal to the reference Mac's for camera-and-transitions (60 times), strokes-and-paper (60 times)
+
+stdout | films.test.ts > AC2 #230.8a47990d linux/arm64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/arm64: the comparison of the container's frames with the reference Mac's is recorded as a reading for each film, with its unit, its sources and its time, and is no verdict
+AC2 #230.8a47990d linux/arm64 reading: {"reading":"frames.container_against_mac","film":"camera-and-transitions","value":0,"unit":"share of pixels more than one 8-bit code value apart","source":{"container":{"platform":"linux/arm64","adapter":{"name":"llvmpipe (LLVM 19.1.7, 128 bits)","driver":"llvmpipe","driver_info":"Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)","backend":"Vulkan","software":true}},"mac":{"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","software":false}}},"as_of":"2026-12-01T01:14:35.229Z","frames":60,"pixels":55296000,"share_over_one":0,"max_difference":0,"psnr_db":null}
+AC2 #230.8a47990d linux/arm64 reading: {"reading":"frames.container_against_mac","film":"strokes-and-paper","value":0,"unit":"share of pixels more than one 8-bit code value apart","source":{"container":{"platform":"linux/arm64","adapter":{"name":"llvmpipe (LLVM 19.1.7, 128 bits)","driver":"llvmpipe","driver_info":"Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)","backend":"Vulkan","software":true}},"mac":{"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","software":false}}},"as_of":"2026-12-01T01:14:44.451Z","frames":60,"pixels":55296000,"share_over_one":0,"max_difference":0,"psnr_db":null}
+
+ ❯ films.test.ts (6 tests | 6 failed) 274035ms
+   ❯ AC2 #230.8a47990d linux/amd64: the fixture films' first 2 s in the container, and beside the reference Mac (3)
+     × AC2 #230.8a47990d linux/amd64: each fixture film's first 2 s render twice, in two containers, with equal pixel hashes, of frames that are there, hold a picture and differ from film to film 221ms
+     × AC2 #230.8a47990d linux/amd64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte 177065ms
+     × AC2 #230.8a47990d linux/amd64: the comparison of the container's frames with the reference Mac's is recorded as a reading for each film, with its unit, its sources and its time, and is no verdict 2ms
+   ❯ AC2 #230.8a47990d linux/arm64: the fixture films' first 2 s in the container, and beside the reference Mac (3)
+     × AC2 #230.8a47990d linux/arm64: each fixture film's first 2 s render twice, in two containers, with equal pixel hashes, of frames that are there, hold a picture and differ from film to film 59175ms
+     × AC2 #230.8a47990d linux/arm64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte 16136ms
+     × AC2 #230.8a47990d linux/arm64: the comparison of the container's frames with the reference Mac's is recorded as a reading for each film, with its unit, its sources and its time, and is no verdict 21293ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  films.test.ts > AC2 #230.8a47990d linux/amd64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/amd64: each fixture film's first 2 s render twice, in two containers, with equal pixel hashes, of frames that are there, hold a picture and differ from film to film
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ films.test.ts:38:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  films.test.ts > AC2 #230.8a47990d linux/amd64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/amd64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte
+ FAIL  films.test.ts > AC2 #230.8a47990d linux/arm64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/arm64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte
+AssertionError: BLOCKED: tests/fixtures/films holds 2 of the six fixture films (camera-and-transitions, strokes-and-paper); the 2 there evaluate as on the reference Mac; the films of a figure with controls, physics with sound, narration with captions and ducking, a claim's film built from the record aren't there (#77 adds them), and a film that isn't there never passes; this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ sixFilmsOrBlocked helpers.ts:326:3
+ ❯ films.test.ts:87:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  films.test.ts > AC2 #230.8a47990d linux/amd64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/amd64: the comparison of the container's frames with the reference Mac's is recorded as a reading for each film, with its unit, its sources and its time, and is no verdict
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ films.test.ts:92:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  films.test.ts > AC2 #230.8a47990d linux/arm64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/arm64: each fixture film's first 2 s render twice, in two containers, with equal pixel hashes, of frames that are there, hold a picture and differ from film to film
+AssertionError: BLOCKED: tests/fixtures/films holds 2 of the six fixture films (camera-and-transitions, strokes-and-paper); the 2 there render twice with equal pixel hashes; the films of a figure with controls, physics with sound, narration with captions and ducking, a claim's film built from the record aren't there (#77 adds them), and a film that isn't there never passes; this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ sixFilmsOrBlocked helpers.ts:326:3
+ ❯ films.test.ts:59:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  films.test.ts > AC2 #230.8a47990d linux/arm64: the fixture films' first 2 s in the container, and beside the reference Mac > AC2 #230.8a47990d linux/arm64: the comparison of the container's frames with the reference Mac's is recorded as a reading for each film, with its unit, its sources and its time, and is no verdict
+AssertionError: BLOCKED: tests/fixtures/films holds 2 of the six fixture films (camera-and-transitions, strokes-and-paper); the 2 there have their reading; the films of a figure with controls, physics with sound, narration with captions and ducking, a claim's film built from the record aren't there (#77 adds them), and a film that isn't there never passes; this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ sixFilmsOrBlocked helpers.ts:326:3
+ ❯ films.test.ts:113:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed (6)
+   Start at  17:10:10
+   Duration  274.19s (tests 100%)
+
+exit 1
+end 2026-12-01T01:14:44Z

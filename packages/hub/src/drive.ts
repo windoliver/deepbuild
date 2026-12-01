@@ -3,10 +3,12 @@
 // session's calls to the process its launch started and its reply back, as the binary gave it; the core takes the
 // replica lease before a launch, at most two per machine, and releases it once the process has exited.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import type { LeaseKind, LeaseTable } from '@deepbuild/leases';
 import { refuse, ulid, type Plant } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -87,6 +89,37 @@ function driveCall(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, driveCall(v)]));
 }
 
+const BUNDLE_MANIFEST = /<script type="application\/json" id="deep-bundle">([\s\S]*?)<\/script>/;
+
+function bundleDocument(evidence: string, subject: unknown, revision: unknown): Obj {
+  if (!isObj(subject) || !isObj(subject.export) || subject.page !== undefined) throw Error('the subject is no web player bundle, an export given by its receipt with no page');
+  const files = Array.isArray(subject.export.files) ? subject.export.files.filter(isObj) : [];
+  const held = (file: Obj | undefined, what: string): Buffer => {
+    const sha = String(file?.sha256);
+    const path = join(evidence, sha.slice(0, 2), sha.slice(2));
+    if (!file || !/^[0-9a-f]{64}$/.test(sha) || !existsSync(path)) throw Error(`the hub's evidence holds no ${what} of the web player bundle the subject's receipt names`);
+    return readFileSync(path);
+  };
+  const manifest = BUNDLE_MANIFEST.exec(held(files.find((file) => file.path === 'index.html'), 'index page').toString('utf8'));
+  const named = manifest ? (JSON.parse(manifest[1]!) as Obj).document : undefined;
+  const stored = files.find((file) => (isObj(file.inflated) ? file.inflated.sha256 : file.sha256) === named);
+  const bytes = isObj(stored?.inflated) ? gunzipSync(held(stored, 'document')) : held(stored, 'document');
+  if (createHash('sha256').update(bytes).digest('hex') !== named) throw Error(`the bundle's document doesn't hold the bytes its index page names, ${String(named)}`);
+  const document = JSON.parse(bytes.toString('utf8')) as Obj;
+  if (!isObj(revision) || document.id !== revision.id) throw Error(`the bundle holds the document ${String(document.id)}, which isn't the piece's`);
+  return document;
+}
+
+export function replicaPlay(call: Obj): Obj {
+  const { subject, ...play } = call;
+  if (subject === undefined) return play;
+  try {
+    return { ...play, document: bundleDocument(String(play.evidence), subject, play.document) };
+  } catch (error) {
+    return { ok: false, error: { code: 'refused', message: `Nothing was played: ${(error as Error).message}.` } };
+  }
+}
+
 interface ReplicasOptions { folder: string; now: () => number; leases: () => LeaseTable; plant: Plant | undefined }
 
 /** Each session's replicas (#124): each its own deep-drive process under the replica lease, released once it exits. */
@@ -118,6 +151,8 @@ export class Replicas {
    * its two, a deep-drive process for the one call, its reply, and the process ended and the lease released.
    */
   async play(call: Obj): Promise<Obj> {
+    const play = replicaPlay(call);
+    if (play.ok === false) return play;
     const id = ulid(this.o.now());
     const got = await this.o.leases().lease({ holder: 'check:play' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive');
     if (got.status !== 'granted') return { ok: false, error: { code: 'blocked', lease: REPLICA_LEASE.name, message: `Nothing was played: the ${REPLICA_LEASE.name} lease allows ${REPLICA_LEASE.cap} per machine, and ${got.message}.` } };
@@ -126,7 +161,7 @@ export class Replicas {
       mkdirSync(out, { recursive: true });
       const replica = new Replica(out);
       try {
-        return await replica.call({ ...call, call: 'play' });
+        return await replica.call({ ...play, call: 'play' });
       } finally {
         await replica.end();
       }
