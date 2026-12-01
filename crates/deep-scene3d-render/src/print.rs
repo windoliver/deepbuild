@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_marks::print::{Anchor, Frame, Mask, Print, Spot, MAX_SEPARATIONS};
+use deep_gpu::degradations::Pipelined as _;
 
 /// The pass's name in a frame's pass list.
 pub const PRINT_PASS: &str = "look.print";
@@ -481,7 +482,7 @@ impl Printer {
             color_attachments: &attachments,
             ..Default::default()
         });
-        pass.set_pipeline(&pipeline);
+        pass.uses(&pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
     }

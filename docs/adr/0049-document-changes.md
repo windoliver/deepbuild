@@ -1,4 +1,4 @@
-# 0048: The document.changes check kind
+# 0049: The document.changes check kind
 
 Status: accepted (#3224). The issue's Scope gives the check's input, its result, its code and its fix, and the design states them under Check input: `document.changes` and in the Decided row What an agent's revision may change. The suite's README, `tests/acceptance/3224/README.md`, gives the row's fields. The decisions below are the ones written nowhere else.
 

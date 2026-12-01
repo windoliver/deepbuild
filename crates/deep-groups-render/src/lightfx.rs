@@ -18,6 +18,7 @@ use deep_gpu::device::Device;
 use serde_json::{Map, Value};
 
 use crate::Planted;
+use deep_gpu::degradations::Pipelined as _;
 
 /// The scene's planted program for a `--planted` light twin.
 pub fn scene_plant(planted: Option<Planted>) -> Option<scene::Planted> {
@@ -494,9 +495,7 @@ impl LightFx {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(
-                &self.pipelines[usize::from(casts) + 2 * usize::from(back.is_some())],
-            );
+            pass.uses(&self.pipelines[usize::from(casts) + 2 * usize::from(back.is_some())]);
             pass.set_bind_group(0, &group, &[]);
             pass.set_scissor_rect(x, y, w, h);
             pass.draw(0..3, 0..1);

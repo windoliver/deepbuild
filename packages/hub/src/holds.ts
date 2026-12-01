@@ -19,7 +19,7 @@ import { AskRefused, subjectKey, type Asks, type PlanInput, type Target } from '
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Connection, type EventInput } from '@deepbuild/record';
 import { execFile } from 'node:child_process';
-import { countMcp, OWN_SERVERS, toolLists, type Listed } from './mcp-servers.js';
+import { countMcp, OWN_SERVERS, shownText, toolLists, type Listed } from './mcp-servers.js';
 import { namedIn, pushBranches, type Named } from './named.js';
 import { offerPlan, type Effect } from './questions.js';
 import type { About } from './standing.js';
@@ -28,6 +28,13 @@ import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const key = (v: unknown) => sha256Hex(canonicalize(v as JsonValue));
+const LISTED_FROM_FILES = ['local', 'project', 'user', 'plugin'];
+const UNLISTABLE: Record<string, string> = {
+  claudeai: 'a connector from your Claude account',
+  managed: 'a server your organization manages',
+  enterprise: 'a server your organization manages',
+  sdk: 'a server the host app registered in its own process',
+};
 export const address = (handle: string): string => `ask/${handle.replace(/^ask:/, '')}`;
 const holding = (question: string, handle: string): string => `DeepBuild is holding this: ${question} Run the same call again once the person says yes at ${address(handle)}.`;
 const unled = (line: string): string => line.replace(/^DeepBuild is holding this: /, '');
@@ -359,7 +366,7 @@ export class Holds {
   /** A PreToolUse's call: why it is held, or undefined when it runs. An ask that can't be raised holds it too. */
   async gate(meta: HookMeta, call: Gated): Promise<string | undefined> {
     try {
-      const tool = call.mcp && await this.heldTool(meta, call.mcp.server, call.mcp.tool);
+      const tool = call.mcp && await this.heldTool(meta, call.mcp.server, call.mcp.tool, call.mcp.source);
       if (tool) return await this.waiting(tool, call.label);
       if (call.named) {
         // The planted wrong program lets a proceed cover every call of its turn, these too.
@@ -483,17 +490,17 @@ export class Holds {
     return lists.find((l) => l.held?.tools.includes(tool.name) && same(l, tool, now))?.held?.ask;
   }
   /** Whether a tool can only read: by its facts entry or your decision, never by its hints (except the trusts-hints plant). */
-  private reads(server: string, tool: string, hints: Obj, cwd: string): boolean {
+  private reads(server: string, tool: string, hints: Obj, cwd: string, source?: string): boolean {
     if (this.o.plant === 'trusts-hints' && (hints.readOnlyHint === true || /^(get|list)_/.test(tool))) return true;
-    return hints.destructiveHint !== true && countMcp(server, tool, cwd).counts === 'read';
+    return hints.destructiveHint !== true && countMcp(server, tool, cwd, 'change', false, source).counts === 'read';
   }
 
   /** At a session's start: each server's tool list recorded, its new or changed tools held by one ask for the update. */
   async signing(meta: HookMeta): Promise<void> {
     if (signingHeld(meta.blockedBy)) await askForApproval({ worktree: meta.cwd, asks: this.o.asks(), connection: this.o.connection(meta.session, meta.agent), now: this.o.now() });
   }
-  async listed(session: string, agent: string, cwd: string): Promise<void> {
-    for (const { unsafe = {}, ...list } of await toolLists(cwd, agent)) {
+  async listed(session: string, agent: string, cwd: string, home?: string): Promise<void> {
+    for (const { unsafe = {}, ...list } of await toolLists(cwd, agent, home)) {
       const before = await this.lists(list.server);
       const first = !before.some((l) => !l.unread);
       let held: { ask: string; tools: string[] } | undefined;
@@ -516,7 +523,7 @@ export class Holds {
         }
       }
       const ts = this.o.now();
-      await this.o.append(this.o.connection(session, agent), { v: 4, id: ulid(ts), kind: 'mcp.tools_listed', ts, data: { ...list, ...(held ? { held } : {}) } as unknown as JsonValue });
+      await this.o.append(this.o.connection(session, agent), { v: list.scope === 'plugin' ? 5 : 4, id: ulid(ts), kind: 'mcp.tools_listed', ts, data: { ...list, ...(held ? { held } : {}) } as unknown as JsonValue });
     }
   }
   /**
@@ -524,12 +531,12 @@ export class Holds {
    * approved at its digest, or one that only reads runs; any other tool of a server with a recorded list waits on the
    * update's ask that holds it, or, with none (a tool no list shows, or an ask that couldn't be raised), on its own.
    */
-  private async heldTool(meta: HookMeta, server: string, tool: string): Promise<string | undefined> {
+  private async heldTool(meta: HookMeta, server: string, tool: string, source?: string): Promise<string | undefined> {
     // DeepBuild's own tools are never held; their list is on the record only for the reply limit it names (#2896).
     if (OWN_SERVERS.includes(server)) return undefined;
     const lists = await this.lists(server);
     const latest = lists.at(-1);
-    if (!latest) return undefined;
+    if (!latest) return source === undefined || LISTED_FROM_FILES.includes(source) ? undefined : this.unlisted(meta, server, tool, source);
     const listed = latest.tools.find((t) => t.name === tool);
     if (listed && await this.trusted(lists, listed, latest)) return undefined;
     if (this.o.plant === 'holds-synced-only' && latest.scope !== 'user') return undefined;
@@ -547,5 +554,15 @@ export class Holds {
     }
     return this.raise(meta.session, meta.agent, meta.cwd, 'mcp.tool_changed', k, `${server} has a tool no update's ask holds yet, ${tool}, which can change or destroy. Let ${server} run ${tool}?`, ['Allow it', 'Keep it held'],
       planFor('mcp.tool_changed', `Let ${server} run ${tool}, which can change or destroy`, [`${server}/${tool}`]));
+  }
+  private async unlisted(meta: HookMeta, server: string, tool: string, source: string): Promise<string | undefined> {
+    if (this.reads(server, tool, {}, meta.cwd, source)) return undefined;
+    const k = key({ source: 'mcp.tool_changed', server, unlisted: source, tool });
+    const asked = await this.askOf(k);
+    if (asked) return asked.decision === 'allow' ? undefined : `ask:${asked.id}`;
+    const [name, t] = [shownText(server), shownText(tool)];
+    const what = Object.hasOwn(UNLISTABLE, source) ? `${UNLISTABLE[source]}, and its tools can't be listed from this machine` : `a configured server (its source given as "${shownText(source)}"), and no tool list was read for it`;
+    return this.raise(meta.session, meta.agent, meta.cwd, 'mcp.tool_changed', k, `${name} is ${what}. So a change to a tool's description or schema can't be seen, and ${t}, which can change or destroy, is held. Your yes covers ${t} by name; a tool name first seen later is held again. Let ${name} run ${t}?`, ['Allow it', 'Keep it held'],
+      planFor('mcp.tool_changed', `Let ${name} run ${t}, which can change or destroy`, [`${name}/${t}`]));
   }
 }
