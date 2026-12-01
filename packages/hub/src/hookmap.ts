@@ -103,50 +103,51 @@ const at = (value: unknown, path: string): unknown => path.split('.').reduce<unk
 
 /**
  * The version of the agent a session runs, as the newest entry of its transcript names it, or undefined while it
- * holds none. Read from the file's last 64 KiB; kept once found, since a session doesn't change version.
+ * holds none. Read again whenever the file grows, so a resume onto another version is read from its new entries.
  */
-const versions = new Map<string, string>();
+const versions = new Map<string, { size: number; version?: string; head?: true }>();
 /** How many of the newest transcripts' versions are kept (#1866): an older one's file is read again. */
 const VERSIONS_KEPT = 256;
-function keepVersion(transcript: string, version: string): void {
-  versions.set(transcript, version);
+function keepVersion(transcript: string, read: { size: number; version?: string; head?: true }): string | undefined {
+  versions.delete(transcript);
+  versions.set(transcript, read);
   if (versions.size > VERSIONS_KEPT) versions.delete(versions.keys().next().value!);
+  return read.version;
 }
 export function versionOf(transcript: string): string | undefined {
   const known = versions.get(transcript);
-  if (known || !transcript) return known;
+  if (known?.head || !transcript) return known?.version;
   let fd: number | undefined;
   try {
     fd = openSync(transcript, 'r');
     const { size } = fstatSync(fd);
-    const length = Math.min(size, 65_536);
-    const tail = Buffer.alloc(length);
-    readSync(fd, tail, 0, length, size - length);
+    if (known?.size === size) return known.version;
+    const after = known && known.size < size ? known.size : 0;
+    const from = Math.max(size - 65_536, after);
+    const tail = Buffer.alloc(size - from);
+    readSync(fd, tail, 0, tail.length, from);
     const lines = tail.toString('utf8').split('\n');
     // The first line may be cut by the window; only whole entries are read.
-    for (let i = lines.length - 1; i >= (length < size ? 1 : 0); i--) {
+    for (let i = lines.length - 1; i >= (from > after ? 1 : 0); i--) {
       if (!lines[i]!.includes('"version"')) continue;
       let entry: unknown;
       try { entry = JSON.parse(lines[i]!); } catch { continue; }
       const version = isObj(entry) ? entry.version : undefined;
       if (typeof version !== 'string' || !version) continue;
-      keepVersion(transcript, version);
-      return version;
+      return keepVersion(transcript, { size, version });
     }
+    if (known?.version) return keepVersion(transcript, { size, version: known.version });
     // Codex's rollout names it once, in the session_meta that opens the file, whose line may outrun the window.
     const head = Buffer.alloc(Math.min(size, 65_536));
     readSync(fd, head, 0, head.length, 0);
     const named = /"cli_version"\s*:\s*"([^"]+)"/.exec(head.toString('utf8'))?.[1];
-    if (named) {
-      keepVersion(transcript, named);
-      return named;
-    }
+    return keepVersion(transcript, named ? { size, version: named, head: true } : { size });
   } catch {
     // No transcript yet: the version is read at the session's next hook.
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
-  return undefined;
+  return known?.version;
 }
 /** The newest agent version an adapter's facts cover: a live hook is read as that version. */
 function newest(name: string): string {
