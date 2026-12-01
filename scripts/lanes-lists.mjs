@@ -1089,3 +1089,9 @@ byHand.push('tests/acceptance/2854/ac5-facts.test.ts');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
 byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
+Object.assign(redrafted, {
+  'tests/acceptance/184/ac01-clean-maze.test.ts': 'tests/acceptance/184-redraft-3442-maze/',
+  'tests/acceptance/184/ac05-over-budget.test.ts': 'tests/acceptance/184-redraft-3442-over/',
+  'tests/acceptance/959/ac4-budget.test.ts': 'tests/acceptance/959-redraft-3442/',
+});
+byHand.push('tests/acceptance/184/ac01-clean-maze.test.ts', 'tests/acceptance/184/ac05-over-budget.test.ts', 'tests/acceptance/959/ac4-budget.test.ts');
