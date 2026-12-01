@@ -75,6 +75,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0033](0033-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
 - [0034](0034-annotations-on-a-path.md): how `around`, `angle` and `at.fit` are built: a brace's depth, where two paths cross, which way an arc turns, and what a fit scales about
 - [0036](0036-sound-in-the-web-player.md): sound in the web player: the Opus decoder, the one decode at export, the sound module and the worklet's clock
+- [0037](0037-the-actions-control.md): the actions control: its one machine, repeats and steps, a stick with no `outer`, the code table, rebinding, prompts and what the hosts keep
+- [0038](0038-cycles-on-instancers.md): how an instancer plays a mesh sequence per element: where its frames live, how a frame is picked on the GPU, what a cycle column raises, and what a proxy band draws
 
 ## Open
 

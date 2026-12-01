@@ -136,7 +136,7 @@ describe('what a claim on a host changed (#3511)', () => {
       writeFileSync(join(dir, 'tests/price_test.sh'), 'c+AG8-mpare\n');
     }],
     ['a second, older pack in its store holding the test folder forged beside a tree of the base the newer one lacks', (git, dir) => {
-      const [src, tests, file] = ['HEAD:src', 'HEAD:tests', 'HEAD:tests/price_test.sh'].map((at) => git('rev-parse', at));
+      const [src, tests, file] = ['HEAD:src', 'HEAD:tests', 'HEAD:tests/price_test.sh'].map((at) => git('rev-parse', at)) as [string, string, string];
       const tree = (oid: string) => execFileSync('git', ['cat-file', 'tree', oid], { cwd: dir });
       const gutted = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: dir, input: GUTTED }).toString().trim();
       const [genuine, forged] = [tree(src), Buffer.from(tree(tests).toString('hex').replace(file, gutted), 'hex')];
@@ -187,7 +187,7 @@ describe('what a claim on a host changed (#3511)', () => {
 
   const fails: [string, string][] = [['awk', `case "$*" in *'ENVIRON["RE"]'*) exit 2 ;; esac`], ['base64', 'exit 1']];
   it.each(fails)('a step of the read that fails there ends it with no change set, though git is set to hide the edit: a failing %s', async (tool, fail) => {
-    const v = await claimed({ base: BASE, head: { 'price.txt': '18.00\n' }, there: hides[0][1], over: { tool, fail } });
+    const v = await claimed({ base: BASE, head: { 'price.txt': '18.00\n' }, there: hides[0]![1], over: { tool, fail } });
     expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
     expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: what the claim changed couldn't be read \(on gpu-box, the read of what the claim changed didn't end/));
   }, 60_000);
