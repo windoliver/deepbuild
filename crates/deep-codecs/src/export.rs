@@ -1130,6 +1130,59 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// #2172: sessions encoding the same frames at once, beside sessions encoding other frames,
+    /// give the part the same frames give alone, byte for byte, even with more sessions open
+    /// than the machine's hardware encoder holds.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_same_frames_give_the_same_h264_part_beside_other_encodes() {
+        let dir = folder("beside");
+        let write = |name: String, frame: Vec<u8>| {
+            std::fs::write(dir.join(&name), frame).unwrap();
+            path(&dir, &name)
+        };
+        let same: Vec<String> = (0..4u8)
+            .map(|k| write(format!("{k}.bgra"), drawn(k)))
+            .collect();
+        let other: Vec<String> = (0..4u8)
+            .map(|k| write(format!("other-{k}.bgra"), drawn(k + 5)))
+            .collect();
+        let part = |name: &str, frames: &[String]| {
+            let out = path(&dir, name);
+            let job = json!({"op": "export.part", "codec": "h264", "frames": frames,
+                "size": [64, 64], "rate": [24, 1], "out": out});
+            let reply = ask(job, "none");
+            assert_eq!(reply["frames"], 4, "{name}: {reply}");
+            std::fs::read(&out).unwrap()
+        };
+        let alone = part("alone.mp4", &same);
+        // 48 sessions at once is more than an M3's hardware encoder holds.
+        let sessions = 48;
+        for round in 0..2 {
+            let gate = std::sync::Barrier::new(sessions);
+            let parts: Vec<Vec<u8>> = std::thread::scope(|s| {
+                let runs: Vec<_> = (0..sessions)
+                    .map(|k| {
+                        let (gate, part) = (&gate, &part);
+                        let frames = if k % 2 == 0 { &same } else { &other };
+                        s.spawn(move || {
+                            gate.wait();
+                            part(&format!("{round}-{k}.mp4"), frames)
+                        })
+                    })
+                    .collect();
+                runs.into_iter().map(|run| run.join().unwrap()).collect()
+            });
+            for (k, bytes) in parts.iter().enumerate().step_by(2) {
+                assert!(
+                    *bytes == alone,
+                    "round {round}: session {k}'s encode of the same frames differs from theirs alone"
+                );
+            }
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn two_shards_join_into_a_movie_with_sound_and_timecode() {
