@@ -2806,6 +2806,8 @@ For: a piece built from public data: the files it reads, each with its publisher
 
 **Lands:** R1 basic layered, with the memory format; R2 the memory rules and the rest; R3 the map beyond code; R6 `graph.layout@1`, with the circular, shell, spiral, force, stress, spectral and bipartite layouts as a first-party pack, `mix` and `appear`
 
+**As built (#915):** `sankey` ships in `packs/flow-1.0.0` (`deepbuild/flow@1.0.0`, written by `scripts/flow-pack.mjs` from `src/flow.rs`) beside the kind `flow.sankey@1`, a graph written as `{graph, flow, layout}` that expands into one `graph@1` item, and its rules `flow.balance`, `flow.forward` (a value below 0) and `flow.band_width` (a band width typed in place of its value), each refusing, with a planted twin each. A source's own inflow is its node's `value`, drawn as a band into its in-side. The provider ranks and orders the nodes from the graph and its values; the graph module draws the boxes and bands at every frame from the frame's values, so a driver moves them with no relayout, and a counter reads a row as `items/<instance>#<row ID>/value`. A driver on an instance's input that the recipe passes whole writes the derived item's param. Decisions: `docs/adr/0047-flow-diagrams.md`.
+
 #### Graph and layout memory: network layouts
 
 For: a film that draws a network in a ring, in shells or by its springs, glides it from one layout to another, and grows it node by node

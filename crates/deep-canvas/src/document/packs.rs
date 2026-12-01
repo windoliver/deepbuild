@@ -1853,6 +1853,7 @@ pub struct Expansion {
     pub placed: Vec<String>,
     /// What a module kind's expansion reports beside what it wrote (#1518).
     pub report: Map<String, Value>,
+    pub passed: Vec<(String, String, String)>,
 }
 
 impl Expansion {
@@ -2412,7 +2413,7 @@ enum Expr {
 }
 
 /// The most terms a bounded sum adds (The closed function list: bounded sums).
-const MAX_SUM: f64 = 256.0;
+const MAX_SUM: f64 = 1024.0;
 
 impl Expr {
     fn parse(text: &str) -> Result<Expr, String> {
@@ -2472,6 +2473,9 @@ impl Expr {
             // `has(record, name)`: its name is a field's, never a read (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
                 args[0].free(bound, out, words);
+                if !matches!(&args[1], Expr::Name(_)) {
+                    args[1].free(bound, out, words);
+                }
             }
             // `find(list, name, value)`: its name is a field's, and its value may be a word.
             Expr::Call(name, args) if name == "find" && args.len() == 3 => {
@@ -2544,6 +2548,15 @@ impl Expr {
                         &owned
                     }
                 };
+                if let Value::Object(record) = list {
+                    return match i.value(scope)? {
+                        Value::String(key) => record
+                            .get(&key)
+                            .cloned()
+                            .ok_or_else(|| format!("no `{key}` in `{}`", shown(list))),
+                        other => Err(format!("`{}` names no field", shown(&other))),
+                    };
+                }
                 let k = i.eval(scope)?;
                 let item = list
                     .as_array()
@@ -2733,12 +2746,16 @@ impl Expr {
             }
             // Whether a record holds a field, such as a cue's `sub` (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
-                let Expr::Name(field) = &args[1] else {
-                    return Err("has(record, name) names a field".into());
+                let field = match &args[1] {
+                    Expr::Name(field) => field.clone(),
+                    e => match e.value(scope)? {
+                        Value::String(key) => key,
+                        other => return Err(format!("`{}` names no field", shown(&other))),
+                    },
                 };
                 let record = args[0].value(scope)?;
                 n(f64::from(u8::from(
-                    record.get(field).is_some_and(|v| !v.is_null()),
+                    record.get(&field).is_some_and(|v| !v.is_null()),
                 )))
             }
             Expr::Call(name, args) if name == "len" && args.len() == 1 => {
