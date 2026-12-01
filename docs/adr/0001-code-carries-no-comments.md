@@ -85,7 +85,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0044](0044-mech-1-pack.md): the mech@1 pack: its provider's meshes, what a pack kind hands to drivers and rules, the cam's rules, and how the audit reads a built mesh and a pair that moves uniformly
 - [0045](0045-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
 - [0046](0046-a-packs-graph-layouts.md): where a pack's graph layout runs, how its kit is judged, the form every view reads it in, and the list a bare name is matched against
-- [0047](0047-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
+- [0047](0047-leases-on-paths.md): leases on paths: a star inside a name, what a call writes and when that is known, when the leased files are read and compared, and the one ask and the holder's notice
+- [0048](0048-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
 
 ## Open
 

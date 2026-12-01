@@ -2,7 +2,7 @@
 
 Taken on November 30 and December 1, 2026 on a reference Mac (Mac17,10, arm64, 18 cores) shared with other sessions. The one-minute load was 30 to 65 through every run below and the thermal state was "fair", so no timing here is a budget result.
 
-The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0047. The frozen suite, the integration tests and deep-canvas's unit tests ran on the third merge, at `b77150997`, with the review fixes below. deep-show's unit tests, clippy and the mutants ran on the second.
+The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0048. The frozen suite, the integration tests and deep-canvas's unit tests ran on the third merge, at `b77150997`, with the review fixes below. deep-show's unit tests, clippy and the mutants ran on the second.
 
 ## The blind suite
 
