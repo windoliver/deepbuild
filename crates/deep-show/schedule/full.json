@@ -2,8 +2,8 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "b53078dc804388045e83a244e69c9d8da2afe5fe64dbea695d5236a00a77f377",
-  "runtime_digest": "b0d9637fcffe5b58be4a3025853302613578659fa143fc9ca6bd110364894ab8",
+  "set_digest": "7a0e730e969de63051662deeb4f2b647ef7a20c03420f2b7a3a1d19e864f02ed",
+  "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
       "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
@@ -306,7 +306,7 @@
       }
     },
     "marks2d@1": {
-      "digest": "bacf98ca04edf98558b5e2b1980eb586ba97ae3486a5738c779b8a80950bc4e9",
+      "digest": "db176045abafdb568e00f9680a63557cf72158b8e7bd47d9023491e405e1fc5c",
       "reference": "marks2d",
       "kit": [
         "fixtures",
@@ -524,6 +524,18 @@
               "wide"
             ]
           },
+          "vendor/glamx": {
+            "version": "a37182f3532e3a4a",
+            "features": []
+          },
+          "vendor/parry3d": {
+            "version": "67952ff1c1db5616",
+            "features": []
+          },
+          "vendor/rapier3d": {
+            "version": "29f30295fb18f00f",
+            "features": []
+          },
           "wide": {
             "version": "1.7.1",
             "features": [
@@ -533,6 +545,35 @@
         },
         "equivalence": "measured",
         "state": "backend_bytes"
+      }
+    },
+    "popup@1": {
+      "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
+      "reference": "popup",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit"
+      ],
+      "behavior": "none",
+      "module": "popup",
+      "implementation": {
+        "name": "popup",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
       }
     },
     "record@1": {
@@ -605,7 +646,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "2a173a15ca39cccc42f776fb39f09392fee495d0f9b4d44a08604c67eeec72ce",
+      "digest": "685202408aad1ddca3654ec369cddfd207137dbf8b2bc1877e79f2669522efec",
       "reference": "scene3d",
       "kit": [
         "fixtures",

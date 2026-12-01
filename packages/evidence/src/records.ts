@@ -13,6 +13,15 @@ const REDACTIONS = ['complete', 'incomplete', 'unknown'] as const;
 const HASH = /^[0-9a-f]{64}$/;
 const FREE = -1;
 const GONE = -2;
+const spread = (hash: Uint8Array): number => {
+  let mixed = 0;
+  for (let i = 0; i < 32; i += 4) {
+    mixed = Math.imul(mixed ^ (hash[i]! | (hash[i + 1]! << 8) | (hash[i + 2]! << 16) | (hash[i + 3]! << 24)), 0x9e3779b1);
+    mixed ^= mixed >>> 15;
+  }
+  mixed = Math.imul(mixed ^ (mixed >>> 16), 0x85ebca6b);
+  return mixed ^ (mixed >>> 13);
+};
 
 export class Records {
   /** The slots in use, dense: each slot's fields are at its place in every array below. */
@@ -26,7 +35,7 @@ export class Records {
   private marks = new Uint8Array(0);
   /** Each file's inode and last change as it was last synced here, 0 for one not synced. */
   private stamps = new BigUint64Array(0);
-  /** A hash's slot, by its first four bytes and then the next free place. */
+  /** A hash's slot, by all of its bytes mixed and then the next free place. */
   private table = new Int32Array(0);
   private filled = 0;
   private readonly kinds: string[] = [];
@@ -150,7 +159,7 @@ export class Records {
   /** Where the table names a hash's slot; -1 for one it doesn't. */
   private place(hash: Buffer): number {
     const mask = this.table.length - 1;
-    for (let i = hash.readUInt32LE(0) & mask; this.table[i] !== FREE; i = (i + 1) & mask) {
+    for (let i = spread(hash) & mask; this.table[i] !== FREE; i = (i + 1) & mask) {
       const slot = this.table[i]!;
       if (slot >= 0 && hash.compare(this.hashes, slot * 32, slot * 32 + 32) === 0) return i;
     }
@@ -193,7 +202,7 @@ export class Records {
   }
   private name(hash: Uint8Array, slot: number): void {
     const mask = this.table.length - 1;
-    let i = (hash[0]! | (hash[1]! << 8) | (hash[2]! << 16) | (hash[3]! << 24)) & mask;
+    let i = spread(hash) & mask;
     while (this.table[i]! >= 0) i = (i + 1) & mask;
     if (this.table[i] === FREE) this.filled++;
     this.table[i] = slot;
@@ -216,6 +225,6 @@ export class Records {
     if (2 * (this.filled + 1) <= this.table.length) return;
     this.table = new Int32Array(Math.max(256, 2 ** Math.ceil(Math.log2(4 * (this.count + 1))))).fill(FREE);
     this.filled = 0;
-    for (let slot = 0; slot < this.count; slot++) this.name(this.hashes.subarray(slot * 32, slot * 32 + 4), slot);
+    for (let slot = 0; slot < this.count; slot++) this.name(this.hashes.subarray(slot * 32, slot * 32 + 32), slot);
   }
 }

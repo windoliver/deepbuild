@@ -5,8 +5,11 @@
 //! on rows and their roving focus (`rows`). #540: the point control (`point`). #542: the text
 //! field (`text`) and the scroll control's steps (`scroll`). #903: the tour's pointer (`tour`).
 
+pub mod actions;
+pub mod keys;
 pub mod kit;
 pub mod module;
+pub mod pads;
 pub mod point;
 pub mod rows;
 pub mod scroll;

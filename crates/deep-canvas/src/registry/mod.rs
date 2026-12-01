@@ -18,6 +18,7 @@ mod check_kinds;
 pub mod core_lists;
 pub mod fields;
 mod implementation;
+mod known;
 pub mod lists;
 pub mod paths;
 mod semver;
@@ -30,6 +31,7 @@ use crate::kinds::Entry;
 use serde_json::{json, Value};
 
 use bare::BARE_MODULE_KINDS;
+use known::KNOWN_MODULES;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 pub use semver::{Range, Semver};
@@ -156,36 +158,6 @@ impl BuildSet {
 /// The canvas modules every build set holds: a status mark needs text's shaper and look's status
 /// map (Registry and seal: `build_set`), so a build that leaves one out is refused at startup.
 pub const CORE_MODULES: [&str; 2] = ["look", "text"];
-
-/// The canvas modules the design names, with the build set each first appears in, so a kind
-/// family of a module this build lacks is refused with `module_missing` and never `unknown_kind`
-/// (technical design: Canvas modules, the module table).
-const KNOWN_MODULES: &[(&str, BuildSet)] = &[
-    ("text", BuildSet::Core),
-    ("look", BuildSet::Core),
-    ("marks2d", BuildSet::R1),
-    ("data", BuildSet::R1),
-    ("graph", BuildSet::R1),
-    ("record", BuildSet::R1),
-    ("sheet", BuildSet::R1),
-    ("motion", BuildSet::R1),
-    ("vector", BuildSet::R2),
-    ("cells", BuildSet::R2),
-    ("scene3d", BuildSet::R2),
-    ("effects", BuildSet::R2),
-    ("input", BuildSet::Full),
-    ("raytrace", BuildSet::Full),
-    ("building", BuildSet::Full),
-    ("voxels", BuildSet::Full),
-    ("skin", BuildSet::Full),
-    ("physics", BuildSet::Full),
-    ("sandbox", BuildSet::Full),
-    ("logic", BuildSet::Full),
-    ("net", BuildSet::Full),
-    ("media", BuildSet::Full),
-    ("export", BuildSet::Full),
-    ("loop", BuildSet::Full),
-];
 
 /// One dependency of a manifest.
 #[derive(Clone, Debug)]
@@ -757,8 +729,8 @@ pub struct Registrar {
     pub elements: Vec<(String, Elements)>,
     /// Its kinds expanded at check, by kind (`family.name`; #222).
     pub expands: Vec<(String, crate::document::expands::Expand)>,
-    /// Its reading of a cue list's times, for a pack kind's rule over it (#142).
-    pub cue_rows: Vec<crate::document::expands::CueRows>,
+    /// Its readings for a pack kind's rules: a cue list's times (#142), a param at a time (#2221).
+    pub rule_reads: crate::document::expands::RuleReads,
     /// Its carried state with checkpoints.
     pub steppers: Vec<Stepper>,
     /// The registries it declares (#200).

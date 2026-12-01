@@ -532,6 +532,9 @@ export class AskTasks {
   private async record(session: string, agent: string, cwd: string, definition: Definition, handed: string, at: number): Promise<void> {
     // A definition with nothing to meet locks nothing: a claim on it would pass with no check run.
     if (!definition.requirements.length) throw Error('it has no requirements left to lock');
+    const handles = definition.requirements.map((r, i) => (/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`));
+    const repeated = handles.find((h, i) => handles.indexOf(h) !== i);
+    if (repeated) throw Error(`more than one of its requirements is ${repeated}`);
     const ts = this.o.now();
     let fresh = true;
     try {

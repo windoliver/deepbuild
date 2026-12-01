@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "const SETTLE: u64 = 2 * FLICKS;"
+      ],
+      "wrong": [
+        "const SETTLE: u64 = FLICKS / 5;"
+      ]
+    }
+  ]
+}

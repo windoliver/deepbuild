@@ -12,6 +12,7 @@ use std::sync::Arc;
 use deep_canvas::document::packs::resolve;
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CAP};
+use deep_canvas_scene3d::reading;
 use deep_canvas_scene3d::scene::Scene;
 use deep_codecs::DECODE_WORKER;
 use deep_effects_render::scene::{staged, Staged};
@@ -52,6 +53,8 @@ impl Hub<'_> {
         let doc = skipped.as_ref().unwrap_or(doc);
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
+        let stood = crate::geometry::popup::lowered(doc, t);
+        let doc = stood.as_ref().unwrap_or(doc);
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
         let dressed = self.look3(doc)?;
         let gpu = self
@@ -63,8 +66,11 @@ impl Hub<'_> {
         })
         .map_err(|r| unfit(r.code, r.path))?;
         staged.scene.texels = self.texels(doc, &staged.scene)?;
+        let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
+        let lens = open.map(|open| open.staged(doc, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
         self.paint_pictures(&mut staged.scene)?;
+        staged.look.lens = lens.map(|lens| reading::painted(lens, &staged.scene));
         if dressed.dirt.is_some() {
             staged.settings.dirt = dressed.dirt;
         }

@@ -141,6 +141,34 @@ describe('ask-tasks hardening', () => {
     });
   }, 90_000);
 
+  it('a definition whose requirement handles repeat locks nothing: an ID listed twice, and R2 then a row with no such ID (#3860)', async () => {
+    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    procs.push(claude);
+    await withHub(async (root, home, hub: Hub) => {
+      const w = world(home, [
+        draft(BAD, [req('R1', 'tokens are parsed', { on_base: 'passes' }), req('R1', 'expired tokens are rejected')]),
+        draft(FOLDER, [req('R2', 'five attempts a minute'), req('limit', 'the sixth is refused')]),
+        draft(GOOD, [req('R1', 'a refresh token is accepted', { check: '.deepbuild/checks/ok.sh' })]),
+      ]);
+      await hub.restart(w.env);
+      const s = session(root, w, claude);
+      const l = ledger(root);
+      try {
+        await s.hook('SessionStart', { source: 'startup' });
+        await l.settle(() => l.events('session.start').length > 0);
+        for (const text of [BAD, FOLDER, GOOD]) await s.typed(text);
+        await l.settle(() => l.events('task.created').length === 3);
+        await l.settle(() => l.locked(s.handle(2)).length > 0);
+        await hub.restart(w.env);
+        expect(l.locked(s.handle(2)).length, 'a definition whose handles are each its own locks').toBe(1);
+        expect(l.locked(s.handle(0)), 'R1 listed twice refuses the lock').toEqual([]);
+        expect(l.locked(s.handle(1)), 'R2 then a second row, whose handle is R2 by its place, refuses the lock').toEqual([]);
+      } finally {
+        l.db.close();
+      }
+    });
+  }, 90_000);
+
   it('outside text locks at once without what it added and raises no ask, and a definition it alone would fill locks nothing (#303)', async () => {
     const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     procs.push(claude);

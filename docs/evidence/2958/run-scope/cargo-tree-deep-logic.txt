@@ -1,0 +1,5 @@
+deep-canvas crates/deep-canvas
+deep-canvas-sandbox crates/deep-canvas-sandbox
+deep-catalog crates/deep-catalog
+deep-logic crates/deep-logic
+deep-sandbox-wasmtime crates/deep-sandbox-wasmtime

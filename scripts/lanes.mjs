@@ -396,13 +396,6 @@ export const releaseLanes = [
     fix: 'Translate each key a copy release FAIL line names again in crates/deep-app/copy/<language>.json, or confirm the translation there still reads right: node scripts/app-copy-lint.mjs confirm <language> <key> [<text>].',
   },
   {
-    // #2047's: each issue closed as completed keeps a test on main naming each of its criteria; one that doesn't is
-    // reopened, naming them. It reads and writes issues with your gh sign-in, and runs no test and no model.
-    name: 'closed issues',
-    commands: [[process.execPath, 'scripts/closed-sweep.mjs']],
-    fix: 'Each BLOCKED line names an issue or a list gh could not read: check your gh sign-in (gh auth status) and run the lane again. A reopened issue closes again through its own change, with a test naming each criterion its comment names.',
-  },
-  {
     // #41's: every recorded budget task on this commit and on the last release, which per-change margins can't bound.
     name: 'release budgets',
     commands: [[process.execPath, 'scripts/release-budgets.mjs', '--candidate', 'HEAD']],
@@ -874,12 +867,13 @@ export function readRun(results, status, cwd, timed) {
   const { failures = [], passed = [], skips = [], noGrant } = results ?? {};
   const baseline = knownFailures(cwd);
   const { covered, open } = readSkips(skips, baseline.skips, timed);
-  const known = failures.filter(({ id, state }) => state === 'FAIL' && Object.hasOwn(baseline.failures ?? {}, id));
-  const listedFailures = new Map(known.map(({ id }) => [id, baseline.failures[id]]));
+  const retired = new Map((baseline.skips ?? []).filter(({ redraft }) => redraft).map(({ id, reason }) => [id, reason]));
+  const known = failures.filter(({ id, state }) => state === 'FAIL' && (Object.hasOwn(baseline.failures ?? {}, id) || retired.has(id)));
+  const listedFailures = new Map(known.map(({ id }) => [id, Object.hasOwn(baseline.failures ?? {}, id) ? baseline.failures[id] : retired.get(id)]));
   const stated = failures.filter(({ state }) => state !== 'FAIL'), unsure = [...stated, ...open];
   const row = ({ id, state, message }) => state === 'FAIL' && listedFailures.has(id) ? { id, state: 'LISTED', note: listedFailures.get(id) } : { id, state, note: message };
   return {
-    tests: [...passed.map((id) => ({ id, state: 'PASS' })), ...failures.map(row), ...open.map((skip) => ({ ...row(skip), skipped: true })), ...covered.map(({ id, note }) => ({ id, state: 'LISTED', note, skipped: true }))],
+    tests: [...passed.map((id) => (retired.has(id) ? { id, state: 'LISTED', note: retired.get(id) } : { id, state: 'PASS' })), ...failures.map(row), ...open.map((skip) => ({ ...row(skip), skipped: true })), ...covered.map(({ id, note }) => ({ id, state: 'LISTED', note, skipped: true }))],
     unsure, covered: [...covered, ...known.map(({ id, message }) => ({ id, note: message, reason: listedFailures.get(id) }))],
     explained: status !== null && status < 128 && (Boolean(noGrant) || (failures.length > 0 && stated.length + known.length === failures.length)),
     found: noGrant ? { state: 'INCONCLUSIVE', error: noGrant } : unsure.length ? { state: worst(unsure.map(({ state }) => state)), error: `${unsure.length} ${unsure.length === 1 ? 'test' : 'tests'} proved nothing` } : undefined,

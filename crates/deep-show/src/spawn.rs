@@ -37,7 +37,7 @@ fn ceil_div(a: i128, b: i128) -> i128 {
 /// The attack starts of a source's onset bake (transient, its default threshold).
 pub fn onsets_of(s: &Source) -> Vec<Onset> {
     onsets::onsets(
-        &s.samples,
+        s.samples.floats(),
         s.channels,
         s.rate,
         Method::Transient,
@@ -70,6 +70,7 @@ pub fn aligned_start(
                 strip
                     .source
                     .samples
+                    .floats()
                     .get(o.peak as usize * c + k)
                     .map_or(0.0, |x| x.abs())
             })
@@ -227,6 +228,50 @@ impl Remap {
             }
         }
     }
+}
+
+pub(crate) const REPLAY_VOICES_AT_SHOWN_FLICK: &str = "replay_voices_at_shown_flick";
+
+struct Replayed {
+    from: i64,
+    child_from: i64,
+    child_to: i64,
+    rate: (i64, i64),
+}
+
+fn replays_of(preset: &Value, rows: &[Value]) -> Vec<Replayed> {
+    const SECOND: i64 = deep_canvas::grammar::FLICKS_PER_SECOND;
+    let flicks =
+        |field: &str, default: i64| preset.get(field).and_then(Value::as_i64).unwrap_or(default);
+    let (before, after) = (flicks("before", 2 * SECOND), flicks("after", SECOND / 2));
+    let rate = (preset.get("rate").and_then(Value::as_str))
+        .and_then(|r| r.split_once('/'))
+        .and_then(|(p, q)| Some((p.parse().ok()?, q.parse().ok()?)))
+        .unwrap_or((1, 4));
+    let kinds = preset.pointer("/on/kinds").and_then(Value::as_array);
+    let matched = |r: &&Value| kinds.is_none_or(|k| k.contains(&r["kind"]));
+    let mut out: Vec<Replayed> = Vec::new();
+    for at in rows.iter().filter(matched).filter_map(|r| r["t"].as_i64()) {
+        let running = out
+            .last()
+            .is_some_and(|r| at < r.from + (r.child_to - r.child_from) * r.rate.1 / r.rate.0);
+        if !running {
+            out.push(Replayed {
+                from: at,
+                child_from: at - before,
+                child_to: at + after,
+                rate,
+            });
+        }
+    }
+    out
+}
+
+fn shown_at(replays: &[Replayed], t: i64) -> i64 {
+    let showing = replays
+        .iter()
+        .find(|r| r.child_from <= t && t <= r.child_to);
+    showing.map_or(t, |r| r.from + (t - r.child_from) * r.rate.1 / r.rate.0)
 }
 
 /// #204's planted spawns: a synth voice started at the next block, and a stolen voice's filters kept.
@@ -394,6 +439,20 @@ impl Hub<'_> {
                     .collect(),
                 _ => vec![None],
             };
+            let made_of = |e: &Value| e.get("material").and_then(Value::as_str).map(String::from);
+            let by_entry: Vec<Option<String>> = match sp.get("play") {
+                Some(Value::Array(a)) => a.iter().map(made_of).collect(),
+                _ => vec![None],
+            };
+            let mut bound_materials: Vec<String> = by_entry.iter().flatten().cloned().collect();
+            bound_materials.dedup();
+            let material_at = |m: &String| bound_materials.iter().position(|b| b == m);
+            let tagged = |r: &Value| {
+                let tags = r.get("tags").and_then(Value::as_array);
+                let named = |m: &String| tags.is_some_and(|t| t.iter().any(|x| x == m.as_str()));
+                let found = bound_materials.iter().position(named);
+                (!bound_materials.is_empty()).then(|| found.unwrap_or(usize::MAX))
+            };
             let mut templates = Vec::new();
             let plants = crate::mixdown::synth::Plants::now();
             for (t, ..) in &entries {
@@ -416,7 +475,7 @@ impl Hub<'_> {
                     let source = Arc::new(Source {
                         rate: 48_000,
                         channels: 1,
-                        samples: Vec::new(),
+                        samples: Vec::new().into(),
                         loop_region: None,
                     });
                     templates.push(Template {
@@ -523,9 +582,15 @@ impl Hub<'_> {
             let bus = master;
             // The remap over the list's world, if one.
             let world = list.strip_suffix(".occurrences").unwrap_or(list);
-            let remap = obj("remaps")
+            let over_world = obj("remaps")
                 .values()
-                .find(|r| r.get("target").and_then(Value::as_str) == Some(world))
+                .find(|r| r.get("target").and_then(Value::as_str) == Some(world));
+            let replay = over_world.and_then(|r| r.pointer("/map/replay"));
+            let shown_in_replay = replay
+                .filter(|_| planted(REPLAY_VOICES_AT_SHOWN_FLICK))
+                .map(|preset| replays_of(preset, rows));
+            let remap = over_world
+                .filter(|_| replay.is_none())
                 .map(|r| -> Result<Remap, Value> {
                     let keys = r
                         .pointer("/map/keys")
@@ -573,8 +638,9 @@ impl Hub<'_> {
                     .get("t")
                     .and_then(Value::as_i64)
                     .ok_or_else(|| bad(format!("{list}[{k}]: t")))?;
-                let start = match &remap {
-                    Some(m) if !planted("spawn_starts_at_child_flick") => m.parent(t),
+                let start = match (&remap, &shown_in_replay) {
+                    (Some(m), _) if !planted("spawn_starts_at_child_flick") => m.parent(t),
+                    (_, Some(replays)) => shown_at(replays, t),
                     _ => t,
                 };
                 let distance = heard(r).map_or(0.0, |p| {
@@ -606,6 +672,7 @@ impl Hub<'_> {
                     gain,
                     distance,
                     level,
+                    material: tagged(r),
                     span,
                 });
             }
@@ -623,6 +690,9 @@ impl Hub<'_> {
                 steal,
                 levels,
                 round_robin,
+                materials: (by_entry.iter())
+                    .map(|m| m.as_ref().and_then(material_at))
+                    .collect(),
             };
             let rate_of = |t: &Template| match rate_of_remap {
                 Some(Some((p, q))) if follow => {

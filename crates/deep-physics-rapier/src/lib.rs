@@ -89,7 +89,11 @@ fn pin(text: &str) -> Pin {
 /// This build as cargo resolved it (build.rs): this crate, rapier3d and the crates under it whose
 /// results it depends on, the target triple and rustc.
 pub fn build() -> Build {
-    built(env!("DEEP_PHYSICS_BACKEND"), env!("DEEP_PHYSICS_PINS"))
+    built(
+        env!("DEEP_PHYSICS_BACKEND"),
+        env!("DEEP_PHYSICS_PINS"),
+        env!("DEEP_PHYSICS_CARRIED"),
+    )
 }
 
 /// #2098: this build as a 2D world runs on it: rapier2d and the crates under it, so a 2D world's
@@ -98,15 +102,18 @@ pub fn build_2d() -> Build {
     built(
         env!("DEEP_PHYSICS_BACKEND_2D"),
         env!("DEEP_PHYSICS_PINS_2D"),
+        env!("DEEP_PHYSICS_CARRIED_2D"),
     )
 }
 
-fn built(backend: &str, pins: &str) -> Build {
+fn built(backend: &str, pins: &str, carried: &str) -> Build {
+    let pins_of = |text: &str| text.split(';').filter(|s| !s.is_empty()).map(pin).collect();
     Build {
         implementation: env!("CARGO_PKG_NAME").into(),
         version: env!("CARGO_PKG_VERSION").into(),
         backend: pin(backend),
-        pins: pins.split(';').filter(|s| !s.is_empty()).map(pin).collect(),
+        pins: pins_of(pins),
+        carried: pins_of(carried),
         target: env!("DEEP_PHYSICS_TARGET").into(),
         rustc: env!("DEEP_PHYSICS_RUSTC").into(),
     }
@@ -290,6 +297,7 @@ pub struct Rapier {
     wheel_rows: Vec<Raw>,
     /// #2035: the character and vehicle bodies a place moved in the last step; none restored.
     pub(crate) placed: Vec<String>,
+    pub(crate) moved: Vec<(String, [f64; 3])>,
     /// #2098: a 2D world, which rapier2d runs in this one's place.
     flat: Option<dim2::World2>,
     /// #2098: the triangles a wind pushes, by body, in the body's frame.
@@ -1131,8 +1139,11 @@ impl Backend for Rapier {
             f.step();
             return Ok(());
         }
+        #[cfg(feature = "test-f32-sin-by-method")]
+        std::hint::black_box(planted::sin_by_method(self.world.integration_parameters.dt));
         self.wheel_rows.clear();
         self.placed.clear();
+        self.moved.clear();
         let resting = self.vehicles.resting(&self.world);
         self.apply(inputs)?;
         self.walk();
@@ -1141,6 +1152,7 @@ impl Backend for Rapier {
         let watched = self.readings();
         self.aim(targets);
         self.push(targets);
+        self.spring_half_kicks(targets);
         let vehicles = self.vehicles.ids();
         let belts = belt::hook(&mut self.world, &self.bodies, self.twin, self.up);
         // #251: a world never stepped has no broad phase yet, so a wheel's ray would meet nothing
@@ -1177,6 +1189,7 @@ impl Backend for Rapier {
         }
         let torn = self.soft.step(&mut self.world, &belts);
         self.world.integration_parameters.warmstart_coefficient = warm;
+        self.spring_half_kicks(targets);
         self.step += 1;
         self.vehicles.rouse(&mut self.world, &resting);
         self.last = self.gather(&before);
@@ -1325,6 +1338,7 @@ impl Backend for Rapier {
     fn restore(&mut self, cp: &Checkpoint) -> Result<(), Box<Refusal>> {
         tally("restore");
         self.placed.clear();
+        self.moved.clear();
         let pin = self.pin();
         if !self.restore_any_version && (cp.backend != pin.backend || cp.version != pin.version) {
             return Err(Box::new(refusal(

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac1-goldens, ac3-status and ac6-taste draw on Metal under the machine's GPU lease, and ac5-budgets times a release deep-gpu and deep-show through benchmarks/canvas.mjs, which builds them with cargo", "timed": ["ac5-budgets.test.mjs"] }

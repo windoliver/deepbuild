@@ -31,6 +31,7 @@ use deep_canvas_physics::track::{self, Entry};
 use serde_json::{json, Map, Value};
 
 mod audit;
+mod bits;
 pub mod centre;
 pub mod contact;
 mod dims;
@@ -63,6 +64,7 @@ pub struct Run {
     round_hashes: bool,
     /// #2010 criterion 5's twin: the bake key leaves out the frame rate.
     key_without_rate: bool,
+    key_without_carried: bool,
     /// The role table roles expand through; #2011 criterion 3's twin makes a pickup solid.
     table: &'static [Row],
     /// #1918 criterion 5's twin: the list keeps each step's rows as the backend reads them.
@@ -375,6 +377,7 @@ struct Trace {
     posed: BTreeMap<String, String>,
     /// #2035: by body, each state a place's step ended in (cut.rs).
     cuts: deep_canvas_physics::cut::Cuts,
+    moved: Vec<Value>,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -452,6 +455,7 @@ impl Run {
             restore_any_version: false,
             round_hashes: false,
             key_without_rate: false,
+            key_without_carried: false,
             table: &roles::TABLE,
             engine_order: false,
             bypass: false,
@@ -485,6 +489,7 @@ impl Run {
             Some("caps_allow_dynamic_gear") => run.caps.dynamic_couplings = true,
             Some("hash_rounds_1e6") => run.round_hashes = true,
             Some("key_omits_frame_rate") => run.key_without_rate = true,
+            Some("key_omits_runtime_digest") => run.key_without_carried = true,
             Some("restore_ignores_version") => run.restore_any_version = true,
             Some("role_table_pickup_solid") => run.table = &roles::PLANTED_SOLID_PICKUP,
             Some("occurrences_in_engine_order") => run.engine_order = true,
@@ -592,7 +597,11 @@ impl Run {
             frame_rate: if self.key_without_rate { "" } else { rate },
             steps,
         };
-        bake::key(&parts, &self.build_of(world), target)
+        let mut build = self.build_of(world);
+        if self.key_without_carried {
+            build.carried.clear();
+        }
+        bake::key(&parts, &build, target)
     }
 
     /// The world `v` holds, built, or the issues that refuse it.
@@ -644,6 +653,10 @@ impl Run {
         let joints = b.joints();
         t.step_hashes.push(self.hash(&c, &joints));
         deep_canvas_physics::cut::note(&mut t.cuts, &b.placed, k);
+        if k > start {
+            let dragged = |(target, to): &(String, [f64; 3])| json!({"step": k - 1, "target": target, "to": to});
+            t.moved.extend(b.moved.iter().map(dragged));
+        }
         let bodies = c.iter().filter(|x| x.values.len() == FIELDS.len());
         t.fast
             .step(k, bodies.map(|x| (x.id.as_str(), x.values.as_slice())));
@@ -805,11 +818,14 @@ impl Run {
         );
         let rank = occurrence::ranks(w);
         t.shaped = shape_uses(&t.occurrences, w);
-        let record = json!({"key": key, "step_hashes": t.step_hashes, "ring": ring(t),
+        let mut record = json!({"key": key, "step_hashes": t.step_hashes, "ring": ring(t),
                             "checkpoints": t.ring.kept.iter().map(|k| checkpoint(&k.checkpoint)).collect::<Vec<_>>(),
                             "outputs": vehicle::outputs(self, t, (rate, frame), w, steps), "positions": t.positions, "values": t.values, "track": track,
                             "occurrences": occurrence::listed(&t.occurrences),
                             "occurrences_hash": occurrence::hash(&t.occurrences, &rank)});
+        if !t.moved.is_empty() {
+            record["moved"] = json!(t.moved);
+        }
         (key, record)
     }
 
@@ -898,6 +914,12 @@ impl Run {
                     }
                     if call.get("occurrences") == Some(&json!(true)) {
                         reply["occurrences"] = Value::Array(t.shaped);
+                    }
+                    if call.get("values") == Some(&json!(true)) {
+                        reply["values"] = record["values"].clone();
+                    }
+                    if let Some(moved) = record.get("moved") {
+                        reply["moved"] = moved.clone();
                     }
                     if dir.is_some() {
                         reply["reused"] = json!(false);
@@ -1044,6 +1066,8 @@ impl Run {
                 }))
             }
             "golden_verify" => self.verify(call),
+            "decompose" => bits::decompose(call),
+            "start" => self.start(call),
             "seek" => self.seek(call),
             "determinism" => self.determinism(call),
             "audit" => self.audit(call),
@@ -1381,6 +1405,7 @@ pub struct Live {
     rank: BTreeMap<String, u32>,
     /// The entries its scene's input track derives (#522's track).
     track: Track,
+    document: track::Document,
     /// Steps run.
     pub steps: u64,
 }
@@ -1399,6 +1424,7 @@ impl Run {
             scene,
             rank,
             track: Track::default(),
+            document: track::Document::of(&call["scene"]),
             steps: 0,
         })
     }
@@ -1412,7 +1438,7 @@ impl Live {
 
     /// The inputs the core input track `track` derives, which the steps not yet run take.
     pub fn track(&mut self, track: &[Value]) {
-        let derived = track::from_controls(&self.w, self.step_flicks(), track);
+        let derived = track::from_controls(&self.w, self.step_flicks(), track, &self.document);
         self.track = Track::of(derived.into_iter().map(|(_, e)| e).collect());
     }
 

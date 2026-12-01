@@ -1,7 +1,7 @@
 // #1018's scope beyond its criteria: the readings sharing makes per repo (runs saved and their slot time, runs that
 // waited on another session's run and how long), and a result pruned with its evidence never carrying.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -252,6 +252,17 @@ describe('#1018 what never carries', () => {
   it('a run that read only its check\'s own files saw no code under test, so the next claim runs its own', async () => {
     const w = world({ read: ['test/a.test.ts'] });
     await w.claim('s1', 1);
+    await w.claim('s2', 2);
+    expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:2']);
+  });
+
+  it('a run on a script that has since lost its exec bit never carries: the next claim runs its own (#3895)', async () => {
+    const w = world({ read: ['scripts/tool.sh', 'src/a.ts'] });
+    mkdirSync(join(w.checkout, 'scripts'));
+    writeFileSync(join(w.checkout, 'scripts/tool.sh'), 'exit 0\n');
+    chmodSync(join(w.checkout, 'scripts/tool.sh'), 0o755);
+    await w.claim('s1', 1);
+    chmodSync(join(w.checkout, 'scripts/tool.sh'), 0o644);
     await w.claim('s2', 2);
     expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:2']);
   });

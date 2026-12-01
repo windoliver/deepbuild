@@ -226,6 +226,31 @@ pub fn text_box(id: &str, item: &Value, part: Option<&str>) -> Option<[f64; 4]> 
     Some([0.0, 0.0, w, f64::from(shaped.height)])
 }
 
+pub fn line_boxes(id: &str, item: &Value) -> Option<Vec<Vec<[f64; 4]>>> {
+    if item.get("kind").and_then(Value::as_str) != Some("text@1") {
+        return None;
+    }
+    let params = crate::scene::object_or_empty(item.get("params"));
+    let shaped = crate::scene::shaped_text(&crate::scene::text_spec(id, params, None).ok()?)?;
+    let (height, rows) = rows(&shaped);
+    let spans = spans(&shaped.shown);
+    let gap = f64::from(shaped.gap);
+    let boxes = |k: usize, row: usize| {
+        let on_row = |g: &&deep_text::Glyph| {
+            let y = f64::from(g.y) - k as f64 * gap;
+            spans[k].contains(&g.grapheme) && (y / height).floor().max(0.0) as usize == row
+        };
+        let ends = shaped.glyphs.iter().filter(on_row).fold(None, |ends, g| {
+            let (a, b) = (f64::from(g.x), f64::from(g.x + g.advance));
+            Some(ends.map_or((a, b), |(x0, x1): (f64, f64)| (x0.min(a), x1.max(b))))
+        });
+        let (x0, x1) = ends.unwrap_or((0.0, 0.0));
+        [x0, row as f64 * height + k as f64 * gap, x1 - x0, height]
+    };
+    let line = |(k, rows): (usize, &Range<usize>)| rows.clone().map(|row| boxes(k, row)).collect();
+    Some(rows.iter().enumerate().map(line).collect())
+}
+
 /// What a code item draws beside its text: the highlights' bands under it, its line numbers,
 /// gutter marks and highlight boxes over it, each a part of the item `<id>#…`, and the
 /// graphemes of its text that a highlight dims, with the parts it dims and their opacity.

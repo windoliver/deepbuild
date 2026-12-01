@@ -66,8 +66,32 @@ fn pack_looks(manifest: &Value) -> Vec<(String, String)> {
         )];
     };
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let listed = listed_names();
     let mut out = Vec::new();
     for (id, def) in looks {
+        let mut given = vec![(id.clone(), id.clone())];
+        for presets in ["lines", "fills"] {
+            for name in def[presets].as_object().into_iter().flat_map(|m| m.keys()) {
+                given.push((format!("{id}/{presets}/{name}"), name.clone()));
+            }
+        }
+        if let Some(subject) = def["preview"]["subject"].as_str() {
+            given.push((format!("{id}/preview/subject"), subject.to_string()));
+        }
+        for (at, written) in given {
+            let written = words(&written);
+            let found = listed.iter().find(|(_, _, name)| {
+                written
+                    .windows(name.len())
+                    .any(|run| run == name.as_slice())
+            });
+            if let Some((kind, name, _)) = found {
+                out.push((
+                    at.clone(),
+                    format!("{at} is named after {name}, {kind} on the look check's list: name it by its technique"),
+                ));
+            }
+        }
         if let Err(r) =
             crate::look::resolve_in(def, &bundled, crate::look::Distance::WhereStatusShows)
         {
@@ -90,6 +114,35 @@ fn pack_looks(manifest: &Value) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn listed_names() -> Vec<(&'static str, String, Vec<String>)> {
+    let kinds: BTreeMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("names.json")).expect("the names list");
+    let mut listed = Vec::new();
+    for (kind, names) in kinds {
+        let kind = match kind.as_str() {
+            "living_artists" => "a living artist",
+            "studios" => "a studio",
+            "trademarks" => "a trademark",
+            _ => "a trademarked character",
+        };
+        for name in names {
+            let run = words(&name);
+            if !run.is_empty() {
+                listed.push((kind, name, run));
+            }
+        }
+    }
+    listed
 }
 
 fn look_with(r: &mut Registrar, finish: fn(&mut View<'_>) -> Result<(), OpError>) {

@@ -3,12 +3,14 @@
 // target-cpu=native or +fma", and it "can never build with fast math or features that change results"). It judges the
 // build `cargo build --locked -p deep-physics-rapier --bin deep-physics <cargo arguments>` would make on this checkout
 // and machine, without building it: the features cargo resolves for it, and every rustflags the environment or cargo's
-// merged configuration gives its rustc runs. scripts/repo-rules.mjs runs it in the lint lane.
+// merged configuration gives its rustc runs. #2434: and the math functions the host's built binary imports.
 //
-// Usage: node scripts/physics-build.mjs [<cargo argument> …]   (as `--features rapier3d/simd8` or
-//        `--config 'build.rustflags=["-C", "target-cpu=native"]'`)
-// Prints `PASS physics-build: …` and exits 0, or a `FAIL <flag>: <why>` line for each refused flag and exits 1.
+// Usage: node scripts/physics-build.mjs [--undefined <file>] [--allow <file>] [<cargo argument> …]   (as
+//        `--features rapier3d/simd8` or `--config 'build.rustflags=["-C", "target-cpu=native"]'`)
+// Prints `PASS physics-build: …` and exits 0, or a `FAIL <flag or function>: <why>` line for each refused and exits 1.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -28,7 +30,16 @@ const FLAGS = [
   ['+fma', /target-feature\s*=\s*\S*\+fma\b/],
 ];
 
+const NEVER_IMPORTED = ['acos', 'asin', 'atan', 'atan2', 'cos', 'sin', 'tan', 'exp', 'exp2', 'expm1', 'log', 'log10', 'log1p', 'log2', 'pow'];
+const IMPORTED_BY_ROW = ['acosh', 'asinh', 'atanh', 'cosh', 'sinh', 'tanh', 'cbrt', 'hypot', 'remainder', 'remquo', 'erf', 'erfc', 'lgamma', 'tgamma'];
+const FLOAT_REMAINDER = 'float-remainder';
+const FLOAT_REMAINDER_IN_C = ['f', 'mod'].join('');
+const NAMED_APART = { __sincos_stret: ['cos', 'sin'], __sincosf_stret: ['cosf', 'sinf'], sincos: ['cos', 'sin'], sincosf: ['cosf', 'sinf'], [FLOAT_REMAINDER_IN_C]: [FLOAT_REMAINDER] };
+const bothWidths = (names) => names.flatMap((name) => [name, `${name}f`]);
+
 const args = process.argv.slice(2);
+const valueOf = (flag) => (args.includes(flag) ? args.splice(args.indexOf(flag), 2)[1] ?? '' : null);
+const [undefinedFile, allowFile] = [valueOf('--undefined'), valueOf('--allow')];
 // `--config` is cargo's own and reaches `cargo config get` too; every argument reaches `cargo tree`.
 const configArgs = args.flatMap((a, i) => (a === '--config' ? ['--config', args[i + 1]] : a.startsWith('--config=') ? [a] : []));
 const fails = [];
@@ -75,9 +86,36 @@ const walk = (v, path) => {
 walk(JSON.parse(conf.stdout.trim() || '{}'), '');
 for (const [source, value] of flags) for (const [flag, re] of FLAGS) if (re.test(value)) fail(flag, `${source} gives the physics build's rustc ${value}; it builds for the target's baseline features`);
 
-if (fails.length) {
-  console.log(fails.join('\n'));
-  process.exit(1);
+const binary = join(process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, 'target'), 'debug', 'deep-physics');
+const named = (file) => (relative(root, file).startsWith('..') ? file : relative(root, file));
+const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return null; } };
+const nm = undefinedFile === null ? spawnSync('nm', ['-u', binary], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }) : null;
+const [read_from, symbols] = nm ? [named(binary), nm.status === 0 ? nm.stdout : null] : [undefinedFile, read(undefinedFile)];
+const rowsFile = allowFile ?? join(root, 'scripts', 'physics-imports.json');
+const rows = JSON.parse(read(rowsFile) ?? '[]');
+const blocked = symbols === null
+  ? `BLOCKED physics-build: ${read_from} can't be read for the math functions it imports${nm ? ', and this never builds it: cargo build --locked --bin deep-physics' : ''}`
+  : null;
+const imported = new Set((symbols ?? '').split('\n').flatMap((line) => {
+  const symbol = line.trim().split(/\s+/).pop().replace(/^_/, '').replace(/@.*$/, '');
+  return NAMED_APART[symbol] ?? [symbol];
+}));
+const [never, byRow] = [new Set(bothWidths(NEVER_IMPORTED)), new Set([...bothWidths(IMPORTED_BY_ROW), FLOAT_REMAINDER, `${FLOAT_REMAINDER_IN_C}f`])];
+const referenceMac = process.platform === 'darwin' && process.arch === 'arm64';
+const unjudged = [];
+const says = (name) => rows.some((row) => row.function === name && String(row.why ?? '').trim());
+for (const name of [...new Set([...imported, ...rows.map((row) => row.function)])].sort()) {
+  if (blocked) break;
+  if (imported.has(name) && never.has(name)) fail(name, `${read_from} imports ${name} from the system's math library; a trigonometric, exponential, logarithm or power function goes through the pinned libm, and no row allows one`);
+  else if (imported.has(name) && byRow.has(name) && !says(name)) fail(name, `${read_from} imports ${name} from the system's math library, and no row of ${named(rowsFile)} says why it may`);
+  else if (!imported.has(name) && !referenceMac) unjudged.push(name);
+  else if (!imported.has(name)) fail(name, `its row in ${named(rowsFile)} is stale: ${read_from} doesn't import ${name}`);
 }
+
+if (fails.length || blocked) {
+  console.log([...fails, ...(blocked ? [blocked] : [])].join('\n'));
+  process.exit(fails.length ? 1 : 2);
+}
+const allowed = [...imported].filter((name) => byRow.has(name)).sort();
 const [rapier, flat] = [of('rapier3d')[0], of('rapier2d')[0]];
-console.log(`PASS physics-build: rapier3d ${rapier.version} [${rapier.features.join(', ')}], parry3d ${of('parry3d')[0].version}, rapier2d ${flat.version} [${flat.features.join(', ')}], parry2d ${of('parry2d')[0].version}, none of ${[...new Set(Object.values(REFUSED).flat())].join(', ')}, and no rustflags with target-cpu=native or +fma`);
+console.log(`PASS physics-build: rapier3d ${rapier.version} [${rapier.features.join(', ')}], parry3d ${of('parry3d')[0].version}, rapier2d ${flat.version} [${flat.features.join(', ')}], parry2d ${of('parry2d')[0].version}, none of ${[...new Set(Object.values(REFUSED).flat())].join(', ')}, and no rustflags with target-cpu=native or +fma; ${read_from} imports no trigonometric, exponential, logarithm or power function of the system's math library${allowed.length ? `, and ${allowed.join(', ')} by ${allowed.length === 1 ? 'its row' : 'their rows'}` : ''}${unjudged.length ? `; NOT JUDGED on ${process.platform} ${process.arch}, which is not the arm64 reference Mac: whether the ${unjudged.length === 1 ? 'row' : 'rows'} for ${unjudged.join(', ')} in ${named(rowsFile)} ${unjudged.length === 1 ? 'is' : 'are'} stale` : ''}`);

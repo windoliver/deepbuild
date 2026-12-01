@@ -32,6 +32,7 @@ pub struct Build {
     pub backend: Pin,
     /// parry, wide, glam, glamx, simba and libm, each version the build resolves.
     pub pins: Vec<Pin>,
+    pub carried: Vec<Pin>,
     pub target: String,
     pub rustc: String,
 }
@@ -81,7 +82,10 @@ pub fn key(parts: &Parts, build: &Build, target: Option<&str>) -> String {
     part(&canonical(parts.track));
     part(parts.frame_rate.as_bytes());
     part(&parts.steps.to_le_bytes());
-    for p in std::iter::once(&build.backend).chain(&build.pins) {
+    for p in std::iter::once(&build.backend)
+        .chain(&build.pins)
+        .chain(&build.carried)
+    {
         part(format!("{} {} {}", p.name, p.version, p.features.join(",")).as_bytes());
     }
     if let Some(t) = target {

@@ -9,14 +9,13 @@ import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import type tls from 'node:tls';
 import { basename, dirname, join } from 'node:path';
-import { Worker } from 'node:worker_threads';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { stopTimeoutS } from './codex-settings.js';
 import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
-import type { CoreMessage, CoreRequest } from './core-worker.js';
+import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
 import { adapterOf, FOREIGN, registry } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
@@ -24,10 +23,11 @@ import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
 import { dropTestSettings, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
-import { shedStartup, YOUNG } from './settle.js';
+import { shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
-import { replay, type Replaying } from './replay.js';
+import { replay } from './replay.js';
 import { Waits, type HookSeen, type OpenCall, type Restored } from './waits.js';
+import { waiterHello } from './waiter-hello.js';
 import { People } from './people.js';
 import { identityAt, idOf, type Identity } from './identity.js';
 import { plantedStart } from './plant.js';
@@ -113,7 +113,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   ['canvas.show', ['cli']], ['canvas.export', ['cli']], ['canvas.revisions', ['app', 'cli']], ['canvas.messages', ['app', 'cli']], ['canvas.user', ['app']], ['canvas.drawn', ['app']],
   // Our waiter, run by Claude Code's Stop entry as you, holds until an answer for its session is ready (#18, #25).
   // The pi package holds the same wait on its own connection, and says what became of each answer it took (#40).
-  ['session.wait', ['cli', 'mcp']], ['session.delivered', ['mcp']], ['session.stop_waiting', ['mcp']],
+  ['session.wait', ['cli', 'mcp', 'waiter']], ['session.delivered', ['mcp']], ['session.stop_waiting', ['mcp']],
   // Your words into a session from the app, a note or a page's box, recorded from: app by their request ID (#340).
   ['session.note', ['app', 'person']], ['ask.later', ['app']], ['session.pause', ['app']],
   // A session's name from the Session menu's Rename, and why a session reads as it does, for `deep status <session> --why` (#2018).
@@ -176,74 +176,6 @@ function scopeOf(given: unknown): Scope | undefined | Refused {
   return { kind: 'session', session: given.session };
 }
 
-
-interface CoreLink {
-  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' }): void;
-  request(request: CoreRequest): Promise<unknown>;
-  /** Resolves once the record is open, the spool replayed, in-flight runs recovered and the extensions started, with the hook kinds they handle. */
-  started: Promise<{ hooks: string[] }>;
-  close(): Promise<void>;
-}
-/** A frame from the core: its event's JSON text, or, `caught` set, the head its subscriber's replay reached (#1575). */
-type OnFrame = (sub: string, event: string, caught?: boolean) => void;
-
-function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
-  const worker = new Worker(new URL('./core-worker.js', import.meta.url), { workerData: { core: options }, resourceLimits: YOUNG });
-  const pending = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void }>();
-  let n = 0;
-  let started!: (v: { hooks: string[] }) => void;
-  const ready = new Promise<{ hooks: string[] }>((resolve) => { started = resolve; });
-  worker.on('message', (m: { op?: string; n?: number; sub?: string; event?: string; caught?: boolean; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
-    if (m.op === 'rebuilding') return onRebuilding(m.at);
-    if (m.op === 'frame') return onFrame(m.sub!, m.event!, m.caught);
-    if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? []);
-    if (m.op === 'acking') return onAcking(m.session!);
-    if (m.op === 'scrub') return onScrub(m.values ?? []);
-    if (m.op === 'forgot') return onForgot(m.session!);
-    if (m.op === 'started') return started({ hooks: m.hooks ?? [] });
-    if (m.op === 'fatal') return onFatal(m.message!);
-    const waiting = pending.get(m.n!);
-    pending.delete(m.n!);
-    if (m.error) waiting?.reject(new Refused(m.error));
-    else waiting?.resolve(m.result);
-  });
-  worker.on('error', (error) => onFatal(error.stack ?? error.message));
-  return {
-    post: (message) => worker.postMessage(message),
-    request: (request) => new Promise((resolve, reject) => {
-      pending.set(++n, { resolve, reject });
-      worker.postMessage({ ...request, n });
-    }),
-    started: ready,
-    close: async () => { await worker.terminate(); },
-  };
-}
-/** The commit-on-event-loop plant: the core on the event loop, committing through the synchronous binding there. */
-async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void): Promise<CoreLink> {
-  const { createCore } = await import('./hub-runtime.js');
-  const { answer, asRefusal } = await import('./core-worker.js');
-  const core = createCore(options, onFrame, onAsking, onAcking, onScrub, onForgot);
-  const started = core.started().then(() => ({ hooks: core.hooks() }));
-  started.catch((error: unknown) => onFatal(error instanceof Error ? error.stack ?? error.message : String(error)));
-  return {
-    started,
-    post: (message) => {
-      if (message.op === 'hook') void core.hook(message.drafts, message.meta, message.writer).catch(() => undefined);
-      else if (message.op === 'replayed') void core.replayed(message.drafts, message.meta).catch(() => undefined);
-      else if (message.op === 'waiter-gone') core.waiterGone(message.key);
-      else if (message.op === 'notifier-gone') void core.notifierGone();
-      else if (message.op === 'hook-gone') core.hookGone(message.id, message.session);
-      else if (message.op === 'overrun') void core.overrun(message).catch(() => undefined);
-      else if (message.op === 'later') core.later(message.session, message.cwd, message.text);
-      else if (message.op === 'line') void core.line(message.session, message.agent, message.text).catch(() => undefined);
-      else if (message.op === 'denied') core.denied(message.session, message.call, { guard: message.guard, label: message.label });
-      else if (message.op === 'call-gone') core.callGone(message.call, message.closed === true);
-      else core.unsubscribe(message.sub);
-    },
-    request: (request) => answer(core, request).catch((error: unknown) => { throw new Refused(asRefusal(error)); }),
-    close: async () => undefined,
-  };
-}
 
 /**
  * One subscription: how many of its frames the socket holds and hasn't taken, and their bytes, the frames waiting
@@ -976,7 +908,8 @@ class Hub {
     // With DeepBuild off every gate is watch-only: a status answer shows beside the prompt, never in its place.
     const shown = reply && this.off && meta.event === 'UserPromptSubmit' && reply.block ? { ...(reply.context ? { context: reply.context } : {}), message: reply.block } : reply;
     const watch = meta.event === 'SessionStart' && !meta.watchOnly && meta.session && this.watches(meta.agent) ? [this.ticker(meta.session)] : undefined;
-    conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled);
+    const sent = (error?: Error | null) => { if (reply && meta.agent === 'codex') this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
+    conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
   }
 
   /**
@@ -1207,8 +1140,7 @@ class Hub {
       if (!this.coreUp) void asked.then(bind);
       return conn.write({ role: conn.name });
     }
-    conn.write({ id: null, error: refusal('enum', '/hello', 'Say hello as app, cli or mcp.', value.hello) });
-    conn.end();
+    return waiterHello(conn, value, (request) => this.core.request(request));
   }
 
   private method(given: Conn, value: Obj): void {
@@ -1335,7 +1267,7 @@ class Hub {
       }
       case 'session.wait':
         conn.waiter = true;
-        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, waiter: conn.id, session: conn.session } }));
+        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, waiter: conn.id, session: conn.session, ...(conn.parent ? { parent: conn.parent } : {}) } }));
       default:
         if (method === 'events.read') {
           // The page's events come as one JSON array's text, written as it is, with the start ID beside its log_pos.

@@ -1,0 +1,88 @@
+Base reading: blind tests 3bfc03a3f (merge base 32fabf012), Mac, power=AC Power, fresh GitHub clone, 2026-11-30.
+
+✖ #358.155a7e2a a test panel whose fifth update throws keeps showing its fourth tree marked stale, and the error reaches its author's page once (3567.807708ms)
+✖ #358.155a7e2a wrong program: a host that blanks the panel when an update throws fails, naming the panel (107.822208ms)
+✖ #358.155a7e2a wrong program: a host that keeps the last good tree but drops its stale mark fails, naming the panel (104.337292ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3811.059708
+
+✖ failing tests:
+
+test at tests/acceptance/358/stale/stale.live.test.mjs:10:1
+✖ #358.155a7e2a a test panel whose fifth update throws keeps showing its fourth tree marked stale, and the error reaches its author's page once (3567.807708ms)
+  AssertionError [ERR_ASSERTION]: 
+  panel com.example.stale358.p275156: after its fourth update, `shown` names null, not the panel: {"error":"no command shown"}
+  panel com.example.stale358.p275156: after its fourth update, the window's tree doesn't hold "update 4 of 272": []
+  panel com.example.stale358.p275156: its fourth update went through and the check marks it null, not stale: false
+  panel com.example.stale358.p275156: after its fourth update, `shown` wrote no render
+  
+  + actual - expected
+  
+  + [
+  +   'panel com.example.stale358.p275156: after its fourth update, `shown` names null, not the panel: {"error":"no command shown"}',
+  +   `panel com.example.stale358.p275156: after its fourth update, the window's tree doesn't hold "update 4 of 272": []`,
+  +   'panel com.example.stale358.p275156: its fourth update went through and the check marks it null, not stale: false',
+  +   'panel com.example.stale358.p275156: after its fourth update, `shown` wrote no render'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/mac-runs/r358/tests/acceptance/358/stale/stale.live.test.mjs:16:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'panel com.example.stale358.p275156: after its fourth update, `shown` names null, not the panel: {"error":"no command shown"}', `panel com.example.stale358.p275156: after its fourth update, the window's tree doesn't hold "update 4 of 272": []`, 'panel com.example.stale358.p275156: its fourth update went through and the check marks it null, not stale: false', 'panel com.example.stale358.p275156: after its fourth update, `shown` wrote no render' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/358/stale/stale.live.test.mjs:23:3
+✖ #358.155a7e2a wrong program: a host that blanks the panel when an update throws fails, naming the panel (107.822208ms)
+  AssertionError [ERR_ASSERTION]: panel com.example.stale358.p322972: the check didn't run the planted host blanks_on_error: it said {"ready":true,"appPid":41537,"hostPid":41539}
+  
+  + actual - expected
+  
+  + undefined
+  - 'blanks_on_error'
+  
+      at TestContext.<anonymous> (file://~/mac-runs/r358/tests/acceptance/358/stale/stale.live.test.mjs:27:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'blanks_on_error',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/358/stale/stale.live.test.mjs:23:3
+✖ #358.155a7e2a wrong program: a host that keeps the last good tree but drops its stale mark fails, naming the panel (104.337292ms)
+  AssertionError [ERR_ASSERTION]: panel com.example.stale358.p103090: the check didn't run the planted host drops_stale_mark: it said {"ready":true,"appPid":41540,"hostPid":41541}
+  
+  + actual - expected
+  
+  + undefined
+  - 'drops_stale_mark'
+  
+      at TestContext.<anonymous> (file://~/mac-runs/r358/tests/acceptance/358/stale/stale.live.test.mjs:27:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'drops_stale_mark',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
