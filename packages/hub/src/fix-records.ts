@@ -2,7 +2,7 @@ import type { Plant } from './plant.js';
 
 type Obj = Record<string, unknown>;
 type Row = Record<string, string | number | null>;
-export interface FixRecordsOptions {
+interface FixRecordsOptions {
   plant: Plant | undefined;
   raw(query: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
   appendCore(kind: string, data: Obj, extra: { subject: string }): Promise<void>;
