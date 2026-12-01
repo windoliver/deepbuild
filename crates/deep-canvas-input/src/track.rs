@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 /// #860: the control a rewind entry is kept under (its value is where it returns), which no
 /// control's ID can be.
 pub const REWIND: &str = ":rewind";
+pub const PROFILE: &str = ":profile";
 
 /// Who wrote an entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +83,9 @@ impl Entry {
             o.insert("present".into(), self.value.clone());
         } else if self.control == REWIND {
             o.insert("rewind".into(), self.value.clone());
+        } else if self.control == PROFILE {
+            o.insert("profile".into(), self.value["profile"].clone());
+            o.insert("arrays".into(), self.value["arrays"].clone());
         } else {
             o.insert("control".into(), json!(self.control));
             o.insert("value".into(), self.value.clone());

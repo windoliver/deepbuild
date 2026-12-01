@@ -890,8 +890,10 @@ Object.assign(redrafted, {
   'tests/acceptance/1492/idle-energy.test.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1492/helpers.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1551/lane.test.ts': 'tests/acceptance/1551/redraft-3300/',
+  'tests/acceptance/1851/waiter.test.ts': 'tests/acceptance/1851/redraft/',
+  'tests/acceptance/1851/helpers.ts': 'tests/acceptance/1851/redraft/',
 });
-byHand.push('tests/acceptance/1492/idle-energy.test.ts', 'tests/acceptance/1551/lane.test.ts');
+byHand.push('tests/acceptance/1492/idle-energy.test.ts', 'tests/acceptance/1551/lane.test.ts', 'tests/acceptance/1851/waiter.test.ts');
 redrafted['tests/acceptance/854/redraft-3300/idle.test.ts'] = 'tests/acceptance/854/redraft-3370/';
 byHand.push('tests/acceptance/854/redraft-3300/idle.test.ts');
 
@@ -911,6 +913,8 @@ Object.assign(redrafted, { 'tests/acceptance/2696/base.test.mjs': 'tests/accepta
 byHand.push('tests/acceptance/2696/base.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/3066/same-failures.test.mjs': 'tests/acceptance/3066-redraft-3699/' });
 byHand.push('tests/acceptance/3066/same-failures.test.mjs');
+Object.assign(redrafted, { 'tests/acceptance/2122/canvas.test.ts': 'tests/acceptance/2122-redraft-3824/' });
+byHand.push('tests/acceptance/2122/canvas.test.ts');
 
 const redrafted3289 = ['routes/wake', 'routes/session-end', 'fallbacks/flags'].map((name) => `tests/acceptance/25/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, 'tests/acceptance/25-redraft-3289/'])));
@@ -1068,5 +1072,7 @@ byHand.push('tests/acceptance/313/fakes.test.ts', 'tests/acceptance/313-redraft-
 
 Object.assign(redrafted, { 'tests/acceptance/2434/ac1-decomposition.test.ts': 'tests/acceptance/2434-redraft-ac1/' });
 byHand.push('tests/acceptance/2434/ac1-decomposition.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/541/ac08-outer.test.ts': 'tests/acceptance/541-redraft-ac8/' });
+byHand.push('tests/acceptance/541/ac08-outer.test.ts');
 byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');

@@ -67,6 +67,12 @@ pub fn check_hello(host: &str, hello: &serde_json::Value) -> Result<Limits, Stri
 
 /// The hello check for the protocol `want` the copy asked for (#277: relay@2).
 pub fn check_hello_as(host: &str, hello: &serde_json::Value, want: &str) -> Result<Limits, String> {
+    speaks(host, hello, want)?;
+    limits(hello)
+        .ok_or_else(|| format!("refused the relay {host}: its hello names no usable limits"))
+}
+
+pub fn speaks(host: &str, hello: &serde_json::Value, want: &str) -> Result<(), String> {
     let protocol = hello["protocol"].as_str().unwrap_or("nothing");
     if protocol != want {
         return Err(format!(
@@ -79,15 +85,48 @@ pub fn check_hello_as(host: &str, hello: &serde_json::Value, want: &str) -> Resu
             "refused the relay {host}: its hello answered {want} with the digest {digest}, not the committed {committed}"
         ));
     }
+    Ok(())
+}
+
+pub fn limits(hello: &serde_json::Value) -> Option<Limits> {
     let limit = |name: &str| hello["limits"][name].as_u64().filter(|n| *n > 0);
     match (limit("frames_per_s"), limit("frame_bytes")) {
-        (Some(frames_per_s), Some(frame_bytes)) if frame_bytes > HEADER as u64 => Ok(Limits {
+        (Some(frames_per_s), Some(frame_bytes)) if frame_bytes > HEADER as u64 => Some(Limits {
             frames_per_s,
             frame_bytes,
         }),
-        _ => Err(format!(
-            "refused the relay {host}: its hello names no usable limits"
-        )),
+        _ => None,
+    }
+}
+
+pub const SHIPPED: Limits = Limits {
+    frames_per_s: FRAMES_PER_S,
+    frame_bytes: FRAME_BYTES,
+};
+
+pub const RATE_SECONDS: u32 = 3;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rate {
+    second: u64,
+    count: u64,
+    over: u32,
+}
+
+impl Rate {
+    pub fn passed(&mut self, second: u64, frames_per_s: u64) -> bool {
+        if second != self.second {
+            if second != self.second + 1 || self.count <= frames_per_s {
+                self.over = 0;
+            }
+            self.second = second;
+            self.count = 0;
+        }
+        self.count += 1;
+        if self.count == frames_per_s + 1 {
+            self.over += 1;
+        }
+        self.over >= RATE_SECONDS
     }
 }
 
@@ -181,6 +220,28 @@ mod tests {
         assert_eq!(&bytes[25..27], &[2, 0]);
         assert_eq!(Frame::decode(&bytes), Ok(f));
         assert!(Frame::decode(&bytes[..bytes.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn three_seconds_running_past_the_rate_close_a_connection() {
+        let flood = |rate: &mut Rate, second: u64, frames: u64| {
+            (0..frames).any(|_| rate.passed(second, FRAMES_PER_S))
+        };
+        let mut rate = Rate::default();
+        assert!(!flood(&mut rate, 0, 300) && !flood(&mut rate, 1, 300));
+        assert!(
+            flood(&mut rate, 2, 300),
+            "the third second running closes it"
+        );
+        let mut rate = Rate::default();
+        assert!(!flood(&mut rate, 0, 300) && !flood(&mut rate, 1, 300));
+        assert!(
+            !flood(&mut rate, 2, 100) && !flood(&mut rate, 3, 300) && !flood(&mut rate, 4, 300)
+        );
+        assert!(flood(&mut rate, 5, 300));
+        let mut slow = Rate::default();
+        assert!((0..3).all(|s| !flood(&mut slow, s, 30)));
+        assert!((3..6).any(|s| (0..31).any(|_| slow.passed(s, 30))));
     }
 
     #[test]
