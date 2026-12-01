@@ -83,6 +83,34 @@ def _loads_tracer(env):
         return False
 
 
+_BACKSLASH = chr(92)
+
+
+def _words(line):
+    words, word, quoted, at = [], None, False, 0
+    while at < len(line):
+        char = line[at]
+        if char == _BACKSLASH:
+            run = 0
+            while at < len(line) and line[at] == _BACKSLASH:
+                run, at = run + 1, at + 1
+            before_quote = at < len(line) and line[at] == '"'
+            word = (word or '') + _BACKSLASH * (run // 2 if before_quote else run)
+            if before_quote and run % 2:
+                word, at = word + '"', at + 1
+            continue
+        if char == '"':
+            quoted, word = not quoted, word or ''
+        elif char in ' \t' and not quoted:
+            if word is not None:
+                words.append(word)
+            word = None
+        else:
+            word = (word or '') + char
+        at += 1
+    return words if word is None else words + [word]
+
+
 def _spawn(file, args, shell, env):
     try:
         argv = [_text(a) for a in args] if isinstance(args, (list, tuple)) else ([_text(args)] if args is not None else [])
@@ -99,7 +127,7 @@ def _hook(event, args):
             _read(path)
     elif event == 'subprocess.Popen':
         executable, argv, env = args[0], args[1], args[3]
-        argv = [argv] if isinstance(argv, (str, bytes)) else list(argv or [])
+        argv = (_words(_text(argv)) if os.name == 'nt' else [argv]) if isinstance(argv, (str, bytes)) else list(argv or [])
         _spawn(executable or (argv[0] if argv else ''), argv[1:], False, env)
     elif event == 'os.system':
         _spawn('/bin/sh', ['-c', args[0]], False, None)

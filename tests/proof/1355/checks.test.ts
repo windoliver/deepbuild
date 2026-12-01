@@ -65,7 +65,8 @@ describe('#1355 a check on Windows', () => {
     expect([ran.status, ran.stderr], 'the script ran, and the tracer said nothing').toEqual([0, '']);
     const read = readFileSync(reads, 'utf8').split(NEWLINE);
     expect([byName, byFlags].filter((opened) => read.includes(opened)), 'both files it opened are among the reads of the run').toEqual([byName, byFlags]);
-    expect(readFileSync(spawns, 'utf8').split(NEWLINE).filter((line) => line.includes('"traced"')).length, 'the program it started is recorded once').toBe(1);
+    const startedBy = readFileSync(spawns, 'utf8').split(NEWLINE).filter((line) => line.includes('"traced"')).map((line) => JSON.parse(line) as { file: string; args: string[] });
+    expect(startedBy.map((child) => [/python(\.exe)?$/i.test(child.file), child.args]), 'the program it started is recorded once, as the program and each of its arguments').toEqual([[true, ['-c', 'pass']]]);
   }, 5 * MINUTE);
 
   it('#1355 a run of shell lines with a grant writes the folder its grant names, is refused a write beside it, and is refused the hub\'s pipe', async () => {
