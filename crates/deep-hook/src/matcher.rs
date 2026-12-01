@@ -69,7 +69,7 @@ mod paths;
 mod written;
 
 use forge::{gh, merge_read, merges, opens_pr, posts_comment, pushes};
-use written::written;
+pub(crate) use written::written;
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
 pub struct Call {

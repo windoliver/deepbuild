@@ -1,0 +1,18 @@
+{
+  "criterion": "#1437.898131d7",
+  "cases": [
+    {
+      "case": "p99 frame time, lit",
+      "limit_ms": 16.6,
+      "runs_ms": [
+        10.39,
+        10.209,
+        10.234,
+        10.221,
+        10.371
+      ],
+      "status": "INCONCLUSIVE",
+      "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; load 49.017578125 at a run's start or end is above the 18 cores"
+    }
+  ]
+}
