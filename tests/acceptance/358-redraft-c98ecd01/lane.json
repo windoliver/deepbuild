@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen, since hosted.test.ts launches the real deep-app twice at the reference window, posts ⌘K and keys to it and reads its pixels; it builds deep-app, deep-panel-host, deep-replica and deep-hook into target/debug with cargo, starts hubs and reads the footprints of the app and its panel host", "slow": ["hosted.test.ts"] }
