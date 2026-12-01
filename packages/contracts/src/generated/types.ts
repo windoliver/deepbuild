@@ -1535,7 +1535,6 @@ export interface AdapterFactsV12 {
     field: AdapterFactsV12Text;
     versions: { [key: string]: {
       stops: AdapterFactsV12CauseMap;
-      leaves: AdapterFactsV12Texts;
     } };
     source: AdapterFactsV12Text;
   };
