@@ -24,7 +24,6 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, 
 import { createHash } from 'node:crypto';
 import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readKnown } from './lanes.mjs';
 
 const LANDINGS = 5;
 const HOURS = 6;
@@ -158,7 +157,7 @@ function runAt(sha, lanes = { names: LANES }, excuse = false) {
     const result = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : { lanes: [] };
     const known = (() => {
       try {
-        return { failures: {}, lint: {}, timing: [], skips: [], ...readKnown(cwd) };
+        return { failures: {}, lint: {}, timing: [], skips: [], ...JSON.parse(readFileSync(join(cwd, 'scripts/known-failures.json'), 'utf8')) };
       } catch {
         return { failures: {}, lint: {}, timing: [], skips: [] };
       }

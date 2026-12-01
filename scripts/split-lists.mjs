@@ -3,9 +3,9 @@ import { join } from 'node:path';
 
 const UNITS = ['packages', 'crates', 'extensions', 'apps', 'spikes'];
 
-export const central = (name) => `scripts/${name}.json`;
+const central = (name) => `scripts/${name}.json`;
 
-export function home(name, path) {
+function home(name, path) {
   const parts = path.split('/');
   return UNITS.includes(parts[0]) && parts.length > 2 ? `${parts[0]}/${parts[1]}/${name}.json` : central(name);
 }

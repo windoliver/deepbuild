@@ -14,7 +14,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync,
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cargoResults, crates, KNOWN_PARTS, knownFiles, knownPart, knownUnit, listed, named, reportResults, timed } from './lanes.mjs';
+import { cargoResults, crates, listed, named, reportResults, timed } from './lanes.mjs';
 import { childEnv } from './proof-runs.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -230,10 +230,10 @@ function main(args) {
     return error.message.startsWith('INCONCLUSIVE') ? 2 : 3;
   }
 
-  const lists = Object.fromEntries(knownFiles(ROOT).map((path) => [path, JSON.parse(readFileSync(join(ROOT, path), 'utf8'))]));
-  const held = new Map(Object.entries(lists).flatMap(([path, list]) => Object.keys(list.failures ?? {}).map((id) => [id, path])));
-  const beforeFailures = Object.assign({}, ...Object.values(lists).map((list) => list.failures ?? {}));
-  const baseline = { failures: { ...beforeFailures } };
+  const baselinePath = join(ROOT, BASELINE);
+  const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+  const beforeFailures = { ...(baseline.failures ?? {}) };
+  baseline.failures = { ...beforeFailures };
 
   const scratch = mkdtempSync(join(tmpdir(), 'deep-record-'));
   let flakyCount = 0, unrunCount = 0;
@@ -314,18 +314,9 @@ function main(args) {
       }
     }
 
-    for (const list of Object.values(lists)) if (list.failures) list.failures = {};
-    const parted = existsSync(join(ROOT, KNOWN_PARTS));
-    for (const [id, note] of Object.entries(baseline.failures)) ((lists[held.get(id) ?? (parted ? knownPart(knownUnit(id)) : BASELINE)] ??= {}).failures ??= {})[id] = note;
-    for (const [path, list] of Object.entries(lists)) {
-      if (path !== BASELINE && !Object.values(list).some((value) => (value && typeof value === 'object' ? Object.keys(value).length : true))) {
-        rmSync(join(ROOT, path), { force: true });
-        continue;
-      }
-      const tmp = join(ROOT, `${path}.tmp`);
-      writeFileSync(tmp, `${JSON.stringify(list, null, 2)}\n`);
-      renameSync(tmp, join(ROOT, path));
-    }
+    const tmp = `${baselinePath}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify(baseline, null, 2)}\n`);
+    renameSync(tmp, baselinePath);
 
     const approvals = Object.entries(baseline.failures)
       .filter(([id, note]) => beforeFailures[id] !== note)

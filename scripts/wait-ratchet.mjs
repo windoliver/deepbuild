@@ -233,12 +233,18 @@ try {
 let base = null;
 // The blind suites' files the merge base holds.
 let landed = new Set();
+let listed = [];
 try {
   const at = git('merge-base', 'HEAD', 'origin/main').trim();
   landed = new Set(git('ls-tree', '-r', '-z', '--name-only', at, '--', BLIND).split('\0'));
-  const listed = filesAt(git, at, LIST);
+  listed = filesAt(git, at, LIST);
   if (listed.length) base = ceilingsOf(listed, (path) => git('show', `${at}:${path}`), (text, path) => parse(text, `${path} at the merge base`)).all;
-} catch {}
+} catch (error) {
+  if (listed.length > 1) {
+    console.log(`BLOCKED waits: the merge base's lists can't be read as one: ${error.message}\n  Fix: Merge origin/main, whose lists the lint lane reads as one, then run the guard again.`);
+    process.exit(2);
+  }
+}
 let listing;
 try {
   listing = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0');
