@@ -6,6 +6,7 @@ import type { Plant } from './plants.js';
 export interface Binding { chord: string; view: string; action: string; extension: string; version: string; holder: Ext | null }
 
 const FILE = 'keymap.json';
+const KEPT = 'previous.json';
 
 export class Keymap {
   readonly bindings: Binding[] = [];
@@ -23,7 +24,9 @@ export class Keymap {
     return null;
   }
   bind(ext: Ext, view: string, keys: { chord: string; action: string }[] | undefined): void {
-    if (ext.mode === 'loaded') for (const k of keys ?? []) this.bindings.push({ chord: k.chord, view, action: k.action, extension: ext.entry.id, version: ext.entry.version, holder: ext });
+    if (ext.mode !== 'loaded') return;
+    for (let i = this.bindings.length - 1; i >= 0; i--) if (this.bindings[i]!.holder === ext && this.bindings[i]!.view === view) this.bindings.splice(i, 1);
+    for (const k of keys ?? []) this.bindings.push({ chord: k.chord, view, action: k.action, extension: ext.entry.id, version: ext.entry.version, holder: ext });
     if (this.plant === 'restores-chords-then-loads') this.files.save(FILE, Object.fromEntries(this.bindings.map(({ holder: _, ...b }, i) => [i, b])));
   }
   drop(ext: Ext): void {
@@ -41,21 +44,42 @@ export class Keymap {
 }
 
 export class Versions {
-  private readonly previous = new Map<string, Entry>();
-  constructor(private readonly entries: Record<string, Entry>, private readonly saved: () => void) {}
+  private readonly previous: Record<string, Entry>;
+  private readonly fresh = new Set<Entry>();
+  constructor(private readonly files: HostFiles, private readonly entries: Record<string, Entry>, private readonly saved: () => void) {
+    this.previous = files.read<Entry>(KEPT);
+    this.prune(false);
+  }
   keep(id: string, before: Entry | undefined, entry: Entry): void {
-    const stale = before && before.version !== entry.version ? this.previous.get(id) : before;
+    const stale = before && before.version !== entry.version ? this.previous[id] : before;
     if (stale) rmSync(stale.folder, { recursive: true, force: true });
-    if (before && before !== stale) this.previous.set(id, before);
+    if (before && before !== stale) {
+      this.previous[id] = before;
+      this.fresh.add(entry);
+    }
+    this.prune(true);
+  }
+  first(entry: Entry): boolean {
+    return this.fresh.delete(entry);
   }
   takeBack(id: string): Entry | undefined {
-    const [back, gone] = [this.previous.get(id), this.entries[id]];
+    const [back, gone] = [this.previous[id], this.entries[id]];
     if (!back || !gone) return undefined;
-    this.previous.delete(id);
+    delete this.previous[id];
     this.entries[id] = back;
     this.saved();
     rmSync(gone.folder, { recursive: true, force: true });
+    this.prune(true);
     return back;
+  }
+  private prune(changed: boolean): void {
+    for (const [id, e] of Object.entries(this.previous)) {
+      if (this.entries[id]) continue;
+      rmSync(e.folder, { recursive: true, force: true });
+      delete this.previous[id];
+      changed = true;
+    }
+    if (changed) this.files.save(KEPT, this.previous);
   }
 }
 

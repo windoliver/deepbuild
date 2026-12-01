@@ -50,10 +50,10 @@ export async function tally(held: Held): Promise<Tally[]> {
       return reads ? [[slotName(row), ext ? reads(ext, row.variant) : 0]] : [];
     })),
     handlers: ext?.subscribed.size ?? 0,
-    schedules: held.schedules.filter((decl) => decl.plugin === id && (ext !== null || !held.exts.some((e) => e.entry.id === id))).length,
+    schedules: held.schedules.filter((decl) => decl.plugin === id && (ext !== null || (!held.exts.some((e) => e.entry.id === id) && version === held.version(id)))).length,
     chords: held.bindings.filter((b) => owner(b).id === id && owner(b).version === version).reduce<Record<string, number>>((n, b) => ({ ...n, [b.chord]: (n[b.chord] ?? 0) + 1 }), {}),
     calls: ext?.calling ?? 0,
-    leases: ext || !held.exts.some((e) => e.entry.id === id) ? leases.filter((holder) => holder === `ext:${id}`).length : 0,
+    leases: ext || (!held.exts.some((e) => e.entry.id === id) && version === held.version(id)) ? leases.filter((holder) => holder === `ext:${id}`).length : 0,
     processes: ext ? await running(held.record, ext.run) : 0,
   }))();
   const loaded = new Set(held.exts.map((ext) => `${ext.entry.id}@${ext.entry.version}`));

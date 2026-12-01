@@ -313,7 +313,7 @@ class Host implements ExtensionHost {
     this.files = new HostFiles(options.home);
     this.keymap = new Keymap(this.files, options.plant);
     this.entries = this.read('installed.json');
-    this.versions = new Versions(this.entries, () => this.save('installed.json', this.entries));
+    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries));
     // An install recorded before #351 holds the check kinds its manifest declares.
     for (const e of Object.values(this.entries)) e.holds ??= manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
@@ -1339,7 +1339,7 @@ class Host implements ExtensionHost {
     await this.serial(id, async () => { const running = this.exts.get(id); if (running) await this.unload(running); });
     return this.load(this.installedOf(entry));
   }
-  async rollback(id: string): Promise<Load> { const [running, back] = [this.exts.get(id), this.versions.takeBack(id)]; return !back ? { status: 'refused', id, version: this.entries[id]?.version ?? '', reason: `${id} has no version installed before this one to roll back to` } : running && this.options.plant === 'rollback-keeps-registered' ? this.loadedOf(Object.assign(running, { entry: back })) : this.load(this.installedOf(back)); }
+  async rollback(id: string): Promise<Load> { return this.serial(id, async () => { const [running, back] = [this.exts.get(id), this.versions.takeBack(id)]; return !back ? { status: 'refused', id, version: this.entries[id]?.version ?? '', reason: `${id} has no version installed before this one to roll back to` } : running && this.options.plant === 'rollback-keeps-registered' ? this.loadedOf(Object.assign(running, { entry: back })) : this.loadNow(this.installedOf(back)); }); }
   async press(caller: Connection, chord: string, focus: string): Promise<{ reached: { extension: string; version: string; action: string }[] }> { return { reached: await this.keymap.press(chord, focus, async (at, action) => (await this.callAction({ action, target: { handle: `ext:${at.id}`, version: at.version }, input: {}, caller })).status === 'done') }; }
   /** One load or unload of a package at a time, so two callers can't each start a process of it. */
   private serial<T>(id: string, work: () => Promise<T>): Promise<T> {
@@ -1386,6 +1386,7 @@ class Host implements ExtensionHost {
     }
     const hub = this.hubBound(entry, folder, digest);
     const ext = this.ext(entry, folder, manifest, digest, hub ? 'hub' : 'sandbox', 'loaded');
+    const fresh = this.versions.first(entry);
     this.exts.set(entry.id, ext);
     // Before the hub is ready, it starts at ready: none of its code runs until then.
     if (this.isReady) {
@@ -1393,7 +1394,7 @@ class Host implements ExtensionHost {
         await this.start(ext);
       } catch (e) {
         await this.unload(ext);
-        const back = this.versions.takeBack(entry.id), again = back ? await this.loadNow(this.installedOf(back)) : null;
+        const back = fresh ? this.versions.takeBack(entry.id) : undefined, again = back ? await this.loadNow(this.installedOf(back)) : null;
         return refuse(`${entry.id} didn't load: ${message(e)}${!again ? '' : again.status === 'loaded' ? `; ${again.version} is loaded again` : `; ${again.version} didn't load again: ${again.reason}`}`);
       }
       if (this.closed) {
@@ -2844,7 +2845,7 @@ class Host implements ExtensionHost {
           }
           const handle = Object.freeze({ id: value.id, port: lease.port, pid: Number(value.pid) });
           let stopped: Promise<void> | undefined;
-          const down = (): Promise<void> => stopped ??= (this.options.plant === 'stop-without-deadline' ? (work: Promise<unknown>) => work : (work: Promise<unknown>) => withinClock(this.options.now, deadline, `environment ${name}'s stop`, work))(ask('env.down', { name, handle }).catch((e: unknown) => { throw Error(`environment ${name} didn't stop: ${message(e)}`); }))
+          const down = (): Promise<void> => stopped ??= (this.options.plant === 'stop-without-deadline' ? (work: Promise<unknown>) => work : (work: Promise<unknown>) => within(CALL_MS, `environment ${name}'s stop`, withinClock(this.options.now, deadline, `environment ${name}'s stop`, work)))(ask('env.down', { name, handle }).catch((e: unknown) => { throw Error(`environment ${name} didn't stop: ${message(e)}`); }))
             .then(() => { owner.environmentStops.delete(down); });
           owner.environmentStops.add(down);
           if (cancelled || !owner.live || this.exts.get(owner.entry.id) !== owner) {
