@@ -1,9 +1,9 @@
 //! Issue #423: a material's texture maps on the GPU (canvas primitives: Material: texture maps).
 //! Each map is uploaded once per key (its source's hash, its chain and its format, as the decode
 //! worker made it) with its whole mip chain; each material's maps are one
-//! bind group, group 3 of the solids' draws, with one sampler per map: linear min, mag and mip
-//! filters, its wrap, and anisotropy up to its `filter_taps`. Samplers are bindings, so changing
-//! one never recompiles a pipeline.
+//! bind group, group 3 of the solids' draws, with one sampler per map: linear min and mip filters,
+//! its `filter` on mag, its wrap, and anisotropy up to its `filter_taps`, one tap where its filter
+//! is nearest. Samplers are bindings, so changing one never recompiles a pipeline.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bytemuck::{Pod, Zeroable};
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_scene3d::horizon::Horizon;
-use deep_canvas_scene3d::light::{InsetMap, Maps, Texels, Wrap};
+use deep_canvas_scene3d::light::{InsetMap, MapSlot, Maps, Texels, Wrap};
 use deep_canvas_scene3d::terrain::Normals;
 
 /// The maps in the order the shader numbers them: base color, metallic-roughness, normal,
@@ -165,7 +165,7 @@ pub struct Store {
     textures: Kept<String, (wgpu::Texture, wgpu::TextureView)>,
     /// #1381: terrain plates' horizon tables by key, and the stand-in a solid without one binds.
     horizons: BTreeMap<String, wgpu::Buffer>,
-    samplers: BTreeMap<([Wrap; 2], u8), wgpu::Sampler>,
+    samplers: BTreeMap<([Wrap; 2], u8, bool), wgpu::Sampler>,
     /// This frame's texels by map key (the scene's).
     pub texels: BTreeMap<String, Arc<Texels>>,
     /// #506: each view inset's picture by its key, with a count of the store's that is new for
@@ -188,7 +188,7 @@ pub struct Store {
     next: u32,
 }
 
-fn sampler(d: &deep_gpu::counted::Wgpu, wrap: [Wrap; 2], taps: u8) -> wgpu::Sampler {
+fn sampler(d: &deep_gpu::counted::Wgpu, wrap: [Wrap; 2], taps: u8, nearest: bool) -> wgpu::Sampler {
     let mode = |w: Wrap| match w {
         Wrap::Repeat => wgpu::AddressMode::Repeat,
         Wrap::Clamp => wgpu::AddressMode::ClampToEdge,
@@ -199,12 +199,24 @@ fn sampler(d: &deep_gpu::counted::Wgpu, wrap: [Wrap; 2], taps: u8) -> wgpu::Samp
         address_mode_u: mode(wrap[0]),
         address_mode_v: mode(wrap[1]),
         address_mode_w: wgpu::AddressMode::ClampToEdge,
-        mag_filter: wgpu::FilterMode::Linear,
+        mag_filter: if nearest {
+            wgpu::FilterMode::Nearest
+        } else {
+            wgpu::FilterMode::Linear
+        },
         min_filter: wgpu::FilterMode::Linear,
         mipmap_filter: wgpu::MipmapFilterMode::Linear,
         anisotropy_clamp: u16::from(taps.max(1)),
         ..Default::default()
     })
+}
+
+fn taps_of(slot: &MapSlot, look: u8) -> u8 {
+    if look == 1 || slot.nearest {
+        1
+    } else {
+        slot.taps.unwrap_or(look)
+    }
 }
 
 impl Store {
@@ -540,7 +552,7 @@ impl Store {
         u.has[3] = u32::from(normals.is_some()) | (u32::from(terrain.horizon.is_some()) << 1);
         let slots = maps.slots().map(|(_, s)| s);
         let mut keys: [Option<String>; SLOTS] = Default::default();
-        let mut wraps = [([Wrap::Repeat; 2], 1u8); SLOTS];
+        let mut wraps = [([Wrap::Repeat; 2], 1u8, false); SLOTS];
         for (k, slot) in slots.iter().enumerate() {
             u.slots[k] = SlotUniform {
                 u: [1.0, 0.0, 0.0, 0.0],
@@ -570,7 +582,7 @@ impl Store {
             }
             keys[k] = Some(key);
             // A map's own taps, else the look's; a planted look of 1 holds every map to 1.
-            wraps[k] = (s.wrap, if taps == 1 { 1 } else { s.taps.unwrap_or(taps) });
+            wraps[k] = (s.wrap, taps_of(s, taps), s.nearest);
         }
         u.has[0] |= match maps.inset {
             InsetMap::Map => 0,
@@ -591,7 +603,7 @@ impl Store {
         for w in wraps {
             self.samplers
                 .entry(w)
-                .or_insert_with(|| sampler(d, w.0, w.1));
+                .or_insert_with(|| sampler(d, w.0, w.1, w.2));
         }
         // #1431: the store's textures this group binds, which go with it.
         self.bound = keys
@@ -641,5 +653,28 @@ impl Store {
             layout,
             entries: &entries,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nearest_map_takes_one_tap_whatever_its_own_and_the_looks() {
+        let slot = |taps, nearest| MapSlot {
+            sha: String::new(),
+            uv: 0,
+            transform: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            wrap: [Wrap::Repeat; 2],
+            taps,
+            nearest,
+            chain: None,
+        };
+        assert_eq!(taps_of(&slot(Some(16), true), 8), 1);
+        assert_eq!(taps_of(&slot(None, true), 8), 1);
+        assert_eq!(taps_of(&slot(Some(16), false), 8), 16);
+        assert_eq!(taps_of(&slot(None, false), 8), 8);
+        assert_eq!(taps_of(&slot(Some(16), false), 1), 1);
     }
 }
