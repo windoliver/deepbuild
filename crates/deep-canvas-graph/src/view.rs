@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::route::{self, Ask, Obstacle, Point, Side, Style};
 use crate::{
-    grouped, lay, read_graph, read_layout, read_memory, refuse, Algo, Graph, GroupBox, Memory,
-    Place, Refused,
+    grouped, lay_tiled, read_graph, read_layout, read_memory, refuse, Algo, Graph, GroupBox,
+    Memory, Place, Refused, Tiling,
 };
 
 /// How edges are routed: around obstacles, or #399 AC7's planted straight router.
@@ -51,11 +51,18 @@ pub struct Placed {
     pub tree: bool,
 }
 
+fn summed(tiles: usize, weight: &(dyn Fn(usize) -> f64 + Sync)) -> (Vec<f64>, f64) {
+    let weights: Vec<f64> = (0..tiles).map(weight).collect();
+    let total = weights.iter().sum();
+    (weights, total)
+}
+
 fn laid(
     graph: &Graph,
     layout: &Value,
     outer: Option<&Value>,
     (boxed, strict): (bool, bool),
+    tiling: Tiling<'_>,
 ) -> Result<Placed, Refused> {
     let read = read_layout(layout)?;
     let memory = match layout.get("memory").or(outer) {
@@ -70,7 +77,7 @@ fn laid(
             let (places, groups) = grouped(graph, &read)?;
             (places, groups, BTreeMap::new())
         }
-        (memory, _) => match lay(graph, &read, memory.as_ref())? {
+        (memory, _) => match lay_tiled(graph, &read, memory.as_ref(), tiling)? {
             Ok(laid) => (laid.memory, BTreeMap::new(), laid.boxes),
             Err(_) if strict => return refuse("layout.relayout_needed", "memory"),
             Err(_) => (memory.unwrap_or_default(), BTreeMap::new(), BTreeMap::new()),
@@ -84,7 +91,12 @@ fn laid(
     })
 }
 
-fn mixed(graph: &Graph, params: &Value, mix: &Value, strict: bool) -> Result<Placed, Refused> {
+fn mixed(
+    graph: &Graph,
+    params: &Value,
+    (mix, strict): (&Value, bool),
+    tiling: Tiling<'_>,
+) -> Result<Placed, Refused> {
     let named = |end: &str| {
         let path = format!("layout/mix/{end}");
         let layout = mix
@@ -94,7 +106,7 @@ fn mixed(graph: &Graph, params: &Value, mix: &Value, strict: bool) -> Result<Pla
         match layout {
             None => refuse("ref_unresolved", path),
             Some(layout) if layout.get("mix").is_some() => refuse("bad_input", path),
-            Some(layout) => laid(graph, layout, None, (false, strict)),
+            Some(layout) => laid(graph, layout, None, (false, strict), tiling),
         }
     };
     let (from, to) = (named("from")?, named("to")?);
@@ -131,18 +143,24 @@ fn mixed(graph: &Graph, params: &Value, mix: &Value, strict: bool) -> Result<Pla
     })
 }
 
-pub fn placed(
+pub fn placed(graph: &Graph, params: &Value, how: (bool, bool)) -> Result<Placed, Refused> {
+    placed_tiled(graph, params, how, &summed)
+}
+
+pub fn placed_tiled(
     graph: &Graph,
     params: &Value,
     (boxed, strict): (bool, bool),
+    tiling: Tiling<'_>,
 ) -> Result<Placed, Refused> {
     match params.pointer("/layout/mix") {
-        Some(mix) => mixed(graph, params, mix, strict),
+        Some(mix) => mixed(graph, params, (mix, strict), tiling),
         None => laid(
             graph,
             &params["layout"],
             params.get("memory"),
             (boxed, strict),
+            tiling,
         ),
     }
 }

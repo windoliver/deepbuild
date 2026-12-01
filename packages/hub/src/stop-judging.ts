@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { duration, type Delivery } from '@deepbuild/asks';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
-import { endsEmpty, freshCount, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, validityReads, type PaidKind, type SessionLog, type StallRule } from '@deepbuild/gate';
+import { claimsFor, endsEmpty, freshCount, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, validityReads, type PaidKind, type SessionLog, type StallRule } from '@deepbuild/gate';
 import { type WindowReport } from '@deepbuild/runner';
 import { type Grant } from '@deepbuild/supervisor';
 import { recordVerdict, verdictHash, verdictLine, type Result, type Verdict } from '@deepbuild/verdicts';
@@ -1458,7 +1458,10 @@ export class StopJudging {
    * edit, write or ask in it. The planted wrong program reads every stop with tool calls as a claim.
    */
   stopRule(count: Counter): boolean {
-    return this.options.settings.plant === 'claim-on-tool-calls' ? count.worked : count.worked && !count.fresh && !this.isAnswer(count);
+    if (this.options.settings.plant === 'claim-on-tool-calls') return count.worked;
+    const planted = this.options.settings.plant === 'claims-nothing-on-work' ? { plant: this.options.settings.plant } : {};
+    const turn = { work: count.worked && !count.fresh, answer: this.isAnswer(count) };
+    return claimsFor({ source: 'stop', session: '', commit: '', asks: [{ task_ref: 'turn', touched: true }], turn }, planted).length > 0;
   }
 
   /** An answer: a turn begun by a prompt you typed that opened no task, with no edit, write or ask in it. */

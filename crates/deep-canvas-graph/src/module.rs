@@ -153,7 +153,8 @@ fn register(
     let op = r
         .operator("layout", "items", &["core.fields"], &["graph.layout"])
         .applies(is_graph)
-        .run(layout);
+        .run(layout)
+        .fixed_blocks(16);
     if let Some(cost) = cost {
         op.cost(cost);
     }
@@ -176,6 +177,12 @@ fn register(
         "oracles": ["analytic"],
         "codes": [],
     }));
+    r.fixture("fixed-blocks", tiles_board(), None)
+        .sidecar(json!({
+            "checks": [{"kind": "document.validate"}],
+            "oracles": ["analytic"],
+            "codes": [],
+        }));
     // #1417: a graph whose layout alone passes the frame's CPU, warned at check and still shown.
     r.fixture("over_budget", over_budget_board(), None)
         .sidecar(json!({
@@ -261,9 +268,23 @@ fn layout_with(v: &mut View<'_>, as_listed: bool) -> Result<(), OpError> {
             .nodes
             .sort_by_key(|n| listed.iter().position(|l| *l == n.id));
     }
-    let memory = crate::view::placed(&graph, params, (false, true))
-        .map_err(|r| refused(&id, r))?
-        .memory;
+    let unsplit = std::cell::RefCell::new(None);
+    let tiled = crate::view::placed_tiled(&graph, params, (false, true), &|tiles, weight| match v
+        .fixed_blocks(tiles, |range| range.map(weight).collect())
+    {
+        Ok(blocks) => {
+            let total = blocks.sum(|weight| *weight);
+            (blocks.rows, total)
+        }
+        Err(e) => {
+            unsplit.replace(Some(e));
+            (vec![0.0; tiles], 0.0)
+        }
+    });
+    if let Some(e) = unsplit.into_inner() {
+        return Err(e);
+    }
+    let memory = tiled.map_err(|r| refused(&id, r))?.memory;
     v.write("graph.layout", Val::typed(memory))
 }
 
@@ -328,6 +349,23 @@ fn tie_board() -> Value {
                                    "edges": [{"id": "e1", "a": "root", "b": "right"},
                                              {"id": "e2", "a": "root", "b": "left"}]},
                          "layout": {"algo": "layered", "seed": 399, "spacing": {"rank": 48}}}}
+        }
+    })
+}
+
+fn tiles_board() -> Value {
+    let leaves: Vec<Value> = (1..=32)
+        .map(|k| json!({"id": format!("leaf{k:02}"), "w": 8, "h": 8, "size": f64::from(k) / 10.0}))
+        .collect();
+    json!({
+        "format": 1, "profile": "board", "seed": 212, "title": "Tiles", "requires": {"modules": {"graph": "^1"}},
+        "description": "Thirty-two leaves of sizes 0.1 to 3.2 tiling one box: the graph module's fixed-blocks fixture.",
+        "size": [320, 240],
+        "items": {
+            "tiles": {"id": "tiles", "kind": "graph@1", "name": "Tiles", "order": "a0",
+                      "params": {
+                          "graph": {"nodes": leaves, "edges": []},
+                          "layout": {"algo": "treemap", "seed": 212, "box": [16, 16, 288, 208]}}}
         }
     })
 }
