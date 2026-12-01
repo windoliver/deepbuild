@@ -382,8 +382,7 @@ pub fn waiting(asks: &[Ask]) -> usize {
     asks.iter().filter(|ask| ask.status != "answered").count()
 }
 
-/// What the window opens on: the first open ask, else the project whose sessions changed last. An ask an event closed
-/// is passed over while the hub's list still holds its row (#1843).
+/// What the window opens on: the first open ask, else the project whose sessions changed last.
 pub fn opens_on(asks: &[Ask], sessions: &[Session]) -> Option<Address> {
     if let Some(ask) = asks
         .iter()
@@ -980,8 +979,6 @@ mod tests {
         assert_eq!(folded.address.to_string(), "project/shop");
     }
 
-    /// #1843: the answer closes the first ask's inbox row before the hub takes its row off the list, and the window
-    /// opens the next ask then, not the answered one again (which shows no card).
     #[test]
     fn an_ask_closed_while_its_list_row_stays_is_not_the_one_the_window_opens_on() {
         let mut view = crate::record::View::default();
