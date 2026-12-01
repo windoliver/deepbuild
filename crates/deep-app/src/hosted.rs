@@ -497,7 +497,6 @@ impl Hosted {
                     first: first.is_some(),
                 }
             }
-            Update::Failed(error) if self.first.is_some() => Taken::Refused(error),
             Update::Failed(error) if !self.stale => {
                 self.stale = true;
                 Taken::Refused(error)
