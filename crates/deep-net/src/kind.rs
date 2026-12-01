@@ -494,7 +494,31 @@ impl Config {
     pub fn room(&self) -> bool {
         self.ranged || self.open.is_some() || self.finish.is_some()
     }
+
+    pub fn largest_frame(&self) -> (usize, Option<String>) {
+        let texts = self.controls.as_object().into_iter().flatten();
+        let largest = texts
+            .filter(|(_, c)| c["kind"] == "text")
+            .map(|(id, c)| {
+                let most = c["text"]["max_bytes"].as_u64().or(c["max_bytes"].as_u64());
+                (most.unwrap_or(TEXT_BYTES) as usize, id)
+            })
+            .max();
+        let entries = largest
+            .iter()
+            .map(|(bytes, id)| (id.to_string(), json!("a".repeat(*bytes))))
+            .collect();
+        let message = crate::message::Message {
+            entries,
+            hash: Some(crate::message::Hashed::default()),
+            ..Default::default()
+        };
+        let frame = crate::copy::limits::alone(message.encode().len());
+        (frame, largest.map(|(_, id)| id.clone()))
+    }
 }
+
+const TEXT_BYTES: u64 = 256;
 
 /// #278: the first logic item of `form` that names one of its arrays as `field` (`open` or
 /// `finish`), with the array's name.

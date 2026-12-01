@@ -137,6 +137,7 @@ export class SessionState {
 
   /** The host each session on another machine runs on, from the connection its hooks came over (#999). */
   readonly sessionHosts = new Map<string, string>();
+  readonly sessionTops = new Map<string, Promise<string | undefined>>();
 
   /** The project each session entered, for its packs (#67). */
   readonly entered = new Map<string, string>();
@@ -955,6 +956,7 @@ export class SessionState {
     const none = (meta.agent === 'codex' && !meta.transcript) || meta.agent === 'paseo';
     // A session is on the host its first hook's connection came over (#999).
     if (meta.host && meta.session && !this.sessionHosts.has(meta.session)) this.sessionHosts.set(meta.session, meta.host);
+    if (meta.host && meta.session && meta.cwd && !this.sessionTops.has(meta.session)) this.sessionTops.set(meta.session, this.options.services.hosts.sessions.topOf(meta.host, meta.cwd));
     if (!meta.session || !meta.cwd || (!none && !isAbsolute(meta.transcript))) return false;
     // A session on a host (#999) keeps its transcript under its agent's home there, and its process is read there.
     const homes = meta.host ? [`${this.options.services.hosts.sessions.home(meta.host) ?? ''}/.claude/projects`] : meta.agent === 'codex' ? sessionHomes(this.options.services.root.dir) : [join(homedir(), '.claude', 'projects')];
@@ -1069,6 +1071,32 @@ export class SessionState {
       // A Codex process may run another thread at any time: each of its calls binds by its own stamp.
       return { session: served.length === 1 && !manyThreads(served[0]!.agent) ? served[0]!.id : null, parent };
     });
+  }
+
+  async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
+    if (this.waiterUnbound(session, undefined)?.ended) return { session };
+    let hook: string | undefined;
+    try { hook = deepHook(); } catch {}
+    const peer = hook && fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
+    if (peer === undefined) return { refused: `The OS reports no process at the other end of this connection, so it can't be bound as session ${session}'s waiter: a waiter binds by its agent's process.` };
+    const began = Date.parse((await startOf(peer)) ?? '');
+    if (!(began <= at)) return { refused: `Process ${peer} started after this connection was made, or is gone: the process that connected is no longer there to bind as session ${session}'s waiter.` };
+    const above = await parentOf(peer);
+    const start = above === undefined ? undefined : await startOf(above);
+    if (Date.parse((await startOf(peer)) ?? '') !== began) return { refused: `Process ${peer} changed while the hub looked at it, so it isn't bound as session ${session}'s waiter.` };
+    const unbound = this.waiterUnbound(session, above === undefined || !start ? undefined : { pid: above, start });
+    if (unbound?.ended) return { session };
+    return unbound ? { refused: `Process ${peer} can't wait as session ${session}'s waiter: ${unbound.why}` } : { session, parent: { pid: above!, start: start! } };
+  }
+
+  waiterUnbound(session: string, parent: { pid: number; start: string } | undefined): { why: string; ended?: true } | undefined {
+    const known = this.sessions.get(session);
+    if (known?.ended) return { why: `session ${session} has ended.`, ended: true };
+    const agent = known ? { pid: known.pid, start: known.start, agent: known.agent } : this.options.transcripts().cursors.get(session)?.watch;
+    if (!agent) return { why: `the hub knows no live session ${session} to bind it to.` };
+    if (!parent || parent.pid !== agent.pid || parent.start !== agent.start) return { why: `it isn't a child of session ${session}'s agent, process ${agent.pid} started ${agent.start}: its parent is ${parent ? `process ${parent.pid} started ${parent.start}` : 'gone'}.` };
+    if (manyThreads(agent.agent)) return { why: `its agent, process ${agent.pid}, is ${agent.agent}'s, which runs several threads, so no waiter is bound to one of them by that process.` };
+    return undefined;
   }
 
   /**

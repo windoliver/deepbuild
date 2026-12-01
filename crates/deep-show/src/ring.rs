@@ -712,7 +712,7 @@ impl Hub<'_> {
                                "command": b.command})
                     })
                     .collect();
-                json!({"bindings": bindings, "conflicts": self.reported_conflicts()})
+                json!({"bindings": bindings, "conflicts": self.reported_conflicts(), "chords": self.action_chords()})
             }
         }
     }
