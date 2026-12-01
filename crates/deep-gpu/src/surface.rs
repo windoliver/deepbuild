@@ -183,9 +183,7 @@ impl Handoff for Copy {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        device
-            .device
-            .poll(wgpu::PollType::wait_indefinitely())
+        crate::wait::poll(&device.device, "surface::finish")
             .map_err(|e| format!("read back: {e}"))?;
         rx.recv()
             .map_err(|_| "read back: no reply".to_string())?

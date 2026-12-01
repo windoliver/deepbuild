@@ -294,7 +294,7 @@ impl Spans {
         q.queue.submit([encoder.finish()]);
         let slice = q.read.slice(..bytes);
         slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = q.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = crate::wait::poll(&q.device, "spans::spans_ms");
         let spans: Option<Vec<[f64; 2]>> = slice.get_mapped_range().ok().map(|data| {
             data.as_chunks::<16>()
                 .0
@@ -471,7 +471,7 @@ mod tests {
         encoder.copy_buffer_to_buffer(&resolve, 0, &read, 0, 16);
         dev.queue.submit([encoder.finish()]);
         read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = crate::wait::poll(d, "spans::own");
         let data = read.slice(..).get_mapped_range().expect("mapped");
         let tick = |b: &[u8]| u64::from_le_bytes(b.try_into().expect("8 bytes")) as f64;
         let period = f64::from(dev.timestamps.period_ns.expect("timestamps"));
@@ -525,12 +525,18 @@ mod tests {
                 let _armed = spans.arm();
                 done_with(&spin(&dev, 16384, &heavy));
                 witness(&witnesses[0]);
-                let _ = dev.device.poll(wgpu::PollType::wait_indefinitely());
+                let _ = crate::wait::poll(
+                    &dev.device,
+                    "spans::a_span_holds_its_submission_and_not_the_gap_after_it",
+                );
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 done_with(&spin(&dev, 1, &light));
                 witness(&witnesses[1]);
             }
-            let _ = dev.device.poll(wgpu::PollType::wait_indefinitely());
+            let _ = crate::wait::poll(
+                &dev.device,
+                "spans::a_span_holds_its_submission_and_not_the_gap_after_it",
+            );
             let covered = spans.covered_ms().expect("the spans resolve");
             let (heavy, light) = (own(&dev, &heavy), own(&dev, &light));
             let took = heavy[1] - heavy[0];

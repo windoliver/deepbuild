@@ -222,9 +222,7 @@ pub fn draw(
     queue.submit([encoder.finish()]);
     let slice = out.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .map_err(|e| e.to_string())?;
+    deep_gpu::wait::poll(&device, "kit::draw")?;
     let data = slice.get_mapped_range().map_err(|e| e.to_string())?;
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {

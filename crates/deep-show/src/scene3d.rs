@@ -660,8 +660,8 @@ impl Gpu3 {
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        rx.recv().ok()?.ok()?;
+        let _ = deep_gpu::wait::poll(d, "scene3d::print");
+        rx.try_recv().ok()?.ok()?;
         let data = buffer.slice(..).get_mapped_range().ok()?;
         let w = (size[0] * 4) as usize;
         Some(

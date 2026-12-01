@@ -117,7 +117,7 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
         .filter(|s| s.len() == 2)
         .and_then(|s| Some([s[0].as_u64()? as u32, s[1].as_u64()? as u32]));
     let ui_thread = std::thread::current().name().unwrap_or("main").to_string();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let mut reached = Reached::default();
         if skips && unchecked(&device, &op, &mut reached).is_some() {
@@ -187,7 +187,7 @@ pub(super) fn check_parts(
     emit_options: deep_canvas_effects::emit::Options,
     check_options: check::CheckOptions,
 ) -> Value {
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let mut reached = Reached::default();
         let mut rows = Vec::new();

@@ -412,7 +412,7 @@ fn live(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let read = |app: &mut App, slot: Option<usize>| -> Option<Vec<u8>> {
         let slot = slot?;
         app.worker
-            .call(move |state| state.scene3d.as_ref()?.view.read(slot))
+            .run(move |state| state.scene3d.as_ref()?.view.read(slot))
     };
     let pixels = match &settled {
         Ok(Ok(slot)) => read(app, *slot),

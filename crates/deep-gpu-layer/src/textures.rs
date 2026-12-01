@@ -103,7 +103,9 @@ pub fn prepare(
                 std::env::temp_dir().join(format!("deep-gpu-map-{}-{key}", std::process::id()));
             let job = json!({"op": "transcode", "path": path, "role": role, "alpha_cutoff": of.cutoff,
                              "bc": cfg!(target_os = "macos") && of.block_format(), "out": out});
-            let reply = decoder(app)?.ask(&job);
+            let reply = decoder(app)?
+                .ask(&job)
+                .unwrap_or_else(|e| json!({"error": e}));
             let (Some(format), Some(size), Some(mips)) = (
                 reply["format"].as_str(),
                 crate::view3d::pair(&reply["size"]),

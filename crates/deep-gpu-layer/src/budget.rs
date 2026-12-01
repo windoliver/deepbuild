@@ -273,7 +273,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
         Err(e) => return e,
     };
     let planted = app.planted;
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let mut labels = Labels::new();
         let a = match admitted(&args, &mut labels) {
             Ok(a) => a,

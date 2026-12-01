@@ -653,9 +653,11 @@ impl Hub<'_> {
     /// the evidence store: its SHA-256.
     fn picture(&self, worker: &mut Helper, path: &Path, i: i64, size: [u16; 2]) -> Option<String> {
         let out = std::env::temp_dir().join(format!("deep-157-picture-{}-{i}", std::process::id()));
-        let reply = worker.ask(
-            &json!({"op": "decode", "path": path, "out": out, "frames": [i], "format": "bgra"}),
-        );
+        let reply = worker
+            .ask(
+                &json!({"op": "decode", "path": path, "out": out, "frames": [i], "format": "bgra"}),
+            )
+            .unwrap_or_else(|e| json!({"error": e}));
         let streams = reply
             .pointer("/decoded/streams")
             .and_then(Value::as_array)

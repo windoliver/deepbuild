@@ -95,6 +95,27 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
         probes: &Probes,
     ) -> Value {
+        crate::kit::waits::plant(self.scenario.module_planted.as_deref());
+        let reply = self.drawn_back_3d(session, rev, shown, t, size, probes);
+        match deep_gpu::wait::first_expired() {
+            Some(expired) => json!({
+                "rev": rev, "t": t, "outcome": "not_presented", "reason": "wait_expired",
+                "wait": &expired.wait, "thread": &expired.thread, "why": expired.to_string(),
+                "snapshots": [],
+            }),
+            None => reply,
+        }
+    }
+
+    fn drawn_back_3d(
+        &mut self,
+        session: &str,
+        rev: u64,
+        shown: &Value,
+        t: i64,
+        size: Option<[u16; 2]>,
+        probes: &Probes,
+    ) -> Value {
         if !probes.views.is_empty() {
             // A sheet of views draws through its own cameras: a camera or probes beside it ask
             // about one frame it doesn't draw.

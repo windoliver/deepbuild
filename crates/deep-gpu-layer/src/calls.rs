@@ -11,6 +11,23 @@ use crate::{
 
 impl App {
     pub(super) fn call(&mut self, out: &str, call: &Value) -> Value {
+        self.worker
+            .serve(call["call"].as_str().unwrap_or("unknown"));
+        if let Some(stopped) = self.stopped() {
+            return stopped;
+        }
+        let reply = self.dispatch(out, call);
+        self.stopped().unwrap_or(reply)
+    }
+
+    fn stopped(&self) -> Option<Value> {
+        if let Some(expired) = deep_gpu::wait::first_expired() {
+            return Some(refused("wait_expired", expired));
+        }
+        self.worker.dead().map(|why| refused("render_thread", why))
+    }
+
+    fn dispatch(&mut self, out: &str, call: &Value) -> Value {
         match call["call"].as_str() {
             Some("frames") => frames::call(self, out, call),
             Some("surface") => self.surface(),

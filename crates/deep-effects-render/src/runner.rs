@@ -540,7 +540,7 @@ pub fn dispatch(device: &deep_gpu::device::Device, c: &Compiled, inputs: &[Vec<u
     enc.copy_buffer_to_buffer(&out, 0, &back, 0, u64::from(n) * 4);
     device.queue.submit([enc.finish()]);
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "runner::dispatch");
     let words = back
         .slice(..)
         .get_mapped_range()

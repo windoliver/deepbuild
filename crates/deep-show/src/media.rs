@@ -314,7 +314,7 @@ impl Hub<'_> {
         }
         let h = slot.as_mut().expect("started");
         let at = std::time::Instant::now();
-        let answered = (h.ask(&job), h.pid);
+        let answered = (h.ask(&job).unwrap_or_else(|e| json!({"error": e})), h.pid);
         // #231: an asset's decode is reported, with the time it took.
         if role == DECODE_WORKER && matches!(job["op"].as_str(), Some("decode" | "transcode")) {
             let took = at.elapsed();

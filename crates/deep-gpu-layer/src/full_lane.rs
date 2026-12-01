@@ -68,7 +68,7 @@ fn adapter(app: &mut App) -> Option<Adapter> {
             return Some(configured.clone());
         }
     }
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         state.gpu.seam().map(|c| Adapter {
             name: c.adapter.name.clone(),
             driver: c.adapter.driver.clone(),
