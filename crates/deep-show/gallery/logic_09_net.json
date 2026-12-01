@@ -1,0 +1,18 @@
+{
+  "format": 1, "profile": "figure", "title": "Net: slide an input until the first output passes 1.9",
+  "description": "nn.mlp@1 runs a small network forward in binary32: four inputs, eight hidden units, two outputs, its weights a data asset of the interfaces pack. The slider sets the first input, the bar shows the first output, and an output above 1.9 wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"input": {"kind": "slider", "class": "document", "label": "First input", "role": "slider", "range": [-1, 1], "default": 0, "increment": 0.25}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "output": {"id": "output", "kind": "rect@1", "name": "First output", "order": "a1", "params": {"box": [40, 80, 8, 20], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "ecee2f477b4418129f48bc740b383c16b6ae1adea292faa1a18933a2e9b2fa3b", "links": [{"name": "mlp_ref@1.0.0", "asset": "ad2235b379030a7d8c4c79e43dadabc2c48aa9ead0e984b3e99f30d27b55c8e3"}], "reads": ["input"],
+      "assets": ["7843fc844787ff3e7ce3d2384987daa46b660405709f10981e98665e7bd7e53f"],
+      "writes": {"out": {"type": "f64", "count": 2}, "won": {"type": "i32"}, "step": {"type": "i32"}}
+    }}
+  },
+  "drivers": {"output_width": {"target": "items/output/params/box/2", "expr": "120 * o", "vars": {"o": "game.out[0]"}}},
+  "assets": {"game_program": {"sha256": "ecee2f477b4418129f48bc740b383c16b6ae1adea292faa1a18933a2e9b2fa3b", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

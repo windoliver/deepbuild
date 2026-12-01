@@ -194,6 +194,22 @@ const PACKS: &[(&str, Files)] = &[
             pack_file!("sense-1.0.0", "fixtures/sight_own.json"),
         ],
     ),
+    (
+        include_str!("../../../packs/references-1.0.0/pack.json"),
+        &[
+            pack_file!("references-1.0.0", "objects/physics2d_ref.wasm"),
+            pack_file!("references-1.0.0", "objects/rest_own.wasm"),
+            pack_file!("references-1.0.0", "fixtures/rest_own.json"),
+            pack_file!("references-1.0.0", "objects/fsm_ref.wasm"),
+            pack_file!("references-1.0.0", "objects/lamp_own.wasm"),
+            pack_file!("references-1.0.0", "fixtures/lamp_own.json"),
+            pack_file!("references-1.0.0", "objects/mlp_ref.wasm"),
+            pack_file!("references-1.0.0", "data/net-4-8-2.bin"),
+            pack_file!("references-1.0.0", "data/input-4.bin"),
+            pack_file!("references-1.0.0", "objects/forward_own.wasm"),
+            pack_file!("references-1.0.0", "fixtures/forward_own.json"),
+        ],
+    ),
 ];
 
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and

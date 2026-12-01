@@ -9,6 +9,13 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **What an example uses is read from its bytes.** `uses`. Each distinct `kind` of its document's items, and each export its stored program imports from `lib:<interface>` that a first-party interface declares. The grade is 1 for at most 3, 2 for at most 6, 3 for at most 10 and 4 for more, and a grade written in the index is never served.
 - **An installed example's assets come with it.** `crates/deep-show/src/kinds/ladder_files.rs`, `keep`. A document shown names its assets by hash; one the evidence store lacks and the installed gallery holds is put in the store first, so an example read from `deep_kinds` shows as it is.
 
+## The library examples
+
+- **One example a first-party interface, its exports called from its own source.** `logic_07` to `logic_16`. A library example's program imports its interface by name, `lib:<name>@<major>`, and its logic item links the library that implements it; the source is assembled into a relocatable object, kept beside it as the first examples' programs are. The mods.lib@1 and sense.lib@1 examples play their pack's own script of calls, one batch a press, since those interfaces take their tree and their plate from data assets.
+- **Three reference libraries in a pack of their own.** `packs/references-1.0.0`, written by `scripts/references-pack.mjs`. physics2d.lib@1, fsm@1 and nn.mlp@1 shipped with fixtures and planted libraries and no library a piece could link, so no example could call them. `physics2d_ref`, `fsm_ref` and `mlp_ref` follow each interface's rule in WebAssembly text and pass its fixtures. `packs/interfaces-1.0.0` is unchanged, since #3612 pins its check.
+- **A logic item's `lanes` and `separation` are fields of the kind.** `crates/deep-logic/src/module.rs`, `PARAMS`. The logic check read both and the kind declared neither, so a document that held one was refused before the check ran.
+- **A lane graph's floor paths go with the piece.** `crates/deep-logic/src/play.rs`, `piece_of`. A document's piece held its logic items only, so a lanes item's `graph.paths` named nothing; the path@1 items a lanes item names are now part of it, as their verbs and points.
+
 ## The corpus run
 
 - **`corpus_run` is a call of `deep-show run`.** `crates/deep-show/src/corpus_run.rs`. It plays each ladder example of the gallery in use in the scenario's first document, one after another, and answers one record a example in the listing's order. A record is a `corpus_runs` entry, so the same object goes before a listing.
@@ -25,4 +32,4 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 
 ## Delivered
 
-- Twelve first examples, `logic_01` to `logic_06` and `marks2d_01` to `marks2d_06`; the planted programs `ladder_grade_as_written`, `corpus_plays_nothing`, `ladder_smallest_by_number` and `web_systems_swapped`, and the build feature `test-ladder-kind`. Proof: `tests/acceptance/945/`.
+- Twenty-two examples, `logic_01` to `logic_16` and `marks2d_01` to `marks2d_06`, the first six of each module the first twelve; the pack `references@1.0.0`; the planted programs `ladder_grade_as_written`, `corpus_plays_nothing`, `ladder_smallest_by_number` and `web_systems_swapped`, and the build feature `test-ladder-kind`. Proof: `tests/acceptance/945/`.

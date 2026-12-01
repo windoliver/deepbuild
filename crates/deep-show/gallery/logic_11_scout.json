@@ -1,0 +1,22 @@
+{
+  "format": 1, "profile": "figure", "title": "Scout: walk the detector up to the cloaked unit",
+  "description": "sense.lib@1 works out each step what each side sees: fog cells, blips, ghosts of what was last seen, and which sides see each unit. Each press plays the next move of the sense pack's ghost script, the detector a metre nearer, and the fourth brings the cloaked unit inside its decloak radius, which wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"move": {"kind": "press", "class": "document", "label": "Move nearer", "role": "button", "keys": {"m": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "unit": {"id": "unit", "kind": "rect@1", "name": "Cloaked unit", "order": "a1", "params": {"box": [120, 50, 80, 80], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "16bf46033641456e5243748207a000cbefa57f51a613fbe097d7e574d89f14a1", "budget": {"fuel": 4000000, "memory": 4}, "links": [{"name": "sense.sight@1.0.0", "asset": "c3d3c48ce89f99bce6ee6e73c7b599529003baba401749492df1348c3586b723"}],
+      "reads": ["move"], "assets": ["3043a8266c044617068a1282d277361b30b7c87387be627388409b721294adce", "766e5a5351551d6c00b8c9cc5e7cec244e9ed8e244b86ec3480b8262899c5c2e"],
+      "writes": {
+        "blip": {"type": "i32", "count": 3}, "blip_pos": {"type": "vec2", "count": 3}, "fog": {"type": "i32", "count": 1024},
+        "ghost": {"type": "i32", "count": 6}, "ghost_kind": {"type": "i32", "count": 6}, "ghost_pos": {"type": "vec2", "count": 6},
+        "seen": {"type": "i32", "count": 3}, "won": {"type": "i32"}, "step": {"type": "i32"}
+      }
+    }}
+  },
+  "drivers": {"unit_seen": {"target": "items/unit/adjust/opacity", "expr": "0.2 + 0.8 * w", "vars": {"w": "game.won[0]"}}},
+  "assets": {"game_program": {"sha256": "16bf46033641456e5243748207a000cbefa57f51a613fbe097d7e574d89f14a1", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

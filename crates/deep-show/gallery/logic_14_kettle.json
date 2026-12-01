@@ -1,0 +1,45 @@
+{
+  "format": 1, "profile": "figure", "title": "Kettle: plug in, switch on, boil",
+  "description": "circuit@1 solves a mains circuit each step: a plug, a fuse, a switch and a kettle with a meter and a lead, a fault to an earthed case, and a doorbell on a cell. Plugging in and switching on wins once the meter has counted 4,800 J, and the fault blows the fuse.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "plug_in": {"kind": "slider", "class": "document", "role": "slider", "range": [0, 1], "default": 0, "increment": 1, "label": "Plug in"},
+    "kettle_on": {"kind": "slider", "class": "document", "role": "slider", "range": [0, 1], "default": 0, "increment": 1, "label": "Kettle on"},
+    "fault": {"kind": "slider", "class": "document", "role": "slider", "range": [0, 1], "default": 0, "increment": 1, "label": "Fault"},
+    "fuse_reset": {"kind": "slider", "class": "document", "role": "slider", "range": [0, 1], "default": 0, "increment": 1, "label": "Reset the fuse"}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "kettle": {"id": "kettle", "kind": "rect@1", "name": "Kettle", "order": "a1", "params": {"box": [120, 50, 80, 80], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "cd7a60bcb3f3b3bf6c57b55a048aca03f0be7a781c62d1629d033ef2fc59cbe1", "step_rate": 60, "budget": {"fuel": 10000000},
+      "links": [{"name": "circuit_ref@1.0.0", "asset": "eb0d2e910874a5ab415a8f797742724603f0b9452a8b66381c018e03a4cb5a18"}],
+      "reads": ["plug_in", "kettle_on", "fault", "fuse_reset"],
+      "writes": {
+        "v": {"type": "f64", "count": 7}, "i_rms": {"type": "f64", "count": 11}, "i": {"type": "f64", "count": 11},
+        "p": {"type": "f64", "count": 11}, "r": {"type": "f64", "count": 11}, "on": {"type": "i32", "count": 11},
+        "energy": {"type": "f64", "count": 11}, "kwh": {"type": "f64", "count": 11}, "drift": {"type": "f64", "count": 11},
+        "drift_x": {"type": "f64", "count": 11}, "won": {"type": "i32"}, "step": {"type": "i32"}
+      },
+      "circuit": {
+        "nodes": ["neutral", "live", "pin", "fused", "element", "case", "plus"],
+        "parts": [
+          {"id": "mains", "kind": "source_ac", "from": "neutral", "to": "live", "v_rms": 230, "f": 50},
+          {"id": "plug", "kind": "connector", "from": "live", "to": "pin", "closed_by": "plug_in"},
+          {"id": "fuse", "kind": "fuse", "from": "pin", "to": "fused", "rating": 13, "curve": "fast", "reset_by": "fuse_reset"},
+          {"id": "switch", "kind": "switch", "from": "fused", "to": "element", "closed_by": "kettle_on"},
+          {"id": "kettle", "kind": "load", "from": "element", "to": "neutral", "p_rated": 2400, "v_rated": 230},
+          {"id": "meter", "kind": "meter", "on": "kettle"},
+          {"id": "lead", "kind": "wire", "part": "kettle", "length": 1, "area": 1.5, "material": "copper"},
+          {"id": "fault", "kind": "fault", "from": "fused", "to": "case", "r": 1, "on_by": "fault"},
+          {"id": "earth", "kind": "resistor", "from": "case", "to": "neutral", "r": 0},
+          {"id": "cell", "kind": "source_dc", "from": "neutral", "to": "plus", "v": 12, "r_internal": 0.5},
+          {"id": "bell", "kind": "resistor", "from": "plus", "to": "neutral", "r": 23.5}
+        ]
+      }
+    }}
+  },
+  "drivers": {"kettle_heat": {"target": "items/kettle/adjust/opacity", "expr": "0.2 + 0.8 * min(1, e / 4800)", "vars": {"e": "game.energy[5]"}}},
+  "assets": {"game_program": {"sha256": "cd7a60bcb3f3b3bf6c57b55a048aca03f0be7a781c62d1629d033ef2fc59cbe1", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

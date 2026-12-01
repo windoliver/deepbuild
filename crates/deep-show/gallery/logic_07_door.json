@@ -1,0 +1,20 @@
+{
+  "format": 1, "profile": "figure", "title": "Door: open it, then walk through",
+  "description": "fsm@1 steps a table-driven state machine whose timers count steps: the open event takes the door from closed to opening, 30 steps later it is open, and 120 steps after that it closes again. Walking through while it is open wins, and walking into it ends the round.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "open": {"kind": "press", "class": "document", "role": "button", "label": "Open", "keys": {"o": 1}},
+    "walk": {"kind": "press", "class": "document", "role": "button", "label": "Walk", "keys": {"w": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "door": {"id": "door", "kind": "rect@1", "name": "Door", "order": "a1", "params": {"box": [130, 30, 60, 120], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "93d04810eb037a9f55a69b0f6dace8fcc77cb92b418c4e84bb22babbde308969", "links": [{"name": "fsm_ref@1.0.0", "asset": "341f2e05bb682d4781b223023f6e03386f35acc182e7716742d6ddfd00e9df83"}], "reads": ["open", "walk"],
+      "writes": {"state": {"type": "i32"}, "won": {"type": "i32"}, "bumped": {"type": "i32"}, "step": {"type": "i32"}}
+    }}
+  },
+  "drivers": {"door_shut": {"target": "items/door/adjust/opacity", "expr": "1 - 0.4 * s", "vars": {"s": "game.state[0]"}}},
+  "assets": {"game_program": {"sha256": "93d04810eb037a9f55a69b0f6dace8fcc77cb92b418c4e84bb22babbde308969", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

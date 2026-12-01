@@ -397,6 +397,474 @@
       }
     },
     {
+      "file": "logic_07_door.json",
+      "hash": "e86eb87af56735f00847c56bb9a340e6439dc7a47b9d620303f55f8df7df83fc",
+      "title": "Door: open it, then walk through",
+      "steps": 720,
+      "words": [
+        "door",
+        "machine",
+        "timer",
+        "fsm",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_07_door.wat",
+      "name": "logic_07_door",
+      "golden": {
+        "step": 120,
+        "deep_hash": {
+          "game": "360e4cdae5233703"
+        },
+        "frame": "eb1cd85a9865ef442252d7f3cb4ee3e7bbfd326e1dd4563ef600108212ebb841",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "through",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "open": [
+              [
+                1,
+                1
+              ]
+            ],
+            "walk": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_08_drop.json",
+      "hash": "bf55302fcb5ea67a985882d4f2015b6b2c784e2880eb9a45356167b4711dff4d",
+      "title": "Drop: let the box go over the target",
+      "steps": 720,
+      "words": [
+        "drop",
+        "physics",
+        "gravity",
+        "friction",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_08_drop.wat",
+      "name": "logic_08_drop",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "46c5c1ce7a1686f0"
+        },
+        "frame": "e03563d98ba1b1b9323060c11e7c40de9a78d2e14e92d986dbe83012837710ae",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "landed",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "drop": [
+              [
+                3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_09_net.json",
+      "hash": "01ff78df517f355c2c9807ae7cbb08fdf75ad15e214d4a4eb5d60cc1ce117f54",
+      "title": "Net: slide an input until the first output passes 1.9",
+      "steps": 720,
+      "words": [
+        "network",
+        "perceptron",
+        "weights",
+        "forward",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_09_net.wat",
+      "name": "logic_09_net",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "d53b174dbf87c97f"
+        },
+        "frame": "6b136a2b8b0359c5ad7b5cfc99758c536ee6e418d19ee1fc32ef8e2166ec1675",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "passed",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "input": [
+              [
+                2,
+                -0.5
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_10_orders.json",
+      "hash": "3e360421fc048c1d8edac10435d2206abe4233ecf2c96a6aed6462b8efcfaabb",
+      "title": "Orders: give the army its nine orders",
+      "steps": 720,
+      "words": [
+        "orders",
+        "modifiers",
+        "stats",
+        "units",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_10_orders.wat",
+      "name": "logic_10_orders",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "4946628dcdd81f62"
+        },
+        "frame": "6ede594e517b258e26c9cb9756a584633dcc8f5b8a40be45a39276665f65760b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "ordered",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "order": [
+              [
+                1,
+                1
+              ],
+              [
+                1.5,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                3.5,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                4.5,
+                1
+              ],
+              [
+                5.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_11_scout.json",
+      "hash": "eda9c7fa723dd06801eeafacf3864d9c7b76dddea0115204632cbf65c34d84a4",
+      "title": "Scout: walk the detector up to the cloaked unit",
+      "steps": 720,
+      "words": [
+        "scout",
+        "sight",
+        "fog",
+        "cloak",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_11_scout.wat",
+      "name": "logic_11_scout",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "88168d79c4740216"
+        },
+        "frame": "fde1ba0d965c0e77704b51f8ce9204b62e27b2268213715c73930cc08d9024b0",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "seen",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "move": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_12_gap.json",
+      "hash": "9657fef4244e175ad6f3eafe3fcdcca48be6cafc07b190e2dbbec69c8c80c2a8",
+      "title": "Gap: slow the follower down",
+      "steps": 720,
+      "words": [
+        "gap",
+        "separation",
+        "conflict",
+        "delay",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_12_gap.wat",
+      "name": "logic_12_gap",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "822b9b3466a63e6d"
+        },
+        "frame": "4afdc3b1410cf630f002f180aa2c6b25c21a09de2f5450e0461ed66bc1d1e579",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "clear",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "delay": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_13_line.json",
+      "hash": "7fa57f36bb0d97d846838700534509d0fe2543eabcfc21531fa5e10b80d3058e",
+      "title": "Line: release each part to the packer",
+      "steps": 720,
+      "words": [
+        "line",
+        "process",
+        "queue",
+        "conveyor",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_13_line.wat",
+      "name": "logic_13_line",
+      "golden": {
+        "step": 480,
+        "deep_hash": {
+          "game": "7fb61e6399fc486b"
+        },
+        "frame": "2a49c550f220be9b702820e2f1f619845c957e0ad5ae4ee95f83a7adc1199ce4",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "packed",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "release": [
+              [
+                2,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_14_kettle.json",
+      "hash": "23842090570cdaeda7765bfe1a216ebfd3fd62e2a3d3d07010ab3bd9ab0991b4",
+      "title": "Kettle: plug in, switch on, boil",
+      "steps": 720,
+      "words": [
+        "kettle",
+        "circuit",
+        "fuse",
+        "meter",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_14_kettle.wat",
+      "name": "logic_14_kettle",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "bf4ea1e6dd99b51d"
+        },
+        "frame": "e9117f99ee333b96991da55586234c9e03fe6209a452f188b87a9eb6fd53ec8f",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "boiled",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "plug_in": [
+              [
+                1,
+                1
+              ]
+            ],
+            "kettle_on": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_15_board.json",
+      "hash": "bdcc0aad6415db94df9170b097839b9b75a94204c51c0ed20933a7fe09aa263d",
+      "title": "Board: light the landing lamp",
+      "steps": 720,
+      "words": [
+        "board",
+        "breaker",
+        "transformer",
+        "changeover",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_15_board.wat",
+      "name": "logic_15_board",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "2e0b28bed7121455"
+        },
+        "frame": "c5640aaeb1cd03160274c3942b7dad26d589cc8f9c660ff96587ceadb694a35b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "lit",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "stairs": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_16_forklift.json",
+      "hash": "835f77a3938d7804c956ae36b94e81ab83712a0d11159fb3759d12724eeecce1",
+      "title": "Forklift: send a load to the rack",
+      "steps": 720,
+      "words": [
+        "forklift",
+        "lanes",
+        "route",
+        "lift",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_16_forklift.wat",
+      "name": "logic_16_forklift",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "d8a673bf78c6ecdf"
+        },
+        "frame": "54eb2bbf0e85ff4e224851d0cf1529ccb242213bcbb95de54a721c44acaccba1",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "delivered",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "send": [
+              [
+                1,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "marks2d_01_paddle.json",
       "hash": "d74eb4993cb4866b46a35bd64d81824c52a567b9c5d0b99bc8026575dc3aa714",
       "title": "Paddle: catch three falling stars",

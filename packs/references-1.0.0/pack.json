@@ -1,0 +1,114 @@
+{
+  "name": "references",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "Reference libraries (#945) for the first-party interfaces physics2d.lib@1, fsm@1 and nn.mlp@1: physics2d_ref, fsm_ref and mlp_ref, each WebAssembly text in src/ that follows its interface's rule, with a fixture of its own. Written by scripts/references-pack.mjs.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {},
+  "libs": {
+    "physics2d_ref@1.0.0": {
+      "asset": "c09aa28c62048608c56a05f8c3637072f9e44a9d77a0ee3720ef4e4957c5b5e7",
+      "exports": [
+        "world",
+        "body",
+        "step",
+        "x",
+        "y"
+      ],
+      "fixtures": [
+        "2b99769e9920e44a841a538ecdfda200ab8c66e8ac72255f2f9ac3d859b0dbfa"
+      ],
+      "implements": [
+        "physics2d.lib@1"
+      ]
+    },
+    "fsm_ref@1.0.0": {
+      "asset": "341f2e05bb682d4781b223023f6e03386f35acc182e7716742d6ddfd00e9df83",
+      "exports": [
+        "start",
+        "step"
+      ],
+      "fixtures": [
+        "ec7a7cc63befbae0629a8dadb45a9d4ebb21ba9161e8d810bafd9d6eabefc6db"
+      ],
+      "implements": [
+        "fsm@1"
+      ]
+    },
+    "mlp_ref@1.0.0": {
+      "asset": "ad2235b379030a7d8c4c79e43dadabc2c48aa9ead0e984b3e99f30d27b55c8e3",
+      "exports": [
+        "forward"
+      ],
+      "fixtures": [
+        "f8ef01bc95e2fc8b52cff507b97aa98690b9ede73ab546b8100e21414f80a596"
+      ],
+      "implements": [
+        "nn.mlp@1"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/physics2d_ref.wasm",
+      "sha256": "c09aa28c62048608c56a05f8c3637072f9e44a9d77a0ee3720ef4e4957c5b5e7",
+      "size": 579
+    },
+    {
+      "path": "objects/rest_own.wasm",
+      "sha256": "fc4ebc5891a8dcc6790c101182197b45c43e0c2bbf32bab07be07a653538cbf5",
+      "size": 531
+    },
+    {
+      "path": "fixtures/rest_own.json",
+      "sha256": "2b99769e9920e44a841a538ecdfda200ab8c66e8ac72255f2f9ac3d859b0dbfa",
+      "size": 981
+    },
+    {
+      "path": "objects/fsm_ref.wasm",
+      "sha256": "341f2e05bb682d4781b223023f6e03386f35acc182e7716742d6ddfd00e9df83",
+      "size": 283
+    },
+    {
+      "path": "objects/lamp_own.wasm",
+      "sha256": "5ede7834aac7b2ce2dbfd8700c02a3c4a882edf8d333356fa5b460c9cbb9573d",
+      "size": 324
+    },
+    {
+      "path": "fixtures/lamp_own.json",
+      "sha256": "ec7a7cc63befbae0629a8dadb45a9d4ebb21ba9161e8d810bafd9d6eabefc6db",
+      "size": 3293
+    },
+    {
+      "path": "objects/mlp_ref.wasm",
+      "sha256": "ad2235b379030a7d8c4c79e43dadabc2c48aa9ead0e984b3e99f30d27b55c8e3",
+      "size": 413
+    },
+    {
+      "path": "data/net-4-8-2.bin",
+      "sha256": "7843fc844787ff3e7ce3d2384987daa46b660405709f10981e98665e7bd7e53f",
+      "size": 248
+    },
+    {
+      "path": "data/input-4.bin",
+      "sha256": "78a9686f03da4c840d6fa7e21047af12c3bc99bc977e4486a76e1a3ea190e294",
+      "size": 16
+    },
+    {
+      "path": "objects/forward_own.wasm",
+      "sha256": "8524d84e2f3b84274ab7ea5accd8e663c9c765c20175e1e2229c6d750936e5aa",
+      "size": 290
+    },
+    {
+      "path": "fixtures/forward_own.json",
+      "sha256": "f8ef01bc95e2fc8b52cff507b97aa98690b9ede73ab546b8100e21414f80a596",
+      "size": 983
+    }
+  ]
+}

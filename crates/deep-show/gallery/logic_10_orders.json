@@ -1,0 +1,18 @@
+{
+  "format": 1, "profile": "figure", "title": "Orders: give the army its nine orders",
+  "description": "mods.lib@1 keeps stat modifiers on a tree of units: a hero's bonus reaches the units under it, a cap holds the archers, sets and timed bonuses come and go. Each press plays the next order of the modslib pack's script, the bar shows the swordsman's attack, and the ninth order wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"order": {"kind": "press", "class": "document", "label": "Next order", "role": "button", "keys": {"o": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "attack": {"id": "attack", "kind": "rect@1", "name": "Swordsman's attack", "order": "a1", "params": {"box": [40, 80, 8, 20], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "513b2e4ec0079edd8af3d84c2902982144740073ce3cd1cc0ad87d55b7633d78", "links": [{"name": "mods.tree@1.0.0", "asset": "5f3b8f4420a9235d947d177a74fd6ec45f981bfec9d4f6876b99dee710d94381"}], "reads": ["order"],
+      "assets": ["e24618a0803f99a2a6b17e34c704500fd7920300e158f456c2f3f8a0e182c679", "524c387b456d4911a8c5484e432ea2ca2244cf9a7ce854d698eb5f8ca623779b"],
+      "writes": {"totals": {"type": "f64", "count": 14}, "last": {"type": "i32"}, "won": {"type": "i32"}, "step": {"type": "i32"}}
+    }}
+  },
+  "drivers": {"attack_width": {"target": "items/attack/params/box/2", "expr": "8 + 10 * a", "vars": {"a": "game.totals[6]"}}},
+  "assets": {"game_program": {"sha256": "513b2e4ec0079edd8af3d84c2902982144740073ce3cd1cc0ad87d55b7633d78", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

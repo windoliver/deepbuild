@@ -1,0 +1,24 @@
+{
+  "format": 1, "profile": "figure", "title": "Drop: let the box go over the target",
+  "description": "physics2d.lib@1 steps boxes over flat ground: gravity, the ground taking a box's downward speed, friction. A carrier swings from side to side; the press lets a box go from it, and a box that comes to rest on the target wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"drop": {"kind": "press", "class": "document", "role": "button", "label": "Drop", "keys": {"d": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "target": {"id": "target", "kind": "rect@1", "name": "Target", "order": "a1", "params": {"box": [140, 164, 40, 6], "paint": {"fill": {"role": "muted"}}}},
+    "carrier": {"id": "carrier", "kind": "rect@1", "name": "Carrier", "order": "a2", "at": {"pos": [40, 14, 0]}, "params": {"box": [-14, -4, 28, 8], "paint": {"fill": {"role": "ink"}}}},
+    "box": {"id": "box", "kind": "rect@1", "name": "Box", "order": "a3", "at": {"pos": [0, 160, 0]}, "params": {"box": [-10, -10, 20, 20], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "ce0137ff5711b4fc36742f0a87890e78a9f0938d0e3be5b74b1c41b0e96dfde7", "links": [{"name": "physics2d_ref@1.0.0", "asset": "c09aa28c62048608c56a05f8c3637072f9e44a9d77a0ee3720ef4e4957c5b5e7"}], "reads": ["drop"],
+      "writes": {"carrier": {"type": "f64"}, "x": {"type": "f64"}, "y": {"type": "f64"}, "dropped": {"type": "i32"}, "won": {"type": "i32"}, "step": {"type": "i32"}}
+    }}
+  },
+  "drivers": {
+    "carrier_x": {"target": "items/carrier/at/pos/0", "expr": "40 * c", "vars": {"c": "game.carrier"}},
+    "box_x": {"target": "items/box/at/pos/0", "expr": "40 * x", "vars": {"x": "game.x"}},
+    "box_y": {"target": "items/box/at/pos/1", "expr": "164 - 28 * y - 10", "vars": {"y": "game.y"}},
+    "box_shown": {"target": "items/box/adjust/opacity", "expr": "d", "vars": {"d": "game.dropped[0]"}}
+  },
+  "assets": {"game_program": {"sha256": "ce0137ff5711b4fc36742f0a87890e78a9f0938d0e3be5b74b1c41b0e96dfde7", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}
