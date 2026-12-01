@@ -1,0 +1,9 @@
+{
+  "issue": 1584,
+  "criterion": "AC5",
+  "verdict": null,
+  "who": null,
+  "when": null,
+  "files": {},
+  "note": "No call recorded yet. A person fills this in once, on the pictures one check run of shown.test.ts wrote to $DA1584_SCREENS: verdict reads_well or reads_badly, who, when, and files with each file's name and SHA-256, run.json among them."
+}
