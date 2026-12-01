@@ -31,6 +31,8 @@ pub struct Action {
     pub control: String,
     pub action: Option<String>,
     pub args: String,
+    pub button: Option<String>,
+    pub mods: Vec<String>,
 }
 
 /// The classes a cell's value can hold.
@@ -319,6 +321,15 @@ impl Iface {
                     .and_then(Value::as_str)
                     .unwrap_or("none")
                     .to_string(),
+                button: a.get("button").and_then(Value::as_str).map(str::to_string),
+                mods: a
+                    .get("mods")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect(),
             });
         }
         Ok(Iface {
