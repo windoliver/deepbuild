@@ -14,7 +14,7 @@ cp.spawn = (file, args, options) => {
     import { createInterface } from 'node:readline';
     createInterface({ input: process.stdin }).on('line', (text) => {
       const input = JSON.parse(text);
-      process.stdout.write(JSON.stringify(input.world ? { ok: true } : { ok: true, reply: { revisions: [] } }) + '\\n');
+      process.stdout.write(JSON.stringify({ ...(process.env.DEEP_3824_CANVAS_NO_ID ? {} : { id: input.id }), ...(input.world ? { ok: true } : { ok: true, reply: { revisions: [] } }) }) + '\\n');
     });
   `], options);
 };

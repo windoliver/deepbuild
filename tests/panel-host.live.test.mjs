@@ -293,3 +293,61 @@ test('a ping is answered while the host is busy with a render', async () => {
     assert.ok((await session.next(5000))?.tree);
   } finally { await session.close(); }
 });
+
+const bare = (source) => {
+  const { bins } = spike();
+  const host = spawn(bins.host, ['serve', '--panel', writePanel(source), '--draw'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
+  return {
+    host,
+    next: async () => JSON.parse((await lines.next()).value),
+    send: (value) => host.stdin.write(`${JSON.stringify(value)}\n`),
+  };
+};
+
+test('a key the app forwards reaches the key handler of the panel element holding focus', async () => {
+  const { host, next, send } = bare(panel(
+    'div().size_full().track_focus(this.a).on_key_down((event) => { this.keys.push(event.key); }).child(`keys:${this.keys.join(",")}`).child(Button.new("go").w(100).h(40).child("go").on_click(() => this.a.focus()))',
+    'init(_props, cx) { this.keys = []; this.a = cx.focus_handle(); }',
+  ));
+  try {
+    assert.equal((await next()).ready, true);
+    send({ cmd: 'invalidate' });
+    assert.ok((await next()).tree);
+    send({ cmd: 'press', id: 'go', serial: 1 });
+    assert.deepEqual(await next(), { move: { serial: 1 } });
+    send({ granted: true });
+    assert.deepEqual(await next(), { pressed: true });
+    send({ cmd: 'key', key: 'x', serial: 2 });
+    assert.deepEqual(await next(), { keyed: true });
+    send({ cmd: 'invalidate' });
+    assert.match((await next()).tree, /keys:x/);
+  } finally { host.kill(); }
+});
+
+test('a key the host can\'t read is refused and the panel lives on', async () => {
+  const { host, next, send } = bare(panel('div().size_full().child("alive")'));
+  try {
+    assert.equal((await next()).ready, true);
+    send({ cmd: 'key', key: 'x-y', serial: 1 });
+    const refused = await next();
+    assert.equal(refused.keyed, false, JSON.stringify(refused));
+    send({ cmd: 'invalidate' });
+    assert.match((await next()).tree, /alive/);
+  } finally { host.kill(); }
+});
+
+test('a panel reads the record the app sends with an invalidation', async () => {
+  const { host, next, send } = bare(`import { View, div, needs_you } from "@deepbuild/panel";
+export default class P extends View {
+  render() { let asks; try { asks = needs_you().map((ask) => ask.question).join("|"); } catch { asks = "unread"; } return div().size_full().child(\`asks:\${asks}\`); }
+}
+`);
+  try {
+    assert.equal((await next()).ready, true);
+    send({ cmd: 'invalidate', record: { needs_you: [{ question: 'Ship 41?' }, { question: 'Ship 42?' }], sessions: [] } });
+    assert.match((await next()).tree, /asks:Ship 41\?\|Ship 42\?/);
+    send({ cmd: 'invalidate', record: { needs_you: [{ question: 'Ship 43?' }], sessions: [] } });
+    assert.match((await next()).tree, /asks:Ship 43\?/);
+  } finally { host.kill(); }
+});

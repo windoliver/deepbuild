@@ -22,6 +22,7 @@ use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
 
+pub(crate) mod actions;
 pub(crate) mod measure;
 
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
@@ -59,6 +60,7 @@ pub struct PanelScope {
     pub(crate) texts: Option<((String, u64), Vec<TextBox>)>,
     /// #1217: its measure tool, session state.
     pub(crate) measure: measure::Viewer,
+    pub(crate) actions: actions::Viewer,
 }
 
 /// #1498: a panel's text, as its scope reads it.
@@ -124,6 +126,7 @@ pub fn event(v: &Value) -> Option<Event> {
         // #542: a paste, and the input seam's test backend's input method.
         "paste" => Event::Paste(v.get("text")?.as_str()?.to_string()),
         "ime" => Event::Ime(v.get("marked")?.as_str()?.to_string()),
+        "pad" => actions::raw(v).pad.map(|_| Event::Pad)?,
         "control" => Event::Control {
             control: v.get("control")?.as_str()?.to_string(),
             value: v.get("value")?.clone(),
@@ -242,6 +245,7 @@ impl Hub<'_> {
                     join: Default::default(),
                     texts: None,
                     measure: Default::default(),
+                    actions: Default::default(),
                 },
             );
             let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
@@ -370,6 +374,9 @@ impl Hub<'_> {
         let Some((doc, _)) = self.panel_document(panel) else {
             return refused("not_presented");
         };
+        if matches!(event, Event::Pad) && g.synthetic {
+            return json!({"serial": null, "appended": []});
+        }
         // The router's serial, your latest input for the card's display, and the gesture a
         // pop-out needs (#400, #401). A key goes to the panel that holds keyboard focus.
         let (serial, reached) = self.route(panel, event);
@@ -423,6 +430,9 @@ impl Hub<'_> {
             Ok((false, appended)) => appended,
             Err(e) => return e,
         };
+        if let Some(reply) = self.action_input(panel, event, g, serial) {
+            return reply;
+        }
         if matches!(event, Event::Down { .. }) {
             match self.press_leaves_fields(panel, serial) {
                 Ok(c) => fielded.extend(c),
