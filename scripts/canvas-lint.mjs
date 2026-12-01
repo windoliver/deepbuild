@@ -54,13 +54,15 @@
 // Prints one line per finding and one PASS line on success; exits 1 on a finding, 2 when cargo can't run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, posix, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripRust } from './rust-source.mjs';
 
 const repo = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const configDir = join(repo, 'lint', 'canvas');
 const cratesList = 'lint/canvas/crates.json';
+const acceptedList = 'lint/canvas/accepted.json';
+const acceptable = ['a static item', 'a target predicate', 'a macro definition', 'a raw pointer'];
 const canvasPrefix = 'deep-canvas';
 // `fn_to_numeric_cast_any` refuses a function pointer cast to a number: a code address.
 const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];
@@ -70,6 +72,7 @@ const fixes = {
   finding: 'Route the math through the ops module on pinned libm in f64, take time from the input track, draw from the document seed through hash@1, iterate a BTreeMap or a sorted Vec, and keep state out of statics.',
   unlisted: `Audit the crate's source at the resolved version, then add it to ${cratesList} with that version, its equivalence class (what of its output a check could read) and why it's needed.`,
   stale: `Remove the ${cratesList} entry, or make a scope crate depend on it.`,
+  accepted: `Give each ${acceptedList} entry the count the scan finds in its file, or remove it. A new finding is fixed in the code; the owner alone accepts one.`,
   bumped: `Audit the crate's source at the resolved version and set the ${cratesList} entry's version to it, or pin the dependency back to the listed version.`,
   split: 'Pin every crate in scope to the one listed version of the dependency.',
   config: `Repair ${cratesList}: a JSON object mapping each crate name to { "version": "<exact resolved version>", "class": "…", "why": "…" }.`,
@@ -104,6 +107,27 @@ function cargo(cargoArgs) {
   return result;
 }
 
+function readAccepted() {
+  let accepted;
+  try {
+    accepted = JSON.parse(readFileSync(join(root, acceptedList), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { accepted: {} };
+    return { error: `${acceptedList}: ${error.code ? `cannot be read (${error.code})` : error.message}` };
+  }
+  if (!accepted || typeof accepted !== 'object' || Array.isArray(accepted)) return { error: `${acceptedList} is not an object` };
+  for (const [file, entries] of Object.entries(accepted)) {
+    if (!Array.isArray(entries) || !entries.length) return { error: `${acceptedList}: ${file} has no entries` };
+    for (const entry of entries) {
+      if (!acceptable.includes(entry?.finding)) return { error: `${acceptedList}: ${file} accepts ${JSON.stringify(entry?.finding)}, which is none of ${acceptable.join(', ')}` };
+      if (!Number.isInteger(entry.count) || entry.count < 1) return { error: `${acceptedList}: ${file} gives ${entry.finding} no count` };
+      if (typeof entry.why !== 'string' || !entry.why.trim()) return { error: `${acceptedList}: ${file} gives ${entry.finding} no why` };
+    }
+    if (new Set(entries.map((entry) => entry.finding)).size !== entries.length) return { error: `${acceptedList}: ${file} names one finding twice` };
+  }
+  return { accepted };
+}
+
 function readList() {
   let list;
   try {
@@ -115,8 +139,11 @@ function readList() {
     return { error: `${cratesList}: ${error.code ? `cannot be read (${error.code})` : error.message}` };
   }
   if (!list || typeof list !== 'object' || Array.isArray(list)) return { error: `${cratesList} is not an object` };
-  for (const [name, entry] of Object.entries(list))
-    for (const field of ['version', 'class', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) return { error: `${cratesList}: ${name} has no ${field}` };
+  for (const [name, entry] of Object.entries(list)) {
+    const several = Array.isArray(entry?.versions) && entry.versions.length > 1 && entry.versions.every((version) => typeof version === 'string' && version.trim()) && new Set(entry.versions).size === entry.versions.length;
+    if (entry?.versions !== undefined && (!several || entry.version !== undefined)) return { error: `${cratesList}: ${name} gives versions, which is two or more different versions and no version beside them` };
+    for (const field of several ? ['class', 'why'] : ['version', 'class', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) return { error: `${cratesList}: ${name} has no ${field}` };
+  }
   return { list };
 }
 
@@ -156,10 +183,24 @@ function readScope(list) {
     }
   };
   for (const id of marked) walk(id);
+  const shipped = new Set();
+  for (const pkg of metadata.packages) {
+    if (pkg.source) continue;
+    const named = new Map(pkg.dependencies.map((dep) => [dep.rename ?? dep.name, dep.name]));
+    for (const dep of pkg.dependencies) if (dep.kind !== 'dev') for (const feature of dep.features) shipped.add(`${dep.name}/${feature}`);
+    for (const [feature, enables] of Object.entries(pkg.features)) {
+      if (feature.startsWith('test-')) continue;
+      for (const on of enables) {
+        const [dep, of] = on.replace('?/', '/').split('/');
+        shipped.add(of ? `${named.get(dep) ?? dep}/${of}` : `${pkg.name}/${on}`);
+      }
+    }
+  }
   const scope = [...closure].map((id) => {
     const pkg = packages.get(id);
     return {
       name: pkg.name,
+      testFeatures: Object.keys(pkg.features).filter((feature) => feature.startsWith('test-') && !shipped.has(`${pkg.name}/${feature}`)),
       member: members.has(id),
       root: dirname(pkg.manifest_path),
       // The names this crate reaches the libm package by: `libm`, or a Cargo rename (`math = { package = "libm" }`).
@@ -189,8 +230,12 @@ function readScope(list) {
 // or a Cargo rename) is a finding. A text scan, since clippy's disallowed paths can't be scoped to
 // a file. A build script is refused outright: its output and its build dependencies compile into
 // the crate, and neither clippy nor this scan reads them.
+let tracked = null;
+let accepted = {};
+const met = new Set();
+
 function scanLibm(scope) {
-  for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps } of scope) {
+  for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps, testFeatures } of scope) {
     if (buildScript) report('FAIL', `${name} has a build script, whose generated code and build dependencies the lint can't read`, fixes.build);
     if (procMacro) report('FAIL', `${name} is a procedural macro crate, whose expansion the scan never reads`, fixes.macro);
     for (const dep of targetDeps) report('FAIL', `${name} depends on ${dep.rename ?? dep.name}${dep.rename ? ` (${dep.name})` : ''} only under ${dep.target}, so what it compiles with differs per platform`, fixes.target);
@@ -235,8 +280,8 @@ function scanLibm(scope) {
     };
     // `static_mut_refs` catches a reference to a mutable static, not its declaration or a direct
     // read or write, and an atomic, a lock, a cell or a thread local counts with neither `mut`
-    // nor `unsafe`, so every static declaration is refused, wherever it sits: an address state a
-    // check could carry between runs. A `const` and the `'static` lifetime stay.
+    // nor `unsafe`, so a static declaration is refused, wherever it sits: state a check could carry
+    // between runs. A `const`, `'static` and a cache that declares its bounds (cache-lint.mjs) stay.
     const staticItem = /(?<!')\bstatic\b|\bthread_local\s*!/g;
     // `unsafe` is what lets a transmute of a reference, a union read or a pointer dereference
     // compile, each an address with no pointer token to match; a check needs none of it.
@@ -346,6 +391,26 @@ function scanLibm(scope) {
       if (!inside(real)) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: outside the crate, or under its target/ directory`, fixes.include);
       else if (!real.endsWith('.rs')) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: not a .rs file`, fixes.include);
     }
+    const versioned = (from, literal, target) => {
+      if (resolve(realpathSync(dirname(from)), JSON.parse(literal)) !== target) return false;
+      tracked ??= new Set((spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).stdout ?? '').split('\0').filter(Boolean));
+      const top = realpathSync(root);
+      return target.startsWith(top + sep) && tracked.has(toPosix(relative(top, target)));
+    };
+    const cfgTest = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*/g;
+    const visible = '(?:pub(?:\\s*\\([^)]*\\))?\\s+)?';
+    const testModules = [];
+    for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile() || !file.name.endsWith('.rs')) continue;
+      const path = join(file.parentPath ?? file.path, file.name);
+      if (toPosix(relative(crateRoot, path)).startsWith('target/')) continue;
+      const code = stripRust(readFileSync(path, 'utf8'));
+      const home = /^(?:lib|main|mod)\.rs$/.test(file.name) ? dirname(path) : join(dirname(path), file.name.slice(0, -3));
+      for (const match of code.matchAll(cfgTest)) {
+        const name = new RegExp(`^${visible}mod\\s+(\\w+)\\s*;`).exec(code.slice(match.index + match[0].length))?.[1];
+        if (name) testModules.push(join(home, name));
+      }
+    }
     for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
       const path = join(file.parentPath ?? file.path, file.name);
       const inCrate = toPosix(relative(crateRoot, path));
@@ -359,10 +424,37 @@ function scanLibm(scope) {
       };
       // The blanked text has the source's length, so an index in it reads the source too.
       const code = stripRust(source);
+      const held = new Map();
+      const hold = (finding, message, fix) => held.set(finding, [...(held.get(finding) ?? []), [message, fix]]);
       // A macro defined in scope expands to code the scan never reads: `cfg!($p)` names no
       // predicate where the scan looks, and `platform!(unix)` holds no `cfg`.
-      for (const match of code.matchAll(macroDefinition)) report('FAIL', `${where(match.index)} a macro definition, whose expansion the scan never reads`, fixes.finding);
-      for (const match of code.matchAll(staticItem)) report('FAIL', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
+      for (const match of code.matchAll(macroDefinition)) hold('a macro definition', `${where(match.index)} a macro definition, whose expansion the scan never reads`, fixes.finding);
+      const lines = source.split('\n');
+      const boundedCache = (index) => {
+        if (/^static\s+mut\b/.test(code.slice(index, index + 16))) return false;
+        let at = source.slice(0, index).split('\n').length - 1;
+        const run = [lines[at]];
+        while (at > 0 && /^\s*(?:\/\/|#\[|thread_local\s*!\s*\{\s*$)/.test(lines[at - 1])) run.push(lines[--at]);
+        return run.some((line) => {
+          const bounds = line.match(/\/\/\/?\s*cache:\s*(.*)$/)?.[1].split(',').map((part) => part.trim()) ?? [];
+          return bounds.some((part) => /^entries\s+\S/.test(part)) && bounds.some((part) => /^bytes\s+\S/.test(part));
+        });
+      };
+      const tests = testModules.some((module) => path === `${module}.rs` || path.startsWith(module + sep)) ? [[0, code.length]] : [];
+      for (const match of code.matchAll(cfgTest)) {
+        const from = match.index + match[0].length;
+        const block = new RegExp(`^${visible}mod\\s+\\w+\\s*\\{`).test(code.slice(from));
+        if (!block && !new RegExp(`^${visible}(?:const|static|use|type)\\b`).test(code.slice(from))) continue;
+        let end = from;
+        for (let depth = 0; end < code.length; end++) {
+          if ('([{'.includes(code[end])) depth++;
+          else if (')]}'.includes(code[end]) && --depth === 0 && block) break;
+          else if (code[end] === ';' && depth === 0 && !block) break;
+        }
+        tests.push([match.index, end + 1]);
+      }
+      const inTest = (index) => tests.some(([start, end]) => index >= start && index < end);
+      for (const match of code.matchAll(staticItem)) if (!boundedCache(match.index) && !inTest(match.index)) hold('a static item', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
       for (const match of code.matchAll(unsafeCode)) report('FAIL', `${where(match.index)} unsafe code, whose reads (an address, a transmute, a union) the scan can't bound`, fixes.finding);
       for (const match of code.matchAll(unionDecl)) report('FAIL', `${where(match.index)} a union, whose fields alias one address`, fixes.finding);
       for (const match of code.matchAll(foreignBlock)) report('FAIL', `${where(match.index)} a foreign function block, which can import the platform's math library`, fixes.libm);
@@ -375,16 +467,19 @@ function scanLibm(scope) {
       }
       for (const match of code.matchAll(ambientModule)) {
         const [module, item] = match[1] ? [match[1], match[2]] : [match[3], match[4]];
-        if (!ownInput(module, item, { binary, integrationTest })) report('FAIL', `${where(match.index)} the ${module} module, ambient input a check never reads`, fixes.finding);
+        if (!ownInput(module, item, { binary, integrationTest }) && !(module === 'thread' && inTest(match.index))) report('FAIL', `${where(match.index)} the ${module} module, ambient input a check never reads`, fixes.finding);
       }
-      for (const match of code.matchAll(targetPredicate)) report('FAIL', `${where(match.index)} a target predicate (${match[0]}), code that computes differently per platform`, fixes.finding);
+      for (const match of code.matchAll(targetPredicate)) hold('a target predicate', `${where(match.index)} a target predicate (${match[0]}), code that computes differently per platform`, fixes.finding);
       for (const match of code.matchAll(cfgCall)) {
         const tokens = macroTokens(code, match.index + match[0].length - 1);
         const family = familyPredicate.exec(tokens);
-        if (family) report('FAIL', `${where(match.index)} a target predicate (${family[1]}), code that computes differently per platform`, fixes.finding);
+        if (family) hold('a target predicate', `${where(match.index)} a target predicate (${family[1]}), code that computes differently per platform`, fixes.finding);
         const predicate = match[0].includes('_attr') ? cfgPredicate(tokens) : tokens;
-        const other = [...predicate.matchAll(predicateName)].map((name) => name[0]).find((name) => !predicateWord.test(name));
-        if (other) report('FAIL', `${where(match.index)} a build predicate (${other}), code that computes differently per build`, fixes.finding);
+        const others = [...predicate.matchAll(predicateName)].map((name) => name[0]).filter((name) => !predicateWord.test(name));
+        const open = match.index + match[0].length - 1;
+        const features = [...source.slice(open, open + tokens.length).matchAll(/\bfeature\s*=\s*"([^"]*)"/g)].map((feature) => feature[1]);
+        const testBuild = others.every((name) => name === 'feature') && features.length === others.length && features.every((feature) => testFeatures.includes(feature));
+        if (others.length && !testBuild) report('FAIL', `${where(match.index)} a build predicate (${others[0]}), code that computes differently per build`, fixes.finding);
       }
       for (const match of code.matchAll(debugAssert)) report('FAIL', `${where(match.index)} debug_assert!, a check that runs in one build and not the other`, fixes.finding);
       for (const match of code.matchAll(pointerWidth)) report('FAIL', `${where(match.index)} the pointer width (${match[0].replace(/\s+/g, '')}), 32 on wasm32 and 64 on the reference Macs`, fixes.finding);
@@ -394,7 +489,12 @@ function scanLibm(scope) {
         if (integrationTest && match[1] === 'env' && binaryHandle.test(macroTokens(source, match.index + match[0].length - 1))) continue;
         report('FAIL', `${where(match.index)} the ${match[1]}! macro, the building machine's environment compiled into the check`, fixes.finding);
       }
-      for (const match of code.matchAll(rawPointer)) report('FAIL', `${where(match.index)} a raw pointer (${match[0].replace(/\s+/g, '')}), an address that differs per process and target`, fixes.finding);
+      for (const match of code.matchAll(rawPointer)) hold('a raw pointer', `${where(match.index)} a raw pointer (${match[0].replace(/\s+/g, '')}), an address that differs per process and target`, fixes.finding);
+      for (const [finding, messages] of held) {
+        const file = relativeFile(path);
+        if (accepted[file]?.find((entry) => entry.finding === finding)?.count === messages.length) met.add(`${file} ${finding}`);
+        else for (const [message, fix] of messages) report('FAIL', message, fix);
+      }
       for (const match of code.matchAll(rootAlias)) report('FAIL', `${where(match.index)} an alias of ${match[1]}, which would hide its modules from the scan`, fixes.finding);
       for (const match of code.matchAll(rootGroup)) {
         if (selfAlias.test(macroTokens(code, match.index + match[0].length - 1))) report('FAIL', `${where(match.index)} an alias of ${match[1]}, which would hide its modules from the scan`, fixes.finding);
@@ -417,7 +517,7 @@ function scanLibm(scope) {
         let target = null;
         try { target = literal && realpathSync(join(dirname(path), JSON.parse(literal))); } catch { target = null; }
         if (data) {
-          if (!target || !inside(target)) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
+          if (!target || (!inside(target) && !inTest(match.index) && !versioned(path, literal, target))) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
         } else if (!target || !inside(target) || !target.endsWith('.rs')) report('FAIL', `${where(match.index)} ${kind} of source the lint can't read`, fixes.include);
         // The privileged file compiled again under another module would be a second ops module.
         else if (target === join(crateReal, opsFile)) report('FAIL', `${where(match.index)} ${kind} of the ops module, which is compiled once as src/ops.rs`, fixes.include);
@@ -449,9 +549,12 @@ function checkList(thirdParty, list) {
   for (const [name, resolved] of [...byName].sort(([a], [b]) => a.localeCompare(b))) {
     resolved.sort((a, b) => a.version.localeCompare(b.version, 'en', { numeric: true }));
     const [{ version, via }] = resolved;
-    if (resolved.length > 1) report('FAIL', `${name} is resolved at ${resolved.map((entry) => `${entry.version} for ${entry.via}`).join(' and ')}, but the listing audits one version`, fixes.split);
+    const audited = Object.hasOwn(list, name) ? list[name].versions ?? [list[name].version] : [];
+    const each = audited.length === resolved.length && resolved.every((entry) => audited.includes(entry.version));
+    if (resolved.length > 1 && !each) report('FAIL', `${name} is resolved at ${resolved.map((entry) => `${entry.version} for ${entry.via}`).join(' and ')}, but the listing audits ${audited.length > 1 ? audited.join(' and ') : 'one version'}`, fixes.split);
+    else if (resolved.length > 1) continue;
     else if (!Object.hasOwn(list, name)) report('FAIL', `${via} depends on ${name} ${version}, which ${cratesList} doesn't list`, fixes.unlisted);
-    else if (list[name].version !== version) report('FAIL', `${name} is listed at ${list[name].version}, but ${version} is resolved for ${via}; the listing audited another version`, fixes.bumped);
+    else if (!each) report('FAIL', `${name} is listed at ${audited.join(' and ')}, but ${version} is resolved for ${via}; the listing audited another version`, fixes.bumped);
   }
   // The list describes the linted tree's closure, so an entry no scope crate depends on is stale.
   for (const name of Object.keys(list))
@@ -507,14 +610,23 @@ function clippyRun(cargoArgs, base, own = null) {
 try {
   if (!existsSync(join(root, 'Cargo.toml'))) throw Error(`${root} has no Cargo.toml`);
   const { list, error } = readList();
+  const listing = readAccepted();
+  accepted = listing.accepted ?? {};
   const { crates, scope, thirdParty } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
+  if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
   else {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
+    let lines = 0;
+    for (const [file, entries] of Object.entries(accepted))
+      for (const { finding, count } of entries) {
+        if (met.has(`${file} ${finding}`)) lines += count;
+        else report('FAIL', `${acceptedList} accepts ${count} of "${finding}" in ${file}, which is not what the scan finds there`, fixes.accepted);
+      }
     runClippy(scope);
-    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')}), ${plural(thirdParty.size, 'third-party crate')} listed`);
+    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')}), ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
   }
 } catch (error) {
   report('BLOCKED', error.message, fixes.cargo);

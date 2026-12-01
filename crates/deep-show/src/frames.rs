@@ -557,6 +557,13 @@ impl<'a> Hub<'a> {
             let shown = crate::entries::shown_of(doc, d.map(|d| &d.frame), d.map(|d| &*d.runs));
             reply["shown"] = Value::Object(shown);
         }
+        if let (false, Some(doc)) = (
+            e.rows.is_empty(),
+            document.as_ref().and_then(Value::as_object),
+        ) {
+            let planted = self.scenario.module_planted.as_deref();
+            reply["rows"] = deep_canvas_marks::find::drawn_rows(doc, t, &e.rows, planted);
+        }
         let drawing = drawing.filter(|_| e.pixels);
         reply["hashes"] = json!(self
             .sched

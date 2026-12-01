@@ -8,6 +8,7 @@ use deep_canvas::registry::{LightQuery, LightSums};
 use deep_gpu::device::Device;
 
 use crate::{read_back, IDS, LINEAR};
+use deep_gpu::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("exposure.wgsl");
 pub const EXPOSURE_PASS: &str = "scene3d.exposure";
@@ -222,7 +223,7 @@ impl Reducer {
                         }
                     }),
                 });
-                pass.set_pipeline(&self.pipeline);
+                pass.uses(&self.pipeline);
                 pass.set_bind_group(0, &bind, &[]);
                 pass.dispatch_workgroups(groups, 1, 1);
             }
