@@ -251,10 +251,64 @@ impl World2 {
     }
 
     pub(crate) fn step(&mut self) {
+        #[cfg(feature = "test-nan-plant")]
+        self.plant_nan();
         let before = self.before();
         self.world.step();
         self.step += 1;
         self.last = self.gather(&before);
+        let faults = self.nan_faults();
+        self.last.extend(faults);
+    }
+
+    /// #3443: a `fault {kind: nan}` for each body the engine disabled in the last step for a state
+    /// no longer finite, as the 3D world writes them (`Rapier::nan_faults`).
+    fn nan_faults(&self) -> Vec<Raw> {
+        let q = self.world.quarantine();
+        if q.bodies().is_empty() && q.colliders().is_empty() {
+            return Vec::new();
+        }
+        let fault = |id: &String, a_use| Raw {
+            kind: code("fault").expect("a physics kind"),
+            a: id.clone(),
+            a_use,
+            b: None,
+            b_use: None,
+            payload: Payload::Fault { kind: "nan" },
+        };
+        let mut out = Vec::new();
+        for (id, h) in &self.bodies {
+            let colliders = self.world.bodies[*h].colliders().iter().enumerate();
+            let uses: Vec<u32> = colliders
+                .filter(|(_, c)| q.colliders().contains(*c))
+                .map(|(i, _)| i as u32)
+                .collect();
+            if uses.is_empty() && q.bodies().contains(h) {
+                out.push(fault(id, None));
+            }
+            out.extend(uses.into_iter().map(|u| fault(id, Some(u))));
+        }
+        out
+    }
+
+    /// #3443's test build: as step 11 starts, body `nan_velocity`'s linear velocity goes
+    /// non-finite and body `nan_shape`'s shape use 1 becomes a disc of non-finite radius.
+    #[cfg(feature = "test-nan-plant")]
+    fn plant_nan(&mut self) {
+        if self.step != 10 {
+            return;
+        }
+        for (id, h) in &self.bodies {
+            if id == "nan_velocity" {
+                let v = Vector::new(f32::NAN, 0.0);
+                self.world.bodies[*h].set_linvel(v, true);
+            }
+            if id == "nan_shape" {
+                if let Some(c) = self.world.bodies[*h].colliders().get(1).copied() {
+                    self.world.colliders[c].set_shape(SharedShape::ball(f32::NAN));
+                }
+            }
+        }
     }
 
     pub(crate) fn read(&self) -> State {
