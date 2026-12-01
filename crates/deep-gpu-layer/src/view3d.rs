@@ -804,9 +804,7 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
-                            frame,
-                        )])),
+                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(frame)])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -822,9 +820,9 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(crate::window::RenderImage::new([
-                                    image::Frame::new(image),
-                                ])),
+                                image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
+                                    image,
+                                )])),
                             })
                         }),
                     );
