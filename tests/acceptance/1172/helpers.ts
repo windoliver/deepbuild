@@ -15,7 +15,7 @@ import { inflateSync } from 'node:zlib';
 import { afterAll, expect } from 'vitest';
 import { askSources, openAsks } from '../../../packages/asks/src/index.ts';
 import { openRecord } from '../../../packages/record/src/index.ts';
-import { cleanup, childEnv, CLI, hookRequest, installedRoot, makeHome, newSession, NODE, openAs, own, REPO, result, sendHook, sleep, startHub, tempDir, tokenOf, ulid, type Conn, type Hub, type Session } from '../16/helpers.ts';
+import { cleanup, childEnv, CLI, hookRequest, installedRoot, makeHome, newSession, NODE, openAs, own, REPO, result, sendHook, sleep, startHub, tempDir, appTokenOf, ulid, type Conn, type Hub, type Session } from '../16/helpers.ts';
 import { withDeclared } from '../declared.ts';
 
 export { sleep, tempDir, type Hub };
@@ -404,7 +404,7 @@ export async function makeWorld(): Promise<World> {
   const file = join(dir, 'world.json');
   writeFileSync(file, JSON.stringify({ window: [REFERENCE.width, REFERENCE.height], panels: { 'session-page': { rect: [260, 0, 1252, 862] } } }));
   const hub = await startHub({ home, env: { DEEP_HUB_TEST_CONFIRM: confirm, DEEP_HUB_TEST_SHOW: file } });
-  const app = await openAs(hub.socket, 'app', tokenOf(root));
+  const app = await openAs(hub.socket, 'app', appTokenOf(root));
   // The canvas core knows a session once the hub has it live: its SessionStart hook, as the agent's would send it.
   // Its process is a stand-in of its own, so no `deep` command a test runs counts as inside an agent's process tree.
   for (const s of seeded.sessions) {

@@ -121,6 +121,7 @@ export interface Root {
   ledger: string;
   evidence: string;
   token: string;
+  appToken: string;
   spool: string;
   lock: string;
   /** The runs the supervisor started and hasn't seen finish durably, so a restart can stop and rerun them. */
@@ -149,6 +150,7 @@ export function rootOf(dir: string): Root {
     ledger: join(at, 'ledger.db'),
     evidence: join(at, 'evidence'),
     token: join(at, 'control.token'),
+    appToken: join(at, 'app', 'hub.token'),
     spool: join(at, 'spool'),
     lock: join(at, 'hub-lock.sqlite'),
     runs: join(at, 'runs.json'),

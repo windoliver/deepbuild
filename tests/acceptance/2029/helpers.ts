@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { canonicalize, getSchema, listSchemas, type JsonValue } from '../../../packages/contracts/src/index.ts';
 import {
   allEvents, childEnv, cleanup as cleanup16, control, hookRequest, makeHome, newSession, NODE, openAs, own, REPO, run, sendHook, sleep, startHub, stopHub,
-  tempDir, tokenOf, type Ev, type HookResult, type Hub, type Line, type Session,
+  tempDir, appTokenOf, type Ev, type HookResult, type Hub, type Line, type Session,
 } from '../16/helpers.ts';
 
 export { sleep, stopHub, type Ev, type Hub };
@@ -442,7 +442,7 @@ export async function allowOnCard(w: World, h: Held, steps?: number[]): Promise<
   const params: Line = { ask: h.ask, option: String(allow.id), plan_hash: h.card.plan?.hash ?? null, token: `click-${randomBytes(8).toString('hex')}`, ...(steps ? { steps } : {}) };
   const signed = { device: device.id, method: 'ask.answer', hub: device.hub, at: Date.now(), once: randomBytes(18).toString('base64url'), params: createHash('sha256').update(canonicalize(params as JsonValue)).digest('hex') };
   const sig = sign(null, canonicalize(signed as JsonValue), device.key).toString('base64url');
-  const conn = await openAs(w.hub.socket, 'app', tokenOf(w.hub.root));
+  const conn = await openAs(w.hub.socket, 'app', appTokenOf(w.hub.root));
   try {
     const reply = await conn.call('ask.answer', { ...params, signature: { signed, sig } }, 3 * MINUTE);
     if (reply.error) blocked(`the card's allow of ${h.ask} was refused: ${JSON.stringify(reply.error)}`);

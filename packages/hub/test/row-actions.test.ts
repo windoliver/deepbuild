@@ -53,7 +53,7 @@ it('records Later an hour before the ask\'s default and Pause on the session, fr
       const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
       const cli = await connect(join(root, 'hub.sock'), token, 'cli');
       await expect(cli('ask.later', { ask: `ask:${askId}` }), 'Later is the app\'s').rejects.toThrow();
-      const app = await connect(join(root, 'hub.sock'), token, 'app');
+      const app = await connect(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
       await app('ask.later', { ask: `ask:${askId}` });
       await app('session.pause', { session: id });
       const later = db.prepare("SELECT subject, data FROM events WHERE kind = 'ask.later'").all() as { subject: string; data: string }[];
