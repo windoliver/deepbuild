@@ -560,6 +560,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
+        "export_plan" => return Some(Call::ExportPlan),
         "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
@@ -2019,7 +2020,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_input::module::module(),
             deep_canvas_export::module::module(),
         ]);
-        out.extend(physics::module().into_iter().chain(net::module()));
+        out.extend(geometry::with_popup(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest
@@ -2093,6 +2094,18 @@ fn modules(set: BuildSet) -> Vec<Module> {
             gone.extend(more);
         }
         out.retain(|m| !gone.contains(&m.manifest.name));
+    }
+    #[cfg(feature = "test-export-needs-scene3d")]
+    for m in &mut out {
+        if m.manifest.name == "export" {
+            m.manifest.depends_on.insert(
+                "scene3d".into(),
+                deep_canvas::registry::Dependency {
+                    range: deep_canvas::registry::Range::parse("*").expect("a range"),
+                    optional: false,
+                },
+            );
+        }
     }
     // #485's planted layout: effects declares gpu.output@1, which the core then leaves to it.
     #[cfg(feature = "test-gpu-output-in-effects")]

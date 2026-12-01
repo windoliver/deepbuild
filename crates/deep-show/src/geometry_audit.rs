@@ -341,6 +341,12 @@ pub(crate) fn solids_at(
             part_of: None,
         });
     }
+    if crate::geometry::popup::has_spreads(doc) {
+        out.extend(crate::geometry::popup::solids(
+            &crate::geometry::popup::book_at(doc, t),
+            None,
+        ));
+    }
     Ok(out)
 }
 
@@ -948,6 +954,11 @@ impl Audit<'_> {
         let (mut floating, mut relations) = exceptions_of(self.input);
         floating.extend(self.approved.iter().cloned());
         relations.extend(structure(&self.doc));
+        if crate::geometry::popup::has_spreads(&self.doc) {
+            relations.extend(crate::geometry::popup::relations(
+                &deep_canvas_popup::model::book(&self.doc),
+            ));
+        }
         if own {
             let (f, r) = own_exceptions(&self.doc);
             floating.extend(f);
@@ -1020,13 +1031,13 @@ impl Audit<'_> {
                 .collect(),
             None => {
                 let mut s = vec!["rest".to_string()];
-                if !controls.is_empty() {
+                if !controls.is_empty() || crate::geometry::popup::has_spreads(doc) {
                     s.push("sweeps".into());
                 }
                 if doc.get("tour").is_some() {
                     s.push("tour".into());
                 }
-                if span.is_some_and(|s| s > 0) {
+                if span.is_some_and(|s| s > 0) && !crate::geometry::popup::moves_only_spreads(doc) {
                     s.push("loop".into());
                 }
                 s
@@ -1095,14 +1106,92 @@ impl Audit<'_> {
                     // A sweep never skips a control that moves geometry: one the input doesn't
                     // name is swept at its range's ends, bounded between them.
                     let mut list: Vec<(String, Value)> = named.into_iter().collect();
+                    let folds = if state == "sweeps" && crate::geometry::popup::has_spreads(doc) {
+                        crate::geometry::popup::book_at(doc, t0)
+                    } else {
+                        Default::default()
+                    };
                     if state == "sweeps" {
                         for id in controls.keys() {
                             if !list.iter().any(|(c, _)| c == id) {
                                 list.push((id.clone(), json!(2)));
                             }
                         }
+                        for folded in &folds.spreads {
+                            if !list.iter().any(|(c, _)| *c == folded.spread.id) {
+                                list.push((folded.spread.id.clone(), json!(2)));
+                            }
+                        }
                     }
+                    let beside_folds: Vec<Solid> = if folds.spreads.is_empty() {
+                        Vec::new()
+                    } else {
+                        let folded: Vec<Solid> = crate::geometry::popup::solids(&folds, None);
+                        let mut all = solids_at(doc, t0, &moved).unwrap_or_default();
+                        all.retain(|s| !folded.iter().any(|f| f.id == s.id));
+                        all
+                    };
                     for (id, samples) in list {
+                        if let Some(folded) = folds.spreads.iter().find(|f| f.spread.id == id) {
+                            let n = samples.as_u64().unwrap_or(2).max(2);
+                            let vs: Vec<f64> =
+                                (0..n).map(|k| 180.0 * k as f64 / (n - 1) as f64).collect();
+                            let mut state_at = |v: f64| {
+                                let mut all = beside_folds.clone();
+                                all.extend(crate::geometry::popup::solids(&folds, Some((&id, v))));
+                                all
+                            };
+                            let mut bound = |a: f64, b: f64, solids: &[Solid]| {
+                                if self.samples_only {
+                                    return vec![Some(0.0); solids.len()];
+                                }
+                                crate::geometry::popup::travel(&folds, &id, a, b, solids)
+                            };
+                            let swept = deep_canvas::geometry_audit::sweep(
+                                &vs,
+                                &cfg,
+                                &mut state_at,
+                                &mut bound,
+                            );
+                            for (v, faults) in &swept.failed {
+                                for f in faults {
+                                    let before = issues.len();
+                                    push(f, state, t0, Some((&id, *v)), &mut issues);
+                                    if issues.len() == before {
+                                        continue;
+                                    }
+                                    let clear = |a: &f64| {
+                                        !swept.failed.iter().any(|(w, found)| {
+                                            w == a && found.iter().any(|g| g.ids == f.ids)
+                                        })
+                                    };
+                                    let passed: Vec<f64> = swept
+                                        .audited
+                                        .iter()
+                                        .copied()
+                                        .filter(|a| clear(a))
+                                        .collect();
+                                    let below = passed
+                                        .iter()
+                                        .copied()
+                                        .filter(|a| a < v)
+                                        .fold(*v, |lo, a| if lo == *v { a } else { lo.max(a) });
+                                    let above = passed
+                                        .iter()
+                                        .copied()
+                                        .filter(|a| a > v)
+                                        .fold(*v, |hi, a| if hi == *v { a } else { hi.min(a) });
+                                    issues[before]["sweep"]["range"] = json!([below, above]);
+                                }
+                            }
+                            estimated(&swept, state, Some(&id), &vs, out);
+                            issues.extend(crate::geometry::popup::closed_book(
+                                folded,
+                                GEOMETRY_AUDIT,
+                                t0,
+                            ));
+                            continue;
+                        }
                         let Some(control) = controls.get(&id) else {
                             out.not_run.push(format!("{state}:{id}"));
                             continue;
