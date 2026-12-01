@@ -2076,7 +2076,6 @@ impl Renderer {
                 covered,
             ],
         });
-        // Nothing covered: one clear texel.
         let uncovered = texture2d(
             d,
             "scene3d uncovered",

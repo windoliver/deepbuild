@@ -251,7 +251,6 @@ fn run_view(
     let mut axes_mapped: Vec<String> = Vec::new();
     labels.fixed_em = app.planted == Some(Planted::LabelMask);
     let mut frames = Vec::new();
-    // Whether any frame drew an object's outline.
     let mut strokes = false;
     // Held slots, each with the frame whose present releases it.
     let mut held: Vec<(u64, usize)> = Vec::new();
@@ -1117,8 +1116,6 @@ fn run_view(
                     timed[k].clone()
                 };
                 sc.jitter = plan[k].offset;
-                // Under samples per frame the point on the light moves with the sample's index
-                // (#446; Light policy: soft shadows).
                 sc.sample_turn = (plan.len() > 1).then(|| {
                     deep_canvas_scene3d::samples::r2(k as u32 + 13)[0] * std::f64::consts::TAU
                 });
