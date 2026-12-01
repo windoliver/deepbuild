@@ -1116,7 +1116,7 @@ pub(crate) fn open2(
             Ok(ui)
         })
         .map_err(|e| refused("no_session", e))?;
-    deep_app::gpu_view::watch(&ui);
+    crate::window::watch(&ui);
     Ok((ui, error))
 }
 
@@ -1142,7 +1142,7 @@ fn render2(app: &App, n: u64) -> Result<(usize, Duration), Value> {
 }
 
 pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
-    deep_app::gpu_view::unwatch(ui);
+    crate::window::unwatch(ui);
     if let Some(win) = app.window.as_ref() {
         let mut p = win.paint.borrow_mut();
         p.ui = None;
@@ -1152,12 +1152,12 @@ pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
     app.worker.call(|state| state.view2d = None);
 }
 
-fn picture_of(image: &image::RgbaImage) -> Arc<gpui_kit::RenderImage> {
+fn picture_of(image: &image::RgbaImage) -> Arc<crate::window::RenderImage> {
     let mut bgra = image.clone();
     for p in bgra.pixels_mut() {
         p.0.swap(0, 2);
     }
-    Arc::new(gpui_kit::RenderImage::new([image::Frame::new(bgra)]))
+    Arc::new(crate::window::RenderImage::new([image::Frame::new(bgra)]))
 }
 
 /// The window shows the frame `n` the 2D surface rendered, presenting until it does.
