@@ -175,11 +175,10 @@ export interface RecordStore {
    * it holds every event committed before it began, while appends go on, and never a commit half landed.
    */
   backup(path: string): Promise<void>;
-  storage(): Promise<RecordStorage>;
-  compact(): Promise<RecordStorage>;
+  storage(): Promise<{ ledger_bytes: number; dead_bytes: number; wal_bytes: number }>;
+  compact(): ReturnType<RecordStore['storage']>;
   close(): Promise<void>;
 }
-export interface RecordStorage { ledger_bytes: number; dead_bytes: number; wal_bytes: number }
 
 /**
  * The events of `kinds` after `cursor`, in log order, and the cursor to read from next: the log's head read before
@@ -1135,14 +1134,14 @@ class SqliteRecord implements RecordStore {
     await this.db.backup(path);
   }
 
-  async storage(): Promise<RecordStorage> {
+  async storage(): ReturnType<RecordStore['storage']> {
     if (this.closing) throw new RecordError('closed', 'the record is closed');
     const bytes = (file: string) => statSync(file, { throwIfNoEntry: false })?.size ?? 0;
     const free = Number(this.db.pragma('freelist_count', { simple: true })) * Number(this.db.pragma('page_size', { simple: true }));
     return { ledger_bytes: bytes(this.options.path), dead_bytes: free, wal_bytes: bytes(`${this.options.path}-wal`) };
   }
 
-  async compact(): Promise<RecordStorage> {
+  async compact(): ReturnType<RecordStore['storage']> {
     if (this.closing) throw new RecordError('closed', 'the record is closed');
     while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.waiting.length) await new Promise<void>((resolve) => setImmediate(resolve));
     const tip = () => JSON.stringify(this.db.prepare('SELECT count(*) AS n, (SELECT seq FROM events ORDER BY log_pos DESC LIMIT 1) AS seq FROM events').safeIntegers(true).get(), (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
