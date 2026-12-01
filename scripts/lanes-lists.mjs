@@ -913,8 +913,6 @@ Object.assign(redrafted, { 'tests/acceptance/3066/same-failures.test.mjs': 'test
 byHand.push('tests/acceptance/3066/same-failures.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/2122/canvas.test.ts': 'tests/acceptance/2122-redraft-3824/' });
 byHand.push('tests/acceptance/2122/canvas.test.ts');
-Object.assign(redrafted, { 'tests/acceptance/3519/words.test.ts': 'tests/acceptance/3519-redraft-ceiling/' });
-byHand.push('tests/acceptance/3519/words.test.ts');
 
 const redrafted3289 = ['routes/wake', 'routes/session-end', 'fallbacks/flags'].map((name) => `tests/acceptance/25/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, 'tests/acceptance/25-redraft-3289/'])));
