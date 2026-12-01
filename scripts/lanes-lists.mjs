@@ -788,6 +788,9 @@ timed.push('tests/acceptance/3604/ac15-budget.test.ts');
 byHand.push('tests/acceptance/3502/rows.test.mjs', 'tests/acceptance/3502/build.test.mjs', 'tests/acceptance/3502/pictures.test.mjs', 'tests/acceptance/3502/withdrawals.test.mjs');
 redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-3502/';
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
+redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
+redrafted['tests/acceptance/304/modes.test.ts'] = 'tests/acceptance/304-redraft-1130/';
+byHand.push('tests/acceptance/304/defaults.test.ts', 'tests/acceptance/304/modes.test.ts');
 
 alone.push('tests/acceptance/2898/');
 alone.push('tests/acceptance/189/saves/', 'tests/acceptance/189-oracle/', 'tests/acceptance/189/carry/');
