@@ -134,8 +134,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
         // serves it, so a session runs one Node server, not two (#824's memory per session).
         const servers = { deepbuild: { type: 'stdio', ...mcpServer(root, cli) }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };
         // Each file is read again just before its write, so what a running session wrote since the read above stays.
-        const forwarder = hook.toLowerCase().endsWith('.exe') && !/\s/.test(hook) ? hook.split(sep).join('/') : q(hook);
-        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${forwarder} statusline`);
+        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${asEitherShellRunsIt(hook)} statusline`);
         writeJson(settingsFile, settings);
         noteWritten(record, settingsFile);
         // The planted wrong program writes its entries into the repo it runs in too.
@@ -309,6 +308,14 @@ function installCodex(root: string, record: ReturnType<typeof setupRecord>, cli:
     writeThrough(file, after);
     noteWritten(record, file);
   }
+}
+
+function asEitherShellRunsIt(hook: string): string {
+  if (!hook.toLowerCase().endsWith('.exe')) return q(hook);
+  const slashed = (path: string): string => path.split(sep).join('/');
+  const home = `${homedir()}${sep}`;
+  const fromHome = hook.toLowerCase().startsWith(home.toLowerCase()) ? `~/${slashed(hook.slice(home.length))}` : undefined;
+  return [slashed(hook), fromHome].find((line) => line !== undefined && !/\s/.test(line)) ?? q(hook);
 }
 
 /** Your status line runs behind ours: its command kept as `statusline.yours` in config.json, which deep-hook runs. */
