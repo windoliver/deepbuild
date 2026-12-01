@@ -17,7 +17,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use deep_contracts::generated::McpHandshakeProtocolVersion;
+use deep_contracts::generated::{McpHandshakeProtocolVersion, McpMetaProtocolVersion};
 use deep_contracts::{jcs, parse, Contract, Value};
 
 use super::{address, home, member, quoted, read_line, set_cwd, setting, worktree_hub, Got};
@@ -28,22 +28,30 @@ const DATA: &str = include_str!("actions.json");
 const UNREACHABLE: Duration = Duration::from_millis(1000);
 /// Longer than any call the hub holds open, as `deep mcp` waits.
 const ANSWER: Duration = Duration::from_secs(55);
-/// #2654's cap on one line, a request or the hub's reply, as `deep mcp` holds it (LINE_CAP in packages/hub/src/mcp.ts).
+const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+
+fn supported() -> Value {
+    let alone = McpMetaProtocolVersion::ALL
+        .iter()
+        .rev()
+        .map(|v| v.to_json());
+    let held = McpHandshakeProtocolVersion::ALL
+        .iter()
+        .rev()
+        .map(|v| v.to_json());
+    Value::Array(alone.chain(held).collect())
+}
+
 const LINE_CAP: usize = 16 * 1024 * 1024;
 const CAP_TEXT: &str = "16 MiB (16,777,216 bytes)";
 
 enum Capped {
     Line(String),
-    /// The last line, which the stream ended before its newline.
     Unended(String),
-    /// A line passed the cap here; the rest of it is dropped by the next read.
     TooLong,
     End,
 }
 
-/// Lines of at most LINE_CAP bytes, each decoded once it is whole, so a line or a character cut across two reads is
-/// read as one. A longer line comes out once as TooLong where it passes the cap, and its bytes are dropped as they come,
-/// never kept, up to the newline that ends it. A line that isn't UTF-8 ends the stream, as `lines()` did.
 struct Lines<R> {
     reader: R,
     dropping: bool,
@@ -162,8 +170,6 @@ fn unreachable(why: &str) -> Value {
     ])
 }
 
-/// error@2 for a hub reply past the cap, in `deep mcp`'s words but for this server's name: the call may have acted,
-/// so it isn't retryable.
 fn too_large() -> Value {
     object(vec![
         ("code", text("too_large")),
@@ -287,7 +293,6 @@ impl Hub {
                 }
             })
             .ok()?;
-        // The handshake's deadline is over: a reply may take as long as its call.
         reader.get_ref().set_read_timeout(None).ok()?;
         let mut lines = Lines {
             reader,
@@ -298,8 +303,6 @@ impl Hub {
                 let line = match lines.next() {
                     Capped::Line(line) => line,
                     end => {
-                        // Closed, mid-reply too, or a reply past the cap, which is a fault, not an answer: every call
-                        // still waiting on it is told so, and the next call connects again.
                         let refusal = match end {
                             Capped::TooLong => {
                                 let _ = lines.reader.get_ref().shutdown(Shutdown::Both);
@@ -450,6 +453,7 @@ pub fn serve() -> ExitCode {
             ("message", Value::String(message)),
         ])
     };
+    let mut opened = false;
     thread::scope(|scope| {
         let mut lines = Lines {
             reader: io::stdin().lock(),
@@ -493,8 +497,64 @@ pub fn serve() -> ExitCode {
                 Some(other) => jcs(other),
                 None => "undefined".into(),
             };
+            let asked = (!opened && method != "initialize")
+                .then(|| member(params, "_meta").and_then(|meta| member(meta, VERSION_KEY)))
+                .flatten();
+            let alone = asked
+                .is_some_and(|v| McpMetaProtocolVersion::from_json(v, "/params/_meta").is_ok());
+            if let Some(v) = asked.filter(|v| {
+                !alone && McpHandshakeProtocolVersion::from_json(v, "/params/_meta").is_err()
+            }) {
+                let data = object(vec![("supported", supported()), ("requested", v.clone())]);
+                let mut error = failure(-32022.0, "Unsupported protocol version".into());
+                if let Value::Object(members) = &mut error {
+                    members.push(("data".into(), data));
+                }
+                send(&id, "error", error);
+                continue;
+            }
+            let cached = matches!(
+                method.as_str(),
+                "server/discover" | "tools/list" | "resources/list" | "resources/read"
+            );
+            let send = move |id: &Value, key: &str, value: Value| match value {
+                Value::Object(mut members) if alone && key == "result" => {
+                    members.insert(0, ("resultType".into(), text("complete")));
+                    if cached {
+                        members.push(("ttlMs".into(), Value::Number(0.0)));
+                        members.push(("cacheScope".into(), text("private")));
+                    }
+                    send(id, key, Value::Object(members))
+                }
+                value => send(id, key, value),
+            };
+            let info = || {
+                object(vec![
+                    ("name", text("deep-actions")),
+                    // #1495: the hook binary's version is its crate's, which a release moves.
+                    ("version", text(env!("CARGO_PKG_VERSION"))),
+                ])
+            };
+            let capabilities =
+                || object(vec![("tools", empty.clone()), ("resources", empty.clone())]);
             match method.as_str() {
+                "server/discover" => {
+                    let meta = object(vec![("io.modelcontextprotocol/serverInfo", info())]);
+                    let mut result = vec![
+                        ("supportedVersions", supported()),
+                        ("capabilities", capabilities()),
+                        ("_meta", meta),
+                        ("instructions", instructions.clone()),
+                    ];
+                    if !alone {
+                        result.insert(0, ("resultType", text("complete")));
+                        result.push(("ttlMs", Value::Number(0.0)));
+                        result.push(("cacheScope", text("private")));
+                    }
+                    send(&id, "result", object(result));
+                }
                 "initialize" => {
+                    opened = true;
                     // #2854: the client's revision when mcp.handshake@1 holds it, as a whole string; the newest otherwise.
                     let version = member(params, "protocolVersion")
                         .and_then(|v| {
@@ -506,26 +566,19 @@ pub fn serve() -> ExitCode {
                                 [McpHandshakeProtocolVersion::ALL.len() - 1],
                         )
                         .to_json();
-                    let capabilities =
-                        object(vec![("tools", empty.clone()), ("resources", empty.clone())]);
-                    let info = object(vec![
-                        ("name", text("deep-actions")),
-                        // #1495: the hook binary's version is its crate's, which a release moves.
-                        ("version", text(env!("CARGO_PKG_VERSION"))),
-                    ]);
                     send(
                         &id,
                         "result",
                         object(vec![
                             ("protocolVersion", version),
-                            ("capabilities", capabilities),
-                            ("serverInfo", info),
+                            ("capabilities", capabilities()),
+                            ("serverInfo", info()),
                             // #2897: what a client that loads tools by search reads at the start.
                             ("instructions", instructions.clone()),
                         ]),
                     );
                 }
-                "ping" => send(&id, "result", empty.clone()),
+                "ping" if !alone => send(&id, "result", empty.clone()),
                 "tools/list" => send(
                     &id,
                     "result",
@@ -583,7 +636,7 @@ pub fn serve() -> ExitCode {
                                 &id,
                                 "error",
                                 failure(
-                                    -32002.0,
+                                    if alone { -32602.0 } else { -32002.0 },
                                     format!(
                                         "No resource {uri}; the codes' pages are {}.",
                                         all.join(", ")
@@ -616,7 +669,7 @@ pub fn serve() -> ExitCode {
                         None | Some(Value::Null) => empty.clone(),
                         Some(given) => given.clone(),
                     };
-                    let (send, hub) = (&send, &hub);
+                    let hub = &hub;
                     // A call that waits holds up no other call.
                     scope.spawn(move || {
                         let (ok, value) = match hub.call(&name, &arguments) {

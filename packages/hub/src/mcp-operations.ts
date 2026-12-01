@@ -22,7 +22,7 @@ import { codexRelations } from './codex-settings.js';
 
 import { revives } from './memory.js';
 
-import { Holds } from './holds.js';
+import { address, Holds } from './holds.js';
 import type { Hosts } from './hosts.js';
 
 import { couldDo, struck } from './could-do.js';
@@ -75,7 +75,7 @@ function answersAsRefusal(value: Obj): boolean {
   return value.outcome === 'refused' || value.outcome === 'conflict' || value.status === 'refused' || coded;
 }
 
-export interface McpOperationsOptions {
+interface McpOperationsOptions {
   settings: CoreOptions;
   doneSpec(cwd: string): unknown;
   services: {
@@ -104,6 +104,11 @@ kernel: Pick<HubRuntime, "blocked" | "stopping">;
 schedule: Pick<HookSchedule, "replaying" | "queue" | "askingNow" | "wakeable">;
 
 }
+
+const SETTINGS: Record<string, string> = {
+  deadline: 'Only the person declares that deadline, in their settings or the repo\'s done.yaml; ask them to, then call again.',
+  asks: 'Only the person fixes that line of the repo\'s done.yaml; ask them to, then call again.',
+};
 
 /** McpOperations: owns its domain state; services are resolved only when used. */
 export class McpOperations {
@@ -147,7 +152,6 @@ export class McpOperations {
       const sent = isObj(params.arguments) ? params.arguments : {};
       // A listing asked while plug-ins load answers not_ready with what loaded, never part of the list (#1415); the
       // planted hub answers the list as it stands once its record, the start's first step, is open.
-      // A fetch reads the libraries the plug-ins add, as a lookup reads the kinds they add: both wait for them to load.
       const loading = tool === 'deep_kinds' || (tool === 'deep_job' && args.op === 'fetch') ? this.loading() : undefined;
       if (loading && tool === 'deep_kinds' && this.options.settings.plant === 'kinds-partial-while-loading') {
         while (!this.options.services.record && !this.options.kernel.stopping) await new Promise((done) => setTimeout(done, 10));
@@ -171,9 +175,7 @@ export class McpOperations {
           return asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
         }
         case 'deep_query': return asAnswered(await this.fit(limit, true, (room) => canvas.query(session ?? null, room === undefined ? args : { ...args, room })));
-        // Asset search reads the hub's libraries, which no room reaches.
         case 'deep_kinds': return asAnswered(args.op === 'assets' ? await canvas.kinds(args) : await this.fit(limit, true, (room) => canvas.kinds(room === undefined ? args : { ...args, room })));
-        // A fetch brings an asset in from those libraries, and is not asked twice (#3525).
         case 'deep_job': return asAnswered(args.op === 'fetch' ? await canvas.assets(args) : await this.options.control().job(args, context.call));
         case 'deep_root_plan': return await this.options.services.hosts.proposeRoot(args);
         case 'deep_status': return await this.status(session);
@@ -253,7 +255,7 @@ export class McpOperations {
 
   private forAgent(error: unknown, tool: string): Refused {
     if (error instanceof Answered) return error;
-    const refused = error instanceof Refused ? error : error instanceof AskRefused ? (asRefused(error) as Refused)
+    const refused = error instanceof Refused ? error : error instanceof AskRefused ? (error.field !== undefined && Object.hasOwn(SETTINGS, error.field) ? new Refused(refusal('role', '', `${error.message}. ${SETTINGS[error.field]}`)) : asRefused(error) as Refused)
       : new Refused(refusal('unavailable', '', `${tool} failed in the hub: ${error instanceof Error ? error.message : String(error)}; nothing was recorded.`, tool, true));
     const plant = this.options.settings.plant;
     const scrub = (text: string) => (plant === 'errors-unscrubbed' ? text : scrubText(text, { held: this.options.settings.held }));
@@ -391,7 +393,7 @@ export class McpOperations {
         return this.callPluginAction(session, args);
       }
       if (stands === 'deny') return { status: 'declined', ask };
-      if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: it waits for your answer to ${stands}; once you say yes, call it again with the same request ID.` };
+      if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: call it again with the same request ID once the person says yes at ${address(stands)}.` };
     }
     const result = await this.options.services.extensions!.callAction({
       action: name, target, input, caller: this.agentConnection(session), request,
@@ -657,7 +659,7 @@ export class McpOperations {
         if (this.options.kernel.stopping && this.options.settings.plant !== 'stop-answers-waiting') throw refuse('unavailable', '', 'The hub is stopping, and nothing was answered; wait on the ask again once it is back.', handle, true);
         if (this.options.kernel.stopping || Date.now() >= until) {
           if (places) this.options.delivery().askWaits.delete(handle.slice(4));
-          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for your answer; wait on it again with deep_wait.' } : {}), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
+          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for the person\'s answer; wait again with deep_wait.' } : {}), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
         }
         await wait.woken;
       } finally {
@@ -689,16 +691,27 @@ export class McpOperations {
     const target = scrubText(String(args.target), { held: this.options.settings.held }).slice(0, 1000);
     const change = scrubText(String(args.change), { held: this.options.settings.held }).slice(0, 4000);
     // A direction you rejected isn't asked about again: the agent hears your decision, and you hear nothing (#111).
-    const revived = await revives(this.options.services.raw, change, repoOf(this.options.state().sessions.get(session)!.cwd), session);
+    const cwd = this.options.state().sessions.get(session)!.cwd;
+    const revived = await revives(this.options.services.raw, change, repoOf(cwd), session);
     if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}). Take another direction; only they can overrule that decision.`, revived.decision);
+    return this.raiseProposal(session, cwd, target, change, (args.evidence as { at: string; quote: string }[] | null) ?? []);
+  }
+
+  async proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj> {
+    if (this.options.settings.plant === 'hold-raise-fails') throw Error('DEEP_HUB_PLANT=hold-raise-fails: the planted raise failed');
+    const scrub = (text: string, max: number) => scrubText(text, { held: this.options.settings.held }).slice(0, max);
+    return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), []);
+  }
+
+  private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
     const question = `Apply this change an agent proposed to ${target}? ${change}`;
-    const pinned = await this.pinOf(this.options.state().sessions.get(session)!.cwd, question);
+    const pinned = await this.pinOf(cwd, question);
     const options = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
     const raised = { kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: pinned };
     const ask = await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', raised);
     const ts = this.options.services.now();
     const id = ulid(ts);
-    const evidence = [...((args.evidence as { at: string; quote: string }[] | null) ?? []), { at: ask, quote: change }];
+    const evidence = [...cited, { at: ask, quote: change }];
     try {
       await this.options.events.append(this.agentConnection(session), {
         v: 1, id, kind: 'learn.proposed', ts,
@@ -753,7 +766,7 @@ export class McpOperations {
     const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
     if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim);
     if (!await this.options.judging().projectTrusted(cwd)) {
-      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project you trust, so ${String(args.check)} didn't run: its spec checks run only once you trust it, by your answer in the app or by Claude Code's or Codex's own trust of it.`, args.check);
+      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${String(args.check)} didn't run: its spec checks run only once they trust it, in the app or by Claude Code's or Codex's own trust of it.`, args.check);
     }
     const commit = String((JSON.parse(claim.data) as Obj).commit);
     // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942).

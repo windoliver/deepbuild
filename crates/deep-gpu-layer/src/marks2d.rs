@@ -794,13 +794,23 @@ impl Painter {
             .page
             .as_ref()
             .is_some_and(|p| p.sheet.is_some() || p.relief.is_some());
+        let inked = frame.print.as_ref().map(|p| p.inked()).unwrap_or_default();
         let groups = (on_paper || groups::composited(frame.marks())).then(|| {
             let mut clock = frame.clock;
             if planted == Some(Planted::DissolveReadsPlayback) {
                 clock.t = (self.played * groups::FLICKS as u64 / 60) as i64;
             }
             self.played += 1;
-            let layers: Vec<&[Arc<Drawn>]> = frame.layers.iter().map(Vec::as_slice).collect();
+            let uninked: Vec<Vec<Arc<Drawn>>>;
+            let layers: Vec<&[Arc<Drawn>]> = if inked.is_empty() {
+                frame.layers.iter().map(Vec::as_slice).collect()
+            } else {
+                let off_ink = |d: &&Arc<Drawn>| !inked.contains(d.mark.item());
+                uninked = (frame.layers.iter())
+                    .map(|l| l.iter().filter(off_ink).cloned().collect())
+                    .collect();
+                uninked.iter().map(Vec::as_slice).collect()
+            };
             let layer = groups::Layer {
                 layers: &layers,
                 size,
@@ -853,7 +863,6 @@ impl Painter {
             .clone();
         Box::new(move |encoder| {
             let base = stage.as_ref().map_or(&target, |s| &s.source.1);
-            let inked = printing.as_ref().map(|p| p.inked()).unwrap_or_default();
             // Each ink's coverage first, each Vello GPU draw on its own encoder and submit, since
             // its uploads land before any encoder that shares its buffers runs (#430).
             let mut inks = Ok(());
@@ -1116,7 +1125,7 @@ pub(crate) fn open2(
             Ok(ui)
         })
         .map_err(|e| refused("no_session", e))?;
-    deep_app::gpu_view::watch(&ui);
+    crate::window::watch(&ui);
     Ok((ui, error))
 }
 
@@ -1142,7 +1151,7 @@ fn render2(app: &App, n: u64) -> Result<(usize, Duration), Value> {
 }
 
 pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
-    deep_app::gpu_view::unwatch(ui);
+    crate::window::unwatch(ui);
     if let Some(win) = app.window.as_ref() {
         let mut p = win.paint.borrow_mut();
         p.ui = None;
@@ -1152,12 +1161,12 @@ pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
     app.worker.call(|state| state.view2d = None);
 }
 
-fn picture_of(image: &image::RgbaImage) -> Arc<gpui_kit::RenderImage> {
+fn picture_of(image: &image::RgbaImage) -> Arc<crate::window::RenderImage> {
     let mut bgra = image.clone();
     for p in bgra.pixels_mut() {
         p.0.swap(0, 2);
     }
-    Arc::new(gpui_kit::RenderImage::new([image::Frame::new(bgra)]))
+    Arc::new(crate::window::RenderImage::new([image::Frame::new(bgra)]))
 }
 
 /// The window shows the frame `n` the 2D surface rendered, presenting until it does.

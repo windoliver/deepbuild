@@ -1,0 +1,306 @@
+Runs of tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+at the base commit 84146ee88 (origin/main), made 2026-11-30T01:15Z on macOS 27.2 arm64 (18 cores, load average
+9.5 17.5 18.7 over 1, 5 and 15 min), node v24.22.2, cargo 1.99.1 (5f94df478 2026-08-27). Every command ran from the
+checkout's root with rustup's folder first on PATH (PATH=/opt/homebrew/opt/rustup/bin:$PATH), where cargo is.
+Durations are replaced by <ms>, the checkout's path by <checkout> and the brief's scratch folder, which is outside the
+repository, by <scratch>.
+
+SHA-256 of the files as run:
+  771582c6d461e2a85273be5f352781d0ce0509b700b0ddbe6161feaa75d9ab30  tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+  f70b3c841ed93e9acdf257cce1bcdc4d7faf49d84083880522377ed7b3491fe3  tests/acceptance/2359/dependencies.test.mjs
+  1a94979a701f858f0c669f183103a5e79255f146ab986f2f46e70a3d502984d0  <scratch>/plant.mjs
+
+The criteria's IDs, as scripts/proof-change.mjs's criterionId computes them (the first 8 hex digits of the SHA-256 of
+the criterion's text, trimmed, white space collapsed), over the four checkbox lines of #2359 as the brief gives it.
+The tests here carry the first and the third:
+  AC1 #2359.74e0b9bf  Locked Cargo resolution succeeds offline with RSA at least 0.10.0, quick...
+  AC2 #2359.45470c45  The panel runtime's existing crypto tests and the typeset job's existing...
+  AC3 #2359.4f887837  No stale ignore remains for RUSTSEC-2026-0194, RUSTSEC-2026-0195 or RUST...
+  AC4 #2359.abff4209  `node scripts/affected.mjs` reports its actual result with WIDE and INCO...
+
+Nothing reads the network. The seventh test runs `cargo metadata --format-version 1 --locked --offline` with
+CARGO_NET_OFFLINE=true and RUSTUP_AUTO_INSTALL=0, as the first draft does; Cargo read its own offline cache. This job
+wrote nothing in the checkout outside this folder. No run read a made-up Cargo.lock from disk: each plant below is
+made in memory. For review each planted lock's text was also written into the scratch folder and compared with the
+base's; no run read those files. While these runs were made another job was writing
+tests/acceptance/2660-redraft-3502/ in the same checkout; this job read none of its files and wrote none, and no test
+here reads it.
+
+The plants. Runs 2 to 10 give node `--import <scratch>/plant.mjs`, a preload kept in the scratch folder and not in
+the repository. In the test's process it stands in front of the two things the tests read. `readFileSync` of the
+checkout's Cargo.lock returns the base's lock with the plant's steps applied to its text, and `spawnSync` of
+`cargo metadata` runs Cargo as the test calls it and applies the same steps to the JSON Cargo printed. The test
+files are not changed. A step drops a crate's entry with every link to it, links one crate to another, sets a crate's
+release, or adds a second copy of a crate under one dependent. As the process exits the preload prints one line: how
+often each was read, and the rsa copies the planted lock holds, each with the crates that link to it. These are
+lock-graph plants, as the first draft's planted copies are: they show what the tests say of a graph of that shape,
+never that Cargo resolves one. The planted later shape keeps the base's releases of gpui-shell (0.8.0) and
+quickjs-jit-stdlib (0.12.7); no test reads those.
+
+Every run, with what the redraft and the first draft (tests/acceptance/2359/dependencies.test.mjs) made of it:
+
+  run plant                  redraft           first draft       what the tests read
+  1   (none)                 8 pass            8 pass            the base's lock and Cargo's resolution of the checkout
+  2   as-is                  8 pass            8 pass            the same, through the preload with nothing planted
+  3   later-shape-final      8 pass            3 pass, 5 fail    no llrt_crypto; quickjs-jit-stdlib links to rsa 0.10.0
+  4   later-shape-rc         6 pass, 2 fail    3 pass, 5 fail    no llrt_crypto; quickjs-jit-stdlib links to rsa 0.10.0-rc.19
+  5   base-shape-rc          6 pass, 2 fail    6 pass, 2 fail    the base's shape with rsa 0.10.0-rc.18
+  6   no-path                3 pass, 5 fail    3 pass, 5 fail    no llrt_crypto; nothing links to rsa 0.10.0
+  7   off-shell-path         3 pass, 5 fail    3 pass, 5 fail    no llrt_crypto; only deep-app and deep-panel-host link to rsa 0.10.0
+  8   later-shape-second-rc  6 pass, 2 fail    3 pass, 5 fail    run 3, and tungstenite links to a second rsa, 0.10.0-rc.19
+  9   base-shape-second-rc   6 pass, 2 fail    8 pass            the base's shape, and tungstenite links to a second rsa, 0.10.0-rc.19
+  10  outside-shell-rc       8 pass            8 pass            the base's shape, and deep-app links to a second rsa, 0.10.0-rc.19
+
+Runs 1 and 3 are printed whole for the redraft, and run 4 whole but for each failure's stack frames and the dump of
+the error's properties under them, which repeat its message. The others are extracts made by the script that made the
+runs: the preload's line, the pass and fail counts, and each failing test's name with its assertion's message and the
+lines of its `+ actual` list. Where a sentence says two outputs are the same, that script compared them and stops if
+they differ.
+
+== 1. The base, as the checkout holds it. Expected: all 8 pass, since the base's lock holds rsa 0.10.0.
+Each planted copy prints what it was refused with, under its test.
+$ node --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+✔ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+ℹ rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0-rc.18
+rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0-rc.18
+✔ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+ℹ quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: locked 0.38.4, requires >= 0.41.0; deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.38.4
+✔ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+ℹ rkyv: RUSTSEC-2026-0235: locked 0.7.46, requires >= 0.8.17; deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.7.46
+✔ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+ℹ deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0
+ℹ deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0
+ℹ deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.41.0
+ℹ deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.8.18
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+ℹ Suppression configs inspected: none present. #2298 advisory result is NOT covered; see README.md.
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms <ms>
+exit 0
+
+The first draft, `node --test tests/acceptance/2359/dependencies.test.mjs`, exit 0, printed the same
+lines: compared line for line, with this folder's name replaced by the first draft's.
+
+== 2. The same through the preload, with nothing planted. Expected: run 1's lines and the preload's.
+$ PLANT=as-is node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+plant as-is: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under llrt_crypto; llrt_crypto in the lock
+exit 0
+The other lines are run 1's, line for line.
+
+== 3. The later shape with final rsa: the llrt_crypto entry and the link to it dropped, quickjs-jit-stdlib linked to
+rsa 0.10.0. Expected: all 8 pass, and each route to rsa reads gpui-shell -> quickjs-jit-stdlib -> rsa.
+$ PLANT=later-shape-final node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+✔ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+ℹ rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.18
+rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.18
+✔ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+ℹ quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: locked 0.38.4, requires >= 0.41.0; deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.38.4
+✔ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+ℹ rkyv: RUSTSEC-2026-0235: locked 0.7.46, requires >= 0.8.17; deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.7.46
+✔ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+ℹ deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0
+ℹ deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0
+ℹ deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.41.0
+ℹ deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.8.18
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+ℹ Suppression configs inspected: none present. #2298 advisory result is NOT covered; see README.md.
+plant later-shape-final: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under quickjs-jit-stdlib; no llrt_crypto
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms <ms>
+exit 0
+
+The first draft on the same plant. Its five failures are the dispute: the rsa test, all three planted tests (each
+walks every rule's path before it plants) and the Cargo test.
+$ PLANT=later-shape-final node --import <scratch>/plant.mjs --test tests/acceptance/2359/dependencies.test.mjs
+plant later-shape-final: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under quickjs-jit-stdlib; no llrt_crypto
+ℹ pass 3
+ℹ fail 5
+✖ AC1 #2359.74e0b9bf: locked rsa on its affected path
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-app -> gpui-shell -> quickjs-jit-stdlib -> llrt_crypto -> rsa',
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-panel-host -> gpui-shell -> quickjs-jit-stdlib -> llrt_crypto -> rsa'
+✖ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics
+    AssertionError [ERR_ASSERTION]: cannot plant rsa: RUSTSEC-2023-0071 without its actual affected path
+✖ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics
+    AssertionError [ERR_ASSERTION]: cannot plant rsa: RUSTSEC-2023-0071 without its actual affected path
+✖ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics
+    AssertionError [ERR_ASSERTION]: cannot plant rsa: RUSTSEC-2023-0071 without its actual affected path
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-app -> gpui-shell -> quickjs-jit-stdlib -> llrt_crypto -> rsa',
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-panel-host -> gpui-shell -> quickjs-jit-stdlib -> llrt_crypto -> rsa'
+exit 1
+
+== 4. The later shape with a release candidate: run 3's plant, and rsa set to 0.10.0-rc.19, the release
+quickjs-jit-stdlib 0.14.1's manifest names. Expected: the rsa test and the Cargo test fail, naming rsa,
+RUSTSEC-2023-0071, the release and the route. The three planted tests still pass, since each sets every affected copy
+to its fixed release before it plants.
+$ PLANT=later-shape-rc node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+✖ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+ℹ rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.18
+rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.18
+✔ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+ℹ quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: locked 0.38.4, requires >= 0.41.0; deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.38.4
+✔ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+ℹ rkyv: RUSTSEC-2026-0235: locked 0.7.46, requires >= 0.8.17; deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.7.46
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+ℹ Suppression configs inspected: none present. #2298 advisory result is NOT covered; see README.md.
+plant later-shape-rc: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0-rc.19 under quickjs-jit-stdlib; no llrt_crypto
+ℹ tests 8
+ℹ suites 0
+ℹ pass 6
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms <ms>
+
+✖ failing tests:
+
+test at tests/acceptance/2359-redraft-3502/dependencies.test.mjs:104:3
+✖ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+  AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+  + actual - expected
+  
+  + [
+  +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.19',
+  +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.19'
+  + ]
+  - []
+  
+
+test at tests/acceptance/2359-redraft-3502/dependencies.test.mjs:131:1
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+  AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+  + actual - expected
+  
+  + [
+  +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.19',
+  +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> rsa@0.10.0-rc.19'
+  + ]
+  - []
+  
+exit 1
+
+The first draft on the same plant, exit 1, printed the lines of its extract for run 3's plant, the preload's
+line apart: "missing affected path", whatever release of rsa the lock holds.
+
+== 5. The base's shape with the affected release kept: rsa set to 0.10.0-rc.18. Expected: both drafts fail the same
+two tests with the same lines.
+$ PLANT=base-shape-rc node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+plant base-shape-rc: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0-rc.18 under llrt_crypto; llrt_crypto in the lock
+ℹ pass 6
+ℹ fail 2
+✖ AC1 #2359.74e0b9bf: locked rsa on its affected path
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0-rc.18',
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0-rc.18'
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0-rc.18',
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> quickjs-jit-stdlib@0.12.7 -> llrt_crypto@0.9.0-beta -> rsa@0.10.0-rc.18'
+exit 1
+The first draft's extract on this plant, exit 1, is the same line for line.
+
+== 6. No path: the llrt_crypto entry and the link to it dropped, and nothing linked to rsa, which stays in the lock
+at 0.10.0. Expected: "missing affected path", not a pass. The planted tests have no path to plant on.
+$ PLANT=no-path node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+plant no-path: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under nothing; no llrt_crypto
+ℹ pass 3
+ℹ fail 5
+✖ AC1 #2359.74e0b9bf: locked rsa on its affected path
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-app -> gpui-shell -> rsa',
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-panel-host -> gpui-shell -> rsa'
+✖ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics
+    AssertionError [ERR_ASSERTION]: cannot plant rsa: RUSTSEC-2023-0071 without its actual affected path
+✖ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics
+    AssertionError [ERR_ASSERTION]: cannot plant rsa: RUSTSEC-2023-0071 without its actual affected path
+✖ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics
+    AssertionError [ERR_ASSERTION]: cannot plant rsa: RUSTSEC-2023-0071 without its actual affected path
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-app -> gpui-shell -> rsa',
+    +   'rsa: RUSTSEC-2023-0071: missing affected path deep-panel-host -> gpui-shell -> rsa'
+exit 1
+
+== 7. A path that misses gpui-shell: run 6's plant, and deep-app and deep-panel-host each linked to rsa 0.10.0
+themselves. Expected: "missing affected path" still, though both roots reach a final rsa.
+$ PLANT=off-shell-path node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+plant off-shell-path: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under deep-app and deep-panel-host; no llrt_crypto
+exit 1
+The other lines of its extract are run 6's, line for line.
+
+== 8. A release candidate on another path through gpui-shell: run 3's plant, and a second copy, rsa 0.10.0-rc.19,
+under tungstenite, which gpui-shell links to. Expected: the rsa test and the Cargo test fail on the second copy.
+$ PLANT=later-shape-second-rc node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+plant later-shape-second-rc: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under quickjs-jit-stdlib; rsa 0.10.0-rc.19 under tungstenite; no llrt_crypto
+ℹ pass 6
+ℹ fail 2
+✖ AC1 #2359.74e0b9bf: locked rsa on its affected path
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19',
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19'
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19',
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19'
+exit 1
+
+== 9. The same second copy on the base's shape, where rsa 0.10.0 stays under llrt_crypto. Expected: the redraft
+fails as in run 8. The first draft passes, since it reads only the copy under llrt_crypto. This is the one run where
+the redraft fails a graph the first draft passes.
+$ PLANT=base-shape-second-rc node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+plant base-shape-second-rc: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under llrt_crypto; rsa 0.10.0-rc.19 under tungstenite; llrt_crypto in the lock
+ℹ pass 6
+ℹ fail 2
+✖ AC1 #2359.74e0b9bf: locked rsa on its affected path
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19',
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19'
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19',
+    +   'rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.19, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.8.0 -> tungstenite@0.29.0 -> rsa@0.10.0-rc.19'
+exit 1
+$ PLANT=base-shape-second-rc node --import <scratch>/plant.mjs --test tests/acceptance/2359/dependencies.test.mjs
+plant base-shape-second-rc: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under llrt_crypto; rsa 0.10.0-rc.19 under tungstenite; llrt_crypto in the lock
+ℹ pass 8
+ℹ fail 0
+exit 0
+
+== 10. A release candidate off gpui-shell: the base's shape, and a second copy, rsa 0.10.0-rc.19, that deep-app
+links to itself. Expected: both drafts pass. Neither judges an rsa that no path through gpui-shell reaches; the
+redraft keeps that limit of the first draft.
+$ PLANT=outside-shell-rc node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+plant outside-shell-rc: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under llrt_crypto; rsa 0.10.0-rc.19 under deep-app; llrt_crypto in the lock
+ℹ pass 8
+ℹ fail 0
+exit 0
+$ PLANT=outside-shell-rc node --import <scratch>/plant.mjs --test tests/acceptance/2359/dependencies.test.mjs
+plant outside-shell-rc: 8 reads of Cargo.lock and 1 of cargo metadata's output held rsa 0.10.0 under llrt_crypto; rsa 0.10.0-rc.19 under deep-app; llrt_crypto in the lock
+ℹ pass 8
+ℹ fail 0
+exit 0

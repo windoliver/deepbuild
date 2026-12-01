@@ -22,7 +22,7 @@ import { watched, watchWords, type Watch } from './watch.js';
 import { ROUNDS, verdictLine } from '@deepbuild/verdicts';
 
 /** The words a session's state reads as (design: States people see); the table below gives their order. */
-export type State = 'needs you' | 'stuck' | 'flagged' | 'sent back' | 'BLOCKED' | 'INVALID' | 'INCONCLUSIVE' | 'stale' | 'says done' | 'working' | 'queued' | 'PASS' | 'finished' | 'quiet';
+type State = 'needs you' | 'stuck' | 'flagged' | 'sent back' | 'BLOCKED' | 'INVALID' | 'INCONCLUSIVE' | 'stale' | 'says done' | 'working' | 'queued' | 'PASS' | 'finished' | 'quiet';
 /** A session's row; a finished one carries what its last turn did: each tool call, then each commit by SHA. */
 export interface StatusRow { id: string; repo: string; agent: string; state: State; why: string; note?: string; verdict?: string; calls?: string[]; commits?: string[]; readings?: string[]; turn?: { calls: number; failed: number } }
 /** A session with no hook for this long reads quiet, unless an ask, a block or its newest claim says more. */
@@ -50,7 +50,7 @@ type Cause = 'ask' | 'gone' | 'waiting' | 'words' | 'stuck' | 'promised' | 'fail
 /** A record fact a reading read (#2018): the event's kind, its time and its place in the log. */
 export interface Fact { kind: string; ts: number; log_pos: number }
 /** A row of the table above the one that matched, with the fact it lacked. */
-export interface Lacked { rule: string; state: State; fact: string }
+interface Lacked { rule: string; state: State; fact: string }
 /** A session's state as the record reads it, with why. */
 /** `plain` is `why` with no age in it and `since` the time it counts from, so a row built from it changes only with its state (#1463). */
 /**
@@ -65,7 +65,7 @@ export interface Lacked { rule: string; state: State; fact: string }
 export interface Reading { id: string; project_id: string | null; agent: string | null; worktree: string | null; /** The host a session on another machine runs on (#999). */ host?: string; state: State; cause: Cause; rule: string; why: string; plain: string; since: number | null; waits_on: string | null; facts: Fact[]; lacked: Lacked[]; note?: string; flag?: Flag; until?: number }
 
 /** The one flag a row shows beside its word (#2019), never a state: the first of FLAGS that applies. */
-export type FlagCode = 'interrupted' | 'retrying' | 'repeating' | 'watch-only' | 'unpushed';
+type FlagCode = 'interrupted' | 'retrying' | 'repeating' | 'watch-only' | 'unpushed';
 /**
  * A flag from record facts: `text`, the one line its slot shows, with no age in it (a reader says how long from
  * since), its fix and the facts it read; and what each flag names: an interrupted session's last call and when it can
@@ -151,10 +151,10 @@ const TABLE: readonly Rule[] = [
   { rule: 'waiting', state: 'needs you', cause: 'waiting', lacks: 'no permission prompt showing',
     match: (f, now) => (f.status === 'waiting' && now - (f.last_seen ?? 0) <= WAITING_QUIET_MS && (!goneMidTurn(f) || activePlant() === 'waiting-first') ? { why: say('permission_prompt'), since: f.last_seen, waits_on: 'you', facts: [f.statusBy], until: (f.last_seen ?? 0) + WAITING_QUIET_MS } : undefined) },
   { rule: 'words', state: 'needs you', cause: 'words', lacks: 'no words of yours whose delivery stalled or timed out',
-    match: (f) => (f.words ? { why: f.words.outcome === 'timed_out' ? say('words_timed_out') : say('words_stalled'), since: f.words.at?.ts ?? f.last_seen, waits_on: 'you', facts: [f.words.at] } : undefined) },
+    match: (f) => (f.words && !goneMidTurn(f) ? { why: f.words.outcome === 'timed_out' ? say('words_timed_out') : say('words_stalled'), since: f.words.at?.ts ?? f.last_seen, waits_on: 'you', facts: [f.words.at] } : undefined) },
   // A session whose hooks can't run sends no hook to say so (#993): stuck, never folded away as quiet.
   { rule: 'hooks', state: 'stuck', cause: 'stuck', lacks: 'its hooks can run',
-    match: (f) => (f.cantRun ? { why: say('hooks_cant_run'), since: f.last_seen, waits_on: 'you', facts: [f.cantRun] } : undefined) },
+    match: (f) => (f.cantRun && !goneMidTurn(f) ? { why: say('hooks_cant_run'), since: f.last_seen, waits_on: 'you', facts: [f.cantRun] } : undefined) },
   { rule: 'stuck', state: 'stuck', cause: 'stuck', lacks: 'no stop blocked on you or a service',
     match: (f) => (f.status === 'stuck' ? { why: f.stopCause ? say('blocked_on_cause', causeWords(f.stopCause)) : say('blocked_on'), since: f.last_seen, waits_on: 'you', facts: [f.statusBy] } : undefined) },
   { rule: 'gone', state: 'flagged', cause: 'gone', lacks: 'no process gone mid-turn',
@@ -507,12 +507,16 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
 }
 
 /** Each session's row, from the record's tables through `query` (the hub's record, or its database read-only). */
-export async function statusRows(query: (sql: string) => Promise<unknown[]>, now: number): Promise<StatusRow[]> {
-  const facts = await sessionFacts(query);
+export async function statusRows(query: Query, now: number, only?: ReadonlySet<string>): Promise<StatusRow[]> {
+  const facts = await sessionFacts(query, only);
   const sessions = facts.map((f) => decide(f, now));
+  const set = only && listed(query, only);
+  const of = (column: string) => (set ? ` AND ${column} IN ${set.sql}` : '');
+  const events = (alias: string) => `events ${alias}${only ? ' INDEXED BY events_session' : ''}`;
+  const values = set?.values ?? [];
   // By each session's latest start: a resume without the key no longer bills it.
   const keyed = new Set<string>();
-  for (const e of (await query("SELECT session_id, data FROM events WHERE kind = 'session.start' AND session_id IS NOT NULL ORDER BY log_pos")) as { session_id: string; data: string | Obj }[]) {
+  for (const e of (await query(`SELECT s.session_id, s.data FROM ${events('s')} WHERE s.kind = 'session.start' AND s.session_id IS NOT NULL${of('s.session_id')} ORDER BY s.log_pos`, values)) as { session_id: string; data: string | Obj }[]) {
     const data = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) as Obj;
     if (billingMode({ id: '', kind: 'session.start', v: 3, ts: 0, session: e.session_id, data }) === 'api_key') keyed.add(e.session_id);
     else keyed.delete(e.session_id);
@@ -531,7 +535,7 @@ export async function statusRows(query: (sql: string) => Promise<unknown[]>, now
   });
   // The newest claim's line, from the record's claims, verdicts and runs, as the chat shows it (#83, #669).
   // A database older than the claims tables has none to show.
-  const claimed = new Map(((await query('SELECT session_id, id FROM claims WHERE session_id IS NOT NULL ORDER BY created, id').catch(() => [])) as { session_id: string; id: string }[]).map((c) => [c.session_id, c.id]));
+  const claimed = new Map(((await query(`SELECT session_id, id FROM claims WHERE session_id IS NOT NULL${of('session_id')} ORDER BY created, id`, values).catch(() => [])) as { session_id: string; id: string }[]).map((c) => [c.session_id, c.id]));
   for (const row of rows) {
     const claim = claimed.get(row.id);
     const state = claim === undefined ? undefined : await claimState(query, claim, new Map()).catch(() => undefined);
@@ -555,7 +559,7 @@ export async function statusRows(query: (sql: string) => Promise<unknown[]>, now
   for (const row of codex) if (readings.has(row.id)) row.readings = readings.get(row.id)!;
   // The newest older-or-current set reading of each session: an older one stays on its row (#148). So does the newest
   // reading of the mode its turn started in (#3429), until a turn of its starts in a mode that asks.
-  const standing = (await query(`WITH coded AS MATERIALIZED (SELECT r.session_id, json_extract(r.data, '$.reading') AS text, ${readingCode('r')} AS code, r.log_pos FROM events r WHERE r.kind = 'session.reading') SELECT * FROM coded WHERE code IN ('older_set', 'newer_set', ${MODE_CODES.map((c) => `'${c}'`).join(', ')}) ORDER BY log_pos`)) as { session_id: string; text: string; code: ReadingCode }[];
+  const standing = (await query(`WITH coded AS MATERIALIZED (SELECT r.session_id, json_extract(r.data, '$.reading') AS text, ${readingCode('r')} AS code, r.log_pos FROM ${events('r')} WHERE r.kind = 'session.reading'${of('r.session_id')}) SELECT * FROM coded WHERE code IN ('older_set', 'newer_set', ${MODE_CODES.map((c) => `'${c}'`).join(', ')}) ORDER BY log_pos`, values)) as { session_id: string; text: string; code: ReadingCode }[];
   const newest = new Map(standing.filter((r) => !MODE_CODES.includes(r.code)).map((r) => [r.session_id, r]));
   const modes = new Map(standing.filter((r) => MODE_CODES.includes(r.code)).map((r) => [r.session_id, r]));
   for (const row of rows) {

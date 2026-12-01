@@ -31,32 +31,34 @@ import { join } from 'node:path';
 import { ADAPTERS } from '@deepbuild/adapters';
 import { canonicalize, sha256Hex, validate } from '@deepbuild/contracts';
 import type { JsonValue } from '@deepbuild/contracts';
-import { asCore, ulid } from '@deepbuild/record';
+import { asCore, boundFor, isAgent, letters, TRUSTED, ulid } from '@deepbuild/record';
 import type { Connection, Event } from '@deepbuild/record';
 import { KINDS, place, remotesOf, targetsOf, type CardTarget } from './targets.js';
-import { AskRefused, bare, CANT_UNDO, cantUndo, HOLD_MS, isObj, letters, normalize } from './model.js';
+import { AskRefused, bare, CANT_UNDO, cantUndo, HOLD_MS, isObj, normalize } from './model.js';
 import type { Ask, AskKind, BatchCard, BudgetLeft, Card, Decision, HeldDecision, InboxStatus, Obj, Option, PlanStep, Refusal, Resolver, ResolverAsk, RuleState, Subject } from './model.js';
-import { blockKey, BLOCK_SOURCE, boundFor, DecisionKeys, foldKey, FOLD_SOURCE, linesOf, nearOf, needsPerson, requestKey, REQUEST_SOURCE, subjectKey, SUBJECT_KINDS } from './decision-keys.js';
+import { blockKey, BLOCK_SOURCE, DecisionKeys, foldKey, FOLD_SOURCE, linesOf, nearOf, needsPerson, requestKey, REQUEST_SOURCE, subjectKey, SUBJECT_KINDS } from './decision-keys.js';
 import { ResolverGate } from './resolver-gate.js';
 import { Showing } from './showing.js';
 import { duration } from './duration.js';
 export { duration } from './duration.js';
 
 export { AskRefused, CANT_UNDO, cantUndo, HOLD_MS, HOLD_PLANTS } from './model.js';
-export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Change, Decision, EffectSubject, InboxStatus, Missing, PlanStep, PointSubject, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, TasteSubject } from './model.js';
+export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
 export { subjectKey } from './decision-keys.js';
 
-export type { CardTarget, Target, TargetOrigin } from './targets.js';
-import type { Asks, AsksOptions, DecisionScope, InboxRow, Judgment, PlanInput, Step, StepCheck, Tally, ThreadMessage } from './api.js';
+export type { CardTarget, Target } from './targets.js';
+import type { Asks, AsksOptions, DecisionScope, InboxRow, Judgment, PlanInput, Step, StepCheck, Tally } from './api.js';
 export type { AskSource, PlanInput, StepCheck, Step, Delivery, Tally, Judgment, DecisionScope, ThreadMessage, AsksOptions, InboxRow, Asks } from './api.js';
 import { askSources, doneYamlAsks, over, readJson } from './settings.js';
 export { askSources, draftAskSettings } from './settings.js';
-import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, type Continued, type Stop } from './stops.js';
-export { signInAgentOf, signInSignature } from './stops.js';
-import { ANSWER_FIELDS, channelMayAnswer, docOf, isAgent, picturesOf, PROVISIONAL_KINDS, SHA256, TRUSTED, TYPED_KINDS } from './answers.js';
-export { channelMayAnswer, type MayAnswer } from './answers.js';
+import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, windowHasRoomSince, type Continued, type Stop } from './stops.js';
+export { planWindowSignature, signInAgentOf, signInSignature, spentWindows } from './stops.js';
+import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, SHA256, TYPED_KINDS } from './answers.js';
+export { channelMayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
+import { answeredBy, APPROVAL_SOURCE, firstRoute, nextRoute, secondRouteDue } from './routes.js';
+import { readThreads } from './chat-threads.js';
 
 /** Waits for every write to settle, then throws the first refusal: a write still under way never outlives the asks' lock. */
 async function allThrough(writes: readonly unknown[]): Promise<void> {
@@ -78,7 +80,7 @@ const CORE = { writer: 'core' } as const;
  */
 const PAGE = 100;
 /** The kinds `apply` reads, which the core's reads of the log name: an event of any other kind is never decoded (#2646). */
-const APPLIED = ['session.start', 'agent.stop', 'session.continued', 'session.end', 'session.gone', 'task.closed', 'ask.created', 'plan.proposed', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'decision.applied', 'ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'default.undone', 'deadline.moved', 'doc.patched', 'ask.batched', 'ask.later', 'approval.held', 'approval.started', 'approval.withdrawn', 'tool.before', 'user.ask', 'verdict.made', 'claim.made', 'tool.after'];
+const APPLIED = ['session.start', 'agent.stop', 'session.continued', 'session.end', 'session.gone', 'task.closed', 'ask.created', 'plan.proposed', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'decision.applied', 'ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'default.undone', 'deadline.moved', 'doc.patched', 'ask.batched', 'ask.later', 'approval.held', 'approval.started', 'approval.withdrawn', 'ask.routed', 'tool.before', 'user.ask', 'verdict.made', 'claim.made', 'tool.after'];
 /** Time the hub didn't run, down or with the Mac asleep, moves deadlines once it is longer than this (#908). */
 const AWAY = 10_000;
 /** How many ended sessions' closed asks stay in memory; the record keeps them all. */
@@ -213,6 +215,7 @@ class AsksCore implements Asks {
     if (fresh) await this.consult(handle);
     await this.exclusive(async () => {
       await this.sync();
+      if (fresh) delete this.asks.get(bare(handle))?.consulting;
       await this.settle();
     });
     return handle;
@@ -311,6 +314,9 @@ class AsksCore implements Asks {
       if (proposed) await this.options.record.append(asCore(connection), { v: 'targets' in proposed ? 2 : 1, id: ulid(now), kind: 'plan.proposed', ts: now, data: proposed });
       await this.sync();
       const ask = this.asks.get(id)!;
+      const route = isTheirs(data, connection.actor) ? null : await firstRoute({ worktree: this.sessions.get(ask.session)?.worktree, labels: async () => (await this.options.labels?.(ask.session)) ?? [], approval: source === APPROVAL_SOURCE }, connection.actor, String(data.question), this.options.plant);
+      if (route) await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.routed', subject: ask.handle, ts: now, data: { ...route, first: null } }).then(() => this.sync());
+      if (this.covering(ask).length) ask.consulting = true;
       // A provisional taste call or choice goes on with the recommended option at once.
       if (data.provisional) this.hand(ask, data.recommended as string, null, true, null);
       return { handle: ask.handle, fresh: true };
@@ -376,6 +382,14 @@ class AsksCore implements Asks {
         });
         await this.sync();
         throw new AskRefused(`${ask.handle} closed as ${outcome} at ${new Date(at).toISOString()}`, { ask: ask.handle, outcome, closed_at: at });
+      }
+      const already = this.covering(ask).find((d) => d.state === 'active' && d.pos > ask.pos && ask.options.some((o) => o.id === d.answer));
+      if (already) {
+        await this.options.record.append(asCore({ ...CORE, ...ask.who, session: ask.session }), { v: 1, id: ulid(now), kind: 'decision.applied', subject: ask.handle, ts: now, data: { decision: already.handle, ask: ask.handle } });
+        await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'answer.refused', subject: ask.handle, ts: now, data: { outcome: 'decided_for_you', closed_at: now, via, option: option ?? null } });
+        await this.sync();
+        this.hand(ask, already.answer, null, false, ask.options.find((o) => o.id === already.answer)!.decision, already.handle, null, null);
+        throw new AskRefused(`${ask.handle} was already answered ${already.answer} by ${this.asks.get(bare(already.ask))?.by ?? 'someone'} (${already.handle}); the first answer stands, so overrule ${already.handle} to change it`, { ask: ask.handle, outcome: 'decided_for_you', closed_at: now });
       }
       // A sign-in task closes only on its probe (#1349): "I did it", or any other answer, leaves it open, saying what the
       // probe reads; a signed-in reading closes it at the next tick. With no probe, it is any block's task.
@@ -599,14 +613,14 @@ class AsksCore implements Asks {
     });
   }
 
-  tick(): Promise<void> {
-    return this.exclusive(async () => {
-      await this.sync();
-      await this.settle();
-    });
+  async tick(): Promise<void> {
+    const reopened = await this.exclusive(async () => this.open().filter((a) => a.reopened && delete a.reopened).map((a) => a.handle));
+    for (const handle of reopened) await this.consult(handle).catch(() => undefined);
+    await this.exclusive(async () => { for (const handle of reopened) delete this.asks.get(bare(handle))?.consulting; await this.sync(); await this.settle(); });
   }
 
   batchDue(): Promise<boolean> { return this.exclusive(async () => this.showing.batchDue(this.options.now())); }
+  routeDue(): Promise<boolean> { return this.exclusive(async () => { await this.sync(); const now = this.options.now(); return this.open().some((a) => secondRouteDue(a, now)); }); }
 
   card(handle: string): Promise<Card> {
     return this.exclusive(async () => {
@@ -719,7 +733,7 @@ class AsksCore implements Asks {
       // A block someone else owns never reaches your inbox; the request drafted for it does.
       return [...this.asks.values()].filter((a) => !a.theirs).map((a) => ({
         ask: a.handle, kind: a.data.kind as AskKind, session: a.session, status: this.status(a),
-        outcome: a.closed?.outcome ?? 'unanswered', closed_at: a.closed?.at ?? null, owner: String(a.data.owner), age: now - a.created,
+        outcome: a.closed?.outcome ?? 'unanswered', closed_at: a.closed?.at ?? null, owner: String(a.data.owner), routes: [...a.routes], next: nextRoute(a), answered_by: answeredBy(a, (h) => this.asks.get(bare(h)), (d) => this.decisions.get(d)?.ask), age: now - a.created,
         request: a.request ? { ...a.request } : null, decision: a.closed?.decision ?? null, missing: a.closed ? null : a.missing ?? null, words: [...a.words],
         holder: a.fold, folded: !a.closed && this.inFold(a) ? a.folded! : null, actor: a.who.actor, scope: a.who.scope,
       }));
@@ -972,7 +986,8 @@ class AsksCore implements Asks {
       const ask = this.asks.get(bare(handle));
       if (!ask || ask.closed) return null;
       const subject = isObj(ask.data.subject) ? (ask.data.subject as unknown as Subject) : null;
-      return { ...(await this.cardOf(ask)), session: ask.session, key: String(ask.data.key), repo: this.repoOf(ask.session), subject };
+      const { routes: _routes, next: _next, answered_by: _by, ...card } = await this.cardOf(ask);
+      return { ...card, session: ask.session, key: String(ask.data.key), repo: this.repoOf(ask.session), subject };
     });
     if (!asked) return;
     const answers = await this.gate.collect(handle, asked);
@@ -1165,6 +1180,8 @@ class AsksCore implements Asks {
       saves: ask.saves ?? null,
       receipt: ask.closed?.outcome === 'answered' && ask.closed.answer !== undefined ? { answer: ask.closed.answer, also: [...ask.receiptAlso] } : null,
       targets: (ask.targets ?? []).map((t) => ({ ...t })),
+      routes: [...ask.routes], next: nextRoute(ask),
+      answered_by: answeredBy(ask, (h) => this.asks.get(bare(h)), (d) => this.decisions.get(d)?.ask),
     };
   }
 
@@ -1229,8 +1246,8 @@ class AsksCore implements Asks {
     const head = Number(((await this.options.record.raw('SELECT max(log_pos) AS head FROM events')) as { head: number | null }[])[0]?.head ?? 0);
     // The planted wrong program leaves tool.before out of its kinds.
     const kinds = this.options.plant === 'asks-without-tool-before' ? APPLIED.filter((kind) => kind !== 'tool.before') : APPLIED;
-    while (this.cursor < head) {
-      const page = await this.options.record.read({ after: this.cursor, limit: PAGE, kinds, most: true });
+    for (const scope = this.cursor === 0 && head > 0 ? { only: { through: head, of: await sessionsInSight(this.options.record, ENDED_KEPT) } } : {}; this.cursor < head;) {
+      const page = await this.options.record.read({ after: this.cursor, limit: PAGE, kinds, most: true, ...scope });
       for (const event of page) await this.apply(event);
       this.cursor = page.length < PAGE ? Math.max(head, page.at(-1)?.log_pos ?? 0) : page[page.length - 1]!.log_pos;
     }
@@ -1244,7 +1261,7 @@ class AsksCore implements Asks {
     return isObj(data) ? data : undefined;
   }
   /** A decision you saved, held once with what its ask says it covers: its kind, its subject and its change's size. */
-  private hold(base: Pick<HeldDecision, 'handle' | 'key' | 'scope' | 'answer' | 'ask' | 'state'>, from: Obj | undefined): HeldDecision {
+  private hold(base: Pick<HeldDecision, 'handle' | 'key' | 'scope' | 'answer' | 'ask' | 'state' | 'pos'>, from: Obj | undefined): HeldDecision {
     const known = this.decisions.get(base.handle);
     if (known) return known;
     const subject = from && isObj(from.subject) ? from.subject : null;
@@ -1260,7 +1277,7 @@ class AsksCore implements Asks {
   /** A decision as the record's table has it, held from there: one that left memory with its session (#824). */
   private async readBack(row: { id: string; key: string; scope: string; answer: string; ask_id: string; state: string }): Promise<HeldDecision> {
     const ask = `ask:${row.ask_id}`;
-    return this.hold({ handle: `decision:${row.id}`, key: row.key, scope: String(JSON.parse(row.scope)), answer: String(JSON.parse(row.answer)), ask, state: STATES.has(row.state) ? row.state as RuleState : 'active' }, await this.askData(ask));
+    return this.hold({ handle: `decision:${row.id}`, key: row.key, scope: String(JSON.parse(row.scope)), answer: String(JSON.parse(row.answer)), ask, state: STATES.has(row.state) ? row.state as RuleState : 'active', pos: 0 }, await this.askData(ask));
   }
   /** A decision by its handle: held, or read back from the record for one that left memory; undefined for none. */
   private async heldOf(handle: string): Promise<HeldDecision | undefined> {
@@ -1375,7 +1392,7 @@ class AsksCore implements Asks {
         const holder = fold || theirs || signIn ? undefined : inThread.find((a) => a.fold && a.who.actor === e.actor && a.who.scope === e.scope);
         const ask: Ask = {
           id: e.id, handle: `ask:${e.id}`, data: d, options: d.options as Option[], session: e.session ?? '', who: { actor: e.actor, scope: e.scope }, thread, pos: e.log_pos,
-          fold, ...(holder ? { folded: holder.handle } : {}), theirs, ...(signIn ? { signIn: true as const } : {}), ...(request ? { request } : {}), words: [], receiptAlso: [], decided: new Set(), pending: {}, conflict: [],
+          fold, ...(holder ? { folded: holder.handle } : {}), theirs, ...(signIn ? { signIn: true as const } : {}), ...(request ? { request } : {}), words: [], receiptAlso: [], decided: new Set(), pending: {}, conflict: [], routes: [],
           created: e.ts, wait: (d.deadline as number) - e.ts, due: d.deadline as number, since: e.ts, shown: false, unread: !signIn && e.session !== undefined && this.unread.has(e.session), hubs: e.writer === 'core' && d.kind === 'exception',
           ...(signature === undefined ? {} : { block: { signature, stops: this.coveringStops(d) } }),
         };
@@ -1400,6 +1417,12 @@ class AsksCore implements Asks {
         else this.threads.set(thread, [ask]);
         return;
       }
+      case 'ask.routed': {
+        if (e.writer !== 'core' || !target) return;
+        target.routes.push(String(d.to));
+        target.next = typeof d.next === 'string' ? d.next : null;
+        return;
+      }
       case 'plan.proposed': {
         // The plan an ask shows is the newest the core proposed for it while it is open; your yes binds that one, and
         // a card showing an earlier one is refused at its hash (#1580). An agent's plan.proposed binds nothing.
@@ -1415,7 +1438,7 @@ class AsksCore implements Asks {
         if (e.writer !== 'core') return;
         // What it covers comes from the ask it was saved from, read back when the ask left memory before its answer's decision landed.
         const kept = this.asks.get(bare(String(d.ask)));
-        this.hold({ handle: `decision:${e.id}`, key: String(d.key), scope: String(d.scope), answer: String(d.answer), ask: String(d.ask), state: 'active' }, kept ? kept.data : await this.askData(String(d.ask)));
+        this.hold({ handle: `decision:${e.id}`, key: String(d.key), scope: String(d.scope), answer: String(d.answer), ask: String(d.ask), state: 'active', pos: e.log_pos }, kept ? kept.data : await this.askData(String(d.ask)));
         return;
       }
       // Revoked or overruled (#667) on the trusted path: it covers nothing from then on; overruled at one scope
@@ -1452,6 +1475,7 @@ class AsksCore implements Asks {
           ...(e.kind === 'decision.applied' ? { decision: String(d.decision), answer: this.decisions.get(String(d.decision))?.answer ?? '' } : {}),
         };
         if (e.kind === 'ask.answered') {
+          ask.by = e.actor;
           const steps = Array.isArray(d.steps) ? d.steps.filter((n): n is number => typeof n === 'number') : null;
           ask.approval = { hash: (d.plan_hash as string | null) ?? null, token: (d.token as string | null | undefined) ?? null, decision: String(d.decision), steps };
         }
@@ -1604,11 +1628,12 @@ class AsksCore implements Asks {
       // When the hub last ran before this core opened (#908): the newest event the core appended among those read so far, of any kind, a stop's hub.stopped included but not the one a start appends for a crash, which carries the start's time.
       const [last] = (await this.options.record.raw(`SELECT max(ts) AS ts FROM events WHERE log_pos <= ${this.cursor} AND writer = 'core' AND NOT (kind = 'hub.stopped' AND json_extract(data, '$.reason') IS 'crashed')`)) as { ts: number | null }[];
       if (last && last.ts !== null) await this.moveAway(last.ts, this.options.now());
+      for (const ask of this.open()) if (!ask.shown && this.covering(ask).length) ask.consulting = ask.reopened = true;
     }
     // Held steps whose hold is over start; one held before the hub started again is withdrawn (#1101).
     await this.endHolds();
     // Each open chat-app task's thread, read once a call through the connector.
-    await this.readThreads();
+    await readThreads(this.open(), this.options.threads);
     this.readNetwork();
     this.readSignIn();
     for (let acted = true; acted;) {
@@ -1646,6 +1671,8 @@ class AsksCore implements Asks {
           await this.options.record.append(as, { ...base, kind: 'ask.cancelled', data: { answer: ask.data.default as string, plan_hash: null, decision: 'none' } });
         } else if (await this.reoffer(ask, as, now)) {
           // Offered again on the new commit: the new ask supersedes this one.
+        } else if (secondRouteDue(ask, now)) {
+          await this.options.record.append(as, { ...base, kind: 'ask.routed', data: { to: ask.next!, first: ask.routes[0]!, next: null, because: 'half_deadline' } });
         } else if (now >= (ask.data.deadline as number) && (seen.has(ask.handle) || ask.theirs) && (this.notificationsOff === undefined || this.seenCard(ask))) {
           // Shown before this call: an ask the hub first shows now, after downtime past its deadline, stays in
           // Needs you until a later call, so it can be seen before its default. A block someone else owns never
@@ -1821,7 +1848,7 @@ class AsksCore implements Asks {
       if (!stop || this.wasContinued(stop) || this.typedAfter(stop)) continue;
       if (stop.owner === 'you' || stop.cause === 'plan_window_spent') {
         if (this.covered.has(stop.id)) continue;
-        if (await this.raiseBlock(stop, now)) acted = true;
+        if (await this.raiseBlock(stop, now)) { acted = true; if (this.options.plant === 'continues-before-reset' && stop.cause === 'plan_window_spent') await this.continueFrom(stop, 'transient', null, now); }
         else this.fresh.add(session); // BLOCKED on the settings: kept for the next tick the hub owes (a stop or verdict landing, an open ask).
       } else if ((TRANSIENT.has(stop.cause) || stop.cause === 'context_overflow') && (this.options.errorTurnHook ?? shippedErrorTurnHook)(this.sessions.get(session)?.agent ?? '')
         && now - stop.ts < CONTINUE_WINDOW && !this.continuedSince(stop)) {
@@ -1832,7 +1859,7 @@ class AsksCore implements Asks {
     // A spent window's task closes at its reset: the time is its check, and no check runs.
     for (const task of this.blockTasks.values()) {
       const resets = Math.max(...[...task.block!.stops.values()].map((id) => this.stopIds.get(id)?.resets ?? -Infinity));
-      if (Number.isFinite(resets) && now >= resets && !task.pending.moot) task.pending.moot = { because: 'window_reset', at: resets };
+      if (Number.isFinite(resets) && !task.pending.moot && (now >= resets || windowHasRoomSince(this.options.windows?.read(task.block!.signature), task.created, now))) task.pending.moot = { because: 'window_reset', at: Math.min(resets, now) };
     }
     // A task closed on its check: each session it unblocks resumes from the stop it covered, while that stop is still
     // the session's newest and nothing was typed since; a newer stop decides for itself. A session you stopped, one
@@ -1946,42 +1973,6 @@ class AsksCore implements Asks {
     return read.signedIn === null ? `${signInProbe(agent)} couldn't run` : read.signedIn ? `${signInProbe(agent)} reads signed in` : `${signInProbe(agent)} reads not signed in`;
   }
 
-  /**
-   * Each open chat-app task's thread, read through the read-only connector: a reply from someone other than you, after
-   * your post, whose text contains what the task expects closes it; before you post nothing changes; after it, no reply
-   * or a wrong one is what's missing, with the thread link. The core never posts.
-   */
-  private async readThreads(): Promise<void> {
-    const threads = this.options.threads;
-    if (!threads) return;
-    for (const ask of this.open()) {
-      const thread = chatThread(ask.data);
-      if (!thread || ask.pending.moot) continue;
-      const check = String(ask.data.proves);
-      let messages: ThreadMessage[];
-      try {
-        messages = await threads.read(thread.link);
-      } catch (error) {
-        ask.missing = { check, reasons: [`the thread couldn't be read through the connector: ${(error as Error)?.message ?? String(error)}`], link: thread.link };
-        continue;
-      }
-      const you = String(ask.data.owner);
-      // Only your post since the task was raised: an old exchange in the thread never closes a new task.
-      const posted = messages.findIndex((m) => m.from === you && m.at >= ask.created);
-      if (posted < 0) { delete ask.missing; continue; }
-      const replies = messages.slice(posted + 1).filter((m) => m.from !== you);
-      if (replies.some((m) => typeof m.text === 'string' && m.text.includes(thread.expect))) {
-        ask.pending.moot = { because: 'thread_replied', link: thread.link };
-        continue;
-      }
-      const last = replies.at(-1);
-      ask.missing = {
-        check, link: thread.link,
-        reasons: [last ? `the last reply in the thread, ${JSON.stringify(String(last.text).slice(0, 200))}, doesn't contain ${JSON.stringify(thread.expect)}` : 'no reply in the thread since your post'],
-      };
-    }
-  }
-
   /** A provisional choice is offered again, pinned to the new commit, once a change touches what it decided. */
   private async reoffer(ask: Ask, as: Connection, now: number): Promise<boolean> {
     if (ask.data.kind !== 'choice' || ask.data.provisional !== true || !ask.decided.size) return false;
@@ -2039,7 +2030,7 @@ export async function openAsks(options: AsksOptions): Promise<Asks> {
   await core.tick();
   // Plain functions, so a caller can wrap one method and keep the rest.
   return {
-    raise: core.raise.bind(core), answer: core.answer.bind(core), tick: core.tick.bind(core), away: core.away.bind(core), notifications: core.notifications.bind(core), batchDue: core.batchDue.bind(core), card: core.card.bind(core),
+    raise: core.raise.bind(core), answer: core.answer.bind(core), tick: core.tick.bind(core), away: core.away.bind(core), notifications: core.notifications.bind(core), batchDue: core.batchDue.bind(core), routeDue: core.routeDue.bind(core), card: core.card.bind(core),
     needsYou: core.needsYou.bind(core), holds: core.holds.bind(core), authorized: core.authorized.bind(core),
     beforeStep: core.beforeStep.bind(core), batch: core.batch.bind(core), approveBatch: core.approveBatch.bind(core),
     later: core.later.bind(core), laterBefore: core.laterBefore.bind(core), undo: core.undo.bind(core), holding: core.holding.bind(core), stepHeld: core.stepHeld.bind(core), heldUntil: core.heldUntil.bind(core), inbox: core.inbox.bind(core), stillFails: core.stillFails.bind(core), signIn: core.signIn.bind(core),

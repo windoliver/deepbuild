@@ -321,7 +321,11 @@ impl<'a> Hub<'a> {
                         reviews[&r.id].clone()
                     }
                     (_, Some(a), _) if !missing && !docs.is_empty() => {
-                        film_row(r, &a.issues, &a.blocked, &a.not_run)
+                        let mut row = film_row(r, &a.issues, &a.blocked, &a.not_run);
+                        if !a.lens.is_empty() {
+                            row["lens"] = json!(a.lens);
+                        }
+                        row
                     }
                     (_, _, Some((f, counters))) if !missing && !docs.is_empty() => {
                         let mut row = match f {
@@ -1009,6 +1013,12 @@ impl<'a> Hub<'a> {
                     let started = std::time::Instant::now();
                     // #1938: a pixel check runs on the frames drawn for it here, or not at all.
                     let out = match (check.frames, drawn.and_then(|d| d.get(doc))) {
+                        (_, Some(crate::pixels::Drawn::Refused(issue))) => {
+                            let mut issue = issue.clone();
+                            issue["requirement_check"] = json!(kind);
+                            raised.push(issue);
+                            Default::default()
+                        }
                         (Some((draws, run)), Some(crate::pixels::Drawn::Frames(f, fp))) => {
                             if let Ok(mut c) = self.light_cost.lock() {
                                 *c = [0.0; 3];
@@ -1224,8 +1234,8 @@ impl<'a> Hub<'a> {
             for d in self
                 .media
                 .recordings
-                .get(sha)
-                .map(deep_canvas_cells::recording::digits)
+                .get(&format!("terminal:{sha}"))
+                .map(|converted| deep_canvas_cells::recording::digits(converted))
                 .unwrap_or_default()
             {
                 numbers.push(json!({"item": id, "text": d["text"],

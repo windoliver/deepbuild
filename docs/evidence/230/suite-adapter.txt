@@ -1,0 +1,56 @@
+start 2026-12-01T00:53:03Z load { 34.63 34.86 31.30 }
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/230
+
+ ❯ adapter.test.ts (2 tests | 2 failed) 1958ms
+   ❯ AC4 #230.c8a1d807 linux/amd64: the export without the bundled adapter (1)
+     × AC4 #230.c8a1d807 linux/amd64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed at 245ms
+   ❯ AC4 #230.c8a1d807 linux/arm64: the export without the bundled adapter (1)
+     × AC4 #230.c8a1d807 linux/arm64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed at 1710ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  adapter.test.ts > AC4 #230.c8a1d807 linux/amd64: the export without the bundled adapter > AC4 #230.c8a1d807 linux/amd64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed at
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ adapter.test.ts:14:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  adapter.test.ts > AC4 #230.c8a1d807 linux/arm64: the export without the bundled adapter > AC4 #230.c8a1d807 linux/arm64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed at
+AssertionError: the H.264 export without OpenH264 fetched: asks is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../501/helpers.ts:65:72
+     63| }
+     64| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     65|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     66|   return v as JsonValue[];
+     67| }
+ ❯ blockedOnce helpers.ts:338:16
+ ❯ openh264 helpers.ts:395:31
+ ❯ adapter.test.ts:15:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  16:53:14
+   Duration  2.10s (tests 97%, transform 2%, import 1%)
+
+exit 1
+end 2026-12-01T00:53:16Z

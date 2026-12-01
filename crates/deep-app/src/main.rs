@@ -132,6 +132,17 @@ fn main() {
         canvas::run(std::env::args().nth(2));
         return;
     }
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    if std::env::args().nth(1).as_deref() == Some("--view-count") {
+        let tree = std::env::args()
+            .nth(2)
+            .expect("usage: deep-app --view-count <tree>");
+        println!(
+            "{}",
+            deep_app::canvas_fixture::count(std::path::Path::new(&tree))
+        );
+        return;
+    }
     #[cfg(feature = "panel-check")]
     {
         let all: Vec<String> = std::env::args().skip(1).collect();
@@ -158,10 +169,7 @@ fn main() {
         return;
     }
     if mode == Mode::HubCheck {
-        let mut reader = deep_app::record::RecordReader::unopened_folded(
-            &deep_app::hub::address(),
-            &deep_app::hub::root().join("control.token"),
-        );
+        let mut reader = deep_app::record::RecordReader::unopened_folded(&deep_app::hub::address());
         let (checked, greeted) = reader.check();
         match checked {
             Err(deep_app::hub::HubError::Older(screen)) => println!("{screen}"),
@@ -327,13 +335,7 @@ fn main() {
             });
             if let Some(view) = view {
                 let handle = window.window_handle();
-                deep_app::shown::start(
-                    vec![view],
-                    handle,
-                    &deep_app::hub::address(),
-                    &deep_app::hub::root().join("control.token"),
-                    cx,
-                );
+                deep_app::shown::start(vec![view], handle, &deep_app::hub::address(), cx);
             }
             window.on_next_frame(move |_, cx| {
                 let ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -570,16 +572,14 @@ mod notifications {
         cx.update(|cx| {
             for notification in stale {
                 eprintln!("deep-app: withdrew {}", notification.session);
-                cx.dismiss_system_notification(&notification.session);
+                cx.dismiss_system_notification(&notification.session)
+                    .detach();
             }
         });
     }
 
     pub fn start(held: Option<Held>, linked: std::sync::mpsc::Receiver<String>, cx: &mut App) {
-        record::install(RecordReader::unopened_folded(
-            &hub::address(),
-            &hub::root().join("control.token"),
-        ));
+        record::install(RecordReader::unopened_folded(&hub::address()));
         cx.spawn(async move |cx| {
             let mut notifier = Notifier::new(NOTIFY_AFTER);
             let mut watch = HubWatch::default();
@@ -755,7 +755,7 @@ mod notifications {
                     .any(|notification| &notification.session == *session)
             }) {
                 eprintln!("deep-app: withdrew {session}");
-                cx.dismiss_system_notification(session);
+                cx.dismiss_system_notification(session).detach();
             }
             for notification in posted {
                 let body = notification

@@ -168,6 +168,7 @@ pub struct Look3 {
     pub motifs: Vec<deep_canvas_motion::motif::Motif>,
     /// Reduced motion, the viewer's setting rather than the look's: its motifs hold still.
     pub reduced_motion: bool,
+    pub lens: Option<crate::reading::Lens>,
 }
 
 /// The EV100 whose exposure scale is 1, a look's default.
@@ -209,6 +210,7 @@ impl Look3 {
             strokes: None,
             motifs: Vec::new(),
             reduced_motion: false,
+            lens: None,
         }
     }
 

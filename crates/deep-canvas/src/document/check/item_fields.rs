@@ -29,6 +29,8 @@ pub(super) fn check_at(key: &str, at_value: &Value, issues: &mut Vec<Issue>) {
             check_place(key, value, issues);
         } else if name == "align" {
             check_align(key, value, issues);
+        } else if name == "fit" {
+            check_fit(key, value, issues);
         } else if AT_VECTORS.contains(&name.as_str()) {
             if !is_vector(value, 3) {
                 issues.push(Issue::error(
@@ -166,6 +168,60 @@ fn check_align(key: &str, value: &Value, issues: &mut Vec<Issue>) {
                 format!("{base}/{i}"),
                 a.clone(),
                 "not {to, side}",
+            ));
+        }
+    }
+}
+
+fn check_fit(key: &str, value: &Value, issues: &mut Vec<Issue>) {
+    let base = format!("items/{key}/at/fit");
+    let Some(fit) = value.as_object() else {
+        issues.push(Issue::error(
+            "out_of_range",
+            key,
+            base,
+            value.clone(),
+            "not an object",
+        ));
+        return;
+    };
+    let word = |v: &Value, words: &[&str]| v.as_str().is_some_and(|s| words.contains(&s));
+    for (name, v) in fit {
+        let path = format!("{base}/{name}");
+        let ok = match name.as_str() {
+            "to" => v.as_str().is_some_and(|s| !s.is_empty()),
+            "dim" => word(v, &["width", "height", "both"]),
+            "mode" => word(v, &["scale", "stretch"]),
+            "pad" => fits_f32(v),
+            _ => {
+                issues.push(Issue::error(
+                    "unknown_field",
+                    key,
+                    path,
+                    v.clone(),
+                    "not a member of fit",
+                ));
+                continue;
+            }
+        };
+        if !ok {
+            issues.push(Issue::error(
+                "out_of_range",
+                key,
+                path,
+                v.clone(),
+                "not a value this member takes",
+            ));
+        }
+    }
+    for needed in ["to", "dim"] {
+        if !fit.contains_key(needed) {
+            issues.push(Issue::error(
+                "out_of_range",
+                key,
+                format!("{base}/{needed}"),
+                Value::Null,
+                "fit names what it fits to and which dimension",
             ));
         }
     }

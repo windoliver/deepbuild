@@ -19,13 +19,14 @@ use crate::scene::{Items, Layer3, Refused};
 
 /// What an evaluation reads through the core from modules scene3d doesn't name: the outline
 /// sources an extrude reads (#443) and the module fills (#226), with the build's planted name.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Fills<'a> {
     pub outlines: &'a [deep_canvas::registry::SealedOutline],
     pub module: &'a [filled::Sealed],
     pub planted: Option<&'a str>,
     /// What the host keeps between a run's frames, where it keeps it.
     pub memo: Option<&'a RefCell<Memo>>,
+    pub clock_ms: Option<crate::shore::ClockMs<'a>>,
 }
 
 /// What a host keeps between the frames of one run (#226): each item a module's deform moved,
@@ -45,6 +46,8 @@ pub struct Memo {
     /// #3036's planted plate (`tracks_keep_last_frame`): each plate's lowering as the frame
     /// before left it, a share of the depth a vertex.
     pub tracks: BTreeMap<String, Vec<f64>>,
+    pub(crate) cycled: Option<(i64, i64, i64)>,
+    pub(crate) sequences: Vec<crate::cycle::Kept>,
 }
 
 impl Memo {
@@ -67,6 +70,7 @@ impl<'a> Fills<'a> {
             module: &sealed.fills,
             planted,
             memo: None,
+            clock_ms: None,
         }
     }
 }

@@ -1,0 +1,276 @@
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/check/inner.rs:114:
+             responses: BTreeMap::new(),
+         };
+         let checked = check_with(&body, options)?;
+-        if let (crate::values::Verdict::Unproven(issues), false) = (&checked.values, crate::values::first_party(op)) {
++        if let (crate::values::Verdict::Unproven(issues), false) =
++            (&checked.values, crate::values::first_party(op))
++        {
+             return Err(issues.clone());
+         }
+         extra += it.count as f64 * checked.estimate;
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/check/inner.rs:625:
+         }]);
+     }
+     let values = crate::values::prove_parts(op, &order, &ctx.body_order, &ctx.types, options);
+-    if let (crate::values::Verdict::Unproven(issues), false) = (&values, crate::values::first_party(op)) {
++    if let (crate::values::Verdict::Unproven(issues), false) =
++        (&values, crate::values::first_party(op))
++    {
+         return Err(issues.clone());
+     }
+     let estimate = ctx.weight * NS_PER_UNIT + f64::from(ctx.fetches) * NS_PER_FETCH + extra;
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:1:
+-
+ use std::collections::BTreeMap;
+ 
+ use deep_canvas::interval::{self as iv, Iv};
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:282:
+ }
+ 
+ const MATH: &[&str] = &[
+-    "abs", "acos", "add", "asin", "atan", "atan2", "ceil", "clamp", "cos", "cross", "distance",
+-    "div", "dot", "exp", "exp2", "floor", "fract", "inverse_sqrt", "length", "log", "log2", "max",
+-    "min", "mix", "mod", "mul", "neg", "normalize", "pow", "rem", "round", "sign", "sin",
+-    "smoothstep", "sqrt", "sub", "tan", "trunc",
++    "abs",
++    "acos",
++    "add",
++    "asin",
++    "atan",
++    "atan2",
++    "ceil",
++    "clamp",
++    "cos",
++    "cross",
++    "distance",
++    "div",
++    "dot",
++    "exp",
++    "exp2",
++    "floor",
++    "fract",
++    "inverse_sqrt",
++    "length",
++    "log",
++    "log2",
++    "max",
++    "min",
++    "mix",
++    "mod",
++    "mul",
++    "neg",
++    "normalize",
++    "pow",
++    "rem",
++    "round",
++    "sign",
++    "sin",
++    "smoothstep",
++    "sqrt",
++    "sub",
++    "tan",
++    "trunc",
+ ];
+ 
+ pub fn transfer(op: &str, args: &[Fact]) -> Fact {
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:305:
+         return Fact::top(out);
+     }
+     let each1 = |f: &dyn Fn(Lane) -> Lane| Fact::of((0..n).map(|i| f(arg(0).lane(i))).collect());
+-    let each2 =
+-        |f: &dyn Fn(Lane, Lane) -> Lane| Fact::of((0..n).map(|i| f(arg(0).lane(i), arg(1).lane(i))).collect());
++    let each2 = |f: &dyn Fn(Lane, Lane) -> Lane| {
++        Fact::of((0..n).map(|i| f(arg(0).lane(i), arg(1).lane(i))).collect())
++    };
+     let each3 = |f: &dyn Fn(Lane, Lane, Lane) -> Lane| {
+         Fact::of(
+             (0..n)
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:430:
+                 .infinite(zero, zero && (x.may_neg_zero || a.lo < 0.0))
+         }
+         "exp" => Lane::of(loose(iv::exp(a)).meet(POS)),
+-        "exp2" => Lane::of(
+-            loose(iv::exp(a.mul(Iv::point(std::f64::consts::LN_2)).widen(1))).meet(POS),
+-        ),
++        "exp2" => {
++            Lane::of(loose(iv::exp(a.mul(Iv::point(std::f64::consts::LN_2)).widen(1))).meet(POS))
++        }
+         "log" | "log2" => {
+             let p = a.meet(POS);
+             let r = if p.is_empty() {
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:440:
+             } else {
+                 Lane::of(loose(if op == "log" { iv::log(p) } else { iv::log2(p) }))
+             };
+-            r.nan(a.lo < 0.0).infinite(false, !p.is_empty() && p.lo < TINY)
++            r.nan(a.lo < 0.0)
++                .infinite(false, !p.is_empty() && p.lo < TINY)
+         }
+         "sin" => Lane::of(loose(iv::sin(a)).meet(Iv::new(-1.0, 1.0))),
+         "cos" => Lane::of(loose(iv::cos(a)).meet(Iv::new(-1.0, 1.0))),
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:450:
+             let r = if d.is_empty() {
+                 Lane::EMPTY
+             } else {
+-                Lane::of(loose(if op == "asin" { iv::asin(d) } else { iv::acos(d) }))
++                Lane::of(loose(if op == "asin" {
++                    iv::asin(d)
++                } else {
++                    iv::acos(d)
++                }))
+             };
+             r.nan(a.lo < -1.0 || a.hi > 1.0)
+         }
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:492:
+             let p = iv::log(a).mul(b);
+             let r = Lane::of(loose(iv::exp(p)).meet(POS));
+             let pole = a.lo < TINY && b.lo <= 0.0;
+-            r.infinite(pole, false).nan(pole && b.lo <= 0.0 && b.hi >= 0.0 && a.lo <= 0.0)
++            r.infinite(pole, false)
++                .nan(pole && b.lo <= 0.0 && b.hi >= 0.0 && a.lo <= 0.0)
+         }
+         "atan2" => Lane::of(Iv::new(-std::f64::consts::PI, std::f64::consts::PI).widen(4)),
+         _ => Lane::TOP,
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:613:
+             Some(sc) if sc != Sc::F32 => int_lane(sc, Iv::new(lo, hi)),
+             _ => Lane::range(lo, hi),
+         };
+-        let n = if matches!(input.ty, Ty::Tex(_) | Ty::Tex3(_)) { 4 } else { n };
++        let n = if matches!(input.ty, Ty::Tex(_) | Ty::Tex3(_)) {
++            4
++        } else {
++            n
++        };
+         return Fact::of(vec![l; n]);
+     }
+     let float_texture = |unorm: bool, half: bool| {
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:845:
+                 }
+             };
+             let float = sc_of(t) == Some(Sc::F32);
+-            let fact = if carried && float { made.carrying() } else { made };
++            let fact = if carried && float {
++                made.carrying()
++            } else {
++                made
++            };
+             if let Some(o) = s.args.values().find_map(|a| self.origin_of(a)) {
+                 self.origin.insert(key(id, None), o);
+             }
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:942:
+             "index" => Fact::of(vec![fit(get("a").hull())]).splat(n),
+             "size" => Fact::of(vec![Lane::range(1.0, MAX_SIDE); n]),
+             "element" => Fact::of(vec![
+-                Lane::range(0.0, f64::from(crate::check::MAX_ELEMENTS - 1));
++                Lane::range(
++                    0.0,
++                    f64::from(crate::check::MAX_ELEMENTS - 1)
++                );
+                 n
+             ]),
+             "pixel" => Fact::of(vec![Lane::range(0.0, MAX_SIDE); n]),
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:949:
+-            "abs" => Fact::of(get("x").lanes.into_iter().map(|l| int_lane(sc, l.iv().abs())).collect())
+-                .splat(n),
++            "abs" => Fact::of(
++                get("x")
++                    .lanes
++                    .into_iter()
++                    .map(|l| int_lane(sc, l.iv().abs()))
++                    .collect(),
++            )
++            .splat(n),
+             _ => Fact::of(vec![whole; n]),
+         }
+     }
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:966:
+                 .map(|(_, f)| f.clone())
+                 .unwrap_or_else(|| Fact::top(1))
+         };
+-        let finite = |f: &Fact| if f.finite() { Ok(()) } else { Err(Why::Unknown) };
++        let finite = |f: &Fact| {
++            if f.finite() {
++                Ok(())
++            } else {
++                Err(Why::Unknown)
++            }
++        };
+         let mats = op == "mul"
+             && ["a", "b"]
+                 .iter()
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:1087:
+     fn arg_ty(&self, s: &Step, port: &str) -> Option<Ty> {
+         match s.args.get(port)? {
+             Arg::Lit(v) => crate::check::literal(v),
+-            other => self.name_of(other).and_then(|k| self.types.get(&k).cloned()),
++            other => self
++                .name_of(other)
++                .and_then(|k| self.types.get(&k).cloned()),
+         }
+     }
+ }
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-effects/src/values.rs:1159:
+     match v {
+         Value::Object(o) => {
+             let holds = path.last().is_some_and(|k| k == "steps" || k == "body");
+-            if holds && o.values().any(|s| s.get("op").and_then(Value::as_str).is_some()) {
++            if holds
++                && o.values()
++                    .any(|s| s.get("op").and_then(Value::as_str).is_some())
++            {
+                 out.push(path.clone());
+             }
+             for (k, x) in o {
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-canvas-test-modules/src/lib.rs:936:
+         kind(
+             "test",
+             "divide",
+-            vec![json_param("rects", "[[x, y, w, h]]"), json_param("guard", "bool")],
++            vec![
++                json_param("rects", "[[x, y, w, h]]"),
++                json_param("guard", "bool"),
++            ],
+         ),
+         &[],
+         "",
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-gpu-layer/src/main.rs:55:
+ mod op_transition;
+ mod opframe;
+ mod parity;
+-mod passes;
+ mod particles;
++mod passes;
+ mod physics;
+ mod plugin;
+ mod print2d;
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-scene3d-render/src/exposure/finite.rs:1:
+-
+ use deep_gpu::device::Device;
+ 
+ use crate::read_back;
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-show/src/scene3d.rs:452:
+         let device = &self.device;
+         let counter = self
+             .counter
+-            .get_or_insert_with(|| Arc::new(deep_scene3d_render::exposure::finite::Counter::new(device)))
++            .get_or_insert_with(|| {
++                Arc::new(deep_scene3d_render::exposure::finite::Counter::new(device))
++            })
+             .clone();
+         let (image, ids, size) = self.renderer.light_source()?;
+         counter.count(&self.device, image, ids, size, last_writer)
+Diff in ~/deepbuild/.claude/worktrees/fix-2690-ask-row-word/crates/deep-show/src/scene3d.rs:475:
+                 continue;
+             }
+             let (w, h) = (x1 - x, y1 - y);
+-            let texels: Vec<u8> = nan.iter().copied().cycle().take((w * h * 8) as usize).collect();
++            let texels: Vec<u8> = nan
++                .iter()
++                .copied()
++                .cycle()
++                .take((w * h * 8) as usize)
++                .collect();
+             self.device.queue.write_texture(
+                 wgpu::TexelCopyTextureInfo {
+                     texture,

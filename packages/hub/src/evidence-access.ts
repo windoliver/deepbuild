@@ -27,7 +27,7 @@ import { refuse, Refused, refusal, type CoreOptions } from './wire.js';
 
 import { type Obj, isObj, isUnder } from "./hub-shared.js";
 
-export interface EvidenceAccessOptions {
+interface EvidenceAccessOptions {
  settings: CoreOptions;
  services: {
 readonly log: LogReads;
@@ -141,7 +141,7 @@ export class EvidenceAccess {
   /** The retention pass (retention.ts). */
   async retain(): Promise<void> {
     await retain({
-      raw: this.options.services.raw, store: this.options.services.store, checkouts: this.options.services.checkouts, cited: async () => new Set([...await citedEvidence(this.options.services.record, this.options.services.now()), ...await this.options.services.spaces.pinned()]), keepNothing: this.options.settings.plant === 'empty-cited',
+      raw: this.options.services.raw, store: this.options.services.store, checkouts: this.options.services.checkouts, cited: async (among) => new Set([...await citedEvidence(this.options.services.record, this.options.services.now(), among), ...await this.options.services.spaces.pinned(among)]), keepNothing: this.options.settings.plant === 'empty-cited',
       removed: (sha256) => this.options.events.appendCore('evidence.removed', { sha256 }),
     });
   }

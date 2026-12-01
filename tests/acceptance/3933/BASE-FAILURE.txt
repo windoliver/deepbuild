@@ -1,0 +1,45 @@
+# #3933 acceptance suite on the base commit af92a2df9 (origin/main), 2026-11-30, Node v24.22.0, macOS.
+# Both tagged tests fail at their own assertion for the criterion's reason: the later waiter that fits is not
+# granted, it waits behind the head waiter ("session:HEAD is ahead of it in the queue"). Neither fails on an import,
+# a timeout or a setup throw. The typecheck (tsc -p tests/acceptance/3933/tsconfig.json) exits 0 on this base.
+
+$ npx vitest run --root tests/acceptance/3933 --reporter=verbose
+(exit 1)
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-2718-torque-reset-227265/tests/acceptance/3933
+
+ × pass.test.ts > #3933.1ef3e2a3 a later waiter that fits starts while the head waiter can't be admitted for its memory, and the head waiter starts once memory frees 32ms
+   → a later waiter admitted on 100 MB, with 300 MB available and every slot free, starts while the head waiter can't be admitted on its 600 MB: {"status":"waiting","line":"deep lease: waiting 0 s for the memory lease: session:HEAD is ahead of it in the queue"}: expected 'waiting' to be 'granted' // Object.is equality
+ × pass.test.ts > #3933.1ef3e2a3 under a continuing stream of later waiters that fit, the head waiter is passed only a bounded number of times: it starts once memory frees, within 200 arrivals 23ms
+   → a later waiter admitted on 100 MB, with 500 MB available and slots free, starts while the head waiter can't be admitted on its 600 MB: {"status":"waiting","line":"deep lease: waiting 0 s for the memory lease: session:HEAD is ahead of it in the queue"}: expected 'waiting' to be 'granted' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  pass.test.ts > #3933.1ef3e2a3 a later waiter that fits starts while the head waiter can't be admitted for its memory, and the head waiter starts once memory frees
+AssertionError: a later waiter admitted on 100 MB, with 300 MB available and every slot free, starts while the head waiter can't be admitted on its 600 MB: {"status":"waiting","line":"deep lease: waiting 0 s for the memory lease: session:HEAD is ahead of it in the queue"}: expected 'waiting' to be 'granted' // Object.is equality
+
+Expected: "granted"
+Received: "waiting"
+
+ ❯ pass.test.ts:16:210
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  pass.test.ts > #3933.1ef3e2a3 under a continuing stream of later waiters that fit, the head waiter is passed only a bounded number of times: it starts once memory frees, within 200 arrivals
+AssertionError: a later waiter admitted on 100 MB, with 500 MB available and slots free, starts while the head waiter can't be admitted on its 600 MB: {"status":"waiting","line":"deep lease: waiting 0 s for the memory lease: session:HEAD is ahead of it in the queue"}: expected 'waiting' to be 'granted' // Object.is equality
+
+Expected: "granted"
+Received: "waiting"
+
+ ❯ pass.test.ts:48:222
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:26:05
+   Duration  205ms (tests 41%, import 34%, transform 23%, worker 2%)
+

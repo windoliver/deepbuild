@@ -3,7 +3,6 @@
 
 use std::path::Path;
 
-use deep_canvas_marks::key::sha256_hex;
 use serde_json::{json, Map, Value};
 
 use crate::fetched;
@@ -17,6 +16,12 @@ pub struct Refused {
 
 fn refused(code: &'static str, path: String) -> Refused {
     Refused { code, path }
+}
+
+fn stored(evidence: &Path, hash: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+    deep_canvas::stored::read(hash, |name| {
+        std::fs::read(evidence.join(&name[..2]).join(&name[2..])).ok()
+    })
 }
 
 /// Every mark set column of `doc` that reads a table (`{from: table asset ID, column: name}`,
@@ -55,14 +60,10 @@ pub fn tables(doc: &mut Map<String, Value>, evidence: Option<&Path>) -> Result<(
             let Some(hash) = assets[&asset]["sha256"].as_str() else {
                 return Err(refused("ref_unresolved", format!("{path}/from")));
             };
-            // The evidence store keeps a file as `<first 2 hex>/<other 62 hex>` (packages/evidence).
             let file = evidence
-                .filter(|_| hash.len() == 64)
-                .and_then(|e| std::fs::read(e.join(&hash[..2]).join(&hash[2..])).ok())
-                .ok_or_else(|| refused("asset_missing", format!("{path}: {hash}")))?;
-            if sha256_hex(&file) != hash {
-                return Err(refused("asset_mismatch", format!("{path}: {hash}")));
-            }
+                .ok_or(deep_canvas::stored::Unread::Missing)
+                .and_then(|e| stored(e, hash))
+                .map_err(|unread| refused(unread.code(), format!("{path}: {hash}")))?;
             let record = evidence
                 .and_then(|e| std::fs::read(e.join("tables").join(format!("{hash}.json"))).ok())
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
@@ -170,10 +171,7 @@ impl Derived {
             });
         }
         let hash = record["lineage"].as_str()?;
-        let bytes = evidence
-            .filter(|_| hash.len() == 64)
-            .and_then(|e| std::fs::read(e.join(&hash[..2]).join(&hash[2..])).ok())
-            .filter(|b| sha256_hex(b) == hash)?;
+        let bytes = stored(evidence?, hash).ok()?;
         let lineage: Value = serde_json::from_slice(&bytes).ok()?;
         let weakest = if Self::inputs(&lineage).any(|(_, sha)| {
             depth >= DEPTH
@@ -216,6 +214,7 @@ impl Derived {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deep_canvas_marks::key::sha256_hex;
 
     fn put_blob(root: &Path, bytes: &[u8]) -> String {
         let sha = sha256_hex(bytes);
