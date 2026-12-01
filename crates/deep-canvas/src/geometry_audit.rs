@@ -31,6 +31,10 @@ pub enum Shape {
     },
     /// #2014: a terrain plate's surface, solid under it.
     Heights(Arc<crate::heights::Heights>),
+    Plate {
+        corners: Arc<[V3]>,
+        half: f64,
+    },
 }
 
 /// Where a scene's item sits (Geometry audit: scenes): its geometry's hash, the corners of its own
@@ -201,6 +205,7 @@ impl Shape {
                 [lo, hi]
             }
             Shape::Heights(h) => h.aabb(),
+            Shape::Plate { corners, half } => crate::plate::bounds(corners, *half),
         }
     }
 }
@@ -275,7 +280,10 @@ fn seg_closest(p1: V3, q1: V3, p2: V3, q2: V3) -> (V3, V3) {
 /// The least signed distance from the segment `ab` to a box: convex along the segment, so a
 /// golden-section search finds it.
 fn seg_box(a: V3, b: V3, c: V3, axes: &[V3; 3], half: V3) -> f64 {
-    let f = |t: f64| box_sdf(lerp(a, b, t), c, axes, half);
+    least_along(|t| box_sdf(lerp(a, b, t), c, axes, half))
+}
+
+fn least_along(f: impl Fn(f64) -> f64) -> f64 {
     let (mut lo, mut hi) = (0.0f64, 1.0f64);
     for _ in 0..80 {
         let m1 = lo + (hi - lo) * 0.381_966_011_250_105;
@@ -327,6 +335,31 @@ pub fn depth(x: &Shape, y: &Shape) -> f64 {
             },
         ) => boxes(*ca, aa, *ha, *cb, ab, *hb).0,
         (Heights(h), o) | (o, Heights(h)) => h.depth(o),
+        (
+            Plate {
+                corners: pa,
+                half: ha,
+            },
+            Plate {
+                corners: pb,
+                half: hb,
+            },
+        ) => crate::plate::least_overlap(
+            &crate::plate::of_plate(pa, *ha),
+            &crate::plate::of_plate(pb, *hb),
+        ),
+        (Plate { corners, half: thin }, Obb { c, axes, half })
+        | (Obb { c, axes, half }, Plate { corners, half: thin }) => crate::plate::least_overlap(
+            &crate::plate::of_plate(corners, *thin),
+            &crate::plate::of_box(*c, axes, *half),
+        ),
+        (Plate { corners, half }, Ball { c, r }) | (Ball { c, r }, Plate { corners, half }) => {
+            r - crate::plate::signed_distance(*c, corners, *half)
+        }
+        (Plate { corners, half }, Capsule { a, b, r })
+        | (Capsule { a, b, r }, Plate { corners, half }) => {
+            r - least_along(|t| crate::plate::signed_distance(lerp(*a, *b, t), corners, *half))
+        }
     }
 }
 
@@ -406,6 +439,10 @@ fn lowered(s: &Shape, t: f64) -> Shape {
             r: *r,
         },
         Shape::Heights(h) => Shape::Heights(Arc::new(h.moved([0.0, -t, 0.0]))),
+        Shape::Plate { corners, half } => Shape::Plate {
+            corners: corners.iter().map(down).collect(),
+            half: *half,
+        },
     }
 }
 
