@@ -2127,7 +2127,6 @@ impl Render for Shipped {
                                         empty_line("list-empty", nothing, empty, now, chrome)
                                             .into_any_element(),
                                     );
-                                    drawn.extend(crate::hub_down::section(chrome));
                                 }
                                 // An older hub gets the one screen naming it and its fix (#41), in place of rows.
                                 drawn.extend(crate::record::older().map(|screen| {
@@ -2183,9 +2182,7 @@ impl Render for Shipped {
                         }
                     }
                 }
-                if items.is_empty() && matches!(empty, crate::empties::Empty::Unreachable { .. }) {
-                    drawn.extend(crate::hub_down::section(chrome));
-                }
+                crate::hub_down::place(&mut drawn, heading_ends, empty, chrome);
                 let mut rows_drawn = drawn.split_off(heading_ends.unwrap_or(drawn.len()));
                 // Each running job's row (#1925), after the sessions as the list orders it: its mark, its kind and
                 // its count from its tool's own counter, its time at the right edge, and why under it, quieter. A job

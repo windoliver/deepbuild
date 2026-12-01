@@ -303,6 +303,10 @@
     "text": "已达到最大轮数",
     "source": "cb13a78fc2573cbc662c48bbced582c1aff5d9fc503d50d21986a99e6ab4e98c"
   },
+  "codes.stop.cause.offline": {
+    "text": "这台 Mac 离线了；它会等待，网络恢复后继续，不花费任何东西",
+    "source": "6bca1b4554e28e01dce1bad7fa7d009b0d97706cf71fe8bf3007474fc19ac54a"
+  },
   "codes.stop.cause.plan_window_spent": {
     "text": "套餐额度已用完；它在等额度重置，什么都不会丢失",
     "source": "d18c794846aac494151be041f938d2657c1dc31af0579fef22f899ec2b47d32a"
@@ -775,6 +779,10 @@
     "text": "磁盘快满了：DeepBuild 保存记录的位置只剩 {0}。",
     "source": "bad5245fb7e917d2c5ec1a36780030ea0400569fcf6b0222a3808e4745d13362"
   },
+  "hub_down.gb": {
+    "text": "{0} GB",
+    "source": "ed585b7be72624100e550a396388b34a7cf275714e6886576ae33a54b5a25938"
+  },
   "hub_down.login_item": {
     "text": "DeepBuild 的登录项在系统设置中已关闭，因此中心无法启动。",
     "source": "5190023c091dacf3f0ddf54ad884e9b1e06ed49a5ede21161d38d1fb13d8d7e3"
@@ -782,6 +790,10 @@
   "hub_down.login_items": {
     "text": "打开登录项",
     "source": "d1cbe3d0b25285ea056aeec78ec857ea4e47eb163647e60f1c900001cc6d3fd4"
+  },
+  "hub_down.mb": {
+    "text": "{0} MB",
+    "source": "a698208f1c3ae9af68e515eeea74a3665369e6b8cf119a1d2686f2b72e5c0588"
   },
   "hub_down.network": {
     "text": "这台 Mac 没有网络。",

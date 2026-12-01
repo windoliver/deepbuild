@@ -646,7 +646,7 @@ impl Card {
             Did::NeedsConfirmation(reason) => self.confirm(reason, cx),
             Did::SignIn(ask) => self.sign_in(ask, cx),
             Did::Fix(_, recipe) if recipe == "notifications" => {
-                crate::opened::url(cx, crate::opened::NOTIFICATIONS)
+                crate::opened::settings(cx, "notifications")
             }
             Did::Fix(ask, _) => self.fix(ask, cx),
             // The maker's own price page, in your browser (#1349): it answers nothing.
@@ -676,7 +676,7 @@ impl Card {
                     .map(|c| c.confirmed(said.is_ok(), &events, now))
                 {
                     Some(Did::Fix(_, recipe)) if recipe == "notifications" => {
-                        crate::opened::url(cx, crate::opened::NOTIFICATIONS)
+                        crate::opened::settings(cx, "notifications")
                     }
                     Some(Did::Fix(ask, _)) => card.fix(ask, cx),
                     _ => {}

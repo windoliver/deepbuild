@@ -55,9 +55,9 @@ static STATE: Mutex<State> = Mutex::new(State {
 
 fn sized(bytes: u64) -> String {
     if bytes >= 1_000_000_000 {
-        format!("{:.1} GB", bytes as f64 / 1e9)
+        copy::fill("hub_down.gb", &[&format!("{:.1}", bytes as f64 / 1e9)])
     } else {
-        format!("{:.1} MB", bytes as f64 / 1e6)
+        copy::fill("hub_down.mb", &[&format!("{:.1}", bytes as f64 / 1e6)])
     }
 }
 
@@ -67,8 +67,7 @@ fn home() -> PathBuf {
 
 fn plist() -> PathBuf {
     home()
-        .join("Library")
-        .join("LaunchAgents")
+        .join(opened::place("launch_agents"))
         .join(format!("{LABEL}.plist"))
 }
 
@@ -267,7 +266,7 @@ fn restart() {
 pub fn press(cx: &mut App) {
     let first = STATE.lock().ok().and_then(|s| s.first.clone());
     if first == Some(Failing::LoginItem) && !planted("hub-down-restart-only") {
-        opened::url(cx, opened::LOGIN_ITEMS);
+        opened::settings(cx, "login_items");
         return;
     }
     if let Ok(mut state) = STATE.lock() {
@@ -276,7 +275,19 @@ pub fn press(cx: &mut App) {
     std::thread::spawn(restart);
 }
 
-pub fn section(chrome: &chrome::Chrome) -> Vec<AnyElement> {
+pub fn place(
+    drawn: &mut Vec<AnyElement>,
+    at: Option<usize>,
+    empty: crate::empties::Empty,
+    chrome: &chrome::Chrome,
+) {
+    if matches!(empty, crate::empties::Empty::Unreachable { .. }) {
+        let at = at.unwrap_or(drawn.len());
+        drawn.splice(at..at, section(chrome));
+    }
+}
+
+fn section(chrome: &chrome::Chrome) -> Vec<AnyElement> {
     refresh();
     let (first, note) = STATE
         .lock()

@@ -176,8 +176,12 @@ pub fn menu_bar_line() -> String {
     }
     match setup::count() {
         Some(line) => line.to_owned(),
-        None if plain::planted("count-carries-instruction") => {
-            format!("{} · {}", views::asks_need_you(views::count()), copy::text("notify.denied"))
+        None if plain::planted("count-carries-instruction") && reach.notice().is_some() => {
+            format!(
+                "{} · {}",
+                views::asks_need_you(views::count()),
+                reach.notice().unwrap_or_default()
+            )
         }
         None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
         None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
