@@ -25,9 +25,9 @@ and the one Scope line with a test of its own with `Scope: `.
 `judges.ts` holds the patches and every judge, with nothing of the test runner in it; `frames.ts` the driver, the
 per-pixel reader and the merge base's build; `helpers.ts` the runner's time limits. `lane.json` runs the folder alone.
 
-**What has run at the base** is in `BASE-FAILURE.txt`, test by test: every file on the base's own `deep-gpu`,
-except criterion 5's timed test and criterion 6's test, which need the merge base's own build and were not run
-(that build was still in the machine's queue). Each fixture was probed on the base binary first
+**What has run at the base** is in `BASE-FAILURE.txt`, test by test: every file, on the base's own `deep-gpu` and
+the merge base's own build, except criterion 5's timed test, not run there because another GPU job needed the
+machine and at the base the change and the merge base are one program. Each fixture was probed on the base binary first
 (`BASE-FAILURE.txt` and the numbers below are the frames', not a projection's).
 
 ## What was read
@@ -131,8 +131,8 @@ waits on a timer; every child is bounded by its own timeout.
 | `scope-design.test.ts` | nothing | nothing: it reads `docs/canvas-primitives.md` | 0.2 s |
 | `scope-frames.test.ts` | `deep-gpu` | seven frames of the wall, three of them of 16 sub-samples | 12.8 s |
 | `unedited.test.ts` | `deep-gpu`, vitest | `tests/acceptance/2516/{wall,slab,cube}.test.ts` with `redraft-ac4/cube.test.ts`, and `tests/acceptance/418/ao.test.ts`, each set in a child | 48.1 s |
-| `timing.test.ts` | `deep-gpu`, the merge base's `deep-gpu`, the GPU lease, a reference Mac | the castle at 1920 × 1080: one round thrown away and five kept, two programs a round, four settings, 40 frames each | its two test-code tests 1.9 s; the timed test not run at the base. A probe of one castle process (four settings) took 7.7 s under load 54, so twelve take about 2 minutes |
-| `taste.test.ts` | `deep-gpu`, the merge base's `deep-gpu` | six frames: the room and the castle by main (ao on, `ao: none`) and after | not run at the base; a probe of its frames took 2.1 s |
+| `timing.test.ts` | `deep-gpu`, the merge base's `deep-gpu`, the GPU lease, a reference Mac | the castle at 1920 × 1080: one round thrown away and five kept, two programs a round, four settings, 40 frames each | its two test-code tests 1.9 s; the timed test not run at the base (BASE-FAILURE.txt). A probe of one castle process (four settings) took 7.7 s under load 54, so twelve take about 2 minutes |
+| `taste.test.ts` | `deep-gpu`, the merge base's `deep-gpu` | six frames: the room and the castle by main (ao on, `ao: none`) and after | 14.9 s, the merge base's build found fresh |
 
 The times are vitest's, at loads of 18 to 54 on 18 cores, after the throttle's grant (the longest wait was 9
 minutes). `lane.json` lists `timing.test.ts` as timed (it reads the machine's load and holds the GPU lease) and

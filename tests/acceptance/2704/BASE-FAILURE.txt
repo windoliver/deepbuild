@@ -2,8 +2,9 @@ Base: b93fa5d0dbffe277960f1ce4a41b34a6b887fa00 (origin/main, last merge #4072), 
 Run 2026-12-01 on the reference Mac17,10 (arm64 macOS, Node 24.22), shared with many other sessions; one-minute load
 18 to 54 over the runs. deep-gpu: the caller's debug build, cargo build --locked --bin deep-gpu with
 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 (build-base.log: exit 0); each file's own build found it fresh and
-compiled nothing. The merge base's own deep-gpu (target/acceptance-2704-main/<base>/debug/deep-gpu) was still in the
-build queue at the end, so timing.test.ts's first test and taste.test.ts are NOT RUN at the base (below).
+compiled nothing. The merge base's own deep-gpu, target/acceptance-2704-main/<base>/debug/deep-gpu, was built by the
+caller from the base's archived tree (build-main.log: exit 0), and taste.test.ts's own build of it found it fresh and
+compiled nothing (no rustc ran; the file took 14.9 s). timing.test.ts's timed test was not run at the base (below).
 
 Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/2704/tsconfig.json   exit 0
 
@@ -96,20 +97,23 @@ timing.test.ts            run with -t on its two tests that need no merge-base b
   ✓ AC5 #2704.a0f069c7 a run timed while another GPU job holds a lease reads INCONCLUSIVE, never a number
       Pass at the base, and should: they hold the suite's own lane to its rules.
   NOT RUN AT THE BASE: AC5 #2704.a0f069c7 on #2516's timing lane, in rounds that alternate with the merge base ...
-      It needs target/acceptance-2704-main/<base>/debug/deep-gpu, which was still in the build queue; running it would
-      have started that cold build inside the test. Read from the code: at the base the merge base is the base, so it
-      times one program against itself and, on a quiet reference Mac, is expected to pass (a median of five rounds
-      no higher than the highest of the other five); under a load above 18 it writes docs/evidence/2704/timings-*.json
-      and reads INCONCLUSIVE. A probe of the castle lane on the base binary (one process, four settings, 40 frames
-      each) read scene3d.ao p50 0.67, 3.19, 0.90 and 1.54 ms at 8 half, 8 full, 16 half and 16 full under load 54,
-      with wgpu-profiler and 40 frames reported each: the calls the test makes are answered.
+      Not run, on the caller's instruction: another GPU job on this machine needed the GPU next, and at the base the
+      change and the merge base are one program (HEAD is the merge base), so the rounds would time a program against
+      itself. Read from the code: on a quiet reference Mac it is expected to pass there; under a load above the 18
+      cores it writes docs/evidence/2704/timings-*.json and reads INCONCLUSIVE. A probe of the castle lane on the base
+      binary (one process, four settings, 40 frames each) read scene3d.ao p50 0.67, 3.19, 0.90 and 1.54 ms at 8 half,
+      8 full, 16 half and 16 full under load 54, with wgpu-profiler and 40 frames reported each: the calls the test
+      makes are answered.
 
-taste.test.ts             NOT RUN AT THE BASE: it needs the merge base's deep-gpu, as above.
-  AC6 #2704.0cb8c5e5 the check run takes the castle and #418's room ... as main draws them and after the change ...
-      Read from the code: at the base "after the change" is main, so it is expected to fail at its assertion
-      "the room with ao at its defaults draws differently after the change than on main". A probe on the base binary
-      found the corners the test would enlarge: the room's 160 × 120 at (74, 182), 13,086 pixels ao darkens by 2 of
-      255 or more (the guard asks 100); the castle's 320 × 200 at (411, 416), 2,070. The enlargements read back with
-      no enlargedProblems.
+taste.test.ts             1 failed (1), 14.9 s (17.5 s with the throttle)
+  × AC6 #2704.0cb8c5e5 the check run takes the castle and #418's room as main draws them and after the change ...
+      Main's frames held occlusion in each corner (the guard of 100 darkened pixels passed), the eight files were
+      written and each enlarged corner read back as the renderer's pixels repeated 4 × 4; the corners: room 160 × 120
+      at (74, 182), castle 320 × 200 at (411, 416). Then:
+      AssertionError: the room with ao at its defaults draws differently after the change than on main: expected
+      'ff92aa5206e60f0d9cbb8ae2cdcd1367e82fc…' not to be 'ff92aa5206e60f0d9cbb8ae2cdcd1367e82fc…' // Object.is equality
+       ❯ taste.test.ts:69:162
+      The expected reason: at the base "after the change" is main (room ff92aa52…, castle 706f8df0…, each the same
+      by both binaries). The run's eight files in docs/evidence/2704/ were removed after it.
 
-Nothing was left in docs/evidence/2704/ or under tests/acceptance/2516/ or 418/ by these runs.
+Nothing is left in docs/evidence/2704/ (taste.test.ts's files were removed) or under tests/acceptance/2516/ or 418/.
