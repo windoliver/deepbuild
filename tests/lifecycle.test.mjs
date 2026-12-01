@@ -2,7 +2,7 @@
 // must fail before the second review's fixes.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -49,4 +49,38 @@ test('an empty log never passes', (t) => {
   const r = replay(t, []);
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /^INVALID lifecycle replay: .*the log holds no event/m);
+});
+
+test('a session that resumes after the core found it gone binds again', (t) => {
+  const r = replay(t, [
+    { v: 1, id: ID(1), kind: 'session.start', session: 'S1', writer: 'hook', data: {} },
+    { v: 1, id: ID(2), kind: 'session.gone', session: 'S1', writer: 'core', data: {} },
+    { v: 1, id: ID(3), kind: 'session.start', session: 'S1', writer: 'hook', data: {} },
+  ]);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /^PASS lifecycle replay: .*3 moves/m);
+});
+
+function worldOverPlantedAsk(t, plant) {
+  const dir = mkdtempSync(join(tmpdir(), 'deep-lifecycle-tables-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const schemas = join(root, 'packages/contracts/schemas');
+  for (const file of readdirSync(schemas).filter((f) => /\.machine@\d+\.json$/.test(f))) {
+    const table = JSON.parse(readFileSync(join(schemas, file), 'utf8'));
+    if (file.startsWith('ask.machine@')) table.moves = plant(table.moves);
+    writeFileSync(join(dir, file), JSON.stringify(table));
+  }
+  const r = spawnSync(process.execPath, [join(root, 'scripts/lifecycle.mjs'), 'world', '--tables', dir], { cwd: root, encoding: 'utf8' });
+  return { status: r.status, out: r.stdout };
+}
+
+test('the world passes the tables as published, with every writer tried', (t) => {
+  const r = worldOverPlantedAsk(t, (moves) => moves);
+  assert.equal(r.status, 0, r.out);
+});
+
+test("a row an agent writer could take to cancel an ask fails the world, naming the agent's move", (t) => {
+  const r = worldOverPlantedAsk(t, (moves) => moves.map((m) => (m.from === 'later' && m.event === 'ask.cancelled' ? { from: m.from, event: m.event, to: m.to } : m)));
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /^FAIL lifecycle world: ask\.machine@2: .*a hook writer moves ask A1 from later to cancelled on ask\.cancelled/m);
 });

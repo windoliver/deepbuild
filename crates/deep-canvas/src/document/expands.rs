@@ -314,7 +314,17 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
     if let Some(Value::Object(items)) = out.get_mut("items") {
         for e in expansions {
-            items.shift_remove(&e.instance);
+            let hangs = |d: &Value| d.get("parent").and_then(Value::as_str) == Some(&e.instance);
+            let carries = e.derived.values().any(hangs);
+            match items.get_mut(&e.instance).and_then(Value::as_object_mut) {
+                Some(instance) if carries => {
+                    instance.insert("kind".into(), json!("group@1"));
+                    instance.shift_remove("params");
+                }
+                _ => {
+                    items.shift_remove(&e.instance);
+                }
+            }
             for (id, item) in &e.derived {
                 items.insert(id.clone(), item.clone());
             }

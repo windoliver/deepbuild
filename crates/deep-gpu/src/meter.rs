@@ -171,8 +171,8 @@ pub struct Ladder {
     reason: Reason,
     over: u32,
     under: u32,
-    /// The view changed since the last frame-health drop, so the rung may be climbed.
-    view_changed: bool,
+    /// The last frame-health drop's rung: nothing above it climbs until the view changes or you do.
+    held: Option<Rung>,
     battery_low: bool,
     planted: Planted,
 }
@@ -186,7 +186,7 @@ impl Ladder {
             reason: Reason::Initial,
             over: 0,
             under: 0,
-            view_changed: false,
+            held: None,
             battery_low: false,
             planted,
         };
@@ -307,28 +307,27 @@ impl Ladder {
         let rungs = if self.planted.skips_a_rung { 2 } else { 1 };
         let to = self.below(rungs).or_else(|| self.below(1))?;
         let step = self.go(to, Reason::FrameHealth);
-        self.view_changed = false;
+        self.held = Some(self.rung);
         step
     }
 
-    /// Whether the rung may be climbed now: below the base, not on a low battery, not held by
-    /// you, and, after a drop, only once the view has changed.
+    /// Whether the rung may be climbed now: not on a low battery, not held by you, and never past a
+    /// frame-health drop's rung until the view changes; a battery drop climbs back on a still view.
     fn climbs(&self) -> bool {
-        self.up().is_some()
+        let held = self
+            .held
+            .filter(|_| !self.planted.reclimbs_without_view_change);
+        self.up().is_some_and(|to| held.is_none_or(|h| to >= h))
             && !self.battery_low
             && !matches!(
                 self.reason,
                 Reason::You | Reason::OutOfMemory | Reason::DeviceLost
             )
-            && (self.view_changed
-                || (self.planted.reclimbs_without_view_change
-                    && self.reason == Reason::FrameHealth)
-                || !matches!(self.reason, Reason::FrameHealth | Reason::Battery))
     }
 
     /// The view changed during this frame: climbing may start, counted from the next frame.
     pub fn view_changed(&mut self) {
-        self.view_changed = true;
+        self.held = None;
         self.under = 0;
     }
 
@@ -347,11 +346,13 @@ impl Ladder {
     /// A failure sets the rung (#1413): the placeholder for a build out of memory or a device
     /// that won't come back, held and never climbed; the class's base once the device is back.
     pub fn fail(&mut self, to: Rung, reason: Reason) -> Option<Step> {
+        self.held = None;
         self.go(to, reason)
     }
 
     /// You set the rung.
     pub fn set(&mut self, to: Rung) -> Option<Step> {
+        self.held = None;
         self.go(to, Reason::You)
     }
 
@@ -758,6 +759,23 @@ mod tests {
         assert!(l.battery(25.0, true).is_none());
         l.view_changed();
         assert!(run(&mut l, 46..=700, 1.0).is_empty());
+    }
+
+    #[test]
+    fn a_battery_drop_climbs_back_on_a_still_view_but_not_past_a_frame_health_drop() {
+        let (mut l, _) = Ladder::new(Planted::default());
+        run(&mut l, 1..=30, 3.0);
+        assert_eq!(l.battery(25.0, true).map(|s| s.to), Some(Rung::LodDown));
+        assert!(run(&mut l, 31..=300, 1.0).is_empty());
+        assert!(l.battery(25.0, false).is_none());
+        let back: Vec<(u32, Rung, Reason)> = run(&mut l, 301..=700, 1.0)
+            .into_iter()
+            .map(|(f, s)| (f, s.to, s.reason))
+            .collect();
+        assert_eq!(back, vec![(420, Rung::EffectsOff, Reason::Headroom)]);
+        l.view_changed();
+        let up = run(&mut l, 701..=820, 1.0);
+        assert_eq!(up.last().map(|(f, s)| (*f, s.to)), Some((820, Rung::Base)));
     }
 
     #[test]

@@ -222,6 +222,7 @@
   "installed.no_folder": "it names no folder",
   "installed.ran": "{0} ran.",
   "installed.rules": "Rules",
+  "installed.update_failed": "{0} couldn't update, so it shows its last good view, marked stale: {1}",
   "kinds.approve_runs": {
     "one": "Approve: runs {1} of {0} steps · {2} can't be undone",
     "other": "Approve: runs {1} of {0} steps · {2} can't be undone"

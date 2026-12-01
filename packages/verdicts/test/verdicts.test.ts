@@ -4,9 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { openRecord } from '@deepbuild/record';
-import { conductRun, markStale, recordVerdict, runContract, runsNeeded, selectReruns, staleReason, verdict, verdictHash } from '../src/index.js';
+import { conductRun, markStale, openItemId, recordVerdict, runContract, runsNeeded, selectReruns, staleReason, verdict, verdictHash } from '../src/index.js';
 import type { ClaimCheck, ClaimInput, Failure, Run } from '../src/index.js';
 
 const D = 'd'.repeat(40), C = 'c'.repeat(40);
@@ -222,6 +223,17 @@ describe('the engine is pure', () => {
   });
 });
 
+describe('a requirement ID listed twice (#3860)', () => {
+  it('as unchanged behavior and then as new behavior, its check passing on the merge base is INVALID, never PASS', () => {
+    const c = check('unit', { base: { outcome: 'passed', on_assertion: false, failed_tests: [] } });
+    const v = verdict(claim({
+      requirements: [{ req: REQ, depth: 'unit', oracle: 'code', on_base: 'passes' }, { req: REQ, depth: 'unit', oracle: 'code', on_base: 'fails' }],
+      checks: [c], runs: [run(c, 'passed')],
+    }));
+    expect(v.outcome).toBe('INVALID');
+  });
+});
+
 describe('a claim with no requirements', () => {
   it('covered only by its own agent\'s checks never passes', () => {
     const own = check('own', { source: 'own', covers: [] });
@@ -302,6 +314,12 @@ describe('an open item\'s ID', () => {
     const one = verdict(claim({ checks: [c], runs: [missing('secret X', 1), missing('secret Y', 2)] }));
     const two = verdict(claim({ checks: [c], runs: [missing('secret X', 2), missing('secret Y', 1)] }));
     expect(two.open_items.map((i) => i.id)).toEqual(one.open_items.map((i) => i.id));
+  });
+  it('is one ID for one question in either case, a capital with no single code point included', () => {
+    const scope = { repo: 'r', task: 't', req: REQ };
+    expect(openItemId('J\u030cura passes', scope)).toBe(openItemId('\u01f0ura passes', scope));
+    const text = fc.array(fc.constantFrom('J', 'j', '\u01f0', '\u030c', 'A', '\u00c5', '\u030a', '\u0130', '\u0307', ' '), { maxLength: 8 }).map((c) => c.join(''));
+    fc.assert(fc.property(text, (t) => openItemId(t.toLowerCase(), scope) === openItemId(t, scope)), { numRuns: 2000 });
   });
 });
 
