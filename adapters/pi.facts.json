@@ -145,7 +145,7 @@
     "readBy": "what a call of each kind carries: a shell call's command, a file call's absolute paths",
     "conformance": "pi/toolDetail/paths",
     "command": { "shell": "tool_input.command" },
-    "paths": { "read": "tool_input.path", "edit": "tool_input.path", "write": "tool_input.path" }
+    "paths": { "read": "tool_input.path", "edit": "tool_input.path", "write": "tool_input.path", "grep": "tool_input.path", "find": "tool_input.path", "ls": "tool_input.path" }
   },
   "entries": {
     "readBy": "where the hub's sync (#148) writes and reads this agent's MCP servers and skills, at user level only, and the fields it refuses; checked against each entry before a plan shows",

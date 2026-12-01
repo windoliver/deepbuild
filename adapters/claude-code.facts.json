@@ -1141,7 +1141,8 @@
       "Edit": "tool_input.file_path",
       "MultiEdit": "tool_input.file_path",
       "Write": "tool_input.file_path",
-      "NotebookEdit": "tool_input.notebook_path"
+      "NotebookEdit": "tool_input.notebook_path",
+      "Grep": "tool_input.path"
     },
     "mcp": { "tool": "tool" }
   },

@@ -37,7 +37,7 @@ pub(crate) fn matching() -> ExitCode {
                 ))
             ),
             Ok(rules) => {
-                let called = parsed.as_ref().and_then(|p| call(p, &rules.classes));
+                let called = parsed.as_ref().and_then(|p| call(p, &rules));
                 let matched = met(&rules.guards, called.as_ref());
                 let names = matched
                     .iter()

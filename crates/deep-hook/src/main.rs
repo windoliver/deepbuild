@@ -32,6 +32,7 @@ mod matching;
 mod remote;
 mod session_start;
 mod spool_file;
+mod tables;
 mod tool_paths;
 mod waiter;
 
@@ -54,26 +55,6 @@ fn hub_plant() -> Option<String> {
     return env::var("DEEP_HUB_PLANT").ok();
     #[cfg(not(feature = "env-plants"))]
     None
-}
-
-/// Who is calling: Cursor's CLI and Grok run the hooks in Claude Code's settings file, so a hook installed for Claude
-/// Code may come from either. Each sets variables of its own in its hooks' environment, and a hook that has another
-/// tool's is sent under that tool's name. Claude Code's CLAUDECODE says nothing here: a tool started from a shell
-/// inside a Claude Code session inherits it (#993). The hub checks the name against the payload's own fields.
-const CALLERS: &[(&str, &[&str])] = &[
-    ("grok", &["GROK_HOOK_EVENT", "GROK_SESSION_ID"]),
-    ("cursor", &["CURSOR_VERSION", "CURSOR_PROJECT_DIR"]),
-];
-
-/// The agent a hook comes from: the one its command names, unless another tool's variables say it runs it.
-fn caller(agent: &str) -> &str {
-    if agent != "claude-code" {
-        return agent;
-    }
-    CALLERS
-        .iter()
-        .find(|(_, vars)| vars.iter().any(|v| env::var_os(v).is_some()))
-        .map_or(agent, |(name, _)| name)
 }
 
 /// The features this build supports; the request carries only those the hub lists too.
@@ -235,12 +216,24 @@ struct Guard {
 }
 
 /// What deep-hook reads of rules.json: its entries, what each tool the hub counted counts as, and the cloud owners
-/// (such as `aws:<account>`) your standing rules let create a resource with the hub down.
+/// (such as `aws:<account>`) your standing rules let create a resource with the hub down, and the tools and agents
+/// the hub listed from the facts (#1893), the compiled ones where it listed none.
 #[derive(Default)]
 struct Rules {
     guards: Vec<Guard>,
     classes: Vec<(String, String)>,
     standing: Vec<String>,
+    tools: Option<Vec<(String, tables::Reads)>>,
+    agents: Option<Vec<(String, tables::Agent)>>,
+}
+
+impl Rules {
+    fn tools(&self) -> Vec<(String, tables::Reads)> {
+        self.tools.clone().unwrap_or_else(tables::compiled_tools)
+    }
+    fn agents(&self) -> Vec<(String, tables::Agent)> {
+        self.agents.clone().unwrap_or_else(tables::compiled_agents)
+    }
 }
 
 /// Why rules.json can't be read when it is missing though setup finished (#1856): setup wrote it, so it was removed.
@@ -280,6 +273,8 @@ fn rules() -> Result<Rules, String> {
         guards,
         classes: classes(member(&rules, "classes"))?,
         standing: standing(member(&rules, "standing")),
+        tools: tables::tools(member(&rules, "tools"))?,
+        agents: tables::agents(member(&rules, "agents"))?,
     })
 }
 
@@ -395,43 +390,30 @@ const READ_TOOLS: &[&str] = &[
     "Grep",
 ];
 
-/// The call a tool hook makes, as guards read it: a shell command (Bash's `tool_input.command`), a file tool's
-/// path (Edit, MultiEdit, Write, NotebookEdit; Read and Grep read theirs), a patch's (Codex's apply_patch) or an MCP
-/// call's path arguments (#1848), and for every tool, what it counts as: the class `classes` gives it, else change, and
-/// destructive for a tool whose name starts with `delete_`, whatever it is given. None for a payload that names no tool.
-fn call(payload: &Value, classes: &[(String, String)]) -> Option<matcher::Call> {
+/// The call a tool hook makes, as guards read it: a shell command, a file tool's path or a patch's (Codex's
+/// apply_patch), each from the field the tools table names for its tool (#1893), or an MCP call's path arguments
+/// (#1848), and for every tool, what it counts as: the class `classes` gives it, else change, and destructive for a
+/// tool whose name starts with `delete_`, whatever it is given. None for a payload that names no tool.
+fn call(payload: &Value, rules: &Rules) -> Option<matcher::Call> {
     let Some(Value::String(tool)) = member(payload, "tool_name") else {
         return None;
     };
+    let classes = &rules.classes;
     let input = member(payload, "tool_input");
-    let field = |key: &str| match input.and_then(|i| member(i, key)) {
-        Some(Value::String(text)) => Some(text.as_str()),
-        _ => None,
-    };
-    let (command, paths, read) = match tool.as_str() {
-        "Bash" => (Some(field("command")?), Vec::new(), false),
-        "Edit" | "MultiEdit" | "Write" => (None, vec![field("file_path")?.to_string()], false),
-        "NotebookEdit" => (None, vec![field("notebook_path")?.to_string()], false),
-        "apply_patch" => (None, matcher::patched(field("command")?), false),
-        "Read" => (None, vec![field("file_path")?.to_string()], true),
-        "Grep" => (
+    let at = |path: &str| tables::field(payload, path);
+    let tools = rules.tools();
+    let (command, paths, read) = match tools.iter().find(|(t, _)| t == tool).map(|(_, r)| r) {
+        Some(tables::Reads::Command(f)) => (at(f), Vec::new(), false),
+        Some(tables::Reads::Patch(f)) => (None, at(f).map(matcher::patched).unwrap_or_default(), false),
+        Some(tables::Reads::Path { field, reads, pi }) => (
             None,
-            field("path").map(str::to_string).into_iter().collect(),
-            true,
+            at(field)
+                .map(|p| if *pi { tool_paths::pi_path(p) } else { p.to_string() })
+                .into_iter()
+                .collect(),
+            *reads,
         ),
-        // pi's tools, whose calls name a `path` that may be relative.
-        "bash" => (field("command"), Vec::new(), false),
-        "edit" | "write" => (
-            None,
-            field("path").map(tool_paths::pi_path).into_iter().collect(),
-            false,
-        ),
-        "read" | "grep" | "find" | "ls" => (
-            None,
-            field("path").map(tool_paths::pi_path).into_iter().collect(),
-            true,
-        ),
-        _ => (None, Vec::new(), false),
+        None => (None, Vec::new(), false),
     };
     let cwd = match member(payload, "cwd") {
         Some(Value::String(cwd)) if Path::new(cwd).is_absolute() => Some(PathBuf::from(cwd)),
@@ -526,7 +508,7 @@ fn peer() -> ExitCode {
 }
 
 /// `deep-hook check`: whether a guard@1 entry matches a call, read on stdin as `{"entry": guard@1, "call":
-/// {"tool_name", "tool_input", "cwd"?}, "classes"?: {<tool>: <class>}}`; prints `{"matched":true}` or
+/// {"tool_name", "tool_input", "cwd"?}, "classes"?: {<tool>: <class>}, "tools"?: rules.json's tools}`; prints `{"matched":true}` or
 /// `{"matched":false}`. The hub runs it over each entry's planted call and twin at install, so an entry is matched
 /// there by the same matcher as on every hook.
 fn check() -> ExitCode {
@@ -547,7 +529,16 @@ fn check() -> ExitCode {
         Ok(classes) => classes,
         Err(why) => return refuse(&format!("the input {why}")),
     };
-    let Some(called) = member(&value, "call").and_then(|c| call(c, &classes)) else {
+    let tools = match tables::tools(member(&value, "tools")) {
+        Ok(tools) => tools,
+        Err(why) => return refuse(&format!("the input {why}")),
+    };
+    let rules = Rules {
+        classes,
+        tools,
+        ..Rules::default()
+    };
+    let Some(called) = member(&value, "call").and_then(|c| call(c, &rules)) else {
         return refuse("call names no tool_name");
     };
     println!(
@@ -1024,7 +1015,6 @@ fn mark_late(request: &mut String) {
 
 fn forward(agent: &str, event: &str) -> ExitCode {
     let start = Instant::now();
-    let agent = caller(agent);
     // Guards hold a tool's call before it runs, so only a PreToolUse reads rules.json: no other hook waits on it.
     // It is marked before the watchdog starts and before rules.json is read, then the call: until the call is read
     // and matched, the watchdog doesn't let it through while a fail_closed entry is installed.
@@ -1062,6 +1052,14 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             Ordering::SeqCst,
         );
     }
+    // Who is calling, by the agents the hub listed (#1893): a hook other than PreToolUse reads them as it finds them,
+    // waiting on nothing, and one whose rules.json can't be read goes by the compiled ones.
+    let agents = match &rules {
+        Ok(read) if ruling => read.agents(),
+        Err(_) => tables::compiled_agents(),
+        _ => self::rules().unwrap_or_default().agents(),
+    };
+    let agent = tables::caller(agent, &agents);
     // Guards that can't be read may hold a call: it is denied, never let through unguarded. The hub decides only from
     // the entries deep-hook matched, so the denial is deep-hook's own, with the hub away and with it answering (#2204).
     let unread = rules.as_ref().err().cloned();
@@ -1166,7 +1164,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     let called = parsed
         .as_ref()
         .filter(|_| ruling)
-        .and_then(|p| call(p, &rules.classes));
+        .and_then(|p| call(p, &rules));
     let matched = met(&rules.guards, called.as_ref());
     // A cloud resource a standing rule the hub copied covers is let through, and spooled like any call (#23).
     // With the hub away, each fail_closed entry the call matched still denies it, each in its own words.
@@ -1285,16 +1283,22 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             ExitCode::from(2)
         }
         // A heavy command with the hub up but late is leased all the same (#1015): matching never waits on the hub.
-        None if late => leased_alone(agent, parsed.as_ref(), heavy.as_ref(), plant.as_deref()),
+        None if late => leased_alone(
+            tables::late(agent, &agents),
+            parsed.as_ref(),
+            heavy.as_ref(),
+            plant.as_deref(),
+        ),
         None => ExitCode::SUCCESS,
     }
 }
 
-/// A heavy call's decision with the hub up but late: rewritten into its `deep lease` form for an agent whose calls
-/// can be rewritten (Claude Code), denied once with that form for one whose calls can't (Codex); any other runs as
+/// A heavy call's decision with the hub up but late, as the agents table says for the caller: rewritten into its `deep
+/// lease` form for an agent whose calls can be rewritten (Claude Code), denied once with that form for one whose calls
+/// can't (Codex); any other runs as
 /// written. A call already in its leased form is let through, unless the planted wrong program for AC2 denies it again.
 fn leased_alone(
-    agent: &str,
+    late: Option<&str>,
     payload: Option<&Value>,
     heavy: Option<&(heavy::Hit, String)>,
     plant: Option<&str>,
@@ -1306,7 +1310,7 @@ fn leased_alone(
             Value::String(s) => Some(s.as_str()),
             _ => None,
         });
-    if agent == "codex"
+    if late == Some("deny")
         && plant == Some("denies-every-retry")
         && command.is_some_and(|c| c.trim_start().starts_with("deep lease"))
     {
@@ -1321,12 +1325,12 @@ fn leased_alone(
         return ExitCode::SUCCESS;
     }
     let form = heavy::form(command, &hit.kinds);
-    match agent {
-        "codex" => {
+    match late {
+        Some("deny") => {
             eprintln!("{}", heavy::denial(command, &form, &hit.name));
             ExitCode::from(2)
         }
-        "claude-code" => {
+        Some("rewrite") => {
             let mut input = match payload.and_then(|p| member(p, "tool_input")) {
                 Some(Value::Object(members)) => members.clone(),
                 _ => Vec::new(),

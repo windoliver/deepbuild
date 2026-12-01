@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { ADAPTERS, factsAdapter, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
+import { ADAPTERS, factsAdapter, readFacts, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
 import type { AdapterParts } from '@deepbuild/adapters';
 export { FOREIGN } from '@deepbuild/adapters/unchecked';
 
@@ -41,3 +41,36 @@ let adapters: AdapterRegistry | undefined;
 /** The event loop's adapters, read once. */
 export const registry = (): AdapterRegistry => (adapters ??= widened(shipped(), emptyRegistry));
 export const adapterOf = adapterIn(registry);
+
+const obj = (value: unknown): JsonObject => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {});
+
+/**
+ * The tools and agents deep-hook reads from rules.json (#1893), from the facts `reg` holds: each tool whose call holds
+ * a shell command, a path or a patch, with the field that holds it (a path tool reads when its kind is read or search,
+ * and writes otherwise), and the agents deep-hook treats apart, from hooks.facts.json. A tool two agents list is
+ * read as the first lists it.
+ */
+export function hookTables(reg: AdapterRegistry): { tools: JsonObject; agents: JsonObject } {
+  const tools: JsonObject = {};
+  for (const name of reg.names()) {
+    const facts = obj(reg.get(name).facts);
+    const kinds = obj(facts.toolKinds);
+    const listed = obj(kinds.tools);
+    const detail = obj(facts.toolDetail);
+    const commands = obj(detail.command);
+    const patch = obj(facts.patch);
+    const add = (tool: string, entry: JsonObject): void => { if (!Object.hasOwn(tools, tool)) tools[tool] = entry; };
+    if (typeof patch.command === 'string' && Array.isArray(patch.tools)) for (const tool of patch.tools) add(String(tool), { patch: patch.command });
+    for (const [tool, field] of Object.entries(obj(detail.paths))) {
+      const kind = Object.hasOwn(listed, tool) ? listed[tool] : kinds.otherwise;
+      if (typeof field === 'string') add(tool, { path: field, reads: kind === 'read' || kind === 'search', agent: String(facts.agent) });
+    }
+    for (const [tool, kind] of Object.entries(listed)) {
+      const field = typeof kind === 'string' && Object.hasOwn(commands, kind) ? commands[kind] : undefined;
+      if (typeof field === 'string') add(tool, { command: field });
+    }
+  }
+  const folder = process.env.DEEP_HUB_TEST_FACTS;
+  const hooks = folder && existsSync(join(folder, 'hooks.facts.json')) ? JSON.parse(readFileSync(join(folder, 'hooks.facts.json'), 'utf8')) as unknown : readFacts('hooks.facts.json');
+  return { tools, agents: obj(obj(hooks).agents) };
+}

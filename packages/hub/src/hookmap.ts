@@ -7,6 +7,7 @@ import { planWindowSignature, spentWindows, type WindowReadings } from '@deepbui
 import type { Runner } from '@deepbuild/runner';
 import { scrubText } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
+import { hookTables } from './socket-adapters.js';
 export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './forge.js';
@@ -91,6 +92,9 @@ export function toolClasses(): Record<string, 'read'> {
   }
   return classes;
 }
+
+/** The tools and agents deep-hook reads from rules.json (#1893), from these adapters' facts. */
+export const toolTables = (): ReturnType<typeof hookTables> => hookTables(registry());
 
 /** The loop facts (adapters/loops.facts.json): the tools that schedule, cancel and run in the background, per agent. */
 let loopFacts: JsonObject | undefined;

@@ -29,7 +29,9 @@ import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { removeService, startHub } from './service.js';
 import { changes, doing, installers, key, lands, onPath, planned as plannedRows, saying, setUpLine, type Row } from './setup-steps.js';
-import { restoreShipped, restoreShippedEntries, shippedRules } from './guards.js';
+import { restoreShipped, restoreShippedEntries, shippedRules, writeTables } from './guards.js';
+import { registry } from './adapter-facts.js';
+import { hookTables } from './socket-adapters.js';
 import { Devices } from './trusted.js';
 import { shellQuote as q } from './shell.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -369,7 +371,7 @@ function installRules(root: string): number {
   if (!existsSync(file)) {
     // The entries' planted calls and twins go in a file of their own, which only the hub reads (#2695), written first.
     restoreShipped(root, {}, writeJson);
-    writeJson(file, shipped);
+    writeJson(file, { ...shipped, ...hookTables(registry()) });
     return blocking;
   }
   let current: unknown;
@@ -378,6 +380,7 @@ function installRules(root: string): number {
   // Every shipped entry gets its proof back where none is held (#2695), as after proofs.json was removed.
   restoreShipped(root, current, writeJson);
   restoreShippedEntries(root);
+  writeTables(root, hookTables(registry()));
   return blocking;
 }
 

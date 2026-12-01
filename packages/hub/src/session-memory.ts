@@ -22,7 +22,7 @@ import type { Durable } from './vfs.js';
 import { addGuards, provenGuards, writeStanding } from './guards.js';
 import { decisionKey, guardOf, keepLesson, lessonId, lessonsOf, repoFolders, syncRejected, tasteBlock, tastesFor, type Lesson } from './memory.js';
 
-import { toolClasses } from './hookmap.js';
+import { toolClasses, toolTables } from './hookmap.js';
 import { type Piece } from './context-fit.js';
 
 import { agentOf, marksOf, pathsOf } from './rule-load.js';
@@ -546,7 +546,7 @@ export class SessionMemory {
     if (verb === 'remove') return { decision: await this.options.services.wikiBuild.forget(lesson.claim) };
     const guard = guardOf(lesson);
     if (guard) {
-      const added = await addGuards(this.options.services.root.dir, guard, { deepHook: deepHook(), classes: toolClasses(), plant: this.options.settings.plant });
+      const added = await addGuards(this.options.services.root.dir, guard, { deepHook: deepHook(), classes: toolClasses(), tables: toolTables(), plant: this.options.settings.plant });
       if (added.status === 'refused') return added;
     }
     return { decision: await keepLesson(this.options.services.record, this.options.events.connection('cli'), this.options.services.now, lesson) };

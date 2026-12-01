@@ -90,8 +90,12 @@ export function restoreShipped(dir: string, rules: Obj, write: (file: string, va
   if (absent.length) write(join(dir, PROOFS), { v: 1, proofs: { ...kept.proofs, ...Object.fromEntries(absent.map((n) => [n, shipped[n]])) } });
 }
 
+/** What deep-hook's check mode reads beside an entry and a call: rules.json's classes, and its tools where it has them. */
+type Read = { classes: Obj; tools?: unknown };
+const readOf = (rules: Obj): Read => ({ classes: isObj(rules.classes) ? rules.classes : {}, ...(isObj(rules.tools) ? { tools: rules.tools } : {}) });
+
 /** Whether deep-hook's matcher reads `c` under `entry`, through its check mode. */
-function matches(deepHook: string, entry: unknown, c: Call, classes: Obj): Promise<boolean> {
+function matches(deepHook: string, entry: unknown, c: Call, read: Read): Promise<boolean> {
   return new Promise((done, fail) => {
     const child = execFile(deepHook, ['check'], { timeout: 10_000 }, (error, stdout, stderr) => {
       let said: unknown;
@@ -99,7 +103,7 @@ function matches(deepHook: string, entry: unknown, c: Call, classes: Obj): Promi
       if (!error && isObj(said) && typeof said.matched === 'boolean') done(said.matched);
       else fail(Error(`deep-hook's check mode couldn't read it: ${String(stderr).trim() || error?.message || stdout}`));
     });
-    child.stdin!.end(JSON.stringify({ entry, call: c, classes }));
+    child.stdin!.end(JSON.stringify({ entry, call: c, ...read }));
   });
 }
 
@@ -107,7 +111,7 @@ function matches(deepHook: string, entry: unknown, c: Call, classes: Obj): Promi
 export async function blocksCall(dir: string, deepHook: string, command: string): Promise<boolean> {
   const read = JSON.parse(readFileSync(join(dir, 'rules.json'), 'utf8')) as { entries?: Obj; classes?: Obj };
   const blocks = Object.values(read.entries ?? {}).filter((e) => isObj(e) && e.mode === 'block');
-  const said = await Promise.all(blocks.map((entry) => matches(deepHook, entry, { tool_name: 'Bash', tool_input: { command } }, read.classes ?? {}).catch(() => false)));
+  const said = await Promise.all(blocks.map((entry) => matches(deepHook, entry, { tool_name: 'Bash', tool_input: { command } }, readOf(read as Obj)).catch(() => false)));
   return said.includes(true);
 }
 
@@ -125,9 +129,8 @@ export async function provenGuards(dir: string, deepHook: string): Promise<{ nam
   for (const [name, proof] of Object.entries(stored.proofs)) {
     const entry = read.entries?.[name];
     if (!isObj(entry) || !isObj(proof) || typeof proof.rule !== 'string' || !isCall(proof.planted) || !isCall(proof.twin)) continue;
-    const classes = read.classes ?? {};
-    const denied = await matches(deepHook, entry, proof.planted, classes).catch(() => false);
-    const allowed = denied && !(await matches(deepHook, entry, proof.twin, classes).catch(() => true));
+    const denied = await matches(deepHook, entry, proof.planted, readOf(read as Obj)).catch(() => false);
+    const allowed = denied && !(await matches(deepHook, entry, proof.twin, readOf(read as Obj)).catch(() => true));
     if (allowed) out.push({ name, rule: proof.rule });
   }
   return out;
@@ -140,7 +143,7 @@ type Added = { status: 'installed'; names: string[] } | { status: 'refused'; rea
  * by `deepHook`'s check mode with the classes rules.json will hold; otherwise refuses, naming the entry and the call,
  * and installs none of them.
  */
-export async function addGuards(dir: string, given: unknown, o: { deepHook: string; classes: Obj; plant?: Plant | undefined }): Promise<Added> {
+export async function addGuards(dir: string, given: unknown, o: { deepHook: string; classes: Obj; tables?: Tables | undefined; plant?: Plant | undefined }): Promise<Added> {
   // Only tests set it: the deep-hook whose check mode the install runs, such as a planted twin (#1097's AC4).
   o = { ...o, deepHook: process.env.DEEP_HUB_TEST_DEEP_HOOK || o.deepHook };
   const refused = (reason: string): Added => ({ status: 'refused', reason });
@@ -159,13 +162,14 @@ export async function addGuards(dir: string, given: unknown, o: { deepHook: stri
       return refused(`${name} ships no planted call it denies and twin it allows: give proofs.${name}.planted and proofs.${name}.twin, each {"tool_name", "tool_input"}, or a list of such pairs.`);
     }
     if (o.plant === 'installs-unchecked') continue;
+    const seen = { classes: o.classes, ...(o.tables ? { tools: o.tables.tools } : {}) };
     const match = String((entry as Obj).match);
     try {
       for (const { planted, twin } of pairs as { planted: Call; twin: Call }[]) {
-        if (!(await matches(o.deepHook, entry, planted, o.classes))) return refused(`${name}: its planted call \`${shown(planted)}\` goes through its match ${match}, so it guards nothing.`);
-        if (await matches(o.deepHook, entry, twin, o.classes)) return refused(`${name}: its twin \`${shown(twin)}\` is matched by ${match}, so it would deny a call it must allow.`);
+        if (!(await matches(o.deepHook, entry, planted, seen))) return refused(`${name}: its planted call \`${shown(planted)}\` goes through its match ${match}, so it guards nothing.`);
+        if (await matches(o.deepHook, entry, twin, seen)) return refused(`${name}: its twin \`${shown(twin)}\` is matched by ${match}, so it would deny a call it must allow.`);
         const form = (entry as Obj).fail_closed === true && /^(run|effect):/.test(match) ? computed(planted) : undefined;
-        if (form && !(await matches(o.deepHook, entry, form, o.classes))) return refused(`${name}: its planted call with the program computed, \`${shown(form)}\`, goes through its match ${match}, so a line that computes the program gets past it.`);
+        if (form && !(await matches(o.deepHook, entry, form, seen))) return refused(`${name}: its planted call with the program computed, \`${shown(form)}\`, goes through its match ${match}, so a line that computes the program gets past it.`);
       }
     } catch (error) {
       return refused(`${name}: ${error instanceof Error ? error.message : String(error)}`);
@@ -187,7 +191,9 @@ export async function addGuards(dir: string, given: unknown, o: { deepHook: stri
   const kept = readProofs(dir, current);
   if (!('proofs' in kept)) return refused(`${kept.why}; fix or remove it, then add again.`);
   const names = Object.keys(given.entries);
-  const rules = { v: 1, entries, classes: o.classes, ...(Array.isArray(current.standing) ? { standing: current.standing } : {}) };
+  // The tools and agents deep-hook reads go as the facts list them (#1893); an install given none keeps the file's.
+  const tables = o.tables ?? Object.fromEntries(['tools', 'agents'].filter((key) => isObj(current[key])).map((key) => [key, current[key]]));
+  const rules = { v: 1, entries, classes: o.classes, ...tables, ...(Array.isArray(current.standing) ? { standing: current.standing } : {}) };
   // The proofs first: a cut between the two writes leaves an older rules.json whose proofs are all still read.
   writeSynced(join(dir, PROOFS), Buffer.from(`${JSON.stringify({ v: 1, proofs: { ...kept.proofs, ...Object.fromEntries(names.map((n) => [n, proofs[n]])) } }, null, 2)}\n`));
   writeSynced(file, Buffer.from(`${JSON.stringify(rules, null, 2)}\n`));
@@ -237,6 +243,14 @@ export function writeRejected(dir: string, rejected: Obj): void {
     const entries = { ...Object.fromEntries(Object.entries(current.entries).filter(([name]) => !name.startsWith('rejected-'))), ...rejected };
     return JSON.stringify(Object.entries(entries).sort()) === JSON.stringify(Object.entries(current.entries).sort()) ? undefined : { entries };
   });
+}
+
+/** The tools and agents deep-hook reads (#1893), as the hub lists them from the facts. */
+export type Tables = { tools: Obj; agents: Obj };
+
+/** Writes the tools and agents the facts list into `<dir>/rules.json` (#1893), keeping every other member, when they changed. */
+export function writeTables(dir: string, tables: Tables): void {
+  rewriteRules(dir, (current) => (JSON.stringify([current.tools, current.agents]) === JSON.stringify([tables.tools, tables.agents]) ? undefined : { ...tables }));
 }
 
 const USAGE = 'Usage: deep guard add <file>';

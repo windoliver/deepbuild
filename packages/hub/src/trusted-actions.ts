@@ -13,7 +13,7 @@ import { Confirmer } from './confirm.js';
 
 import { addGuards } from './guards.js';
 
-import { toolClasses } from './hookmap.js';
+import { toolClasses, toolTables } from './hookmap.js';
 
 import { deepHook, forgeOf, projectIdOf, type Root } from './paths.js';
 import { inviteText, People } from './people.js';
@@ -402,7 +402,7 @@ export class TrustedActions {
     const names = isObj(params.guards) && isObj(params.guards.entries) ? Object.keys(params.guards.entries) : [];
     const why = await this.options.services.confirmer.you(`add the guard ${names.length === 1 ? 'entry' : 'entries'} ${names.join(', ')} to your guard entries`, { handle: 'command:guard add', revision: names.join(','), process: context.peer });
     if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was added: the OS didn't confirm you (${why}).`, names.join(', '), true));
-    return addGuards(this.options.services.root.dir, params.guards, { deepHook: deepHook(), classes: toolClasses(), plant: this.options.settings.plant });
+    return addGuards(this.options.services.root.dir, params.guards, { deepHook: deepHook(), classes: toolClasses(), tables: toolTables(), plant: this.options.settings.plant });
   }
 
   /**

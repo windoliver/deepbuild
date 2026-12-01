@@ -1,0 +1,9 @@
+{
+  "readBy": "deep-hook, through the agents member the hub writes into rules.json (#1893): the agents whose hooks it treats apart, by the name their hook command gives. A heavy call it lets through with the hub late is rewritten into its `deep lease` form where the agent takes a rewritten call (Claude Code), and denied once with that form where it doesn't (Codex). Cursor's CLI and Grok run the hooks in Claude Code's settings file, each with variables of its own in its hooks' environment (#993), so a hook installed for Claude Code that has one tool's variables is sent under that tool's name",
+  "agents": {
+    "claude-code": { "late": "rewrite" },
+    "codex": { "late": "deny" },
+    "grok": { "runs": "claude-code", "env": ["GROK_HOOK_EVENT", "GROK_SESSION_ID"] },
+    "cursor": { "runs": "claude-code", "env": ["CURSOR_VERSION", "CURSOR_PROJECT_DIR"] }
+  }
+}
