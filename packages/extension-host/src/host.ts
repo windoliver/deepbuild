@@ -1719,7 +1719,8 @@ class Host implements ExtensionHost {
         });
         const keys = Object.values((reply.keys ?? {}) as Record<string, unknown>).flatMap((list) => (Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : []));
         const own = given === undefined ? undefined : this.canvasKeys.get(given);
-        for (const run of own ? [own] : [...this.canvasKeys.values()].filter((r) => r.ext === ext)) run.keys.push(...keys);
+        const open = given === undefined ? [...this.canvasKeys.values()].filter((r) => r.ext === ext) : [];
+        for (const run of own ? [own] : open) run.keys.push(...keys);
         return reply;
       }
       case 'deep.canvas.play': {
