@@ -2842,7 +2842,7 @@
       "command": [
         "node",
         "benchmarks/canvas-world.mjs",
-        "tests/acceptance/212/ac9-merge.test.ts"
+        "tests/acceptance/212-redraft-3975/ac9-merge.test.ts"
       ],
       "margin": 0.5,
       "limits": {},
@@ -2856,19 +2856,19 @@
       ]
     },
     {
-      "id": "logic-step-blocks-copy-on-write",
+      "id": "logic-step-blocks-worker-buffers",
       "command": [
         "node",
         "benchmarks/canvas-world.mjs",
-        "tests/acceptance/212/ac9-copy-on-write.test.ts"
+        "tests/acceptance/212-redraft-3975/ac9-worker-buffers.test.ts"
       ],
       "margin": 0.5,
       "limits": {},
       "targets": {
         "step_times_one_instance": 0.5,
-        "mapping_and_faults_ms": 0.3
+        "sync_ms": 0.2
       },
-      "initialReason": "Issue #212 first measurement (#212.bc3751ef): the merge base runs no step block and has no such task. The 8,000-agent fixture's step with 8 blocks in the copy-on-write form on 4 logic threads, as a multiple of its one-instance step's wall time, and its time mapping the step's state and taking page faults, summed over the blocks. The vitest file runs the blind acceptance test itself, which is BLOCKED while spikes/245/record.json stores the verdict one_instance, since the app then runs no copy-on-write step; under a stored copy_on_write it takes five readings on a release deep-logic and judges them against 0.5 and 0.3 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "initialReason": "Issue #212 first measurement (#212.bc3751ef), its step budget redrafted by #3975, which replaces the copy-on-write form with worker_buffers: the merge base runs no worker_buffers step and has no such task. The 8,000-agent fixture's step with 8 blocks in the worker_buffers form on 4 logic threads, as a multiple of its one-instance step's wall time, and its time syncing dirty pages into the workers' memories. The vitest file runs the blind redraft's acceptance test itself, which takes five readings on a release deep-logic and judges them against 0.5 and 0.2 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#212.bc3751ef"
       ]
