@@ -1,0 +1,3 @@
+head 11b1ca39c54b105558472770062e4410a474d359 Merge main 2367d3036 into #3488's branch (for the Mac r5)
+-rwxr-xr-x  1 user  staff  209332712 Nov 30 08:47 target/debug/deep-live
+-rwxr-xr-x  1 user  staff  324308032 Nov 30 08:47 target/debug/deep-replica
