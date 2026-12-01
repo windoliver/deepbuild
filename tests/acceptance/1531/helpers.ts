@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { expect } from 'vitest';
 import { canonicalize, type JsonValue } from '../../../packages/contracts/src/index.ts';
-import { cleanup as cleanup16, Conn, formsIn, hookRequest, newSession, sendHook, type Ev, type HookRequest, type Line, type Session } from '../16/helpers.ts';
+import { cleanup as cleanup16, Conn, formsIn, fromHere, hookRequest, newSession, sendHook, type Ev, type HookRequest, type Line, type Session } from '../16/helpers.ts';
 import { byId, card, driveBin, flat, listRows, rowNodes, shows, textsOf, type SNode } from '../1807/helpers.ts';
 import { serviceProgram } from '../1359/helpers.ts';
 
@@ -625,14 +625,14 @@ export async function sessionOf(w: World, agent?: AgentProcess): Promise<Session
   const s = newSession(w.home, 'claude-code', w.work);
   for (const event of ['SessionStart', 'UserPromptSubmit']) {
     const request = hookRequest(s, event);
-    const sent = agent ? await agent.hook(w, request) : await sendHook(w.socket, request, 30_000);
+    const sent = agent ? await agent.hook(w, request) : await sendHook(w.socket, fromHere(request), 30_000);
     const lines = (Array.isArray(sent.lines) ? sent.lines : []) as unknown[];
     if (!lines.some((l) => typeof l === 'string' ? l.includes('"ack"') : typeof l === 'object' && l !== null && 'ack' in l)) blocked(`the hub didn't acknowledge ${event} for ${s.id}: ${said(sent)}`);
   }
   return s;
 }
 export async function hook(w: World, s: Session, event: string, extra: Line = {}): Promise<{ request: HookRequest; acked: boolean; reply: Line }> {
-  const request = hookRequest(s, event, extra);
+  const request = fromHere(hookRequest(s, event, extra));
   const sent = await sendHook(w.socket, request, 30_000);
   return { request, acked: sent.ack !== undefined, reply: sent as unknown as Line };
 }
