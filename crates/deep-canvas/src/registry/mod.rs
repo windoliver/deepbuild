@@ -35,9 +35,9 @@ use crate::kinds::Entry;
 use serde_json::{json, Value};
 
 use bare::BARE_MODULE_KINDS;
-use known::KNOWN_MODULES;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
+use known::KNOWN_MODULES;
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
