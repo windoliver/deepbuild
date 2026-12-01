@@ -393,10 +393,27 @@ pub fn closing() -> &'static [String] {
 }
 
 pub fn ended(events: &[Value], handle: &str) -> Option<u64> {
-    let end = events.iter().find(|event| closes(event, handle))?;
-    (end["kind"] == "ask.unanswerable")
-        .then(|| end["data"]["ended_at"].as_u64().or(end["ts"].as_u64()))
-        .flatten()
+    let at = events.iter().position(|event| closes(event, handle))?;
+    let end = &events[at];
+    if end["kind"] != "ask.unanswerable" {
+        return None;
+    }
+    let letters = |id: &str| -> String { id.chars().filter(char::is_ascii_alphanumeric).collect() };
+    let session = letters(
+        end["data"]["session"]
+            .as_str()
+            .unwrap_or_default()
+            .trim_start_matches("session:"),
+    );
+    events[..at]
+        .iter()
+        .rev()
+        .find(|event| {
+            (event["kind"] == "session.gone" || event["kind"] == "session.end")
+                && letters(event["session"].as_str().unwrap_or_default()) == session
+        })
+        .and_then(|event| event["ts"].as_u64())
+        .or(end["ts"].as_u64())
 }
 
 /// An ask's handle, `ask:<the id of its ask.created>`.
