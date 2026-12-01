@@ -294,7 +294,19 @@ pub fn tick(now: u64, cx: &mut App) {
         });
     }
     let open = crate::record::with_view(|view| view.table().is_open(&ask)).unwrap_or(true);
-    let events = crate::record::history();
+    let closed = shown
+        .read(cx)
+        .controller
+        .as_ref()
+        .is_some_and(|controller| controller.state_name() == "closed");
+    if closed {
+        return;
+    }
+    let events = if open {
+        Vec::new()
+    } else {
+        crate::record::history()
+    };
     if !open && crate::states::ended(&events, &ask).is_some() {
         shown.update(cx, |card, cx| {
             let drawn = card.controller.as_ref().map(Controller::state_name);

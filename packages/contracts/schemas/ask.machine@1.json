@@ -308,6 +308,55 @@
       ]
     },
     {
+      "name": "first_to_close:answered_or_unanswerable",
+      "events": [
+        "ask.answered",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:defaulted_or_unanswerable",
+      "events": [
+        "ask.defaulted",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:applied_or_unanswerable",
+      "events": [
+        "decision.applied",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:escalated_or_unanswerable",
+      "events": [
+        "ask.escalated",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:cancelled_or_unanswerable",
+      "events": [
+        "ask.cancelled",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:moot_or_unanswerable",
+      "events": [
+        "ask.moot",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:superseded_or_unanswerable",
+      "events": [
+        "ask.superseded",
+        "ask.unanswerable"
+      ]
+    },
+    {
       "name": "later_or_shown",
       "events": [
         "ask.later",

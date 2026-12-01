@@ -99,6 +99,7 @@ class AsksCore implements Asks {
   private readonly sessions = new Map<string, { thread: string; worktree: string; project: string | null; agent: string }>();
   /** The sessions whose verified end, or their process's (#1866), the core read, oldest first, each with which: past the newest ENDED_KEPT they leave memory (#824). */
   private readonly endOrder = new Map<string, string>();
+  private readonly goneEnds = new Map<string, Obj>();
   /**
    * Each session's stops a rule can still read, in log order, and each of them by ID (#85): its newest, and each one a
    * task covers while the task is open or its default can still be undone, which its check and its reset read. The rest
@@ -366,7 +367,12 @@ class AsksCore implements Asks {
       if (steps !== undefined && (!Array.isArray(steps) || !steps.every((i) => Number.isInteger(i) && (i as number) >= 0))) throw new AskRefused('steps are the indices of the batch to run', { field: 'steps' });
       const pictures = picturesOf(ask, via, input.pictures, this.pictured(ask));
       const now = this.options.now();
+      if (!ask.closed && ask.pending.unanswerable) {
+        await this.options.record.append({ ...CORE, ...ask.who, session: ask.session }, { v: 1, id: ulid(now), subject: ask.handle, ts: now, kind: 'ask.unanswerable', data: ask.pending.unanswerable });
+        await this.sync();
+      }
       if (via === 'channel') {
+        if (ask.closed?.outcome === 'unanswerable') throw new AskRefused(this.unanswerableSays(ask), { ask: ask.handle, outcome: ask.closed.outcome });
         if (ask.closed) throw new AskRefused(`${ask.handle} closed as ${ask.closed.outcome}`, { ask: ask.handle, outcome: ask.closed.outcome });
         if (!channelMayAnswer(ask.data)) throw new AskRefused(`${ask.handle} is a ${String(ask.data.kind)} ask, which a channel's account link can't answer: it counts only on the trusted path`, { field: 'writer' });
         const picked = ask.options.find((o) => o.id === option);
@@ -381,7 +387,7 @@ class AsksCore implements Asks {
           data: { outcome, closed_at: at, via, option: option ?? null },
         });
         await this.sync();
-        if (outcome === 'unanswerable') throw new AskRefused(`${ask.handle} can't be answered: session ${ask.session} ended at ${new Date(ask.closed.ended ?? at).toISOString()}, so nothing can take your answer; resume the session from its row`, { ask: ask.handle, outcome, closed_at: at });
+        if (outcome === 'unanswerable') throw new AskRefused(this.unanswerableSays(ask), { ask: ask.handle, outcome, closed_at: at });
         throw new AskRefused(`${ask.handle} closed as ${outcome} at ${new Date(at).toISOString()}`, { ask: ask.handle, outcome, closed_at: at });
       }
       const already = this.covering(ask).find((d) => d.state === 'active' && d.pos > ask.pos && ask.options.some((o) => o.id === d.answer));
@@ -1198,21 +1204,33 @@ class AsksCore implements Asks {
     return { scope: words, also };
   }
 
+  private askerGone(e: Event): void {
+    const session = e.session!;
+    if (e.kind === 'session.end' && e.writer !== 'core') return;
+    if (!this.goneEnds.has(session)) this.goneEnds.set(session, { because: e.kind === 'session.gone' ? 'session_gone' : 'session_ended', session: `session:${letters(session)}`, ended_at: e.ts });
+    const thread = this.threadOf(session);
+    if ([...this.sessions].some(([other, info]) => other !== session && info.thread === thread && !this.endOrder.has(other))) return;
+    for (const a of this.openIn(thread)) {
+      const gone = this.goneEnds.get(a.session);
+      if (gone && !a.block && !a.signIn && !a.theirs && !a.request && a.data.kind !== 'unblock') a.pending.unanswerable ??= gone;
+    }
+  }
+
+  private unanswerableSays(ask: Ask): string {
+    return `${ask.handle} can't be answered: session ${ask.session} ended at ${new Date(ask.closed?.ended ?? ask.closed?.at ?? 0).toISOString()}, so nothing can take your answer; resume the session from its row`;
+  }
+
+  private runsOn(session: string, thread: string): void {
+    this.goneEnds.delete(session);
+    for (const a of this.openIn(thread)) delete a.pending.unanswerable;
+  }
+
   /**
    * Past the newest ended sessions, each one with no ask open or undoable leaves memory: its asks, its attempts and
    * cursor, and the decisions only it could use. The record keeps them all: the session starting again reads its
    * decisions back (`rehydrate`), so it is never asked what it answered (invariant 4). One overruled at a scope stays,
    * since the record's table doesn't keep the scopes. Its stops and what was said of them (#85) go too.
    */
-  private askerGone(e: Event): void {
-    const session = e.session!;
-    if (e.kind === 'session.end' && e.writer !== 'core') return;
-    const thread = this.threadOf(session);
-    if ([...this.sessions].some(([other, info]) => other !== session && info.thread === thread && !this.endOrder.has(other))) return;
-    const gone = { because: e.kind === 'session.gone' ? 'session_gone' : 'session_ended', session: `session:${letters(session)}`, ended_at: e.ts };
-    for (const a of this.open()) if (a.session === session && !a.block && !a.signIn && !a.theirs && !a.request && a.data.kind !== 'unblock') a.pending.unanswerable ??= gone;
-  }
-
   private forgetEnded(): void {
     for (const session of [...this.endOrder.keys()].slice(0, Math.max(0, this.endOrder.size - ENDED_KEPT))) {
       // A thread with an ask open reads its sessions' attempts and exceptions, and its session's asks may be among them.
@@ -1229,6 +1247,7 @@ class AsksCore implements Asks {
         this.showing.forget(ask.handle);
         without(this.threads, ask.thread, ask);
       }
+      this.goneEnds.delete(session);
       for (const held of [...this.decisions.values()].filter((h) => h.scope === `session:${letters(session)}` && !h.overruled.size)) {
         this.decisions.delete(held.handle);
         without(this.byKey, held.key, held);
@@ -1310,7 +1329,7 @@ class AsksCore implements Asks {
     const d: Obj = isObj(e.data) ? e.data : {};
     const target = e.subject?.startsWith('ask:') ? this.asks.get(bare(e.subject)) : undefined;
     // A hook of a session whose process read as gone says it runs on.
-    if (e.writer === 'hook' && e.session && e.kind !== 'session.end' && this.endOrder.get(e.session) === 'session.gone') this.endOrder.delete(e.session);
+    if (e.writer === 'hook' && e.session && e.kind !== 'session.end' && this.endOrder.get(e.session) === 'session.gone') { this.endOrder.delete(e.session); this.runsOn(e.session, this.threadOf(e.session)); }
     switch (e.kind) {
       case 'session.start':
         // A session started in another's place in the same process (the session tree's lineage) replaced its attempt.
@@ -1320,6 +1339,7 @@ class AsksCore implements Asks {
           this.ended.delete(e.session);
           this.endOrder.delete(e.session);
           this.sessions.set(e.session, { thread: String(d.thread), worktree: String(d.worktree), project: e.project ?? null, agent: String(d.agent ?? e.agent ?? '') });
+          this.runsOn(e.session, String(d.thread));
           await this.rehydrate(e.session, e.log_pos);
         }
         return;
