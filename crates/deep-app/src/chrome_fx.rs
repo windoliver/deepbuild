@@ -146,11 +146,14 @@ pub const WORKING_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
 /// prompts.
 pub const FIXED_ROLES: [&str; 3] = ["status_mark", "card", "prompt"];
 
+const PACK: &str = include_str!("../../../packs/chrome-fx-1.0.0/pack.json");
+
 /// The pack's operators, checked once.
 fn operators() -> &'static BTreeMap<String, pack::Operator> {
     static OPS: OnceLock<BTreeMap<String, pack::Operator>> = OnceLock::new();
     OPS.get_or_init(|| {
-        pack::library()
+        let manifest: Value = serde_json::from_str(PACK).expect("chrome-fx@1's manifest is JSON");
+        pack::library(&manifest)
             .into_iter()
             .map(|o| (o.name.clone(), o))
             .collect()
@@ -345,7 +348,11 @@ fn register() {
     use gpui_apple::metal_renderer::chrome_layers::{
         register_operator, ChromeGraph, ChromeInput, ChromeOperator, ChromeRun,
     };
-    for name in chrome::OPERATORS.iter().chain(&pack::NAMES) {
+    for name in chrome::OPERATORS
+        .iter()
+        .chain(&pack::NAMES)
+        .chain(&deep_canvas_effects::lit::NAMES)
+    {
         let operator = match chrome::operator(name) {
             Some(Ok(operator)) => operator,
             Some(Err(why)) => {
@@ -364,9 +371,15 @@ fn register() {
                 fragment: g.fragment.clone(),
             })
             .collect();
+        let lit = deep_canvas_effects::lit::NAMES.contains(name);
         let plan = std::sync::Arc::new(move |params: &[f32]| {
+            let params = if lit {
+                crate::lit_chrome::patch(params)
+            } else {
+                params.to_vec()
+            };
             operator
-                .plan(params)
+                .plan(&params)
                 .into_iter()
                 .map(|run| ChromeRun {
                     graph: run.graph,
@@ -510,6 +523,9 @@ fn paint_effect(
     if crate::chrome_fixture::omitted(&effect.name) {
         return;
     }
+    if !crate::lit_chrome::effects() {
+        return;
+    }
     let mut moving = false;
     let params = match &effect.fx {
         None => effect.params.clone(),
@@ -534,6 +550,7 @@ fn paint_effect(
             }
         }
     };
+    crate::lit_chrome::painted(&effect.operator, &params, bounds);
     let painted = window.paint_chrome_effect(
         bounds,
         effect.name.clone(),

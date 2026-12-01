@@ -69,6 +69,7 @@ fn evaluate(
 ) {
     let mut hub = Hub::new(scenario, startup);
     hub.sched.options.pool = Some(Arc::new(Workers::at(priority)));
+    hub.packs.pool = hub.sched.options.pool.clone();
     hub.sched.options.threads = None;
     let (Some(session), Some(doc)) = (scenario.sessions.keys().next(), scenario.docs.keys().next())
     else {

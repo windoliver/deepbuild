@@ -1,13 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { SOURCE, read } from './comment-source.mjs';
 import { testPaths } from './lanes.mjs';
+import { ceilingsOf, filesAt, filesIn, placeCeilings, readText } from './split-lists.mjs';
 
-const CEILINGS = 'scripts/comment-ceilings.json';
+const LIST = 'comment-ceilings';
+const CEILINGS = `scripts/${LIST}.json`;
 const GENERATED = /@generated|auto-generated|do not edit/i;
 const OUT = /(?:^|\/)vendor\/|^tests\/acceptance\/(?:[^/]+\/)*twins\//;
 const BLIND = 'tests/acceptance/';
@@ -91,8 +93,11 @@ if (!isMainThread) {
 }
 
 let ceilings;
+let holder = new Map();
+const files = filesIn(root, LIST);
 try {
-  ceilings = parse(readFileSync(join(root, CEILINGS), 'utf8'), CEILINGS);
+  if (files[0] !== CEILINGS) throw Object.assign(Error(`${CEILINGS} doesn't exist`), { code: 'ENOENT' });
+  ({ all: ceilings, holder } = ceilingsOf(files, readText(root), parse));
 } catch (error) {
   if (!write || error.code !== 'ENOENT') {
     console.log(`INVALID comments: ${CEILINGS} can't be read: ${error.message}\n  Fix: Restore ${CEILINGS}: a JSON object mapping each hand-written source file that holds comments to its count of comment lines.`);
@@ -109,9 +114,16 @@ try {
 }
 let base = null;
 const landed = new Set(git('ls-tree', '-r', '-z', '--name-only', at, '--', BLIND).split('\0'));
+let listed = [];
 try {
-  if (git('ls-tree', '--name-only', at, '--', CEILINGS).trim()) base = parse(git('show', `${at}:${CEILINGS}`), `${CEILINGS} at the merge base`);
-} catch {}
+  listed = filesAt(git, at, LIST);
+  if (listed.length) base = ceilingsOf(listed, (path) => git('show', `${at}:${path}`), (text, path) => parse(text, `${path} at the merge base`)).all;
+} catch (error) {
+  if (listed.length > 1) {
+    console.log(`BLOCKED comments: the merge base's lists can't be read as one: ${error.message}\n  Fix: Merge origin/main, whose lists the lint lane reads as one, then run the ratchet again.`);
+    process.exit(2);
+  }
+}
 let listing;
 try {
   listing = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0');
@@ -140,12 +152,13 @@ if (write) {
     const ceiling = Math.min(found, most);
     if (ceiling) next[path] = ceiling;
   }
-  writeFileSync(join(root, CEILINGS), `${JSON.stringify(next, null, 2)}\n`);
+  holder = placeCeilings(root, LIST, next, holder);
   ceilings = next;
 }
 
 const out = [];
 const fail = (line, fix) => out.push(`FAIL comments: ${line}\n  Fix: ${fix}`);
+const listOf = (path) => holder.get(path) ?? CEILINGS;
 const MOVE = 'Remove the comment: say it in the code\'s names, or record a decision in docs/adr/ (docs/adr/0001).';
 let total = 0;
 for (const [path, found] of Object.entries(counts)) {
@@ -153,11 +166,11 @@ for (const [path, found] of Object.entries(counts)) {
   const ceiling = path.startsWith(BLIND) ? 0 : ceilings[path] ?? 0;
   const bound = base ? Math.min(ceiling, base[path] ?? 0) : ceiling;
   if (found > bound) fail(`${path}: ${found} comment line${found === 1 ? '' : 's'}, over its ceiling of ${bound}${bound < ceiling ? ', the merge base\'s' : ''}`, `${MOVE} A ceiling never rises.`);
-  else if (found < ceiling) fail(`${path}: ${found} comment line${found === 1 ? '' : 's'}, under its ceiling of ${ceiling}; lower it to ${found}`, `Run node scripts/comment-ratchet.mjs --write, which ${found ? `sets its ceiling in ${CEILINGS} to ${found}` : `removes its entry from ${CEILINGS}`}.`);
+  else if (found < ceiling) fail(`${path}: ${found} comment line${found === 1 ? '' : 's'}, under its ceiling of ${ceiling}; lower it to ${found}`, `Run node scripts/comment-ratchet.mjs --write, which ${found ? `sets its ceiling in ${listOf(path)} to ${found}` : `removes its entry from ${listOf(path)}`}.`);
 }
 for (const [path, ceiling] of Object.entries(ceilings))
-  if (path.startsWith(BLIND)) fail(`${path}: a blind suite's file, with a ceiling of ${ceiling}; a suite's file has none`, `Remove its entry from ${CEILINGS}, which node scripts/comment-ratchet.mjs --write does.`);
-  else if (!(path in counts)) fail(`${path}: not a hand-written source file the work tree holds, with a ceiling of ${ceiling}`, `Remove its entry from ${CEILINGS}, which node scripts/comment-ratchet.mjs --write does.`);
+  if (path.startsWith(BLIND)) fail(`${path}: a blind suite's file, with a ceiling of ${ceiling}; a suite's file has none`, `Remove its entry from ${listOf(path)}, which node scripts/comment-ratchet.mjs --write does.`);
+  else if (!(path in counts)) fail(`${path}: not a hand-written source file the work tree holds, with a ceiling of ${ceiling}`, `Remove its entry from ${listOf(path)}, which node scripts/comment-ratchet.mjs --write does.`);
 
 if (out.length) console.log(out.join('\n'));
 else console.log(`PASS comments: ${Object.keys(counts).length} hand-written source files, ${Object.keys(ceilings).length} of them listed with ${total} comment line${total === 1 ? '' : 's'} in all, each at its ceiling${base ? '' : '; no ceilings at a merge base with origin/main to compare with'}`);

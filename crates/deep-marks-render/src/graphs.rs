@@ -45,6 +45,30 @@ pub(crate) fn code(refusal: &Value) -> &'static str {
     CODES.into_iter().find(|c| *c == code).unwrap_or("bad_doc")
 }
 
+pub(crate) fn point(pick: Option<&Value>) -> Option<Option<(f64, f64)>> {
+    match pick {
+        None => Some(None),
+        Some(at) => Some(Some((at.get(0)?.as_f64()?, at.get(1)?.as_f64()?))),
+    }
+}
+
+pub(crate) fn pick(mut answer: Value, at: Option<(f64, f64)>) -> Value {
+    let nodes = answer.pointer("/graph/nodes").and_then(Value::as_object);
+    if let (Some((x, y)), Some(nodes)) = (at, nodes) {
+        let holds = |b: &Value| {
+            let side = |k: usize| b[k].as_f64().unwrap_or(f64::NAN);
+            x >= side(0) && x <= side(0) + side(2) && y >= side(1) && y <= side(1) + side(3)
+        };
+        let picked = nodes
+            .iter()
+            .rev()
+            .find(|(_, b)| holds(b))
+            .map(|(id, _)| id.clone());
+        answer["graph"]["picked"] = json!(picked);
+    }
+    answer
+}
+
 fn kind(item: &Value) -> &str {
     item.get("kind").and_then(Value::as_str).unwrap_or("")
 }
@@ -223,6 +247,9 @@ pub(crate) fn lower(
         {
             let node = &r.target[gid.len() + 1..];
             let Some(&b) = drawn.nodes.get(node) else {
+                if graph.nodes.iter().any(|n| n.id == node) {
+                    continue;
+                }
                 return Err(refused(
                     "ref_unresolved",
                     &format!("items/{}/params/target", r.id),
@@ -257,6 +284,10 @@ pub(crate) fn lower(
             .pointer("/route/clearance")
             .and_then(Value::as_f64)
             .unwrap_or(CLEARANCE);
+        let router = match router {
+            Router::Orthogonal => view::router(&params),
+            planted => planted,
+        };
         view::routes(&graph, &mut drawn, &around, clearance, router);
         draw(&mut out, gid, g, &graph, &drawn);
         graphs.insert(gid.clone(), drawn);
@@ -317,10 +348,18 @@ fn draw(
         );
         out.insert(id, item);
     }
+    let appear = |node: &str| drawn.faded.get(node).copied().unwrap_or(1.0);
+    let fade = |out: &mut Map<String, Value>, id: &str, opacity: f64| {
+        if opacity < 1.0 {
+            out[id]["adjust"] = json!({"opacity": opacity});
+        }
+    };
     for (edge, points) in &drawn.routes {
         if points.len() < 2 {
             continue;
         }
+        let ends = graph.edges.iter().find(|e| e.id == *edge);
+        let opacity = ends.map_or(1.0, |e| appear(&e.a).min(appear(&e.b)));
         let mut d = String::new();
         for (k, p) in points.iter().enumerate() {
             d.push_str(&format!(
@@ -337,7 +376,8 @@ fn draw(
             json!({"d": d.trim_end(), "paint": {"stroke": {"role": "muted", "width": 1.5}}}),
             [0.0, 0.0],
         );
-        out.insert(id, item);
+        out.insert(id.clone(), item);
+        fade(out, &id, opacity);
         let (id, item) = child(
             format!("{gid}.edge.{edge}.end"),
             "path@1",
@@ -345,17 +385,24 @@ fn draw(
             json!({"d": arrow(points), "paint": {"fill": {"role": "muted"}}}),
             [0.0, 0.0],
         );
-        out.insert(id, item);
+        out.insert(id.clone(), item);
+        fade(out, &id, opacity);
     }
     for n in &graph.nodes {
+        let named = n.item.as_deref().and_then(|named| out.get_mut(named));
         let Some(&b) = drawn.nodes.get(&n.id) else {
+            if let Some(Value::Object(item)) = named.filter(|_| n.appear <= 0.0) {
+                item.insert("visible".into(), json!(false));
+            }
             continue;
         };
-        let named = n.item.as_deref().and_then(|named| out.get_mut(named));
         if let Some(Value::Object(item)) = named {
             let at = item.entry("at").or_insert_with(|| json!({}));
             let z = at.pointer("/pos/2").and_then(Value::as_f64).unwrap_or(0.0);
             at["pos"] = json!([b[0], b[1], z]);
+            if n.appear < 1.0 {
+                item.insert("adjust".into(), json!({"opacity": n.appear}));
+            }
             continue;
         }
         let (id, item) = child(
@@ -366,7 +413,8 @@ fn draw(
                    "paint": {"fill": {"role": "raised"}, "stroke": {"role": "divider", "width": 1}}}),
             [b[0], b[1]],
         );
-        out.insert(id, item);
+        out.insert(id.clone(), item);
+        fade(out, &id, n.appear);
         let (id, item) = child(
             format!("{gid}.node.{}.name", n.id),
             "text@1",
@@ -374,7 +422,8 @@ fn draw(
             json!({"text": n.id, "font": "body", "size": 11, "paint": {"fill": {"role": "ink"}}}),
             [b[0] + 6.0, b[1] + (b[3] - 14.0) / 2.0],
         );
-        out.insert(id, item);
+        out.insert(id.clone(), item);
+        fade(out, &id, n.appear);
     }
 }
 

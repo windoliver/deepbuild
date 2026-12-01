@@ -1,0 +1,9 @@
+{
+  "crates/deep-canvas-cells/src/emulator.rs": 103,
+  "crates/deep-canvas-cells/src/keys.rs": 17,
+  "crates/deep-canvas-cells/src/lib.rs": 8,
+  "crates/deep-canvas-cells/src/logic_grid.rs": 28,
+  "crates/deep-canvas-cells/src/module.rs": 45,
+  "crates/deep-canvas-cells/src/palette.rs": 13,
+  "crates/deep-canvas-cells/src/recording.rs": 48
+}

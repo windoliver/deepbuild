@@ -89,9 +89,24 @@ it("an agent's release of a session's lease, citing nothing, is refused: another
   const { record } = await open();
   await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: lease() });
   const hook: Connection = { writer: 'hook', actor: 'you', scope: 'you', session: 'S2', agent: 'claude-code' };
-  await record.append(hook, { v: 2, id: ulid(++t), kind: 'lease.released', subject: `lease:${ulid(t)}`, ts: t, data: lease({ proof: [] }) });
+  await expect(record.append(hook, { v: 2, id: ulid(++t), kind: 'lease.released', subject: `lease:${ulid(t)}`, ts: t, data: lease({ proof: [] }) })).rejects.toMatchObject({ code: 'writer' });
   expect(await leaseRow(record)).toBe('held');
-  expect((await refusals(record)).map((e) => (e.data as { guard?: string }).guard)).toEqual(['proven_ended']);
+});
+
+it("an agent's release of a session's lease, citing nothing, already in a log is refused on a rebuild: another's word ends no lease", async () => {
+  const { record, path } = await open();
+  await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: lease() });
+  await record.close();
+  const db = new Database(path);
+  const last = db.prepare('SELECT * FROM events ORDER BY log_pos DESC LIMIT 1').get() as Record<string, unknown>;
+  db.prepare('INSERT INTO events (id, log_pos, v, ts, project_id, session_id, seq, agent, writer, actor, scope, kind, subject, data, evidence, hash, unverified) VALUES (?, ?, 2, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0)')
+    .run(ulid(++t), Number(last.log_pos) + 1, t, 'S2', 'claude-code', 'hook', 'you', 'you', 'lease.released', `lease:${ulid(t)}`, JSON.stringify(lease({ proof: [] })), 'planted');
+  db.prepare("UPDATE meta SET value = ? WHERE key = 'log_block_end'").run(String(Number(last.log_pos) + 2));
+  db.close();
+  const { record: again } = await open(path);
+  await again.rebuild();
+  expect((await again.read({ after: 0 })).filter((e) => e.kind.startsWith('lease.')).map((e) => `${e.writer} ${e.kind}`)).toEqual(['core lease.acquired', 'hook lease.released']);
+  expect(await leaseRow(again)).toBe('held');
 });
 
 it('a verdict its claim refused marks nothing judged: the claim keeps no verdict', async () => {

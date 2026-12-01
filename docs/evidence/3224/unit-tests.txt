@@ -1,0 +1,18 @@
+running 376 tests
+test changes::tests::a_removed_entry_is_outside_whatever_created_says_and_a_created_one_only_when_refused ... ok
+test changes::tests::an_entry_of_another_map_is_an_id_like_any_other_and_has_no_ops ... ok
+test changes::tests::a_change_no_op_sets_back_is_deleted_and_created_again ... ok
+test changes::tests::the_same_entry_written_another_way_is_unchanged ... ok
+test changes::tests::a_changed_entry_outside_the_bound_names_its_first_path_and_the_ops_that_put_it_back ... ok
+test changes::tests::only_entries_in_the_writers_layers_are_read ... ok
+test changes::tests::a_collection_the_bound_names_brings_its_members_as_they_were_at_since ... ok
+test result: ok. 376 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.86s
+
+== cargo test -p deep-show --test document_changes
+running 2 tests
+test another_writers_marker_is_not_read_as_the_working_agents ... ok
+test a_field_no_op_sets_is_put_back_by_a_delete_and_a_create ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.15s
+
+== cargo test -p deep-show --bin deep-show (on the tree merged at 4e9963fe9)
+test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.61s

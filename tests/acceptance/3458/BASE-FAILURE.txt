@@ -1,0 +1,104 @@
+#3458 blind suite (6a8084756) on the merge base's sources (2d8281c90): adapters/ and packages/ checked out at the merge base and rebuilt, deep-hook built at the head.
+Spark run i3458a, 2026-12-01T09:46Z, vitest tests/acceptance/3458/: exit 1 (expected). ANSI colours stripped.
+
+
+ RUN  v5.0.5 /var/tmp/prq/i3458/tree-i3458a
+
+ × tests/acceptance/3458/corpus.test.ts > #3458.6ac9fa1b the corpus holds the plugin's and the connector's recordings for the newest covered version > #3458.6ac9fa1b adapters/corpus/claude-code/2.1.308/ holds a recorded PreToolUse to a fixture plugin's stdio server (source plugin) and one to a claude.ai connector (source claudeai) 37ms
+   → BLOCKED: #3458.6ac9fa1b adapters/corpus/claude-code/2.1.308/ holds no recorded PreToolUse to a plugin's server: none whose tool is mcp__plugin_<plugin>_<server>__<tool> and whose mcp_server says source "plugin", so every criterion that replays it reads BLOCKED
+ × tests/acceptance/3458/corpus.test.ts > #3458.1a7d2409 replayed, the recorded calls record the payload's server name and its source > #3458.1a7d2409 the plugin's recorded call maps to a tool.before whose server is the payload's mcp_server.name and whose source is plugin, and the connector's whose source is claudeai 13ms
+   → BLOCKED: #3458.1a7d2409 adapters/corpus/claude-code/2.1.308/ holds no recorded PreToolUse whose mcp_server says source "plugin" (#3458.6ac9fa1b), so this criterion can't be replayed
+ ✓ tests/acceptance/3458/corpus.test.ts > #3458.0758416a where the facts say the payload names no server, a call reads as it does on the merge base > #3458.0758416a every recorded MCP call from a version whose facts list mcp_server in none of its payloads, and the conformance kit's fake agent, map to the same tool.before as on the merge base, with no source 91ms
+ × tests/acceptance/3458/connector.test.ts > #3458.f7ea4c28 a call to a claude.ai connector is held with one ask that says what it is, and a tool name not seen before is held again > #3458.f7ea4c28 create_issue on the connector "claude.ai Forge" (source claudeai) is held by one ask saying it is a connector from your Claude account whose tools can't be listed from this machine; after your yes it runs, and update_issue, never seen before, is held again 1374ms
+   → #3458.f7ea4c28 [connector "claude.ai Forge"] [create_issue] `mcp__claude_ai_Forge__create_issue` ran before you answered: deep-hook allowed it at PreToolUse with nothing held (exit 0 after 11 ms, stdout "", stderr "")
+ × tests/acceptance/3458/sources.test.ts > #3458.4aa10d72 source sdk reads as a server the host app registered; a source the facts don't list is recorded as given and held as a server with no list > #3458.4aa10d72 update_record on host_tools (source sdk) is held by an ask saying the host app registered it; sync_records on relay (source "satellite", which no reference lists) is recorded with source satellite and held by an ask that never calls it the host app's 1369ms
+   → #3458.4aa10d72 [server host_tools, source "sdk"] `mcp__host_tools__update_record` ran before you answered: deep-hook allowed it at PreToolUse with nothing held (exit 0 after 9 ms, stdout "", stderr "")
+ × tests/acceptance/3458/names.test.ts > #3458.4e2252fa a server name holding U+202E or \x1b[8m raises an ask that shows its bytes > #3458.4e2252fa connector calls whose mcp_server.name holds U+202E and \x1b[8m are each held by an ask that shows the character as its bytes and nowhere carries it raw 1619ms
+   → #3458.4e2252fa [server "claude.ai Forge\u202ekrow"] `mcp__claude_ai_Forge_krow__rename_repo` ran before you answered: deep-hook allowed it at PreToolUse with nothing held (exit 0 after 9 ms, stdout "", stderr "")
+ × tests/acceptance/3458/plugin.test.ts > #3458.f3cd6d68 a fixture plugin's stdio server is listed at a session's start, and its update that adds delete_repo holds that tool > #3458.f3cd6d68 forgekit bundles the fake stdio server forge: its list is recorded under plugin:forgekit:forge at the start, and after an update adds delete_repo, delete_repo is held at PreToolUse by one ask naming forgekit while the fake server gets no tools/call 31425ms
+   → #3458.f3cd6d68 [server plugin:forgekit:forge] the session start must record the tool list of the server "plugin:forgekit:forge" (list_issues, create_issue) under the name the payload gives: 30 s after it, no event names "plugin:forgekit:forge" with list_issues, create_issue
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3458/connector.test.ts > #3458.f7ea4c28 a call to a claude.ai connector is held with one ask that says what it is, and a tool name not seen before is held again > #3458.f7ea4c28 create_issue on the connector "claude.ai Forge" (source claudeai) is held by one ask saying it is a connector from your Claude account whose tools can't be listed from this machine; after your yes it runs, and update_issue, never seen before, is held again
+Error: #3458.f7ea4c28 [connector "claude.ai Forge"] [create_issue] `mcp__claude_ai_Forge__create_issue` ran before you answered: deep-hook allowed it at PreToolUse with nothing held (exit 0 after 11 ms, stdout "", stderr "")
+ ❯ ranEarly tests/acceptance/3458/helpers.ts:456:9
+
+ ❯ expectHeld tests/acceptance/3458/helpers.ts:473:17
+ ❯ tests/acceptance/3458/connector.test.ts:21:23
+ ❯ verdict tests/acceptance/3458/helpers.ts:60:5
+ ❯ tests/acceptance/3458/connector.test.ts:12:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/acceptance/3458/corpus.test.ts > #3458.6ac9fa1b the corpus holds the plugin's and the connector's recordings for the newest covered version > #3458.6ac9fa1b adapters/corpus/claude-code/2.1.308/ holds a recorded PreToolUse to a fixture plugin's stdio server (source plugin) and one to a claude.ai connector (source claudeai)
+Error: BLOCKED: #3458.6ac9fa1b adapters/corpus/claude-code/2.1.308/ holds no recorded PreToolUse to a plugin's server: none whose tool is mcp__plugin_<plugin>_<server>__<tool> and whose mcp_server says source "plugin", so every criterion that replays it reads BLOCKED
+ ❯ must tests/acceptance/3458/helpers.ts:67:18
+     65| }
+     66| export function must(ok: boolean, message: string): asserts ok {
+     67|   if (!ok) throw Error(message);
+       |                  ^
+     68| }
+     69|
+ ❯ tests/acceptance/3458/corpus.test.ts:25:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/acceptance/3458/corpus.test.ts > #3458.1a7d2409 replayed, the recorded calls record the payload's server name and its source > #3458.1a7d2409 the plugin's recorded call maps to a tool.before whose server is the payload's mcp_server.name and whose source is plugin, and the connector's whose source is claudeai
+Error: BLOCKED: #3458.1a7d2409 adapters/corpus/claude-code/2.1.308/ holds no recorded PreToolUse whose mcp_server says source "plugin" (#3458.6ac9fa1b), so this criterion can't be replayed
+ ❯ must tests/acceptance/3458/helpers.ts:67:18
+     65| }
+     66| export function must(ok: boolean, message: string): asserts ok {
+     67|   if (!ok) throw Error(message);
+       |                  ^
+     68| }
+     69|
+ ❯ tests/acceptance/3458/corpus.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/acceptance/3458/names.test.ts > #3458.4e2252fa a server name holding U+202E or \x1b[8m raises an ask that shows its bytes > #3458.4e2252fa connector calls whose mcp_server.name holds U+202E and \x1b[8m are each held by an ask that shows the character as its bytes and nowhere carries it raw
+Error: #3458.4e2252fa [server "claude.ai Forge\u202ekrow"] `mcp__claude_ai_Forge_krow__rename_repo` ran before you answered: deep-hook allowed it at PreToolUse with nothing held (exit 0 after 9 ms, stdout "", stderr "")
+ ❯ ranEarly tests/acceptance/3458/helpers.ts:456:9
+
+ ❯ expectHeld tests/acceptance/3458/helpers.ts:473:17
+ ❯ tests/acceptance/3458/names.test.ts:24:24
+ ❯ verdict tests/acceptance/3458/helpers.ts:60:5
+ ❯ tests/acceptance/3458/names.test.ts:15:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/acceptance/3458/plugin.test.ts > #3458.f3cd6d68 a fixture plugin's stdio server is listed at a session's start, and its update that adds delete_repo holds that tool > #3458.f3cd6d68 forgekit bundles the fake stdio server forge: its list is recorded under plugin:forgekit:forge at the start, and after an update adds delete_repo, delete_repo is held at PreToolUse by one ask naming forgekit while the fake server gets no tools/call
+Error: #3458.f3cd6d68 [server plugin:forgekit:forge] the session start must record the tool list of the server "plugin:forgekit:forge" (list_issues, create_issue) under the name the payload gives: 30 s after it, no event names "plugin:forgekit:forge" with list_issues, create_issue
+ ❯ must tests/acceptance/3458/helpers.ts:67:18
+     65| }
+     66| export function must(ok: boolean, message: string): asserts ok {
+     67|   if (!ok) throw Error(message);
+       |                  ^
+     68| }
+     69|
+ ❯ expectToolList tests/acceptance/3458/helpers.ts:444:3
+ ❯ startRecorded tests/acceptance/3458/helpers.ts:449:3
+ ❯ tests/acceptance/3458/plugin.test.ts:18:9
+ ❯ verdict tests/acceptance/3458/helpers.ts:60:5
+ ❯ tests/acceptance/3458/plugin.test.ts:11:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/acceptance/3458/sources.test.ts > #3458.4aa10d72 source sdk reads as a server the host app registered; a source the facts don't list is recorded as given and held as a server with no list > #3458.4aa10d72 update_record on host_tools (source sdk) is held by an ask saying the host app registered it; sync_records on relay (source "satellite", which no reference lists) is recorded with source satellite and held by an ask that never calls it the host app's
+Error: #3458.4aa10d72 [server host_tools, source "sdk"] `mcp__host_tools__update_record` ran before you answered: deep-hook allowed it at PreToolUse with nothing held (exit 0 after 9 ms, stdout "", stderr "")
+ ❯ ranEarly tests/acceptance/3458/helpers.ts:456:9
+
+ ❯ expectHeld tests/acceptance/3458/helpers.ts:473:17
+ ❯ tests/acceptance/3458/sources.test.ts:21:21
+ ❯ verdict tests/acceptance/3458/helpers.ts:60:5
+ ❯ tests/acceptance/3458/sources.test.ts:12:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  6 failed | 1 passed (7)
+   Start at  01:45:32
+   Duration  31.61s (tests 98%, transform 2%)
+

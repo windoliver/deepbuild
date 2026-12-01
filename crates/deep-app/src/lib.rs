@@ -29,6 +29,10 @@ pub mod chrome;
 pub mod chrome_fixture;
 pub mod chrome_fx;
 pub mod chrome_gallery;
+#[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
+pub mod chrome_record;
+#[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
+pub mod chrome_scene;
 pub mod codes;
 pub mod commands;
 pub mod confirm;
@@ -62,6 +66,9 @@ mod keystore;
 pub mod kinds;
 mod lines;
 pub mod list;
+pub mod lit_chrome;
+#[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
+pub mod lit_live;
 pub mod notice;
 pub mod notify;
 pub mod open;
@@ -360,14 +367,18 @@ pub fn push_record(record: serde_json::Value) {
 }
 
 pub fn record_for_host() -> serde_json::Value {
-    let read = |value: Result<HostValue, HostError>| value.map_or(serde_json::Value::Null, |value| host_to_json(&value));
+    let read = |value: Result<HostValue, HostError>| {
+        value.map_or(serde_json::Value::Null, |value| host_to_json(&value))
+    };
     serde_json::json!({ "needs_you": read(needs_you()), "sessions": read(sidebar_sessions()) })
 }
 
 fn pushed(name: &str) -> Option<Result<HostValue, HostError>> {
     PUSHED.with(|pushed| {
         pushed.borrow().as_ref().map(|record| match &record[name] {
-            serde_json::Value::Null => Err(HostError::new("the app hasn't read the record from the hub yet")),
+            serde_json::Value::Null => Err(HostError::new(
+                "the app hasn't read the record from the hub yet",
+            )),
             value => Ok(json_to_host(value)),
         })
     })
@@ -377,7 +388,9 @@ fn host_to_json(value: &HostValue) -> serde_json::Value {
     use serde_json::Value;
     match value {
         HostValue::Bool(value) => Value::Bool(*value),
-        HostValue::Number(value) => serde_json::Number::from_f64(*value).map_or(Value::Null, Value::Number),
+        HostValue::Number(value) => {
+            serde_json::Number::from_f64(*value).map_or(Value::Null, Value::Number)
+        }
         HostValue::Str(value) => Value::String(value.clone()),
         HostValue::Array(values) => Value::Array(values.iter().map(host_to_json).collect()),
         HostValue::Object(fields) => Value::Object(

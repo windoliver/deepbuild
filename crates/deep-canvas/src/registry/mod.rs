@@ -20,9 +20,14 @@ pub mod fields;
 mod implementation;
 mod known;
 pub mod lists;
+mod operators;
 pub mod paths;
+mod rules;
 mod semver;
 mod shapes;
+
+mod frames;
+pub use frames::{Frame, ItemPass, LightQuery, LightSums, Reduce, Reducing};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,9 +36,10 @@ use crate::kinds::Entry;
 use serde_json::{json, Value};
 
 use bare::BARE_MODULE_KINDS;
-use known::KNOWN_MODULES;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
+use known::KNOWN_MODULES;
+pub use rules::PlantedRule;
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
@@ -487,6 +493,7 @@ pub struct Operator {
     pub rate: Option<StepRate>,
     /// It isn't thread-safe: its nodes run only on the scheduler's own thread (#857).
     pub serial: bool,
+    pub blocks: Option<usize>,
     /// Its determinism class (Determinism class): `exact` for CPU work and GPU work of integer
     /// steps only, `same_machine` for any GPU float work, as its steps compute it (#411).
     pub determinism: &'static str,
@@ -604,64 +611,6 @@ pub struct Check {
     pub frames: Option<(u8, FramesRun)>,
 }
 
-/// One frame a host drew for a check that reads pixels (#1938), at the document's size, as
-/// render-back draws it: rows top-down.
-#[derive(Clone, Debug, Default)]
-pub struct Frame {
-    pub t: i64,
-    pub size: [u32; 2],
-    /// The linear image the output pass reads, before exposure: RGBA per px.
-    pub linear: Vec<f32>,
-    /// The exposure it was drawn at, a scale on `linear`.
-    pub exposure: f64,
-    /// The frame as shown: straight RGBA8, sRGB-encoded.
-    pub rgba: Vec<u8>,
-    /// The object-ID pass: each px's pick, 0 where no surface drew, and the item each pick is.
-    pub ids: Vec<u32>,
-    pub picks: BTreeMap<u32, String>,
-    /// The look's roles it was drawn in, sRGB.
-    pub roles: BTreeMap<String, [u8; 3]>,
-    /// #2513: the light of its px reduced on the GPU that drew it, which render.exposure reads in
-    /// place of `linear`, then left empty: a few KB cross to the CPU, never its px.
-    pub reduce: Option<Reduce>,
-}
-
-/// What render.exposure asks of a frame's px (#2513): those whose pick is one of `picks`
-/// (sorted; `None`, every px), each px's linear RGB times `exposure`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LightQuery {
-    pub picks: Option<Vec<u32>>,
-    pub exposure: f64,
-    /// A px is over when its brightest exposed channel is above `white`, under when below `black`.
-    pub white: f64,
-    pub black: f64,
-    /// Its luminance, `weights` over its exposed RGB, is floored at `floor` before its log2.
-    pub weights: [f64; 3],
-    pub floor: f64,
-}
-
-/// The px a [`LightQuery`] read, those over and under, and the sum of their luminances' log2.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct LightSums {
-    pub px: u64,
-    pub over: u64,
-    pub under: u64,
-    pub log2: f64,
-}
-
-/// What a host's reduction runs: a query in, its sums out.
-pub type Reducing = dyn Fn(&LightQuery) -> Option<LightSums> + Send + Sync;
-
-/// A host's reduction of one frame it drew (#2513), run on the GPU that drew it.
-#[derive(Clone)]
-pub struct Reduce(pub std::sync::Arc<Reducing>);
-
-impl std::fmt::Debug for Reduce {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Reduce")
-    }
-}
-
 /// A pixel check's run: the lowered document, the check input and the frames drawn for it.
 pub type FramesRun = fn(&Value, &Value, &[Frame]) -> Report;
 
@@ -681,13 +630,13 @@ pub struct Report {
 
 pub type ReportRun = fn(&Value, &Value) -> Report;
 
-/// The core's own document check kinds (canvas primitives: Check input), each reading only the core's arrays and naming no module's kind.
-pub const CORE_CHECK_KINDS: [&str; 13] = [
+pub const CORE_CHECK_KINDS: [&str; 14] = [
     "document.validate",
     "document.budget",
     "document.frame_time",
     "document.layout",
     "document.determinism",
+    "document.changes",
     "geometry.audit",
     "geometry.shape",
     "geometry.attributes",
@@ -721,6 +670,7 @@ pub struct Registrar {
     pub catalog: Vec<CatalogEntry>,
     /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
+    pub planted_rules: Vec<(String, PlantedRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
@@ -982,31 +932,6 @@ impl Registrar {
             last.make = Some(make);
         }
         self
-    }
-
-    pub fn operator(
-        &mut self,
-        name: &str,
-        phase: &str,
-        reads: &[&str],
-        writes: &[&str],
-    ) -> &mut Operator {
-        self.operators.push(Operator {
-            name: name.into(),
-            phase: phase.into(),
-            reads: reads.iter().map(|s| s.to_string()).collect(),
-            writes: writes.iter().map(|s| s.to_string()).collect(),
-            per: Per::Item,
-            applies: None,
-            run: None,
-            step: None,
-            rate: None,
-            serial: false,
-            determinism: "exact",
-            keyed: None,
-            cost: None,
-        });
-        self.operators.last_mut().expect("just pushed")
     }
 
     /// A fixture document, with the record's readings its bound values read.
@@ -1628,19 +1553,6 @@ impl Sealed {
         out["params"] = params(item.get("params").unwrap_or(&Value::Null));
         out["kind"] = json!(to);
         Some(out)
-    }
-
-    /// Every module's check over items of the kind `family.name`, with its module.
-    pub fn rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, Rule)> {
-        let mut out = Vec::new();
-        for m in &self.modules {
-            for (k, rule) in &m.shapes.rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
-        }
-        out
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.

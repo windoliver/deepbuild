@@ -3,6 +3,7 @@
 // hub feeds them and serves numbers.read, `deep numbers` and deep_search.
 export * from './types.js';
 export * from './usage.js';
+export * from './tasks.js';
 export * from './classify.js';
 export * from './baseline.js';
 export * from './record.js';

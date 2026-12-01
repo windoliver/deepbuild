@@ -1456,6 +1456,7 @@ workloads['water-rings'] = async () => (await import('./water-rings.mjs')).water
 workloads['water-sea'] = async () => (await import('./water-sea.mjs')).waterSea({ root, release, once, runs }); // #3033's budget
 workloads['atlas-draw'] = async () => (await import('./atlas-draw.mjs')).atlasDraw({ release, once, runs });
 workloads['atlas-slice'] = async () => (await import('./atlas-slice.mjs')).atlasSlice({ release, once, runs });
+workloads['atlas-cells'] = async () => (await import('./atlas-cells.mjs')).atlasCells({ release, once, runs });
 // #161's budgets: the fx@1 pack's own check, each operator's compile and a still canvas's dispatches (benchmarks/fx-pack.mjs).
 workloads['fx-pack'] = async () => (await import('./fx-pack.mjs')).fxPack({ root, release, once, runs });
 for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChecks'], ['print', './print-pack.mjs', 'printPack'], ['reading-lens', './reading-lens.mjs', 'readingLens']]) workloads[task] = async () => (await import(file))[bench]({ root, release, once, runs });
@@ -1463,7 +1464,7 @@ for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChe
 // plug-in, and 20 runs of the 2-minute maze on four replicas as a multiple of real time (benchmarks/playtest.mjs).
 for (const task of ['playtest-maze', 'playtest-throughput', 'playtest-crawler']) workloads[task] = async () => (await import('./playtest.mjs')).playtest({ root, release, task, planted: planted() });
 workloads.catalog = async () => (await import('./catalog.mjs')).catalogBudgets({ root, release, once }); // #194's budgets
-workloads['draw-finish'] = async () => (await import('./draw-finish.mjs')).drawFinish({ root, release, runs }); // #3617's budget
+for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
 
 const task = process.argv[2];
 if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);

@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 
-use deep_canvas::columns::element_at;
+use deep_canvas::columns::{element_at, source};
 use deep_canvas::document::Issue;
+use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
 use crate::keys::{bound_by, chord_label, pad_glyph, Bound, Layout};
+use crate::look::{Lock, Sums, RELEASE_KEY};
 use crate::pads::{pulled, Reading, Stick, STICKS, TRIGGERS};
 
 pub const KIND: &str = "actions";
@@ -15,6 +17,11 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
+pub const PLANTED: [&str; 3] = [
+    "actions_writes_no_release",
+    "actions_releases_in_current_context",
+    "actions_repeat_for_holds",
+];
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,6 +41,7 @@ pub struct Action {
     pub name: String,
     pub chords: Vec<Bound>,
     pub repeat: Option<Repeat>,
+    pub release: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +53,8 @@ pub struct Spec {
     pub bindings: Option<String>,
     pub sticks: [Option<Stick>; 2],
     pub triggers: [Option<f64>; 2],
+    pub look: Option<Vec<String>>,
+    pub lock_end: bool,
     pub step: Option<i64>,
 }
 
@@ -141,6 +151,7 @@ impl Spec {
                         rate: r.get("rate").and_then(Value::as_f64).unwrap_or(10.0),
                     })
                     .filter(|r| r.delay >= 0.0 && r.rate > 0.0),
+                release: a.get("release").and_then(Value::as_bool) == Some(true),
             })
             .collect();
         let index = |name: &str| actions.iter().position(|a| a.name == name);
@@ -178,6 +189,8 @@ impl Spec {
             bindings: field("bindings"),
             sticks: STICKS.map(stick),
             triggers: TRIGGERS.map(trigger),
+            look: crate::look::buttons(control),
+            lock_end: control.pointer("/look/lock_end").and_then(Value::as_bool) == Some(true),
             step: step_of(doc, id),
             actions,
         })
@@ -464,9 +477,10 @@ fn written_as(doc: &Value, path: &str, count: usize) -> bool {
     declared["type"] == "i32" && declared["count"].as_u64() == Some(count as u64)
 }
 
-pub fn check(doc: &Value) -> Vec<Issue> {
-    let mut out = Vec::new();
+pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
     let specs = controls(doc);
+    let baked = (&doc["arrays"], doc.get("worlds").unwrap_or(&Value::Null));
+    let mut out = crate::look::check(doc, &specs);
     for spec in &specs {
         let control = &doc["controls"][&spec.id];
         let at = |field: &str| format!("controls/{}/{field}", spec.id);
@@ -555,7 +569,12 @@ pub fn check(doc: &Value) -> Vec<Issue> {
             ),
         ];
         for (field, path, count) in read {
-            if path.is_some_and(|path| !written_as(doc, path, count)) {
+            let named = path.map(|path| source(baked, sources, &spec.id, &at(field), path));
+            if let Some(Err(lacking)) =
+                named.filter(|n| n.as_ref().is_err_and(|i| i.code == "module_missing"))
+            {
+                out.push(*lacking);
+            } else if path.is_some_and(|path| !written_as(doc, path, count)) {
                 let what = format!("{field} names an i32 array of count {count} that a logic item of the document writes, as <logic>.<name>");
                 out.push(Issue::error(
                     "ref_unresolved",
@@ -606,6 +625,14 @@ struct Held {
     pressed: i64,
     next: u32,
     serial: u32,
+    repeat: Repeat,
+}
+
+#[derive(Clone, Debug)]
+struct Down {
+    control: usize,
+    action: usize,
+    by: Bound,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -647,9 +674,7 @@ fn pull(trigger: usize, value: i32) -> Value {
 
 fn repeats(spec: &Spec, held: &mut Held, before: i64) -> Vec<Wrote> {
     let mut out = Vec::new();
-    let Some(repeat) = spec.actions[held.action].repeat else {
-        return out;
-    };
+    let repeat = held.repeat;
     while held.next <= MOST_REPEATS && repeat.time(held.pressed, held.next) < before {
         let time = repeat.time(held.pressed, held.next);
         let stamp = spec.step.map_or(time, |step| step_at_or_after(time, step));
@@ -669,12 +694,22 @@ pub struct Live {
     pub specs: Vec<Spec>,
     down: BTreeSet<String>,
     held: Vec<Held>,
+    downs: Vec<Down>,
+    away: Vec<String>,
     pending: Vec<Wrote>,
     sticks: Vec<[Axis<[i32; 2]>; 2]>,
     triggers: Vec<[Axis<i32>; 2]>,
+    lock: Lock,
+    looks: Sums,
+    planted: Option<&'static str>,
 }
 
 impl Live {
+    pub fn planted(self, name: Option<&str>) -> Live {
+        let planted = PLANTED.into_iter().find(|p| Some(*p) == name);
+        Live { planted, ..self }
+    }
+
     pub fn of(doc: &Value) -> Live {
         let specs = controls(doc);
         Live {
@@ -683,8 +718,132 @@ impl Live {
             specs,
             down: BTreeSet::new(),
             held: Vec::new(),
+            downs: Vec::new(),
+            away: Vec::new(),
             pending: Vec::new(),
+            lock: Lock::default(),
+            looks: Sums::default(),
+            planted: None,
         }
+    }
+
+    pub fn locked(&self) -> bool {
+        self.lock.held()
+    }
+
+    pub fn looks_with(&self, button: &str) -> Option<&str> {
+        let takes = |spec: &&Spec| {
+            spec.look
+                .as_ref()
+                .is_some_and(|b| b.iter().any(|b| b == button))
+        };
+        self.specs.iter().find(takes).map(|spec| spec.id.as_str())
+    }
+
+    pub fn lock_on(&mut self, button: &str) -> bool {
+        self.looks_with(button).is_some() && self.lock.take()
+    }
+
+    pub fn unlock(&mut self) -> bool {
+        let closed = self.looks.all(&self.specs);
+        self.pending.extend(closed);
+        self.lock.end()
+    }
+
+    pub fn esc(&mut self, t: i64, serial: u32) -> Option<Vec<Wrote>> {
+        if !self.unlock() {
+            return None;
+        }
+        let mut out = self.due(t);
+        let ends = self.specs.iter().filter(|s| s.look.is_some() && s.lock_end);
+        out.extend(ends.map(|spec| Wrote {
+            t,
+            control: spec.id.clone(),
+            value: json!({"lock_end": "esc"}),
+            serial,
+        }));
+        Some(out)
+    }
+
+    fn releases(&mut self, gone: impl Fn(&Bound) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
+        let (out, kept): (Vec<Down>, Vec<Down>) = std::mem::take(&mut self.downs)
+            .into_iter()
+            .partition(|d| gone(&d.by));
+        self.downs = kept;
+        if self.planted == Some(PLANTED[0]) {
+            return Vec::new();
+        }
+        let specs = &self.specs;
+        out.into_iter()
+            .map(|down| Wrote {
+                t,
+                control: specs[down.control].id.clone(),
+                value: json!({"release": down.action}),
+                serial,
+            })
+            .collect()
+    }
+
+    fn let_go(&mut self, code: &str, t: i64, serial: u32) -> Vec<Wrote> {
+        self.down.remove(code);
+        self.held.retain(|held| !holds(&held.by, code));
+        let down = self.down.clone();
+        let gone = |by: &Bound| match by {
+            Bound::Key(chord) => holds(by, code) && chord.split('+').all(|k| !down.contains(k)),
+            Bound::Pad(_) => false,
+        };
+        self.releases(gone, t, serial)
+    }
+
+    fn resolved_again(&self, doc: &Value, code: &str, t: i64, released: Vec<Wrote>) -> Vec<Wrote> {
+        let now = |w: &Wrote| {
+            let spec = self.specs.iter().find(|s| s.id == w.control)?;
+            let held = spec.held_at(doc, t).into_iter();
+            held.filter(|(_, by)| holds(by, code))
+                .map(|(a, _)| a)
+                .next()
+        };
+        let again = |w: Wrote| match now(&w) {
+            Some(action) => Wrote {
+                value: json!({"release": action}),
+                ..w
+            },
+            None => w,
+        };
+        released.into_iter().map(again).collect()
+    }
+
+    pub fn let_go_elsewhere(&mut self, code: &str) -> bool {
+        if !self.down.contains(code) || self.away.iter().any(|c| c == code) {
+            return false;
+        }
+        self.held.retain(|held| !holds(&held.by, code));
+        self.away.push(code.to_string());
+        true
+    }
+
+    pub fn returned(&mut self, t: i64, serial: u32) -> Vec<Wrote> {
+        if self.away.is_empty() {
+            return Vec::new();
+        }
+        let mut out = self.due(t);
+        for code in std::mem::take(&mut self.away) {
+            out.extend(self.let_go(&code, t, serial));
+        }
+        out
+    }
+
+    pub fn motion(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+        match self.lock.delivers() {
+            true => self.look(px, t, serial),
+            false => self.due(t),
+        }
+    }
+
+    pub fn look(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+        let closed = self.looks.add(&self.specs, px, t, serial);
+        self.pending.extend(closed);
+        self.due(t)
     }
 
     pub fn due(&mut self, t: i64) -> Vec<Wrote> {
@@ -694,8 +853,10 @@ impl Live {
             pending,
             sticks,
             triggers,
+            looks,
             ..
         } = self;
+        pending.extend(looks.before(specs, t));
         for (c, spec) in specs.iter().enumerate() {
             for (stick, axis) in sticks[c].iter_mut().enumerate() {
                 if let Some((at, pair, serial)) = axis.due(t, spec.step) {
@@ -738,7 +899,23 @@ impl Live {
                 value: json!({"action": action, "repeat": 0}),
                 serial,
             });
-            if spec.actions[action].repeat.is_some() {
+            let held = spec.actions[action].release;
+            let each_step = (spec
+                .step
+                .filter(|_| held && self.planted == Some(PLANTED[2])))
+            .map(|step| Repeat {
+                delay: step as f64 / FLICKS,
+                rate: FLICKS / step as f64,
+            });
+            if held && each_step.is_none() {
+                let by = by.clone();
+                self.downs.push(Down {
+                    control,
+                    action,
+                    by,
+                });
+            }
+            if let Some(repeat) = each_step.or(spec.actions[action].repeat) {
                 self.held.push(Held {
                     control,
                     action,
@@ -746,6 +923,7 @@ impl Live {
                     pressed: t,
                     next: 1,
                     serial,
+                    repeat,
                 });
             }
         }
@@ -753,10 +931,18 @@ impl Live {
     }
 
     pub fn key(&mut self, doc: &Value, code: &str, down: bool, t: i64, serial: u32) -> Vec<Wrote> {
+        if down && code == RELEASE_KEY {
+            if let Some(ended) = self.esc(t, serial) {
+                return ended;
+            }
+        }
         let mut out = self.due(t);
         if !down {
-            self.down.remove(code);
-            self.held.retain(|held| !holds(&held.by, code));
+            let released = self.let_go(code, t, serial);
+            out.extend(match self.planted == Some(PLANTED[1]) {
+                true => self.resolved_again(doc, code, t, released),
+                false => released,
+            });
             return out;
         }
         if !self.down.insert(code.to_string()) {
@@ -793,8 +979,9 @@ impl Live {
                 button,
                 down: false,
             } => {
-                self.held
-                    .retain(|held| held.by != Bound::Pad(button.to_string()));
+                let by = Bound::Pad(button.to_string());
+                self.held.retain(|held| held.by != by);
+                out.extend(self.releases(|held| *held == by, t, serial));
             }
             Reading::Button { button, down: true } => {
                 let by = Bound::Pad(button.to_string());
@@ -1034,19 +1221,43 @@ mod tests {
             "actions": {"north": {"keys": ["KeyW"]}, "up": {"keys": ["KeyW"]}, "sprint": {"keys": ["KeyW"], "pad": ["south"]}},
             "contexts": {"walk": walk, "menu": ["up"]}})
         };
-        assert_eq!(check(&piece(control(json!(["north"])), json!({}))).len(), 0);
-        let issues = check(&piece(control(json!(["north", "sprint"])), json!({})));
+        assert_eq!(
+            check(&piece(control(json!(["north"])), json!({})), &[]).len(),
+            0
+        );
+        let issues = check(&piece(control(json!(["north", "sprint"])), json!({})), &[]);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].code, SHARED_CHORD);
         assert_eq!(issues[0].actual["actions"], json!(["north", "sprint"]));
         let unwritten = json!({"kind": "actions", "context": "rules.missing", "actions": {"north": {"keys": ["KeyW"]}}});
+        let lacking = check(&piece(unwritten.clone(), json!({})), &[]);
+        assert_eq!(lacking[0].code, "module_missing");
+        assert_eq!(lacking[0].actual["module"], "logic");
+        let logic_arrays = SealedEntry {
+            name: "logic.array@1".into(),
+            registry: deep_canvas::columns::REGISTRY.into(),
+            origin: "first_party",
+            module: "logic".into(),
+            pack: String::new(),
+            value: json!({"form": "<logic>.<name>"}),
+            since: "R6".into(),
+            digest: String::new(),
+            kit: deep_canvas::registry::lists::KitResult {
+                entry: "logic.array@1".into(),
+                rules: Vec::new(),
+            },
+            twin: None,
+        };
         assert_eq!(
-            check(&piece(unwritten, json!({})))[0].code,
+            check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,
             "ref_unresolved"
         );
         let narrow =
             json!({"kind": "actions", "sticks": {"left": {"dead_zone": 0.5, "outer": 0.5}}});
-        assert_eq!(check(&piece(narrow, json!({})))[0].code, "out_of_range");
+        assert_eq!(
+            check(&piece(narrow, json!({})), &[])[0].code,
+            "out_of_range"
+        );
     }
 
     #[test]

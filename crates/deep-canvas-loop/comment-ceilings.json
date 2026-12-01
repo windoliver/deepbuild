@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-loop/src/contrast.rs": 18,
+  "crates/deep-canvas-loop/src/count.rs": 69,
+  "crates/deep-canvas-loop/src/exposure.rs": 30,
+  "crates/deep-canvas-loop/src/fixtures.rs": 29,
+  "crates/deep-canvas-loop/src/framing.rs": 82,
+  "crates/deep-canvas-loop/src/lib.rs": 52,
+  "crates/deep-canvas-loop/src/noise.rs": 21,
+  "crates/deep-canvas-loop/src/occluded.rs": 41,
+  "crates/deep-canvas-loop/src/paths.rs": 103,
+  "crates/deep-canvas-loop/src/pixels.rs": 13,
+  "crates/deep-canvas-loop/src/review.rs": 45,
+  "crates/deep-canvas-loop/src/scale.rs": 9,
+  "crates/deep-canvas-loop/src/scene.rs": 22,
+  "crates/deep-canvas-loop/src/uv.rs": 63
+}

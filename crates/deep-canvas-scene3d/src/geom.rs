@@ -608,28 +608,27 @@ impl Mesh {
                 _ => self.edges(false, true),
             },
             EdgeKind::Crease { angle, border, .. } => {
-                let set = self.crease_set(angle, border, materials, planted);
-                set.0.as_ref().clone()
+                let below = planted == Some("crease_below_angle");
+                let shared = planted == Some(PLANTED_SHARED) && materials.is_some();
+                self.creases(angle, border, materials, (below, shared))
             }
         }
     }
 
     /// The crease set and whether this call derived it: derived once per content key (its
     /// positions and triangles, the angle and `border`, and with `materials` each triangle's
-    /// material, #1782) and kept while the process runs, at most 64 sets. #1640's planted
+    /// material, #1782) and kept in the host's `memo`, at most 64 sets. #1640's planted
     /// readers: `crease_below_angle` keeps the edges under the angle, `edges_derive_every_frame`
-    /// skips the cache; #1782's [`PLANTED_SHARED`] keeps every edge two triangles share.
+    /// skips the memo; #1782's [`PLANTED_SHARED`] keeps every edge two triangles share.
     pub fn crease_set(
         &self,
         angle: f64,
         border: bool,
         materials: Option<&[u32]>,
         planted: Option<&str>,
+        memo: &crate::memo::Memo,
     ) -> (std::sync::Arc<Vec<[V3; 2]>>, bool) {
-        use std::collections::BTreeMap;
-        use std::sync::{Arc, Mutex, OnceLock};
-        type Made = BTreeMap<[u8; 16], Arc<Vec<[V3; 2]>>>;
-        static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
+        use std::sync::Arc;
         let below = planted == Some("crease_below_angle");
         let shared = planted == Some(PLANTED_SHARED) && materials.is_some();
         let mut h = deep_canvas::schedule::Hasher::new("scene3d.creases");
@@ -641,7 +640,7 @@ impl Mesh {
             h.bytes(&bytes);
         }
         let key = h.finish().0;
-        let made = MADE.get_or_init(Default::default);
+        let made = &memo.creases;
         let cached = planted != Some("edges_derive_every_frame");
         if let Some(set) = cached
             .then(|| made.lock().ok()?.get(&key).cloned())

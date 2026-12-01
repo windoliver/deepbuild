@@ -77,7 +77,7 @@ const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').upda
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-interface Facts { agent: string; versions: string[]; launch: { readOnlyJob: { args: string[] } }; billing: { apiKeyVariables: string[] }; errorTexts: { causes?: Record<string, string> }; stop: { cause: { errors: { field: string; values: Record<string, string> } } } }
+interface Facts { agent: string; versions: string[]; launch: { readOnlyJob: { args: string[] } }; billing: { apiKeyVariables: string[] }; errorTexts: { causes?: Record<string, string> }; stop: { cause: { errors: { field: string; values: Record<string, string> } } }; jobResult?: { field: string; versions: Record<string, { stops: Record<string, string> }> } }
 /** A binary as it was verified: where the PATH named it, the file it is, its bytes' digest, its version and its file's identity. */
 interface Verified { path: string; real: string; digest: string; version: string; id: string }
 const identity = (st: Stats): string => `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
@@ -991,7 +991,7 @@ class LocalRunner implements Runner {
     const writes = job.spec.writes ? join(job.rec.folder, job.spec.writes) : job.spec.workspace ? job.rec.folder : undefined;
     if (writes) mkdirSync(writes, { recursive: true });
     const grant: Grant = {
-      read: [...this.programs(binary.real, parts), ...(home ? parts.signIn(home, this.o.env) : []), ...(job.spec.grant?.read ?? [])], write: [temp, ...(writes ? [writes] : [])], hosts: [`127.0.0.1:${port}`],
+      read: [...this.programs(binary.real, parts), ...(home ? parts.signIn(home, this.o.env) : []), ...(job.spec.grant?.read ?? [])], write: [temp, ...(writes ? [writes] : []), ...(job.spec.grant?.write ?? [])], hosts: [`127.0.0.1:${port}`],
       ...(job.spec.grant?.sockets?.length ? { sockets: job.spec.grant.sockets } : {}),
     };
     // A launch that ends in `-`, the prompt on stdin, keeps it last.
@@ -1063,6 +1063,11 @@ class LocalRunner implements Runner {
         settle: () => { job.resultAt ??= Date.now(); for (const cancel of job.timers) cancel(); void this.settle(job, job.resultAt); },
         cause: (error) => this.causeOf(job.spec.agent, error),
         errors: () => this.facts(job.spec.agent).stop.cause.errors,
+        reasons: () => {
+          const read = this.facts(job.spec.agent).jobResult;
+          const listed = read?.versions[job.rec.binary?.version ?? ''];
+          return read && listed && { field: read.field, stops: listed.stops };
+        },
         ...(this.o.plant ? { plant: this.o.plant } : {}),
       });
     }
@@ -1075,16 +1080,15 @@ class LocalRunner implements Runner {
   }
   /** A quiet job is stopped only once the platform reports neither CPU nor disk use by it for the whole timeout. */
   private watchQuiet(job: Job, ms: number): void {
-    let last: string | undefined;
+    let last: { cpu: string; at: number } | undefined;
     const t = setInterval(() => {
       if (job.rec.state !== 'running' || job.resultAt) { clearInterval(t); return; }
       if (Date.now() - job.outputAt < ms) { last = undefined; return; }
       void groupCpu(job.rec.pgid!).then((now) => {
         // Unknown samples break the idle interval; two failed OS reads never stop a healthy job.
         if (now === null) { last = undefined; return; }
-        if (last !== undefined && now === last) { clearInterval(t); void this.stop(job, 'timed_out'); }
-        last = now;
-        job.outputAt = Date.now() - ms + Math.min(ms, 1000);
+        if (last?.cpu !== now) last = { cpu: now, at: Date.now() };
+        else if (Date.now() - last.at >= ms) { clearInterval(t); void this.stop(job, 'timed_out'); }
       });
     }, Math.min(ms, 1000));
     t.unref();

@@ -51,8 +51,6 @@ byHand.push(...['ac1-planted', 'ac2-invariants', 'ac3-checks', 'ac4-canvas'].map
 
 byHand.push('tests/acceptance/3605/ac09-shown.test.ts');
 
-// #3033's folder (blind) runs alone by its lane.json; budgets.test.ts times a sea at 1080p with judgeLimit.
-timed.push('tests/acceptance/3033/budgets.test.ts');
 timed.push('tests/acceptance/3454/budgets.test.mjs');
 timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 
@@ -230,7 +228,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/2738/', 'tests/acceptance/265/', 'tests/acceptance/3016/', 'tests/acceptance/552/', 'tests/acceptance/298/',
     'tests/acceptance/1488/', 'tests/acceptance/161/', 'tests/acceptance/2034/', 'tests/acceptance/2054/', 'tests/acceptance/3171/', 'tests/acceptance/290/',
     'tests/acceptance/2215/', 'tests/acceptance/2215-redraft-ac5/', 'tests/acceptance/3034/',
-    'tests/acceptance/3507-redraft-ac2/',
+    'tests/acceptance/3507-redraft-ac2/', 'tests/acceptance/138-redraft-3648/',
     'tests/acceptance/1219/', 'tests/acceptance/231/', 'tests/acceptance/2844/', 'tests/acceptance/2844-redraft-moving/', 'tests/acceptance/3036/', 'tests/acceptance/853/',
   ],
   'shared: the Lima VMs': [
@@ -242,6 +240,7 @@ for (const [reason, entries] of Object.entries({
   "shared: the checkout's built packages": ['tests/acceptance/2696/'],
   'shared: the sandbox log stream': [
     'tests/acceptance/3570/',
+    'packages/checks/test/jumper.test.ts',
     'tests/acceptance/67/', 'tests/acceptance/66/', 'tests/acceptance/103/', 'tests/acceptance/363/', 'tests/acceptance/365/', 'tests/acceptance/262/', 'tests/acceptance/366/',
     'tests/acceptance/881/', 'tests/acceptance/411/', 'tests/acceptance/236/', 'tests/acceptance/30/', 'tests/acceptance/104/', 'tests/acceptance/989/', 'tests/acceptance/37/',
     'tests/acceptance/348/', 'tests/acceptance/349/', 'tests/acceptance/351/', 'tests/acceptance/355/', 'tests/acceptance/139/', 'tests/acceptance/996/', 'tests/acceptance/832/',
@@ -350,7 +349,7 @@ export const checks = [
   // #2777: every field list of the sealed listing carries its closure, read from the deep-show built here, and the
   // reference's generated table says what that listing holds. The lane prints its reading of lists saying instead:
   // nothing; the reading is never a verdict.
-  { name: 'field lists', commands: [['cargo', 'build', '--locked', '--bin', 'deep-show'], [process.execPath, 'scripts/canvas-closures.mjs', 'fields'], [process.execPath, 'scripts/canvas-closures.mjs', 'drift', '--built']], fix: 'Give each field list a FAIL fields line names its closure in crates/deep-canvas/src/registry/fields.json (or beside its kind), and regenerate the reference\'s field-list table with node scripts/canvas-closures.mjs table where a drift FAIL line says it differs from the listing.' },
+  { name: 'field lists', commands: [['cargo', 'build', '--locked', '--bin', 'deep-show'], [process.execPath, 'scripts/canvas-closures.mjs', 'fields'], [process.execPath, 'scripts/canvas-closures.mjs', 'drift', '--built'], [process.execPath, 'scripts/canvas-closures.mjs', 'descriptions']], fix: 'Give each field list a FAIL fields line names its closure in crates/deep-canvas/src/registry/fields.json (or beside its kind), and regenerate the reference\'s field-list table with node scripts/canvas-closures.mjs table where a drift FAIL line says it differs from the listing. Where a FAIL descriptions line names an entry, give it a one-line description that says what it is in words beyond its name, unlike its registry\'s others and at most 200 characters; where it says a count is stale, lower that registry\'s count in crates/deep-show/descriptions.json to the one it names.' },
   // #458: the parity suite's quick lane, the kit's fixtures and their planted-fault twins on Vello CPU and the noop
   // backend, no GPU, after the fixture scan over every canvas fixture and its evidence. What can't run reads BLOCKED
   // in its row, for the release bar to weigh; the lane fails on what ran and didn't hold.
@@ -850,7 +849,7 @@ function testFilesOf(cwd, command) {
   return named.map((file) => relative(realpathSync(cwd), realpathSync(resolve(cwd, file))).split(sep).join('/'));
 }
 
-function knownFailures(cwd) {
+export function knownFailures(cwd) {
   try {
     return JSON.parse(readFileSync(join(cwd, 'scripts/known-failures.json'), 'utf8'));
   } catch {
