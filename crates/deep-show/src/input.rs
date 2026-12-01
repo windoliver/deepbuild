@@ -385,6 +385,7 @@ impl Hub<'_> {
 
     pub fn input(&mut self, panel: &str, event: &Event, g: &crate::points::Gesture) -> Value {
         let mut reply = self.input_taken(panel, event, g);
+        self.written_back(&mut reply);
         let took = self
             .scopes
             .get_mut(panel)
@@ -395,12 +396,30 @@ impl Hub<'_> {
         reply
     }
 
+    fn routed(
+        &mut self,
+        panel: &str,
+        event: &Event,
+        g: &crate::points::Gesture,
+    ) -> (u64, Option<Option<String>>) {
+        let (serial, reached) = self.route(panel, event);
+        let to = match event {
+            Event::Key { .. } => reached.clone().flatten(),
+            _ => Some(panel.to_string()),
+        };
+        self.let_go_elsewhere(to.as_deref(), g, serial);
+        if let Some(to) = &to {
+            self.back_in(to, g, serial);
+        }
+        (serial, reached)
+    }
+
     /// `input`: one hardware input to a panel's canvas.
     fn input_taken(&mut self, panel: &str, event: &Event, g: &crate::points::Gesture) -> Value {
         // #498: a panel that shows no canvas document still takes your input, so a press there
         // is a gesture (Play on its transport).
         if self.panel_document(panel).is_none() && self.slot(panel).is_some() {
-            let (serial, _) = self.route(panel, event);
+            let (serial, _) = self.routed(panel, event, g);
             return json!({"serial": serial});
         }
         if let Err(e) = self.panel_scope(panel) {
@@ -414,7 +433,7 @@ impl Hub<'_> {
         }
         // The router's serial, your latest input for the card's display, and the gesture a
         // pop-out needs (#400, #401). A key goes to the panel that holds keyboard focus.
-        let (serial, reached) = self.route(panel, event);
+        let (serial, reached) = self.routed(panel, event, g);
         // #542: any key press of yours ends a scroll's momentum tail, wherever the key goes.
         if matches!(event, Event::Key { .. }) {
             self.key_ends_tails();

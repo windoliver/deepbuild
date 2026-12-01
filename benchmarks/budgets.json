@@ -2728,6 +2728,23 @@
       "criteria": [
         "#543.f5ff3dd2"
       ]
+    },
+    {
+      "id": "canvas-held-input",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/291/ac07-budgets.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "entries_per_hold": 2
+      },
+      "initialReason": "Issue #291 first measurement (#291.f8f02fbf): the merge base writes no release, so a hold has no second entry, and has no such task. The vitest file runs the blind acceptance test itself, which plays a recorded 180 s play of the walk fixture, 60 holds of W, through deep-input and holds exactly two action entries per hold, a press and a release, where a planted key repeat standing in for holds writes one each step; entries_per_hold is a count the load can't move. The track's bytes and the step time of a logic step that reads a release are printed with the load as readings that decide nothing. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#291.f8f02fbf"
+      ]
     }
   ]
 }

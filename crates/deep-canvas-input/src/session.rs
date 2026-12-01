@@ -103,6 +103,8 @@ pub struct Planted {
     pub pointer_takes_hits: bool,
     /// #1048: the kind's entry declares no edge values.
     pub no_edges: bool,
+    pub lock_end_without_serial: bool,
+    pub actions: Option<&'static str>,
 }
 
 impl Planted {
@@ -125,7 +127,7 @@ impl Planted {
             "tour_pointer_frame_clock" => p.pointer_frame_clock = true,
             "tour_pointer_glide_before_key" => p.pointer_glide_before_key = true,
             "tour_pointer_takes_hits" => p.pointer_takes_hits = true,
-            _ => return None,
+            _ => p.actions = Some(*crate::actions::PLANTED.iter().find(|a| **a == name)?),
         }
         Some(p)
     }
@@ -317,7 +319,7 @@ impl Session {
             hover: BTreeMap::new(),
             built: BTreeMap::new(),
             scrolls: scrolls::Scrolls::of(doc),
-            actions: actions::Actions::of(doc),
+            actions: actions::Actions::of(doc, planted.actions),
             games: game::Games::of(doc),
         })
     }

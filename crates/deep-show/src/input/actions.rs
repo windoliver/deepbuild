@@ -75,6 +75,13 @@ const RUSSIAN: [(&str, &str); 33] = [
     ("Backquote", "Ё"),
 ];
 
+pub(crate) const PLANTED: [&str; 4] = [
+    "router_writes_no_lock_end",
+    "router_releases_at_key_up",
+    "router_drops_unfocused_release",
+    "actions_release_by_frames",
+];
+
 pub struct Given {
     pub layout: Layout,
     pub saves_dir: Option<PathBuf>,
@@ -153,6 +160,7 @@ pub(crate) struct Viewer {
     baked: usize,
     devices: Vec<(i64, String, Device)>,
     pub(super) look: super::look::Held,
+    back: Vec<Value>,
 }
 
 pub(crate) fn profiles(dir: &Path, world: &mut World) -> Value {
@@ -199,13 +207,14 @@ impl Hub<'_> {
         act: impl FnOnce(&mut Live, &Value, i64) -> Vec<Wrote>,
     ) -> Vec<Wrote> {
         let now = self.now;
+        let planted = self.scenario.module_planted.as_deref();
         let (Some(form), Some(scope)) = (self.forms.get(doc), self.scopes.get_mut(panel)) else {
             return Vec::new();
         };
         let viewer = &mut scope.actions;
         let specs = actions::controls(form);
         if viewer.live.as_ref().is_none_or(|live| live.specs != specs) {
-            viewer.live = Some(Live::of(form));
+            viewer.live = Some(Live::of(form).planted(planted));
         }
         viewer
             .live
@@ -260,6 +269,24 @@ impl Hub<'_> {
         appended
     }
 
+    fn by_frames(&self, panel: &str, wrote: Vec<Wrote>) -> Vec<Wrote> {
+        let grid = self
+            .placement
+            .pacing(panel)
+            .map(|(_, display)| display.grid());
+        let (Some(grid), true) = (grid, self.planted_as(PLANTED[3])) else {
+            return wrote;
+        };
+        let framed = |w: Wrote| match w.value.get("release") {
+            Some(_) => Wrote {
+                t: grid.vsync_from(w.t),
+                ..w
+            },
+            None => w,
+        };
+        wrote.into_iter().map(framed).collect()
+    }
+
     pub(crate) fn action_input(
         &mut self,
         panel: &str,
@@ -278,6 +305,7 @@ impl Hub<'_> {
             }),
             _ => Vec::new(),
         };
+        let wrote = self.by_frames(panel, wrote);
         let pad = matches!(event, Event::Pad);
         let let_go = raw.up && raw.code.is_some();
         if wrote.is_empty() && !pad && !let_go {
@@ -291,6 +319,62 @@ impl Hub<'_> {
         Some(
             json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended}),
         )
+    }
+
+    pub(super) fn let_go_elsewhere(&mut self, reached: Option<&str>, g: &Gesture, serial: u64) {
+        let Some(code) = g
+            .action
+            .code
+            .as_deref()
+            .filter(|_| g.action.up && !g.synthetic)
+        else {
+            return;
+        };
+        let others = (self.scopes.iter_mut()).filter(|(panel, _)| Some(panel.as_str()) != reached);
+        let mut away = Vec::new();
+        for (panel, scope) in others {
+            if scope
+                .actions
+                .live
+                .as_mut()
+                .is_some_and(|live| live.let_go_elsewhere(code))
+            {
+                away.push(panel.clone());
+            }
+        }
+        if self.planted_as(PLANTED[1]) {
+            for panel in away {
+                self.back_in(&panel, g, serial);
+            }
+        }
+    }
+
+    pub(super) fn back_in(&mut self, panel: &str, g: &Gesture, serial: u64) {
+        let dropped = self.planted_as(PLANTED[2]);
+        let Some(doc) = self.panel_doc(panel).filter(|_| !g.synthetic && !dropped) else {
+            return;
+        };
+        let now = self.now;
+        let live = self
+            .scopes
+            .get_mut(panel)
+            .and_then(|s| s.actions.live.as_mut());
+        let wrote = live.map_or_else(Vec::new, |live| live.returned(now, serial as u32));
+        let back = self.action_entries(panel, &doc, wrote, None);
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            scope.actions.back = back;
+        }
+    }
+
+    pub(super) fn written_back(&mut self, reply: &mut Value) {
+        let back: Vec<Value> = (self.scopes.values_mut())
+            .flat_map(|scope| std::mem::take(&mut scope.actions.back))
+            .collect();
+        if back.is_empty() || !reply.is_object() {
+            return;
+        }
+        let own = reply["appended"].as_array().cloned().unwrap_or_default();
+        reply["appended"] = json!([back, own].concat());
     }
 
     pub(crate) fn advance_actions(&mut self, at: i64) {
