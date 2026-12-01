@@ -224,9 +224,9 @@ export class Canvas {
     core.expire = () => {
       if (this.core !== core) return;
       letGo();
-      child.kill('SIGKILL');
       for (const w of core.waiting.splice(0)) w.answer({ ok: false, code: 'helper_timeout', after_ms: DEADLINE_MS });
       this.rejectWaiting();
+      child.kill('SIGKILL');
     };
     createInterface({ input: child.stdout }).on('line', (line) => {
       if (this.core !== core) return;
