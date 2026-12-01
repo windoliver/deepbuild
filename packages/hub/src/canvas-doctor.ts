@@ -114,16 +114,46 @@ async function headlessItem(target: string, inUse: boolean, fault: string | unde
   }
 }
 
+async function exportItem(target: string, inUse: boolean): Promise<Item> {
+  const item = (code: Item['code'], level: Item['level'], evidence: string, fix: string): Item => ({ item: 'canvas.export', agent: AGENT, code, level, evidence, fix });
+  const bin = built(target, 'deep-show');
+  if (!bin && !inUse) return notCheckedUntilBuilt('canvas.export', 'deep-show');
+  if (!bin) return item('binary_missing', 'fail', `no deep-show is built under ${target}, so nothing says which adapter and encoder an export would use`, 'Run `cargo build --locked --bin deep-show`, then `deep doctor` again.');
+  const evidence = mkdtempSync(join(tmpdir(), 'deep-doctor-export-'));
+  try {
+    const r = await answer(bin, ['run'], { evidence, sessions: {}, processes: [], panels: {}, docs: {}, calls: [{ call: 'export_plan' }] });
+    const plan = Array.isArray(r.answer?.replies) ? r.answer.replies[0] : undefined;
+    if (!isObj(plan) || plan.outcome !== 'planned' || !isObj(plan.encoders)) {
+      return item('render_failed', 'fail', `deep-show answered no export plan (exit ${r.exit}): ${JSON.stringify(r.answer ?? r.err).slice(0, 400)}`, 'Run `cargo build --locked --bin deep-show`, then `deep doctor` again.');
+    }
+    if (!isObj(plan.adapter)) {
+      const why = isObj(plan.blocked) && Array.isArray(plan.blocked.issues) && isObj(plan.blocked.issues[0]) ? String(plan.blocked.issues[0].what) : 'no GPU adapter answers';
+      return item('gpu_unsupported', 'fail', `an export would be BLOCKED: ${why}`, 'Put the bundled software adapter back beside the canvas core, or run the export on a machine with a GPU, then `deep doctor` again.');
+    }
+    const by = (codec: string): string => {
+      const tool = (plan.encoders as Obj)[codec];
+      return isObj(tool) ? `${codec} by ${String(tool.name)}@${String(tool.version)}${tool.hardware === true ? ', in hardware' : ''}` : `${codec} by no encode tool on this machine`;
+    };
+    const adapter = `${String(plan.adapter.name)}${plan.adapter.software === true ? ', a software adapter beside the core' : ''} through ${String(plan.adapter.backend)}`;
+    const evidenceLine = `an export would draw on ${adapter}; ${by('h264')}, ${by('png_seq')}`;
+    return isObj(plan.encoders.h264)
+      ? item('healthy', 'ok', evidenceLine, 'Nothing to do.')
+      : item('binary_missing', 'warn', evidenceLine, 'Export as a PNG sequence (`video.codec: png_seq`), or run the export on a machine with an H.264 encode tool.');
+  } finally {
+    rmSync(evidence, { recursive: true, force: true });
+  }
+}
+
 /** Every canvas item, the verdict last. */
 export async function canvasItems(env: NodeJS.ProcessEnv, root: string): Promise<Item[]> {
   const target = env.DEEP_DOCTOR_CANVAS_TARGET || join(REPO, 'target');
   const inUse = activePlant() !== 'canvas-missing-never-fails' && (['deep-gpu', 'deep-canvas-render'].some((bin) => built(target, bin)) || (await recordHoldsDocPatched(root)));
-  const [gpu, headless] = await Promise.all([gpuItem(target, inUse), headlessItem(target, inUse, env.DEEP_DOCTOR_CANVAS_FAULT)]);
+  const [gpu, headless, exported] = await Promise.all([gpuItem(target, inUse), headlessItem(target, inUse, env.DEEP_DOCTOR_CANVAS_FAULT), exportItem(target, inUse)]);
   const failed = [gpu, headless].filter((i) => i.level === 'fail');
   const verdict: Item = failed.length
     ? { item: 'canvas.verdict', agent: AGENT, code: 'render_failed', level: 'fail', evidence: `the canvas is unhealthy: ${failed.map((i) => `${i.item} failed`).join(', ')}`, fix: failed[0]!.fix }
     : headless.level === 'ok'
       ? { item: 'canvas.verdict', agent: AGENT, code: 'healthy', level: 'ok', evidence: 'the canvas is healthy: its fixture rendered headless within its golden', fix: 'Nothing to do.' }
       : { item: 'canvas.verdict', agent: AGENT, code: 'not_checked', level: 'skip', evidence: 'unverified: the headless render didn\'t run, so the canvas is never called healthy', fix: headless.code === 'not_checked' && headless.fix.includes('cargo build') ? headless.fix : 'Run `deep doctor` again with the render.' };
-  return [gpu, headless, verdict];
+  return [gpu, headless, exported, verdict];
 }

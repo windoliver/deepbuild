@@ -637,8 +637,11 @@ pub(super) fn expand_one(
             if let Some(m) = &step.material {
                 fields.insert("material".into(), m.clone());
             }
+            let origin = origin
+                .as_ref()
+                .filter(|_| fields.get("parent").and_then(Value::as_str) != Some(id));
             // Without an `at` of its own, an item stands at the instance's origin.
-            if let (None, None, Some(o)) = (&step.at, &curve, &origin) {
+            if let (None, None, Some(o)) = (&step.at, &curve, origin) {
                 let pos: Vec<Value> = o.iter().map(|v| number(*v)).collect();
                 fields.insert("at".into(), json!({ "pos": pos }));
             }
@@ -646,7 +649,7 @@ pub(super) fn expand_one(
                 match at.eval_in(&scope, spent) {
                     Ok(mut v) => {
                         if let (Some(origin), Some(pos)) = (
-                            &origin,
+                            origin,
                             v.as_object_mut()
                                 .and_then(|a| a.get_mut("pos"))
                                 .and_then(Value::as_array_mut),
@@ -699,7 +702,7 @@ pub(super) fn expand_one(
                 let origin3 = if step.at.is_some() {
                     [0.0; 3]
                 } else {
-                    let o = origin.clone().unwrap_or_default();
+                    let o = origin.cloned().unwrap_or_default();
                     [0, 1, 2].map(|k| o.get(k).copied().unwrap_or(0.0))
                 };
                 let pos = three(
@@ -873,6 +876,34 @@ pub(super) fn expand_one(
         .filter(|_| chain.len() == 1 && !spent.ahead)
     {
         items.insert(derived_id.clone(), fields.clone());
+    }
+    let tables = inputs
+        .iter()
+        .filter(|(_, held)| held.get("x").is_some() && held.get("y").is_some());
+    for (name, table) in tables {
+        let held = sections
+            .entry(crate::table::HELD_BY_ITEMS.to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(map) = held.as_object_mut() {
+            map.insert(format!("{id}.{name}"), table.clone());
+        }
+    }
+    scope.truncate(base);
+    for (name, value) in &recipe.values {
+        let Ok(read) = value.eval_in(&scope, spent) else {
+            continue;
+        };
+        if let Value::Number(n) = &read {
+            let held = sections
+                .entry("arrays".to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(map) = held.as_object_mut() {
+                let column = json!({"type": "f64", "count": 1, "every": 1,
+                    "steps": [{"step": crate::columns::HELD_ALWAYS, "values": [[0, [n]]]}]});
+                map.insert(format!("{id}.{name}"), column);
+            }
+        }
+        scope.push((name.clone(), read));
     }
     Some(Expansion {
         instance: id.to_string(),

@@ -310,7 +310,7 @@ export class HubControl {
       case 'hub.check': return this.readings.healthClaim();
       case 'build.rolled_back': return this.readings.rolledBack(params);
       case 'test.load': return this.readings.testLoad(params);
-      case 'record.backup': return this.readings.backup(params);
+      case 'record.backup': await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
       case 'lease.wait': return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.exited': return this.options.services.heavy.exited(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
@@ -336,18 +336,18 @@ export class HubControl {
       case 'rules.reach': return ruleReach(this.options.services.raw, realpathSync(String(params.repo)), String(params.scope), reachSince(this.options.services.now(), 30));
       case 'rules.credit': return { sessions: await creditOf(this.options.services.raw, String(params.rule)) };
       case 'session.rules': return this.options.memory().sessionRules(params);
-      case 'acceptance.start': return this.options.services.acceptance.start(params);
+      case 'acceptance.start': await this.options.state().notAnAgent(context, method); return this.options.services.acceptance.start(params);
       case 'acceptance.status': return this.options.services.acceptance.status(params);
       case 'acceptance.dispute': return this.options.services.acceptance.dispute(params);
       case 'acceptance.ended': return this.options.services.acceptance.ended(params).then(() => ({ ended: true }));
       // Landing in turn (#1331): `deep land judge`, `deep land` and `deep work --once`, from your own terminal.
-      case 'land.judge': return this.work.workspaceCall(() => this.options.services.landing.judgeAll(String(params.repo ?? '')));
-      case 'land.round': return this.work.workspaceCall(() => this.options.services.landing.land(String(params.repo ?? '')));
+      case 'land.judge': await this.options.state().notAnAgent(context, method); return this.work.workspaceCall(() => this.options.services.landing.judgeAll(String(params.repo ?? '')));
+      case 'land.round': await this.options.state().notAnAgent(context, method); return this.work.workspaceCall(() => this.options.services.landing.land(String(params.repo ?? '')));
       // The work run (#1332): `deep work "<scope>"` raises its one approval, `deep work show` and `deep work pause`.
       case 'work.approve': return this.options.services.work.approve(params, context);
       case 'work.show': return this.options.services.work.show(params);
       case 'work.pause': return this.options.services.work.pause(params, personOf(context.role));
-      case 'work.once': return this.work.workspaceCall(() => this.options.services.landing.workOnce(String(params.repo ?? ''), Array.isArray(params.issues) ? params.issues.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : []));
+      case 'work.once': await this.options.state().notAnAgent(context, method); return this.work.workspaceCall(() => this.options.services.landing.workOnce(String(params.repo ?? ''), Array.isArray(params.issues) ? params.issues.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : []));
       case 'job.submit': {
         // A work job writes a job's workspace, so it runs only under that job's approval (#1527), never over RPC.
         if ((params.spec as { kind?: unknown } | undefined)?.kind === 'work') throw Error('a work job runs only under an approved job that repeats, never on request');
@@ -366,7 +366,7 @@ export class HubControl {
       case 'work.fix': return await this.work.workspaceCall(() => this.work.fixItem(String(params.id ?? ''), typeof params.cwd === 'string' ? params.cwd : homedir()));
       case 'workspace.new': return await this.work.workspaceCall(() => this.options.services.spaces.make(String(params.topic ?? ''), typeof params.folder === 'string' ? params.folder : undefined));
       case 'workspace.move': return await this.work.workspaceCall(() => this.options.services.spaces.move(String(params.id), String(params.folder)));
-      case 'workspace.revert': return await this.work.workspaceCall(() => (params.commit === undefined ? this.options.services.spaces.back(String(params.id)) : this.options.services.spaces.revert(String(params.id), String(params.commit))));
+      case 'workspace.revert': await this.options.state().notAnAgent(context, method); return await this.work.workspaceCall(() => (params.commit === undefined ? this.options.services.spaces.back(String(params.id)) : this.options.services.spaces.revert(String(params.id), String(params.commit))));
       case 'workspace.task': return await this.work.workspaceCall(() => this.options.services.spaces.task(String(params.id), params));
       case 'workspace.diff': return await this.work.workspaceCall(() => this.options.services.spaces.diff(String(params.id)));
       case 'workspace.drift': return await this.work.workspaceCall(() => this.options.services.spaces.drift(String(params.id)));

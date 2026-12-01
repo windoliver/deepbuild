@@ -82,7 +82,7 @@ impl Hub<'_> {
         began: work::Began,
     ) -> Result<Value, Value> {
         let refuse = |code: &str| json!({"code": code});
-        if job.software {
+        if job.software && !self.draws_on_software_adapter() {
             return Err(no_software_adapter());
         }
         if job.codec == "pdf" {
@@ -124,6 +124,11 @@ impl Hub<'_> {
         // BLOCKED, naming the codec, before a frame is drawn.
         if tool.is_some() && !deep_codecs::decodes(&job.codec) {
             return Err(tools::undecodable(&job.codec));
+        }
+        if self.gpu3().is_none() {
+            if let Some(blocked) = bundled_adapter_removed() {
+                return Err(blocked);
+            }
         }
         let target = match &tool {
             Some(_) if job.codec == "png_seq" => "png".to_string(),
@@ -763,10 +768,8 @@ impl Hub<'_> {
             self.bake_back(&job.doc, &doc);
         }
         let count = frames.end - frames.start;
-        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone()).map(|a| {
-            json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
-                "software": a.device_type == wgpu::DeviceType::Cpu})
-        });
+        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone());
+        let adapter = adapter.as_ref().map(adapter_named);
         let holder = job
             .session
             .clone()

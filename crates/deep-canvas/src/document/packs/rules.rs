@@ -113,6 +113,8 @@ pub(in crate::document) fn read_rule_list(
                     .unwrap_or_default()
                     .to_string(),
                 over: Some((list.to_string(), Template::of(&json!(text)))),
+                refuses: false,
+                names: Vec::new(),
             });
             continue;
         }
@@ -150,6 +152,14 @@ pub(in crate::document) fn read_rule_list(
                 .unwrap_or_default()
                 .to_string(),
             over: None,
+            refuses: r.get("refuses").and_then(Value::as_bool) == Some(true),
+            names: r
+                .get("names")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .map(|(name, what)| (name.clone(), Template::of(what)))
+                .collect(),
         });
     }
     rules
