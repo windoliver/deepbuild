@@ -28,12 +28,24 @@ The ceiling and the stretched drops have no before: the base has no `up` map, an
 Criterion 7's readings, from the task's own command (`particle-landing.json` holds the report and the judge's answer):
 
 - `node benchmarks/canvas.mjs particle-landing` on a release `deep-gpu`, one warm-up run and five runs of frames 60 to
-  359 at 60 fps, each a fresh process, on a Mac17,10 (M5 Max, 64 GB) on mains power: the landing's operator time, the
-  95th percentile of `passes_ms["effects.particles"]`, read 1.2514, 1.2384, 1.2468, 1.2518 and 1.2526 ms against 4 ms.
+  359 at 60 fps, each a fresh process, on a Mac17,10 (M5 Max, 64 GB) on mains power, thermal state nominal: the
+  landing's operator time, the 95th percentile of `passes_ms["effects.particles"]`, read 1.3455, 1.3321, 1.3339, 1.3406
+  and 1.5995 ms against 4 ms.
 - The arena's maps (five maps of two layers at 0.05 m over 94 × 4.5 × 62 m) hold 23,142,400 bytes, inside 25,239,552
   bytes of operator storage against the showpiece's 134,217,728, the same in all five runs: the judge reads PASS.
-- `canvas.mjs judge` reads the time INCONCLUSIVE, for two reasons alone: the thermal state was fair, not nominal, and
-  the one-minute load at the runs' starts and ends was 28 to 56 on 18 cores. The owner said in the session to leave
-  the load requirement out, and the criterion is ticked on that instruction, not on a verdict of the judge.
-- Before that, `ac7-budget.test.ts` on the debug binary read 1.8516 ms and then 1.6300 ms in one run each, at loads of
-  42 to 61, and INCONCLUSIVE each time. It reads so again on any machine that is not at rest.
+- `canvas.mjs judge` reads the time INCONCLUSIVE for one reason alone: the one-minute load at the runs' starts and ends
+  was 36 to 56 on 18 cores. The owner said in the session to leave the load requirement out, and the criterion is
+  ticked on that instruction, not on a verdict of the judge.
+- These five are of the kernel as it lands. An earlier five, before a landing on a sloped or curved surface was
+  corrected, read 1.24 to 1.25 ms. `ac7-budget.test.ts` on the debug binary read 2.0200 ms in one run at a load of 30
+  to 44, INCONCLUSIVE, as it reads on any machine that is not at rest.
+
+Two probes the suite doesn't hold, read once from the `particles` call on this change (16,384 droplets each):
+
+- Rain across a slab's edges and a wall, with a sideways drift, five maps of two layers: every droplet at rest is on
+  the floor, the slab's top or sides, or the wall's top or faces; none hangs in the air or sits inside a body. Beside
+  an edge a droplet may rest at the top's height up to one cell (0.05 m) out, where the cell holds the top.
+- Rain on a sphere primitive, a built ball, a cylinder and a mirrored box: none falls through; inside 0.8 of a
+  sphere's radius a droplet rests within 0.04 m of the sphere. In the one cell at a sphere's rim a droplet rests at
+  that cell's highest point, up to about 0.3 m above the rim, as the one map looking down does on the base.
+- In both, the kernel's rows are within 1.4e-5 m of the CPU form's.

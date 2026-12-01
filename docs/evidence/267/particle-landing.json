@@ -8,7 +8,7 @@
       "memoryBytes": 68719476736,
       "power": "ac",
       "lowPowerMode": false,
-      "thermalState": "fair",
+      "thermalState": "nominal",
       "macosBuild": "26B8119",
       "build": {
         "profile": "release",
@@ -17,39 +17,39 @@
     },
     "runs": [
       {
-        "landing_operator_ms": 1.2514159607235342,
+        "landing_operator_ms": 1.3454590225592256,
         "landing_storage_bytes": 25239552,
         "map_bytes": 23142400,
-        "loadStart": 56.326171875,
-        "loadEnd": 42.72998046875
+        "loadStart": 36.9189453125,
+        "loadEnd": 36.24755859375
       },
       {
-        "landing_operator_ms": 1.2384169967845082,
+        "landing_operator_ms": 1.3321260048542172,
         "landing_storage_bytes": 25239552,
         "map_bytes": 23142400,
-        "loadStart": 42.72998046875,
-        "loadEnd": 41.55419921875
+        "loadStart": 36.24755859375,
+        "loadEnd": 38.8916015625
       },
       {
-        "landing_operator_ms": 1.2467500346247107,
+        "landing_operator_ms": 1.3339159777387977,
         "landing_storage_bytes": 25239552,
         "map_bytes": 23142400,
-        "loadStart": 41.55419921875,
-        "loadEnd": 31.07861328125
+        "loadStart": 38.8916015625,
+        "loadEnd": 39.130859375
       },
       {
-        "landing_operator_ms": 1.2518329895101488,
+        "landing_operator_ms": 1.3405839854385704,
         "landing_storage_bytes": 25239552,
         "map_bytes": 23142400,
-        "loadStart": 31.07861328125,
-        "loadEnd": 44.578125
+        "loadStart": 39.130859375,
+        "loadEnd": 55.62451171875
       },
       {
-        "landing_operator_ms": 1.2526239734143019,
+        "landing_operator_ms": 1.599457988049835,
         "landing_storage_bytes": 25239552,
         "map_bytes": 23142400,
-        "loadStart": 44.578125,
-        "loadEnd": 28.29541015625
+        "loadStart": 55.62451171875,
+        "loadEnd": 47.79052734375
       }
     ]
   },
@@ -62,14 +62,14 @@
         "status": "INCONCLUSIVE",
         "limit": 4,
         "runs": [
-          1.2514159607235342,
-          1.2384169967845082,
-          1.2467500346247107,
-          1.2518329895101488,
-          1.2526239734143019
+          1.3454590225592256,
+          1.3321260048542172,
+          1.3339159777387977,
+          1.3405839854385704,
+          1.599457988049835
         ],
-        "margin": 0.05,
-        "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; load 56.326171875 at a run's start or end is above the 18 cores"
+        "margin": 0.06683299579890445,
+        "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 55.62451171875 at a run's start or end is above the 18 cores"
       },
       "landing_storage_bytes": {
         "status": "PASS",
@@ -83,6 +83,6 @@
         ]
       }
     },
-    "reason": "landing_operator_ms: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; load 56.326171875 at a run's start or end is above the 18 cores"
+    "reason": "landing_operator_ms: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 55.62451171875 at a run's start or end is above the 18 cores"
   }
 }
