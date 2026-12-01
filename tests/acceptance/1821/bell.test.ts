@@ -1,14 +1,3 @@
-// #1821.ced841a8 (AC2): "In a build with scene3d, media's kit still passes its bell fixture"
-//
-// The build is the shipped `full` set, scene3d in it.
-// asserts: `registry` lists scene3d and media; the `manifest` call lists a media fixture named `bell` whose document
-// places a voice on an item (a non-empty `emitters` map); the kit over the media module passes, every part it runs
-// passing; at least one of its cases runs on `bell`, the `fixtures` part among them, and every case on `bell` passes.
-// Wrong programs: a media module that never registers the bell (the fixture missing in every build, twin
-// `media-without-bell`, twins/README.md); a bell registered without its emitter; a kit that fails or skips the bell.
-// At the base the media module registers `bell` in every build that holds it, so this test is expected to pass there:
-// it guards what the change must keep. Its wrong program is the twin.
-
 import { describe, expect, it } from 'vitest';
 import { FULL, MANIFEST, REGISTRY, SLOW, fixturesOf, isObject, kitCall, kitModule, modulesOf, onFixture, run, scenario, show, useBuilds, useDir } from './helpers.ts';
 

@@ -124,3 +124,8 @@ part.
 ## Outside this folder, for the implementer
 
 - Write `twins/bell-never-registered/lines.json` against the change, as `twins/README.md` describes.
+
+## Safety
+
+The binary and each test's evidence store live under the OS temp folder and are removed after use. Nothing reaches the
+network or reads a secret.

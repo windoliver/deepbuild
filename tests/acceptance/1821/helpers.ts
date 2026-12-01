@@ -1,10 +1,3 @@
-// Test-side tools for #1821's acceptance tests: `deep-show` built per Cargo feature set (a build set plus this suite's
-// test feature, as #485's and #499's suites build it), started with or without a startup `--planted` twin; the seal's
-// startup refusal line; `deep-show run` scenarios and the replies this suite reads (`registry`, `schedule`,
-// `manifest`, `kit`, `deep show`, `media_mix`); the evidence store's `<2 hex>/<62 hex>` layout; the 2D film and its
-// looping sound this suite writes; WAVs written for assets and read back from the mix. Nothing here stands in for the
-// seal, the document check, the mixer, a processor or the kit: every verdict read here is the binary's own.
-
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,18 +10,13 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 export type JsonObject = { [key: string]: JsonValue };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-/** The checkout root (tests/acceptance/1821 is three levels down). */
 export const REPO = join(HERE, '..', '..', '..');
 const SHOW = 'deep-show';
 const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name);
 const targetOf = (env: NodeJS.ProcessEnv): string => (env['CARGO_TARGET_DIR'] ? resolve(REPO, env['CARGO_TARGET_DIR']) : join(REPO, 'target'));
 
-/** A startup the seal refuses exits with this status, after one JSON line (#305). */
 export const REFUSED_EXIT = 2;
 export const SLOW = 3_600_000;
-
-// ---------------------------------------------------------------------------------------------------
-// JSON
 
 export const isObject = (v: JsonValue | undefined): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const show = (v: JsonValue | undefined, n = 1500): string => JSON.stringify(v)?.slice(0, n) ?? 'undefined';
@@ -55,18 +43,11 @@ const hex = (v: JsonValue | undefined, what: string): string => {
   return s;
 };
 
-// ---------------------------------------------------------------------------------------------------
-// Builds: one `deep-show` per Cargo feature set, built once per file, each kept under its own name.
-
-/** The build-set features this suite uses and its one test feature (README: Assumed surfaces). */
 export type Feature = 'full' | 'core' | 'test-core-motion-media';
 export type Build = Feature[];
-/** Core, motion and media, without scene3d (README: Assumed surfaces). */
 export const FILM2D: Build = ['core', 'test-core-motion-media'];
-/** The shipped full set, scene3d in it. */
 export const FULL: Build = ['full'];
 
-/** `cargo build --locked --bin deep-show --no-default-features --features …`, copied to `to`; '' or cargo's error. */
 function buildTo(features: Build, to: string): string {
   const args = ['build', '--locked', '--bin', SHOW, '--no-default-features', '--features', features.join(',')];
   const r = spawnSync('cargo', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: process.env });
@@ -76,7 +57,6 @@ function buildTo(features: Build, to: string): string {
   return '';
 }
 
-/** Builds every listed feature set once, before the file's tests; a test that asks for a build that failed fails with cargo's error. */
 export function useBuilds(builds: readonly Build[]): { bin: (b: Build) => string } {
   let dir = '';
   const made = new Map<string, { bin: string; error: string }>();
@@ -100,16 +80,12 @@ export function useBuilds(builds: readonly Build[]): { bin: (b: Build) => string
   };
 }
 
-/** A temporary folder per test (the evidence store), deleted after it. */
 export function useDir(): () => string {
   let dir = '';
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'deep-1821-')); });
   afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ''; });
   return () => dir;
 }
-
-// ---------------------------------------------------------------------------------------------------
-// Running: `deep-show run [--planted <twin>]`, JSON lines in, one JSON line out per line in; or one refusal line and exit 2.
 
 interface Started { status: number | null; signal: string | null; timedOut: boolean; lines: JsonValue[]; stdout: string; stderr: string }
 function start(bin: string, args: string[], inputs: JsonValue[]): Started {
@@ -121,7 +97,6 @@ function start(bin: string, args: string[], inputs: JsonValue[]): Started {
   return { status: r.status, signal: r.signal, timedOut, lines, stdout, stderr: r.stderr ?? '' };
 }
 
-/** `deep-show run`: one scenario, accepted, with one reply per call. */
 export function run(bin: string, sc: JsonObject, args: string[] = []): JsonObject[] {
   const s = start(bin, args, [sc]);
   expect(s.timedOut, `${SHOW} run finished within its timeout`).toBe(false);
@@ -134,7 +109,6 @@ export function run(bin: string, sc: JsonObject, args: string[] = []): JsonObjec
   return replies;
 }
 
-/** #305's startup refusal: `{"ok": false, "code": "seal_refused", "reason", "modules", "what", …}` and exit 2, with no reply. */
 export function startupRefusal(bin: string, args: string[]): { reason: string; modules: string[]; what: string; raw: JsonObject } {
   const s = start(bin, args, [{ evidence: tmpdir(), calls: [{ call: 'registry' }] }]);
   expect(s.timedOut, `${SHOW} run finished within its timeout`).toBe(false);
@@ -150,9 +124,6 @@ export function startupRefusal(bin: string, args: string[]): { reason: string; m
   };
 }
 
-// ---------------------------------------------------------------------------------------------------
-// The scenario: your shell (a process tree), one panel showing one document.
-
 const YOU_PEER: JsonObject = { pid: 3002, start: 3_000 };
 const PROCESSES: JsonObject[] = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 3002, ppid: 3001, start: 3_000 }];
 export const DOC = '01JB1821F000000000000000001';
@@ -161,35 +132,27 @@ export function scenario(evidence: string, calls: JsonObject[]): JsonObject {
   return { evidence, sessions: {}, processes: PROCESSES, panels: { main: { rect: [0, 0, 640, 360] } }, docs: { [DOC]: { panel: 'main' } }, calls };
 }
 
-// ---------------------------------------------------------------------------------------------------
-// Calls and replies
-
 export const REGISTRY: JsonObject = { call: 'registry' };
 export const SCHEDULE: JsonObject = { call: 'schedule' };
 export const MANIFEST: JsonObject = { call: 'manifest' };
 
-/** `registry`'s `modules`: the canvas modules the build sealed. */
 export const modulesOf = (reply: JsonObject): string[] => strs(reply['modules'], 'registry: modules');
 
-/** `schedule`'s `interfaces[name]` (deep://schedule, #185): the module implementing it. */
 export function interfaceModule(schedule: JsonObject, name: string): string {
   const all = obj(schedule['interfaces'], 'schedule: interfaces');
   return str(obj(all[name], `schedule: interfaces["${name}"] (it names ${Object.keys(all).join(', ')})`)['module'], `${name}.module`);
 }
 
-/** `deep show` of a whole document from your shell; the hub stamps the writer layer, so the payload has none (#393). */
 export function present(document: JsonObject): JsonObject {
   const payload = JSON.parse(JSON.stringify(document)) as JsonObject;
   delete payload['layers'];
   for (const item of Object.values(isObject(payload['items']) ? payload['items'] : {})) if (isObject(item)) delete item['layer'];
   return { call: 'deep show', peer: YOU_PEER, doc: DOC, document: payload, include: ['issues'] };
 }
-/** A presented revision's error issues: each `code` with its path or ids. */
 export function presentedErrors(reply: JsonObject): string[] {
   return arr(reply['issues'] ?? [], 'deep show: issues').filter((i) => isObject(i) && i['severity'] === 'error').map((i) => show(i, 400));
 }
 
-/** #138's `kit` call, with fewer sequences and param sets than its defaults, so the file runs in minutes. */
 export const kitCall = (modules: string[]): JsonObject => ({ call: 'kit', sequences: 100, param_sets: 50, modules });
 
 export interface KitCase { case: string; verdict: string; fixture: string | undefined; raw: JsonObject }
@@ -215,24 +178,15 @@ export function kitModule(reply: JsonObject, name: string): KitModule {
     }),
   };
 }
-/** A case is on fixture `name` when it says so, or its name is the fixture's or `<fixture>#…` (the kit's naming). */
 export const onFixture = (c: KitCase, name: string): boolean => c.fixture === name || c.case === name || c.case.startsWith(`${name}#`);
 
-/** The `manifest` call's fixtures of one module: `{name, module, document, …}` each. */
 export function fixturesOf(manifest: JsonObject, module: string): JsonObject[] {
   return arr(manifest['fixtures'], 'manifest.fixtures').map((f, i) => obj(f, `manifest.fixtures[${i}]`)).filter((f) => f['module'] === module);
 }
 
-// ---------------------------------------------------------------------------------------------------
-// Time (Time and the flick): 705,600,000 flicks a second; the mix runs at 48 kHz.
-
 export const SEC = 705_600_000;
 export const RATE = 48_000;
-/** The first sample at or after a time in flicks. */
 export const sampleAt = (t: number): number => Math.ceil((t * RATE) / SEC);
-
-// ---------------------------------------------------------------------------------------------------
-// The evidence store (#15's layout: `<first 2 hex>/<other 62 hex>`, each file named by its bytes' SHA-256)
 
 const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 export function putAsset(evidence: string, bytes: Uint8Array): string {
@@ -249,10 +203,6 @@ function getAsset(evidence: string, sha: string, what: string): Uint8Array {
   return bytes;
 }
 
-// ---------------------------------------------------------------------------------------------------
-// WAV: a 16-bit PCM tone written as the film's asset; the mix's IEEE float WAV read back.
-
-/** One second of a 440 Hz sine at peak 0.25, mono 16-bit at 48 kHz: 440 whole cycles, so it loops without a seam. */
 export function toneWav(): Uint8Array {
   const n = RATE;
   const b = Buffer.alloc(44 + n * 2);
@@ -299,7 +249,6 @@ function interleavedSha(chs: Float32Array[]): string {
   return sha256(new Uint8Array(b));
 }
 
-/** Mean power over [from, to) seconds, summed over channels. */
 export function power(p: Pcm, from: number, to: number): number {
   const a = Math.round(from * RATE) - p.first;
   const z = Math.round(to * RATE) - p.first;
@@ -307,7 +256,6 @@ export function power(p: Pcm, from: number, to: number): number {
   for (let n = a; n < z; n++) for (const c of p.channels) { const v = c[n]!; s += v * v; }
   return s / (z - a);
 }
-/** The largest magnitude over [from, to) seconds on any channel. */
 export function loudest(p: Pcm, from: number, to: number): number {
   const a = Math.round(from * RATE) - p.first;
   const z = Math.round(to * RATE) - p.first;
@@ -316,19 +264,14 @@ export function loudest(p: Pcm, from: number, to: number): number {
   return m;
 }
 
-// ---------------------------------------------------------------------------------------------------
-// The 2D film (README: The film): an orthographic camera and a title, its sound one looping strip on a reverb bus.
-
 export const LICENSE: JsonObject = { id: 'CC0-1.0', terms: 'Public domain dedication.', shareable: true, credit: 'Test fixture made by the #1821 acceptance tests.' };
 const LAYER = 'main';
 export const STRIP = 'bed';
 export const BUS = 'hall';
 export const VERB = 'verb';
-/** The strip loops its one-second source for three seconds; the transport runs five, so the reverb's tail rings after it. */
 export const LOOP_SPAN = 3;
 export const TRANSPORT = 5;
 
-/** The film's sound: the media document `media_mix` renders, in the design's field names. */
 export function filmSound(toneSha: string): JsonObject {
   return {
     transport: { sample_rate: RATE, span: TRANSPORT * SEC },
@@ -338,7 +281,6 @@ export function filmSound(toneSha: string): JsonObject {
   };
 }
 
-/** The 2D film: 320 × 180 at 24 fps, a camera and a text title, no 3D item, requiring media; its sound `filmSound`. */
 export function film2d(toneSha: string): JsonObject {
   const sound = filmSound(toneSha);
   return {
@@ -356,11 +298,9 @@ export function film2d(toneSha: string): JsonObject {
   };
 }
 
-/** `media_mix` of a media document over [0, to) seconds, its WAV written. */
 export const mixCall = (doc: JsonObject, to: number): JsonObject => ({ call: 'media_mix', doc, segments: [{ from: 0, to: to * SEC, write: true }] });
 
 export interface Mix { pcm: Pcm; taps: string[]; processors: Record<string, { kind: string; tail: number }> }
-/** A `media_mix` reply of one segment from 0: its samples read from the WAV and tied to the reply's hash. */
 export function mixOf(evidence: string, reply: JsonObject, to: number, what: string): Mix {
   const m = obj(reply['mix'], `${what}: mix`);
   expect(int(m['sample_rate'], `${what}: mix.sample_rate`), `${what}: the mix runs at 48 kHz`).toBe(RATE);

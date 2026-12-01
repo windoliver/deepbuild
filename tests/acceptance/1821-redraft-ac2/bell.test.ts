@@ -1,14 +1,3 @@
-// #1821.ced841a8 (criterion 2): "In a build with scene3d, media's kit still passes its bell fixture."
-//
-// asserts, in deep-show's `full` build: the sealed set holds scene3d and media; the manifest lists exactly one fixture of
-// the media module named bell (`parity/media/bell.<profile>`), a document with an emitter; the kit over the media
-// module runs that fixture, its `fixtures` part holding at least one case on it, and every case on it, in any part,
-// is PASS, with no failure naming it.
-// Wrong program (twins.json: `bell-never-registered`): the media module never registers its bell fixture, in any build.
-// The manifest then lists no media bell and the test fails at "the manifest lists media's bell fixture".
-// At the base the shipped media module registers the bell (crates/deep-canvas-media/src/module.rs:121), so this guard
-// is expected to pass there (README: On the base).
-
 import { describe, expect, it } from 'vitest';
 import { SLOW, arr, isObject, kitCall, kitModule, obj, run, scenario, show, strs, useDir, useFullBuild } from './helpers.ts';
 

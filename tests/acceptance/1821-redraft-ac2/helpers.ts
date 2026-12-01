@@ -1,9 +1,3 @@
-// Test-side tools for #1821's criterion 2 (README): `deep-show` built once with the `full` build set (which holds
-// scene3d and media), `deep-show run` with one scenario, and the reply shapes this suite reads from its `registry`,
-// `manifest` and `kit` calls. Nothing here stands in for the seal, the manifest or the kit: every verdict read here is
-// the binary's own. Safety: the binary and each evidence store live under the OS temp folder and are removed after
-// use; no network, no secret.
-
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -15,7 +9,6 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 export type JsonObject = { [key: string]: JsonValue };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-/** The checkout root (tests/acceptance/1821-redraft-ac2 is three levels down). */
 export const REPO = join(HERE, '..', '..', '..');
 const SHOW = 'deep-show';
 const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name);
@@ -38,7 +31,6 @@ export function str(v: JsonValue | undefined, what: string): string {
 }
 export const strs = (v: JsonValue | undefined, what: string): string[] => arr(v, what).map((x, i) => str(x, `${what}[${i}]`));
 
-/** `cargo build --locked --bin deep-show --no-default-features --features full`, copied out of target/; '' or cargo's error. */
 function buildFull(to: string): string {
   const args = ['build', '--locked', '--bin', SHOW, '--no-default-features', '--features', 'full'];
   const r = spawnSync('cargo', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -48,7 +40,6 @@ function buildFull(to: string): string {
   return '';
 }
 
-/** The `full` build, made once before the file's tests; a test that uses it fails with cargo's error when it didn't build. */
 export function useFullBuild(): () => string {
   let dir = '';
   let bin = '';
@@ -65,7 +56,6 @@ export function useFullBuild(): () => string {
   };
 }
 
-/** A temporary evidence store per test, removed after it. */
 export function useDir(): () => string {
   let dir = '';
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'deep-1821-ac2-')); });
@@ -77,7 +67,6 @@ const SESSION = { id: 'sess-bell', thread: 'thread-bell', name: 'Claude Code: me
 const PROCESSES: JsonObject[] = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3001, ppid: 1, start: 110 }, { pid: 4100, ppid: 3001, start: 1_000 }];
 const DOC = '01JB1821B00000000000000001';
 
-/** One scenario: one agent session, one document in one panel, and the calls. */
 export function scenario(evidence: string, calls: JsonObject[]): JsonObject {
   return {
     evidence,
@@ -89,7 +78,6 @@ export function scenario(evidence: string, calls: JsonObject[]): JsonObject {
   };
 }
 
-/** `deep-show run` with one scenario: exit 0, one line `{"ok": true, "replies": [...]}`, one reply per call. */
 export function run(bin: string, sc: JsonObject): JsonObject[] {
   const r = spawnSync(bin, ['run'], { cwd: REPO, input: `${JSON.stringify(sc)}\n`, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024, timeout: SLOW, killSignal: 'SIGKILL' });
   const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
@@ -108,13 +96,11 @@ export function run(bin: string, sc: JsonObject): JsonObject[] {
   return replies;
 }
 
-/** The `kit` call over the named modules, with fewer patch sequences and param sets than its defaults (as #499's suite runs it). */
 export const kitCall = (modules: string[]): JsonObject => ({ call: 'kit', modules, sequences: 100, param_sets: 50 });
 
 export interface KitCase { part: string; case: string; verdict: string; fixture: string | undefined; raw: JsonObject }
 export interface KitModule { verdict: string; parts: { part: string; verdict: string; cases: KitCase[]; failures: JsonObject[] }[]; failures: JsonObject[] }
 
-/** One module's entry in the kit's reply: `modules[]` of `{module, verdict, parts[{part, verdict, cases[{case, verdict, fixture?}], failures}], failures}`. */
 export function kitModule(reply: JsonObject, name: string): KitModule {
   const list = arr(reply['modules'], 'kit: modules').map((m, i) => obj(m, `kit: modules[${i}]`));
   const m = list.find((x) => x['module'] === name);

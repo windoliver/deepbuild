@@ -1,25 +1,3 @@
-// #1821.92695bab (AC1): "A build of core, motion and media without scene3d seals media@1 and plays a 2D film's looping
-// strip through a reverb bus; a planted manifest that requires scene3d is refused at that build's seal, naming scene3d"
-//
-// The build is `core,test-core-motion-media` (README: Assumed surfaces): the core set's modules (text, look) with the
-// motion and media modules added, and nothing else.
-// asserts, first test: the build starts (the seal took it); `registry` lists media and motion, not scene3d, and no
-// module outside text, look, motion and media; `schedule` names media@1 implemented by the media module. Your shell
-// presents the 2D film (an orthographic camera and a text title, its document requiring media ^1, one strip `bed`
-// looping a one-second 440 Hz tone for 3 s on the bus `hall`, whose one processor `verb` is a feedback reverb) and it is
-// presented with no error issue. `media_mix` renders the film's sound over [0, 5 s): its processors hold `verb` as a
-// reverb with a tail, its taps hold `verb`; the third pass of the loop (2.2–2.9 s, past the source's own end) carries at
-// least a quarter of the first pass's power (0.2–0.9 s); and the reverb still rings after the strip's span ends
-// (above 0.001 over 3.05–3.3 s), which a dry strip never does.
-// asserts, second test: the same build started with `--planted media_requires_scene3d` (media's manifest with scene3d
-// ^1 a required dependency, everything else as shipped) exits 2 with the seal's refusal, its `modules` naming scene3d;
-// started without it, the build answers `registry`.
-// Wrong programs: media@1's manifest still requiring scene3d (the build's seal refuses, the first test fails at start);
-// a build that holds scene3d or more than the four modules; a strip that plays once and stops (the third pass carries
-// only the reverb's decay); a bus that skips its reverb (silence after the span); a seal that ignores the planted
-// dependency.
-// At the base no feature `test-core-motion-media` exists, so cargo refuses the build and both tests fail at it.
-
 import { describe, expect, it } from 'vitest';
 import {
   BUS, DOC, FILM2D, LOOP_SPAN, REGISTRY, SCHEDULE, SLOW, STRIP, TRANSPORT, VERB, film2d, filmSound, interfaceModule, loudest,
