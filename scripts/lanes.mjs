@@ -850,7 +850,7 @@ function testFilesOf(cwd, command) {
   return named.map((file) => relative(realpathSync(cwd), realpathSync(resolve(cwd, file))).split(sep).join('/'));
 }
 
-function knownFailures(cwd) {
+export function knownFailures(cwd) {
   try {
     return JSON.parse(readFileSync(join(cwd, 'scripts/known-failures.json'), 'utf8'));
   } catch {
