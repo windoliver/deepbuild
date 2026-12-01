@@ -93,6 +93,7 @@
 {"list":"hull@1.uv0.planar.axis","closed":"determinism","reopens_if":"never: the three axes of the item's own frame name every planar projection","instead":"turn the item with `at.rot`"},
 {"list":"instance@1.attrs.<name>.as","closed":"determinism","reopens_if":"a logic array holds a value type none of the seven is","instead":"leave `as` out to read the array as its own type"},
 {"list":"instance@1.attrs.<name>.part","closed":"determinism","reopens_if":"never: x, y, z and w name every part of a vector","instead":"nothing"},
+{"list":"instance@1.cycle.phase","closed":"determinism","reopens_if":"an element's phase needs a source that is neither a hash of its seed nor a column","instead":"a `phase` column, written or read from a logic array"},
 {"list":"instance@1.pos.as","closed":"determinism","reopens_if":"a logic array holds a value type none of the seven is","instead":"leave `as` out to read the array as its own type"},
 {"list":"instance@1.pos.part","closed":"determinism","reopens_if":"never: x, y, z and w name every part of a vector","instead":"nothing"},
 {"list":"instance@1.proto.as","closed":"determinism","reopens_if":"a logic array holds a value type none of the seven is","instead":"leave `as` out to read the array as its own type"},

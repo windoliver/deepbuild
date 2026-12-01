@@ -2366,13 +2366,13 @@
           "spec": "^2.0.1",
           "why": "Issue #503: our own AAC-LC and HE-AAC decoder in the decode worker, pure Rust, in place of AudioToolbox."
         },
-        "opus-rs": {
-          "spec": "^0.1.42",
-          "why": "Issue #503: our own Opus decoder, a port of the reference decoder's float form, built without std so its math runs through libm."
+        "opuscule": {
+          "spec": "^0.2.2",
+          "why": "Issue #503: our own Opus decoder, a port of the reference decoder's float form, built without std so its math runs through libm. Issue #294: this port holds no code written for one processor, so the decode worker and the web player decode a file to the same samples."
         },
         "libm": {
           "spec": "^0.2.16",
-          "why": "Issue #503: Opus's output gain through the same pinned libm as opus-rs's math, so a decode is equal on every platform."
+          "why": "Issue #503: Opus's output gain through the same pinned libm as opuscule's math, so a decode is equal on every platform."
         },
         "deep-catalog": {
           "spec": "* path=../deep-catalog",
@@ -3121,6 +3121,22 @@
         "wasmparser": {
           "spec": "=0.263.0",
           "why": "Issue #533's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "crates/deep-player-sound/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #294: the mix the app makes of a piece's sound, which the web player's sound module runs in the page and in its audio worklet."
+        },
+        "deep-codecs": {
+          "spec": "* path=../deep-codecs",
+          "why": "Issue #294: the decode worker's own decoders, built for wasm32, so the player decodes a sound file to the samples the app does."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #294: the sound module's calls and replies as JSON; already in the tree."
         }
       }
     },
