@@ -246,7 +246,7 @@ export function writeRejected(dir: string, rejected: Obj): void {
 }
 
 /** The tools and agents deep-hook reads (#1893), as the hub lists them from the facts. */
-export type Tables = { tools: Obj; agents: Obj };
+type Tables = { tools: Obj; agents: Obj };
 
 /** Writes the tools and agents the facts list into `<dir>/rules.json` (#1893), keeping every other member, when they changed. */
 export function writeTables(dir: string, tables: Tables): void {

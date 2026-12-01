@@ -470,30 +470,15 @@ fn heavy_call(
     called: Option<&matcher::Call>,
     plant: Option<&str>,
 ) -> Option<(heavy::Hit, String)> {
-    let Some(Value::String(tool)) = member(payload, "tool_name") else {
-        return None;
-    };
-    if tool != "Bash" && tool != "bash" {
-        return None;
-    }
-    let Some(Value::String(command)) =
-        member(payload, "tool_input").and_then(|i| member(i, "command"))
-    else {
-        return None;
-    };
+    // A shell tool's call, by the tools table (#1893): the call read its command.
+    let command = called?.command.clone()?;
     let cwd = match member(payload, "cwd") {
         Some(Value::String(cwd)) if Path::new(cwd).is_absolute() => Some(PathBuf::from(cwd)),
         _ => None,
     };
     // The call the rules were matched on read this same line, in this folder and home: its runs serve.
-    let hit = match called.filter(|call| call.command.as_deref() == Some(command.as_str())) {
-        Some(call) => heavy::matched_in(&call.runs, command, cwd.as_deref(), plant),
-        None => {
-            let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
-            heavy::matched(command, cwd.as_deref(), &home, plant)
-        }
-    };
-    hit.map(|hit| (hit, command.clone()))
+    let hit = heavy::matched_in(&called?.runs, &command, cwd.as_deref(), plant);
+    hit.map(|hit| (hit, command))
 }
 
 /// `deep-hook peer`: the PID of the process at the other end of the Unix socket on stdin, by the OS's peer
@@ -1295,8 +1280,8 @@ fn forward(agent: &str, event: &str) -> ExitCode {
 
 /// A heavy call's decision with the hub up but late, as the agents table says for the caller: rewritten into its `deep
 /// lease` form for an agent whose calls can be rewritten (Claude Code), denied once with that form for one whose calls
-/// can't (Codex); any other runs as
-/// written. A call already in its leased form is let through, unless the planted wrong program for AC2 denies it again.
+/// can't (Codex); any other runs as written. A call already in its leased form is let through, unless the planted
+/// wrong program for AC2 denies it again.
 fn leased_alone(
     late: Option<&str>,
     payload: Option<&Value>,

@@ -182,8 +182,8 @@ impl Call {
         home: &Path,
         hub: &Path,
     ) -> Call {
-        let shell_tool = tool == "Bash" || tool == "bash";
-        let runs = match command.filter(|_| shell_tool) {
+        // A shell tool is one whose command the tools table names (#1893): only its calls carry a command.
+        let runs = match command {
             Some(line) => shell::runs(line, cwd, home),
             None => Vec::new(),
         };
@@ -245,7 +245,7 @@ impl Call {
             by.1.resize(reads.len(), Some((k, false)));
         }
         Call {
-            command: command.filter(|_| shell_tool).map(str::to_string),
+            command: command.map(str::to_string),
             runs,
             writes,
             reads,
