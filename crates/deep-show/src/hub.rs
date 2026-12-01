@@ -724,8 +724,8 @@ pub(crate) mod presented;
 mod revise;
 pub use call::*;
 use pack_order::required_first;
-use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
+use planted::{machine_factor, read_programs};
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
@@ -886,22 +886,6 @@ pub enum PressPhase {
     Down,
     Up,
     Repeat,
-}
-
-/// The planted check's coefficients for `machine` (the hub's, or this one's): the reference
-/// Mac's on a Mac of `reference-macs.json`, `scripts/benchmark.mjs`'s list, and scaled anywhere else.
-fn machine_factor(machine: Option<&Map<String, Value>>) -> f64 {
-    let model = match machine.and_then(|m| m.get("model")).and_then(Value::as_str) {
-        Some(m) => m.to_string(),
-        None => std::process::Command::new("sysctl")
-            .args(["-n", "hw.model"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default(),
-    };
-    let macs = include_str!("../reference-macs.json");
-    let macs: Vec<String> = serde_json::from_str(macs).expect("the reference Macs' list parses");
-    [1.6, 1.0][usize::from(macs.contains(&model))]
 }
 
 /// The look render-back draws in: the shipped clean look, light.
