@@ -96,9 +96,10 @@ try {
       // The version from the lock's path, so the build never asks a system git to describe itself.
       writeFileSync(join(src, 'version'), `${/git-([\d.]+)\.tar/.exec(source.row.path)[1]}\n`);
       const partial = `${built}.${process.pid}`;
+      const systemBuildEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CPATH|C_INCLUDE_PATH|CPLUS_INCLUDE_PATH|OBJC_INCLUDE_PATH|LIBRARY_PATH|CFLAGS|CPPFLAGS|LDFLAGS|LIBS|PKG_CONFIG_PATH|PKG_CONFIG_LIBDIR|DYLD_[A-Z_]+|MAKEFLAGS|MFLAGS)$/.test(k))), PATH: '/usr/bin:/bin:/usr/sbin:/sbin' };
       run('make', [`-j${cpus().length}`, 'prefix=/', `DESTDIR=${partial}`, 'RUNTIME_PREFIX=YesPlease', 'NO_RUST=YesPlease', 'NO_HOMEBREW=YesPlease',
         'NO_FINK=YesPlease', 'NO_DARWIN_PORTS=YesPlease', 'NO_GETTEXT=YesPlease', 'NO_PERL=YesPlease', 'NO_PYTHON=YesPlease', 'NO_TCLTK=YesPlease',
-        'NO_EXPAT=YesPlease', 'INSTALL_SYMLINKS=YesPlease', 'SKIP_DASHED_BUILT_INS=YesPlease', 'install'], { cwd: src });
+        'NO_EXPAT=YesPlease', 'INSTALL_SYMLINKS=YesPlease', 'SKIP_DASHED_BUILT_INS=YesPlease', 'install'], { cwd: src, env: systemBuildEnv });
       cpSync(join(src, 'COPYING'), join(partial, 'COPYING'));
       rmSync(built, { recursive: true, force: true });
       renameSync(partial, built);
