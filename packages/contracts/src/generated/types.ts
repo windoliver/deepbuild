@@ -10150,6 +10150,64 @@ export interface McpToolsListedV3 {
   evidence?: Array<string>;
 }
 
+/** mcp.tools_listed@4 */
+export interface McpToolsListedV4 {
+  v: 4;
+  id: string;
+  kind: "mcp.tools_listed";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    server: string;
+    scope: "user" | "local" | "project" | "codex" | "pi";
+    version: string | null;
+    tools: Array<{
+      name: string;
+      digest: string;
+      hints: unknown;
+      tool: string;
+    }>;
+    instructions: string | null;
+    unread?: string;
+    held?: {
+      ask: string;
+      tools: Array<string>;
+    };
+    limit?: {
+      client: string | null;
+      client_version: string | null;
+      from: string;
+      result: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error_cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+    };
+    handshake?: boolean;
+  };
+  evidence?: Array<string>;
+}
+
 /** merge.dry_run@1 */
 export interface MergeDryRun {
   v: 1;
