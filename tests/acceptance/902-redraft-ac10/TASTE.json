@@ -1,0 +1,23 @@
+{
+  "issue": 902,
+  "criterion": "#902.358e9a2c",
+  "verdict": "looks_right",
+  "who": "the implementing agent of #902, on the owner's delegation of taste calls (AGENTS.md, Delivery); the owner overrules it by reopening",
+  "when": "2026-11-30T23:50:31Z",
+  "screenshots": {
+    "gear-20.png": "b960551ee90dd3c0077ff2728aab803f1a8911700331ffbe559db825eafc18ee",
+    "gear-pair-18-36.png": "75567bd50e626b03c40ee62e6dd75cadb913c63320605562571e8f005c35fe74",
+    "cam-flat-follower.png": "2b97da92b2b62033d6404b63f05e59472b6028a401cae110d2a89165e320ec6a"
+  },
+  "recordings": {
+    "gears-turning.apng": "6e137630e8bc03151e91a6da52de33627ab81af76ac1cdb372a46e9a36e83cf6",
+    "cam-turning.apng": "12dfc7dce7b1fda9d4530961b75b03c2e38a600452f795c8dcfb5abe88ff9f06"
+  },
+  "note": "Looked at the three stills and at frames 7, 45 and 95 of gears-turning.apng and 0, 30, 50 and 90 of cam-turning.apng, drawn by render-back from this run on a Mac17,10 under load. gear-20.png reads as a 20-tooth spur gear with curved flanks, seen a little off its axis. gear-pair-18-36.png shows the two gears in mesh, a pinion tooth in a wheel space; in the recording's frames the teeth stay interleaved with none drawn through another. cam-flat-follower.png shows the lobe's long side down on the follower's plate at the top of its rise, and in the recording the plate goes down and comes back with the lobe and stays on it. What is plain, and the helpers' choice rather than the pack's: one flat accent color with no light, and a camera aimed at the pinion, so the wheel reaches the right edge of the frame.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}

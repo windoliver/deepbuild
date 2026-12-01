@@ -38,6 +38,14 @@ impl Hub<'_> {
         (kinds.any(|k| resolved.recipe(k).is_some())).then(|| self.drawing_form(doc).0)
     }
 
+    pub(crate) fn draws_3d(&self, doc: &Value) -> bool {
+        let in_3d = deep_canvas_scene3d::scene::has_3d;
+        in_3d(doc)
+            || self
+                .expanded3d(doc)
+                .is_some_and(|expanded| in_3d(&expanded))
+    }
+
     /// `doc` at `t` on a frame of `size`, evaluated with its assets, its maps' texels and its
     /// pictures, in the look it names and with the post stage it draws through (#1719).
     pub(crate) fn evaluate3d(
