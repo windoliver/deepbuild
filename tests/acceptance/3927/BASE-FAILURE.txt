@@ -1,0 +1,92 @@
+# #3927's suite on the base 2d8281c90 (merge base; head f718d57e8 = base + this suite only), on the Spark (Linux, 20 cores), node v24.22.0, 2026-12-01 UTC.
+# Each file ran once, alone, by the README's command without the throttle prefix (the run itself held a throttle grant):
+#   node --test --test-reporter=spec tests/acceptance/3927/<file>
+# deep-hook built with cargo build --locked -p deep-hook; no plant. Paths: the checkout <checkout>, a test's temporary folder <tmp>.
+# 4 tests, 4 fail, each at an assertion of the suite's own.
+
+## ac1-deadline.test.mjs
+✖ #3927.259bd1eb a call to a hung canvas core reads helper_timeout once its configured deadline passes, and every call waiting behind it is rejected (15764.222928ms)
+✖ #3927.259bd1eb the hub stops the hung canvas core by its process ID, and the next call goes to a fresh core (15005.943361ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 31046.469669
+
+✖ failing tests:
+
+test at tests/acceptance/3927/ac1-deadline.test.mjs:22:1
+✖ #3927.259bd1eb a call to a hung canvas core reads helper_timeout once its configured deadline passes, and every call waiting behind it is rejected (15764.222928ms)
+  AssertionError [ERR_ASSERTION]: call two must be refused with helper_timeout once its 2000 ms deadline passes; it received no answer in 15 s (core 3254988 read call two's line and printed nothing more, with DEEP_HUB_TEST_CANVAS_DEADLINE_MS=2000)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3927/ac1-deadline.test.mjs:25:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3927/ac1-deadline.test.mjs:32:1
+✖ #3927.259bd1eb the hub stops the hung canvas core by its process ID, and the next call goes to a fresh core (15005.943361ms)
+  AssertionError [ERR_ASSERTION]: core 3254988 still ran 15 s after call two was made: the hub did not stop the hung core (core 3254988 read call two's line and printed nothing more, with DEEP_HUB_TEST_CANVAS_DEADLINE_MS=2000)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3927/ac1-deadline.test.mjs:36:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+## ac2-newest-wins.test.mjs
+✖ #3927.8569458d when session A submits 8 rapid revisions on one document, its older queued revisions are superseded by its newest (16346.849679ms)
+✖ #3927.8569458d while session A submits 8 rapid revisions on one document and session B submits 1, session B is not delayed behind all 8 (1.487809ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16985.862846
+
+✖ failing tests:
+
+test at tests/acceptance/3927/ac2-newest-wins.test.mjs:49:1
+✖ #3927.8569458d when session A submits 8 rapid revisions on one document, its older queued revisions are superseded by its newest (16346.849679ms)
+  AssertionError [ERR_ASSERTION]: A2, queued behind A1 with A8 after it, reached the canvas core: it was not superseded (session A sent A1, A2, A3, A4, A5, A6, A7, A8 on one document while the canvas core held A1's answer, then session B sent B1; the cores read, in order: A0, B0, A1, A2, A3, A4, A5, A6, A7, A8, B1)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3927/ac2-newest-wins.test.mjs:54:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3927/ac2-newest-wins.test.mjs:62:1
+✖ #3927.8569458d while session A submits 8 rapid revisions on one document and session B submits 1, session B is not delayed behind all 8 (1.487809ms)
+  AssertionError [ERR_ASSERTION]: the canvas core read B1 only after all 8 of session A's revisions, A1, A2, A3, A4, A5, A6, A7, A8: session B was delayed behind them all (session A sent A1, A2, A3, A4, A5, A6, A7, A8 on one document while the canvas core held A1's answer, then session B sent B1; the cores read, in order: A0, B0, A1, A2, A3, A4, A5, A6, A7, A8, B1)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3927/ac2-newest-wins.test.mjs:70:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
