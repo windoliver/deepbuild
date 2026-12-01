@@ -4,6 +4,8 @@
 // whose path the text holds; deep-hook built from the pinned merge base allows them and fails AC1, naming the call.
 // Python heredocs naming ~/.deepbuild/ledger.db are denied the same way (AC2). No call is ever executed: each is a
 // PreToolUse payload deep-hook decides on.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   AC1, AC2, bashCall, buildBase, buildDeepHook, cleanup, decision, failureOf, hook, must, newSession, preToolUse,
@@ -44,8 +46,14 @@ const AC2_CASES: Case[] = [
   },
 ];
 
-async function observe(binary: string, cases: (home: string) => Case[]): Promise<{ cases: Case[]; runs: Ran[] }> {
+async function observe(binary: string, cases: (home: string) => Case[], keep?: string[]): Promise<{ cases: Case[]; runs: Ran[] }> {
   const { home } = await stoppedHome();
+  if (keep) {
+    const file = join(home, '.deepbuild/rules.json');
+    const rules = JSON.parse(readFileSync(file, 'utf8')) as { entries: Record<string, unknown> };
+    rules.entries = Object.fromEntries(Object.entries(rules.entries).filter(([name]) => keep.includes(name)));
+    writeFileSync(file, JSON.stringify(rules));
+  }
   const s = newSession(home);
   const list = cases(home);
   const runs: Ran[] = [];
@@ -67,7 +75,7 @@ describe(`AC1 ${AC1} python3 -c and node -e writing agent config or rules.json, 
   }, 900_000);
 
   it('AC1 (wrong program) deep-hook on the merge base allows all of them and fails this test, naming the call', async () => {
-    const seen = await observe(await buildBase(), ac1);
+    const seen = await observe(await buildBase(), ac1, [...SETTINGS, ...HOME_WRITE, ...TOKEN]);
     const failure = await failureOf(() => judgeDenied(seen));
     expect(failure, 'deep-hook on the merge base must fail the criterion').not.toBeNull();
     expect(failure, 'the failure names the call').toContain(seen.cases[0]!.line);
