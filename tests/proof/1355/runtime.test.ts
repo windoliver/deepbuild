@@ -73,7 +73,7 @@ describe('#1355 the runtime folder the app ships on Windows', () => {
     expect(laid.status, `scripts/app-folder.mjs lays the app out with its runtime folder: ${tilde(laid.stderr).slice(-600)}`).toBe(0);
     const app = join(folder, 'deep-app.exe');
     const { importsOf, VISUAL_CPP_RUNTIME } = await import(pathToFileURL(join(REPO, 'scripts', 'pe-imports.mjs')).href) as { importsOf(file: string): string[]; VISUAL_CPP_RUNTIME: RegExp };
-    const shipped = ['deep-app.exe', join('runtime', 'bin', 'deep-hook.exe'), join('runtime', 'runtime', 'node.exe'), join('runtime', 'packages', 'supervisor', 'dist', 'helper.exe')];
+    const shipped = ['deep-app.exe', 'deep-panel-host.exe', join('runtime', 'bin', 'deep-hook.exe'), join('runtime', 'runtime', 'node.exe'), join('runtime', 'packages', 'supervisor', 'dist', 'helper.exe')];
     expect(shipped.map((program) => [program, importsOf(join(folder, program)).length > 0, importsOf(join(folder, program)).filter((library) => VISUAL_CPP_RUNTIME.test(library))]), 'each program the folder ships links only what Windows itself has: no Visual C++ runtime library, which comes with developer tools').toEqual(shipped.map((program) => [program, true, []]));
     const task = `DeepBuild proof ${process.pid}`;
     tasks.push(task);

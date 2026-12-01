@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importsOf, VISUAL_CPP_RUNTIME } from './pe-imports.mjs';
 
@@ -15,18 +15,21 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const [runtime, out = join(REPO, 'target', 'DeepBuild')] = process.argv.slice(2).map((folder) => resolve(folder));
 const launcher = join('bin', 'deep.cmd');
 if (runtime && !existsSync(join(runtime, launcher))) fail(`${runtime} is no runtime folder: it has no ${launcher}; run node scripts/app-runtime.mjs`);
-const laidOutBefore = ['deep-app.exe', 'runtime'];
+const PROGRAMS = ['deep-app', 'deep-panel-host'];
+const laidOutBefore = [...PROGRAMS.map((name) => `${name}.exe`), 'runtime'];
 const strangers = existsSync(out) ? readdirSync(out).filter((name) => !laidOutBefore.includes(name)) : [];
 if (strangers.length) fail(`${out} holds ${strangers.join(', ')}, which this didn't put there; name an empty folder`);
 
-const built = spawnSync('cargo', ['build', '--quiet', '--locked', '-p', 'deep-app', '--bin', 'deep-app'], { cwd: REPO, stdio: ['ignore', 'inherit', 'inherit'] });
-if (built.status !== 0) fail('cargo could not build deep-app');
-const program = join(REPO, 'target', 'debug', 'deep-app.exe');
-const needs = importsOf(program).filter((library) => VISUAL_CPP_RUNTIME.test(library));
-if (needs.length) fail(`deep-app.exe links ${needs.join(', ')}, which a clean Windows doesn't have`);
+const built = spawnSync('cargo', ['build', '--quiet', '--locked', ...PROGRAMS.flatMap((name) => ['-p', name, '--bin', name])], { cwd: REPO, stdio: ['ignore', 'inherit', 'inherit'] });
+if (built.status !== 0) fail(`cargo could not build ${PROGRAMS.join(' and ')}`);
+const programs = PROGRAMS.map((name) => join(REPO, 'target', 'debug', `${name}.exe`));
+for (const program of programs) {
+  const needs = importsOf(program).filter((library) => VISUAL_CPP_RUNTIME.test(library));
+  if (needs.length) fail(`${program} links ${needs.join(', ')}, which a clean Windows doesn't have`);
+}
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-cpSync(program, join(out, 'deep-app.exe'));
+for (const program of programs) cpSync(program, join(out, basename(program)));
 if (runtime) cpSync(runtime, join(out, 'runtime'), { recursive: true });
 console.log(out);
