@@ -146,7 +146,6 @@ const naming = (rows, tool) => rows.filter((r) => r.mcp.includes(`\`${tool}\``))
 const CRAFT = JSON.parse(readFileSync(join(ROOT, 'crates/deep-canvas/src/craft.json'), 'utf8'));
 /** The installed guide that states each craft@1 check (#2697), as the gallery index names it. */
 const CRAFT_GUIDE = 'craft';
-/** The one line both skills give craft checks (#3519); scripts/canvas-skill.mjs imports it, so the two can't drift. */
 export const CRAFT_LINE = `A film's brief names the craft checks it wants, which hold it to the brief's thresholds and never pass it on their own; before its first render, read each one's description, thresholds and fix in the guide \`${CRAFT_GUIDE}\` with deep_kinds.`;
 
 /** The craft guide: each craft@1 check in its own words, read with deep_kinds by a session that works on a film. */
