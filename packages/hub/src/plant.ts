@@ -12,6 +12,7 @@ export type Plant =
   // #1330's: a start with no approval on the record, a start with no sandbox, a sandbox setting that leaves the agent's
   // way out open, and a sandbox that cuts the hub's socket.
   | 'starts-without-approval' | 'starts-without-sandbox' | 'sandbox-way-out-open' | 'sandbox-cuts-hub-socket'
+  | 'restores-chords-then-loads' | 'first-failed-unload-ends-close' | 'stop-without-deadline' | 'keeps-failed-leases'
   // #1883's: a start that records folder trust by renaming over the config path, which replaces a link with a file.
   | 'trust-renames-over-link'
   // #1666's: a started session's sandbox that leaves its worktree's git folder closed, and one that opens the repo's
@@ -440,7 +441,7 @@ const PLANTS: readonly string[] = [
   'failures-never-cleared',
   'whose-running-sessions-only',
   'reads-files-at-start-only',
-  'unwired-method',
+  'unwired-method', 'restores-chords-then-loads', 'first-failed-unload-ends-close', 'stop-without-deadline', 'keeps-failed-leases',
   'mcp-loads-hub', 'waiter-keeps-transcript', 'sessions-no-memory-read',
   'repeat-reaches-you',
   'deep-wait-polls', 'stop-answers-waiting',

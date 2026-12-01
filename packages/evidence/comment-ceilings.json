@@ -1,0 +1,23 @@
+{
+  "packages/evidence/build-patterns.mjs": 3,
+  "packages/evidence/src/continuation.ts": 1,
+  "packages/evidence/src/digest-worker.ts": 1,
+  "packages/evidence/src/digest.ts": 3,
+  "packages/evidence/src/fields.ts": 165,
+  "packages/evidence/src/index.ts": 73,
+  "packages/evidence/src/intake.ts": 6,
+  "packages/evidence/src/patterns.ts": 2,
+  "packages/evidence/src/records.ts": 21,
+  "packages/evidence/src/scrub.ts": 46,
+  "packages/evidence/src/scrubbing.ts": 4,
+  "packages/evidence/test/evidence.test.ts": 57,
+  "packages/evidence/test/parts-resume.test.ts": 3,
+  "packages/evidence/test/parts.test.ts": 1,
+  "packages/evidence/test/records.test.ts": 4,
+  "packages/evidence/test/scrub-prefix.test.ts": 1,
+  "packages/evidence/test/scrub-rewind.test.ts": 1,
+  "packages/evidence/test/sync-gone.test.ts": 1,
+  "packages/evidence/test/sync-journal.test.ts": 4,
+  "packages/evidence/test/sync-parts.test.ts": 2,
+  "packages/evidence/test/webm.test.ts": 3
+}
