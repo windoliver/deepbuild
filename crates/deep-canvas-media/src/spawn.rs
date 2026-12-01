@@ -40,6 +40,7 @@ pub struct Plan {
     /// The round robin by hash moves past the level's previous take; `false` is `none`, and the
     /// planted twin that picks by hash alone.
     pub round_robin: bool,
+    pub materials: Vec<Option<usize>>,
     pub ends: Option<Ends>,
 }
 
@@ -62,6 +63,7 @@ pub struct Occ {
     pub distance: f64,
     /// #155: its level from the spawn's `variant` (1 for none), clamped to the levels there are.
     pub level: usize,
+    pub material: Option<usize>,
     /// #155: its voice's length from the spawn's `span`, never past the template's.
     pub span: Option<i64>,
     pub row: usize,
@@ -257,11 +259,20 @@ impl<'a> Fold<'a> {
             return None;
         }
         let (mut level, mut take) = (0, 0);
+        let of_its_material = |template: &usize| match (o.material, p.materials.get(*template)) {
+            (Some(tagged), Some(Some(made_of))) => tagged == *made_of,
+            _ => true,
+        };
+        if !(0..p.weights.len().max(1)).any(|t| of_its_material(&t)) {
+            return None;
+        }
         let template = if p.pick == Pick::ByVariant && !p.levels.is_empty() {
             // The level's takes; the round robin starts from the hash mod n and moves to the next
             // take when it would repeat the level's previous one.
             level = o.level.clamp(1, p.levels.len());
-            let takes = &p.levels[level - 1];
+            let takes: Vec<usize> = (p.levels[level - 1].iter().copied())
+                .filter(of_its_material)
+                .collect();
             let n = takes.len().max(1);
             take = ((draw(&p.seed, &p.id, i, 0) * n as f64) as usize).min(n - 1);
             if p.round_robin && n > 1 && self.taken[level - 1] == Some(take) {
@@ -274,7 +285,10 @@ impl<'a> Fold<'a> {
             let skip = (p.pick == Pick::NoRepeat && p.weights.len() > 1)
                 .then_some(self.prev)
                 .flatten();
-            weighted(&p.weights, draw(&p.seed, &p.id, i, 0), skip)
+            let open: Vec<f64> = (p.weights.iter().enumerate())
+                .map(|(t, w)| if of_its_material(&t) { *w } else { 0.0 })
+                .collect();
+            weighted(&open, draw(&p.seed, &p.id, i, 0), skip)
         };
         let whole = span(template);
         let enter = match enter {
@@ -350,6 +364,7 @@ mod tests {
             gain: 1.0,
             distance: 0.0,
             level: 1,
+            material: None,
             span: None,
             row: 0,
             fade: 0,
@@ -367,6 +382,7 @@ mod tests {
             steal: Steal::Oldest,
             levels: Vec::new(),
             round_robin: true,
+            materials: Vec::new(),
             ends: None,
         }
     }
