@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MINUTE, NODE, REPO, blocked, built, cleanup, makeWorld, own, parsed, requireOwnHome, requireWindows, tilde, type World } from '../../acceptance/1355/helpers.ts';
@@ -88,5 +88,39 @@ describe('#1355 the runtime folder the app ships on Windows', () => {
     expect(setUp.status, `deep-app --set-up exits 0: ${tilde(setUp.stderr).slice(-800)}`).toBe(0);
     expect(setUp.stdout.trim(), 'it prints the line setup ends with').toMatch(/^Claude Code is installed with its maker's own installer\..*the hub starts at login\.$/);
     expect(hub, 'the hub of the installed version answers').toBeGreaterThan(0);
+  }, 30 * MINUTE);
+
+  it("#1355 on an account whose name has a space, setup from the runtime folder finishes, the hub its logon task starts answers, and the status line's forwarder is a line PowerShell and Git Bash both run", async () => {
+    requireWindows();
+    const w = makeWorld();
+    await requireOwnHome(w);
+    const runtime = laidOutRuntime(w);
+    const home = join(w.dir, 'Ada Lovelace');
+    const local = join(home, 'AppData', 'Local');
+    mkdirSync(local, { recursive: true });
+    const task = `DeepBuild proof ${process.pid}`;
+    tasks.push(task);
+    const installer = join(w.dir, 'installer.ps1');
+    writeFileSync(installer, ["$bin = Join-Path $env:USERPROFILE '.local/bin'", 'New-Item -ItemType Directory -Force -Path $bin | Out-Null', "Copy-Item -Path $env:DH1355_STAND_IN -Destination (Join-Path $bin 'claude.exe')"].join(NEWLINE));
+    const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64url');
+    writeFileSync(join(w.dir, 'enroll'), 'console.log(JSON.stringify({ public_key: process.env.DH1355_PUBLIC_KEY }));');
+    const env = withNoNodeOfTheMachine(w, { HOME: home, USERPROFILE: home, HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2), LOCALAPPDATA: local, APPDATA: join(home, 'AppData', 'Roaming'), DEEP_HUB_LAUNCHER: registersTheTaskUnderATestsOwnName(w), DH1355_TASK: task, DEEP_HUB_TEST_INSTALLER: installer, DH1355_STAND_IN: built(w, 'no-proof'), DEEP_HUB_TEST_HELLO: NODE, DH1355_PUBLIC_KEY: key });
+    const setup = deepOf(runtime, ['setup'], env, w.dir);
+    const current = join(local, 'DeepBuild', 'versions', 'current');
+    const status = deepOf(current, ['hub', 'status'], env, w.dir);
+    const hub = status.status === 0 ? Number(parsed(status.stdout.trim())?.pid) : undefined;
+    if (hub) own(hub);
+    expect(setup.status, `setup from the runtime folder exits 0: ${tilde(setup.stderr).slice(-800)}`).toBe(0);
+    expect(hub, 'the hub the logon task started answers').toBeGreaterThan(0);
+    const line = (JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8')) as { statusLine: { command: string } }).statusLine.command;
+    expect(line, 'the forwarder is named from the home, with no space and no quote in it').toBe('~/AppData/Local/DeepBuild/versions/current/bin/deep-hook.exe statusline');
+    const handed = JSON.stringify({ session_id: 'a-session', cwd: w.dir });
+    const ran = (shell: string, args: string[]) => spawnSync(shell, [...args, line], { env, cwd: w.dir, input: handed, encoding: 'utf8', windowsHide: true, timeout: MINUTE });
+    const powershell = ran(join(SYSTEM, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command']);
+    expect([powershell.status, tilde(powershell.stderr).trim()], 'PowerShell runs the line').toEqual([0, '']);
+    const gitIsIn = env.PATH!.split(';').at(-1)!;
+    const bash = [dirname(gitIsIn), dirname(dirname(gitIsIn))].map((git) => join(git, 'bin', 'bash.exe')).find((file) => existsSync(file));
+    if (!bash) blocked('this machine has no Git Bash beside its git, so only PowerShell ran the line');
+    expect(ran(bash!, ['-c']).status, 'Git Bash runs the line').toBe(0);
   }, 30 * MINUTE);
 });
