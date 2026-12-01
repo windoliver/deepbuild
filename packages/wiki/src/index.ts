@@ -190,16 +190,16 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
     return keys.length > 0 && ((await record.raw(`SELECT 1 FROM decisions WHERE state = 'active' AND key IN (${keys.map(() => '?').join(', ')})`, keys)) as unknown[]).length > 0;
   }
 
-  async function readersOf(checked: readonly Checked[]): Promise<string[]> {
-    const readers = new Set<string>();
+  async function readersOf(checked: readonly Checked[]): Promise<Map<string, Checked[]>> {
+    const readers = new Map<string, Checked[]>();
     for (const s of checked) {
       const session = 'at' in s.kept ? /^session:([0-9A-Za-z]+)#/.exec(s.kept.at)?.[1] : undefined;
-      if (!session) return [];
+      if (!session) return new Map();
       const [row] = (await record.raw(PERSONAL_READER, [session, session, session])) as { scope: string }[];
-      if (!row) return [];
-      readers.add(row.scope);
+      if (!row) return new Map();
+      readers.set(row.scope, [...(readers.get(row.scope) ?? []), s]);
     }
-    return [...readers];
+    return readers;
   }
 
   async function learnOne(c: Candidate): Promise<string | undefined> {
@@ -216,25 +216,29 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
       if (typeof held === 'string') return held;
       checked.push(held);
     }
-    const readers = c.scope.startsWith('repo:') ? await readersOf(checked) : [];
-    if (readers.length) c = { ...c, scope: readers[0]! };
+    const readers = c.scope.startsWith('repo:') ? await readersOf(checked) : new Map<string, Checked[]>();
+    const first = [...readers.keys()][0];
+    const own = first ? readers.get(first)! : checked;
+    if (first) c = { ...c, scope: first };
     const text = withoutQueries(c.text.replace(/\s+/g, ' ').trim());
-    let known = checked.map((s) => s.known).sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b))[0]!;
+    let known = own.map((s) => s.known).sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b))[0]!;
     // Each exact key the claim states is in one of its quotes, or the claim is inferred, whatever its sources.
-    const missing = o.plant === 'quote-present-only' ? [] : keysOf(text).filter((key) => !checked.some((s) => holdsKey(s.kept.quote, key)));
+    const missing = o.plant === 'quote-present-only' ? [] : keysOf(text).filter((key) => !own.some((s) => holdsKey(s.kept.quote, key)));
     if (missing.length && RANK.indexOf(known) < RANK.indexOf('inferred')) known = 'inferred';
     // Two files of the same bytes are two sources: each agent's own copy says it.
-    const distinct = new Map(checked.map((s) => ['at' in s.kept ? `${s.kept.at} ${s.kept.file ?? ''}` : `${s.kept.repo}:${s.kept.path}@${s.kept.commit}`, s]));
+    const distinct = new Map(own.map((s) => ['at' in s.kept ? `${s.kept.at} ${s.kept.file ?? ''}` : `${s.kept.repo}:${s.kept.path}@${s.kept.commit}`, s]));
     const line = render(text, { id: c.id, known, proof: distinct.size, sources: [...distinct.values()].map((s) => s.kept), seen: new Date(now()).toISOString() });
     const old = c.supersedes ? await newest(c.supersedes) : undefined;
+    if (first && old && !PERSONAL.test(old.scope)) return `${old.target} is the project's, and a claim no source the project reads stands on never replaces it`;
     const evidence = [...distinct.values()].flatMap((s) => s.evidence);
     const applied_by = c.scope.startsWith('session:') ? 'rule:localfirst' : 'rule:install';
     const made = await apply(CORE, { target: claim, diff: `+ ${line}`, evidence, scope: c.scope, applied_by, supersedes: old?.handle ?? null });
     if (made.refused) return made.refused;
     // The repo's page goes into its start slice, but never a claim resting only on outside content.
     const repo = /^repos\/([0-9A-Za-z]+)$/.exec(c.page)?.[1];
-    if (repo && known !== 'outside' && readers.length) {
-      for (const reader of readers) await apply(CORE, { target: `slice:${c.page}`, diff: `+ ${text}${INFERRED}`, evidence, scope: reader, applied_by, supersedes: null });
+    if (repo && known !== 'outside' && first) {
+      const held = old?.target.startsWith(`wiki:${c.page}#`) ? parseClaimLine(old.diff.slice(2))?.text : undefined;
+      for (const [reader, theirs] of readers) await apply(CORE, { target: `slice:${c.page}`, diff: [...(held !== undefined ? [`- ${held}${INFERRED}`] : []), `+ ${text}${INFERRED}`].join('\n'), evidence: theirs.flatMap((s) => s.evidence), scope: reader, applied_by, supersedes: null });
     } else if (repo && known !== 'outside') {
       const held = old?.target.startsWith(`wiki:${c.page}#`) ? parseClaimLine(old.diff.slice(2))?.text : undefined;
       const was = held !== undefined && PERSONAL.test(old!.scope) ? `${held}${INFERRED}` : held;
@@ -322,7 +326,7 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
    * your decision now says what the slice holds about it.
    */
   async function unslice(connection: Connection, page: string, claim: string): Promise<void> {
-    const added = new Set((await wordings(claim)).map((text) => `+ ${text}`));
+    const added = new Set((await wordings(claim)).flatMap((text) => [`+ ${text}`, `+ ${text}${INFERRED}`]));
     const rows = (await record.raw(`SELECT id, diff FROM learned_layer WHERE target = ? AND layer = 'learned' AND state = 'applied' AND kind IN ('learn.applied', 'learn.widened') ORDER BY log_pos DESC`, [`slice:${page}`])) as { id: string; diff: string }[];
     for (const row of rows) if (row.diff.split('\n').some((line) => added.has(line))) await record.rollBack(connection, { change: row.id });
   }
@@ -330,7 +334,8 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
   /** A line you removed: your decision says it isn't so, and the claim leaves the wiki. */
   async function removeClaim(connection: Connection, row: Row): Promise<string> {
     await unslice(connection, row.page, row.target);
-    const decision = await decide(connection, `no: ${parseClaimLine(row.diff.slice(2))!.text}`, row.scope, row.target);
+    const at = PERSONAL.test(row.scope) ? (JSON.parse(row.evidence) as { at: string }[]).map((e) => /^session:[0-9A-Za-z]+/.exec(e.at)?.[0]).find((x) => x !== undefined) : undefined;
+    const decision = await decide(connection, `no: ${parseClaimLine(row.diff.slice(2))!.text}`, at ?? row.scope, row.target);
     // Every learning of it, newest first: rolling back only the newest would put an older one back in force.
     const held = (await record.raw(`SELECT id FROM learned_layer WHERE target = ? AND layer = 'learned' AND state = 'applied' AND kind IN ('learn.applied', 'learn.widened') ORDER BY log_pos DESC`, [row.target])) as { id: string }[];
     for (const { id } of held) await record.rollBack(connection, { change: id });
@@ -350,7 +355,7 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
         if (parsed && typeof parsed.record.id === 'string') onPage.set(parsed.record.id, parsed.text);
         else added.push(line.replace(/^[-*] /, '').trim());
       }
-      for (const row of rows.filter((r) => r.page === page && r.state === 'in force')) {
+      for (const row of rows.filter((r) => r.page === page && r.state === 'in force' && !PERSONAL.test(r.scope))) {
         const was = parseClaimLine(row.diff.slice(2))!.text;
         const is = onPage.get(row.target.slice(row.target.indexOf('#') + 1));
         if (is === was) continue;

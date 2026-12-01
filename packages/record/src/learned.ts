@@ -169,14 +169,15 @@ function projectsOf(db: Db, evidence: readonly Quote[]): Set<string> | undefined
   return projects.size ? projects : undefined;
 }
 
-export const PERSONAL_READER = `SELECT a.scope AS scope FROM events a WHERE a.kind = 'transcript.archived' AND replace(replace(json_extract(a.data, '$.session'), 'session:', ''), '-', '') = ? AND a.scope NOT LIKE 'repo:%'
-  AND EXISTS (SELECT 1 FROM events s WHERE s.session_id = ? AND s.kind = 'session.start' AND s.scope LIKE 'repo:%')
+export const PERSONAL_READER = `SELECT CASE s.actor WHEN 'you' THEN 'you' ELSE 'person:' || s.actor END AS scope FROM events s
+  WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? AND s.scope LIKE 'repo:%'
+  AND EXISTS (SELECT 1 FROM events a WHERE a.kind = 'transcript.archived' AND replace(replace(json_extract(a.data, '$.session'), 'session:', ''), '-', '') = ?)
   AND NOT EXISTS (SELECT 1 FROM events b WHERE b.kind = 'transcript.archived' AND replace(replace(json_extract(b.data, '$.session'), 'session:', ''), '-', '') = ? AND b.scope LIKE 'repo:%')
-  ORDER BY a.log_pos DESC LIMIT 1`;
+  ORDER BY s.log_pos LIMIT 1`;
 const personalReader = (db: Db, session: string): string | undefined =>
   (q(db, PERSONAL_READER).get(session, session, session) as { scope: string } | undefined)?.scope;
 const readsAlone = (db: Db, evidence: readonly Quote[], scope: string): boolean =>
-  evidence.some(({ at }) => {
+  evidence.every(({ at }) => {
     const session = /^session:([0-9A-Za-z]+)#/.exec(at)?.[1];
     return session !== undefined && personalReader(db, session) === scope;
   });
@@ -722,7 +723,7 @@ function fold(rows: readonly FoldRow[], covers: (scope: string) => boolean): Sli
 function coversSession(db: Db, session: string): (scope: string) => boolean {
   const row = q(db, 'SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined;
   const scopes = new Set([`session:${letters(session)}`, 'all', ...(row?.project_id ? [`repo:${letters(row.project_id)}`] : [])]);
-  const person = q(db, "SELECT actor FROM events WHERE session_id = ? AND kind = 'session.start' AND scope LIKE 'repo:%' ORDER BY log_pos LIMIT 1").get(session) as { actor: string } | undefined;
+  const person = q(db, "SELECT actor FROM events WHERE kind = 'session.start' AND replace(session_id, '-', '') = ? AND scope LIKE 'repo:%' ORDER BY log_pos LIMIT 1").get(letters(session)) as { actor: string } | undefined;
   if (person) scopes.add(person.actor === 'you' ? 'you' : `person:${person.actor}`);
   return (scope) => scopes.has(scope);
 }

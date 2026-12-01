@@ -1129,7 +1129,7 @@ class SqliteRecord implements RecordStore {
       // The compensating change: the same target and scope, its diff inverted, naming the change it undoes.
       const diff = change.diff.split('\n').map((l) => (l.startsWith('+') ? `-${l.slice(1)}` : l.startsWith('-') ? `+${l.slice(1)}` : l)).join('\n');
       await this.append(connection, {
-        v: 1, id: ulid(ts), kind: 'learn.rolled_back', ts,
+        v: /^(you|person:)/.test(change.scope) ? 2 : 1, id: ulid(ts), kind: 'learn.rolled_back', ts,
         data: { layer: change.layer, target: change.target, diff, evidence: [], scope: change.scope, replay: null, applied_by: 'you', supersedes: change.handle },
       });
       rolled.push(change.id);
