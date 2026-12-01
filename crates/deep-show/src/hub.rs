@@ -2049,7 +2049,7 @@ impl<'a> Hub<'a> {
         }
         let wants_pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
         // A revision with 3D writer layers renders back on the GPU (#378).
-        let three = visible && wants_pixels && deep_canvas_scene3d::scene::has_3d(&doc);
+        let three = visible && wants_pixels && crate::geometry::popup::draws_3d(&doc);
         // A 3D writer layer draws its 2D items as overlays (Writer layer): the 2D frame of the
         // same revision at `t`, drawn over the 3D frame (#1162).
         let drawn = if visible && wants_pixels {

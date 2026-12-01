@@ -341,6 +341,7 @@ fn low(shape: &True) -> f64 {
             c[1] - (0..3).map(|j| axes[j][1].abs() * half[j]).sum::<f64>()
         }
         True::Heights(h) => h.aabb()[0][1],
+        True::Plate { .. } => shape.aabb()[0][1],
     }
 }
 
