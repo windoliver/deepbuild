@@ -792,7 +792,6 @@ pub struct Hub<'a> {
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
     pub forms: BTreeMap<String, Value>,
-    /// Each document's session.
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
@@ -811,7 +810,6 @@ pub struct Hub<'a> {
     pub pending_light: Option<Value>,
     /// Each panel's interaction scope (#383).
     pub scopes: BTreeMap<String, crate::input::PanelScope>,
-    /// The input router's last serial.
     pub serial: u64,
     /// The plug-ins' panels in the trusted ring (#401).
     pub ring: crate::ring::Ring,
@@ -846,6 +844,7 @@ pub struct Hub<'a> {
     pub carried_rows: BTreeMap<String, BTreeMap<i64, Value>>,
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
+    pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -1017,6 +1016,7 @@ impl<'a> Hub<'a> {
             first_frames: BTreeMap::new(),
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
+            compares: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1575,6 +1575,7 @@ impl<'a> Hub<'a> {
             Call::FrameHash { frames, software } => self.frame_hash(frames, *software),
             Call::FramePlanes { frames, software } => self.frame_planes(frames, *software),
             Call::EncodeQualify(tool) => self.encode_qualify(tool),
+            Call::ExportPlan => self.export_plan(),
             Call::CrossMachine(wavs) => self.cross_machine(wavs),
             Call::PixelHash(frames) => self.pixel_hash(frames),
             Call::Play {
@@ -1886,6 +1887,7 @@ impl<'a> Hub<'a> {
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
                 // #238: the providers the document names run at its check, once per content key.
                 issues.extend(self.sandbox.provide(&self.startup.sealed, &show.doc, &doc));
+                issues.extend(crate::seams::capture_missing(&doc));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,

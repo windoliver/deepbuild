@@ -1034,7 +1034,7 @@ class Host implements ExtensionHost {
     return [...this.exts.values()].filter((e) => e.live && e.project === null).flatMap((e) => [...e.panels].map(([name, panel]) => {
       const run = e.entry.kits?.find((k) => k.slot === PANEL_KIT && k.fill === name);
       return {
-        name, extension: e.entry.id, version: e.entry.version, ...panel, commands: e.commands.get(name) ?? [], kit: run?.verdict ?? null,
+        name, extension: e.entry.id, version: e.entry.version, ...panel, commands: e.commands.get(name) ?? [], kit: run?.verdict ?? null, origin: e.entry.builtBy !== null ? 'agent_built' as const : this.options.release.some((r) => r.id === e.entry.id && r.version === e.entry.version && r.digest === e.digest) ? 'shipped' as const : 'plugin' as const,
         ...(run?.revision !== undefined ? { revision: run.revision } : {}), ...(run?.reading ? { reading: run.reading } : {}),
       };
     }));

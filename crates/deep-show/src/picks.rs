@@ -836,6 +836,7 @@ impl Hub<'_> {
         let mut form = self.played_form(doc)?;
         let before = form.clone();
         self.viewer_into(panel, &mut form);
+        self.lens_into(panel, &mut form, t);
         // #548: the live frame's logic previews, of the state at `t`.
         self.preview_into(doc, panel, t, &mut form);
         if form == before {
