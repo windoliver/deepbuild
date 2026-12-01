@@ -262,7 +262,9 @@ function serviceItem(root: string): Item {
     }
   }
   if (programs.some((p) => p.startsWith(versions))) return item('healthy', 'ok', `the hub's login service runs a promoted build: ${programs.join(' ')}`, 'Nothing to do.');
-  return item('service_unpromoted', 'warn', `the hub's login service runs ${programs.join(' ') || 'no program'}, not a promoted build under ${versions}`, 'Promote a build main watch passed with `deep hub promote <build folder>`.');
+  const runs = programs.join(' ') || 'no program';
+  if (promoted && plant() !== 'service-never-fails') return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${runs}, not the promoted build at ${join(root, 'versions', 'current')}`, 'Run `deep setup`, which points the login service at the promoted build, ~/.deepbuild/versions/current.');
+  return item('service_unpromoted', 'warn', `the hub's login service (${file}) runs ${runs}, not a build of DeepBuild's own`, 'Run `deep setup` from the checkout the hub should run from, which points the login service there.');
 }
 
 /**
