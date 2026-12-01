@@ -15,6 +15,7 @@ mod base64;
 mod caption_design;
 mod capture;
 mod clip;
+mod clock;
 mod costs;
 mod counting;
 mod data_hash;
@@ -140,6 +141,7 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
     flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
@@ -2342,12 +2344,6 @@ fn assemble(set: BuildSet, held: Vec<Module>) -> Registry {
     registry
 }
 
-/// A monotonic clock for the seal's interface checks, in nanoseconds since its first reading.
-fn clock_ns() -> u64 {
-    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    u64::try_from(START.get_or_init(Instant::now).elapsed().as_nanos()).unwrap_or(u64::MAX)
-}
-
 /// The app's shipped panels, by the IDs its inventory lists (#882): the shipped plug-ins whose
 /// sound the device gate holds (#498).
 fn shipped_panels() -> Vec<&'static str> {
@@ -2694,16 +2690,6 @@ fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
         })?,
     };
     Coefficients::read(&text)
-}
-
-/// Milliseconds on a monotonic clock, which times a vector field's integration (#225).
-fn clock_ms() -> f64 {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START
-        .get_or_init(std::time::Instant::now)
-        .elapsed()
-        .as_secs_f64()
-        * 1000.0
 }
 
 fn main() {

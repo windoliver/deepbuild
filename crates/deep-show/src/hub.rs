@@ -26,8 +26,8 @@ use deep_canvas::schedule::{
     Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
 };
 use deep_canvas::show::{
-    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Diff, Scope,
-    Writer, WriterKind,
+    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
+    WriterKind,
 };
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -559,29 +559,6 @@ pub static SEAL_RUNS: AtomicU32 = AtomicU32::new(0);
 /// How many times this process ran the seal's interface checks (#185), counted as `SEAL_RUNS`.
 pub static INTERFACE_RUNS: AtomicU32 = AtomicU32::new(0);
 
-/// A revision's diff, its four lists, in the reply.
-pub(crate) fn diff_reply(diff: Diff, reply: &mut Map<String, Value>) {
-    reply.insert("changed".into(), json!(diff.changed));
-    reply.insert("unchanged".into(), json!(diff.unchanged));
-    reply.insert("created".into(), json!(diff.created));
-    reply.insert("removed".into(), json!(diff.removed));
-}
-
-/// A refused revision's reply. A check that needs a canvas module or a pack version the build
-/// lacks, or that an unknown item kind blocks (#403), is BLOCKED, never a FAIL (technical
-/// design: Canvas modules; #305; #306).
-pub(crate) fn refused_reply(mut reply: Map<String, Value>, issues: &[Issue], check: bool) -> Value {
-    reply.insert("outcome".into(), json!("refused"));
-    if check {
-        let blocked = crate::packs::blocked(issues) || reply.contains_key("blocked");
-        reply.insert(
-            "result".into(),
-            json!(if blocked { "BLOCKED" } else { "FAIL" }),
-        );
-    }
-    Value::Object(reply)
-}
-
 /// What keeps a frame from settling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hold {
@@ -722,12 +699,14 @@ mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
+mod reply;
 mod revise;
 pub use call::*;
 use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
+pub(crate) use reply::{diff_reply, refused_reply};
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
