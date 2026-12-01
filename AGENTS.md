@@ -13,7 +13,7 @@ These hold in the core and every extension:
 
 ## Proof
 
-- Acceptance tests come first, in `tests/acceptance/<issue>/`: a job that sees only the issue, the design and the base commit writes them with the issue's expected values, through surfaces those name, with no comments: a test's title says what it is for, a helper's name what it does. Never edit one; a dispute goes to that job's blind redraft (design: Dogfooding). A new suite or redraft folder says how it runs in its own `lane.json` (alone, why, and its timed and slow files), never in `scripts/lanes-lists.mjs`.
+- Acceptance tests live in `tests/acceptance/<issue>/`: a job that sees only the issue, the design and the base commit writes them with the issue's expected values, through surfaces those name, with no comments: a test's title says what it is for, a helper's name what it does. It runs in its own worktree at the base commit while the implementation proceeds, and must finish before verification, not before coding. It has 30 minutes: one or two tests a criterion and that criterion's planted twin, the smallest real surface first, no defensive extras. Never edit one; a dispute goes to that job's blind redraft (design: Dogfooding). A new suite or redraft folder says how it runs in its own `lane.json` (alone, why, and its timed and slow files), never in `scripts/lanes-lists.mjs`.
 - Every behavior fix starts with a test failing for the expected reason. Commit it first only when authorized; otherwise save failing output and leave changes uncommitted. Make it pass unchanged.
 - Reuse sufficient tests; add one only for required behavior or a regression existing coverage misses. It must fail on a wrong program as its criterion names (the merge base or a reverted fix for a fix; a planted twin or a mutant for new code), or it proves nothing.
 - Test behavior, not implementation. A test that would still pass if every function it calls returned nothing is not a test; rewrite or delete it.
@@ -21,13 +21,13 @@ These hold in the core and every extension:
 - Never edit, skip, weaken, special-case, re-record or delete failing tests, goldens or checks to finish, or retry until green; change one that covers a criterion only by an approved proposal. If they can't pass, stop and report `BLOCKED`.
 - Run relevant checks once per meaningful change, and after a correction only the ones it reaches: name the corrected paths and cite the earlier run for the rest. Full preflight needs a task or release reason. Docs-only edits need diff review, not code tests.
 - Run the tests your change adds or edits and those beside the code it changes, not whole neighbouring suites. Rerun a failing file once at the merge base: failing there too, it is main's, listed and not proven. Further suites are the main watch's and the release preflight's: don't run or cite a full `affected.mjs` run (`--list` shows its reach).
-- A PR for a canvas issue carries screenshots or a video recorded from the real app, before and after, posted on the PR for the owner's review before merge.
+- A PR that changes the canvas or the app carries screenshots or a video recorded from the real app, before and after. Judge them yourself first: fix what they show is wrong and record again. Then post them on the PR and show them to the owner in the report.
 - A PR says `Closes #n` only when every acceptance criterion in the issue is proven. Otherwise it says `Part of #n` and lists what's open.
 
 ## Delivery
 
 - An issue is one task: work until its PR is open, mergeable on main's head, and the issue is closed or names what's still open. Committing, pushing, opening the PR and merging main once are part of it; don't wait to be asked.
-- Before reporting, close every gap you can: run what's unrun, fix what fails. Report once, listing only what needs a person.
+- Close every gap you can, both those you find along the way and those found before reporting: run what's unrun, fix what fails. A gap outside the issue goes in the same PR when it is small; otherwise it becomes a follow-up issue. Report once, listing only what needs a person.
 - Testing a change takes at most an hour, waits for a grant and any run on the merge base included. Stop what still runs then, by PID, and report it `INCONCLUSIVE` by name; don't wait longer or run it again to finish. A lint finding that names no file you changed is main's: list it, don't prove it.
 - A budget or timing criterion is best effort under load: take one reading without waiting for a timed grant or a quiet machine, and record it with the load. If it reads `INCONCLUSIVE`, leave its box unticked, say `Part of #n`, and close the issue on its other criteria.
 - A taste criterion ("Shown to you") is delegated: judge the run's pictures, record the call as the owner's delegation and attach them to the PR. The owner overrules by reopening.

@@ -4,6 +4,7 @@
 //! through the post stage `deep-gpu`'s view draws it through (#1719). The device opens on the
 //! first 3D revision drawn and stays for the run.
 
+pub(crate) mod degradations;
 pub(crate) mod finite;
 pub(crate) mod look;
 
@@ -50,6 +51,7 @@ pub struct Shown {
     pub visible: Vec<(String, Value)>,
     pub hidden: Vec<String>,
     pub cut: [usize; 2],
+    pub listed: Option<deep_gpu::degradations::Finished>,
 }
 
 /// The most rows `visible`, and `hidden`, hold.
@@ -92,6 +94,9 @@ impl Shown {
                 "cut".into(),
                 json!({"visible": self.cut[0], "hidden": self.cut[1]}),
             );
+        }
+        if let Some(listed) = self.listed {
+            reply.extend(listed.fields());
         }
     }
 }
@@ -255,7 +260,9 @@ pub struct Frame3d {
 }
 
 pub struct Gpu3 {
-    _gpu: Arc<Gpu>,
+    gpu: Arc<Gpu>,
+    touched: std::sync::atomic::AtomicBool,
+    records: bool,
     device: Arc<Device>,
     renderer: Renderer,
     /// The post stage's passes, built on first use and kept, with what each frame sets in them.
@@ -281,6 +288,7 @@ pub struct Gpu3 {
 impl Gpu3 {
     /// The device it draws on, for the export's frame hashes (#501).
     pub fn device(&self) -> &Arc<Device> {
+        self.touch();
         &self.device
     }
 
@@ -297,7 +305,7 @@ impl Gpu3 {
         planted: Option<String>,
         count_untested: bool,
     ) -> Option<Gpu3> {
-        let gpu = Gpu::open(Backend::Gpu).ok()?;
+        let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
         let wrong = Planted {
             shaded_count_skips_depth_test: count_untested,
@@ -311,7 +319,9 @@ impl Gpu3 {
         let drawn = Arc::new(Mutex::new(Frame3::default()));
         let post = Post3::new(Box::new(Shared(fx.clone())), drawn.clone(), fx.clone());
         Some(Gpu3 {
-            _gpu: gpu,
+            gpu,
+            touched: Default::default(),
+            records: planted.as_deref() != Some(degradations::NEVER_RECORDED),
             device,
             renderer,
             post,
@@ -396,7 +406,9 @@ impl Gpu3 {
     /// `scene` drawn offscreen, through the post stage set when `post` says.
     fn offscreen(&mut self, scene: &Scene, look: &Look3, post: bool) -> Option<Vec<u8>> {
         let post = post.then_some(&mut self.post as &mut dyn Post);
-        draw_offscreen(&self.device, &mut self.renderer, scene, look, post)
+        let drawn = draw_offscreen(&self.device, &mut self.renderer, scene, look, post);
+        self.fell_back();
+        drawn
     }
 
     /// #231: [`Gpu3::draw`]'s frame as the BGRA8 texture it is drawn into, which nothing reads
@@ -412,9 +424,10 @@ impl Gpu3 {
         self.renderer.core.want = frame.staged.want;
         let post = Some(&mut self.post as &mut dyn Post);
         let (device, renderer) = (&self.device, &mut self.renderer);
-        Some(deep_scene3d_render::draw_offscreen_texture(
-            device, renderer, scene, look, post,
-        ))
+        let drawn =
+            deep_scene3d_render::draw_offscreen_texture(device, renderer, scene, look, post);
+        self.fell_back();
+        Some(drawn)
     }
 
     /// #427: `doc` at `t` on a frame of `size`, its `mesh.asset@1` items read from `assets`: the
@@ -755,4 +768,18 @@ pub fn scene_at(
         code: r.code,
         path: r.path,
     })
+}
+
+impl crate::hub::Hub<'_> {
+    pub fn gpu3(&mut self) -> Option<&mut Gpu3> {
+        self.gpu3
+            .get_or_insert_with(|| {
+                Gpu3::open(
+                    &self.startup.sealed,
+                    self.scenario.module_planted.clone(),
+                    self.scenario.planted == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
+                )
+            })
+            .as_mut()
+    }
 }

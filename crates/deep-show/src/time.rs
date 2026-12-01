@@ -112,6 +112,7 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<Call> {
         "export" if c.contains_key("out") => {
             crate::export::parse(c).map(|job| Call::ExportRun(Box::new(job)))
         }
+        "receipt" => Some(Call::Receipt(c.get("out")?.as_str()?.to_string())),
         "export" => {
             let frame_rate = optional(c.get("frame_rate"), pair)?;
             let sample_rate = optional(c.get("audio"), |a| whole(a.get("sample_rate")?))?;

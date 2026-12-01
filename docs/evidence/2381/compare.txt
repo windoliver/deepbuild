@@ -1,0 +1,11 @@
+edge sets derived over the orbit: base frame0=1 total=1 | branch frame0=1 total=1
+distinct frames in the orbit (branch): 120 of 120
+foam target sha: equal (979260af0635)
+terrain tiles: lod field equal; [{"item":"ground","tiles":[{"tile":[0,0],"level":3,"errors_px":[0,0.2689687609627743,0.35006290909070303,0.652
+┌─────────┬─────────────────┬─────────────┬──────────────────┬─────────────────┬──────────────────────────┐
+│ (index) │ scene           │ frames      │ pixel hash equal │ PNG bytes equal │ other frame fields equal │
+├─────────┼─────────────────┼─────────────┼──────────────────┼─────────────────┼──────────────────────────┤
+│ 0       │ 'crease orbit'  │ '120 / 120' │ '120/120'        │ '120/120'       │ '120/120'                │
+│ 1       │ 'water shore'   │ '1 / 1'     │ '1/1'            │ '1/1'           │ '1/1'                    │
+│ 2       │ 'terrain plate' │ '1 / 1'     │ '1/1'            │ '1/1'           │ '1/1'                    │
+└─────────┴─────────────────┴─────────────┴──────────────────┴─────────────────┴──────────────────────────┘

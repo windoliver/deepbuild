@@ -152,6 +152,7 @@ impl Face {
 
 /// Every bundled face, in the order they register: one static, so a face's bytes have one
 /// address wherever they are read.
+// cache: entries 11, bytes 15_146_600
 pub static FACES: &[Face] = &[
     Face {
         family: "Inter",
@@ -285,4 +286,13 @@ pub fn face_of(font: &parley::FontData) -> Option<&'static Face> {
                 .iter()
                 .find(|f| f.bytes().len() == data.len() && f.bytes() == data)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_faces_are_the_eleven_files_their_declared_bound_counts() {
+        let bytes: usize = super::FACES.iter().map(|f| f.bytes().len()).sum();
+        assert_eq!((super::FACES.len(), bytes), (11, 15_146_600));
+    }
 }

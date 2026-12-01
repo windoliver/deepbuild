@@ -10,6 +10,7 @@ use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 
 use crate::mesh::{Mesh, FLOATS};
+use deep_gpu::degradations::Pipelined as _;
 
 const SHADER: &str = include_str!("motion.wgsl");
 /// The label the motion passes' GPU time is reported and charged under.
@@ -733,7 +734,7 @@ impl TargetFrame {
             }),
             ..Default::default()
         });
-        pass.set_pipeline(&self.pipe);
+        pass.uses(&self.pipe);
         pass.set_bind_group(0, &self.bind, &[]);
         pass.set_vertex_buffer(3, self.instances.slice(..));
         for (k, dr) in self.draws.iter().enumerate() {
@@ -794,7 +795,7 @@ impl Frame {
                 timestamp_writes: q.as_ref().and_then(|q| q.render_pass_timestamp_writes()),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipes[0]);
+            pass.uses(&self.pipes[0]);
             pass.set_bind_group(0, &self.draw_bind, &[]);
             pass.set_vertex_buffer(3, self.instances.slice(..));
             for (k, dr) in self.draws.iter().enumerate() {
@@ -818,7 +819,7 @@ impl Frame {
                 timestamp_writes: q.as_ref().and_then(|q| q.compute_pass_timestamp_writes()),
             });
             for (k, (pipe, bind)) in self.computes.iter().zip(&self.binds).enumerate() {
-                pass.set_pipeline(pipe);
+                pass.uses(pipe);
                 pass.set_bind_group(0, bind, &[]);
                 if k < 2 {
                     pass.dispatch_workgroups(self.tiles[0], self.tiles[1], 1);
