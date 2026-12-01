@@ -178,6 +178,7 @@ impl World {
             previewed: None,
             preview: preview_region(item),
             paged: None,
+            stepping: Default::default(),
         })
     }
 

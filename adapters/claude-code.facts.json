@@ -1,5 +1,5 @@
 {
-  "schema": "adapter.facts@13",
+  "schema": "adapter.facts@14",
   "versions": ["2.1.299", "2.1.304", "2.1.308"],
   "agent": "claude",
   "hookTimeouts": {

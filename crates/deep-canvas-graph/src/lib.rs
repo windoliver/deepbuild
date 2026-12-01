@@ -937,6 +937,21 @@ pub fn lay(
     layout: &Layout,
     memory: Option<&Memory>,
 ) -> Result<Result<Laid, Relayout>, Refused> {
+    lay_tiled(graph, layout, memory, &|tiles, weight| {
+        let weights: Vec<f64> = (0..tiles).map(weight).collect();
+        let total = weights.iter().sum();
+        (weights, total)
+    })
+}
+
+pub type Tiling<'a> = &'a dyn Fn(usize, &(dyn Fn(usize) -> f64 + Sync)) -> (Vec<f64>, f64);
+
+pub fn lay_tiled(
+    graph: &Graph,
+    layout: &Layout,
+    memory: Option<&Memory>,
+    tiling: Tiling<'_>,
+) -> Result<Result<Laid, Relayout>, Refused> {
     let afresh: fn(&Graph, &Layout) -> Result<Memory, Refused> = if layout.algo == Algo::Tree {
         tree
     } else {
@@ -944,7 +959,7 @@ pub fn lay(
     };
     let (laid, boxes) = match (layout.algo, memory) {
         (Algo::Grid, _) => (grid(graph, layout, memory), BTreeMap::new()),
-        (Algo::Treemap, _) => treemap(graph, layout, memory)?,
+        (Algo::Treemap, _) => treemap(graph, layout, memory, tiling)?,
         (_, None) => (afresh(graph, layout)?, BTreeMap::new()),
         (_, Some(memory)) => {
             if layout.algo == Algo::Tree {
@@ -1178,9 +1193,12 @@ fn grid(graph: &Graph, layout: &Layout, memory: Option<&Memory>) -> Memory {
 /// shorter side, each grown while its worst aspect ratio gets no worse, and each tile's area its
 /// weight's share of the rectangle's. A weight of 0 takes no area.
 fn squarify(weights: &[f64], rect: [f64; 4]) -> Vec<[f64; 4]> {
+    squarify_of(weights, weights.iter().sum(), rect)
+}
+
+fn squarify_of(weights: &[f64], total: f64, rect: [f64; 4]) -> Vec<[f64; 4]> {
     let [mut x, mut y, mut w, mut h] = rect;
     let mut out = vec![[x, y, 0.0, 0.0]; weights.len()];
-    let total: f64 = weights.iter().sum();
     let areas: Vec<(usize, f64)> = weights
         .iter()
         .enumerate()
@@ -1233,6 +1251,7 @@ fn treemap(
     graph: &Graph,
     layout: &Layout,
     memory: Option<&Memory>,
+    tiling: Tiling<'_>,
 ) -> Result<(Memory, BTreeMap<String, [f64; 4]>), Refused> {
     let Some(bounds) = layout.bounds else {
         return refuse("bad_input", "box");
@@ -1266,7 +1285,8 @@ fn treemap(
     if memory.is_none() {
         tiles.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
     }
-    let outer = squarify(&tiles.iter().map(weight).collect::<Vec<_>>(), bounds);
+    let (weights, total) = tiling(tiles.len(), &|tile| weight(&tiles[tile]));
+    let outer = squarify_of(&weights, total, bounds);
     let mut laid = Memory::new();
     let mut boxes = BTreeMap::new();
     for (tile, rect) in tiles.iter().zip(outer) {
