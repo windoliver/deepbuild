@@ -189,7 +189,7 @@ impl Hub<'_> {
         let mix = Arc::new(self.mix_of(doc)?);
         let rate = mix.rate;
         let frames = sample_at(program_end(doc, &mix), rate);
-        let mut player = Player::tapped(mix, planted_of(self.scenario.planted, false));
+        let mut player = Player::tapped(mix, planted_of(self.scenario, false));
         let mut buf = vec![0f32; 2 * 4096];
         let mut left = frames.max(0) as usize;
         while left > 0 {
@@ -219,7 +219,7 @@ impl Hub<'_> {
         if frames == 0 {
             return Err(json!({"code": "no_sound", "what": "the document's mix holds no sample"}));
         }
-        let mut player = Player::new(mix, planted_of(self.scenario.planted, false));
+        let mut player = Player::new(mix, planted_of(self.scenario, false));
         let mut pcm = vec![0f32; 2 * frames];
         for chunk in pcm.chunks_mut(2 * 4096) {
             player.read(chunk);
@@ -419,7 +419,7 @@ impl Hub<'_> {
     fn window_pcm(&mut self, d: &Value, from: i64, to: i64) -> Result<Scope, Value> {
         let mix = Arc::new(self.mix_of(d)?);
         let rate = mix.rate;
-        let mut player = Player::new(mix, planted_of(self.scenario.planted, false));
+        let mut player = Player::new(mix, planted_of(self.scenario, false));
         let (first, last) = (sample_at(from, rate), sample_at(to, rate));
         if first != 0 {
             player.seek(first);

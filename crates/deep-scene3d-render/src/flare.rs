@@ -10,6 +10,7 @@ use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 
 use crate::{FLARE_PASS, LINEAR};
+use deep_gpu::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("flare.wgsl");
 /// The components a source draws as quads: the halo, six arms, 32 spikes and eight ghosts.
@@ -420,13 +421,13 @@ impl Flarer {
                     // Emissive pixels show as the frame does, so no share is counted: each is 1.
                     Some((emitted, pick)) => {
                         pass.set_bind_group(0, &reduce, &[]);
-                        pass.set_pipeline(emitted);
+                        pass.uses(emitted);
                         pass.dispatch_workgroups(16, 9, 1);
-                        pass.set_pipeline(pick);
+                        pass.uses(pick);
                         pass.dispatch_workgroups(1, 1, 1);
                     }
                     None => {
-                        pass.set_pipeline(&count);
+                        pass.uses(&count);
                         pass.set_bind_group(0, &reduce, &[]);
                         pass.dispatch_workgroups(n, 1, 1);
                     }
@@ -447,7 +448,7 @@ impl Flarer {
                     timestamp_writes: timestamps,
                     ..Default::default()
                 });
-                pass.set_pipeline(&draw);
+                pass.uses(&draw);
                 pass.set_bind_group(0, &draw_bind, &[]);
                 // Each source's components, one quad each (flare.wgsl: PER_SOURCE).
                 pass.draw(0..6, 0..n * PER_SOURCE);

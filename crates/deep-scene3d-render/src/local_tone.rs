@@ -16,6 +16,7 @@ use deep_gpu::encode::Job;
 pub use deep_canvas_scene3d::module::LOCAL_TONE_PASS;
 
 use crate::{buffer_entry, lock, pipeline, target, texture2d, timed, LINEAR};
+use deep_gpu::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("local_tone.wgsl");
 /// A level's cells, their two levels' stops and their shares of the cell, and the grid's.
@@ -351,7 +352,7 @@ impl Toner {
                         .and_then(|q| q.compute_pass_timestamp_writes()),
                 });
                 for (pipe, through, groups) in &steps {
-                    pass.set_pipeline(&pipes[*pipe]);
+                    pass.uses(&pipes[*pipe]);
                     pass.set_bind_group(0, through, &[]);
                     pass.dispatch_workgroups(groups[0], groups[1], groups[2]);
                 }

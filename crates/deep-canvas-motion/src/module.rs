@@ -917,7 +917,7 @@ fn placed_op(v: &mut View<'_>) -> Result<(), OpError> {
 fn register_score(r: &mut Registrar) {
     // The kind is the core's (`score.music@1`), its fields this module's: the rule here checks it.
     r.rule("score.music", crate::score::rule);
-    r.pack_field("samples", samples_field);
+    r.pack_field("samples", |m, _| samples_field(m));
     r.check(
         "sound_lock",
         "any",

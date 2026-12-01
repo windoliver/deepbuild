@@ -30,12 +30,13 @@ pub fn canonical(app: &mut App, out: &str, call: &Value) -> Value {
     };
     let (final_, linear) = (wants("final"), wants("linear"));
     let out = (final_ || linear).then(|| out.to_string());
+    let memo = app.memo.clone();
     app.worker.call(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),
         };
-        let mut labels = Labels::new();
+        let mut labels = Labels::sharing(memo);
         let admitted = read_payload(&doc).and_then(|payload| {
             admit(
                 payload,

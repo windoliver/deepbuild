@@ -148,6 +148,7 @@ pub struct Media {
     /// #231: whether this process has begun an export: its first one's `wall` counts from the
     /// process's start.
     pub(crate) exported: bool,
+    pub(crate) receipts: std::collections::BTreeMap<String, Value>,
 }
 
 /// #231: the asset a decode worker's job reads: its SHA-256 when its path is the evidence

@@ -529,7 +529,8 @@ pub fn listed<'a>(params: &'a Map<String, Value>, path: &str) -> Result<Vec<List
         let only = t.as_object().filter(|t| t.len() == 1);
         match only.and_then(|t| t.iter().next()) {
             Some((name, Value::Object(fields)))
-                if ["periods", "standing", "reveal", "emphasis"].contains(&name.as_str()) =>
+                if ["periods", "standing", "reveal", "emphasis", "match"]
+                    .contains(&name.as_str()) =>
             {
                 out.push((name.as_str(), fields, format!("{at}/{name}")));
             }
@@ -646,6 +647,11 @@ pub fn played(
             }
             "reveal" => rows = reveal(&rows, spec, at)?,
             "emphasis" => emphasis(&mut rows, spec, at)?,
+            "match" => {
+                let order =
+                    (params.get("encode")).and_then(|e| e.pointer("/order/column")?.as_str());
+                rows = crate::find::matched(&rows, spec, order, at)?;
+            }
             _ => return refuse("bad_transform", at.clone()),
         }
     }

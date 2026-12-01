@@ -63,7 +63,10 @@ const PARAMS: [(&str, &str); 29] = [
         "writes",
         "{name → {type, count?: u32, interpolate?, unit?}}",
     ),
-    ("emits", "{kind → {fields, max_per_step?: u16, always_visible?: bool}}"),
+    (
+        "emits",
+        "{kind → {fields, max_per_step?: u16, always_visible?: bool, offset?: bool}}",
+    ),
     ("fires", "{world → [input ID]}"),
     (
         "budget",
@@ -328,6 +331,7 @@ fn register(r: &mut Registrar) {
                            "seeks": [{"from": 2, "to": 1, "rows": [0, 5, 0]}]}}),
         "R6",
     );
+    crate::pages::cells::register(r);
 }
 
 fn logic_items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {

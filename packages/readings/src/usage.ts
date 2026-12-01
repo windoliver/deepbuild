@@ -14,7 +14,8 @@ interface Split extends Tokens { cache_write_5m: number; cache_write_1h: number 
  * model whose row lacks either write price, so no write is ever priced by the other kind's.
  */
 interface RateCard { name: string; models: Record<string, { input: number; output: number; cache_write?: number; cache_write_1h?: number; cache_read: number }> }
-interface UsageCount { totals: Split & { unknown_turns: number }; turns: { turn: string; usage: Tokens | null }[]; cost: Cost }
+interface UsageCount { totals: Split & { unknown_turns: number }; turns: { turn: string; usage: Tokens | null }[]; cost: Cost; messages: Message[] }
+interface Message { at: number; model: string; tokens: number }
 
 const price = (input: number, output: number, cache_write: number, cache_write_1h: number, cache_read: number) => ({ input, output, cache_write, cache_write_1h, cache_read });
 const OPUS_41 = price(15, 75, 18.75, 30, 1.5);
@@ -63,6 +64,7 @@ class Counter {
   private readonly seen = new Set<string>();
   readonly models = new Map<string, Split>();
   readonly totals = empty();
+  readonly messages: Message[] = [];
   private readonly turns = new Map<string, Turn>();
   private current: Turn | undefined;
   start(): void { this.current = undefined; }
@@ -93,6 +95,7 @@ class Counter {
       const name = typeof model === 'string' ? model : 'unknown';
       addSplit(this.models.get(name) ?? (this.models.set(name, empty()), this.models.get(name)!), t);
       if (this.current) add(this.current.usage, t);
+      this.messages.push({ at: typeof e.timestamp === 'string' ? Date.parse(e.timestamp) : NaN, model: name, tokens: t.input + t.output + t.cache_write + t.cache_read });
     }
   }
   /** A turn's usage is known only if a reply came and none of its lines lost theirs. */
@@ -122,7 +125,7 @@ export function countTexts(texts: readonly string[], options: { rateCard?: RateC
     for (const line of text.split('\n')) counter.line(line);
   }
   const turns = counter.list();
-  return { totals: { ...counter.totals, unknown_turns: turns.filter((t) => t.usage === null).length }, turns, cost: counter.cost(options.rateCard ?? SHIPPED_RATE_CARD) };
+  return { totals: { ...counter.totals, unknown_turns: turns.filter((t) => t.usage === null).length }, turns, cost: counter.cost(options.rateCard ?? SHIPPED_RATE_CARD), messages: counter.messages };
 }
 export function countUsage(paths: string[], options: { rateCard?: RateCard } = {}): UsageCount {
   return countTexts(paths.map((p) => readFileSync(p, 'utf8')), options);

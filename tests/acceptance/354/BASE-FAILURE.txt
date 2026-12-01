@@ -1,0 +1,335 @@
+The suite on the base commit e98333d0d, from <checkout>, one file at a time, each under a test grant of
+`node scripts/throttle.mjs test --wait 60 -- …`: table.test.ts under its own; deny, background, scripts and budget one
+after another under one; budget.test.ts once more under its own after its last change, which is the run kept here.
+Home folders are written ~, temp folders <tmp>. The 1-minute load was 40 to 49 on 18 cores.
+
+$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/354/table.test.ts --testTimeout=600000
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/354/table.test.ts (5 tests | 5 failed) 291ms
+   ❯ #354.39ba4ecd #354.c61c4f4b overlap on the core's path kind (2)
+     × #354.39ba4ecd #354.c61c4f4b with A holding an exclusive lease on src/**, B's src/api/*.ts is refused, naming A's lease, and B's docs/* is acquired 111ms
+     × #354.39ba4ecd #354.c61c4f4b two shared leases on the overlapping globs src/** and src/api/*.ts are both acquired, and an exclusive one over them is refused 33ms
+   ❯ #354.773a65d7 a narrower glob held first refuses a wider one, and two patterns that share a path refuse each other (2)
+     × #354.773a65d7 with A holding src/api/*.ts, B's exclusive src/** is refused, naming the pair src/api/*.ts and src/** 28ms
+     × #354.773a65d7 with A holding src/*/x.ts, B's exclusive src/api/* is refused, naming the pair src/*/x.ts and src/api/* 30ms
+   ❯ #354.0d7778fb a star inside a segment is a pattern (1)
+     × #354.0d7778fb with A holding an exclusive lease on src/api/routes.ts, B's exclusive src/api/*.ts is refused, naming A's lease, and B's src/api/*.md is acquired 28ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/354/table.test.ts > #354.39ba4ecd #354.c61c4f4b overlap on the core's path kind > #354.39ba4ecd #354.c61c4f4b with A holding an exclusive lease on src/**, B's src/api/*.ts is refused, naming A's lease, and B's docs/* is acquired
+AssertionError: A's src/** against B's src/api/*.ts: asking the table for a exclusive lease on the path key src/** must end with the lease acquired or refused, and it threw: expected 'no lease.kind@1 named path is declared' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"no lease.kind@1 named path is declared"
+
+ ❯ asked tests/acceptance/354/table.test.ts:40:191
+
+ ❯ acquired tests/acceptance/354/table.test.ts:45:18
+ ❯ heldFirst tests/acceptance/354/table.test.ts:53:17
+ ❯ tests/acceptance/354/table.test.ts:74:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/354/table.test.ts > #354.39ba4ecd #354.c61c4f4b overlap on the core's path kind > #354.39ba4ecd #354.c61c4f4b two shared leases on the overlapping globs src/** and src/api/*.ts are both acquired, and an exclusive one over them is refused
+AssertionError: A's shared src/** against B's shared src/api/*.ts: asking the table for a shared lease on the path key src/** must end with the lease acquired or refused, and it threw: expected 'no lease.kind@1 named path is declared' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"no lease.kind@1 named path is declared"
+
+ ❯ asked tests/acceptance/354/table.test.ts:40:191
+
+ ❯ acquired tests/acceptance/354/table.test.ts:45:18
+ ❯ heldFirst tests/acceptance/354/table.test.ts:53:17
+ ❯ tests/acceptance/354/table.test.ts:82:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/354/table.test.ts > #354.773a65d7 a narrower glob held first refuses a wider one, and two patterns that share a path refuse each other > #354.773a65d7 with A holding src/api/*.ts, B's exclusive src/** is refused, naming the pair src/api/*.ts and src/**
+AssertionError: the pair A's src/api/*.ts and B's src/**: asking the table for a exclusive lease on the path key src/api/*.ts must end with the lease acquired or refused, and it threw: expected 'no lease.kind@1 named path is declared' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"no lease.kind@1 named path is declared"
+
+ ❯ asked tests/acceptance/354/table.test.ts:40:191
+
+ ❯ acquired tests/acceptance/354/table.test.ts:45:18
+ ❯ heldFirst tests/acceptance/354/table.test.ts:53:17
+ ❯ tests/acceptance/354/table.test.ts:95:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/354/table.test.ts > #354.773a65d7 a narrower glob held first refuses a wider one, and two patterns that share a path refuse each other > #354.773a65d7 with A holding src/*/x.ts, B's exclusive src/api/* is refused, naming the pair src/*/x.ts and src/api/*
+AssertionError: the pair A's src/*/x.ts and B's src/api/*: asking the table for a exclusive lease on the path key src/*/x.ts must end with the lease acquired or refused, and it threw: expected 'no lease.kind@1 named path is declared' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"no lease.kind@1 named path is declared"
+
+ ❯ asked tests/acceptance/354/table.test.ts:40:191
+
+ ❯ acquired tests/acceptance/354/table.test.ts:45:18
+ ❯ heldFirst tests/acceptance/354/table.test.ts:53:17
+ ❯ tests/acceptance/354/table.test.ts:95:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/354/table.test.ts > #354.0d7778fb a star inside a segment is a pattern > #354.0d7778fb with A holding an exclusive lease on src/api/routes.ts, B's exclusive src/api/*.ts is refused, naming A's lease, and B's src/api/*.md is acquired
+AssertionError: the pair A's src/api/routes.ts and B's src/api/*.ts: asking the table for a exclusive lease on the path key src/api/routes.ts must end with the lease acquired or refused, and it threw: expected 'no lease.kind@1 named path is declared' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"no lease.kind@1 named path is declared"
+
+ ❯ asked tests/acceptance/354/table.test.ts:40:191
+
+ ❯ acquired tests/acceptance/354/table.test.ts:45:18
+ ❯ heldFirst tests/acceptance/354/table.test.ts:53:17
+ ❯ tests/acceptance/354/table.test.ts:105:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  19:24:11
+   Duration  808ms (transform 48%, tests 41%, import 9%, setup 1%, worker 1%)
+
+exit 1
+
+$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/354/deny.test.ts --testTimeout=600000
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/354/deny.test.ts (5 tests | 5 failed) 2627ms
+   ❯ #354.0fadec3a a Codex patch is held to path leases by every path line (3)
+     × #354.0fadec3a a patch that updates, adds, deletes, moves a file onto or moves a file off a path under A's lease on src/api/** is denied before it runs, and one that adds src/web/new.ts runs 2151ms
+     × #354.0fadec3a a path written with .. (src/web/../api/routes.ts) or through the symlink link to src/api is denied as the path it resolves to, and src/api/../web/routes.ts, which resolves outside the lease, runs 19ms
+     × #354.0fadec3a a patch with a path line that names no path ("*** Delete File:") is denied, naming that line 8ms
+   ❯ #354.909b20b4 a shell write whose reach is known is held to path leases before it runs (2)
+     × #354.909b20b4 with A holding src/api/**, B's sed -i 's/v1/v2/' src/api/routes.ts is denied before it runs, naming A, its lease and deep_ask, routes.ts keeps its bytes, and the same sed -i on src/web/routes.ts runs 124ms
+     × #354.909b20b4 with A holding src/api/**, B's echo x > src/api/new.ts is denied the same way, and no src/api/new.ts is made 25ms
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  19:25:03
+   Duration  2.77s (tests 98%, transform 1%)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/354/deny.test.ts > #354.0fadec3a a Codex patch is held to path leases by every path line > #354.0fadec3a a patch that updates, adds, deletes, moves a file onto or moves a file off a path under A's lease on src/api/** is denied before it runs, and one that adds src/web/new.ts runs
+Error: #354.0fadec3a Codex session 7df38417-9646-4fdd-9b5f-9e39c93a9a83's patch with the path line "*** Update File: src/api/routes.ts" must be denied before it runs, since session b50230c2-e5e1-4400-a426-e7fb1272f9f0 leases src/api/**: its PreToolUse came back exit 0 after 13 ms, stdout "", stderr ""
+ ❯ judged tests/acceptance/354/helpers.ts:350:9
+    348|     if (missed) throw Error(`INCONCLUSIVE: ${message} (but ${missed}, …
+    349|   }
+    350|   throw Error(message);
+       |         ^
+    351| }
+    352| export function decision(r: Ran): 'deny' | 'allow' | 'other' {
+ ❯ patchDenied tests/acceptance/354/deny.test.ts:39:3
+ ❯ tests/acceptance/354/deny.test.ts:46:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/354/deny.test.ts > #354.0fadec3a a Codex patch is held to path leases by every path line > #354.0fadec3a a path written with .. (src/web/../api/routes.ts) or through the symlink link to src/api is denied as the path it resolves to, and src/api/../web/routes.ts, which resolves outside the lease, runs
+Error: #354.0fadec3a Codex session 7df38417-9646-4fdd-9b5f-9e39c93a9a83's patch with the path line "*** Update File: src/web/../api/routes.ts" must be denied before it runs, since session b50230c2-e5e1-4400-a426-e7fb1272f9f0 leases src/api/**: its PreToolUse came back exit 0 after 8 ms, stdout "", stderr ""
+ ❯ judged tests/acceptance/354/helpers.ts:350:9
+    348|     if (missed) throw Error(`INCONCLUSIVE: ${message} (but ${missed}, …
+    349|   }
+    350|   throw Error(message);
+       |         ^
+    351| }
+    352| export function decision(r: Ran): 'deny' | 'allow' | 'other' {
+ ❯ patchDenied tests/acceptance/354/deny.test.ts:39:3
+ ❯ tests/acceptance/354/deny.test.ts:60:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/354/deny.test.ts > #354.0fadec3a a Codex patch is held to path leases by every path line > #354.0fadec3a a patch with a path line that names no path ("*** Delete File:") is denied, naming that line
+Error: #354.0fadec3a the denial must name the line the adapter can't read, "*** Delete File:" (by its text or as line 6): it says "This patch has a path line with no path, so DeepBuild can't tell which files it changes."
+ ❯ must tests/acceptance/354/helpers.ts:49:18
+     47| };
+     48| export function must(ok: boolean, message: string): asserts ok {
+     49|   if (!ok) throw Error(message);
+       |                  ^
+     50| }
+     51| export const loadNow = (): string => `a 1-minute load of ${loadavg()[0…
+ ❯ tests/acceptance/354/deny.test.ts:76:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/354/deny.test.ts > #354.909b20b4 a shell write whose reach is known is held to path leases before it runs > #354.909b20b4 with A holding src/api/**, B's sed -i 's/v1/v2/' src/api/routes.ts is denied before it runs, naming A, its lease and deep_ask, routes.ts keeps its bytes, and the same sed -i on src/web/routes.ts runs
+Error: #354.909b20b4 session 9d524232-2fab-4de7-a3fc-d1c83b913d21's `sed -i 's/v1/v2/' src/api/routes.ts` must be denied before it runs, since session b50230c2-e5e1-4400-a426-e7fb1272f9f0 leases src/api/**: its PreToolUse came back exit 0 after 16 ms, stdout "", stderr ""
+ ❯ judged tests/acceptance/354/helpers.ts:350:9
+    348|     if (missed) throw Error(`INCONCLUSIVE: ${message} (but ${missed}, …
+    349|   }
+    350|   throw Error(message);
+       |         ^
+    351| }
+    352| export function decision(r: Ran): 'deny' | 'allow' | 'other' {
+ ❯ deniedNaming tests/acceptance/354/helpers.ts:360:3
+ ❯ tests/acceptance/354/deny.test.ts:87:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/354/deny.test.ts > #354.909b20b4 a shell write whose reach is known is held to path leases before it runs > #354.909b20b4 with A holding src/api/**, B's echo x > src/api/new.ts is denied the same way, and no src/api/new.ts is made
+Error: #354.909b20b4 session 9d524232-2fab-4de7-a3fc-d1c83b913d21's `echo x > src/api/new.ts` must be denied before it runs, since session b50230c2-e5e1-4400-a426-e7fb1272f9f0 leases src/api/**: its PreToolUse came back exit 0 after 12 ms, stdout "", stderr ""
+ ❯ judged tests/acceptance/354/helpers.ts:350:9
+    348|     if (missed) throw Error(`INCONCLUSIVE: ${message} (but ${missed}, …
+    349|   }
+    350|   throw Error(message);
+       |         ^
+    351| }
+    352| export function decision(r: Ran): 'deny' | 'allow' | 'other' {
+ ❯ deniedNaming tests/acceptance/354/helpers.ts:360:3
+ ❯ tests/acceptance/354/deny.test.ts:102:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+exit 1 after 4 s
+
+$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/354/scripts.test.ts --testTimeout=600000
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/354/scripts.test.ts (6 tests | 6 failed) 197027ms
+   ❯ #354.459e6b0b an agent-written script that rewrites a leased file is caught when it ends (2)
+     × #354.459e6b0b B's scripts/bump.sh runs and rewrites src/api/routes.ts, its PostToolUse raises one ask on B naming the file, A and the command, A hears of it at its next tool call, and running the script again raises no second ask 32421ms
+     × #354.459e6b0b a twin script that rewrites src/api/routes.ts and then exits 1 is caught the same way at PostToolUseFailure: one ask on B naming the file, A and the command 31852ms
+   ❯ #354.8154520c a path lease holds in every worktree of its repo (2)
+     × #354.8154520c with A in wt-a holding src/api/**, B's script in wt-b that rewrites wt-b's own src/api/routes.ts raises one ask on B naming the file, A and the command 31923ms
+     × #354.8154520c with A in wt-a holding src/api/**, B's twin script in wt-b that rewrites ../wt-a/src/api/routes.ts raises one ask on B naming the file, A and the command 31718ms
+   ❯ #354.7cd90ece a change the holder's own call reported is the holder's (1)
+     × #354.7cd90ece with A and B in one worktree, A's Edit of src/api/routes.ts lands while B's script runs and writes nothing there, and no ask is raised; B's own rewrite afterwards raises one 37305ms
+   ❯ #354.905de162 the before state holds each file's inode (1)
+     × #354.905de162 a script that writes other bytes of the same size to a new file, gives it routes.ts's modification time with touch -r and moves it over src/api/routes.ts raises one ask on B naming the file, A and the command 31724ms
+
+ Test Files  1 failed (1)
+      Tests  6 failed (6)
+   Start at  19:25:57
+   Duration  197.20s (tests 100%)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/354/scripts.test.ts > #354.459e6b0b an agent-written script that rewrites a leased file is caught when it ends > #354.459e6b0b B's scripts/bump.sh runs and rewrites src/api/routes.ts, its PostToolUse raises one ask on B naming the file, A and the command, A hears of it at its next tool call, and running the script again raises no second ask
+Error: #354.459e6b0b after the PostToolUse of `sh scripts/bump.sh`, which rewrote src/api/routes.ts under session A's lease src/api/**, exactly one ask naming src/api/routes.ts must be in the record, on session 926eb4a9-0071-4433-b4c5-f1e50ed9249f, which broke session 957add80-c54b-485d-98e1-da4cd52b7906's lease with `sh scripts/bump.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/scripts.test.ts:44:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/acceptance/354/scripts.test.ts > #354.459e6b0b an agent-written script that rewrites a leased file is caught when it ends > #354.459e6b0b a twin script that rewrites src/api/routes.ts and then exits 1 is caught the same way at PostToolUseFailure: one ask on B naming the file, A and the command
+Error: #354.459e6b0b after the PostToolUseFailure of `sh scripts/bump-then-fail.sh`, which rewrote src/api/routes.ts under session A's lease src/api/** and exited 1, exactly one ask naming src/api/routes.ts must be in the record, on session 72d082e0-3523-4a05-914c-b012b416777f, which broke session b5dfb0c8-c86d-41bd-816a-65214049df34's lease with `sh scripts/bump-then-fail.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/scripts.test.ts:68:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/acceptance/354/scripts.test.ts > #354.8154520c a path lease holds in every worktree of its repo > #354.8154520c with A in wt-a holding src/api/**, B's script in wt-b that rewrites wt-b's own src/api/routes.ts raises one ask on B naming the file, A and the command
+Error: #354.8154520c after `sh scripts/bump.sh` in wt-b rewrote wt-b's own src/api/routes.ts, which session A's lease src/api/** covers in every worktree, exactly one ask naming src/api/routes.ts must be in the record, on session 354a06eb-25d2-461a-b72a-8b0eb234d7ea, which broke session 1b8d747d-b424-4e5d-95ac-8b2d97b7d758's lease with `sh scripts/bump.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/scripts.test.ts:80:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/acceptance/354/scripts.test.ts > #354.8154520c a path lease holds in every worktree of its repo > #354.8154520c with A in wt-a holding src/api/**, B's twin script in wt-b that rewrites ../wt-a/src/api/routes.ts raises one ask on B naming the file, A and the command
+Error: #354.8154520c after `sh scripts/bump-sibling.sh` in wt-b rewrote ../wt-a/src/api/routes.ts, the holder's own copy, exactly one ask naming src/api/routes.ts must be in the record, on session 73da13c4-8dc9-4c54-881e-8abebb5a2167, which broke session 9a491b78-d906-4d6f-85fc-71e7513ea779's lease with `sh scripts/bump-sibling.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/scripts.test.ts:91:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/acceptance/354/scripts.test.ts > #354.7cd90ece a change the holder's own call reported is the holder's > #354.7cd90ece with A and B in one worktree, A's Edit of src/api/routes.ts lands while B's script runs and writes nothing there, and no ask is raised; B's own rewrite afterwards raises one
+Error: #354.7cd90ece once session B's own `sh scripts/bump.sh` rewrote src/api/routes.ts with no call of session A's meanwhile, which shows the compare runs over this lease, exactly one ask naming src/api/routes.ts must be in the record, on session c8a6b3e9-8ce3-4c95-93f1-9b824845f01f, which broke session 0cf3ec98-0c64-444d-844c-35692800fe0b's lease with `sh scripts/bump.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/scripts.test.ts:120:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/acceptance/354/scripts.test.ts > #354.905de162 the before state holds each file's inode > #354.905de162 a script that writes other bytes of the same size to a new file, gives it routes.ts's modification time with touch -r and moves it over src/api/routes.ts raises one ask on B naming the file, A and the command
+Error: #354.905de162 after `sh scripts/swap.sh` moved a file of the same size and modification time over src/api/routes.ts, which only its inode shows, exactly one ask naming src/api/routes.ts must be in the record, on session 37568155-c69d-4433-9b87-228b1f032d30, which broke session e46655d3-2b41-4999-8d73-a32d06330d20's lease with `sh scripts/swap.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/scripts.test.ts:137:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+exit 1 after 198 s
+
+$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/354/background.test.ts --testTimeout=600000
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/354/background.test.ts (1 test | 1 failed) 49089ms
+   ❯ #354.ecd71f00 a command that goes on in the background is compared again when its process group ends (1)
+     × #354.ecd71f00 B's script, sent to the background, waits 2 s and then rewrites A's src/api/routes.ts: its PostToolUse comes before the write and raises nothing, and with B making no other call one ask on B naming the file, A and the command is raised when its process group ends 49022ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:25:07
+   Duration  49.22s (tests 100%)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/354/background.test.ts > #354.ecd71f00 a command that goes on in the background is compared again when its process group ends > #354.ecd71f00 B's script, sent to the background, waits 2 s and then rewrites A's src/api/routes.ts: its PostToolUse comes before the write and raises nothing, and with B making no other call one ask on B naming the file, A and the command is raised when its process group ends
+Error: #354.ecd71f00 with session B making no other call, once the process group of its background `sh scripts/late.sh` ended, 2 s after its PostToolUse, having rewritten src/api/routes.ts under session A's lease src/api/**, exactly one ask naming src/api/routes.ts must be in the record, on session f0ed07ac-e5c2-40a5-a94f-f47ef2048886, which broke session b2024d88-a740-4679-8b10-dd11e476ae06's lease with `sh scripts/late.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/background.test.ts:40:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+exit 1 after 50 s
+
+$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/354/budget.test.ts --testTimeout=600000
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/354/budget.test.ts (1 test | 1 failed) 67025ms
+   ❯ #354.26eb530d the before state is read off the hub's event loop (1)
+     × #354.26eb530d while B's before state over 20,000 leased files is read, hook overhead for three other sessions stays under 10 ms at p95 66946ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:44:39
+   Duration  67.16s (tests 100%)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/354/budget.test.ts > #354.26eb530d the before state is read off the hub's event loop > #354.26eb530d while B's before state over 20,000 leased files is read, hook overhead for three other sessions stays under 10 ms at p95
+Error: #354.26eb530d after `sh scripts/regenerate.sh` rewrote src/api/gen/f00000.ts, src/api/gen/f10000.ts, src/api/gen/f19999.ts, three of the 20000 files under session A's lease src/api/**, which only a before state read over all of them can show, exactly one ask naming src/api/gen/f19999.ts must be in the record, on session ec22c264-20e6-4375-899f-5170366549be, which broke session 71b3df82-a58b-418b-943b-acecfce5e5a6's lease with `sh scripts/regenerate.sh`: the record holds 0: none; every ask in it: none
+ ❯ oneAskOnBreaker tests/acceptance/354/helpers.ts:310:11
+
+ ❯ tests/acceptance/354/budget.test.ts:110:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+exit 1 after 68 s
