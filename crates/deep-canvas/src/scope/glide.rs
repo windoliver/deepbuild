@@ -72,6 +72,10 @@ impl Scope {
         (dx != 0.0 || dy != 0.0).then_some((dx, dy, edge.rate))
     }
 
+    pub fn page_point(&self, at: [f64; 2]) -> Option<[f64; 2]> {
+        self.rig.flat.then(|| self.content(at, &self.offsets))
+    }
+
     pub fn gliding(&self) -> bool {
         self.glide.eased.is_some() || self.edge().is_some()
     }
