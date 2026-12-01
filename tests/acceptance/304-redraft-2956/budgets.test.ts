@@ -230,14 +230,14 @@ describe('#304.cabba859 Budgets, on the reference Mac in the local preflight, co
   it('#304.cabba859 with the hub up, every shipped entry in rules.json adds under 2 ms at p95 over the merge base\'s hook with none, the hook stays under 10 ms at p95 over a native no-op, and check mode on one entry\'s planted call and on its twin each stays under 10 ms at p95 over it (five runs of 200 each after a warm-up)', async (ctx: TestContext) => {
     if (blocked || !hooks) return ctx.skip(blocked ?? `BLOCKED ${ID} no builds`);
     const { statuses, shown } = await judged(await fiveRuns(hooks.head));
-    if (statuses.includes('FAIL')) throw Error(`${ID} FAIL ${shown}`);
+    expect(statuses, `${ID} FAIL ${shown}`).not.toContain('FAIL');
     if (!statuses.every((status) => status === 'PASS')) ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 2_400_000);
 
   it('#304.cabba859 a planted deep-hook that starts Node before it matches reads FAIL on every one of the four numbers', async (ctx: TestContext) => {
     if (blocked || !hooks) return ctx.skip(blocked ?? `BLOCKED ${ID} no builds`);
     const { statuses, shown } = await judged(await fiveRuns(slowHook()));
-    if (statuses.includes('PASS')) throw Error(`${ID} the planted deep-hook that starts Node first must read FAIL on every number, not PASS: ${shown}`);
+    expect(statuses, `${ID} the planted deep-hook that starts Node first must read FAIL on every number, not PASS: ${shown}`).not.toContain('PASS');
     if (!statuses.every((status) => status === 'FAIL')) ctx.skip(`INCONCLUSIVE ${ID} ${shown}`);
   }, 2_400_000);
 });
