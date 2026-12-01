@@ -1,0 +1,19 @@
+{
+  "issue": 543,
+  "criterion": "#543.bb7eda16",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-01T04:56:59Z",
+  "maker": {
+    "agent": "coding agent"
+  },
+  "screenshots": {
+    "goto-before.png": "e7105bfa4aa73c6698d4884ab5036a1bb8d1f69d71ebdfd2f446c91d3e3c3dd6",
+    "goto-easing.png": "95f7d74622e76fbca7d2c4e1773d6641059420c72611a1e6ac4b5af4cfca2bb5",
+    "goto-arrived.png": "e448e6992852f6ea8115b6de984b3ea903e0ba2b3156c864084957bd230b8f95",
+    "edge-pan-before.png": "e7105bfa4aa73c6698d4884ab5036a1bb8d1f69d71ebdfd2f446c91d3e3c3dd6",
+    "edge-pan-after.png": "95f7d74622e76fbca7d2c4e1773d6641059420c72611a1e6ac4b5af4cfca2bb5",
+    "goto-edge-pan-look.apng": "713b24d9a7fc15612c7027f56f2645ea16a593400e63fd74aaaf3e268df8c2dd"
+  },
+  "note": "The window draws the map through the camera as it stands at each time: before the click the minimap's tiles are in view, 0.2 s into the ease and after the edge pan the view is over plain ground, and at the target the page's left edge is in view. The fixture's map is one muted ground with a one-colour minimap, so the easing frame and the panned frame hold nothing but ground; nothing is stretched, cut or misplaced."
+}

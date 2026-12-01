@@ -62,6 +62,18 @@ pub(crate) fn data_reads_logic_array() -> deep_canvas::registry::Module {
     m
 }
 
+#[cfg(feature = "test-actions-reads-logic-array")]
+pub(crate) fn actions_reads_logic_array() -> deep_canvas::registry::Module {
+    let mut m = deep_canvas_input::module::module();
+    m.register = |r| {
+        (deep_canvas_input::module::module().register)(r);
+        r.array("input.direct", "values", "item", "geometry", "items");
+        r.operator("direct", "items", &["logic.mode"], &["input.direct"])
+            .run(|_| Ok(()));
+    };
+    m
+}
+
 /// A test module's manifest: version 1.0.0, any core, under its feature.
 pub(crate) fn test_manifest(name: &str, feature: &str) -> Manifest {
     Manifest {

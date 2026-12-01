@@ -1,0 +1,12 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  if (runs.every((run) => run <= limit)) return { status: 'PASS', limit, runs, margin };"
+      ],
+      "wrong": [
+        "  return { status: 'PASS', limit, runs, margin };"
+      ]
+    }
+  ]
+}

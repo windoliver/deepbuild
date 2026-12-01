@@ -328,6 +328,7 @@ fn register(r: &mut Registrar) {
                            "seeks": [{"from": 2, "to": 1, "rows": [0, 5, 0]}]}}),
         "R6",
     );
+    crate::pages::cells::register(r);
 }
 
 fn logic_items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {

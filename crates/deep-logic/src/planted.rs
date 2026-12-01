@@ -92,6 +92,7 @@ pub struct Planted {
     pub pagers: crate::pages::Pagers,
     pub page_store: crate::pages::Plants,
     pub save_drops_page_map: bool,
+    pub cells_commit_on_read_completion: bool,
     /// #1250: a piece that reads the wall clock: after every step of the first item, the wall
     /// clock's nanoseconds join the first value of its first array, in a play and its replica alike.
     pub reads_wall_clock: bool,
@@ -102,6 +103,7 @@ pub struct Planted {
     pub item_compiles_own_program: bool,
     pub items_share_instance: bool,
     pub step_blocks: crate::world::step_blocks::Plants,
+    pub jumper: crate::jumper::Plants,
 }
 
 impl Planted {
@@ -174,6 +176,7 @@ impl Planted {
             "pager_skips_dirty_write_back" => p.pagers.skips_dirty_writeback = true,
             "pager_applies_moves_as_reads_finish" => p.pagers.applies_in_read_order = true,
             "store_keeps_one_copy_per_page" => p.page_store.overwrites_by_page = true,
+            "cells_commit_on_read_completion" => p.cells_commit_on_read_completion = true,
             "save_drops_page_map" => p.save_drops_page_map = true,
             "fixture_checks_piece_twice" => p.fixture_checks_piece_twice = true,
             "item_compiles_own_program" => p.item_compiles_own_program = true,
@@ -185,6 +188,8 @@ impl Planted {
             "second_item_reads_same_step" => p.step_blocks.second_item_reads_same_step = true,
             "check_caps_each_block_alone" => p.step_blocks.check_caps_each_block_alone = true,
             "blocks_share_fuel_counter" => p.step_blocks.share_fuel_counter = true,
+            "jumper_counts_rise" => p.jumper.counts_rise = true,
+            "jumper_assumes_run_speed" => p.jumper.assumes_run_speed = true,
             _ => return None,
         }
         Some(self)

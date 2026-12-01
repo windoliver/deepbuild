@@ -1418,6 +1418,43 @@
     }
   },
   {
+    "source": "wiki.question",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "trusted_path",
+        "question": "An agent says wiki:repos/api#a1b2c3d4, which you gave as \"api listens on 4000\", is now: \"api listens on 4100\". Your answer stays in force until you change it. Is it still so?",
+        "options": [
+          {
+            "id": "keep",
+            "label": "It still holds",
+            "decision": "none"
+          },
+          {
+            "id": "later",
+            "label": "Not now",
+            "decision": "none"
+          }
+        ],
+        "recommended": "keep",
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "later",
+        "provisional": false,
+        "owner": "you",
+        "key": "3b5d7f9a2c4e6b8d0f1a3c7a1e5c3b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e",
+        "pinned_to": {
+          "kind": "doc_revision",
+          "ref": "doc:01JA0000000000000000000000"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
     "source": "effect.dependency",
     "kind": "authority",
     "fixture": {
@@ -2167,6 +2204,43 @@
         "provisional": false,
         "owner": "you",
         "key": "6f3c8d1e0b9a7f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+        "pinned_to": {
+          "kind": "commit",
+          "ref": "0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
+    "source": "lease.broken",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "verified_channel",
+        "question": "Session 7b0d4e22 (codex) ran `sh scripts/bump.sh`, and when it ended src/api/routes.ts under session 3f2a9c1e (claude-code)'s exclusive path lease src/api/** (lease:01K9ZC4T6V8N2M5Q7R3S1W0XYZ) had changed. Let the change stand?",
+        "options": [
+          {
+            "id": "stand",
+            "label": "Let it stand",
+            "decision": "none"
+          },
+          {
+            "id": "back",
+            "label": "Have 7b0d4e22 put it back",
+            "decision": "none"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "stand",
+        "provisional": false,
+        "owner": "you",
+        "key": "006eb916b58100bdc4b9b39afad8b5027219cc6d4189ea0a208655df852961ab",
         "pinned_to": {
           "kind": "commit",
           "ref": "0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46"
