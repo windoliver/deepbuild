@@ -207,6 +207,7 @@ pub enum Planted {
     Fontless,
     /// #1430: a text shaped as one paragraph, so a typed character shapes all of it again.
     WholeText,
+    CutsWrappedLabel,
 }
 
 /// One shaping the shaper did: the paragraph's shape key and the glyphs it gave.

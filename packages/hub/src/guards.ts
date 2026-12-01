@@ -11,9 +11,10 @@
 // A fail_closed entry that names a program or an effect class must also deny its planted call with the program
 // computed by the line (#1097).
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { callAsYou } from './client.js';
 import { writeSynced } from './vfs.js';
@@ -133,6 +134,32 @@ export async function provenGuards(dir: string, deepHook: string): Promise<{ nam
   return out;
 }
 
+function hookTables(): { tools: Obj; agents?: Obj } {
+  const folder = process.env.DEEP_HUB_TEST_FACTS;
+  const files: [string, unknown][] = folder
+    ? readdirSync(folder).filter((f) => f.endsWith('.facts.json')).sort().map((f) => [f, JSON.parse(readFileSync(join(folder, f), 'utf8')) as unknown])
+    : factsFiles().map((f) => [f, readFacts(f)]);
+  const tools: Obj = {};
+  let agents: Obj | undefined;
+  for (const [file, facts] of files) {
+    if (!isObj(facts)) continue;
+    if (file === 'hooks.facts.json' && isObj(facts.agents)) agents = facts.agents;
+    const kinds = isObj(facts.toolKinds) && isObj(facts.toolKinds.tools) ? facts.toolKinds.tools : {};
+    const detail = isObj(facts.toolDetail) ? facts.toolDetail : {};
+    const command = isObj(detail.command) ? detail.command : {};
+    const paths = isObj(detail.paths) ? detail.paths : {};
+    for (const [tool, kind] of Object.entries(kinds)) if (typeof command[String(kind)] === 'string') tools[tool] = { command: command[String(kind)] };
+    for (const [tool, at] of Object.entries(paths)) if (typeof at === 'string') tools[tool] = { path: at, reads: kinds[tool] === 'read' || kinds[tool] === 'search', agent: facts.agent };
+    if (isObj(facts.patch) && Array.isArray(facts.patch.tools) && typeof facts.patch.command === 'string') for (const tool of facts.patch.tools) tools[String(tool)] = { patch: facts.patch.command };
+  }
+  return agents ? { tools, agents } : { tools };
+}
+
+export function writeHookTables(dir: string): void {
+  const tables = hookTables();
+  rewriteRules(dir, (current) => (JSON.stringify([current.tools, current.agents]) === JSON.stringify([tables.tools, tables.agents]) ? undefined : tables));
+}
+
 type Added = { status: 'installed'; names: string[] } | { status: 'refused'; reason: string };
 
 /**
@@ -187,7 +214,7 @@ export async function addGuards(dir: string, given: unknown, o: { deepHook: stri
   const kept = readProofs(dir, current);
   if (!('proofs' in kept)) return refused(`${kept.why}; fix or remove it, then add again.`);
   const names = Object.keys(given.entries);
-  const rules = { v: 1, entries, classes: o.classes, ...(Array.isArray(current.standing) ? { standing: current.standing } : {}) };
+  const rules = { v: 1, entries, classes: o.classes, ...hookTables(), ...(Array.isArray(current.standing) ? { standing: current.standing } : {}) };
   // The proofs first: a cut between the two writes leaves an older rules.json whose proofs are all still read.
   writeSynced(join(dir, PROOFS), Buffer.from(`${JSON.stringify({ v: 1, proofs: { ...kept.proofs, ...Object.fromEntries(names.map((n) => [n, proofs[n]])) } }, null, 2)}\n`));
   writeSynced(file, Buffer.from(`${JSON.stringify(rules, null, 2)}\n`));
@@ -208,6 +235,14 @@ function rewriteRules(dir: string, change: (current: Obj & { entries: Obj }) => 
   }
   const changed = isObj(current.entries) ? change(current as Obj & { entries: Obj }) : undefined;
   if (changed) writeSynced(file, Buffer.from(`${JSON.stringify({ ...current, ...changed }, null, 2)}\n`));
+}
+
+export function restoreShippedEntries(dir: string): void {
+  const { entries: shipped } = shippedRules();
+  rewriteRules(dir, ({ entries }) => {
+    const missing = Object.keys(shipped).filter((name) => !(name in entries));
+    return missing.length ? { entries: { ...entries, ...Object.fromEntries(missing.map((name) => [name, shipped[name]])) } } : undefined;
+  });
 }
 
 /**
