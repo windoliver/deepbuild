@@ -19,13 +19,13 @@ fixtures and the planted programs below.
   bots, run, judge, iface, types, manifest); `crates/deep-logic/src` (`grid_bot.rs`, `play.rs`, `planted.rs`,
   `lib.rs`'s calls); `crates/deep-replica/src/drive/plant.rs`.
 
-What the base does, which these tests don't credit: the plug-in knows no `jumper`; `refusal` (bots.ts) refuses the grid
+What the base does, which these tests don't credit: the playtest extension knows no `jumper`; `refusal` (bots.ts) refuses the grid
 bots, the walker and the kiter on a side interface and takes any other key; `lower` hands `{jumper}` to the replica,
 whose `GridBot::of` plays a bot it doesn't know as no bot, so a jumper run is a run with no entries; `deep-logic` answers
 `{"ok": false, "code": "bad_input"}` to a call it doesn't know and exits before reading its input on a `--planted` name it
 doesn't know; `deep-drive` takes no `DEEP_DRIVE_PLANT` this suite names. What it already does, which the tests rely on:
 #939's side form, physics2d.lib@2 and its library `side2d@1` (that suite's), linked by this suite's piece; `deep-drive`'s
-`play` of this suite's piece from a track or a policy; the host's `runCheck`, the plug-in's `lockPlay` and its playtest
+`play` of this suite's piece from a track or a policy; the host's `runCheck`, the playtest extension's `lockPlay` and its playtest
 (goals over the interface's names, the stuck rule, the replay, `playtest.goal_missed` and `playtest.stuck`).
 
 ## Run them
@@ -42,7 +42,7 @@ The builds, each once a file and honoring `CARGO_TARGET_DIR`: `deep-logic` (#190
 `env-plants` (#184's helper) and #416's assembler (built by #939's `wat.ts` into `target/acceptance-939-wat`). No other
 binary. `lane.json` sets the folder alone.
 
-Gates. The first test of `ac2` and of `ac4` need only `deep-logic` and the plug-in's own code and run anywhere cargo
+Gates. The first test of `ac2` and of `ac4` need only `deep-logic` and the playtest extension's own code and run anywhere cargo
 runs (the Spark's graph search, which needs no replica). Every other test plays in a replica and fails `INCONCLUSIVE:`
 first thing off macOS, never a pass. Cargo that can't run is `BLOCKED:`. Nothing waits real time: a second of play is
 60 of its steps.
@@ -61,11 +61,11 @@ policy's values (#555's, #939's), `deep-logic`'s protocol and `--planted` (#190'
 
 ### The jumper as the playtest takes it
 
-- Where it runs (the reading of "it runs in the plug-in, never in the piece"): as the legal bot, the explorer and the
-  descender do at the base. The plug-in takes or refuses it before any run (`bots.ts`), and the replica's play runs it
-  beside the piece (`deep-logic`'s play), so its search is never the piece's logic and its fuel is never the piece's.
-  Its entries join the run's track with the writer `bot`, stamped at the next step, so every run replays from its
-  track alone.
+- Where it runs (the reading of the issue's "it runs in the plug-in, never in the piece", the playtest extension):
+  as the legal bot, the explorer and the descender do at the base. The playtest extension takes or refuses it before
+  any run (`bots.ts`), and the replica's play runs it beside the piece (`deep-logic`'s play), so its search is never
+  the piece's logic and its fuel is never the piece's. Its entries join the run's track with the writer `bot`, stamped
+  at the next step, so every run replays from its track alone.
 - It acts only through listed rows (the issue's "through listed rows"; the design's "A first-party bot acts only by
   choosing a listed row"): this suite's side interface declares `legal: {rows, count}`, and its piece lists the rows
   (0, 0, 0), (1, 0, 0) and (2, 0, 0), its `move`, `jump` and `climb` actions in declaration order.
@@ -209,7 +209,7 @@ criterion names a run that strays. Controls, side.feel and the side form's other
 
 ## What the implementer adds outside this folder
 
-The jumper in the plug-in's `bots.ts` (taken on a side interface, refused on any other form) and wherever its play
+The jumper in the playtest extension's `bots.ts` (taken on a side interface, refused on any other form) and wherever its play
 runs (`deep-logic`'s play, as the grid bots); the `jump_graph` call; the `--planted` names `jumper_counts_rise` and
 `jumper_assumes_run_speed`; the `DEEP_DRIVE_PLANT` names `jumper-counts-rise`, `jumper-assumes-run-speed`,
 `jumper-in-piece` and `jumper-jitter-by-step` in `crates/deep-replica/src/drive/plant.rs`.
@@ -218,3 +218,37 @@ runs (`deep-logic`'s play, as the grid bots); the `jump_graph` call; the `--plan
 
 Walk and drop links on their own; a jump that clears or hits a solid box above the arc; a link to a lower or higher
 span named by a criterion; `every` above 1; regions out of order; the jumper on a game project's build.
+
+## At the base (`BASE-FAILURE.txt`)
+
+All 10 tests fail, each at an assertion it names and for the issue's reason:
+
+- `ac1`: the jumper on a space interface isn't refused: the replica plays the 2 runs and their replays (4 plays that
+  step), and the host takes the playtest extension's result as running nothing, since both runs, with no bot entry, recorded one
+  track.
+- `ac2` and `ac4`, the graph tests: `deep-logic` answers `jump_graph` `{"ok": false, "code": "bad_input"}`.
+- `ac2`'s 20 runs, `ac2`'s jump-dead piece and `ac3`'s first and third tests: the jumper plays as no bot, so no run
+  holds an entry of its (the jump-dead runs are stuck, and the test fails on the jumper never pressing jump).
+- The plant tests (`ac2`'s third, `ac3`'s second, `ac4`'s second): `deep-drive` answers `no planted replica <name>`;
+  there is no jumper to plant. The graph plants' `--planted` names are reached only after the clean graph has failed.
+
+What passed on the way, on the base's binaries, before those assertions: this suite's own play of the gap course's
+route is where #939's rule puts it at every step (within 1e-9), its gap jump stays airborne 87 steps and carries 8.70
+m, and it reaches `gap`, `ledge` and `ladder` at steps 136, 234 and 357; the jump-dead piece's press leaves the unit no
+higher than it stood; the take-off course's route is the rule's at every step. So the course, the piece and #939's
+controller are as the criteria need, and a jumper that fails them fails on its own.
+
+## Checked by hand, outside the suite
+
+- The judges, fed wrong inputs from a scratch script (deleted with its folder): `fuelDiffering` passes equal fuel,
+  and with a planted extra item charging 9 fuel at step 2 it names "the jumper's run takes 14 logic fuel at step 2,
+  where a policy bot sending the same entries takes 5"; given no fuel it says none can be compared.
+  `crossingDiffering` passes equal crossings and names "run 1 does not cross the gap on the piece and crosses it when
+  the piece's first entry shifts 1 step later". `stuckOf` finds a unit that stops at step 100 stuck from step 100 at
+  step 280 (1 m, 180 steps), and a unit that keeps moving never stuck.
+- #939's rule (`playSide`) worked the numbers above: presses from step 57 back to 56 and on to 64 (the coyote window)
+  each stay airborne 87 steps and carry 8.70 m, one at 65 doesn't jump; on the take-off course a press at step 6 or 7
+  leaves at 4.0 m/s and carries 5.80 m over 87 steps.
+
+Not run: anything of the jumper (none exists), so no test has passed; the planted programs, which the implementer
+builds; the odds behind jitter 15, which hold for a jumper that presses at its take-off span's end.

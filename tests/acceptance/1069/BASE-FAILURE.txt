@@ -1,6 +1,27 @@
-2026-12-01T11:05Z
+The suite at the base commit f96670c4b, before any implementation, on macOS (arm64, 18 cores, a 1-minute load of 18
+to 37 that hour), with the workspace packages built and deep-logic, the debug deep-drive (env-plants) and #416's
+assembler built by the suite itself, all four files in one run under a test grant of the machine's throttle
+(2026-12-01T11:05Z to 11:14Z; the grant came within its wait):
 
- RUN  v5.0.5 <the base checkout>/tests/acceptance/1069
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 120 -- \
+    npx vitest run --root tests/acceptance/1069 --testTimeout=600000 --no-file-parallelism
+
+Test Files  4 failed (4)
+     Tests  10 failed (10)      (ac2 469 s, of it the builds; ac3 7.7 s, ac4 6.5 s, ac1 7.3 s)
+
+Every test fails at an assertion it names, for the issue's reason: deep-logic answers jump_graph with
+{"ok":false,"code":"bad_input"} (no graph); a jumper run plays as no bot and holds no entry (the jumper unknown); the
+jumper on a space interface is played, 2 runs and their replays, before anything refuses it (not refused); and the
+replica takes none of the planted names (no jumper to plant). Before those, this suite's own plays of the real piece
+passed: the gap course's route at every step where #939's rule puts it, its jump 87 steps airborne and 8.70 m
+carried, its regions at steps 136, 234 and 357; the jump-dead piece's press doing nothing; the take-off course's
+route at every step where the rule puts it.
+
+The run's output, as vitest printed it:
+
+
+ RUN  v5.0.5 /private/tmp/db1069.LmbVEk/blind/tests/acceptance/1069
 
  ❯ ac2-gap.test.ts (4 tests | 4 failed) 468882ms
    ❯ #1069.df70aa3c the jumper's graph links a gap its jump carries, and jumpers at jitter 0 reach the gap course every run (4)
