@@ -394,6 +394,11 @@ export class HubControl {
       case 'doctor.fix': {
         const handle = params.ask;
         if (typeof handle !== 'string' || !/^ask:[0-9A-Za-z]+$/.test(handle)) throw refuse('handle_syntax', '/params/ask', 'Name the task by its handle, ask:<id>.', handle);
+        if (context.role.startsWith('mcp')) {
+          const parent = context.parent;
+          const by = context.session ?? [...this.options.state().sessions.values()].find((s) => parent && s.pid === parent.pid && s.start === parent.start)?.id ?? await this.options.state().agentAbove(parent);
+          throw refuse('role', '/method', `${handle} stays open: a fix asked for over MCP${by ? ` by agent session ${by}` : ''} runs nothing; only the Fix button in the app runs one.`, method);
+        }
         await this.authority.trusted(method, params, context, `run DeepBuild's fix for ${handle}`, handle, 'fix');
         return this.doctor().fix(handle);
       }

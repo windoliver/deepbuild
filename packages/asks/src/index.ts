@@ -1382,10 +1382,10 @@ class AsksCore implements Asks {
         const request = block?.theirs && !this.requested.has(block.handle) && d.key === requestKey(block) ? { to: String(block.data.owner), block: block.handle } : undefined;
         const inThread = this.openIn(thread);
         const open = inThread.filter((a) => !a.fold);
-        // An agent's sign-in task (#1349) holds the work that needs the agent: it shows at once (showing.ts), so it never
+        // An agent's sign-in task (#1349), like a task of DeepBuild's own items (#1531), shows at once (showing.ts), so it never
         // folds into an exception, and isn't held for your message, which the agent stopped on it won't take a step to read.
         // Only the core files one, under an agent's sign-in signature, from a Send or a lapsed sign-in; an agent naming a probe files none.
-        const signIn = signature !== undefined && this.signInAgents.has(signature);
+        const signIn = (signature !== undefined && this.signInAgents.has(signature)) || (e.writer === 'core' && String(d.proves ?? '').startsWith('doctor '));
         const holder = fold || theirs || signIn ? undefined : inThread.find((a) => a.fold && a.who.actor === e.actor && a.who.scope === e.scope);
         const ask: Ask = {
           id: e.id, handle: `ask:${e.id}`, data: d, options: d.options as Option[], session: e.session ?? '', who: { actor: e.actor, scope: e.scope }, thread, pos: e.log_pos,
