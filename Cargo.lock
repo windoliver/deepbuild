@@ -2688,6 +2688,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-input",
  "deep-canvas-sandbox",
+ "deep-canvas-test-modules",
  "deep-catalog",
  "deep-sandbox-wasmtime",
  "gimli 0.33.0",

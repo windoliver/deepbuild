@@ -114,7 +114,7 @@ enum Want {
     },
 }
 
-fn missing(name: &str, what: String) -> Value {
+pub(crate) fn missing(name: &str, what: String) -> Value {
     json!({"ok": false, "code": "play.missing", "name": name, "what": format!("{name}: {what}")})
 }
 
@@ -362,6 +362,22 @@ impl Iface {
     /// The listed rows now (#1048: rules.legal puts each).
     pub fn listed(&self, world: &World) -> Vec<[i32; 3]> {
         self.rows(world)
+    }
+
+    pub(crate) fn lists(&self) -> bool {
+        self.legal.is_some()
+    }
+
+    pub(crate) fn publisher(&self, label: &str) -> Option<usize> {
+        self.names
+            .iter()
+            .find(|(l, _)| l == label)
+            .map(|(_, at)| at.item)
+    }
+
+    pub(crate) fn unit(&self, world: &World, label: &str, row: usize) -> Option<Value> {
+        let at = &self.names.iter().find(|(l, _)| l == label)?.1;
+        world.array(at.item, &at.array)?.get(row).cloned()
     }
 
     /// The rows the piece lists now, `legal.count` of them, each naming a declared action; a row

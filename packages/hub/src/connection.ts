@@ -45,4 +45,12 @@ export class Conn {
     this.done = true;
     this.sock.end();
   }
+  async lendSocket<T>(ask: (fd: number | undefined) => Promise<T>): Promise<T> {
+    const handle = (this.sock as unknown as { _handle?: { fd?: number; setBlocking?: (blocking: boolean) => number } })._handle;
+    try {
+      return await ask(handle?.fd);
+    } finally {
+      handle?.setBlocking?.(false);
+    }
+  }
 }

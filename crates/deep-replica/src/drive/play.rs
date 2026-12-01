@@ -122,6 +122,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         side_pos_takes_vec3: plant == Some(Plant::SidePosTakesVec3),
         writes_first_action: plant == Some(Plant::WritesFirstAction),
         orders_on_primary: plant == Some(Plant::OrdersOnPrimary),
+        jumper: deep_logic::jumper::Plants {
+            counts_rise: plant == Some(Plant::JumperCountsRise),
+            assumes_run_speed: plant == Some(Plant::JumperAssumesRunSpeed),
+            jitter_by_step: plant == Some(Plant::JumperJitterByStep),
+        },
+        jumper_in_piece: plant == Some(Plant::JumperInPiece),
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).

@@ -37,6 +37,8 @@ libc = "0.2"
 # Issue #557: a person's key press as the input module records it, compared with a bot's entry.
 deep-canvas-input = { path = "../deep-canvas-input" }
 wasm-encoder = { version = "=0.258.3", default-features = false, features = ["std", "wasmparser"] }
+# Issue #3023: seal.rs seals test.gpu, which deep-canvas-test-modules holds.
+deep-canvas-test-modules = { path = "../deep-canvas-test-modules" }
 
 [[bin]]
 name = "deep-logic"
@@ -80,3 +82,8 @@ path = "../../tests/acceptance/557/keyboard_crawler.rs"
 [[test]]
 name = "acceptance_557_ground_orders"
 path = "../../tests/acceptance/557/ground_orders.rs"
+
+# deep-canvas-test-modules' test of #3023, here because the canvas lint reads only files inside that crate.
+[[test]]
+name = "acceptance_3023"
+path = "../../tests/acceptance/3023/seal.rs"

@@ -22,6 +22,7 @@ mod fixtures;
 pub mod fog;
 mod golden;
 pub mod grid_bot;
+pub mod jumper;
 pub mod interfaces;
 pub mod judder;
 mod judge;
@@ -437,7 +438,7 @@ impl Logic {
 
     pub fn handle(&mut self, line: &Value) -> Value {
         // #211: the page store this call's items with pages start with.
-        pages::configure(line.get("store"));
+        pages::configure(line.get("store"), line.get("cell_disk"));
         world::step_blocks::host_as(Some(world::step_blocks::Host::checks()));
         match line.get("call").and_then(Value::as_str) {
             Some("about") => json!({
@@ -485,6 +486,7 @@ impl Logic {
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),
             Some("first_party") => first_party::reply(),
+            Some("jump_graph") => jumper::jump_graph(line, self.planted.jumper),
             Some("claim") => self.claim(line).unwrap_or_else(|e| e),
             Some("judge") => self.judge(line).unwrap_or_else(|e| e),
             Some("append") => self.append(line).unwrap_or_else(|e| e),

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show (ac01 and ac07 also deep-input) with cargo and copies the binaries out of target/debug/; ac06 plays each of four fixtures in deep-show at three display rates", "slow": ["ac06-replay.test.ts"] }
