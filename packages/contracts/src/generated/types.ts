@@ -10744,6 +10744,10 @@ export interface HookRequestV3 {
   billing?: { [key: string]: boolean };
   route?: { [key: string]: boolean };
   inbox?: string;
+  head?: {
+    sha: string;
+    branch: string | null;
+  };
 }
 
 /** hook.template@1 */

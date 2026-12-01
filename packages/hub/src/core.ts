@@ -1503,7 +1503,7 @@ export class Core {
     return done;
   }
   private async settleHook(drafts: Draft[], meta: HookMeta, verified: boolean, replayed: boolean, session: Session | undefined, call: string | undefined, appends: Promise<void>[], claimed: boolean, live: Live, typed: { text: string; task: string | undefined }[]): Promise<{ settled: Promise<void> }> {
-    this.state.follow(drafts, meta, verified);
+    const reading = this.state.follow(drafts, meta, verified);
     if (typed.length) {
       this.state.acks.set(meta.session, [...(this.state.acks.get(meta.session) ?? []), ...typed]);
       this.state.midTurn.set(meta.session, [...(this.state.midTurn.get(meta.session) ?? []), ...typed.map((t) => t.text)].slice(-32));
@@ -1572,6 +1572,8 @@ export class Core {
     void settled.then(() => this.variants.called(meta, drafts)).catch((error: unknown) => process.stderr.write(`deep hub: what ${meta.id} reached of a held-out variant was not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
     if (meta.session) await this.products.hook(meta);
     if (meta.event === 'SessionStart') void this.products.sessionStart(meta.session, meta.cwd, meta.id).catch(() => undefined);
+    // A call that made commits holds the queue until they are in the record, so the session's next hook lands after them (#1726).
+    if (reading) await reading;
     return { settled };
   }
 
