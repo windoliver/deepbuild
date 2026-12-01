@@ -10,7 +10,7 @@
 // closure (from a registry or a git source, transitive ones included, since a listed crate's API
 // hands on what its own dependencies compute; not build or dev dependencies, which never ship in
 // checked output, and not path crates, which join the scope themselves, workspace members or
-// not, but for a listed release at vendor/<name>: docs/adr/0039) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
+// not, but for a listed release at vendor/<name>: docs/adr/0040) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
 // why, and the exact version the audit read: a listing is an audit of that package's source,
 // which the lint never scans (it's outside the scope), so the entry pins the version, a resolved
 // version that differs fails until the listing is re-audited and bumped, and one crate resolved
