@@ -15,10 +15,60 @@ pub fn frame_rate_of(transport: &Value) -> Option<(u32, u32)> {
     }
 }
 
+const MEMBERS: &[&str] = &[
+    "frame_rate",
+    "sample_rate",
+    "start",
+    "span",
+    "loop",
+    "reduced_motion",
+];
+
+const WORDS: &[(&str, &[&str])] = &[
+    ("loop", &["none", "wrap", "ping_pong"]),
+    ("reduced_motion", &["hold", "slow"]),
+];
+
 pub(super) fn check_transport(doc: &Value, issues: &mut Vec<Issue>) {
-    let Some(transport) = member(doc, "transport").filter(|t| t.is_object()) else {
+    let Some(given) = member(doc, "transport") else {
         return;
     };
+    let Some(members) = given.as_object() else {
+        issues.push(Issue::envelope(
+            "out_of_range",
+            "transport".into(),
+            given.clone(),
+            "not an object",
+        ));
+        return;
+    };
+    let transport = given;
+    for (key, value) in members {
+        if !MEMBERS.contains(&key.as_str()) {
+            issues.push(Issue::envelope(
+                "unknown_field",
+                format!("transport/{key}"),
+                value.clone(),
+                &format!(
+                    "not a member of the transport; one of {}",
+                    MEMBERS.join(", ")
+                ),
+            ));
+        }
+    }
+    for (key, words) in WORDS {
+        let Some(value) = members.get(*key) else {
+            continue;
+        };
+        if !value.as_str().is_some_and(|w| words.contains(&w)) {
+            issues.push(Issue::envelope(
+                "out_of_range",
+                format!("transport/{key}"),
+                value.clone(),
+                &format!("one of {}", words.join(", ")),
+            ));
+        }
+    }
     if let Some(rate) = member(transport, "frame_rate") {
         let parsed = frame_rate_of(transport);
         let outcome = match parsed {

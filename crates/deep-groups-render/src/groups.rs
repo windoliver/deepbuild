@@ -54,7 +54,7 @@ impl Clock {
         Clock {
             t,
             frame_rate: rate,
-            seed: doc.get("seed").and_then(Value::as_u64).unwrap_or(0),
+            seed: deep_canvas::document::seed(doc),
         }
     }
 

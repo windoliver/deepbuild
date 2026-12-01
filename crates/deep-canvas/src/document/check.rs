@@ -213,6 +213,7 @@ fn lower<'a>(
 
     check_envelope(doc, &mut issues);
     check_transport(doc, &mut issues);
+    check_budget(doc, sealed, &mut issues);
     let required = required_minors(doc, sealed, &mut issues);
     let resolved = packs::resolve(doc, packs, Some(sealed), &mut issues);
     notices.extend(resolved.missing.iter().map(packs::retired::Missing::notice));
@@ -671,45 +672,6 @@ fn module_checks(
         );
         issue.severity = "warning";
         issue.ids = costly;
-        issues.push(issue);
-    }
-}
-
-/// The document's `budget.lights` cap (Document envelope: `budget`): every `light.*` item counts,
-/// those a recipe derived among them (Recipe: lights count in the budget; #420), and a
-/// document with more is refused, naming them.
-fn lights_check(lowered: &Value, issues: &mut Vec<Issue>) {
-    let Some(given) = member(lowered, "budget").and_then(|b| member(b, "lights")) else {
-        return;
-    };
-    let Some(cap) = given.as_u64() else {
-        issues.push(Issue::envelope(
-            "out_of_range",
-            "budget/lights".into(),
-            given.clone(),
-            "not a whole number at or above 0",
-        ));
-        return;
-    };
-    let lights: Vec<String> = member(lowered, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        // A probe (#427) is no light: it captures light and gives none.
-        .filter(|(_, item)| {
-            kind_text(item)
-                .is_some_and(|k| k.starts_with("light.") && !k.starts_with("light.probe@"))
-        })
-        .map(|(id, _)| id.clone())
-        .collect();
-    if lights.len() as u64 > cap {
-        let mut issue = Issue::envelope(
-            "over_budget",
-            "budget/lights".into(),
-            json!(lights.len()),
-            &format!("{} lights, past the document's cap of {cap}", lights.len()),
-        );
-        issue.ids = lights;
         issues.push(issue);
     }
 }
@@ -1234,6 +1196,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             issues.push(Issue::envelope("bad_id", "id".into(), json!(id), &r.what));
         }
     }
+    check_seed(envelope, issues);
     if let Some(Value::String(profile)) = envelope.get("profile") {
         if !PROFILES.contains(&profile.as_str()) {
             issues.push(Issue::envelope(
@@ -2125,7 +2088,9 @@ use check_assemblies::*;
 mod item_fields;
 use item_fields::{check_adjust, check_at};
 mod members;
-use members::{check_layers, check_ports};
+use members::{check_layers, check_ports, check_seed};
+mod budget;
+use budget::{check_budget, lights_check};
 mod transport;
 use transport::check_transport;
 pub use transport::frame_rate_of;

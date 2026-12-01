@@ -70,7 +70,7 @@ pub(crate) fn bake(
     // #853: what stepped particles published after each step, each read by its name.
     let (count_reads, centre_reads, published) = crate::particles::stepped::published(doc);
     let piece = json!({
-        "seed": doc["seed"].as_i64().unwrap_or(0),
+        "seed": deep_canvas::document::seed(doc) as i64,
         "controls": doc.get("controls").cloned().unwrap_or(json!({})),
         "items": items,
         "count_reads": count_reads,

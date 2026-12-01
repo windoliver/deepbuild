@@ -321,7 +321,7 @@ fn default_times(doc: &Value, motion: Option<&Motion>) -> Vec<i64> {
     if span > 0 {
         set.insert(span - 1);
     }
-    let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc);
     let mut rng = Seeded::new(seed);
     let mut added = 0;
     let mut draws = 0;

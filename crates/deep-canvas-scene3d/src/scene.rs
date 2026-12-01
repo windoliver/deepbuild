@@ -2092,7 +2092,7 @@ pub(crate) fn evaluate_compiled(
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {
                         t: seconds,
-                        seed: map.get("seed").and_then(Value::as_u64).unwrap_or(0),
+                        seed: deep_canvas::document::seed(map),
                     });
                     let key = h.finish().0;
                     let unswayed = u64::from_le_bytes([
@@ -2835,7 +2835,7 @@ pub(crate) fn evaluate_compiled(
         sample_turn: None,
         print: deep_canvas_marks::print::frame(
             &look.print,
-            map.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32,
+            deep_canvas::document::seed(map) as u32,
             t,
             false,
         ),

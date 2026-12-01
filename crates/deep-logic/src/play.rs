@@ -66,7 +66,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         return None;
     }
     let mut piece = json!({
-        "seed": form.get("seed").and_then(Value::as_i64).unwrap_or(0),
+        "seed": deep_canvas::document::seed(form) as i64,
         "controls": form.get("controls").cloned().unwrap_or(json!({})),
         "items": items,
     });

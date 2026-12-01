@@ -261,7 +261,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let mut report = (Value::Array(Vec::new()), Value::Array(Vec::new()));
     let mut moved: Option<u32> = None;
     let (mut rev, mut current_rev) = (1u64, 1u64);
-    let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(&args.doc);
     let wants_targets = args.targets.contains(&"ids".to_string());
     let result = (|| -> Result<(), Value> {
         for n in 0..args.frames {

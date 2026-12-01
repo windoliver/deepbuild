@@ -598,6 +598,36 @@ pub fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.as_object().and_then(|o| o.get(key))
 }
 
+pub trait Envelope {
+    fn get_member(&self, key: &str) -> Option<&Value>;
+}
+
+impl Envelope for Value {
+    fn get_member(&self, key: &str) -> Option<&Value> {
+        self.get(key)
+    }
+}
+
+impl Envelope for Map<String, Value> {
+    fn get_member(&self, key: &str) -> Option<&Value> {
+        self.get(key)
+    }
+}
+
+pub fn seed(doc: &(impl Envelope + ?Sized)) -> u64 {
+    match doc.get_member("seed").and_then(Value::as_u64) {
+        Some(seed) => seed,
+        None => doc
+            .get_member("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            }),
+    }
+}
+
 /// The `family.name@major` text of an item, if it carries one.
 pub(crate) fn kind_text(item: &Value) -> Option<&str> {
     member(item, "kind").and_then(Value::as_str)

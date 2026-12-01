@@ -123,7 +123,7 @@ pub(crate) fn checked(
 ) -> Result<BTreeMap<String, Held>, Vec<deep_canvas::document::Issue>> {
     let mut issues = rule::issues(doc, every);
     if !issues.iter().any(|i| i.severity == "error") {
-        let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(doc);
         let mut out = BTreeMap::new();
         for (id, _) in rule::items(doc) {
             match baked(

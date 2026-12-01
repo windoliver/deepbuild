@@ -207,7 +207,7 @@ pub fn baked(
     cycle(chain, id)?;
     let p = prepare(doc, scene, id)?;
     chain.push(id.to_string());
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let parent = p
         .parent
         .map(|pid| baked(doc, scene, pid, item_seed(doc_seed, pid), planted, chain))
