@@ -1267,7 +1267,7 @@
   "crates/deep-sandbox-wasmtime/web/runner.mjs": 13,
   "crates/deep-scene3d-render/src/ambient.wgsl": 27,
   "crates/deep-scene3d-render/src/ao.rs": 28,
-  "crates/deep-scene3d-render/src/ao.wgsl": 30,
+  "crates/deep-scene3d-render/src/ao.wgsl": 29,
   "crates/deep-scene3d-render/src/ao_main.wgsl": 6,
   "crates/deep-scene3d-render/src/ao_shade.wgsl": 9,
   "crates/deep-scene3d-render/src/backdrop.rs": 33,

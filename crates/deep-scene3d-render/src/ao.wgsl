@@ -1,7 +1,7 @@
 // Issue #418: ambient occlusion (Look `look@1`: ao). The prepass's depth and normals (scene3d.wgsl's
 // `ao_normal_fs`, opaque solids only) give each pixel's visibility over a hemisphere of `radius`
-// metres, sampled in a fixed Hilbert R2 pattern, then one edge-aware blur; nothing reads an
-// earlier frame. The mesh shader scales only its ambient term by the result.
+// metres, sampled at R2 points each pixel shifts by its Hilbert index, then one edge-aware blur;
+// nothing reads an earlier frame. The mesh shader scales only its ambient term by the result.
 
 struct Ao {
     // World to clip and back, column-major (reversed Z).
@@ -182,16 +182,24 @@ fn blocked(p: vec3<f32>, n: vec3<f32>, dir: vec3<f32>, radius: f32) -> bool {
     return false;
 }
 
+const R2_STEP: vec2<u32> = vec2<u32>(3242174889u, 2447445414u);
+const PIXEL_SHIFT: vec2<u32> = vec2<u32>(1779033704u, 3144134278u);
+
+fn pattern(h: u32, i: u32) -> vec2<f32> {
+    let k = ao.steps.y * ao.opts.x + i;
+    let u = k * R2_STEP + h * PIXEL_SHIFT + vec2<u32>(0x80000000u);
+    return vec2<f32>(u >> vec2<u32>(8u)) / 16777216.0;
+}
+
 fn visibility(p: vec3<f32>, n: vec3<f32>, px: vec2<i32>) -> f32 {
-    // R2 offset by this pixel's Hilbert index, never by frame number or history.
-    let jitter = fract(vec2<f32>(0.5) + f32(hilbert(vec2<u32>(px))) * vec2<f32>(0.7548776662, 0.5698402910));
+    let h = hilbert(vec2<u32>(px));
     let tbn = basis(n);
     let count = ao.opts.x;
     var occluded = 0.0;
     for (var i = 0u; i < count; i++) {
-        let a = fract(jitter.x + f32(i) * 0.7548776662);
-        let b = fract(jitter.y + f32(i) * 0.5698402910);
-        let phi = 6.2831853 * a;
+        let point = pattern(h, i);
+        let b = point.y;
+        let phi = 6.2831853 * point.x;
         // Cosine-weighted directions: the average is irradiance visibility, not solid angle.
         let cos_t = sqrt(1.0 - b);
         let sin_t = sqrt(1.0 - cos_t * cos_t);

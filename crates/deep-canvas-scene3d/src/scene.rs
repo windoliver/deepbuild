@@ -916,6 +916,7 @@ pub struct Scene {
     pub shadowing: crate::light::Shadowing,
     /// Under samples per frame, the angle this sample turns a soft shadow's disk by (#446).
     pub sample_turn: Option<f64>,
+    pub light_sample: u32,
     /// #464: what the look's print finish draws from at this frame's t and the document's seed.
     pub print: deep_canvas_marks::print::Frame,
     /// The view's mirror (#465; Material: mirror), which one extra pass draws.
@@ -2833,6 +2834,7 @@ pub(crate) fn evaluate_compiled(
         distributions: tables,
         shadowing: crate::sets::policy(map)?,
         sample_turn: None,
+        light_sample: 0,
         print: deep_canvas_marks::print::frame(
             &look.print,
             map.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32,

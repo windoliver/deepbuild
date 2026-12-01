@@ -26,18 +26,25 @@ pub enum Planted {
     Main,
     Uniform,
     FullRadius,
+    MainPattern,
+    NoSampleIndex,
 }
 
 fn shader(planted: Planted) -> String {
+    let swap = |from: &str, to: &str| {
+        let start = SHADER.find(from).expect("the pattern's line");
+        let mut source = SHADER.to_string();
+        source.replace_range(start..start + from.len(), to);
+        source
+    };
     match planted {
         Planted::None => SHADER.into(),
-        Planted::Uniform => {
-            let cosine = "let cos_t = sqrt(1.0 - b);";
-            let start = SHADER.find(cosine).expect("cosine-weighted direction");
-            let mut source = SHADER.to_string();
-            source.replace_range(start..start + cosine.len(), "let cos_t = 1.0 - b;");
-            source
-        }
+        Planted::MainPattern => swap(
+            "let k = ao.steps.y * ao.opts.x + i;\n    let u = k * R2_STEP + h * PIXEL_SHIFT + vec2<u32>(0x80000000u);\n    return vec2<f32>(u >> vec2<u32>(8u)) / 16777216.0;",
+            "let r2 = vec2<f32>(0.7548776662, 0.5698402910);\n    return fract(fract(vec2<f32>(0.5) + f32(h) * r2) + f32(i) * r2);",
+        ),
+        Planted::NoSampleIndex => swap("let k = ao.steps.y * ao.opts.x + i;", "let k = i;"),
+        Planted::Uniform => swap("let cos_t = sqrt(1.0 - b);", "let cos_t = 1.0 - b;"),
         Planted::Main | Planted::FullRadius => {
             let start = SHADER.find("fn visibility(").expect("visibility function");
             let end = start + SHADER[start..].find("@fragment").expect("ao fragment");
@@ -266,6 +273,7 @@ impl Passes {
         size: [u32; 2],
         clip: &[f64; 16],
         contact: Option<(Contact, [f64; 3])>,
+        light_sample: u32,
         planted: Planted,
     ) -> u32 {
         let was = self.on.map(|(_, s)| s);
@@ -376,7 +384,7 @@ impl Passes {
             contact: contact.map_or([0.0; 4], |(c, l)| {
                 [l[0] as f32, l[1] as f32, l[2] as f32, c.length as f32]
             }),
-            steps: [contact.map_or(0, |(c, _)| c.samples); 4],
+            steps: [contact.map_or(0, |(c, _)| c.samples), light_sample, 0, 0],
         };
         deep_gpu::alloc::outside(|| {
             device
