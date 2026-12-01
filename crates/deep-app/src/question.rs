@@ -229,6 +229,16 @@ impl Controller {
         slot: Slot,
         faults: Faults,
     ) -> Option<Controller> {
+        (!by_default(events, ask)).then(|| Self::present_page(events, ask, now, slot, faults))?
+    }
+
+    pub fn present_page(
+        events: &[Value],
+        ask: &str,
+        now: u64,
+        slot: Slot,
+        faults: Faults,
+    ) -> Option<Controller> {
         // An answered yes whose steps the hub still holds shows its receipt, counting down with Undo (#1101).
         let held = match kinds::hold(events, ask) {
             Some(Hold::Waiting(until)) if !states::is_open(events, ask) => Some(until),

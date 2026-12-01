@@ -185,7 +185,7 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let slot = crate::arming::Slot { rect, visible };
     let now = crate::views::now();
     let presented = crate::record::with_history(|events| {
-        Controller::present(events, ask, now, slot, Default::default())
+        Controller::present_page(events, ask, now, slot, Default::default())
             .map(|controller| (controller, crate::states::is_open(events, ask)))
     });
     let Some((mut controller, open)) = presented else {
