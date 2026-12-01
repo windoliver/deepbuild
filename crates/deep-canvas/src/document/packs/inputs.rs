@@ -109,7 +109,10 @@ pub(in crate::document) fn named(
 }
 
 pub(super) fn soft_faults(input: &Input, at: &str) -> Vec<Issue> {
-    let (lo, hi) = (input.min.unwrap_or(f64::NEG_INFINITY), input.max.unwrap_or(f64::INFINITY));
+    let (lo, hi) = (
+        input.min.unwrap_or(f64::NEG_INFINITY),
+        input.max.unwrap_or(f64::INFINITY),
+    );
     let numeric = matches!(input.ty.as_str(), "number" | "integer");
     [("soft_min", input.soft.0), ("soft_max", input.soft.1)]
         .into_iter()

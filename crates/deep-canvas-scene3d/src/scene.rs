@@ -1486,37 +1486,6 @@ fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], R
     paint(look, params, path)
 }
 
-/// The camera's evaluated pose on a frame of `size`, with near and far from the params or
-/// from `bounds` (each a world point the scene draws).
-pub(crate) type Placed = ([[f64; 4]; 3], Arc<crate::geom::Mesh>);
-pub(crate) type Reach<'a> = (&'a [Vec3], &'a [Placed]);
-
-pub(crate) fn camera(
-    params: &Map<String, Value>,
-    size: [f64; 2],
-    bounds: Reach<'_>,
-    path: &str,
-) -> Result<Camera, Refused> {
-    let spec = lensed(params, size, path)?;
-    let rig = spec.rig(path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
-    let mut cam = posed(&spec, &rig, &Offsets::default(), size);
-    near_far(
-        &mut cam,
-        num(params.get("near")),
-        num(params.get("far")),
-        bounds.0.iter().copied().chain(
-            bounds
-                .1
-                .iter()
-                .flat_map(|(model, mesh)| mesh.positions.iter().map(move |p| apply(model, *p))),
-        ),
-    );
-    Ok(cam)
-}
-
 /// Whether `params` sets `field` to something.
 pub(crate) fn has(params: &Map<String, Value>, field: &str) -> bool {
     params.get(field).is_some_and(|v| !v.is_null())
@@ -1690,6 +1659,8 @@ pub fn evaluate_with(
 
 mod clamp;
 pub use clamp::{bound, view_values, Edge};
+mod reach;
+pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
 

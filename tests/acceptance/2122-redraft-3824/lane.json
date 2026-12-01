@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: the probe ends a canvas call that hasn't settled within 5 s and the test ends a probe at 10 s, as tests/acceptance/2122/canvas.test.ts does, and its scene needs the stand-in's closed pipe to be written to before the hub handles its exit" }

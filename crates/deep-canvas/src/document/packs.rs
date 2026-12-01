@@ -40,8 +40,8 @@ mod parser;
 mod parts;
 mod place;
 mod refused;
-mod rules;
 pub mod retired;
+mod rules;
 mod tokens;
 pub(super) use rules::read_rule_list;
 

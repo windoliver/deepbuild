@@ -23,8 +23,8 @@ mod efficiency;
 mod entries;
 mod evidence;
 mod export;
-mod extruded;
 mod extended;
+mod extruded;
 mod familiar;
 mod fields;
 mod film;
@@ -1114,11 +1114,10 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             list
         }
     };
-    let layout = match input.get("layout") {
-        None => None,
-        Some(_) if displays.is_empty() => return None,
-        Some(l) => Some(placement::Layout::parse(l)?),
-    };
+    let placed = input.get("layout").filter(|l| !l.is_string());
+    let layout = optional(placed, |l| {
+        placement::Layout::parse(l).filter(|_| !displays.is_empty())
+    })?;
     let clock = match input.get("clock") {
         None => None,
         Some(c) => {
@@ -1723,6 +1722,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         card,
         displays,
         layout,
+        keys: input::actions::given(input)?,
         placement_planted,
         fault,
         planted,

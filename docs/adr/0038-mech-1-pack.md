@@ -1,4 +1,4 @@
-# 0037: The mech@1 pack, what a pack kind hands to drivers and rules, and how the audit reads a built mesh
+# 0038: The mech@1 pack, what a pack kind hands to drivers and rules, and how the audit reads a built mesh
 
 Status: accepted (#902). The design states mech@1 under Pack: kind rules and the kind kit (`docs/canvas-primitives.md`, As built #902), and the suite's surface is in `tests/acceptance/902/README.md`. The decisions below are the ones written nowhere else.
 

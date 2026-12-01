@@ -176,7 +176,11 @@ fn rule_time(value: &Value) -> Option<i64> {
     }
 }
 
-fn unread(vars: &[String], inputs: &BTreeMap<String, Input>, recipe: Option<&Recipe>) -> Option<String> {
+fn unread(
+    vars: &[String],
+    inputs: &BTreeMap<String, Input>,
+    recipe: Option<&Recipe>,
+) -> Option<String> {
     let mut repeated = Vec::new();
     for n in vars.iter().filter(|n| !inputs.contains_key(*n)) {
         let Some(recipe) = recipe else {
@@ -206,5 +210,10 @@ fn unread(vars: &[String], inputs: &BTreeMap<String, Input>, recipe: Option<&Rec
             }
         }
     }
-    (repeated.len() > 1).then(|| format!("fields of two repeated steps, `{}` and `{}`", repeated[0], repeated[1]))
+    (repeated.len() > 1).then(|| {
+        format!(
+            "fields of two repeated steps, `{}` and `{}`",
+            repeated[0], repeated[1]
+        )
+    })
 }
