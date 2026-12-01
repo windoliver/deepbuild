@@ -237,7 +237,7 @@ pub fn ns_per_fuel(host: &str) -> f64 {
         .expect("each reading has app's and web's ns per fuel unit")
 }
 
-pub fn mac(host: &str) -> &'static str {
+fn mac(host: &str) -> &'static str {
     slowest(host)["fingerprint"]["model"]
         .as_str()
         .expect("each reading names its Mac")
