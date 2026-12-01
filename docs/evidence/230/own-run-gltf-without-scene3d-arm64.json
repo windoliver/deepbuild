@@ -1,0 +1,8 @@
+{
+  "code": "module_missing",
+  "module": "scene3d",
+  "why": "glTF is the scene3d module's export target, and this build seals no scene3d",
+  "outcome": "refused",
+  "core": "core@0.0.0",
+  "set_digest": "476130bbdb70a609e7480b637dbcf824083761737bf67f1ac41d255a9466334c"
+}

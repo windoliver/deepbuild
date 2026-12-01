@@ -16,6 +16,10 @@ use deep_gpu::ring::SlotState;
 use deep_gpu::view::Ui;
 use gpui_kit::*;
 
+pub use deep_app::gpu_view::{unwatch, watch};
+pub use deep_replica::headless_context;
+pub use gpui_kit::{HeadlessAppContext, RenderImage};
+
 /// The shell's question card in its slot.
 #[derive(Clone, Debug)]
 pub struct Card {
