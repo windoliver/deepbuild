@@ -340,8 +340,9 @@ async function run(options, scenario, agent = options.agent) {
         const summaries = entries.filter((entry) => entry.type === 'system' && entry.subtype === 'stop_hook_summary').length;
         if (entries.length !== seen.count) seen = { count: entries.length, at: Date.now() };
         const quiet = Date.now() - seen.at;
-        const turnEnded = ended.length > 0 && (ended.at(-1).hook_event_name === 'StopFailure' || (summaries >= ended.length && quiet > 15_000) || quiet > 120_000);
-        const astray = steps.length && turnEnded && !asked && ended.at(-1).hook_event_name === 'Stop' && offScript(steps, ended, entries);
+        const timed = ended.length > 0 && entries.some((entry) => entry.subtype === 'turn_duration' && Date.parse(entry.timestamp) >= ended.at(-1).at);
+        const turnEnded = ended.length > 0 && (ended.at(-1).hook_event_name === 'StopFailure' || (steps.length ? timed : summaries >= ended.length && quiet > 15_000) || quiet > 120_000);
+        const astray = steps.length && timed && !asked && ended.at(-1).hook_event_name === 'Stop' && offScript(steps, ended, entries);
         if (astray) [stop, verdict, reason] = ['done', 'INCONCLUSIVE', astray];
         else if (turnEnded && !asked) {
           asked = Date.now();
