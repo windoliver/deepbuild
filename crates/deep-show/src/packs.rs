@@ -146,7 +146,10 @@ pub fn install(
             let held = packs.get(&format!("{id}@{version}")).is_some();
             let row = kept
                 .filter(|_| twin.is_none() && known.is_none() && !held)
-                .filter(|_| manifest.get("providers").is_none())
+                .filter(|_| {
+                    let mut providers = manifest["providers"].as_object().into_iter().flatten();
+                    providers.all(|(_, provider)| provider.pointer("/out/data").is_none())
+                })
                 .map(|store| store.bound(&manifest, packs));
             let taken = row.as_ref().and_then(|row| row.read(evidence));
             let taken = taken.and_then(|found| match found.refused {
@@ -534,7 +537,11 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 2] = ["expansion_counts_after", "expansion_copies_items"];
+pub const PLANTED: [&str; 3] = [
+    "expansion_counts_after",
+    "expansion_copies_items",
+    "bare_names_from_any_pack",
+];
 
 /// The expansion's and the pack check's wrong programs the scenario plants.
 pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
@@ -545,6 +552,7 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         drops_stroke: scenario.planted == Some(Planted::ExpansionDropsStroke),
         overwrite_broken_out: scenario.planted == Some(Planted::ReexpansionOverwritesBrokenOut),
         skip_requires_modules: scenario.planted == Some(Planted::PackCheckSkipsRequiresModules),
+        bare_from_any_pack: module == Some(PLANTED[2]),
         key_by_name: matches!(
             scenario.planted,
             Some(Planted::PacksKeyedByName | Planted::LoaderDrawsMissingWithInstalled)

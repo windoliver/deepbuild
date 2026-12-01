@@ -8,7 +8,7 @@ use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
-use crate::{lay_tiled, read_graph, read_layout, read_memory, Refused};
+use crate::{layouts, read_graph, Refused};
 
 /// The graph module: its manifest and its one register call.
 pub fn module() -> Module {
@@ -120,10 +120,15 @@ fn register(
                     ),
                     (
                         "layout",
-                        "{algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?} (spacing: {node, rank, edge} in u)",
+                        "{algo: name | {name → {iterations?: u16, rings?}}, direction?: down | right, seed: u64, spacing?, mix?: {from: ID, to: ID, at: 0..1}} (algo: a graph.layout@1 entry, alone or with its fields; spacing: {node, rank, edge} in u; a layout that mixes takes no algo or seed)",
                     ),
                     ("memory", "{node ID → [rank: u32, order: u32, x: u, y: u]}"),
                     ("groups", "box | none"),
+                    (
+                        "layouts",
+                        "{layout ID → {algo: name | {name → {iterations?: u16, rings?}}, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own)",
+                    ),
+                    ("route", "{mode?: name, clearance?: u}"),
                 ]
                 .into_iter()
                 .map(field)
@@ -135,6 +140,15 @@ fn register(
         "path@1",
     )
     .drawn(drawn);
+    r.registry(layouts::registry());
+    for (name, since, description) in layouts::OWN {
+        r.entry(
+            layouts::REGISTRY,
+            name,
+            layouts::own(name, description),
+            since,
+        );
+    }
     r.array("graph.layout", "memory", "item", "geometry", "items");
     let op = r
         .operator("layout", "items", &["core.fields"], &["graph.layout"])
@@ -219,7 +233,10 @@ fn refused(id: &str, r: Refused) -> OpError {
     } else {
         r.code
     };
-    OpError::new(code, format!("items/{id}/params"))
+    match r.code {
+        "layout.relayout_needed" => OpError::new(code, format!("items/{id}/params/memory")),
+        _ => OpError::new(code, format!("items/{id}/params")),
+    }
 }
 
 fn layout(v: &mut View<'_>) -> Result<(), OpError> {
@@ -251,13 +268,8 @@ fn layout_with(v: &mut View<'_>, as_listed: bool) -> Result<(), OpError> {
             .nodes
             .sort_by_key(|n| listed.iter().position(|l| *l == n.id));
     }
-    let laid = read_layout(&params["layout"]).map_err(|r| refused(&id, r))?;
-    let memory = match params.get("memory") {
-        None | Some(Value::Null) => None,
-        Some(m) => Some(read_memory(m).map_err(|r| refused(&id, r))?),
-    };
     let unsplit = std::cell::RefCell::new(None);
-    let tiled = lay_tiled(&graph, &laid, memory.as_ref(), &|tiles, weight| match v
+    let tiled = crate::view::placed_tiled(&graph, params, (false, true), &|tiles, weight| match v
         .fixed_blocks(tiles, |range| range.map(weight).collect())
     {
         Ok(blocks) => {
@@ -272,15 +284,7 @@ fn layout_with(v: &mut View<'_>, as_listed: bool) -> Result<(), OpError> {
     if let Some(e) = unsplit.into_inner() {
         return Err(e);
     }
-    let memory = tiled
-        .map_err(|r| refused(&id, r))?
-        .map_err(|_| {
-            OpError::new(
-                "layout.relayout_needed",
-                format!("items/{id}/params/memory"),
-            )
-        })?
-        .memory;
+    let memory = tiled.map_err(|r| refused(&id, r))?.memory;
     v.write("graph.layout", Val::typed(memory))
 }
 
