@@ -1114,6 +1114,10 @@
     },
     "crates/deep-canvas-marks/Cargo.toml": {
       "dependencies": {
+        "unicase": {
+          "spec": "^2.10",
+          "why": "Issue #900: fold@1's Unicode default case folding, after NFKC; already in the workspace tree through mime_guess."
+        },
         "unicode-normalization": {
           "spec": "^0.1",
           "why": "Issue #406: a code item's display form puts each grapheme in NFC; already in deep-canvas's tree."

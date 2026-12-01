@@ -423,6 +423,7 @@ pub struct Eval {
     pub carried: bool,
     /// #903: the tour pointer as the frame draws it.
     pub tour_pointer: bool,
+    pub rows: BTreeMap<String, Vec<String>>,
 }
 
 pub struct Scenario {
@@ -459,6 +460,7 @@ pub struct Scenario {
     pub placement_planted: placement::Planted,
     pub fault: Option<Fault>,
     pub planted: Option<Planted>,
+    pub reduced_motion: bool,
     /// A canvas module's wrong program by name, which the scheduler hands its operators (#420).
     pub module_planted: Option<String>,
     /// #155: the done `deep_job` replies the hub holds (`{status, outputs, receipt: {key}}`), which

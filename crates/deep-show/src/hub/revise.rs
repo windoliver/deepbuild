@@ -30,6 +30,10 @@ impl Hub<'_> {
         issues.extend(self.inline_vectors(&mut form));
         self.sandbox.inline_layouts(doc_id, &mut form);
         issues.extend(crate::picks::check(&form));
+        issues.extend(deep_canvas_marks::find::check(
+            &form,
+            self.scenario.module_planted.as_deref(),
+        ));
         // #466: an operator transition's pass, checked before any frame draws it.
         issues.extend(crate::film_operator::check(&form));
         issues.extend(deep_canvas_input::point::check(&form));

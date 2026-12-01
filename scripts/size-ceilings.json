@@ -5,7 +5,7 @@
   "crates/deep-canvas-effects/src/interp.rs": 1501,
   "crates/deep-canvas-marks/src/animator.rs": 1771,
   "crates/deep-canvas-marks/src/data.rs": 2198,
-  "crates/deep-canvas-marks/src/modules.rs": 2026,
+  "crates/deep-canvas-marks/src/modules.rs": 1972,
   "crates/deep-canvas-marks/src/pathops.rs": 1996,
   "crates/deep-canvas-marks/src/scene.rs": 5417,
   "crates/deep-canvas-motion/src/doc.rs": 2938,
@@ -32,7 +32,7 @@
   "crates/deep-scene3d-render/src/lib.rs": 8845,
   "crates/deep-scene3d-render/src/scene3d.wgsl": 3051,
   "crates/deep-show/src/hub.rs": 2384,
-  "crates/deep-show/src/main.rs": 2848,
+  "crates/deep-show/src/main.rs": 2831,
   "packages/asks/src/index.ts": 2040,
   "packages/extension-host/src/host.ts": 3058,
   "packages/hub/src/core.ts": 2607

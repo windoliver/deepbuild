@@ -30,6 +30,7 @@ use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
 use crate::document::member;
 use crate::kinds::with_defaults;
 
+mod glide;
 mod picks;
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 
@@ -393,6 +394,7 @@ pub struct Scope {
     pub focus: Option<(String, Option<String>)>,
     /// #1498: the text selection.
     text: Option<TextRange>,
+    glide: Option<glide::Glide>,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -581,6 +583,7 @@ impl Scope {
             kept: None,
             focus: None,
             text: None,
+            glide: None,
         })
     }
 
@@ -1232,6 +1235,7 @@ impl Scope {
     ) -> Done {
         let mut done = Done::default();
         let commit = |done: &mut Done| done.commits.push(serial);
+        self.take_over(t, event);
         match event {
             Event::Down {
                 pos: p,

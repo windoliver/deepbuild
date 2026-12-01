@@ -586,9 +586,12 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
         let appended: Vec<Value> = self
-            .enter(doc, control, value, t, serial)?
+            .enter(doc, control, value.clone(), t, serial)?
             .into_iter()
             .collect();
+        if !appended.is_empty() {
+            self.goto_pick(doc, control, &value, self.now);
+        }
         if self
             .forms
             .get(doc)
@@ -597,6 +600,49 @@ impl Hub<'_> {
             self.rebake(doc, t);
         }
         Ok(appended)
+    }
+
+    fn goto_pick(&mut self, doc: &str, control: &str, value: &Value, t: i64) {
+        let (Some(form), Some(panel)) = (
+            self.forms.get(doc).cloned(),
+            self.scenario.docs.get(doc).cloned(),
+        ) else {
+            return;
+        };
+        let gotos: Vec<(f64, bool)> = (form["controls"].as_object().into_iter().flatten())
+            .filter(|(_, c)| c["verb"] == "camera.goto" && c["goto"]["to"] == control)
+            .map(|(_, c)| {
+                (
+                    c["goto"]["ease"].as_f64().unwrap_or(0.4),
+                    c["goto"]["fit"] == true,
+                )
+            })
+            .collect();
+        let set = (pickers(&form).into_iter().find(|p| p.id == control))
+            .and_then(|p| p.sets.get(value["set"].as_u64()? as usize).cloned());
+        let (Some(set), Some(key), false) = (
+            set,
+            value.pointer("/key/0").and_then(Value::as_i64),
+            gotos.is_empty(),
+        ) else {
+            return;
+        };
+        let Some(shown) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
+            return;
+        };
+        let row = format!("{set}#{key}");
+        let Some((_, [x, y, w, h], _)) = self.row_boxes(&shown, t).into_iter().find(|r| r.0 == row)
+        else {
+            return;
+        };
+        let cut = self.scenario.reduced_motion;
+        if let Some(s) = self.scopes.get_mut(&panel) {
+            for (ease, fit) in gotos {
+                let centre = [x + w / 2.0, y + h / 2.0, 0.0];
+                s.scope
+                    .goto(centre, fit.then_some([x, y, w, h]), ease, t, cut);
+            }
+        }
     }
 
     /// The document's logic baked again on its track, as an export bakes it, so the live

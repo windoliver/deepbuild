@@ -686,6 +686,9 @@ impl Hub<'_> {
         self.advance_terms(at);
         self.advance_capture(at);
         self.now = at;
+        for s in self.scopes.values_mut() {
+            s.scope.at(at);
+        }
         self.advance_actions(at);
     }
 
