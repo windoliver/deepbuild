@@ -1,0 +1,6 @@
+{
+  "packages/paseo/index.server.ts": 1,
+  "packages/paseo/server/hub.ts": 13,
+  "packages/paseo/server/plant.ts": 1,
+  "packages/paseo/server/plugin.ts": 39
+}

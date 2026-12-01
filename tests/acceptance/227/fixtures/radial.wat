@@ -1,0 +1,72 @@
+(module
+  (memory (export "memory") 2 2)
+  (global (export "params_at") i32 (i32.const 16))
+  (global (export "assets_at") i32 (i32.const 1024))
+  (global (export "out_at") i32 (i32.const 65536))
+  (func (export "gen") (param $seed i64) (result i32)
+    (local $n i32) (local $m i32) (local $k i32) (local $row i32) (local $edge i32) (local $slot i32)
+    (local $deg i32) (local $most i32) (local $pin i32)
+    (local $d f64) (local $w f64) (local $h f64) (local $t f64) (local $r f64) (local $x f64) (local $y f64) (local $scale f64)
+    (local.set $n (i32.load (i32.const 1028)))
+    (local.set $m (i32.load (i32.const 1032)))
+    (if (i32.gt_u (local.get $n) (i32.const 512)) (then (unreachable)))
+    (if (i32.gt_u (local.get $m) (i32.const 512)) (then (unreachable)))
+    (local.set $edge (i32.add (i32.const 1068) (i32.mul (local.get $n) (i32.const 40))))
+    (local.set $k (i32.const 0))
+    (block $counted
+      (loop $count
+        (br_if $counted (i32.ge_u (local.get $k) (local.get $m)))
+        (local.set $slot (i32.add (i32.const 49152) (i32.shl (i32.load (local.get $edge)) (i32.const 2))))
+        (i32.store (local.get $slot) (i32.add (i32.load (local.get $slot)) (i32.const 1)))
+        (local.set $slot (i32.add (i32.const 49152) (i32.shl (i32.load offset=4 (local.get $edge)) (i32.const 2))))
+        (i32.store (local.get $slot) (i32.add (i32.load (local.get $slot)) (i32.const 1)))
+        (local.set $edge (i32.add (local.get $edge) (i32.const 16)))
+        (local.set $k (i32.add (local.get $k) (i32.const 1)))
+        (br $count)))
+    (local.set $k (i32.const 0))
+    (block $measured
+      (loop $measure
+        (br_if $measured (i32.ge_u (local.get $k) (local.get $n)))
+        (local.set $row (i32.add (i32.const 1068) (i32.mul (local.get $k) (i32.const 40))))
+        (local.set $w (f64.load (local.get $row)))
+        (local.set $h (f64.load offset=8 (local.get $row)))
+        (if (f64.gt (local.get $w) (local.get $d)) (then (local.set $d (local.get $w))))
+        (if (f64.gt (local.get $h) (local.get $d)) (then (local.set $d (local.get $h))))
+        (local.set $deg (i32.load (i32.add (i32.const 49152) (i32.shl (local.get $k) (i32.const 2)))))
+        (if (i32.gt_u (local.get $deg) (local.get $most)) (then (local.set $most (local.get $deg))))
+        (local.set $k (i32.add (local.get $k) (i32.const 1)))
+        (br $measure)))
+    (i32.store (i32.const 65536) (local.get $n))
+    (local.set $k (i32.const 0))
+    (block $placed
+      (loop $place
+        (br_if $placed (i32.ge_u (local.get $k) (local.get $n)))
+        (local.set $row (i32.add (i32.const 1068) (i32.mul (local.get $k) (i32.const 40))))
+        (local.set $deg (i32.load (i32.add (i32.const 49152) (i32.shl (local.get $k) (i32.const 2)))))
+        (local.set $pin (i32.load offset=32 (local.get $row)))
+        (if (i32.eq (local.get $pin) (i32.const 3))
+          (then
+            (local.set $x (f64.load offset=16 (local.get $row)))
+            (local.set $y (f64.load offset=24 (local.get $row))))
+          (else
+            (local.set $scale (f64.const 1))
+            (local.set $t (f64.div
+              (f64.convert_i32_s (i32.sub (i32.add (i32.shl (local.get $k) (i32.const 1)) (i32.const 1)) (local.get $n)))
+              (f64.convert_i32_u (local.get $n))))
+            (local.set $r (f64.add
+              (f64.mul (f64.const 3) (f64.add (local.get $d) (f64.load (i32.const 1036))))
+              (f64.mul (f64.add (local.get $d) (f64.load (i32.const 1044))) (f64.convert_i32_u (i32.sub (local.get $most) (local.get $deg))))))
+            (local.set $x (f64.mul (local.get $scale) (f64.add (f64.const 512)
+              (f64.mul (local.get $r) (f64.div
+                (f64.sub (f64.const 1) (f64.mul (local.get $t) (local.get $t)))
+                (f64.add (f64.const 1) (f64.mul (local.get $t) (local.get $t))))))))
+            (local.set $y (f64.mul (local.get $scale) (f64.add (f64.const 512)
+              (f64.mul (local.get $r) (f64.div
+                (f64.mul (f64.const 2) (local.get $t))
+                (f64.add (f64.const 1) (f64.mul (local.get $t) (local.get $t))))))))))
+        (i64.store (i32.add (i32.const 65540) (i32.shl (local.get $k) (i32.const 3))) (i64.extend_i32_u (local.get $k)))
+        (f64.store (i32.add (i32.const 65540) (i32.shl (i32.add (local.get $n) (local.get $k)) (i32.const 3))) (local.get $x))
+        (f64.store (i32.add (i32.const 65540) (i32.shl (i32.add (i32.shl (local.get $n) (i32.const 1)) (local.get $k)) (i32.const 3))) (local.get $y))
+        (local.set $k (i32.add (local.get $k) (i32.const 1)))
+        (br $place)))
+    (i32.const 0)))

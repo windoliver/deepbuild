@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/export/web.rs": [
+    {
+      "find": [
+        "    let mut wasm = set.wasm.to_vec();"
+      ],
+      "wrong": [
+        "    let mut wasm = set.wasm.to_vec();",
+        "    wasm.push(0);"
+      ]
+    }
+  ]
+}

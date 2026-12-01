@@ -1,0 +1,15 @@
+{
+  "packages/runner/src/agents.ts": 42,
+  "packages/runner/src/egress.ts": 9,
+  "packages/runner/src/index.ts": 3,
+  "packages/runner/src/runner.ts": 164,
+  "packages/runner/src/types.ts": 70,
+  "packages/runner/test/codex-versions.test.ts": 4,
+  "packages/runner/test/eval-fail-closed-2077.test.ts": 5,
+  "packages/runner/test/eval-isolation-2077.test.ts": 1,
+  "packages/runner/test/eval-job.test.ts": 1,
+  "packages/runner/test/eval-process.test.ts": 1,
+  "packages/runner/test/eval-safety-2077.test.ts": 3,
+  "packages/runner/test/pi-cost.test.ts": 2,
+  "packages/runner/test/runner.test.ts": 20
+}

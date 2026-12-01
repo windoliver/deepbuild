@@ -446,6 +446,50 @@ pub fn triangles(s: &Solid) -> Vec<[[f64; 3]; 3]> {
         .collect()
 }
 
+pub fn faces(s: &Solid) -> Vec<([[f64; 3]; 3], [f64; 3])> {
+    let (positions, indices, outward) = match (&s.mesh, s.shape) {
+        (Some(m), _) => (m.positions.clone(), m.indices.clone(), m.normals.clone()),
+        (None, shape) => {
+            let (p, i) = primitive(shape);
+            (p.clone(), i, p)
+        }
+    };
+    let m = &s.model;
+    let world = |q: [f64; 3]| -> [f64; 3] {
+        std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3])
+    };
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
+    let mirrored = dot(column(0), cross(column(1), column(2))) < 0.0;
+    let hinted = outward.len() == positions.len();
+    indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter_map(|t| {
+            let at = |k: usize| positions.get(t[k] as usize).copied();
+            let local = [at(0)?, at(1)?, at(2)?];
+            let wound = cross(sub(local[1], local[0]), sub(local[2], local[0]));
+            let hint: [f64; 3] = std::array::from_fn(|axis| {
+                t.iter().map(|v| outward[*v as usize][axis]).sum::<f64>()
+            });
+            let inward = hinted && dot(wound, hint) < 0.0;
+            let tri = local.map(world);
+            let n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
+            let turn = if inward != mirrored { -1.0 } else { 1.0 };
+            Some((tri, n.map(|x| x * turn)))
+        })
+        .collect()
+}
+
 type Seg = [[f64; 2]; 2];
 
 /// Where a triangle meets the plane y = level: the segment between the two edges that cross it,

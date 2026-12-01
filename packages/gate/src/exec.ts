@@ -213,6 +213,9 @@ export async function runHeavy(o: HeavyOptions): Promise<HeavyResult> {
 }
 
 interface TimedRun { outcome: RunOutcome; under_load: boolean; load: number | null; cores: number; output: string }
+export function setAsideUnderLoad(load: number, cores: number, setAsideBefore: boolean, plant?: 'counts-run-under-load'): boolean {
+  return plant !== 'counts-run-under-load' && load > cores && !setAsideBefore;
+}
 export function runTiming(check: { run(): { passed: boolean; output: string } }, machine: { load(): number; cores: number }): { outcome: Result; runs: TimedRun[] } {
   const runs: TimedRun[] = [];
   const counted = (): RunOutcome[] => runs.filter((r) => r.outcome !== 'uncounted').map((r) => r.outcome);
@@ -220,7 +223,7 @@ export function runTiming(check: { run(): { passed: boolean; output: string } },
     const r = check.run();
     if (r.passed) { runs.push({ outcome: 'passed', under_load: false, load: null, cores: machine.cores, output: r.output }); continue; }
     const load = machine.load();
-    const under = load > machine.cores && !runs.some((x) => x.under_load);
+    const under = setAsideUnderLoad(load, machine.cores, runs.some((x) => x.under_load));
     runs.push({ outcome: under ? 'uncounted' : 'failed', under_load: under, load: under ? load : null, cores: machine.cores, output: r.output });
   }
   const outs = counted();

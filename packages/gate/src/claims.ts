@@ -11,7 +11,7 @@ export interface ClaimIntake {
   named?: string[];
 }
 interface MadeClaim { claim: string; task_ref: string; source: ClaimSource; session: string; commit: string }
-type ClaimPlant = 'claims-every-open-ask' | 'claims-on-words' | 'claims-on-answers' | 'two-per-ask';
+type ClaimPlant = 'claims-every-open-ask' | 'claims-on-words' | 'claims-on-answers' | 'two-per-ask' | 'claims-nothing-on-work';
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const id = (): string => {
@@ -26,7 +26,7 @@ export function claimsFor(intake: ClaimIntake, options: { plant?: ClaimPlant } =
   const { plant } = options;
   const { turn } = intake;
   const worked = turn.work || (plant === 'claims-on-words' && DONE_WORDS.test(turn.last_message ?? ''));
-  if (!worked) return [];
+  if (!worked || plant === 'claims-nothing-on-work') return [];
   if (intake.source === 'stop' && turn.answer && plant !== 'claims-on-answers') return [];
   const refs = intake.named ?? intake.asks.filter((a) => a.touched || plant === 'claims-every-open-ask').map((a) => a.task_ref);
   const made = [...new Set(refs)].map((task_ref) => ({ claim: id(), task_ref, source: intake.source, session: intake.session, commit: intake.commit }));

@@ -1,0 +1,660 @@
+The #267 suite at base commit d63e9cdf0 ("Merge pull request #3881 …"; no implementation of #267), on an 18-core arm64
+Mac (macOS, Node 24.22.0, vitest 5.0.5), one file at a time through the throttle, with NO_COLOR=1 and Homebrew's rustup
+and Node first on PATH:
+`node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/267 --testTimeout=600000 --no-file-parallelism <file>`
+The checkout's path is written `<checkout>`. The base's debug deep-gpu was built just before with the settings the
+helpers build with, so each file's own cargo build was a no-op. Each file ran once when it was written and once more
+after helpers.ts last changed (a helper renamed, a line of readings printed); the outputs below are those last runs,
+and the first runs failed at the same assertions.
+
+All 21 tests of the 9 files fail, each at an assertion, none BLOCKED and none in the harness:
+- Every document that names `land.maps` or `land.layers` is refused by the base's check, `out_of_range` at
+  `items/<id>/params/land/maps` or `/layers` ("land reads one map looking down, one layer deep"): ac1 (rest), ac2
+  (floor, top) and ac3 (die) at "the check passes"; ac4 (seek), ac7-budget (operator time) and taste at "was drawn, not
+  refused"; ac7-storage at "the check passes"; ac4 (storage), where all three halls are refused for their maps, none
+  for its bytes.
+- ac5: `view3d` draws the cubes, and its frames' `particles.fast` holds no `mesh` (moving, rest); `stretch` with
+  `orient` tumble, fixed or none is not refused, and with `orient: velocity` it checks.
+- ac6: the sphere at rest draws 2 m by 2 m and reads radiance ÷ n · l from 0.99941 to 1.00008 at its sixteen points,
+  so the control holds; at 10 m/s the base draws it 2 m long, not 12 (length), and the sixteen points of the 12 m
+  ellipsoid read unlit (radiance).
+- ac7-budget (task): benchmarks/budgets.json has no task canvas-particle-landing.
+- Every `--planted` name of this suite is `bad_input` and deep-gpu exits 2 (the assertion reads "exited 0 … stdout:
+  {"ok":false,"code":"bad_input"}"): ac1, ac2 (both), ac3, ac5 and ac6's planted tests.
+
+The type-check, `node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/267/tsconfig.json`, exits 0. The
+names check (scripts/studied-names.mjs's `findings` over every file of the folder) prints nothing.
+
+==== ac1-wall.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ ac1-wall.test.ts (2 tests | 2 failed) 4722ms
+   ❯ AC1 #267.cf62376f particles land on a wall's face through the +x map (2)
+     × AC1 #267.cf62376f (rest) 4,096 particles born at x = 0 and y = 1 m at 5 m/s along +x rest on the 3 m wall at x = 2 m within 1e-4 m, 0.4 s after birth within 1e-4 s 2810ms
+     × AC1 #267.cf62376f (planted) a landing with the down map alone passes them through the wall and fails, naming a particle 24ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-wall.test.ts > AC1 #267.cf62376f particles land on a wall's face through the +x map > AC1 #267.cf62376f (rest) 4,096 particles born at x = 0 and y = 1 m at 5 m/s along +x rest on the 3 m wall at x = 2 m within 1e-4 m, 0.4 s after birth within 1e-4 s
+AssertionError: the wall: the check passes, got refused with [{"code":"out_of_range","severity":"error","ids":["drops"],"path":"items/drops/params/land/maps","actual":null,"what":"drops: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]: expected 'refused' to be 'checked' // Object.is equality
+
+Expected: "checked"
+Received: "refused"
+
+ ❯ passed ../449/helpers.ts:491:110
+    489| export function passed(reply: JsonObject, call: JsonObject, what: stri…
+    490|   const c = checkOf(reply, call, what);
+    491|   expect(c.outcome, `${what}: the check passes, got ${c.outcome} with …
+       |                                                                                                              ^
+    492|   expect(errors(c).map((i) => i.raw), `${what}: no error issue`).toEqu…
+    493|   return c;
+ ❯ wall ac1-wall.test.ts:15:18
+ ❯ ac1-wall.test.ts:42:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-wall.test.ts > AC1 #267.cf62376f particles land on a wall's face through the +x map > AC1 #267.cf62376f (planted) a landing with the down map alone passes them through the wall and fails, naming a particle
+AssertionError: deep-gpu run --backend noop --planted land_down_map_only exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ run helpers.ts:25:10
+ ❯ wall ac1-wall.test.ts:14:19
+ ❯ ac1-wall.test.ts:49:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  03:59:05
+   Duration  4.88s (tests 99%, transform 1%)
+
+==== ac2-bridge.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ ac2-bridge.test.ts (4 tests | 4 failed) 4277ms
+   ❯ AC2 #267.be2f6f7c particles land on the floor under a bridge through the down map's second layer (4)
+     × AC2 #267.be2f6f7c (floor) particles born at y = 1.5 m under the bridge, falling under 9.81 m/s² with layers: 2, rest at y = 0 within 1e-4 m, √(3 ÷ 9.81) s after birth within 1e-4 s 2874ms
+     × AC2 #267.be2f6f7c (top) the same down map keeps the bridge's top: particles born at y = 3 m over it rest at y = 2 m, √(2 ÷ 9.81) s after birth 127ms
+     × AC2 #267.be2f6f7c (planted, one layer) a map of one layer leaves the floor out and fails, naming a particle 23ms
+     × AC2 #267.be2f6f7c (planted, any facing) a map that keeps the first two surfaces whatever their facing, the bridge's top and underside, leaves the floor out and fails, naming a particle 23ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-bridge.test.ts > AC2 #267.be2f6f7c particles land on the floor under a bridge through the down map's second layer > AC2 #267.be2f6f7c (floor) particles born at y = 1.5 m under the bridge, falling under 9.81 m/s² with layers: 2, rest at y = 0 within 1e-4 m, √(3 ÷ 9.81) s after birth within 1e-4 s
+AssertionError: the bridge: the check passes, got refused with [{"code":"out_of_range","severity":"error","ids":["under"],"path":"items/under/params/land/layers","actual":null,"what":"under: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."},{"code":"out_of_range","severity":"error","ids":["over"],"path":"items/over/params/land/layers","actual":null,"what":"over: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]: expected 'refused' to be 'checked' // Object.is equality
+
+Expected: "checked"
+Received: "refused"
+
+ ❯ passed ../449/helpers.ts:491:110
+    489| export function passed(reply: JsonObject, call: JsonObject, what: stri…
+    490|   const c = checkOf(reply, call, what);
+    491|   expect(c.outcome, `${what}: the check passes, got ${c.outcome} with …
+       |                                                                                                              ^
+    492|   expect(errors(c).map((i) => i.raw), `${what}: no error issue`).toEqu…
+    493|   return c;
+ ❯ bridge ac2-bridge.test.ts:18:10
+ ❯ rightBridge ac2-bridge.test.ts:20:47
+ ❯ ac2-bridge.test.ts:47:47
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac2-bridge.test.ts > AC2 #267.be2f6f7c particles land on the floor under a bridge through the down map's second layer > AC2 #267.be2f6f7c (top) the same down map keeps the bridge's top: particles born at y = 3 m over it rest at y = 2 m, √(2 ÷ 9.81) s after birth
+AssertionError: the bridge: the check passes, got refused with [{"code":"out_of_range","severity":"error","ids":["under"],"path":"items/under/params/land/layers","actual":null,"what":"under: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."},{"code":"out_of_range","severity":"error","ids":["over"],"path":"items/over/params/land/layers","actual":null,"what":"over: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]: expected 'refused' to be 'checked' // Object.is equality
+
+Expected: "checked"
+Received: "refused"
+
+ ❯ passed ../449/helpers.ts:491:110
+    489| export function passed(reply: JsonObject, call: JsonObject, what: stri…
+    490|   const c = checkOf(reply, call, what);
+    491|   expect(c.outcome, `${what}: the check passes, got ${c.outcome} with …
+       |                                                                                                              ^
+    492|   expect(errors(c).map((i) => i.raw), `${what}: no error issue`).toEqu…
+    493|   return c;
+ ❯ bridge ac2-bridge.test.ts:18:10
+ ❯ rightBridge ac2-bridge.test.ts:20:47
+ ❯ ac2-bridge.test.ts:52:47
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac2-bridge.test.ts > AC2 #267.be2f6f7c particles land on the floor under a bridge through the down map's second layer > AC2 #267.be2f6f7c (planted, one layer) a map of one layer leaves the floor out and fails, naming a particle
+AssertionError: deep-gpu run --backend noop --planted land_one_layer exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ run helpers.ts:25:10
+ ❯ bridge ac2-bridge.test.ts:17:19
+ ❯ ac2-bridge.test.ts:57:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac2-bridge.test.ts > AC2 #267.be2f6f7c particles land on the floor under a bridge through the down map's second layer > AC2 #267.be2f6f7c (planted, any facing) a map that keeps the first two surfaces whatever their facing, the bridge's top and underside, leaves the floor out and fails, naming a particle
+AssertionError: deep-gpu run --backend noop --planted land_layers_any_facing exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ run helpers.ts:25:10
+ ❯ bridge ac2-bridge.test.ts:17:19
+ ❯ ac2-bridge.test.ts:61:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  03:59:11
+   Duration  4.39s (tests 99%)
+
+==== ac3-ceiling.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ ac3-ceiling.test.ts (2 tests | 2 failed) 4255ms
+   ❯ AC3 #267.0badbc13 particles thrown up die on a ceiling's underside through the up map (2)
+     × AC3 #267.0badbc13 (die) particles born at y = 0 and thrown up at 6 m/s under 9.81 m/s² die at y = 1 m within 1e-4 m, (6 − √16.38) ÷ 9.81 s after birth within 1e-4 s 2697ms
+     × AC3 #267.0badbc13 (planted) an up map that keeps surfaces facing along its axis lands them on the ceiling's top and fails, naming a particle 51ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-ceiling.test.ts > AC3 #267.0badbc13 particles thrown up die on a ceiling's underside through the up map > AC3 #267.0badbc13 (die) particles born at y = 0 and thrown up at 6 m/s under 9.81 m/s² die at y = 1 m within 1e-4 m, (6 − √16.38) ÷ 9.81 s after birth within 1e-4 s
+AssertionError: the ceiling: the check passes, got refused with [{"code":"out_of_range","severity":"error","ids":["drops"],"path":"items/drops/params/land/maps","actual":null,"what":"drops: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]: expected 'refused' to be 'checked' // Object.is equality
+
+Expected: "checked"
+Received: "refused"
+
+ ❯ passed ../449/helpers.ts:491:110
+    489| export function passed(reply: JsonObject, call: JsonObject, what: stri…
+    490|   const c = checkOf(reply, call, what);
+    491|   expect(c.outcome, `${what}: the check passes, got ${c.outcome} with …
+       |                                                                                                              ^
+    492|   expect(errors(c).map((i) => i.raw), `${what}: no error issue`).toEqu…
+    493|   return c;
+ ❯ ceiling ac3-ceiling.test.ts:18:18
+ ❯ ac3-ceiling.test.ts:51:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac3-ceiling.test.ts > AC3 #267.0badbc13 particles thrown up die on a ceiling's underside through the up map > AC3 #267.0badbc13 (planted) an up map that keeps surfaces facing along its axis lands them on the ceiling's top and fails, naming a particle
+AssertionError: deep-gpu run --backend noop --planted land_up_faces_along exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ run helpers.ts:25:10
+ ❯ ceiling ac3-ceiling.test.ts:17:19
+ ❯ ac3-ceiling.test.ts:58:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  03:59:16
+   Duration  4.42s (tests 99%)
+
+==== ac4-six-maps.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ ac4-six-maps.test.ts (2 tests | 2 failed) 5337ms
+   ❯ AC4 #267.0ccc1d50 six maps of two layers: seeking equals playing, and a set past the class's operator storage is refused (2)
+     × AC4 #267.0ccc1d50 (seek) with all six maps and two layers, 10 sampled times give one evaluated-data hash seeked and played 2854ms
+     × AC4 #267.0ccc1d50 (storage) six maps of four layers over a 30 m hall pass a figure's operator storage and are refused at check, naming the count of bytes; three layers, and four in a showpiece, check with their bytes in the estimate 183ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-six-maps.test.ts > AC4 #267.0ccc1d50 six maps of two layers: seeking equals playing, and a set past the class's operator storage is refused > AC4 #267.0ccc1d50 (seek) with all six maps and two layers, 10 sampled times give one evaluated-data hash seeked and played
+AssertionError: the room, played was drawn, not refused: {"code":"refused","issues":[{"code":"out_of_range","severity":"error","ids":["paint"],"path":"items/paint/params/land/maps","actual":null,"what":"paint: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]}: expected 'refused' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"refused"
+
+ ❯ framesOf ../449/helpers.ts:518:75
+    516| export function framesOf(reply: JsonObject, what: string, items: reado…
+    517|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    518|   expect(reply['code'], `${what} was drawn, not refused: ${show(reply)…
+       |                                                                           ^
+    519|   return arr(reply['frames'], `${what}: frames`).map((v, i) => {
+    520|     const f = obj(v, `${what}: frames[${i}]`);
+ ❯ ac4-six-maps.test.ts:38:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac4-six-maps.test.ts > AC4 #267.0ccc1d50 six maps of two layers: seeking equals playing, and a set past the class's operator storage is refused > AC4 #267.0ccc1d50 (storage) six maps of four layers over a 30 m hall pass a figure's operator storage and are refused at check, naming the count of bytes; three layers, and four in a showpiece, check with their bytes in the estimate
+AssertionError: the maps' bytes against the class's operator storage:
+  four layers in a figure: paint's refusal doesn't name its maps' 34560000 to 34790784 bytes and the cap 33554432 at items/paint/params/land: [{"code":"out_of_range","severity":"error","ids":["paint"],"path":"items/paint/params/land/maps","actual":null,"what":"paint: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]
+  three layers in a figure: paint is refused at check, though its maps' 25920000 to 26093088 bytes fit the class: [{"code":"out_of_range","severity":"error","ids":["paint"],"path":"items/paint/params/land/maps","actual":null,"what":"paint: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]
+  four layers in a showpiece: paint is refused at check, though its maps' 34560000 to 34790784 bytes fit the class: [{"code":"out_of_range","severity":"error","ids":["paint"],"path":"items/paint/params/land/maps","actual":null,"what":"paint: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "four layers in a figure: paint's refusal doesn't name its maps' 34560000 to 34790784 bytes and the cap 33554432 at items/paint/params/land: [{\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"paint\"],\"path\":\"items/paint/params/land/maps\",\"actual\":null,\"what\":\"paint: land reads one map looking down, one layer deep\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++   "three layers in a figure: paint is refused at check, though its maps' 25920000 to 26093088 bytes fit the class: [{\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"paint\"],\"path\":\"items/paint/params/land/maps\",\"actual\":null,\"what\":\"paint: land reads one map looking down, one layer deep\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++   "four layers in a showpiece: paint is refused at check, though its maps' 34560000 to 34790784 bytes fit the class: [{\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"paint\"],\"path\":\"items/paint/params/land/maps\",\"actual\":null,\"what\":\"paint: land reads one map looking down, one layer deep\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac4-six-maps.test.ts:81:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  03:59:21
+   Duration  5.48s (tests 99%)
+
+==== ac5-stretch.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ ac5-stretch.test.ts (4 tests | 4 failed) 5360ms
+   ❯ AC5 #267.2c521bb6 a mesh particle stretches along its velocity by its speed times shutter (4)
+     × AC5 #267.2c521bb6 (moving) a mesh particle 0.02 m long along its velocity, at 10 m/s with stretch: {shutter: 0.01}, is 0.12 m long within 1e-4 m in evaluated data at the same width 3243ms
+     × AC5 #267.2c521bb6 (rest) the same mesh particle at rest is 0.02 m long 662ms
+     × AC5 #267.2c521bb6 (refused) stretch without orient: velocity is refused at check, naming the item 135ms
+     × AC5 #267.2c521bb6 (planted) a stretch by the frame interval instead of shutter differs between 30 and 144 Hz and fails, naming the item 20ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-stretch.test.ts > AC5 #267.2c521bb6 a mesh particle stretches along its velocity by its speed times shutter > AC5 #267.2c521bb6 (moving) a mesh particle 0.02 m long along its velocity, at 10 m/s with stretch: {shutter: 0.01}, is 0.12 m long within 1e-4 m in evaluated data at the same width
+AssertionError: the drops at 30 Hz: frame 15: particles.fast.mesh (README: view3d's mesh rows) is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../449/helpers.ts:60:67
+     58| }
+     59| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     60|   expect(Array.isArray(v), `${what} is an array, got ${show(v)}`).toBe…
+       |                                                                   ^
+     61|   return v as JsonValue[];
+     62| }
+ ❯ meshRows helpers.ts:181:10
+ ❯ ac5-stretch.test.ts:22:26
+ ❯ drops ac5-stretch.test.ts:19:32
+ ❯ rightDrops ac5-stretch.test.ts:25:44
+ ❯ ac5-stretch.test.ts:68:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac5-stretch.test.ts > AC5 #267.2c521bb6 a mesh particle stretches along its velocity by its speed times shutter > AC5 #267.2c521bb6 (rest) the same mesh particle at rest is 0.02 m long
+AssertionError: the drops at 30 Hz: frame 15: particles.fast.mesh (README: view3d's mesh rows) is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../449/helpers.ts:60:67
+     58| }
+     59| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     60|   expect(Array.isArray(v), `${what} is an array, got ${show(v)}`).toBe…
+       |                                                                   ^
+     61|   return v as JsonValue[];
+     62| }
+ ❯ meshRows helpers.ts:181:10
+ ❯ ac5-stretch.test.ts:22:26
+ ❯ drops ac5-stretch.test.ts:19:32
+ ❯ rightDrops ac5-stretch.test.ts:25:44
+ ❯ ac5-stretch.test.ts:74:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac5-stretch.test.ts > AC5 #267.2c521bb6 a mesh particle stretches along its velocity by its speed times shutter > AC5 #267.2c521bb6 (refused) stretch without orient: velocity is refused at check, naming the item
+AssertionError: stretch without orient: velocity:
+  orient tumble: no error issue names fast at items/fast/params/draw/mesh/stretch: {"outcome":"checked","issues":[],"estimate":{"class":"figure","operator_ms":0.000016,"storage_bytes":256,"items":{"fast":{"elements":4,"operator_ms":0.000008,"scratch_bytes":128},"resting":{"elements":4,"operator_ms":0.000008,"scratch_bytes":128}}},"items":{}}
+  orient fixed: no error issue names fast at items/fast/params/draw/mesh/stretch: {"outcome":"checked","issues":[],"estimate":{"class":"figure","operator_ms":0.000016,"storage_bytes":256,"items":{"fast":{"elements":4,"operator_ms":0.000008,"scratch_bytes":128},"resting":{"elements":4,"operator_ms":0.000008,"scratch_bytes":128}}},"items":{}}
+  orient unset: no error issue names fast at items/fast/params/draw/mesh/stretch: {"outcome":"checked","issues":[],"estimate":{"class":"figure","operator_ms":0.000016,"storage_bytes":256,"items":{"fast":{"elements":4,"operator_ms":0.000008,"scratch_bytes":128},"resting":{"elements":4,"operator_ms":0.000008,"scratch_bytes":128}}},"items":{}}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "orient tumble: no error issue names fast at items/fast/params/draw/mesh/stretch: {\"outcome\":\"checked\",\"issues\":[],\"estimate\":{\"class\":\"figure\",\"operator_ms\":0.000016,\"storage_bytes\":256,\"items\":{\"fast\":{\"elements\":4,\"operator_ms\":0.000008,\"scratch_bytes\":128},\"resting\":{\"elements\":4,\"operator_ms\":0.000008,\"scratch_bytes\":128}}},\"items\":{}}",
++   "orient fixed: no error issue names fast at items/fast/params/draw/mesh/stretch: {\"outcome\":\"checked\",\"issues\":[],\"estimate\":{\"class\":\"figure\",\"operator_ms\":0.000016,\"storage_bytes\":256,\"items\":{\"fast\":{\"elements\":4,\"operator_ms\":0.000008,\"scratch_bytes\":128},\"resting\":{\"elements\":4,\"operator_ms\":0.000008,\"scratch_bytes\":128}}},\"items\":{}}",
++   "orient unset: no error issue names fast at items/fast/params/draw/mesh/stretch: {\"outcome\":\"checked\",\"issues\":[],\"estimate\":{\"class\":\"figure\",\"operator_ms\":0.000016,\"storage_bytes\":256,\"items\":{\"fast\":{\"elements\":4,\"operator_ms\":0.000008,\"scratch_bytes\":128},\"resting\":{\"elements\":4,\"operator_ms\":0.000008,\"scratch_bytes\":128}}},\"items\":{}}",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac5-stretch.test.ts:89:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac5-stretch.test.ts > AC5 #267.2c521bb6 a mesh particle stretches along its velocity by its speed times shutter > AC5 #267.2c521bb6 (planted) a stretch by the frame interval instead of shutter differs between 30 and 144 Hz and fails, naming the item
+AssertionError: deep-gpu run --planted stretch_by_frame_interval exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ run helpers.ts:25:10
+ ❯ drops ac5-stretch.test.ts:18:19
+ ❯ ac5-stretch.test.ts:93:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  03:59:28
+   Duration  5.60s (tests 99%, transform 1%)
+
+==== ac6-streak.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+stdout | ac6-streak.test.ts > AC6 #267.d7ff2799 a stretched sphere draws six times its length and shades by the ellipsoid's own normal > AC6 #267.d7ff2799 (radiance) lit only by a sun along (1, 1, 0) ÷ √2 with a white diffuse material and no ambient light, its linear radiance at 16 sampled surface points with x0 in 0.3 to 0.9 and n · l above 0.2 is proportional to n · l for normalize(x0 ÷ 6, y0, z0), within 1%
+the sphere at rest: radiance ÷ n · l at 16 points is 0.99941 to 1.00008, 0.99967 at the median
+the sphere at 10 m/s: radiance ÷ n · l at 16 points is 0.00000 to 0.00000, 0.00000 at the median
+
+ ❯ ac6-streak.test.ts (3 tests | 3 failed) 4750ms
+   ❯ AC6 #267.d7ff2799 a stretched sphere draws six times its length and shades by the ellipsoid's own normal (3)
+     × AC6 #267.d7ff2799 (length) a sphere mesh of radius 1 m moving at 10 m/s along x with stretch: {shutter: 1} draws 12 m long, six times its length 3487ms
+     × AC6 #267.d7ff2799 (radiance) lit only by a sun along (1, 1, 0) ÷ √2 with a white diffuse material and no ambient light, its linear radiance at 16 sampled surface points with x0 in 0.3 to 0.9 and n · l above 0.2 is proportional to n · l for normalize(x0 ÷ 6, y0, z0), within 1% 2ms
+     × AC6 #267.d7ff2799 (planted) a stretch that transforms its normals by the scale itself, normalize(6 × x0, y0, z0), misses that bound there and fails, naming the material 23ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-streak.test.ts > AC6 #267.d7ff2799 a stretched sphere draws six times its length and shades by the ellipsoid's own normal > AC6 #267.d7ff2799 (length) a sphere mesh of radius 1 m moving at 10 m/s along x with stretch: {shutter: 1} draws 12 m long, six times its length
+AssertionError: the drawn outline of the sphere at rest and at 10 m/s:
+  streak: at 10 m/s it draws 2.000 m long and 2.000 m across (7816 pixels), not 12 m long and 2 m across
+  streak: at 10 m/s it draws 1.000 times its length at rest, not 6 times: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "streak: at 10 m/s it draws 2.000 m long and 2.000 m across (7816 pixels), not 12 m long and 2 m across",
++   "streak: at 10 m/s it draws 1.000 times its length at rest, not 6 times",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac6-streak.test.ts:48:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac6-streak.test.ts > AC6 #267.d7ff2799 a stretched sphere draws six times its length and shades by the ellipsoid's own normal > AC6 #267.d7ff2799 (radiance) lit only by a sun along (1, 1, 0) ÷ √2 with a white diffuse material and no ambient light, its linear radiance at 16 sampled surface points with x0 in 0.3 to 0.9 and n · l above 0.2 is proportional to n · l for normalize(x0 ÷ 6, y0, z0), within 1%
+AssertionError: radiance against n · l at the sixteen points:
+  white: point 0 of 16 on the sphere at 10 m/s, sphere point (0.462, 0.430, 0.776) at pixel (1063, 178): reads radiance 0.00000, unlit, where n · l is 0.4026
+  white: point 1 of 16 on the sphere at 10 m/s, sphere point (0.805, 0.210, 0.555) at pixel (1166, 189): reads radiance 0.00000, unlit, where n · l is 0.4001
+  white: point 2 of 16 on the sphere at 10 m/s, sphere point (0.542, 0.630, 0.557) at pixel (1087, 168): reads radiance 0.00000, unlit, where n · l is 0.6024
+  white: point 3 of 16 on the sphere at 10 m/s, sphere point (0.435, 0.310, 0.845) at pixel (1055, 184): reads radiance 0.00000, unlit, where n · l is 0.2994
+  white: point 4 of 16 on the sphere at 10 m/s, sphere point (0.872, 0.290, 0.395) at pixel (1186, 185): reads radiance 0.00000, unlit, where n · l is 0.6021
+  white: point 5 of 16 on the sphere at 10 m/s, sphere point (0.558, 0.710, 0.429) at pixel (1092, 164): reads radiance 0.00000, unlit, where n · l is 0.6802
+  white: point 6 of 16 on the sphere at 10 m/s, sphere point (0.522, 0.250, 0.816) at pixel (1081, 187): reads radiance 0.00000, unlit, where n · l is 0.2778
+  white: point 7 of 16 on the sphere at 10 m/s, sphere point (0.335, 0.330, 0.883) at pixel (1025, 183): reads radiance 0.00000, unlit, where n · l is 0.2890
+  white: point 8 of 16 on the sphere at 10 m/s, sphere point (0.425, 0.530, 0.734) at pixel (1052, 173): reads radiance 0.00000, unlit, where n · l is 0.4679
+  white: point 9 of 16 on the sphere at 10 m/s, sphere point (0.635, 0.330, 0.698) at pixel (1115, 183): reads radiance 0.00000, unlit, where n · l is 0.3952
+  white: point 10 of 16 on the sphere at 10 m/s, sphere point (0.508, 0.650, 0.565) at pixel (1077, 167): reads radiance 0.00000, unlit, where n · l is 0.6004
+  white: point 11 of 16 on the sphere at 10 m/s, sphere point (0.768, 0.170, 0.617) at pixel (1155, 191): reads radiance 0.00000, unlit, where n · l is 0.3229
+  white: point 12 of 16 on the sphere at 10 m/s, sphere point (0.575, 0.610, 0.545) at pixel (1097, 169): reads radiance 0.00000, unlit, where n · l is 0.6059
+  white: point 13 of 16 on the sphere at 10 m/s, sphere point (0.452, 0.310, 0.837) at pixel (1060, 184): reads radiance 0.00000, unlit, where n · l is 0.3043
+  white: point 14 of 16 on the sphere at 10 m/s, sphere point (0.752, 0.570, 0.332) at pixel (1150, 171): reads radiance 0.00000, unlit, where n · l is 0.7323
+  white: point 15 of 16 on the sphere at 10 m/s, sphere point (0.418, 0.750, 0.512) at pixel (1050, 162): reads radiance 0.00000, unlit, where n · l is 0.6363: expected [ …(16) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "white: point 0 of 16 on the sphere at 10 m/s, sphere point (0.462, 0.430, 0.776) at pixel (1063, 178): reads radiance 0.00000, unlit, where n · l is 0.4026",
++   "white: point 1 of 16 on the sphere at 10 m/s, sphere point (0.805, 0.210, 0.555) at pixel (1166, 189): reads radiance 0.00000, unlit, where n · l is 0.4001",
++   "white: point 2 of 16 on the sphere at 10 m/s, sphere point (0.542, 0.630, 0.557) at pixel (1087, 168): reads radiance 0.00000, unlit, where n · l is 0.6024",
++   "white: point 3 of 16 on the sphere at 10 m/s, sphere point (0.435, 0.310, 0.845) at pixel (1055, 184): reads radiance 0.00000, unlit, where n · l is 0.2994",
++   "white: point 4 of 16 on the sphere at 10 m/s, sphere point (0.872, 0.290, 0.395) at pixel (1186, 185): reads radiance 0.00000, unlit, where n · l is 0.6021",
++   "white: point 5 of 16 on the sphere at 10 m/s, sphere point (0.558, 0.710, 0.429) at pixel (1092, 164): reads radiance 0.00000, unlit, where n · l is 0.6802",
++   "white: point 6 of 16 on the sphere at 10 m/s, sphere point (0.522, 0.250, 0.816) at pixel (1081, 187): reads radiance 0.00000, unlit, where n · l is 0.2778",
++   "white: point 7 of 16 on the sphere at 10 m/s, sphere point (0.335, 0.330, 0.883) at pixel (1025, 183): reads radiance 0.00000, unlit, where n · l is 0.2890",
++   "white: point 8 of 16 on the sphere at 10 m/s, sphere point (0.425, 0.530, 0.734) at pixel (1052, 173): reads radiance 0.00000, unlit, where n · l is 0.4679",
++   "white: point 9 of 16 on the sphere at 10 m/s, sphere point (0.635, 0.330, 0.698) at pixel (1115, 183): reads radiance 0.00000, unlit, where n · l is 0.3952",
++   "white: point 10 of 16 on the sphere at 10 m/s, sphere point (0.508, 0.650, 0.565) at pixel (1077, 167): reads radiance 0.00000, unlit, where n · l is 0.6004",
++   "white: point 11 of 16 on the sphere at 10 m/s, sphere point (0.768, 0.170, 0.617) at pixel (1155, 191): reads radiance 0.00000, unlit, where n · l is 0.3229",
++   "white: point 12 of 16 on the sphere at 10 m/s, sphere point (0.575, 0.610, 0.545) at pixel (1097, 169): reads radiance 0.00000, unlit, where n · l is 0.6059",
++   "white: point 13 of 16 on the sphere at 10 m/s, sphere point (0.452, 0.310, 0.837) at pixel (1060, 184): reads radiance 0.00000, unlit, where n · l is 0.3043",
++   "white: point 14 of 16 on the sphere at 10 m/s, sphere point (0.752, 0.570, 0.332) at pixel (1150, 171): reads radiance 0.00000, unlit, where n · l is 0.7323",
++   "white: point 15 of 16 on the sphere at 10 m/s, sphere point (0.418, 0.750, 0.512) at pixel (1050, 162): reads radiance 0.00000, unlit, where n · l is 0.6363",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac6-streak.test.ts:57:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac6-streak.test.ts > AC6 #267.d7ff2799 a stretched sphere draws six times its length and shades by the ellipsoid's own normal > AC6 #267.d7ff2799 (planted) a stretch that transforms its normals by the scale itself, normalize(6 × x0, y0, z0), misses that bound there and fails, naming the material
+AssertionError: deep-gpu run --planted stretch_normals_by_scale exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ run helpers.ts:25:10
+ ❯ streaks ac6-streak.test.ts:18:19
+ ❯ ac6-streak.test.ts:61:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  03:59:41
+   Duration  4.86s (tests 99%)
+
+==== ac7-storage.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ ac7-storage.test.ts (1 test | 1 failed) 3398ms
+   ❯ AC7 #267.4e877ceb the arena's maps inside the showpiece's operator storage (1)
+     × AC7 #267.4e877ceb (storage) 65,536 particles landing on a 94 × 62 m arena with five maps of two layers at 0.05 m check in a showpiece, their map bytes counted inside its 128 MB of operator storage and recorded as a reading 2418ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac7-storage.test.ts > AC7 #267.4e877ceb the arena's maps inside the showpiece's operator storage > AC7 #267.4e877ceb (storage) 65,536 particles landing on a 94 × 62 m arena with five maps of two layers at 0.05 m check in a showpiece, their map bytes counted inside its 128 MB of operator storage and recorded as a reading
+AssertionError: the arena: the check passes, got refused with [{"code":"out_of_range","severity":"error","ids":["paint"],"path":"items/paint/params/land/maps","actual":null,"what":"paint: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]: expected 'refused' to be 'checked' // Object.is equality
+
+Expected: "checked"
+Received: "refused"
+
+ ❯ passed ../449/helpers.ts:491:110
+    489| export function passed(reply: JsonObject, call: JsonObject, what: stri…
+    490|   const c = checkOf(reply, call, what);
+    491|   expect(c.outcome, `${what}: the check passes, got ${c.outcome} with …
+       |                                                                                                              ^
+    492|   expect(errors(c).map((i) => i.raw), `${what}: no error issue`).toEqu…
+    493|   return c;
+ ❯ ac7-storage.test.ts:13:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  03:59:47
+   Duration  3.51s (tests 99%)
+
+==== ac7-budget.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ ac7-budget.test.ts (2 tests | 2 failed) 4708ms
+   ❯ AC7 #267.4e877ceb the landing's operator time inside the showpiece's 4 ms (2)
+     × AC7 #267.4e877ceb (task) benchmarks/budgets.json holds the task canvas-particle-landing with the issue's 4 ms and 128 MB, compared with the merge base at the lane's margin, and it passes the lane's validator 4ms
+     × AC7 #267.4e877ceb (operator time) 65,536 particles landing on the 94 × 62 m arena with five maps of two layers stay within 4 ms of operator time a frame, the 95th percentile of 300 frames in five runs after a warm-up, with the landing time recorded as a reading 2594ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac7-budget.test.ts > AC7 #267.4e877ceb the landing's operator time inside the showpiece's 4 ms > AC7 #267.4e877ceb (task) benchmarks/budgets.json holds the task canvas-particle-landing with the issue's 4 ms and 128 MB, compared with the merge base at the lane's margin, and it passes the lane's validator
+AssertionError: benchmarks/budgets.json has the task canvas-particle-landing: expected undefined to be defined
+ ❯ ac7-budget.test.ts:33:70
+     31|     const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', '…
+     32|     const entry = current.tasks.find((t) => t['id'] === TASK.id);
+     33|     expect(entry, `benchmarks/budgets.json has the task ${TASK.id}`).t…
+       |                                                                      ^
+     34|     expect(entry!['command'], `${TASK.id} runs its mode of the canvas …
+     35|     expect(entry!['targets'], `${TASK.id} holds the issue's numbers`).…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac7-budget.test.ts > AC7 #267.4e877ceb the landing's operator time inside the showpiece's 4 ms > AC7 #267.4e877ceb (operator time) 65,536 particles landing on the 94 × 62 m arena with five maps of two layers stay within 4 ms of operator time a frame, the 95th percentile of 300 frames in five runs after a warm-up, with the landing time recorded as a reading
+AssertionError: the arena, the warm-up run was drawn, not refused: {"code":"refused","issues":[{"code":"out_of_range","severity":"error","ids":["paint"],"path":"items/paint/params/land/maps","actual":null,"what":"paint: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]}: expected 'refused' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"refused"
+
+ ❯ drawnFrames helpers.ts:167:75
+    165| export function drawnFrames(reply: JsonObject, what: string): JsonObje…
+    166|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    167|   expect(reply['code'], `${what} was drawn, not refused: ${show(reply)…
+       |                                                                           ^
+    168|   return arr(reply['frames'], `${what}: frames`).map((f, i) => obj(f, …
+    169| }
+ ❯ timedRun ac7-budget.test.ts:23:18
+ ❯ ac7-budget.test.ts:49:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  03:59:51
+   Duration  4.93s (tests 99%, transform 1%)
+
+==== taste.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267
+
+ ❯ taste.test.ts (1 test | 1 failed) 3896ms
+   ❯ AC8 #267.b62ca65d the screenshots and the recording, and the one taste call on them (1)
+     × AC8 #267.b62ca65d the run writes droplets resting on the 3 m wall, on the floor under the bridge and on the ceiling underside, the stretched sphere drops, and a recording of the droplets landing, from the canvas's own frames, and the recorded call on exactly those says they look right 2759ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  taste.test.ts > AC8 #267.b62ca65d the screenshots and the recording, and the one taste call on them > AC8 #267.b62ca65d the run writes droplets resting on the 3 m wall, on the floor under the bridge and on the ceiling underside, the stretched sphere drops, and a recording of the droplets landing, from the canvas's own frames, and the recorded call on exactly those says they look right
+AssertionError: wall.png was drawn, not refused: {"code":"refused","issues":[{"code":"out_of_range","severity":"error","ids":["drops"],"path":"items/drops/params/land/maps","actual":null,"what":"drops: land reads one map looking down, one layer deep","fix":"Give the field a value of its type inside its range."}]}: expected 'refused' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"refused"
+
+ ❯ framesOf ../449/helpers.ts:518:75
+    516| export function framesOf(reply: JsonObject, what: string, items: reado…
+    517|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    518|   expect(reply['code'], `${what} was drawn, not refused: ${show(reply)…
+       |                                                                           ^
+    519|   return arr(reply['frames'], `${what}: frames`).map((v, i) => {
+    520|     const f = obj(v, `${what}: frames[${i}]`);
+ ❯ taste.test.ts:40:19
+ ❯ taste.test.ts:39:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  03:59:57
+   Duration  4.01s (tests 99%)

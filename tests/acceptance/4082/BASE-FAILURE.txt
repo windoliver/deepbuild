@@ -1,0 +1,91 @@
+Base: eebfcf019 (main, "Merge pull request #4088"). Run 2026-11-30 on arm64 macOS, toolchain 1.99.1, on a shared, loaded machine.
+
+Command:
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  scripts/lease npx vitest run --root . tests/acceptance/4082 --no-file-parallelism
+target/debug/deep-text was built first under the same lease (cargo build --locked --bin deep-text: Finished in 2m 15s),
+and the workspace packages with `npm run build --workspaces`, which vitest.config.ts needs.
+
+Result per test:
+  AC1 #4082.b4bf1d6d the issue's text at width 488 with no line limit is not ellipsized and shows every word
+      FAIL, the expected reason: shown ends "a message's headers…"; 10 words lost
+  AC1 #4082.b4bf1d6d the planted shaper cuts_wrapped_label, which cuts the issue's text, fails the check, naming the text
+      FAIL, the expected reason: the base has no such plant (`{"ok":false,"code":"bad_input"}`, exit 2)
+  AC2 #4082.60aa6582 a one-word label wider than its box of 120 px is cut to fit with an ellipsis
+      PASS (shown "Pneumonoultrami…", 119.15 px, 1 line)
+  AC2 #4082.60aa6582 the wide-word check fails on the same word drawn whole, uncut, naming the word
+      PASS (with overflow: mask the word is drawn whole, 298.75 px, and the check names it)
+
+The base's replies (deep-text shape, run: true), read once by a probe outside the suite on the same binary:
+  issue text, box.w 488: lines 3, width 485.28, shown cut after "a message's headers…"
+  issue text, no box:    lines 1, width 1297.27; AC1's lower bound is ceil(1297.27 / 488) = 3 lines, so a shaper that
+                         left it whole on one line would fail it (1 < 3); that twin was derived, not run
+  wide word, box.w 120:  lines 1, width 119.15, shown "Pneumonoultrami…"
+  wide word, no box:     lines 1, width 298.75
+
+The base is itself a shaper that cuts the issue's text: each failure the AC1 check gives on it quotes the whole text
+(below), which is what the plant test asks of cuts_wrapped_label once it exists.
+
+Output:
+The hub isn't answering; start it with deep hub start. `npx vitest run --root . tests/acceptance/4082 --no-file-parallelism` runs with no lease.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4082-bdef2c/agent-ac6ab6ea5efdcf715
+
+ ❯ tests/acceptance/4082/ac1-wrapped-label.test.ts (2 tests | 2 failed) 1154ms
+   ❯ AC1 #4082.b4bf1d6d a wrapped label that fits its box is never cut (2)
+     × AC1 #4082.b4bf1d6d the issue's text at width 488 with no line limit is not ellipsized and shows every word 432ms
+     × AC1 #4082.b4bf1d6d the planted shaper cuts_wrapped_label, which cuts the issue's text, fails the check, naming the text 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4082/ac1-wrapped-label.test.ts > AC1 #4082.b4bf1d6d a wrapped label that fits its box is never cut > AC1 #4082.b4bf1d6d the issue's text at width 488 with no line limit is not ellipsized and shows every word
+AssertionError: "The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers and the largest entry its text control essay can make" at width 488 with no line limit was ellipsized: it shows "The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers…"
+"The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers and the largest entry its text control essay can make" at width 488 with no line limit lost 10 of its words: "and", "the", "largest", "entry", "its", "text", "control", "essay", "can", "make"
+"The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers and the largest entry its text control essay can make" at width 488 with no line limit isn't shown as written: it shows "The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers…": expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "\"The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers and the largest entry its text control essay can make\" at width 488 with no line limit was ellipsized: it shows \"The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers…\"",
++   "\"The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers and the largest entry its text control essay can make\" at width 488 with no line limit lost 10 of its words: \"and\", \"the\", \"largest\", \"entry\", \"its\", \"text\", \"control\", \"essay\", \"can\", \"make\"",
++   "\"The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers and the largest entry its text control essay can make\" at width 488 with no line limit isn't shown as written: it shows \"The Join was refused. refused the relay 127.0.0.1:54146: its hello allows frames of 4096 bytes, and this piece needs 16454, a frame's and a message's headers…\"",
++ ]
+
+ ❯ tests/acceptance/4082/ac1-wrapped-label.test.ts:10:43
+      8|     const [wrapped, unwrapped] = shapeAll([labelAt(ISSUE_TEXT, ISSUE_W…
+      9|     const failures = cutWrappedFailures(ISSUE_TEXT, ISSUE_WIDTH, wrapp…
+     10|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     11|   }, TIMEOUT);
+     12|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/4082/ac1-wrapped-label.test.ts > AC1 #4082.b4bf1d6d a wrapped label that fits its box is never cut > AC1 #4082.b4bf1d6d the planted shaper cuts_wrapped_label, which cuts the issue's text, fails the check, naming the text
+AssertionError: deep-text shape --planted cuts_wrapped_label exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ shapeAll tests/acceptance/4082/helpers.ts:41:114
+     39|   const run = spawnSync(TEXT_BIN, args, { cwd: REPO, input: `${inputs.…
+     40|   if (run.error) throw Error(`${name}: ${run.error.message}`);
+     41|   expect(run.status, `${name} exits 0; stdout: ${run.stdout.slice(0, 6…
+       |                                                                                                                  ^
+     42|   const lines = run.stdout.split('\n').filter((line) => line !== '');
+     43|   expect(lines.length, `${name}: one reply line per input line`).toBe(…
+ ❯ tests/acceptance/4082/ac1-wrapped-label.test.ts:14:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 2 passed (4)
+   Start at  20:07:24
+   Duration  3.19s (tests 97%, transform 2%, setup 1%)
