@@ -178,8 +178,14 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
         }
     }
     if data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
-        if let Some(movie) = mkv::movie(data) {
-            return movie.map(Format::Movie);
+        match mkv::movie(data) {
+            Some(Ok(movie)) => return Ok(Format::Movie(movie)),
+            Some(Err(r)) if r["refused"]["code"] != "size_past_end" => return Err(r),
+            Some(Err(r)) => match audio::read(data) {
+                Some(Ok(sound)) => return Ok(Format::Audio(sound)),
+                _ => return Err(r),
+            },
+            None => {}
         }
     }
     if let Some(read) = audio::read(data) {
@@ -317,7 +323,7 @@ fn over_caps(f: &Format, caps: &Caps) -> Option<Value> {
 }
 
 /// #518: whether this machine's decode worker decodes `codec`, a video codec by its export name.
-/// The build's own codecs always; AV1 where the platform's decoder has it.
+/// The build's own codecs always; AV1 and VP9 where the platform's decoder has them.
 pub fn decodes(codec: &str) -> bool {
     match codec {
         "av1" | "vp9" => {
@@ -1118,7 +1124,7 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
         }
     }
     let probed = probe(&f, &opened.data, &opened.sha, planted);
-    if let (true, Format::Movie(m)) = (op == "decode", &f) {
+    if let (true, Format::Movie(m)) = (matches!(op, "decode" | "proxy"), &f) {
         let vp9 = m.tracks.iter().any(|t| &t.entry.fourcc == b"vp09");
         if vp9 && (planted.is("platform_lacks_vp9") || !decodes("vp9")) {
             return (audio::unsupported("vp9"), sha);

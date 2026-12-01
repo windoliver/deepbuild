@@ -16,6 +16,15 @@ const VIDEO: u32 = 0xe0;
 const CLUSTER: u32 = 0x1f43_b675;
 const BLOCK_GROUP: u32 = 0xa0;
 const SIMPLE_BLOCK: u32 = 0xa3;
+const LEVEL_ONE: [u32; 7] = [
+    CLUSTER,
+    INFO,
+    TRACKS,
+    0x1c53_bb6b,
+    0x1254_c367,
+    0x1941_a469,
+    0x1043_a770,
+];
 const BLOCK: u32 = 0xa1;
 
 /// An element's ID (its marker kept) and size at `at`, and where its body starts. An unknown
@@ -93,31 +102,36 @@ fn sint(b: &[u8]) -> i64 {
     ((uint(b) << shift) as i64) >> shift
 }
 
-fn walk(b: &[u8], base: usize, s: &mut State, depth: u32) {
+fn walk(b: &[u8], base: usize, s: &mut State, depth: u32, open: bool) -> usize {
     let mut at = 0;
     while let Some((id, size, body)) = element(b, at) {
+        if open && LEVEL_ONE.contains(&id) {
+            return at;
+        }
         let left = b.len().saturating_sub(body) as u64;
         if size != u64::MAX && size > left {
             s.past_end.get_or_insert((id, size));
-            break;
         }
-        let end = body
+        let mut end = body
             .saturating_add(usize::try_from(size).unwrap_or(usize::MAX))
             .min(b.len());
         let v = b.get(body..end).unwrap_or_default();
         let master = depth < 6;
         match id {
+            CLUSTER if master && size == u64::MAX => {
+                end = body + walk(v, base + body, s, depth + 1, true);
+            }
             SEGMENT | INFO | TRACKS | CLUSTER | AUDIO | VIDEO if master => {
-                walk(v, base + body, s, depth + 1)
+                walk(v, base + body, s, depth + 1, false);
             }
             TRACK_ENTRY if master => {
                 s.tracks.push(Entry::default());
-                walk(v, base + body, s, depth + 1);
+                walk(v, base + body, s, depth + 1, false);
             }
             BLOCK_GROUP if master => {
                 let (from, refs) = (s.blocks.len(), s.refs.len());
                 s.referenced = false;
-                walk(v, base + body, s, depth + 1);
+                walk(v, base + body, s, depth + 1, false);
                 if let (Some(pad), Some(block)) = (s.discard.take(), s.blocks.get_mut(from)) {
                     block.2 = pad;
                 }
@@ -128,9 +142,10 @@ fn walk(b: &[u8], base: usize, s: &mut State, depth: u32) {
             SIMPLE_BLOCK | BLOCK => {
                 if s.copies {
                     s.blocks.extend(block(v));
+                } else {
+                    s.refs
+                        .extend(place(v, base + body, s.cluster, id == SIMPLE_BLOCK));
                 }
-                s.refs
-                    .extend(place(v, base + body, s.cluster, id == SIMPLE_BLOCK));
             }
             0xe7 => s.cluster = uint(v) as i64,
             0xfb => s.referenced = true,
@@ -159,6 +174,7 @@ fn walk(b: &[u8], base: usize, s: &mut State, depth: u32) {
         }
         at = end;
     }
+    at.min(b.len())
 }
 
 fn place(b: &[u8], at: usize, cluster: i64, simple: bool) -> Option<Ref> {
@@ -236,7 +252,7 @@ pub fn read(data: &[u8]) -> Option<Track> {
         copies: true,
         ..State::default()
     };
-    walk(data, 0, &mut s, 0);
+    walk(data, 0, &mut s, 0, false);
     let e = s.tracks.iter().find(|e| e.kind == 2)?;
     let rate = e.rate as u32;
     let codec = match e.codec.as_str() {
@@ -344,7 +360,7 @@ pub fn movie(data: &[u8]) -> Option<Result<mp4::Movie, Value>> {
         scale: 1_000_000,
         ..State::default()
     };
-    walk(data, 0, &mut s, 0);
+    walk(data, 0, &mut s, 0, false);
     if let Some((id, size)) = s.past_end {
         return Some(Err(refused(
             "size_past_end",
@@ -434,5 +450,53 @@ pub fn times_from_frame_rate(m: &mut mp4::Movie) {
             let at = first + span * k as i64 / (n - 1).max(1);
             (x.dts, x.cts) = (at, at);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn el(id: &[u8], body: &[u8]) -> Vec<u8> {
+        let mut out = id.to_vec();
+        out.push(0x01);
+        out.extend((body.len() as u64).to_be_bytes()[1..].iter());
+        out.extend(body);
+        out
+    }
+
+    fn open(id: &[u8], body: &[u8]) -> Vec<u8> {
+        let mut out = id.to_vec();
+        out.push(0xff);
+        out.extend(body);
+        out
+    }
+
+    #[test]
+    fn every_unknown_size_cluster_keeps_its_frames_and_times() {
+        let video = el(&[0xe0], &[el(&[0xb0], &[64]), el(&[0xba], &[48])].concat());
+        let entry = [
+            el(&[0xd7], &[1]),
+            el(&[0x83], &[1]),
+            el(&[0x86], b"V_VP9"),
+            video,
+        ]
+        .concat();
+        let mut segment = el(&[0x16, 0x54, 0xae, 0x6b], &el(&[0xae], &entry));
+        for k in 0..20u8 {
+            let block = el(&[0xa3], &[0x81, 0, 0, 0x80, k]);
+            segment.extend(open(
+                &[0x1f, 0x43, 0xb6, 0x75],
+                &[el(&[0xe7], &[k * 10]), block].concat(),
+            ));
+        }
+        let file = [
+            el(&[0x1a, 0x45, 0xdf, 0xa3], &[]),
+            open(&[0x18, 0x53, 0x80, 0x67], &segment),
+        ]
+        .concat();
+        let movie = movie(&file).unwrap().unwrap();
+        let times: Vec<i64> = movie.tracks[0].samples.iter().map(|s| s.cts).collect();
+        assert_eq!(times, (0..20).map(|k| k * 10).collect::<Vec<i64>>());
     }
 }
