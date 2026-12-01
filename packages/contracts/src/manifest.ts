@@ -133,6 +133,8 @@ function checkModels(models: unknown, secrets: unknown): ContractIssue[] {
       ...(twice ? [issue('enum', `/models/${i}/name`, name)] : []),
       ...(secret === undefined || named.has(secret) ? [] : [issue('required', `/models/${i}/secret`, secret)]),
     ];
+  });
+}
 const DEVICE_CLASS = /^(ext\.[a-z0-9][a-z0-9_-]*\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$/;
 function checkDevices(devices: unknown, words: readonly string[]): ContractIssue[] {
   if (!Array.isArray(devices)) return [issue('type', '/devices', devices)];
