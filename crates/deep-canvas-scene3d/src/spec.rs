@@ -1846,7 +1846,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]),
                     json!([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]]),
                 )
-                .takes("[vec3] ≤ 4096"),
+                .takes("[vec3] (at most 4,096 points, refused by the builder)"),
                 p(
                     "of",
                     "ID[#part]",
