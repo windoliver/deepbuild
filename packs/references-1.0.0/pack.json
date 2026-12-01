@@ -2,7 +2,7 @@
   "name": "references",
   "version": "1.0.0",
   "license": "Apache-2.0",
-  "description": "Reference libraries (#945) for the first-party interfaces physics2d.lib@1, fsm@1 and nn.mlp@1: physics2d_ref, fsm_ref and mlp_ref, each WebAssembly text in src/ that follows its interface's rule, with a fixture of its own. Written by scripts/references-pack.mjs.",
+  "description": "Reference libraries (#945) for the first-party interfaces physics2d.lib@1, physics2d.lib@2, fsm@1 and nn.mlp@1: physics2d_ref, physics2d2_ref, fsm_ref and mlp_ref, each WebAssembly text in src/ that follows its interface's rule, with a fixture of its own. Written by scripts/references-pack.mjs.",
   "requires": {
     "core": ">=0.0.0",
     "modules": {
@@ -26,6 +26,25 @@
       ],
       "implements": [
         "physics2d.lib@1"
+      ]
+    },
+    "physics2d2_ref@1.0.0": {
+      "asset": "27ea05799d7ec63cb11ec7e0cf31803ec26450ac7baf25bf0a39e4c61ae9cc69",
+      "exports": [
+        "world",
+        "body",
+        "step",
+        "x",
+        "y",
+        "one_way",
+        "ladder",
+        "side.move"
+      ],
+      "fixtures": [
+        "5209cac2c40e609dd9fd9bd50d97bf4de94347fb653fec7d262414e599452e0f"
+      ],
+      "implements": [
+        "physics2d.lib@2"
       ]
     },
     "fsm_ref@1.0.0": {
@@ -69,6 +88,21 @@
       "path": "fixtures/rest_own.json",
       "sha256": "2b99769e9920e44a841a538ecdfda200ab8c66e8ac72255f2f9ac3d859b0dbfa",
       "size": 981
+    },
+    {
+      "path": "objects/physics2d2_ref.wasm",
+      "sha256": "27ea05799d7ec63cb11ec7e0cf31803ec26450ac7baf25bf0a39e4c61ae9cc69",
+      "size": 2311
+    },
+    {
+      "path": "objects/rest2_own.wasm",
+      "sha256": "3b7e3133d9afafa800798debc361f72f9c127872966fe381d215c58072a0bf1f",
+      "size": 652
+    },
+    {
+      "path": "fixtures/rest2_own.json",
+      "sha256": "5209cac2c40e609dd9fd9bd50d97bf4de94347fb653fec7d262414e599452e0f",
+      "size": 964
     },
     {
       "path": "objects/fsm_ref.wasm",

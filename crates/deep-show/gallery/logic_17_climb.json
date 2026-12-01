@@ -1,0 +1,25 @@
+{
+  "format": 1, "profile": "figure", "title": "Climb: run to the ladder, up onto the ledge",
+  "description": "physics2d.lib@2 adds one-way boxes, ladders and the side controller to physics2d.lib@1's boxes: the stick runs the climber right along the ground, holding climb on the ladder takes it up with gravity off, and the ledge it climbs past blocks it only from above. Standing on the ledge wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "stick": {"kind": "slider", "class": "document", "role": "slider", "default": 0, "label": "Stick", "range": [-1, 1], "increment": 1},
+    "climb": {"kind": "slider", "class": "document", "role": "slider", "default": 0, "label": "Climb", "range": [0, 1], "increment": 1}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "ladder": {"id": "ladder", "kind": "rect@1", "name": "Ladder", "order": "a1", "params": {"box": [120, 20, 20, 140], "paint": {"fill": {"role": "muted"}}}},
+    "ledge": {"id": "ledge", "kind": "rect@1", "name": "Ledge", "order": "a2", "params": {"box": [140, 20, 120, 8], "paint": {"fill": {"role": "ink"}}}},
+    "climber": {"id": "climber", "kind": "rect@1", "name": "Climber", "order": "a3", "at": {"pos": [20, 160, 0]}, "params": {"box": [-10, -20, 20, 20], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "afff82e3e97e6c9d0882a12dc3e7fef062c3f47dd2ba767440ba7bc751a3ea12", "links": [{"name": "physics2d2_ref@1.0.0", "asset": "27ea05799d7ec63cb11ec7e0cf31803ec26450ac7baf25bf0a39e4c61ae9cc69"}], "reads": ["stick", "climb"],
+      "writes": {"x": {"type": "f64"}, "y": {"type": "f64"}, "won": {"type": "i32"}, "step": {"type": "i32"}}
+    }}
+  },
+  "drivers": {
+    "climber_x": {"target": "items/climber/at/pos/0", "expr": "20 + 35 * x", "vars": {"x": "game.x"}},
+    "climber_y": {"target": "items/climber/at/pos/1", "expr": "160 - 35 * (y - 0.25)", "vars": {"y": "game.y"}}
+  },
+  "assets": {"game_program": {"sha256": "afff82e3e97e6c9d0882a12dc3e7fef062c3f47dd2ba767440ba7bc751a3ea12", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

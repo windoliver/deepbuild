@@ -1,0 +1,28 @@
+{
+  "format": 1, "profile": "figure", "title": "Explore: walk into the far cell",
+  "description": "world.cells@1 keeps the cells of a world near the walker active: four ground cells of 75 m, each a document of its own, loaded within one cell of the walker and dropped past two. The sticks walk it east and north, and reaching the far cell wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "east": {"kind": "slider", "class": "document", "role": "slider", "default": 0, "range": [-1, 1], "increment": 1, "label": "East"},
+    "north": {"kind": "slider", "class": "document", "role": "slider", "default": 0, "range": [-1, 1], "increment": 1, "label": "North"}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "far": {"id": "far", "kind": "rect@1", "name": "Far cell", "order": "a1", "params": {"box": [235, 15, 75, 75], "paint": {"fill": {"role": "muted"}}}},
+    "walker": {"id": "walker", "kind": "rect@1", "name": "Walker", "order": "a2", "at": {"pos": [0, 0, 0]}, "params": {"box": [-5, -5, 10, 10], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "5adac9b82181c7c155ca0d7fb639913eb9d13df90f7cc2f6ef8661a2d77943a1", "reads": ["east", "north"],
+      "writes": {"pos": {"type": "vec3"}, "won": {"type": "i32"}, "step": {"type": "i32"}, "x": {"type": "f64"}, "z": {"type": "f64"}}
+    }},
+    "cells": {"id": "cells", "kind": "world.cells@1", "name": "Cells", "order": "b0", "params": {
+      "cell_size": 75, "anchor": "game.pos", "load_radius": 1, "unload_radius": 2, "max_resident_cells": 16,
+      "cells": {"[0,0]": {"doc": "6397342d3a5f196be58c8c15389826e619dcb1325e86cdfb84a35352ff055d93", "bounds": [[0, 0, 0], [75, 16, 75]]}, "[0,1]": {"doc": "530c23f0e9eb0410f1d81354256f1a298c0f4f4bf9663b9925fd1262b0834ee5", "bounds": [[0, 0, 75], [75, 16, 150]]}, "[1,0]": {"doc": "a1cedb5ddd1e2764e02b16c463dc4c37fdcdf36b7aa35f8613a680071502ae3c", "bounds": [[75, 0, 0], [150, 16, 75]]}, "[1,1]": {"doc": "1148dbbb92008b422e5c572f6b347b8259f6ec6b0b3d5eb352c75139becb7903", "bounds": [[75, 0, 75], [150, 16, 150]]}}
+    }}
+  },
+  "drivers": {
+    "walker_x": {"target": "items/walker/at/pos/0", "expr": "10 + 2 * x", "vars": {"x": "game.x"}},
+    "walker_y": {"target": "items/walker/at/pos/1", "expr": "170 - 1.1 * z", "vars": {"z": "game.z"}}
+  },
+  "assets": {"game_program": {"sha256": "5adac9b82181c7c155ca0d7fb639913eb9d13df90f7cc2f6ef8661a2d77943a1", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

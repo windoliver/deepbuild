@@ -111,16 +111,25 @@ impl Hub<'_> {
         let mut form = self.forms.get(doc).cloned().ok_or(Value::Null)?;
         self.inline_occurrences(&mut form, track)
             .map_err(|issue| issue.to_json())?;
-        let map = form.as_object().ok_or(Value::Null)?;
-        let prepared = self.renderer.prepare(
-            map,
-            t,
-            &self.look.light,
-            self.look.status.as_ref(),
-            &self.record(),
-            &self.scenario.evidence,
-        );
-        let drawn = prepared.map_err(|unfit| json!({"code": unfit.code, "path": unfit.path}))?;
+        let record = self.record();
+        let prepare = |hub: &mut Self, form: &Value| {
+            let map = form.as_object().ok_or(Value::Null)?;
+            let prepared = hub.renderer.prepare(
+                map,
+                t,
+                &hub.look.light,
+                hub.look.status.as_ref(),
+                &record,
+                &hub.scenario.evidence,
+            );
+            prepared.map_err(|unfit| json!({"code": unfit.code, "path": unfit.path}))
+        };
+        let drawn = match prepare(self, &form) {
+            Err(why) if why["code"] == "module_missing" => {
+                prepare(self, &crate::shared::drawable(&form))?
+            }
+            drawn => drawn?,
+        };
         let units = drawn.frame.size;
         let size = crate::snapshot::px(units);
         let [w, h] = [usize::from(size[0]), usize::from(size[1])];

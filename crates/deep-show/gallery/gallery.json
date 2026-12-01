@@ -865,6 +865,114 @@
       }
     },
     {
+      "file": "logic_17_climb.json",
+      "hash": "6bdcc4ed6a0ee7a67a2f01fe6474e0ea1e7aaa5c17511a32f0b77fddfc8538bd",
+      "title": "Climb: run to the ladder, up onto the ledge",
+      "steps": 720,
+      "words": [
+        "climb",
+        "ladder",
+        "ledge",
+        "platform",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_17_climb.wat",
+      "name": "logic_17_climb",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "35f8b3e317cd5bc7"
+        },
+        "frame": "265dcae0139e795273e374663f9057b488dca4e84275fe08bbc072c89a70a08c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "on the ledge",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "stick": [
+              [
+                1,
+                1
+              ],
+              [
+                1.6,
+                0
+              ],
+              [
+                4.5,
+                1
+              ],
+              [
+                5,
+                0
+              ]
+            ],
+            "climb": [
+              [
+                2,
+                1
+              ],
+              [
+                5.5,
+                0
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_18_explore.json",
+      "hash": "aaf00613f6e81c102c6c3d76cc631c7b94f5d2ab5702a8ae9a8d4933549fdef9",
+      "title": "Explore: walk into the far cell",
+      "steps": 720,
+      "words": [
+        "explore",
+        "cells",
+        "world",
+        "streaming",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_18_explore.wat",
+      "name": "logic_18_explore",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "0a5a93f70daa6dca"
+        },
+        "frame": "9c57111485d86776b62f44a6433c4722677965ec653401c517b12eeade4bdc3e",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "far cell",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "east": [
+              [
+                1,
+                1
+              ]
+            ],
+            "north": [
+              [
+                1.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "marks2d_01_paddle.json",
       "hash": "d74eb4993cb4866b46a35bd64d81824c52a567b9c5d0b99bc8026575dc3aa714",
       "title": "Paddle: catch three falling stars",

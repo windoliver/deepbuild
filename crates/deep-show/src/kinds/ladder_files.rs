@@ -197,6 +197,46 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/logic_16_forklift.wasm"),
     ),
     (
+        "logic_17_climb.json",
+        include_bytes!("../../gallery/logic_17_climb.json"),
+    ),
+    (
+        "logic_17_climb.wat",
+        include_bytes!("../../gallery/logic_17_climb.wat"),
+    ),
+    (
+        "logic_17_climb.wasm",
+        include_bytes!("../../gallery/logic_17_climb.wasm"),
+    ),
+    (
+        "logic_18_explore.json",
+        include_bytes!("../../gallery/logic_18_explore.json"),
+    ),
+    (
+        "logic_18_explore.wat",
+        include_bytes!("../../gallery/logic_18_explore.wat"),
+    ),
+    (
+        "logic_18_explore.wasm",
+        include_bytes!("../../gallery/logic_18_explore.wasm"),
+    ),
+    (
+        "logic_18_explore.cell_0_0.json",
+        include_bytes!("../../gallery/logic_18_explore.cell_0_0.json"),
+    ),
+    (
+        "logic_18_explore.cell_0_1.json",
+        include_bytes!("../../gallery/logic_18_explore.cell_0_1.json"),
+    ),
+    (
+        "logic_18_explore.cell_1_0.json",
+        include_bytes!("../../gallery/logic_18_explore.cell_1_0.json"),
+    ),
+    (
+        "logic_18_explore.cell_1_1.json",
+        include_bytes!("../../gallery/logic_18_explore.cell_1_1.json"),
+    ),
+    (
         "marks2d_01_paddle.json",
         include_bytes!("../../gallery/marks2d_01_paddle.json"),
     ),
@@ -279,9 +319,19 @@ pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
     held.map(|(_, bytes)| bytes.to_vec())
 }
 
+fn named<'a>(value: &'a Value, into: &mut Vec<&'a str>) {
+    match value {
+        Value::String(s) if s.len() == 64 => into.push(s),
+        Value::Array(list) => list.iter().for_each(|v| named(v, into)),
+        Value::Object(map) => map.values().for_each(|v| named(v, into)),
+        _ => {}
+    }
+}
+
 pub(crate) fn keep(evidence: &Path, document: &Value) {
-    let assets = document["assets"].as_object().into_iter().flatten();
-    for sha in assets.filter_map(|(_, asset)| asset["sha256"].as_str()) {
+    let mut hashes = Vec::new();
+    named(document, &mut hashes);
+    for sha in hashes {
         if crate::evidence::has(evidence, sha) {
             continue;
         }

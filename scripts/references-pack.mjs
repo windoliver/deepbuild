@@ -10,7 +10,7 @@ if (!assembler) throw Error('usage: node scripts/references-pack.mjs <assembler>
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(REPO, 'packs', 'references-1.0.0');
 const INTERFACES = join(REPO, 'packs', 'interfaces-1.0.0');
-const LIBRARIES = ['physics2d_ref', 'fsm_ref', 'mlp_ref'];
+const LIBRARIES = ['physics2d_ref', 'physics2d2_ref', 'fsm_ref', 'mlp_ref'];
 for (const folder of ['objects', 'fixtures', 'data']) rmSync(join(OUT, folder), { recursive: true, force: true });
 for (const file of readdirSync(join(OUT, 'src'))) if (!LIBRARIES.includes(file.replace(/\.wat$/, ''))) rmSync(join(OUT, 'src', file));
 
@@ -40,9 +40,10 @@ function program(name, text) {
   return put(`objects/${name}.wasm`, assembled(file, 'program'));
 }
 const fixture = (name, body) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...body }, null, 2)}\n`));
-const exportsOf = (name) => JSON.parse(readFileSync(join(INTERFACES, 'pack.json'), 'utf8')).interfaces[name].exports;
+const PHYSICS2D_2 = join(REPO, 'packs', 'physics2d-2.0.0');
+const exportsOf = (name) => JSON.parse(readFileSync(join(name === 'physics2d.lib@2' ? PHYSICS2D_2 : INTERFACES, 'pack.json'), 'utf8')).interfaces[name].exports;
 const signature = (e) => `${e.params.length ? `(param ${e.params.join(' ')})` : ''}${e.results.length ? ` (result ${e.results.join(' ')})` : ''}`;
-const imports = (library_, interface_) => exportsOf(interface_).map((e) => `  (import "lib:${library_}" "${e.name}" (func $${e.name} ${signature(e)}))`).join('\n');
+const imports = (library_, interface_) => exportsOf(interface_).map((e) => `  (import "lib:${library_}" "${e.name}" (func $${e.name.replace('.', '_')} ${signature(e)}))`).join('\n');
 const linked = (name, asset) => [{ name: `${name}@1.0.0`, asset }];
 
 const physics = library('physics2d_ref');
@@ -67,6 +68,30 @@ const restFixture = fixture('rest_own', {
   track: [], steps: 120,
   expect: { arrays: { 0: { at: [2, 0.5] }, 119: { at: [2, 0.5] } }, tolerance: 'exact' },
   answer: 'physics2d.lib@1\'s rule on a box at rest on the ground, importing physics2d_ref by its own name: the ground takes the downward speed gravity gives it in each substep and friction has no sideways speed to take, so its centre stays at (2, 0.5) exactly.',
+});
+
+const physics2 = library('physics2d2_ref');
+const rest2 = program('rest2_own', `
+(module
+  (import "env" "__linear_memory" (memory 1 1))
+${imports('physics2d2_ref', 'physics2d.lib@2')}
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 4096))
+  (func (export "init") (param $seed i64)
+    (call $world (i32.const 16384) (f64.const 9.81) (i32.const 4) (f64.const 0.8))
+    (drop (call $body (i32.const 16384) (f64.const 2) (f64.const 0.5) (f64.const 0.5) (f64.const 0.5)
+      (f64.const 0) (f64.const 0) (f64.const 0.2))))
+  (func (export "step") (param $k i64)
+    (call $step (i32.const 16384) (f64.div (f64.const 1) (f64.const 120)))
+    (f64.store (i32.const 4096) (call $x (i32.const 16384) (i32.const 0)))
+    (f64.store (i32.const 4104) (call $y (i32.const 16384) (i32.const 0))))
+  (data (i32.const 8192) "\\00"))
+`);
+const rest2Fixture = fixture('rest2_own', {
+  item: { kind: 'logic@1', params: { program: rest2, step_rate: 120, writes: { at: { type: 'f64', count: 2 } }, links: linked('physics2d2_ref', physics2) } },
+  track: [], steps: 120,
+  expect: { arrays: { 0: { at: [2, 0.5] }, 119: { at: [2, 0.5] } }, tolerance: 'exact' },
+  answer: 'physics2d.lib@2\'s rule, as physics2d.lib@1\'s, on a box at rest on the ground, importing physics2d2_ref by its own name: the ground takes the downward speed gravity gives it in each substep, so its centre stays at (2, 0.5) exactly.',
 });
 
 const machine = library('fsm_ref');
@@ -121,11 +146,12 @@ const forwardFixture = fixture('forward_own', {
 const entry = (asset, interface_, own) => ({ asset, exports: exportsOf(interface_).map((e) => e.name), fixtures: [own], implements: [interface_] });
 const manifest = {
   name: 'references', version: '1.0.0', license: 'Apache-2.0',
-  description: 'Reference libraries (#945) for the first-party interfaces physics2d.lib@1, fsm@1 and nn.mlp@1: physics2d_ref, fsm_ref and mlp_ref, each WebAssembly text in src/ that follows its interface\'s rule, with a fixture of its own. Written by scripts/references-pack.mjs.',
+  description: 'Reference libraries (#945) for the first-party interfaces physics2d.lib@1, physics2d.lib@2, fsm@1 and nn.mlp@1: physics2d_ref, physics2d2_ref, fsm_ref and mlp_ref, each WebAssembly text in src/ that follows its interface\'s rule, with a fixture of its own. Written by scripts/references-pack.mjs.',
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {},
   libs: {
     'physics2d_ref@1.0.0': entry(physics, 'physics2d.lib@1', restFixture),
+    'physics2d2_ref@1.0.0': entry(physics2, 'physics2d.lib@2', rest2Fixture),
     'fsm_ref@1.0.0': entry(machine, 'fsm@1', lampFixture),
     'mlp_ref@1.0.0': entry(network, 'nn.mlp@1', forwardFixture),
   },
