@@ -905,6 +905,7 @@ impl<'a> Hub<'a> {
         let mut ran: std::collections::BTreeSet<(String, String)> = Default::default();
         let mut broken = false;
         let mut unbounded: Vec<Value> = Vec::new();
+        let mut refused: Vec<Value> = Vec::new();
         // Honest numbers (canvas primitives: Honest numbers, the check): every number each
         // deliverable shows, with what it traces to.
         let mut numbers: Vec<Value> = Vec::new();
@@ -966,6 +967,11 @@ impl<'a> Hub<'a> {
                 ran.extend(checked.rules_ran.iter().cloned());
                 for i in &checked.issues {
                     match i.code {
+                        deep_canvas::document::packs::KIND_RULE if i.severity == "error" => {
+                            let mut refusal = i.to_json();
+                            refusal["doc"] = json!(doc);
+                            refused.push(refusal);
+                        }
                         deep_canvas::document::packs::KIND_RULE => broken = true,
                         // A rule the check can't read or bound is never passed.
                         "sweep_unbounded" | "not_run" if i.actual.get("rule").is_some() => {
@@ -973,6 +979,22 @@ impl<'a> Hub<'a> {
                         }
                         _ => {}
                     }
+                }
+                let built = self
+                    .sandbox
+                    .provided
+                    .get(doc.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                for issue in
+                    crate::mech::follower_contact(&checked.lowered, &built, &checked.issues)
+                {
+                    ran.insert((
+                        crate::mech::FOLLOWER_CONTACT.to_string(),
+                        "mech".to_string(),
+                    ));
+                    broken = true;
+                    raised.push(issue.to_json());
                 }
                 // #1219: the building module's kind rules on a hall's items, each run listed
                 // with whether it holds; a rule that fails raises its issue.
@@ -1167,6 +1189,10 @@ impl<'a> Hub<'a> {
             && !own_rules.is_empty()
             && own_rules.len() == ran.len()
             && !self.planted(Planted::OwnRuleCountsAsCover);
+        if !refused.is_empty() && blocked.is_empty() {
+            row.insert("issues".into(), Value::Array(issues));
+            return done(row, "INVALID", refused);
+        }
         if !unbounded.is_empty() && blocked.is_empty() && !errors {
             row.insert("issues".into(), Value::Array(issues));
             return done(row, "INVALID", unbounded);
