@@ -59,6 +59,7 @@ import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused 
 
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
 const NOT_READY_RETRY_MS = 250;
+const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 /** A canvas tool's own refusal, which reaches the agent as the tool answered it, with the protocol's error flag set (#1415). */
 class Answered extends Refused {}
@@ -684,8 +685,8 @@ export class McpOperations {
   }
 
   /**
-   * deep_propose: a change the agent proposes, recorded as learn.proposed and applied by no one, and an ask in your
-   * inbox naming it; the proposal cites that ask, whose question holds the change's words (#355).
+   * deep_propose: a change the agent proposes, recorded as learn.proposed and applied by no one. One to a wiki claim waits
+   * for the wiki's next read with no ask (#1567); any other raises an ask the proposal cites (#355).
    */
   async propose(session: string, args: Obj): Promise<Obj> {
     const target = scrubText(String(args.target), { held: this.options.settings.held }).slice(0, 1000);
@@ -694,7 +695,23 @@ export class McpOperations {
     const cwd = this.options.state().sessions.get(session)!.cwd;
     const revived = await revives(this.options.services.raw, change, repoOf(cwd), session);
     if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}). Take another direction; only they can overrule that decision.`, revived.decision);
-    return this.raiseProposal(session, cwd, target, change, (args.evidence as { at: string; quote: string }[] | null) ?? []);
+    const cited = (args.evidence as { at: string; quote: string }[] | null) ?? [];
+    if (WIKI_CLAIM.test(target) || this.options.settings.plant === 'learns-rules-unasked') return this.proposeToWiki(session, target, change, cited);
+    return this.raiseProposal(session, cwd, target, change, cited);
+  }
+
+  private async proposeToWiki(session: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
+    const ts = this.options.services.now();
+    const id = ulid(ts);
+    try {
+      await this.options.events.append(this.agentConnection(session), {
+        v: 1, id, kind: 'learn.proposed', ts,
+        data: { layer: 'learned', target, diff: `+ ${change}`, evidence: cited.length ? cited : [{ at: `doc:${id}`, quote: change.slice(0, 8192) }], scope: `session:${letters(session)}`, replay: null, applied_by: null, supersedes: null },
+      });
+    } catch (error) {
+      throw this.refusedAppend(error, 'deep_propose');
+    }
+    return { proposal: `doc:${id}`, waits: 'It waits for the wiki\'s next read, which takes it first: its quotes are checked at their handles, and it is learned as a claim an agent inferred, or dropped with the reason. Nothing is asked of the person.' };
   }
 
   async proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj> {

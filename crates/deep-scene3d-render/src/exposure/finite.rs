@@ -1,6 +1,7 @@
 use deep_gpu::device::Device;
 
 use crate::read_back;
+use deep_gpu::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("finite.wgsl");
 pub const FINITE_PASS: &str = "scene3d.finite";
@@ -152,7 +153,7 @@ impl Counter {
                         }
                     }),
                 });
-                pass.set_pipeline(&self.pipeline);
+                pass.uses(&self.pipeline);
                 pass.set_bind_group(0, &bind, &[]);
                 pass.dispatch_workgroups(size[0].div_ceil(GROUP), size[1].div_ceil(GROUP), 1);
             }
