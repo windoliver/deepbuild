@@ -1,4 +1,4 @@
-$ cargo test --locked -p deep-show --bin deep-show atlas_cells   (2026-12-01T09:35Z, on the merge with main at main)
+$ cargo test --locked -p deep-show --bin deep-show atlas_cells   (2026-12-01T09:35Z, on the merge with main at 5522cf282)
 running 5 tests
 test modes::atlas_cells::tests::an_item_that_is_no_tile_set_is_refused_by_name_and_the_mode_mints_no_revision ... ok
 test modes::atlas_cells::tests::a_clear_cell_shows_a_two_shade_checker_and_its_index_in_ink_under_it_and_no_status_color ... ok
