@@ -138,6 +138,29 @@
       "minLength": 1,
       "maxLength": 8192,
       "description": "At SessionStart, the session's own inbox address: the path the agent exports to its hooks (Claude Code's CLAUDE_CODE_MESSAGING_SOCKET), never the token beside it (#3405). A minor of hook.request@3."
+    },
+    "head": {
+      "type": "object",
+      "properties": {
+        "sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "sha",
+        "branch"
+      ],
+      "additionalProperties": false,
+      "description": "At SessionStart, PostToolUse, PostToolUseFailure, Stop, StopFailure and SessionEnd in a git folder, the commit that folder had checked out as the hook fired and its branch (null when detached), read from git's files: the hub reads the session's commits by it, never by the folder as it is when the hook reaches it (#1726). A minor of hook.request@3."
     }
   },
   "required": [

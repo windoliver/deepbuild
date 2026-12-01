@@ -276,11 +276,11 @@ export class SessionState {
    * What a hook says of its session beyond its events: whether it is working, so its hooks going quiet reads unknown,
    * the calls still running, and the commits made in its worktree.
    */
-  follow(drafts: Draft[], meta: HookMeta, verified: boolean): void {
-    if (!meta.session) return;
+  follow(drafts: Draft[], meta: HookMeta, verified: boolean): Promise<void> | undefined {
+    if (!meta.session) return undefined;
     const live = this.liveOf(meta);
     // The hub's own ticker firing FileChanged (#120) says nothing of the session: its quiet reading stays timed (#992).
-    if (meta.event === 'FileChanged') return;
+    if (meta.event === 'FileChanged') return undefined;
     const now = Date.now();
     live.last = now;
     const wasWaiting = live.state;
@@ -367,7 +367,11 @@ export class SessionState {
       // Once its turn stops, its commits no remote branch holds (#2019).
       const stopped = (meta.event === 'Stop' || meta.event === 'StopFailure') && !meta.fields?.agent_id;
       live.reading = (live.reading ?? Promise.resolve()).then(() => this.commits(meta, live, made)).then(() => (stopped ? this.options.flags().unpushed(meta.session, live.agent) : undefined)).catch(() => undefined);
+      // A call that makes commits has them in the record before the session's next hook is (#1726), so a stop
+      // read from the record never lacks them; any other hook's reading goes on beside the hooks that follow.
+      if (made) return live.reading;
     }
+    return undefined;
   }
 
   async attention(session: string, agent: string, state: string): Promise<void> {
@@ -866,7 +870,9 @@ export class SessionState {
   private async commits(meta: HookMeta, live: Live, made: boolean): Promise<void> {
     // A host's folder is read over SSH (#999): at a start, a stop and a call that makes commits, not at every call's end.
     if (meta.host && !made && meta.event.startsWith('PostToolUse')) return;
-    const head = await this.head(meta.session, meta.cwd).catch(() => undefined);
+    // The head as the hook fired, where deep-hook read it (#1726): the folder may have moved on by the time a late
+    // hook is read here, to a commit someone else made after the session's.
+    const head = meta.head ?? await this.head(meta.session, meta.cwd).catch(() => undefined);
     // A folder with no commit yet: the first one a call makes is a commit too.
     if (!head) { live.unborn = true; return; }
     const before = live.head;
