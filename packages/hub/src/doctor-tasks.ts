@@ -172,10 +172,10 @@ export class DoctorTasks {
     const cache = join(this.d.root, 'cache');
     const removed = existsSync(cache) ? readdirSync(cache).map((n) => join(cache, n)) : [];
     for (const p of removed) rmSync(p, { recursive: true, force: true });
-    const record = ['rules.json', 'config.json', 'devices.json', 'hub.key'].map((n) => join(this.d.root, n)).find((p) => existsSync(p));
-    if (this.d.plant === 'clear-takes-record-file' && record) {
-      rmSync(record, { force: true });
-      removed.push(record);
+    if (this.d.plant === 'clear-takes-record-file') {
+      const record = ['rules.json', 'wiki'].map((n) => join(this.d.root, n)).filter((p) => existsSync(p));
+      for (const p of record) rmSync(p, { recursive: true, force: true });
+      removed.push(...record);
     }
     return { code: 0, removed: removed.map(home) };
   }
