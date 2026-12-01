@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts real hubs (deep hub run from packages/cli/dist), which take deep-hook from this checkout's target/" }
