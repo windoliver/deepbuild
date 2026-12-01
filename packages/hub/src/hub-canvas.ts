@@ -22,6 +22,8 @@ import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind } from './librarie
 
 import { refuse, ulid } from './wire.js';
 
+import { overQuota, PatchRate } from './writer-quota.js';
+
 import type { Session, CallContext } from './session-types.js';
 type Obj = Record<string, unknown>;
 /** A handle's ID, as the record's tables keep it. */
@@ -45,6 +47,7 @@ const APPS_KEPT = 16;
 export class HubCanvas {
   constructor(private readonly options: HubCanvasOptions) {}
   private readonly docRevisions = new Map<string, Set<string>>();
+  private readonly patchRate = new PatchRate();
 
   // ---- The canvas side (#806): deep_show, `deep show`, render-back, and what the app draws.
 
@@ -279,6 +282,12 @@ export class HubCanvas {
         as = { session: claimed.id };
         call = { ...call, document };
       }
+    }
+    const thread = 'session' in as && as.session !== null ? this.options.sessions().get(as.session)?.thread : undefined;
+    const writer = 'you' in as ? 'you' : thread === undefined ? undefined : `agent:${thread}`;
+    if (call.patch !== undefined && writer !== undefined) {
+      const retryAfterMs = this.patchRate.admit(writer);
+      if (retryAfterMs !== undefined) return overQuota(retryAfterMs);
     }
     if (call.call === 'render_back') {
       // Render-back of a revision the document has had, at a time: the session's own, never one bound to none.
