@@ -616,7 +616,7 @@ export function planWindowsOf(runner: PlanWindows, rule: SpentWindow | undefined
 export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, rule: SpentWindow | undefined, runner: PlanWindows, now: number, plant: Plant | undefined, says: (reading: string) => void): string | undefined {
   const error = meta.fields?.error ?? '';
   const everyLimit = plant === 'every-limit-spent';
-  if (!rule || data.cause !== 'rate_limited' || (meta.agent !== 'claude-code' && meta.agent !== 'claude') || !(rule.errors.includes(error) || (everyLimit && error === 'overloaded'))) return undefined;
+  if (!rule || data.cause !== 'rate_limited' || !(rule.errors.includes(error) || (everyLimit && error === 'overloaded'))) return undefined;
   const account = runner?.account(WINDOW_AGENT);
   const windows = [...(account ? runner!.windowsOf(account) ?? [] : [])];
   if (!account || !windows.length) {
