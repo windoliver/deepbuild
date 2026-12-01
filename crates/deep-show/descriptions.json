@@ -1,0 +1,17 @@
+{
+  "kind@1": 77,
+  "check.kind.doc@1": 29,
+  "column.source@1": 7,
+  "constraint@1": 17,
+  "control@1": 9,
+  "data.layout@1": 6,
+  "ease@1": 38,
+  "export.target@1": 5,
+  "gpu.function@1": 3,
+  "gpu.output@1": 27,
+  "gpu.step@1": 114,
+  "logic.service@1": 1,
+  "mark@1": 6,
+  "modifier@1": 4,
+  "outline.source@1": 3
+}
