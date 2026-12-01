@@ -49,8 +49,9 @@ const DROPPED: u32 = 1 << 1;
 const HARDWARE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// What creating a session that requires the hardware encoder answers while the encoder holds
-/// all the sessions it can (kVTInvalidSessionErr, seen on an M3 with 48 sessions open).
-const HARDWARE_FULL: OSStatus = -12903;
+/// all the sessions it can: kVTInvalidSessionErr, seen on an M3 with 48 sessions open, and
+/// kVTVideoEncoderNotAvailableNowErr, which VideoToolbox documents for an encoder busy now.
+const HARDWARE_FULL: [OSStatus; 2] = [-12903, -12915];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Codec {
@@ -212,9 +213,10 @@ impl<'a> Encoder<'a> {
             // #2172: H.264 runs only on the hardware encoder. Past the sessions it holds,
             // VideoToolbox would fall back to its software encoder, whose bytes differ, so the
             // same frames would give another file beside other encodes; a session waits for a
-            // hardware one to come free instead. Any other answer fails at once. HEVC and
-            // ProRes 4444 are left to the platform's choice: their parts aren't the same bytes
-            // from one session to the next, and most Apple chips encode ProRes only in software.
+            // hardware one to come free instead. Any other answer fails at once. HEVC is left to
+            // the platform's choice, since its parts aren't the same bytes from one session to
+            // the next even on the hardware, and ProRes 4444 too, since most Apple chips encode
+            // it only in software.
             let hardware = s.codec == Codec::H264;
             let spec = dict(&[(
                 kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
@@ -241,10 +243,13 @@ impl<'a> Encoder<'a> {
                 }
                 match st {
                     0 => break,
-                    HARDWARE_FULL if hardware && since.elapsed() < HARDWARE_WAIT => {
+                    _ if hardware
+                        && HARDWARE_FULL.contains(&st)
+                        && since.elapsed() < HARDWARE_WAIT =>
+                    {
                         std::thread::sleep(std::time::Duration::from_millis(10))
                     }
-                    HARDWARE_FULL if hardware => {
+                    _ if hardware && HARDWARE_FULL.contains(&st) => {
                         return Err(format!(
                             "no hardware {} encoder came free in {} s: \
                              VTCompressionSessionCreate: {st}",
