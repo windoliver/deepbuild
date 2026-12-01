@@ -410,6 +410,8 @@ pub(crate) fn stale_mark() -> Div {
 }
 
 pub(crate) type ToHost = Rc<dyn Fn(Value)>;
+type FirstCheck = fn(&Node) -> Result<(), String>;
+type LiveHosts = RefCell<Vec<Weak<dyn Fn(Value)>>>;
 
 pub struct Hosted {
     tree: Option<Node>,
@@ -417,7 +419,7 @@ pub struct Hosted {
     bounds: Rc<RefCell<Vec<Option<Rect>>>>,
     focus: FocusHandle,
     to_host: Option<ToHost>,
-    first: Option<fn(&Node) -> Result<(), String>>,
+    first: Option<FirstCheck>,
     serial: u64,
     pressed: u64,
     open: std::collections::VecDeque<u64>,
@@ -425,7 +427,7 @@ pub struct Hosted {
 }
 
 thread_local! {
-    static LIVE: RefCell<Vec<Weak<dyn Fn(Value)>>> = const { RefCell::new(Vec::new()) };
+    static LIVE: LiveHosts = const { RefCell::new(Vec::new()) };
 }
 
 pub fn refresh() {
@@ -450,7 +452,7 @@ enum Taken {
 }
 
 impl Hosted {
-    fn new(first: fn(&Node) -> Result<(), String>, cx: &mut Context<Self>) -> Self {
+    fn new(first: FirstCheck, cx: &mut Context<Self>) -> Self {
         Hosted {
             tree: None,
             stale: false,
@@ -581,7 +583,7 @@ fn update_of(reply: &Value) -> Option<Update> {
                 None => Update::Tree(tree),
                 Some(kind) => Update::Failed(refusal(&kind)),
             },
-            Err(error) => Update::Failed(unknown_kind(text).map_or(error, |kind| refusal(&kind))),
+            Err(error) => Update::Failed(unknown_kind(text).map_or(error, |kind| refusal(kind))),
         });
     }
     sent.get("error").map(|error| {
@@ -641,7 +643,7 @@ pub fn mount(
     name: &str,
     dir: &Path,
     page: Option<&Value>,
-    first: fn(&Node) -> Result<(), String>,
+    first: FirstCheck,
     shown: Shown,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
@@ -653,7 +655,7 @@ fn mount_with(
     name: &str,
     dir: &Path,
     page: Option<&Value>,
-    first: fn(&Node) -> Result<(), String>,
+    first: FirstCheck,
     shown: Shown,
     cx: &mut App,
 ) -> Entity<Hosted> {
