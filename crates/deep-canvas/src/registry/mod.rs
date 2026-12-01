@@ -22,6 +22,7 @@ mod known;
 pub mod lists;
 mod operators;
 pub mod paths;
+mod rules;
 mod semver;
 mod shapes;
 
@@ -38,6 +39,7 @@ use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
+pub use rules::PlantedRule;
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
@@ -668,6 +670,7 @@ pub struct Registrar {
     pub catalog: Vec<CatalogEntry>,
     /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
+    pub planted_rules: Vec<(String, PlantedRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
@@ -1550,19 +1553,6 @@ impl Sealed {
         out["params"] = params(item.get("params").unwrap_or(&Value::Null));
         out["kind"] = json!(to);
         Some(out)
-    }
-
-    /// Every module's check over items of the kind `family.name`, with its module.
-    pub fn rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, Rule)> {
-        let mut out = Vec::new();
-        for m in &self.modules {
-            for (k, rule) in &m.shapes.rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
-        }
-        out
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.
