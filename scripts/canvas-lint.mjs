@@ -345,6 +345,20 @@ function scanLibm(scope) {
       if (!inside(real)) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: outside the crate, or under its target/ directory`, fixes.include);
       else if (!real.endsWith('.rs')) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: not a .rs file`, fixes.include);
     }
+    const cfgTest = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*/g;
+    const visible = '(?:pub(?:\\s*\\([^)]*\\))?\\s+)?';
+    const testModules = [];
+    for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile() || !file.name.endsWith('.rs')) continue;
+      const path = join(file.parentPath ?? file.path, file.name);
+      if (toPosix(relative(crateRoot, path)).startsWith('target/')) continue;
+      const code = stripRust(readFileSync(path, 'utf8'));
+      const home = /^(?:lib|main|mod)\.rs$/.test(file.name) ? dirname(path) : join(dirname(path), file.name.slice(0, -3));
+      for (const match of code.matchAll(cfgTest)) {
+        const name = new RegExp(`^${visible}mod\\s+(\\w+)\\s*;`).exec(code.slice(match.index + match[0].length))?.[1];
+        if (name) testModules.push(join(home, name));
+      }
+    }
     for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
       const path = join(file.parentPath ?? file.path, file.name);
       const inCrate = toPosix(relative(crateRoot, path));
@@ -372,7 +386,21 @@ function scanLibm(scope) {
           return bounds.some((part) => /^entries\s+\S/.test(part)) && bounds.some((part) => /^bytes\s+\S/.test(part));
         });
       };
-      for (const match of code.matchAll(staticItem)) if (!boundedCache(match.index)) report('FAIL', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
+      const tests = testModules.some((module) => path === `${module}.rs` || path.startsWith(module + sep)) ? [[0, code.length]] : [];
+      for (const match of code.matchAll(cfgTest)) {
+        const from = match.index + match[0].length;
+        const block = new RegExp(`^${visible}mod\\s+\\w+\\s*\\{`).test(code.slice(from));
+        if (!block && !new RegExp(`^${visible}(?:const|static|use|type)\\b`).test(code.slice(from))) continue;
+        let end = from;
+        for (let depth = 0; end < code.length; end++) {
+          if ('([{'.includes(code[end])) depth++;
+          else if (')]}'.includes(code[end]) && --depth === 0 && block) break;
+          else if (code[end] === ';' && depth === 0 && !block) break;
+        }
+        tests.push([match.index, end + 1]);
+      }
+      const inTest = (index) => tests.some(([start, end]) => index >= start && index < end);
+      for (const match of code.matchAll(staticItem)) if (!boundedCache(match.index) && !inTest(match.index)) report('FAIL', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
       for (const match of code.matchAll(unsafeCode)) report('FAIL', `${where(match.index)} unsafe code, whose reads (an address, a transmute, a union) the scan can't bound`, fixes.finding);
       for (const match of code.matchAll(unionDecl)) report('FAIL', `${where(match.index)} a union, whose fields alias one address`, fixes.finding);
       for (const match of code.matchAll(foreignBlock)) report('FAIL', `${where(match.index)} a foreign function block, which can import the platform's math library`, fixes.libm);
@@ -385,7 +413,7 @@ function scanLibm(scope) {
       }
       for (const match of code.matchAll(ambientModule)) {
         const [module, item] = match[1] ? [match[1], match[2]] : [match[3], match[4]];
-        if (!ownInput(module, item, { binary, integrationTest })) report('FAIL', `${where(match.index)} the ${module} module, ambient input a check never reads`, fixes.finding);
+        if (!ownInput(module, item, { binary, integrationTest }) && !(module === 'thread' && inTest(match.index))) report('FAIL', `${where(match.index)} the ${module} module, ambient input a check never reads`, fixes.finding);
       }
       for (const match of code.matchAll(targetPredicate)) report('FAIL', `${where(match.index)} a target predicate (${match[0]}), code that computes differently per platform`, fixes.finding);
       for (const match of code.matchAll(cfgCall)) {
@@ -427,7 +455,7 @@ function scanLibm(scope) {
         let target = null;
         try { target = literal && realpathSync(join(dirname(path), JSON.parse(literal))); } catch { target = null; }
         if (data) {
-          if (!target || !inside(target)) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
+          if (!target || (!inside(target) && !inTest(match.index))) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
         } else if (!target || !inside(target) || !target.endsWith('.rs')) report('FAIL', `${where(match.index)} ${kind} of source the lint can't read`, fixes.include);
         // The privileged file compiled again under another module would be a second ops module.
         else if (target === join(crateReal, opsFile)) report('FAIL', `${where(match.index)} ${kind} of the ops module, which is compiled once as src/ops.rs`, fixes.include);

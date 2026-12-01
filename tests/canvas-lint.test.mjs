@@ -609,6 +609,15 @@ test('a static that declares both bounds of a cache is let through; one that dec
   for (const line of [at('// twin: both bounds'), at('// twin: thread local') - 1, at('// twin: thread local')]) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${line}:\\d+ a static item`, 'm'), output);
 });
 
+test("a test's own static, threads and fixture outside the crate are let through under cfg(test); the same outside it, and a target predicate inside it, are refused", (t) => {
+  const lib = `${TWIN}\nstatic OUTSIDE: std::sync::Mutex<u64> = std::sync::Mutex::new(0); // plant: static outside tests\npub const SHIPPED: &str = include_str!("../../Cargo.toml"); // plant: include outside tests\n\n#[cfg(test)]\nconst FIXTURE: &str = include_str!("../../Cargo.toml"); // twin: include in a test item\n\n#[cfg(test)]\nmod tests {\n    static SEEN: std::sync::Mutex<u64> = std::sync::Mutex::new(0); // twin: static in tests\n    const WHOLE: &str = include_str!("../../Cargo.toml"); // twin: include in tests\n\n    #[cfg(target_os = "macos")] // plant: target predicate in tests\n    fn only_here() {}\n\n    #[test]\n    fn threads() {\n        std::thread::scope(|s| { s.spawn(|| *SEEN.lock().unwrap() += 1); }); // twin: thread in tests\n        assert!(!super::FIXTURE.is_empty() && !WHOLE.is_empty() && *super::OUTSIDE.lock().unwrap() == 0);\n    }\n}\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const { status, output } = lint(t, lib);
+  assert.equal(status, 1, output);
+  for (const [mark, finding] of [['// plant: static outside tests', 'a static item'], ['// plant: include outside tests', 'include_str! of a file'], ['// plant: target predicate in tests', 'a target predicate \\(target_os\\)']]) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:\\d+ ${finding}`, 'm'), output);
+  for (const mark of ['// twin: include in a test item', '// twin: static in tests', '// twin: include in tests', '// twin: thread in tests']) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:`, 'm'), output);
+});
+
 test('an attribute macro, a derive or an import in the ops module is refused as a macro the lint cannot read', (t) => {
   // An attribute macro (`#[helper::leak(libm)]`) sees the item's tokens, libm included; every
   // path-qualified attribute is refused, so a tool attribute plants the form and still compiles.
