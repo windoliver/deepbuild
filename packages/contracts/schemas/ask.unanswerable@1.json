@@ -1,6 +1,6 @@
 {
   "title": "ask.unanswerable@1",
-  "description": "An ask whose asker is gone: its session ended or its process went away, its thread has no live session and no task carries it, so no answer can reach it. It leaves Needs you with the outcome unanswerable, and a later answer is refused naming the ended session. Only the core appends it.",
+  "description": "An ask whose asker is gone: the process behind its session went away, its thread has no live session and no task carries it, so no answer can reach it. It leaves Needs you with the outcome unanswerable, and a later answer is refused naming the ended session. Only the core appends it.",
   "x-since": "R1",
   "x-stability": "stable",
   "x-feeds": [
@@ -65,7 +65,7 @@
             "session_gone",
             "session_ended"
           ],
-          "description": "How the asker was found gone: its process went away with no SessionEnd, or the session ended.",
+          "description": "How the asker was found gone: its process went away with no SessionEnd, or the core ended the session when its process exited (#1023).",
           "x-closure": {
             "closed": "each value is a state the record defines and every reader acts on, so a value outside the list has no meaning",
             "reopens": "a new major of this schema",
