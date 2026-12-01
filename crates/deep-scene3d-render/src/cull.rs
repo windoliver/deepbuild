@@ -32,6 +32,7 @@ pub const CASCADES: usize = 2;
 /// base vertex, first instance.
 pub const ARGS: u64 = 20;
 const INSTANCE_COUNT: u64 = 4;
+const CYCLE: u32 = 4;
 
 /// The planted wrong programs: each reachable only from a test.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -122,6 +123,7 @@ pub struct Kernels {
     structural: Structural,
     /// The vertex stage's group of a batch's records.
     pub records: wgpu::BindGroupLayout,
+    still: wgpu::Buffer,
 }
 
 impl Kernels {
@@ -142,8 +144,8 @@ impl Kernels {
         };
         let records = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d element records"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
+            entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
+                binding,
                 visibility: wgpu::ShaderStages::VERTEX,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Storage { read_only: true },
@@ -151,7 +153,12 @@ impl Kernels {
                     min_binding_size: None,
                 },
                 count: None,
-            }],
+            }),
+        });
+        let still = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d still cycle"),
+            contents: &[0; 32],
+            usage: wgpu::BufferUsages::STORAGE,
         });
         let pyramid = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PYRAMID_PASS),
@@ -231,6 +238,7 @@ impl Kernels {
             ),
             structural: Structural::new(d),
             records,
+            still,
         }
     }
 }
@@ -341,6 +349,7 @@ pub struct Culled {
     /// The records' allocation and how many this was made for.
     pub made_for: (u64, u32),
     pub records: wgpu::BindGroup,
+    pub(crate) cycle: Option<wgpu::Buffer>,
     flags: wgpu::Buffer,
     /// What `compact` keeps from: every row in index order, or, drawn from an instances output,
     /// each kept place's row.
@@ -503,7 +512,7 @@ impl Culled {
     pub fn new(
         d: &deep_gpu::counted::Wgpu,
         kernels: &Kernels,
-        records: &wgpu::Buffer,
+        (records, cycle): (&wgpu::Buffer, Option<&wgpu::Buffer>),
         made_for: (u64, u32),
         index_count: u32,
         reversed: bool,
@@ -534,11 +543,18 @@ impl Culled {
             records: d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("scene3d element records"),
                 layout: &kernels.records,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: records.as_entire_binding(),
-                }],
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: records.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: CYCLE,
+                        resource: cycle.unwrap_or(&kernels.still).as_entire_binding(),
+                    },
+                ],
             }),
+            cycle: cycle.cloned(),
             flags: storage(
                 d,
                 "scene3d cull flags",
