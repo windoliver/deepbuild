@@ -1,5 +1,5 @@
 {
-  "schema": "adapter.facts@11",
+  "schema": "adapter.facts@13",
   "versions": [
     "0.15.0",
     "0.17.6"
@@ -313,22 +313,26 @@
     "claude": {
       "readBy": "deep-hook gates Claude Code's sessions inside paseo, since paseo appends its hooks to yours: the plugin relays",
       "conformance": "paseo/providers/own-hooks",
-      "hooks": "own"
+      "hooks": "own",
+      "steer": true
     },
     "codex": {
       "readBy": "deep-hook gates Codex's sessions inside paseo, which run through app-server with your Codex home: the plugin relays",
       "conformance": "paseo/providers/own-hooks",
-      "hooks": "own"
+      "hooks": "own",
+      "steer": true
     },
     "pi": {
       "readBy": "the pi package gates pi's sessions inside paseo: the plugin relays",
       "conformance": "paseo/providers/own-hooks",
-      "hooks": "own"
+      "hooks": "own",
+      "steer": true
     },
     "copilot": {
       "readBy": "the plugin gates GitHub Copilot's ACP sessions, which have no hooks of their own",
       "conformance": "paseo/providers/acp",
       "hooks": "plugin",
+      "steer": false,
       "bridge": "1.0.105",
       "permissions": "Each tool call asks through ACP's session/request_permission with allow_once, allow_always and reject_once options; only allow_once is ever chosen, from your decision or your answer, never by default.",
       "modes": {

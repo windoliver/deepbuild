@@ -101,8 +101,6 @@ pub fn listing() -> Value {
     })
 }
 
-/// One field of a logic item this task doesn't build yet: refused by name, never ignored.
-const LATER: [&str; 1] = ["parallel"];
 /// A row's own columns: no declared field can take one of these names, so a reader can name each
 /// field beside them.
 const ROW_COLUMNS: [&str; 5] = ["step", "t", "kind", "a", "b"];
@@ -609,10 +607,12 @@ pub struct Item {
     pub saves: Option<Saves>,
     /// Its world pages (Logic: world pages; #211).
     pub pages: Option<crate::pages::Pages>,
+    pub parallel: Option<crate::world::step_blocks::Parallel>,
     /// #189: the record it gives and the record it takes (Logic: carry records); #276: its profile.
     pub carry: Option<crate::carry::Carry>,
     pub carry_in: Option<crate::carry::CarryIn>,
     pub profile: Option<crate::profile::Profile>,
+    pub cells: Vec<std::rc::Rc<crate::pages::cells::Streamed>>,
 }
 
 /// A logic item's saves (Logic: saves): its slots, where its `request` and `ends` arrays sit in

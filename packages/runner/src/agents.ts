@@ -61,6 +61,7 @@ interface StreamRun {
   settle(): void;
   cause(error: string): StopCause;
   errors(): { field: string; values: Record<string, string> };
+  reasons(): { field: string; stops: Record<string, string> } | undefined;
   plant?: Plant;
 }
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -278,6 +279,13 @@ function claudeStream(e: Obj, job: Streamed, run: StreamRun): void {
     }
     if (Array.isArray(e.permission_denials) && e.permission_denials.length) job.stopCause ??= 'refusal';
     if (e.is_error === true) { job.errored = true; job.stopCause ??= RESULT_CAUSES[String(e.subtype)] ?? 'unknown'; }
+    const reasons = run.reasons();
+    const reason = reasons ? e[reasons.field] : undefined;
+    if (reasons && typeof reason === 'string' && Object.hasOwn(reasons.stops, reason)) {
+      job.errored = true;
+      if (!job.stopCause || job.stopCause === 'unknown') job.stopCause = reasons.stops[reason] as StopCause;
+      delete job.rec.result;
+    }
     run.settle();
   }
 }

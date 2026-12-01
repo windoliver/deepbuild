@@ -1,7 +1,7 @@
 import { createHash, randomUUID, type Hash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { createReadStream } from 'node:fs';
-import { access, copyFile, mkdir, open, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
+import { access, appendFile, copyFile, mkdir, open, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -221,6 +221,10 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
     index.clear();
     index.take(text, () => undefined);
   }
+  if (!options.readOnly && text.length && text[text.length - 1] !== 0x0a) {
+    await appendFile(journal, '\n');
+    text = Buffer.concat([text, Buffer.from('\n')]);
+  }
   /** Where the journal's next line begins. */
   let end = text.length;
   // The journal stays open while lines come, and closes once they stop for a second: opening it for each line cost
@@ -313,20 +317,21 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
         }
       }
       const earlier = index.get(sha);
+      const cut = missing ?? (earlier?.intake === 'truncated' ? earlier.missing : undefined);
       const record: Stored = {
         sha256: sha, size: file?.size ?? joined?.size ?? (bytes as Uint8Array).length, type, kind: request.kind, source: request.source,
         ...(joined && !existed ? { parts: [...joined.parts], ...(joined.continuation ? { continuation: joined.continuation } : {}) } : earlier?.parts ? { parts: earlier.parts, ...(earlier.continuation ? { continuation: earlier.continuation } : {}) } : {}),
         // The same bytes keep the most cautious origin and label any writer gave them.
         origin: fromAgent || peer.role === 'agent' || earlier?.origin === 'agent' ? 'agent' : peer.role,
         redaction: earlier && earlier.redaction !== 'complete' ? earlier.redaction : redaction,
-        license: request.license, derivedFrom, intake: missing ? 'truncated' : 'captured', ...(missing && { missing }),
+        license: request.license, derivedFrom, intake: cut ? 'truncated' : 'captured', ...(cut && { missing: cut }),
         ...(request.layer && { layer: request.layer }), ...(steps && { steps }), ...((request.sealed || earlier?.sealed) && { sealed: true as const }), storedAt: now(),
       };
       index.set(record);
       await note(record);
       remember(record);
       const { storedAt: _, continuation: _continuation, ...evidence } = record;
-      return { status: 'stored', evidence, slot: missing ? { state: 'truncated', missing } : { state: 'captured' } };
+      return { status: 'stored', evidence, slot: cut ? { state: 'truncated', missing: cut } : { state: 'captured' } };
     });
   }
 

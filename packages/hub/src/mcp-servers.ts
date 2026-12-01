@@ -10,6 +10,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFacts } from '@deepbuild/adapters';
+import { adapterOf } from './adapter-facts.js';
+import { tomlTables } from './codex-settings.js';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts/runtime';
 
 type Obj = Record<string, unknown>;
@@ -89,8 +91,12 @@ export function countMcp(server: string, tool: string, cwd: string, unknownAs: C
 /** DeepBuild's own servers: the deep_* tools, which the gate never holds, and the plug-ins' actions. */
 export const OWN_SERVERS: readonly string[] = ['deep', 'deepbuild', 'deep-actions'];
 
-/** One server's tool list at a session's start (#321): each tool with its input schema's digest and its hints. */
-export interface Listed { server: string; scope: 'local' | 'project' | 'user'; version: string | null; handshake: boolean; tools: { name: string; digest: string; hints: Obj }[] }
+/** One server's tool list at a session's start (#321, #1505), or why none could be read; `unsafe` is never recorded. */
+export interface Listed {
+  server: string; scope: 'local' | 'project' | 'user' | 'codex' | 'pi'; version: string | null; handshake?: boolean; instructions?: string | null; unread?: string;
+  tools: { name: string; digest: string; tool?: string; hints: Obj }[]; unsafe?: Record<string, string>;
+}
+type Read = Omit<Listed, 'server' | 'scope'>;
 const LIST_MS = 10_000;
 const PROBE_MS = 2_000;
 let stateless: string[] | undefined;
@@ -99,36 +105,113 @@ const revisions = (): string[] => {
   return stateless;
 };
 const CLIENT = { name: 'deepbuild', version: '0' };
+const UNSAFE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f­؜᠎​-‏‪-‮⁠-⁤⁦-⁯﻿\u{e0000}-\u{e007f}]/u;
+const shownBytes = (text: string): string => {
+  const at = text.search(UNSAFE);
+  return text.slice(Math.max(0, at - 80), at + 160).replace(new RegExp(UNSAFE.source, 'gu'), (c) => {
+    const n = c.codePointAt(0)!;
+    return n < 0x100 ? `\\x${n.toString(16).padStart(2, '0')}` : n > 0xffff ? `\\u{${n.toString(16)}}` : `\\u${n.toString(16).padStart(4, '0')}`;
+  });
+};
+const digest = (v: unknown): string => sha256Hex(canonicalize((v ?? null) as JsonValue));
+function readList(read: Read, tools: unknown[], said: unknown): Read {
+  const instructions = typeof said === 'string' ? said : '';
+  read.instructions = typeof said === 'string' ? digest(said) : null;
+  for (const t of tools) {
+    if (!isObj(t) || typeof t.name !== 'string' || !t.name) continue;
+    read.tools.push({ name: t.name, digest: digest(t.inputSchema), tool: digest({ name: t.name, description: t.description ?? null, inputSchema: t.inputSchema ?? null, annotations: t.annotations ?? null }), hints: isObj(t.annotations) ? t.annotations : {} });
+    const text = [typeof t.description === 'string' ? t.description : '', instructions].find((x) => UNSAFE.test(x));
+    if (text !== undefined) (read.unsafe ??= {})[t.name] = shownBytes(text);
+  }
+  return read;
+}
 
-/**
- * The tool list of every stdio server Claude Code loads in `cwd`, synced by DeepBuild or added by you, asked of
- * each server over MCP as a client of both eras asks it (docs/adr/0020), page by page, in the order its configs win.
- * A server that doesn't answer within 10 s, or that isn't a command (a remote one), gives no list.
- */
-export async function toolLists(cwd: string): Promise<Listed[]> {
+const tomlRaw = (raw: string): unknown => {
+  if (/^'.*'$/s.test(raw)) return raw.slice(1, -1);
+  try { return JSON.parse(raw); } catch { return undefined; }
+};
+function configsOf(agent: string, cwd: string): { server: string; scope: Listed['scope']; config: Obj }[] {
+  const entries = (adapterOf(agent)?.facts as Obj | undefined)?.entries;
+  const mcp = isObj(entries) && isObj(entries.mcp) ? entries.mcp : {};
+  if (Array.isArray(mcp.list) && mcp.perProject === undefined) {
+    const scope = agent as Listed['scope'];
+    const file = String(mcp.file).replace(/^~(?=\/)/, homedir());
+    const key = String(mcp.key);
+    if (mcp.format === 'json') {
+      const servers = json(file)?.[key];
+      return isObj(servers) ? Object.entries(servers).flatMap(([server, config]) => (isObj(config) ? [{ server, scope, config }] : [])) : [];
+    }
+    let read: ReturnType<typeof tomlTables>;
+    try { read = tomlTables(readFileSync(file, 'utf8')); } catch { return []; }
+    if (!('tables' in read)) return [];
+    const { tables } = read;
+    const table = (name: string): Obj => Object.fromEntries([...tables.get(name) ?? []].map(([k, v]) => [k, tomlRaw(v)]));
+    return [...tables.keys()].filter((t) => t.startsWith(`${key}.`) && t.split('.').length === 2)
+      .map((t) => ({ server: t.slice(key.length + 1), scope, config: { ...table(t), env: table(`${t}.env`), headers: table(`${t}.http_headers`) } }));
+  }
   const user = json(join(homedir(), '.claude.json'));
   const project = user && isObj(user.projects) && isObj(user.projects[cwd]) ? user.projects[cwd] : {};
   const names = new Set([project.mcpServers, json(join(cwd, '.mcp.json'))?.mcpServers, user?.mcpServers].flatMap((s) => (isObj(s) ? Object.keys(s) : [])));
-  // Our own servers are DeepBuild's, not a third party's to list: the deep_* tools, which the gate never holds, and the
-  // plug-ins' actions. `deep setup` names them `deepbuild` and `deep-actions` for Claude Code; Codex and pi call the
-  // first `deep`.
-  for (const own of OWN_SERVERS) names.delete(own);
-  const out = await Promise.all([...names].map(async (server) => {
-    const source = sourceOf(server, cwd);
-    if (!source || typeof source.config.command !== 'string' || (source.config.type !== undefined && source.config.type !== 'stdio')) return undefined;
-    const listed = await listOf(source.config, cwd).catch(() => undefined);
-    return listed && { server, scope: source.scope, ...listed };
+  return [...names].flatMap((server) => { const source = sourceOf(server, cwd); return source ? [{ server, ...source }] : []; });
+}
+
+/**
+ * The tool list of every server `agent` loads in `cwd`, synced by DeepBuild or added by you, stdio or remote, each
+ * asked over MCP as the agent asks it (docs/adr/0020); one whose list can't be read within 10 s is listed with why.
+ */
+export async function toolLists(cwd: string, agent = 'claude-code'): Promise<Listed[]> {
+  const configs = configsOf(agent, cwd).filter((c) => !OWN_SERVERS.includes(c.server));
+  return Promise.all(configs.map(async ({ server, scope, config }) => {
+    const read = typeof config.url === 'string' ? remoteListOf(config) : typeof config.command === 'string' ? listOf(config, cwd) : Promise.reject(Error('its config names no command or URL'));
+    const listed = await read.catch((error: unknown): Read => ({ version: null, instructions: null, unread: error instanceof Error ? error.message : String(error), tools: [] }));
+    return { server, scope, ...listed };
   }));
-  return out.filter((l): l is Listed => l !== undefined);
+}
+
+async function remoteListOf(config: Obj): Promise<Read> {
+  const headers = Object.fromEntries(Object.entries(isObj(config.headers) ? config.headers : {}).map(([k, v]) => [k, String(v)]));
+  const signal = AbortSignal.timeout(LIST_MS);
+  let session: string | null = null;
+  const post = async (m: Obj): Promise<Obj> => {
+    const res = await fetch(String(config.url), { method: 'POST', signal, body: JSON.stringify({ jsonrpc: '2.0', ...m }), headers: { ...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(session ? { 'mcp-session-id': session } : {}) } })
+      .catch((error: unknown) => { throw Error(signal.aborted ? 'no tool list within 10 s' : `it could not be reached (${String((error as { cause?: { code?: string } }).cause?.code ?? error)})`); });
+    if (res.status === 401 || res.status === 403) throw Error(`it needs a sign-in (HTTP ${res.status}), and DeepBuild reads no credential file`);
+    if (!res.ok) throw Error(`it answered HTTP ${res.status}`);
+    session = res.headers.get('mcp-session-id') ?? session;
+    if (m.id === undefined) return {};
+    const text = await res.text();
+    const bodies = res.headers.get('content-type')?.includes('text/event-stream') ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)) : [text];
+    for (const body of bodies) {
+      let v: unknown;
+      try { v = JSON.parse(body); } catch { continue; }
+      if (!isObj(v) || v.id !== m.id) continue;
+      if (!isObj(v.result)) throw Error(`the server refused ${String(m.method)}`);
+      return v.result;
+    }
+    throw Error(`the server gave no answer to ${String(m.method)}`);
+  };
+  const init = await post({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: CLIENT } });
+  await post({ method: 'notifications/initialized' });
+  const info = isObj(init.serverInfo) ? init.serverInfo : {};
+  const tools: unknown[] = [];
+  let cursor: unknown;
+  for (let id = 2; id < 50; id++) {
+    const page = await post({ id, method: 'tools/list', params: typeof cursor === 'string' ? { cursor } : {} });
+    tools.push(...(Array.isArray(page.tools) ? page.tools : []));
+    cursor = page.nextCursor;
+    if (typeof cursor !== 'string') break;
+  }
+  return readList({ version: typeof info.version === 'string' && info.version ? info.version : null, handshake: true, tools: [] }, tools, init.instructions);
 }
 
 /** Starts one stdio server from its config and reads its version and tools; stops it, by its own PID, once read. */
-function listOf(config: Obj, cwd: string): Promise<Omit<Listed, 'server' | 'scope'>> {
+function listOf(config: Obj, cwd: string): Promise<Read> {
   return new Promise((done, fail) => {
     const env = { ...process.env, ...(isObj(config.env) ? Object.fromEntries(Object.entries(config.env).map(([k, v]) => [k, String(v)])) : {}) };
     const child = spawn(String(config.command), Array.isArray(config.args) ? config.args.map(String) : [], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
-    const tools: Listed['tools'] = [];
+    const tools: unknown[] = [];
     let version: string | null = null;
+    let said: unknown;
     let buffer = '';
     let alone: string | null | undefined;
     let ended = false;
@@ -138,7 +221,7 @@ function listOf(config: Obj, cwd: string): Promise<Omit<Listed, 'server' | 'scop
       clearTimeout(probe);
       child.kill();
       if (error) fail(error);
-      else done({ version, handshake: alone === null, tools });
+      else done(readList({ version, handshake: alone === null, tools: [] }, tools, said));
     };
     const timer = setTimeout(() => end(Error('no tool list within 10 s')), LIST_MS);
     const send = (m: Obj) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
@@ -169,6 +252,7 @@ function listOf(config: Obj, cwd: string): Promise<Omit<Listed, 'server' | 'scop
           alone = chosen;
           const info = isObj(m.result) && isObj(m.result._meta) && isObj(m.result._meta['io.modelcontextprotocol/serverInfo']) ? m.result._meta['io.modelcontextprotocol/serverInfo'] : {};
           version = typeof info.version === 'string' && info.version ? info.version : null;
+          said = isObj(m.result) ? m.result.instructions : undefined;
           list(2);
           continue;
         }
@@ -180,13 +264,11 @@ function listOf(config: Obj, cwd: string): Promise<Omit<Listed, 'server' | 'scop
         if (m.id === 1) {
           const info = isObj(m.result.serverInfo) ? m.result.serverInfo : {};
           version = typeof info.version === 'string' && info.version ? info.version : null;
+          said = m.result.instructions;
           send({ method: 'notifications/initialized' });
           list(2);
         } else if (typeof m.id === 'number' && m.id >= 2) {
-          for (const t of Array.isArray(m.result.tools) ? m.result.tools : []) {
-            if (!isObj(t) || typeof t.name !== 'string' || !t.name) continue;
-            tools.push({ name: t.name, digest: sha256Hex(canonicalize((t.inputSchema ?? null) as JsonValue)), hints: isObj(t.annotations) ? t.annotations : {} });
-          }
+          tools.push(...(Array.isArray(m.result.tools) ? m.result.tools : []));
           if (typeof m.result.nextCursor === 'string' && m.id < 50) list(m.id + 1, m.result.nextCursor);
           else end();
         }

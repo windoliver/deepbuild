@@ -1,0 +1,305 @@
+# #1788 acceptance suite at the base origin/main 4e9963fe9, 2026-12-01T07:31Z, Node v24.22.0, 1-minute load 8.78
+
+$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1788 --no-file-parallelism --testTimeout=600000
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-1788-lifecycle-tally-84dbc2/tests/acceptance/1788
+
+ ❯ hub.test.ts (8 tests | 8 failed) 11848ms
+   × #1788.2bacb117 the hub stopped and started with a, b and c installed reads the same 18 rows and 3 processes as before the stop, and each process of the earlier run has a process.ended 3458ms
+   × #1788.2bacb117 a planted host that restores saved chords and then loads each package again holds each chord twice, reads 21 rows and fails the kit, naming the first chord 3ms
+   × #1788.256a266a with d, a, b and c loaded and d's environment stop planted to reject, a hub stop ends at 0 rows, 0 leases and 0 processes, a process.ended for each of the 3 processes, the record closed and the hub's state stopped, reporting 1 failure naming d and its environment 2626ms
+   × #1788.256a266a a planted host that lets the first failed unload end its close leaves 18 rows, 3 processes and 1 lease, and fails the kit, naming a 3ms
+   × #1788.175b982b with d's environment stop planted never to settle, the hub stop returns within the environment call's deadline plus 1 s on the controlled clock, with the same tally, events and stopped state, and reports d as overrun 2844ms
+   × #1788.175b982b a planted host that waits on the stop with no deadline never returns and fails, naming d 2ms
+   × #1788.63dd3bff the hub started again after the stop whose d failed loads all four and reads 19 rows, 3 processes and 1 lease, with no lease left under d's earlier run 2882ms
+   × #1788.63dd3bff a planted host that skips the lease release for a package whose stop failed reads 2 leases and fails the kit, naming the lease 2ms
+ ❯ unload.test.ts (6 tests | 6 failed) 9148ms
+   × #1788.569aab07 a, b and c loaded read 18 rows and 3 processes, and unloaded in the order a, b, c, and again c, b, a, read the tally from before any loaded, row for row, with 0 processes 2661ms
+   × #1788.569aab07 a planted host that keeps a schedule's timer after an unload reads 1 under that package's schedule slot, and the kit fails naming the package and the slot 3ms
+   × #1788.2d3783ab after two rounds of load and unload and a third load, one event calls each handler once, one minute runs each schedule once, and ⌥2 in b's focused panel reaches b once 3064ms
+   × #1788.2d3783ab a planted host that binds a package's chord again at each load reaches b 3 times, and the kit fails naming the chord 3ms
+   × #1788.37fa8689 b unloaded while its source's call is held open, then answered: over 100 minutes b makes 0 readings, 0 schedule runs and 0 panel updates, a's and c's schedules run 100 times each, and each process of b's run has a process.ended 2412ms
+   × #1788.37fa8689 a planted host that delivers the held call's answer records 1 reading and fails, naming the package 3ms
+ ❯ update.test.ts (4 tests | 4 failed) 5529ms
+   × #1788.d367cf46 an update to b@2.0.0 that throws on mount leaves the tally as before it: 6 rows for 1.0.0 and 0 for 2.0.0; ⌥9 reaches nothing and ⌥2 reaches 1.0.0 once 2535ms
+   × #1788.d367cf46 a planted loader that leaves version 2's chord bound fails the kit, naming ⌥9 and the version 2ms
+   × #1788.819d17cd b@2.0.0 mounted with its 8 rows and rolled back to 1.0.0 reads 6 rows for 1.0.0 and 0 for 2.0.0, and its second schedule runs 0 times in the next 100 minutes 2394ms
+   × #1788.819d17cd a planted rollback that swaps the files and keeps what is registered leaves 8 rows and fails the kit, naming the schedule 3ms
+ ❯ kit.test.ts (1 test | 1 failed) 1315ms
+   × #1788.8d30bcdc a planted slot deep.registerFoo in the contract's list with no count in the tally fails the kit, naming the slot, where the contract's own list passes 1280ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 19 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  hub.test.ts > #1788.2bacb117 the hub stopped and started with a, b and c installed reads the same 18 rows and 3 processes as before the stop, and each process of the earlier run has a process.ended
+Error: BLOCKED: setup: the hub's core doesn't start in this checkout: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first; this is not a pass
+ ❯ helpers.ts:319:11
+
+ ❯ openHub helpers.ts:317:3
+ ❯ hub.test.ts:29:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/19]⎯
+
+ FAIL  hub.test.ts > #1788.2bacb117 a planted host that restores saved chords and then loads each package again holds each chord twice, reads 21 rows and fails the kit, naming the first chord
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ hub.test.ts:47:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/19]⎯
+
+ FAIL  hub.test.ts > #1788.256a266a with d, a, b and c loaded and d's environment stop planted to reject, a hub stop ends at 0 rows, 0 leases and 0 processes, a process.ended for each of the 3 processes, the record closed and the hub's state stopped, reporting 1 failure naming d and its environment
+Error: BLOCKED: setup: the hub's core doesn't start in this checkout: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first; this is not a pass
+ ❯ helpers.ts:319:11
+
+ ❯ openHub helpers.ts:317:3
+ ❯ fourHub helpers.ts:407:15
+ ❯ hub.test.ts:62:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/19]⎯
+
+ FAIL  hub.test.ts > #1788.256a266a a planted host that lets the first failed unload end its close leaves 18 rows, 3 processes and 1 lease, and fails the kit, naming a
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ hub.test.ts:67:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/19]⎯
+
+ FAIL  hub.test.ts > #1788.175b982b with d's environment stop planted never to settle, the hub stop returns within the environment call's deadline plus 1 s on the controlled clock, with the same tally, events and stopped state, and reports d as overrun
+Error: BLOCKED: setup: the hub's core doesn't start in this checkout: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first; this is not a pass
+ ❯ helpers.ts:319:11
+
+ ❯ openHub helpers.ts:317:3
+ ❯ fourHub helpers.ts:407:15
+ ❯ hub.test.ts:79:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/19]⎯
+
+ FAIL  hub.test.ts > #1788.175b982b a planted host that waits on the stop with no deadline never returns and fails, naming d
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ hub.test.ts:84:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/19]⎯
+
+ FAIL  hub.test.ts > #1788.63dd3bff the hub started again after the stop whose d failed loads all four and reads 19 rows, 3 processes and 1 lease, with no lease left under d's earlier run
+Error: BLOCKED: setup: the hub's core doesn't start in this checkout: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first; this is not a pass
+ ❯ helpers.ts:319:11
+
+ ❯ openHub helpers.ts:317:3
+ ❯ fourHub helpers.ts:407:15
+ ❯ hub.test.ts:91:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/19]⎯
+
+ FAIL  hub.test.ts > #1788.63dd3bff a planted host that skips the lease release for a package whose stop failed reads 2 leases and fails the kit, naming the lease
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ hub.test.ts:103:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/19]⎯
+
+ FAIL  kit.test.ts > #1788.8d30bcdc a planted slot deep.registerFoo in the contract's list with no count in the tally fails the kit, naming the slot, where the contract's own list passes
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ kit.test.ts:11:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/19]⎯
+
+ FAIL  unload.test.ts > #1788.569aab07 a, b and c loaded read 18 rows and 3 processes, and unloaded in the order a, b, c, and again c, b, a, read the tally from before any loaded, row for row, with 0 processes
+AssertionError: acceptance/a's rows: its handler, source, schedule, action, panel and chord ⌥1: [{"package":"acceptance/a","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1},{"package":"acceptance/b","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1},{"package":"acceptance/c","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1}]: expected 5 to be 6 // Object.is equality
+
+- Expected
++ Received
+
+- 6
++ 5
+
+ ❯ unload.test.ts:72:189
+     70|     for (const name of NAMES) if (!(await w.host.loaded()).some((l) =>…
+     71|     const loaded = await tally(w.host);
+     72|     for (const name of NAMES) expect(rowsOf(loaded, idOf(name)), `${id…
+       |                                                                                                                                                                                             ^
+     73|     expect(rowsOf(loaded), 'rows with a, b and c loaded').toBe(18);
+     74|     expect(processesOf(loaded), 'processes with a, b and c loaded').to…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/19]⎯
+
+ FAIL  unload.test.ts > #1788.569aab07 a planted host that keeps a schedule's timer after an unload reads 1 under that package's schedule slot, and the kit fails naming the package and the slot
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ unload.test.ts:83:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/19]⎯
+
+ FAIL  unload.test.ts > #1788.2d3783ab after two rounds of load and unload and a third load, one event calls each handler once, one minute runs each schedule once, and ⌥2 in b's focused panel reaches b once
+AssertionError: the bindings of ⌥2 the tally holds after the third load: [{"package":"acceptance/a","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1},{"package":"acceptance/b","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1},{"package":"acceptance/c","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1}]: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ unload.test.ts:105:109
+    103|   for (const name of NAMES) expect(await runsIn(w, `ext.${name}.poll`,…
+    104|   const t = await tally(w.host);
+    105|   expect(chordOf(t, '⌥2'), `the bindings of ⌥2 the tally holds after t…
+       |                                                                                                             ^
+    106|   const reached = await press(w.host, '⌥2', 'b.board');
+    107|   expect(reached.map((r) => r.extension), "what ⌥2 in b's focused pane…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/19]⎯
+
+ FAIL  unload.test.ts > #1788.2d3783ab a planted host that binds a package's chord again at each load reaches b 3 times, and the kit fails naming the chord
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ unload.test.ts:112:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/19]⎯
+
+ FAIL  unload.test.ts > #1788.37fa8689 b unloaded while its source's call is held open, then answered: over 100 minutes b makes 0 readings, 0 schedule runs and 0 panel updates, a's and c's schedules run 100 times each, and each process of b's run has a process.ended
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the tally counts undefined calls under way for acceptance/b while its source's call is held open: {\"package\":\"acceptance/b\",\"version\":\"1.0.0\",\"slots\":{\"deep.registerCheck\":0,\"deep.registerResolver\":0,\"deep.registerSource/stream\":0,\"deep.registerSource/polled\":1,\"deep.registerSource/mcp\":0,\"deep.registerSource/library\":0,\"deep.registerEnvironment\":0,\"deep.registerView\":1,\"deep.registerAdapter\":0,\"deep.registerRoute\":0,\"deep.registerIndex\":0,\"deep.registerAction\":1,\"deep.registerJob\":0,\"deep.registerJobTool\":0,\"deep.registerChannel\":0,\"deep.registerStateSource\":0,\"deep.registerPort\":0},\"handlers\":1,\"schedules\":1,\"processes\":1}",
++ ]
+
+ ❯ unload.test.ts:128:31
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/19]⎯
+
+ FAIL  unload.test.ts > #1788.37fa8689 a planted host that delivers the held call's answer records 1 reading and fails, naming the package
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ unload.test.ts:132:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/19]⎯
+
+ FAIL  update.test.ts > #1788.d367cf46 an update to b@2.0.0 that throws on mount leaves the tally as before it: 6 rows for 1.0.0 and 0 for 2.0.0; ⌥9 reaches nothing and ⌥2 reaches 1.0.0 once
+AssertionError: b@1.0.0's rows after the failed update: [{"package":"acceptance/a","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1},{"package":"acceptance/c","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1}]: expected +0 to be 6 // Object.is equality
+
+- Expected
++ Received
+
+- 6
++ 0
+
+ ❯ update.test.ts:27:105
+     25|   expect(outcome, 'b@2.0.0 throws on mount, so the update fails').not.…
+     26|   const after = await tally(w.host);
+     27|   expect(rowsOf(after, B, '1.0.0'), `b@1.0.0's rows after the failed u…
+       |                                                                                                         ^
+     28|   expect(rowsOf(after, B, '2.0.0'), "b@2.0.0's rows after the failed u…
+     29|   expect(shape(after), 'the tally after the failed update, against the…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/19]⎯
+
+ FAIL  update.test.ts > #1788.d367cf46 a planted loader that leaves version 2's chord bound fails the kit, naming ⌥9 and the version
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ update.test.ts:35:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/19]⎯
+
+ FAIL  update.test.ts > #1788.819d17cd b@2.0.0 mounted with its 8 rows and rolled back to 1.0.0 reads 6 rows for 1.0.0 and 0 for 2.0.0, and its second schedule runs 0 times in the next 100 minutes
+AssertionError: b@2.0.0's rows once mounted: [{"package":"acceptance/a","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1},{"package":"acceptance/c","version":"1.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":1,"processes":1},{"package":"acceptance/b","version":"2.0.0","slots":{"deep.registerCheck":0,"deep.registerResolver":0,"deep.registerSource/stream":0,"deep.registerSource/polled":1,"deep.registerSource/mcp":0,"deep.registerSource/library":0,"deep.registerEnvironment":0,"deep.registerView":1,"deep.registerAdapter":0,"deep.registerRoute":0,"deep.registerIndex":0,"deep.registerAction":1,"deep.registerJob":0,"deep.registerJobTool":0,"deep.registerChannel":0,"deep.registerStateSource":0,"deep.registerPort":0},"handlers":1,"schedules":2,"processes":1}]: expected 6 to be 8 // Object.is equality
+
+- Expected
++ Received
+
+- 8
++ 6
+
+ ❯ update.test.ts:51:98
+     49|   await mountedUpdate(w);
+     50|   const mounted = await tally(w.host);
+     51|   expect(rowsOf(mounted, B, '2.0.0'), `b@2.0.0's rows once mounted: ${…
+       |                                                                                                  ^
+     52|   await rollback(w.host, B);
+     53|   const after = await tally(w.host);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/19]⎯
+
+ FAIL  update.test.ts > #1788.819d17cd a planted rollback that swaps the files and keeps what is registered leaves 8 rows and fails the kit, naming the schedule
+Error: BLOCKED: the extension host's kit has no lifecycle part: @deepbuild/extension-host exports no compareTally(expected, read, { slots })
+ ❯ kit helpers.ts:254:44
+    252| export async function kit(): Promise<Compare> {
+    253|   const compare = (await hostModule() as unknown as { compareTally?: C…
+    254|   if (typeof compare !== 'function') throw Error("BLOCKED: the extensi…
+       |                                            ^
+    255|   return compare;
+    256| }
+ ❯ update.test.ts:62:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/19]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  19 failed (19)
+   Start at  23:30:30
+   Duration  28.54s (tests 99%, import 1%)
+
+exit 1
+
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1788/tsconfig.json
+tsc exit 0
+

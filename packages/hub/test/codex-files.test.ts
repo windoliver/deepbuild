@@ -63,6 +63,14 @@ describe('config.toml as TOML reads it', () => {
     for (const text of ['[mcp_servers."deep"]\ncommand = "x"\n', 'mcp_servers.deep.command = "x"\n', '[mcp_servers]\ndeep = { command = "x" }\n', 'notify = ["a # b"]\n[mcp_servers.deep]\ncommand = "x"\n']) expect(withServer(text, '/n', '/c')).toBe(text);
     expect(withServer('[mcp_servers.other]\ncommand = "x"\n', '/n', '/c')).toContain('[mcp_servers.deep]');
   });
+  it('swaps the program an earlier setup wrote for deep-hook, keeping what you added, and leaves one you changed', () => {
+    const was = { command: '/n', args: ['/c', 'mcp'] };
+    const hook = { command: '/h/deep-hook', args: ['mcp'] };
+    const text = 'model = "m"\n\n[mcp_servers.deep]\ncommand = "/n"\nargs = ["/c","mcp"]\ntool_timeout_sec = 90\n\n[projects."/w"]\ntrust_level = "trusted"\n';
+    expect(withServer(text, hook, undefined, was)).toBe('model = "m"\n\n[mcp_servers.deep]\ncommand = "/h/deep-hook"\nargs = ["mcp"]\ntool_timeout_sec = 90\n\n[projects."/w"]\ntrust_level = "trusted"\n');
+    const yours = text.replace('command = "/n"', 'command = "/mine"');
+    expect(withServer(yours, hook, undefined, was)).toBe(yours);
+  });
 });
 
 describe('taking our server out', () => {

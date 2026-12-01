@@ -460,7 +460,6 @@ fn exchange(
     Ok(())
 }
 
-
 const READS_THE_CAMERA: &str = "hands@1";
 
 pub(crate) fn capture_missing(doc: &Value) -> Vec<deep_canvas::document::Issue> {
@@ -468,7 +467,8 @@ pub(crate) fn capture_missing(doc: &Value) -> Vec<deep_canvas::document::Issue> 
         return Vec::new();
     }
     let controls = doc.get("controls").and_then(Value::as_object);
-    let reads = |c: &Value| c.pointer("/device/class").and_then(Value::as_str) == Some(READS_THE_CAMERA);
+    let reads =
+        |c: &Value| c.pointer("/device/class").and_then(Value::as_str) == Some(READS_THE_CAMERA);
     controls
         .into_iter()
         .flatten()

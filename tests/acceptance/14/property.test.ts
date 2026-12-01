@@ -46,7 +46,7 @@ async function play(record: RecordStore, s: Scenario): Promise<{ leaseKey: strin
       // A spool batch: minted now, with these IDs and stamps, appended only after later events.
       held = [toolBefore(clock.tick(10), 'fetch', [], null), toolAfter(clock.tick(10), 'fetch', [], null)];
     }
-    if (k === 1 && s.lease !== 'none') await record.append(app(S), leaseAcquired(clock.tick(10), leaseKey, S, clock.now() + 2 * SECOND));
+    if (k === 1 && s.lease !== 'none') await record.append(core(S), leaseAcquired(clock.tick(10), leaseKey, S, clock.now() + 2 * SECOND));
     if (k === 1 && s.ask !== 'none') {
       const ask = askCreated(clock.tick(10), clock.now() + 2 * SECOND);
       askId = ask.id;
@@ -76,7 +76,7 @@ async function play(record: RecordStore, s: Scenario): Promise<{ leaseKey: strin
   // Deadlines pass on the test clock; the lease manager and the ask router say so with events.
   clock.tick(5 * SECOND);
   if (s.lease === 'expires') await record.append(core(S), leaseStale(clock.tick(1), leaseKey, S, clock.now() - 5 * SECOND));
-  if (s.lease === 'released') await record.append(app(S), leaseReleased(clock.tick(1), leaseKey, S, clock.now() - 5 * SECOND));
+  if (s.lease === 'released') await record.append(core(S), leaseReleased(clock.tick(1), leaseKey, S, clock.now() - 5 * SECOND));
   if (askId && s.ask === 'answered') await record.append(core(), askAnswered(clock.tick(1), askId));
   if (askId && s.ask === 'defaulted') await record.append(core(), askDefaulted(clock.tick(1), askId));
   return askId === undefined ? { leaseKey } : { leaseKey, askId };

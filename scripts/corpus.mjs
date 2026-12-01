@@ -141,6 +141,23 @@ function retriesFactsCase(claude) {
   return missing.length ? [[`the Claude Code facts' retries entry (claude-code.facts.json) lacks ${missing.join(', ')}`, fix]] : [];
 }
 
+function spentWindowFactsCase(claude) {
+  if (!claude) return [];
+  const entry = claude.stop?.cause?.spentWindow;
+  const fix = "Give adapters/claude-code.facts.json's stop cause its spentWindow entry: readBy, conformance, the errors at which the hub reads the account's windows, each one the payload maps to rate_limited, and the share, a whole percent from 1 to 100.";
+  if (!entry || typeof entry !== 'object') return [["the Claude Code facts (claude-code.facts.json) have no stop.cause.spentWindow, so no rate_limit stop reads as a spent plan window", fix]];
+  const missing = ['readBy', 'conformance', 'errors', 'share'].filter((field) => entry[field] === undefined).map((field) => `stop.cause.spentWindow.${field}`);
+  if (missing.length) return [[`the Claude Code facts' spentWindow entry (claude-code.facts.json) lacks ${missing.join(', ')}`, fix]];
+  const failures = [];
+  if (!Array.isArray(entry.errors) || !entry.errors.length) failures.push(["the Claude Code facts' spentWindow entry (claude-code.facts.json) names no error that reads the account's windows", fix]);
+  for (const error of Array.isArray(entry.errors) ? entry.errors : []) {
+    const cause = claude.stop.cause.payload?.values?.[error];
+    if (cause !== 'rate_limited') failures.push([`the Claude Code facts' spentWindow entry (claude-code.facts.json) reads the windows at ${error}, which the stop's payload maps to ${cause ?? 'nothing'}, not rate_limited`, fix]);
+  }
+  if (!Number.isInteger(entry.share) || entry.share < 1 || entry.share > 100) failures.push([`the Claude Code facts' spentWindow share (claude-code.facts.json) is ${JSON.stringify(entry.share)}, not a whole percent from 1 to 100`, fix]);
+  return failures;
+}
+
 /**
  * The adapter-facts case for an agent's rule-load entry (#1514): per version, the files it reads, which wins when two sit
  * together, its caps and how they are spent, its memory index's limits (lines and bytes), what stops a load and the
@@ -219,6 +236,24 @@ async function replayCommand(options) {
   return failed ? 1 : 0;
 }
 
+function listedValuesFactsCase(file, facts) {
+  if (!facts?.events?.versions) return [];
+  const failures = [];
+  for (const [version, hooks] of Object.entries(facts.events.versions)) {
+    for (const [hook, schema] of Object.entries(hooks)) {
+      for (const [field, values] of Object.entries(schema.values ?? {})) {
+        const rule = facts.mapping?.[hook];
+        const read = rule?.stop && facts.stop?.cause?.payload?.field === field ? facts.stop.cause.payload : rule?.cause?.field === field ? rule.cause : undefined;
+        const where = `${facts.agent} ${version}'s ${hook} ${field}`;
+        if (!read) { failures.push([`the ${facts.agent} facts (${file}) list values for ${where}, which they map nowhere`, `Map ${field} under the stop's cause or the hook's own cause, or take the values off.`]); continue; }
+        for (const value of values.filter((one) => !Object.hasOwn(read.values ?? {}, one))) failures.push([`the ${facts.agent} facts (${file}) have no row for ${value}, which the hooks reference lists for ${where}`, `Give ${value} its cause from the closed set, or unknown with the reason it stays so.`]);
+        for (const value of values.filter((one) => read.values?.[one] === 'unknown' && !read.reasons?.[one])) failures.push([`the ${facts.agent} facts (${file}) read ${value}, listed for ${where}, as unknown with no reason it stays so`, `Say under reasons why ${value} stays unknown, or give it its cause.`]);
+      }
+    }
+  }
+  return failures;
+}
+
 async function checkCommand(options) {
   const started = performance.now();
   const failures = [];
@@ -242,9 +277,11 @@ async function checkCommand(options) {
   failures.push(...modsFactsCase(facts['claude-code']?.facts));
   failures.push(...contextOutputFactsCase(facts['claude-code']?.facts));
   failures.push(...retriesFactsCase(facts['claude-code']?.facts));
+  failures.push(...spentWindowFactsCase(facts['claude-code']?.facts));
   failures.push(...ruleLoadFactsCase('claude-code.facts.json', 'Claude Code', facts['claude-code']?.facts), ...ruleLoadFactsCase('codex.facts.json', 'Codex', facts.codex?.facts));
   failures.push(...toolResultFactsCase('claude-code.facts.json', 'Claude Code', facts['claude-code']?.facts), ...toolResultFactsCase('codex.facts.json', 'Codex', facts.codex?.facts));
   failures.push(...handshakeFactsCase('claude-code.facts.json', facts['claude-code']?.facts), ...handshakeFactsCase('codex.facts.json', facts.codex?.facts));
+  for (const [agent, { facts: file }] of Object.entries(facts)) failures.push(...listedValuesFactsCase(`${agent}.facts.json`, file));
   const bytes = size(options.corpus);
   say({ type: 'size', bytes, limit: LIMIT });
   if (bytes >= LIMIT) failures.push([`the corpus is ${bytes} bytes, over the 200 MB limit (${LIMIT} bytes)`, 'Trim transcripts or drop sessions that add no event, version or tag.']);
