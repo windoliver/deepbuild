@@ -15,6 +15,7 @@ extern "C" {
     static kVTCompressionPropertyKey_DataRateLimits: CFTypeRef;
     static kVTCompressionPropertyKey_ExpectedFrameRate: CFTypeRef;
     static kVTCompressionPropertyKey_RealTime: CFTypeRef;
+    static kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: CFTypeRef;
     fn VTCompressionSessionGetPixelBufferPool(s: CFTypeRef) -> CFTypeRef;
 }
 
@@ -42,6 +43,9 @@ extern "C" {
 
 /// kVTEncodeInfo_FrameDropped.
 const DROPPED: u32 = 1 << 1;
+
+/// How long an H.264 or HEVC session waits for the hardware encoder to hold it.
+const HARDWARE_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Codec {
@@ -200,21 +204,45 @@ impl<'a> Encoder<'a> {
                 (kCVPixelBufferWidthKey, width.0),
                 (kCVPixelBufferHeightKey, height.0),
             ]);
+            // #2172: H.264 and HEVC run only on the hardware encoder. Past the sessions it holds,
+            // VideoToolbox would fall back to its software encoder, whose bytes differ, so the
+            // same frames would give another file beside other encodes; a session waits for a
+            // hardware one to come free instead.
+            let hardware = s.codec != Codec::ProRes4444;
+            let spec = dict(&[(
+                kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
+                kCFBooleanTrue,
+            )]);
+            let since = std::time::Instant::now();
             let mut session: CFTypeRef = null();
-            let st = VTCompressionSessionCreate(
-                null(),
-                w,
-                h,
-                fourcc(&s.codec.fourcc()),
-                null(),
-                attrs.0,
-                null(),
-                on_sample,
-                &*out as *const Mutex<Out> as *mut c_void,
-                &mut session,
-            );
-            if st != 0 {
-                return Err(format!("VTCompressionSessionCreate: {st}"));
+            loop {
+                let st = VTCompressionSessionCreate(
+                    null(),
+                    w,
+                    h,
+                    fourcc(&s.codec.fourcc()),
+                    if hardware { spec.0 } else { null() },
+                    attrs.0,
+                    null(),
+                    on_sample,
+                    &*out as *const Mutex<Out> as *mut c_void,
+                    &mut session,
+                );
+                match st {
+                    0 => break,
+                    _ if hardware && since.elapsed() < HARDWARE_WAIT => {
+                        std::thread::sleep(std::time::Duration::from_millis(10))
+                    }
+                    _ if hardware => {
+                        return Err(format!(
+                            "no hardware {} encoder came free in {} s: \
+                             VTCompressionSessionCreate: {st}",
+                            s.codec.name(),
+                            HARDWARE_WAIT.as_secs()
+                        ))
+                    }
+                    _ => return Err(format!("VTCompressionSessionCreate: {st}")),
+                }
             }
             Encoder {
                 session: Cf(session),
