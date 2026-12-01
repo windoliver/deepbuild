@@ -10,7 +10,7 @@ The rule is `docs/adr/0001-code-carries-no-comments.md`: code carries no comment
 ## Before
 
 1. Pick one folder, such as `packages/gate`, and branch from `origin/main`.
-2. Read its counts: the folder's entries in `scripts/comment-ceilings.json`. A file under `tests/acceptance/` or `vendor/`, and a generated file, is out of the ratchet and out of the pass.
+2. Read its counts: the folder's entries in its own `comment-ceilings.json` (a package's or crate's, such as `packages/gate/comment-ceilings.json`), or in `scripts/comment-ceilings.json` for any other folder. A file under `tests/acceptance/` or `vendor/`, and a generated file, is out of the ratchet and out of the pass.
 3. Read the package's README card and the design sections its files name. You need them to tell a decision that is already written from one that isn't.
 
 ## Sort every comment

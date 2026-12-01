@@ -100,17 +100,35 @@ export function dependents(edges: Map<string, string[]>, id: string): string[] {
   return [...found].sort();
 }
 
+function referred(schema: unknown, root: unknown): unknown {
+  const seen = new Set<unknown>();
+  let node = schema;
+  while (isObject(node) && typeof node.$ref === 'string' && !seen.has(node)) {
+    seen.add(node);
+    const name = /^#\/\$defs\/([^/]+)$/.exec(node.$ref)?.[1];
+    const defs = isObject(root) ? root.$defs : undefined;
+    if (name === undefined || !isObject(defs) || !Object.hasOwn(defs, name)) return node;
+    node = defs[name];
+  }
+  return node;
+}
+
 /**
  * A value as a reader built against `schema` reads it (What a minor may change): an object keeps only the properties
  * the schema lists, and a string outside an enum the schema marks extensible reads `unknown`.
  */
-export function servedAt(value: unknown, schema: unknown): unknown {
+export function servedAt(value: unknown, given: unknown, root: unknown = given): unknown {
+  const schema = referred(given, root);
   if (!isObject(schema)) return value;
   if (isObject(value) && isObject(schema.properties)) {
     const props = schema.properties;
-    return Object.fromEntries(Object.entries(value).filter(([k]) => Object.hasOwn(props, k)).map(([k, v]) => [k, servedAt(v, props[k])]));
+    return Object.fromEntries(Object.entries(value).filter(([k]) => Object.hasOwn(props, k)).map(([k, v]) => [k, servedAt(v, props[k], root)]));
   }
-  if (Array.isArray(value) && schema.items !== undefined) return value.map((v) => servedAt(v, schema.items));
+  if (isObject(value) && isObject(schema.additionalProperties)) {
+    const each = schema.additionalProperties;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, servedAt(v, each, root)]));
+  }
+  if (Array.isArray(value) && schema.items !== undefined) return value.map((v) => servedAt(v, schema.items, root));
   if (typeof value === 'string' && Array.isArray(schema.enum) && !schema.enum.includes(value)) {
     const closure = schema['x-closure'];
     if (isObject(closure) && closure.mark === 'extensible') return 'unknown';

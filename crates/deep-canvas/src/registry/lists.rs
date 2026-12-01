@@ -62,6 +62,7 @@ pub struct RegistryDef {
     /// its program's asset by sha256 in `program`; its kit reads the program's bytes, in hex, in
     /// `wasm`, and only a build with the sandbox module, which admits and runs it, takes one.
     pub program: Option<&'static str>,
+    pub provided: bool,
 }
 
 impl RegistryDef {
@@ -82,6 +83,7 @@ impl RegistryDef {
             twin: None,
             moves: None,
             program: None,
+            provided: false,
         }
     }
 

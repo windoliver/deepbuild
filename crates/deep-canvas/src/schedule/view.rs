@@ -16,6 +16,8 @@ use super::{
 };
 use crate::registry::{Sealed, SealedOp, TableValue};
 
+pub mod fixed_blocks;
+
 /// What a step reads beside the view: its time, the stepping arrays as they stand, and as
 /// earlier steps left them before this time.
 pub(super) struct StepCtx<'a> {
@@ -46,6 +48,7 @@ pub struct View<'a> {
     planted: Option<&'a str>,
     /// The host's worker threads, which an operator may lend its own blocks (#224).
     pool: Option<&'a Arc<dyn Pool>>,
+    split: std::cell::Cell<Option<usize>>,
 }
 
 /// What an operator left when its view finished: its writes, its reads, what a step noted and
@@ -88,6 +91,7 @@ impl<'a> View<'a> {
             forgets_changes,
             planted,
             pool,
+            split: Default::default(),
         }
     }
 
@@ -107,7 +111,8 @@ impl<'a> View<'a> {
     /// What the operator wrote, in its writes' order, every read it made, what a step noted,
     /// and the tails it wrote.
     pub(super) fn finish(self) -> Finished {
-        (self.out, self.access, self.noted, self.tails)
+        let split = self.split.get().map(|elements| (elements as i64, 0));
+        (self.out, self.access, self.noted.or(split), self.tails)
     }
 
     /// Carried state of kind `tail` this operator's module declared under `key`, as the last

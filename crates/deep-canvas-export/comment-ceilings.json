@@ -1,0 +1,17 @@
+{
+  "crates/deep-canvas-export/src/lib.rs": 3,
+  "crates/deep-canvas-export/src/lottie/holds.rs": 13,
+  "crates/deep-canvas-export/src/lottie/keys.rs": 32,
+  "crates/deep-canvas-export/src/lottie/layers.rs": 38,
+  "crates/deep-canvas-export/src/lottie/mod.rs": 51,
+  "crates/deep-canvas-export/src/lottie/paint.rs": 12,
+  "crates/deep-canvas-export/src/lottie/shapes.rs": 39,
+  "crates/deep-canvas-export/src/lottie/text.rs": 16,
+  "crates/deep-canvas-export/src/module.rs": 23,
+  "crates/deep-canvas-export/src/page/list.rs": 76,
+  "crates/deep-canvas-export/src/page/mod.rs": 5,
+  "crates/deep-canvas-export/src/page/write.rs": 23,
+  "crates/deep-canvas-export/src/pptx.rs": 47,
+  "crates/deep-canvas-export/tests/title.rs": 6,
+  "crates/deep-canvas-export/web/page-player.js": 30
+}

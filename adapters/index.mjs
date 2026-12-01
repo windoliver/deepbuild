@@ -37,7 +37,8 @@ function patchPaths(text, cwd) {
 function patchDenied(text) {
   const environment = text.match(/^[ \t]*\*\*\*[ \t]*Environment ID[ \t]*:[ \t]*(.*?)[ \t]*$/m);
   if (environment) return `This patch names another environment (${environment[1] || 'unnamed'}), so DeepBuild can't tell which files it changes. Apply it in this environment.`;
-  if (/^[ \t]*\*\*\*[ \t]*(?:Add File|Update File|Delete File|Move to)[ \t]*:[ \t]*$/m.test(text)) return "This patch has a path line with no path, so DeepBuild can't tell which files it changes.";
+  const bare = text.split('\n').findIndex((line) => /^[ \t]*\*\*\*[ \t]*(?:Add File|Update File|Delete File|Move to)[ \t]*:[ \t]*$/.test(line));
+  if (bare >= 0) return `This patch's line ${bare + 1}, "${text.split('\n')[bare].trim()}", is a path line with no path, so DeepBuild can't tell which files it changes.`;
   return undefined;
 }
 // An absolute path with . and .. folded; a relative one is taken from `base`, or kept as written when the
@@ -144,7 +145,7 @@ const holds = (entry, match) => Object.entries(match ?? {}).every(([path, value]
 // fallback, unknown.
 function cause(rule, payload, entries) {
   const at = (...keys) => pointer('stop', 'cause', ...keys);
-  const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value);
+  const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value) && values[value] !== rule.otherwise;
   const error = rule.payload && payload[rule.payload.field];
   if (rule.payload && named(rule.payload.values, error)) return { cause: rule.payload.values[error], rule: at('payload', 'values', error) };
   for (const entry of rule.errors ? entries.filter((one) => holds(one, rule.errors.match)) : []) {

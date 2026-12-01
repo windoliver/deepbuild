@@ -8,6 +8,10 @@
 
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops::{self, TAU};
+use deep_canvas_scene3d::label::Labels;
+use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::scene::evaluate;
+use deep_canvas_scene3d::shore;
 use serde_json::Value;
 
 use super::eval::{self, draw, Baked};
@@ -47,6 +51,72 @@ pub struct Mesh {
     pub orient: Orient,
     /// Its scale at birth and at death.
     pub scale: [f64; 2],
+    pub stretch: Option<f64>,
+}
+
+pub fn stretch(id: &str, p: &Value) -> Result<Option<f64>, Refusal> {
+    let m = &p["draw"]["mesh"];
+    let shutter = match &m["stretch"] {
+        Value::Null => return Ok(None),
+        Value::String(none) if none == "none" => return Ok(None),
+        s => s["shutter"].as_f64().filter(|x| x.is_finite() && *x >= 0.0),
+    };
+    let at = format!("items/{id}/params/draw/mesh/stretch");
+    let shutter = shutter.ok_or_else(|| {
+        Refusal::new(
+            "out_of_range",
+            &at,
+            format!("{id}: stretch takes a shutter of 0 s or more"),
+        )
+        .with(m["stretch"].clone())
+    })?;
+    if m["orient"].as_str() != Some("velocity") {
+        return Err(Refusal::new(
+            "out_of_range",
+            at,
+            format!(
+                "{id}: stretch lengthens a mesh along its velocity, so it needs orient: velocity"
+            ),
+        )
+        .with(m["orient"].clone()));
+    }
+    Ok(Some(shutter))
+}
+
+pub fn lengths(doc: &Value, id: &str, of: &[String]) -> Result<Vec<f64>, Refusal> {
+    let probe = format!("{id}_lengths");
+    let rows: Vec<usize> = (0..of.len()).collect();
+    let mut placed = doc.clone();
+    placed["items"][&probe] = serde_json::json!({
+        "id": probe, "kind": "instance@1", "layer": doc["items"][id]["layer"], "order": doc["items"][id]["order"],
+        "params": {"of": of, "ids": rows, "pos": vec![[0.0; 3]; of.len()], "proto": rows}});
+    let unread = |what: String| {
+        Refusal::new(
+            "ref_unresolved",
+            format!("items/{id}/params/draw/mesh/of"),
+            format!("{id}: its prototypes don't evaluate: {what}"),
+        )
+    };
+    let look = Look3::read(&super::neutral_look(&placed)).map_err(|e| unread(e.to_string()))?;
+    let scene = evaluate(&placed, 0, &look, &mut Labels::new()).map_err(|r| unread(r.path))?;
+    Ok(rows
+        .iter()
+        .map(|k| {
+            let (own, part) = (format!("{probe}#{k}"), format!("{probe}#{k}#"));
+            let along = scene
+                .layers
+                .iter()
+                .flat_map(|l| &l.solids)
+                .filter(|s| s.id == own || s.id.starts_with(&part))
+                .flat_map(shore::triangles)
+                .flatten()
+                .map(|p| p[2]);
+            let (lo, hi) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| {
+                (lo.min(z), hi.max(z))
+            });
+            (hi - lo).max(0.0)
+        })
+        .collect())
 }
 
 /// The item's draw, when it is a ribbon or a mesh; any other draw is the shipped graph's.
@@ -133,6 +203,7 @@ pub fn read(id: &str, p: &Value) -> Result<Draws, Refusal> {
             by_index,
             orient,
             scale: pair(&m["scale"], "mesh/scale", [1.0, 1.0])?,
+            stretch: stretch(id, p)?,
         }),
     })
 }
@@ -166,6 +237,32 @@ pub struct Instance {
     pub pos: V3,
     pub rot: [f64; 4],
     pub scale: f64,
+    pub lengthened: f64,
+}
+
+impl Instance {
+    pub fn linear(&self) -> [[f64; 3]; 3] {
+        let [x, y, z, w] = self.rot;
+        let turn = [
+            [
+                1.0 - 2.0 * (y * y + z * z),
+                2.0 * (x * y - z * w),
+                2.0 * (x * z + y * w),
+            ],
+            [
+                2.0 * (x * y + z * w),
+                1.0 - 2.0 * (x * x + z * z),
+                2.0 * (y * z - x * w),
+            ],
+            [
+                2.0 * (x * z - y * w),
+                2.0 * (y * z + x * w),
+                1.0 - 2.0 * (x * x + y * y),
+            ],
+        ];
+        let sizes = [self.scale, self.scale, self.scale * self.lengthened];
+        turn.map(|row| [row[0] * sizes[0], row[1] * sizes[1], row[2] * sizes[2]])
+    }
 }
 
 /// The quaternion turning +Z onto unit `d`.
@@ -208,10 +305,17 @@ pub fn instance(b: &Baked, m: &Mesh, e: u32, t: f64, now: Option<&[V3]>) -> Opti
         }
     };
     let life = (s.age / s.life).clamp(0.0, 1.0);
+    let scale = m.scale[0] + (m.scale[1] - m.scale[0]) * life;
+    let own = b.lengths.get(proto).copied().unwrap_or(0.0) * scale;
+    let lengthened = match m.stretch {
+        Some(shutter) if own > 0.0 => (own + len(s.vel) * shutter) / own,
+        _ => 1.0,
+    };
     Some(Instance {
         proto,
         pos: s.pos,
         rot,
-        scale: m.scale[0] + (m.scale[1] - m.scale[0]) * life,
+        scale,
+        lengthened,
     })
 }

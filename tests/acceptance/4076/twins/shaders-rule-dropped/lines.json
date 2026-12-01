@@ -1,0 +1,10 @@
+{
+  "scripts/player-shaders.mjs": [
+    {
+      "find": [
+        "      else if (!holds(wasm, root, path)) stale.push({ set, path, why: 'as an older text than the checkout\\'s' });"
+      ],
+      "wrong": []
+    }
+  ]
+}

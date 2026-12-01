@@ -1,0 +1,24 @@
+{
+  "v": 3,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6W",
+  "kind": "job.ended",
+  "subject": "run:01K74FKZVK8Q2X5R7M3N9P4T6W",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "job": "run:01K74FKZVK8Q2X5R7M3N9P4T6W",
+    "state": "finished",
+    "model": "qwen3-coder-30b",
+    "usage": {
+      "input": 412,
+      "cached": 0,
+      "output": 36
+    },
+    "cost_gpu_hours": 0.0025,
+    "from": 1760013451123,
+    "to": 1760013455123,
+    "result": "{\"value\":\"ok\",\"cites\":[]}"
+  }
+}
