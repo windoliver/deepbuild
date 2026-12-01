@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "      if (session) this.touched.add(session);"
+      ],
+      "wrong": [
+        "      if (session) this.touched = 'all';"
+      ]
+    }
+  ]
+}
