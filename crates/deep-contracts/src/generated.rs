@@ -69854,6 +69854,29 @@ impl Contract for HookRequestV3Heavy {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct HookRequestV3Reach {
+    pub writes: Vec<String>,
+    pub known: bool,
+}
+
+impl Contract for HookRequestV3Reach {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["writes", "known"])?;
+        deep_contracts::check_member(members, at, "writes", &RULE_239)?;
+        Ok(Self {
+            writes: deep_contracts::required(members, at, "writes")?,
+            known: deep_contracts::required(members, at, "known")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("writes".to_string(), self.writes.to_json()));
+        members.push(("known".to_string(), self.known.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct HookRequestV3 {
     pub v: HookRequestV3V,
     pub agent: String,
@@ -69866,6 +69889,7 @@ pub struct HookRequestV3 {
     pub notes: Option<std::collections::BTreeMap<String, String>>,
     pub stage: Option<std::collections::BTreeMap<String, Vec<String>>>,
     pub heavy: Option<HookRequestV3Heavy>,
+    pub reach: Option<HookRequestV3Reach>,
     pub payload: deep_contracts::Value,
     pub late: Option<bool>,
     pub billing: Option<std::collections::BTreeMap<String, bool>>,
@@ -69875,7 +69899,7 @@ pub struct HookRequestV3 {
 
 impl Contract for HookRequestV3 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "payload", "late", "billing", "route", "inbox"])?;
+        let members = deep_contracts::members(value, at, &["v", "agent", "event", "seq", "id", "pid", "ppid", "matched", "notes", "stage", "heavy", "reach", "payload", "late", "billing", "route", "inbox"])?;
         deep_contracts::check_member(members, at, "agent", &RULE_3)?;
         deep_contracts::check_member(members, at, "event", &RULE_3)?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
@@ -69899,6 +69923,7 @@ impl Contract for HookRequestV3 {
             notes: deep_contracts::optional(members, at, "notes")?,
             stage: deep_contracts::optional(members, at, "stage")?,
             heavy: deep_contracts::optional(members, at, "heavy")?,
+            reach: deep_contracts::optional(members, at, "reach")?,
             payload: deep_contracts::required(members, at, "payload")?,
             late: deep_contracts::optional(members, at, "late")?,
             billing: deep_contracts::optional(members, at, "billing")?,
@@ -69924,6 +69949,9 @@ impl Contract for HookRequestV3 {
         }
         if let Some(value) = &self.heavy {
             members.push(("heavy".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.reach {
+            members.push(("reach".to_string(), value.to_json()));
         }
         members.push(("payload".to_string(), self.payload.to_json()));
         if let Some(value) = &self.late {

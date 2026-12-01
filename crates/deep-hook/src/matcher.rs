@@ -1494,7 +1494,7 @@ fn args_match(run: &Run, wanted: &[&str]) -> bool {
 }
 
 /// The files a recognizable shell write changes, beyond its redirections.
-fn written(run: &Run) -> Vec<String> {
+pub(crate) fn written(run: &Run) -> Vec<String> {
     let words = run.words();
     let plain = |skip_values: &[&str]| -> Vec<String> {
         let mut out = Vec::new();

@@ -226,6 +226,7 @@ class Hub {
   private asking = new Set<string>();
   /** The sessions whose cut-off turn started a send with no recorded end (#85), as the core tells it: their shell and MCP calls are checked at the gate first. */
   private resend = new Set<string>();
+  private pathsLeased = false;
   /** The sessions with a message typed mid-turn to acknowledge (#340): the next tool call's hook is held for it. */
   private readonly acking = new Set<string>();
   /** Each session's last failed call as its tool.after read: a failure alike to it is held for the core's reply (#2019). */
@@ -303,7 +304,7 @@ class Hub {
       process.stderr.write(`deep hub: the core stopped: ${why}\n`);
       this.exit(1);
     };
-    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); };
+    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); this.pathsLeased = pathsLeased; };
     const acking = (session: string) => { this.acking.add(session); };
     const scrub = (values: string[]) => { this.parsers.scrub(values); };
     // A session that sends no more hooks, or whose next one is a resume's (#1866): nothing of it stays here.
@@ -709,11 +710,13 @@ class Hub {
     // (#322), whatever else it needs.
     const pr = data.kind === 'shell' && typeof data.command === 'string' && prCommands(data.command).length > 0;
     const card = this.cardOf(meta);
-    if (!authority.length && !mcp && !decided.length && stage === undefined && !screen && !resend && !pr && !named.length && !card) return undefined;
+    const edited = (data.kind === 'edit' || data.kind === 'write') && Array.isArray(data.paths) && data.paths.length ? { writes: data.paths as string[], known: true } : undefined;
+    const writes = this.pathsLeased ? edited ?? (data.kind === 'shell' ? meta.reach : undefined) : undefined;
+    if (!authority.length && !mcp && !decided.length && stage === undefined && !screen && !resend && !pr && !named.length && !card && !writes) return undefined;
     const label = mcp ? `${mcp.server} ${mcp.tool}` : screen ? meta.call!.tool : typeof data.command === 'string' ? data.command : String(data.kind);
     const command = typeof data.command === 'string' ? { command: data.command } : {};
     return {
-      label, classes: authority, ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}),
+      label, classes: authority, ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}), ...(writes ? { writes } : {}),
     };
   }
   /** A question card's questions (#84): a tool the agent's facts name as a question to the person. */
