@@ -126,7 +126,7 @@ pub fn changes_since(
             };
             out.diff.changed.push(id.to_string());
             if !inside.contains(*id) {
-                let fix_ops = (*map == ITEMS).then(|| put_back(id, old, a, b)).flatten();
+                let fix_ops = (*map == ITEMS).then(|| put_back(id, old, a, b));
                 out.outside.push(Outside {
                     id: id.to_string(),
                     change: Change::Changed,
@@ -217,7 +217,16 @@ fn created_again(entry: &Value) -> Value {
     json!({"op": "create", "item": item})
 }
 
-fn put_back(id: &str, was: &Value, a: &Value, b: &Value) -> Option<Vec<Value>> {
+fn put_back(id: &str, was: &Value, a: &Value, b: &Value) -> Vec<Value> {
+    set_back(id, was, a, b).unwrap_or_else(|| {
+        vec![
+            json!({"op": "delete", "id": id, "cascade": false}),
+            created_again(was),
+        ]
+    })
+}
+
+fn set_back(id: &str, was: &Value, a: &Value, b: &Value) -> Option<Vec<Value>> {
     let (x, y) = (a.as_object()?, b.as_object()?);
     let fields: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
     fields
@@ -291,6 +300,27 @@ mod tests {
             Some(vec![
                 json!({"op": "set", "id": "b", "path": "items/b/params",
                              "value": since["items"]["b"]["params"]})
+            ])
+        );
+    }
+
+    #[test]
+    fn a_change_no_op_sets_back_is_deleted_and_created_again() {
+        let since = doc(json!({"a": named("a", 0.0)}));
+        let mut other = named("a", 0.0);
+        other["kind"] = json!("ellipse@1");
+        let found = read(&since, &doc(json!({"a": other})), &[], true);
+        assert_eq!(found.outside[0].path, "items/a/kind");
+        let mut again = since["items"]["a"].clone();
+        again
+            .as_object_mut()
+            .expect("an item")
+            .shift_remove("layer");
+        assert_eq!(
+            found.outside[0].fix_ops,
+            Some(vec![
+                json!({"op": "delete", "id": "a", "cascade": false}),
+                json!({"op": "create", "item": again}),
             ])
         );
     }
