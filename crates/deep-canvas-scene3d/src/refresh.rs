@@ -206,6 +206,7 @@ pub(crate) fn layers(dst: &mut Vec<Layer3>, src: &[Layer3], keeps: &Keeps<'_>) {
             fades,
             puffs,
             fed,
+            cycles,
             draw_names,
             hidden,
         } = s;
@@ -224,6 +225,7 @@ pub(crate) fn layers(dst: &mut Vec<Layer3>, src: &[Layer3], keeps: &Keeps<'_>) {
         fill(&mut d.puffs, puffs.iter().filter(|x| item(&x.id)), puff);
         same(&mut d.fades, fades);
         same(&mut d.fed, fed);
+        same(&mut d.cycles, cycles);
         same(&mut d.draw_names, draw_names);
         same(&mut d.hidden, hidden);
     }
