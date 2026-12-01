@@ -25,6 +25,7 @@ import { handleOf as ruleHandle, noticeText } from './rules.js';
 import { dropTestSettings, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
 import { shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
+import { ProcessVersions } from './process-versions.js';
 import { replay } from './replay.js';
 import { Waits, type HookSeen, type OpenCall, type Restored } from './waits.js';
 import { waiterHello } from './waiter-hello.js';
@@ -245,6 +246,7 @@ class Hub {
   private off = false;
   /** The agents whose hook entries run a program that can't run, as the core's last check found (#993): their gates are watch-only. */
   private cantRun = new Set<string>();
+  private readonly versions = new ProcessVersions('codex', (session, text) => this.core.post({ op: 'line', session, agent: 'codex', text }));
   /** The published JSON-RPC methods: a deprecated one is served through its replacement, with a notice (#139). */
   private readonly adapter = contractAdapter(rpcTable());
   readonly start = ulid(Date.now());
@@ -614,6 +616,7 @@ class Hub {
     if (person) meta.person = person;
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
+    if (meta.agent === 'codex' && meta.session && !meta.host) this.versionHeard(meta);
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
@@ -673,6 +676,13 @@ class Hub {
     else if (gated) void this.gateReply(conn, meta, gated, hold!, before?.data, ruled);
     else if (before) void this.extensionReply(conn, meta, before.data, hold!, ruled);
     else if (held !== null) void this.coreReply(conn, meta, held, ruled);
+  }
+
+  private versionHeard(meta: HookMeta): void {
+    this.versions.heard(meta.ppid, meta.session, meta.event === 'SessionStart');
+    const read = this.versions.read(meta.ppid);
+    if (read?.version) Object.assign(meta, { version: read.version, watchOnly: !read.covered });
+    else if (read) Object.assign(meta, { version: undefined, watchOnly: false });
   }
 
   /**
