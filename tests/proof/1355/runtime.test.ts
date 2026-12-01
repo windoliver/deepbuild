@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MINUTE, NODE, REPO, blocked, built, cleanup, makeWorld, own, parsed, requireOwnHome, requireWindows, tilde, type World } from '../../acceptance/1355/helpers.ts';
 
@@ -18,6 +19,7 @@ const NEWLINE = String.fromCharCode(10);
 function laidOutRuntime(w: World): string {
   const runtime = join(w.dir, 'app', 'runtime');
   const laid = spawnSync(NODE, [join(REPO, 'scripts', 'app-runtime.mjs'), '--out', runtime], { cwd: REPO, encoding: 'utf8', windowsHide: true, env: { ...process.env, DEEP_FETCH_NETWORK: '1' }, timeout: 20 * MINUTE });
+  if (laid.status !== 0 && / links /.test(laid.stderr)) throw Error(`scripts/app-runtime.mjs refused the folder it laid out: ${tilde(laid.stderr).slice(-600)}`);
   if (laid.status !== 0) blocked(`scripts/app-runtime.mjs laid out no runtime folder here: ${tilde(laid.stderr || laid.stdout).slice(-600)}`);
   return runtime;
 }
@@ -62,15 +64,17 @@ describe('#1355 the runtime folder the app ships on Windows', () => {
     expect(git.stdout.trim(), 'the installed version holds a git of its own').toMatch(/^git version [0-9]+[.][0-9]+/);
   }, 30 * MINUTE);
 
-  it('#1355 the app, with that folder beside its program and no Node and no git of the machine on the PATH, sets up from it: its headless Set up prints the line setup ends with, and the hub of the installed version answers', async () => {
+  it('#1355 the app as scripts/app-folder.mjs lays it out, with no Node and no git of the machine on the PATH: its programs need no library of developer tools, its headless Set up prints the line setup ends with, and the hub of the installed version answers', async () => {
     requireWindows();
-    const built_app = join(REPO, 'target', 'debug', 'deep-app.exe');
-    if (!existsSync(built_app)) blocked('target/debug/deep-app.exe is missing; run cargo build --locked -p deep-app first');
     const w = makeWorld();
     await requireOwnHome(w);
-    const runtime = laidOutRuntime(w);
-    const app = join(dirname(runtime), 'deep-app.exe');
-    copyFileSync(built_app, app);
+    const folder = join(w.dir, 'DeepBuild');
+    const laid = spawnSync(NODE, [join(REPO, 'scripts', 'app-folder.mjs'), laidOutRuntime(w), folder], { cwd: REPO, encoding: 'utf8', windowsHide: true, timeout: 20 * MINUTE });
+    expect(laid.status, `scripts/app-folder.mjs lays the app out with its runtime folder: ${tilde(laid.stderr).slice(-600)}`).toBe(0);
+    const app = join(folder, 'deep-app.exe');
+    const { importsOf, VISUAL_CPP_RUNTIME } = await import(pathToFileURL(join(REPO, 'scripts', 'pe-imports.mjs')).href) as { importsOf(file: string): string[]; VISUAL_CPP_RUNTIME: RegExp };
+    const shipped = ['deep-app.exe', join('runtime', 'bin', 'deep-hook.exe'), join('runtime', 'runtime', 'node.exe'), join('runtime', 'packages', 'supervisor', 'dist', 'helper.exe')];
+    expect(shipped.map((program) => [program, importsOf(join(folder, program)).length > 0, importsOf(join(folder, program)).filter((library) => VISUAL_CPP_RUNTIME.test(library))]), 'each program the folder ships links only what Windows itself has: no Visual C++ runtime library, which comes with developer tools').toEqual(shipped.map((program) => [program, true, []]));
     const task = `DeepBuild proof ${process.pid}`;
     tasks.push(task);
     const installer = join(w.dir, 'installer.ps1');
