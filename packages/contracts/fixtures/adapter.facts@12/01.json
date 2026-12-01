@@ -1631,17 +1631,14 @@
     }
   },
   "jobResult": {
-    "readBy": "a headless job's result line names how its turn ended in terminal_reason (#3160): a reason its version lists under stops means the turn gave no answer, so the job is stopped with that cause whatever is_error says, and its text is not its result; a reason under leaves, and a line with no reason, leave the job to is_error as before; a reason its version lists in neither, or a version with no entry, reads unverified: stopped, unknown",
+    "readBy": "a headless job's result line names how its turn ended in terminal_reason (#3160): a reason its version lists under stops means the turn gave no answer, so the job is stopped with that cause whatever is_error says, and its text is not its result; its mapped cause comes before the unknown that is_error or an API error entry gives it, never before a named one; a line with no reason, a reason its version doesn't list and a version with no entry leave the job to is_error as before, since the record has no field yet for a reason read unverified",
     "conformance": "claude/jobResult/reason-stops-job",
     "field": "terminal_reason",
     "versions": {
       "2.1.308": {
         "stops": {
           "prompt_too_long": "context_overflow"
-        },
-        "leaves": [
-          "completed"
-        ]
+        }
       }
     },
     "source": "a fixture"
