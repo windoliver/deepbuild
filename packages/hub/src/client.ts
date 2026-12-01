@@ -32,7 +32,7 @@ export const notAnsweringSince = (since: number | undefined): string => `The hub
  */
 export async function notAnswering(socket?: string): Promise<string> {
   const root = rootOf(installedRoot());
-  // Set up as the first command reads it (packages/cli/src/main.ts): finished, or a folder no stopped setup left.
+  // Set up as the first command reads it (packages/cli/src/main.ts): finished, or claude-hooks.json with no stopped setup.
   const setUp = existsSync(join(root.dir, 'setup-finished.json')) || (existsSync(join(root.dir, 'claude-hooks.json')) && !existsSync(join(root.dir, 'setup-stopped.json')));
   if (!setUp) return "The hub isn't answering; set this home up with deep setup.";
   let since: number | undefined;

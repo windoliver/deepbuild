@@ -18,7 +18,7 @@ import { call } from './client.js';
 import { deprecatedCalls, rpcTable } from './contracts.js';
 import { keychain } from './keychain.js';
 import { addedHosts } from './host-sessions.js';
-import { controlToken, hubAddress, installedRoot, rootOf, underTemp } from './paths.js';
+import { controlToken, hubAddress, installedPrograms, installedRoot, rootOf, underTemp } from './paths.js';
 import { sizeOf } from './disk.js';
 import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
@@ -252,7 +252,7 @@ function serviceItem(root: string): Item {
     }
     return underTemp(program) ? 'a temp folder' : undefined;
   };
-  const promoted = existsSync(join(root, 'versions', 'current'));
+  const promoted = installedPrograms(root) !== undefined;
   for (const program of programs) {
     const found = where(program);
     if (found && promoted && plant() !== 'service-never-fails') return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${program}, in ${found}, though a promoted build is at ${join(root, 'versions', 'current')}; a move or a delete there stops the hub`, 'Run `deep setup`, which points the login service at the promoted build, ~/.deepbuild/versions/current.');
