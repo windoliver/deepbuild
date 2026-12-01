@@ -1,0 +1,13 @@
+{
+  "packages/checks-review/src/diff.ts": 10,
+  "packages/checks-review/src/index.ts": 6,
+  "packages/checks-review/src/kit.ts": 8,
+  "packages/checks-review/src/models.ts": 12,
+  "packages/checks-review/src/outcomes.ts": 2,
+  "packages/checks-review/src/post-close.ts": 11,
+  "packages/checks-review/src/replay.ts": 3,
+  "packages/checks-review/src/review.ts": 19,
+  "packages/checks-review/src/types.ts": 12,
+  "packages/checks-review/test/diff.test.ts": 3,
+  "packages/checks-review/test/review.test.ts": 3
+}
