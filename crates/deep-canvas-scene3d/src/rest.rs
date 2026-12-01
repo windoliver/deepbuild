@@ -68,6 +68,10 @@ pub fn moved(shape: &Shape, d: V3) -> Shape {
             r: *r,
         },
         Shape::Heights(h) => Shape::Heights(Arc::new(h.moved(d))),
+        Shape::Plate { corners, half } => Shape::Plate {
+            corners: corners.iter().map(|p| add(*p, d)).collect(),
+            half: *half,
+        },
     }
 }
 
@@ -97,6 +101,13 @@ pub fn turned(shape: &Shape, m: &[V3; 3], pivot: V3) -> Shape {
         },
         // #2014: a terrain is ground; nothing tilts it.
         Shape::Heights(_) => shape.clone(),
+        Shape::Plate { corners, half } => Shape::Plate {
+            corners: corners
+                .iter()
+                .map(|p| turned_point(m, pivot, *p))
+                .collect(),
+            half: *half,
+        },
     }
 }
 
@@ -162,6 +173,7 @@ fn reach(shape: &Shape, axis: V3) -> f64 {
             .flat_map(|r| (0..h.cols).map(move |c| (c, r)))
             .map(|(c, r)| dot(h.at(c, r), axis))
             .fold(f64::NEG_INFINITY, f64::max),
+        Shape::Plate { corners, half } => deep_canvas::plate::reach(corners, *half, axis),
     }
 }
 

@@ -395,10 +395,7 @@ pub fn run(relay: &str, ca: &[u8]) -> Value {
         ca: ca.to_vec(),
         copies: vec![],
         hello: Value::Null,
-        limits: Limits {
-            frames_per_s: wire::FRAMES_PER_S,
-            frame_bytes: wire::FRAME_BYTES,
-        },
+        limits: wire::SHIPPED,
         checks: [
             "hello",
             "joining",

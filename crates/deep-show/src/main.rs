@@ -1112,11 +1112,10 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             list
         }
     };
-    let layout = match input.get("layout") {
-        None => None,
-        Some(_) if displays.is_empty() => return None,
-        Some(l) => Some(placement::Layout::parse(l)?),
-    };
+    let placed = input.get("layout").filter(|l| !l.is_string());
+    let layout = optional(placed, |l| {
+        placement::Layout::parse(l).filter(|_| !displays.is_empty())
+    })?;
     let clock = match input.get("clock") {
         None => None,
         Some(c) => {
@@ -1721,6 +1720,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         card,
         displays,
         layout,
+        keys: input::actions::given(input)?,
         placement_planted,
         fault,
         planted,
@@ -2017,7 +2017,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_input::module::module(),
             deep_canvas_export::module::module(),
         ]);
-        out.extend(physics::module().into_iter().chain(net::module()));
+        out.extend(geometry::with_popup(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest

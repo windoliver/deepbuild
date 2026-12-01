@@ -22,10 +22,8 @@ use serde_json::{Map, Value};
 
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
-use crate::light;
 pub use crate::light::{Light, Material};
-use crate::look::Look3;
-use crate::trail::frame_interval;
+use crate::{light, look::Look3, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -282,7 +280,7 @@ impl Solid {
     /// unit shape's eight corners (#1162).
     pub fn points(&self) -> Vec<Vec3> {
         match &self.mesh {
-            Some(m) => m.positions.iter().map(|p| apply(&self.model, *p)).collect(),
+            Some(m) => crate::cycle::points(m, &self.model),
             None => corners(&self.model),
         }
     }
@@ -483,6 +481,7 @@ pub struct Layer3 {
     pub puffs: Vec<Puff>,
     /// #537: each batch of an instancer fed by logic, laid out by slot, with its slot count.
     pub fed: std::collections::BTreeMap<u32, u32>,
+    pub cycles: BTreeMap<u32, crate::cycle::Cycle>,
     /// #1636: what its solids draw, by item and shape: the item whose mesh it is (an element's
     /// prototype) and its material's ID ("" for none), as a draw's report names them.
     pub draw_names: BTreeMap<(String, Shape), (String, String)>,
@@ -1486,29 +1485,6 @@ fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], R
     paint(look, params, path)
 }
 
-/// The camera's evaluated pose on a frame of `size`, with near and far from the params or
-/// from `bounds` (each a world point the scene draws).
-pub(crate) fn camera(
-    params: &Map<String, Value>,
-    size: [f64; 2],
-    bounds: &[Vec3],
-    path: &str,
-) -> Result<Camera, Refused> {
-    let spec = lensed(params, size, path)?;
-    let rig = spec.rig(path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
-    let mut cam = posed(&spec, &rig, &Offsets::default(), size);
-    near_far(
-        &mut cam,
-        num(params.get("near")),
-        num(params.get("far")),
-        bounds.iter().copied(),
-    );
-    Ok(cam)
-}
-
 /// Whether `params` sets `field` to something.
 pub(crate) fn has(params: &Map<String, Value>, field: &str) -> bool {
     params.get(field).is_some_and(|v| !v.is_null())
@@ -1682,6 +1658,8 @@ pub fn evaluate_with(
 
 mod clamp;
 pub use clamp::{bound, view_values, Edge};
+mod reach;
+pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
 
@@ -1794,6 +1772,7 @@ pub(crate) fn evaluate_compiled(
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut bounds: Vec<Vec3> = Vec::new();
+    let mut placed: Vec<Placed> = Vec::new();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -2482,7 +2461,7 @@ pub(crate) fn evaluate_compiled(
     }
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
-    let mut fed = std::collections::BTreeSet::new();
+    let mut fed = crate::cycle::rest(map, &items, (assets, outlines), &instancers, &mut protos)?;
     for (id, item) in doc_items {
         if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
             continue;
@@ -2541,7 +2520,7 @@ pub(crate) fn evaluate_compiled(
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
         if crate::slots::fed(params) {
-            let sink = (&mut batches, &mut layers[*l], &mut bounds);
+            let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
             crate::slots::place(map, id, params, t, (&at, &of, &from, assets), &protos, sink)?;
             continue;
         }
@@ -2557,6 +2536,16 @@ pub(crate) fn evaluate_compiled(
         // sways as a shear of each element's place, so every element keeps the one rest mesh.
         type Sheared = BTreeMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
         let mut sheared: Sheared = BTreeMap::new();
+        layers[*l].solids.reserve(
+            elements
+                .iter()
+                .map(|e| {
+                    of.get(e.proto)
+                        .and_then(|p| protos.get(p))
+                        .map_or(0, Vec::len)
+                })
+                .sum(),
+        );
         for e in elements {
             let Some(solids) = protos.get(&of[e.proto]) else {
                 return refused("ref_unresolved", format!("{path}/of"));
@@ -2606,7 +2595,10 @@ pub(crate) fn evaluate_compiled(
                 s.id = own;
                 s.model = matmul(&place, &s.model);
                 s.op = None;
-                bounds.extend(s.points());
+                match &s.mesh {
+                    Some(mesh) => placed.push((s.model, mesh.clone())),
+                    None => bounds.extend(s.points()),
+                }
                 // #1636: an element draws its prototype's mesh in its prototype's material.
                 if named.insert(s.shape) {
                     let p = &of[e.proto];
@@ -2617,6 +2609,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
+    crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
     layers.retain(|l| !l.items().is_empty());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
@@ -2668,7 +2661,7 @@ pub(crate) fn evaluate_compiled(
     let camera = camera(
         cam_params,
         [f64::from(size[0]), f64::from(size[1])],
-        &bounds,
+        (&bounds, &placed),
         &cam_path,
     )?;
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
@@ -2699,7 +2692,7 @@ pub(crate) fn evaluate_compiled(
             doc: map,
             get: &get,
             world: &world_of,
-            bounds: &bounds,
+            bounds: (&bounds, &placed),
             camera: &camera,
             planted: outlines.planted,
         },

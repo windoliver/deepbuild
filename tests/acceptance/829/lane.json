@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac11-budgets.test.ts times the fold check on ten cards and the export of a 40-card book and judges them with judgeLimit; every file builds deep-show with cargo, and ac12-taste.test.ts draws 3D frames", "timed": ["ac11-budgets.test.ts"] }

@@ -926,6 +926,17 @@
       "initialReason": "Issue #1515 first measurement: at the merge base deep find reads every archived transcript on every call, with no index. One process archives three hundred 40-message sessions, indexes them as the hub does after an archive pass, then runs deep find ten times each for part of a word, a Greek and a Chinese word, failing unless each finds its seeded message; p50 includes Node's start, the archive pass and the indexing. The issue's 100 ms per search stays in tests/acceptance/1515/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "reading-links",
+      "command": [
+        "node",
+        "benchmarks/reading.mjs",
+        "links"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #1030 first measurement: at the merge base a slice carries no links. One process archives two hundred 6-message sessions, gives each two asks answered with an option, so each saves a decision, and two claims each judged by a run that cites evidence, and gives one more session 45 asks; it then reads each session's slice as deep read does and follows its links to each ask, decision and run, failing unless each slice stays within 8,192 characters with its links, each link's line is one line of at most 120 characters, each session links its two asks and two runs, each ask its session and the decision that answered it, each run its session and its evidence, and the session of 45 asks lists 20, says 25 were left out and its cursor lists them; p50 includes Node's start, the archive pass and the asks. The issue's 5 ms stays in tests/acceptance/1030/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
       "id": "commandk-lookup",
       "command": [
         "node",
@@ -2663,6 +2674,97 @@
       "initialReason": "Issue #228 first measurement (#228.b54d92c7): the merge base draws no annotation. A release deep-canvas-render plays a box around 16 rects and a box around one rect, in each film the last rect growing from its lower left corner for 70 frames at 60 fps, and reads each frame's build_ms from the path call with timing: the time the frame spent rebuilding the box from its targets' bounds and building its path. sixteen_over_one is the median of frames 10 to 69 over 16 targets against the same median over one, held to 20, the 16 times O(1) per target per change gives with a margin for timing noise. still_rebuilds counts, in a film whose brace's target rests while a dot beside it moves, the frames after the first that report a rebuild or any build time, held to 0. One warm-up run and five, each film a fresh process. annotations.mjs judge holds sixteen_over_one on a reference Mac at rest and still_rebuilds on any machine. p50 and peak memory get a 50% margin against the merge base once main has this task.",
       "criteria": [
         "#228.b54d92c7"
+      ]
+    },
+    {
+      "id": "web-sound",
+      "command": [
+        "node",
+        "benchmarks/web-sound.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {
+        "report.opus_per_mille_of_16_bit": 99
+      },
+      "initialReason": "Issue #294 first measurement (#294.c08e4074): the merge base refuses every strip in a web export, so no bundle carries sound. One `deep-show run` (target/debug) exports a piece with one strip of 6 s of Opus at 128 kbit/s, made by the machine's ffmpeg from a seeded program, and reads the receipt's audio: the file's bytes in the bundle, the bytes the player holds for it decoded, and the bundle bytes per thousand of its 1,152,000 decoded bytes as 16-bit stereo at 48 kHz, rounded up. The criterion holds the Opus file under 10% of those bytes, so the count's ceiling is 99; the reading on a Mac17,10 on 2026-11-30 goes in the pull request. Without ffmpeg or a debug build the three numbers are null and the count reads INCONCLUSIVE. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#294.c08e4074"
+      ]
+    },
+    {
+      "id": "canvas-cycled-walkers",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/307/ac2-budget.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "frame_gpu_ms": 10
+      },
+      "initialReason": "Issue #307 first measurement (#307.3fbf67ca): the merge base draws every element of an instancer at its prototype's own frame and has no such task. 100,000 slots fed by a logic item, each a 48-vertex walker of a 16-frame mesh sequence played at its own phase and rate from logic columns, lit on a ground with an impostor band on the prototype, a showpiece at 1920 x 1080; the vitest file runs the blind acceptance test itself, which draws 24 frames from 2 s at 60 frames a second with timings, takes the median gpu_ms of the last 20 as one reading printed with the load, and on a reference Mac at rest judges five such runs against 10 ms by scripts/benchmark.mjs's judgeLimit; the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#307.3fbf67ca"
+      ]
+    },
+    {
+      "id": "popup-fold-and-dieline",
+      "command": [
+        "node",
+        "benchmarks/popup.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "fold_check_ms": 2000,
+        "export_s": 10
+      },
+      "initialReason": "Issue #829 first measurement (#829.bc21281b): the merge base has no popup module. A release deep-show shows a spread of ten parallel-fold cards and judges its fold check, the geometry audit sweeping the spread's angle from 0 to 180 degrees with 19 samples and bounding the cards between them, and reads the row's timing.check_ms, held to 2,000 ms. It then shows a six-spread book of 40 cards and exports its dieline as PDF, fold check, bleed art, packing, the file and its read-back by the independent reader included, and reads the receipt's timing.wall, held to 10 s. One warm-up run and five, each a fresh process. popup.mjs judge holds both on a reference Mac at rest. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#829.bc21281b"
+      ]
+    },
+    {
+      "id": "net-join-refusal",
+      "command": [
+        "node",
+        "benchmarks/net-join.mjs",
+        "refusal"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. One release deep-relay refuses 21 joins with open false to matches it doesn't hold: a refusal reaches the Join prompt within that one round trip, whose median the script prints in ms. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#281.df2c2353"
+      ]
+    },
+    {
+      "id": "net-join-overlay",
+      "command": [
+        "node",
+        "benchmarks/net-join.mjs",
+        "overlay"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. One release deep-show plays the gallery's eight-seat fixture, eight copies for 600 match steps over the test relay at one-way latencies from 0 to 80 ms, with every copy's lag metered and each copy's overlay read once a second: the eight-copy match's wall time a frame with the overlay, in ms, which the window holds against the merge base's, and the match's highest frames a second and largest frame beside the limits' defaults, 240 and 65,536 B. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#281.df2c2353"
+      ]
+    },
+    {
+      "id": "net-join-limits",
+      "command": [
+        "node",
+        "benchmarks/net-join.mjs",
+        "limits"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. Eight connections seated in one match of a release deep-relay each send 600 frames of 77 B at 200 a second, under its limits of 240 frames_per_s and 65,536 B frame_bytes: the shipped relay's CPU time a frame with its limits counted, in microseconds, with no copy closed. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#281.df2c2353"
       ]
     }
   ]
