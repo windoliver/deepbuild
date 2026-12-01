@@ -50,7 +50,7 @@ import { Questions } from './questions.js';
 import { Staging } from './staging.js';
 import { CAN_RUN, CANT_RUN, describe, RUN_BY, unrunnable } from './hook-programs.js';
 import { coverage, coveredBy, ownProcess } from './adapter-facts.js';
-import { SLASH_COMMAND, adapterOf, mappedHook, registry, toolClasses, versionOf } from './hookmap.js';
+import { SLASH_COMMAND, adapterOf, claudeLimitStop, mappedHook, planWindowsOf, registry, spentWindowOf, toolClasses, versionOf, WINDOW_AGENT } from './hookmap.js';
 import { continueLine, fit, type Part } from './context-fit.js';
 
 import { briefing, headOf, loadsOf } from './session-facts.js';
@@ -373,7 +373,7 @@ export class Core {
    * only where an answer may come back through it (#19: right after install no stop is held for anything else);
    * `acking` hears a session with a message typed mid-turn to acknowledge, so its next tool call's hook is held (#340); `forgot` one the core forgot (#1866).
    */
-  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, caught?: boolean) => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void) {
+  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, caught?: boolean) => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void) {
     this.options = { ...options, forge: options.forge ?? 'https://api.github.com' };
     this.wireHookServices();
     this.wireWorkServices();
@@ -523,7 +523,7 @@ export class Core {
       acking: (session) => this.acking(session), queue: (work) => void this.queue(work).catch(() => undefined), wake: (session, text) => this.noticeWake(session, text),
       over: (session) => { const s = this.sessionStarts.runOf(session); return s !== undefined && !this.sessionStarts.live(s.run); },
       ...(this.options.plant ? { plant: this.options.plant } : {}),
-      gone: (hook) => this.abandoned.has(hook),
+      gone: (hook) => this.abandoned.has(hook), leases: () => this.leases.leases(), background: (session, call) => this.state.live.get(session)?.background.has(call) === true, leased: () => this.askingNow(),
     });
     this.delivery.answers = new Answers({
       raw: this.raw, settled: (except) => Promise.allSettled([...this.inflight].flatMap(([append, { id, kind }]) => (id !== except && readsAnswer(kind) ? [append] : []))),
@@ -696,17 +696,17 @@ export class Core {
     await this.delivery.restoreTurns();
     // Opening the supervisor reaps what the record says a run left before this start.
     const asks = this.asks = await openAsks({
-      record: this.record, now: this.now, deliver: (d) => this.delivery.answered(d), home: this.root.dir, threads: slackThreads(this.root.dir), network: networkCheck(),
+      record: this.record, now: this.now, deliver: (d) => this.delivery.answered(d), home: this.root.dir, threads: slackThreads(this.root.dir), network: networkCheck(), windows: { read: (blockSignature) => planWindowsOf(this.runner, spentWindowOf(WINDOW_AGENT), blockSignature) },
       // Each open sign-in task's probe, on the recorded login PATH (#1349).
       signIn: signInCheck(() => this.agents.loginPath(), (agent) => this.runner?.account(agent as Agent) ?? null, this.now),
       // The hub's own adapters answer, so the facts it maps hooks by are the facts that decide a continue.
       // The asks core plays its own planted programs: #2646's, and #1101's of the hold.
       errorTurnHook: (agent) => adapterOf(agent)?.caps.errorTurnHook === true,
       // The pictures a taste call's evidence lists, from the manifest in the evidence store (#3234).
-      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
+      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
     });
-    await this.delivery.continues();
-    this.askingSoon();
+    asks.registerResolver('resolver-decisions', this.providers.decisions.resolver({ record: this.record })); await asks.tick();
+    await this.delivery.continues(); this.askingSoon();
     // The results every session's claims share (#1018): each kept run's key, from its finish, read once at start, a row
     // at a time and each parsed as the runner takes it, so the start never holds them all (#2652).
     const kept = this.record.rows(`SELECT data FROM events WHERE kind = 'run.finished' AND json_extract(data, '$.key') IS NOT NULL ORDER BY log_pos`) as Iterable<{ data: string }>;
@@ -934,14 +934,14 @@ export class Core {
     // handler's failures, #2648's reads notices once and #1853's publishes a method it has no case for:
     // the host's plants, selected with the hub's variable.
     const plant = this.options.plant?.startsWith('job-build-') ? { plant: this.options.plant as 'job-build-entry-only' }
-      : this.options.plant === 'churn-keeps-every-answer' || this.options.plant === 'churn-keeps-every-result' || this.options.plant === 'churn-keeps-every-name-set' || this.options.plant === 'failures-never-cleared' || this.options.plant === 'reads-files-at-start-only' || this.options.plant === 'unwired-method' ? { plant: this.options.plant } : {};
+      : this.options.plant === 'churn-keeps-every-answer' || this.options.plant === 'churn-keeps-every-result' || this.options.plant === 'churn-keeps-every-name-set' || this.options.plant === 'failures-never-cleared' || this.options.plant === 'reads-files-at-start-only' || this.options.plant === 'unwired-method' || this.options.plant === 'restores-chords-then-loads' || this.options.plant === 'first-failed-unload-ends-close' || this.options.plant === 'stop-without-deadline' || this.options.plant === 'keeps-failed-leases' ? { plant: this.options.plant } : {};
     // No package is in the hub's own release yet; a test may hand it one, which then loads in the hub (#2402).
     const release = this.options.release ? (JSON.parse(readFileSync(this.options.release, 'utf8')) as ReleaseEntry[]) : [];
     const extensions = this.extensions = await openExtensionHost({ record: this.record, supervisor: this.supervisor, trust, home: this.root.dir, release, now: this.now, leases, runner: this.runner, evidence: this.store, asks: this.asks, point: () => this.durable.point('terminals_rewrite'),
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
-      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), ...plant, ...(this.options.safe ? { safe: true } : {}),
+      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), ...plant, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
       // Nothing in the hub records its source calls, so it keeps no answer (#2650).
       recording: false });
     this.jobKinds = new Jobs({
@@ -1412,7 +1412,7 @@ export class Core {
       this.hookCheckDue = 0;
     }
     // A session on a version its facts don't cover is recorded unverified, with one reading naming the version.
-    if (!meta.version && meta.transcript) {
+    if (!meta.version && meta.watchOnly !== false && meta.transcript) {
       const version = versionOf(meta.transcript);
       if (version) Object.assign(meta, { version, ...(coveredBy(meta.agent, version) ? {} : { watchOnly: true }) });
     }
@@ -2076,10 +2076,10 @@ export class Core {
       if (read && read.usage !== undefined) data.usage = read.usage;
     }
     if (meta.transcript && !meta.fields?.agent_id) void this.recordUsage(meta).catch(() => undefined);
-    const cause = String(data.cause);
+    const windowSignature = claudeLimitStop(data, meta, spentWindowOf(meta.agent), this.runner, this.now(), this.options.plant, (reading) => void (session && this.appendReading(meta.session, meta.agent, reading, derivedId(draft.ts, `${meta.id}:window`)).catch(() => undefined))), cause = String(data.cause);
     if (cause === 'unknown') return;
     // A sign-in is one task per agent (#1349): its signature names the agent alone, the same in every session and folder.
-    data.signature = cause === 'sign_in_required' || cause === 'token_refresh_failed' ? signInSignature(meta.agent) : signature(`stop:${cause}`, meta.fields?.error ?? cause, meta.cwd);
+    data.signature = windowSignature ?? (cause === 'sign_in_required' || cause === 'token_refresh_failed' ? signInSignature(meta.agent) : signature(`stop:${cause}`, meta.fields?.error ?? cause, meta.cwd));
     // Who clears it. A spend limit reads as a rate limit, but only you can raise it (#85).
     data.owner = cause === 'sign_in_required' || cause === 'token_refresh_failed' || meta.fields?.error === 'billing_error' ? 'you' : cause === 'rate_limited' || cause === 'plan_window_spent' || cause === 'timed_out' ? 'service' : 'agent';
     // The payload can't tell a dropped connection from a network you must reconnect, so the hub tried it (#85).
@@ -2142,10 +2142,10 @@ export class Core {
     const judged = [...this.state.live].filter(([id, l]) => l.judged || this.judging.nudgeable.has(id)).map(([id]) => id).sort();
     // A session whose cut-off turn started a send with no recorded end has its tool calls held for the gate (#85).
     const resend = [...this.delivery.unknownSends].filter(([, sends]) => sends.size).map(([id]) => id).sort();
-    const key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}`;
+    const key = `${sessions.join(' ')}|${judged.join(' ')}|${resend.join(' ')}|${this.cantRun.join(' ')}|${this.siblings.paths.any}`;
     if (key === this.askingSent) return;
     this.askingSent = key;
-    this.asking(sessions, judged, resend, this.cantRun);
+    this.asking(sessions, judged, resend, this.cantRun, this.siblings.paths.any);
   }
 
   /**
@@ -2157,6 +2157,8 @@ export class Core {
     // A synced server is called only from a session in its scope (#148).
     const scoped = call.mcp ? this.agents.scopeDenial(call.mcp.server, meta.cwd) : undefined;
     if (scoped) return { deny: scoped, rule: "the server's scope (#148)" };
+    const leased = call.writes && meta.session && !FOREIGN.has(meta.agent) ? await this.siblings.paths.gate(meta, call.writes, call.label) : undefined;
+    if (leased || (call.writes && !call.classes.length && !call.named && !call.mcp && !call.decided?.length && call.stage === undefined && !call.resend && !call.pr)) return leased ?? {};
     // A question card is sorted like a question at a stop (#84).
     if (call.card) {
       if (FOREIGN.has(meta.agent) || !meta.session) return {};
@@ -2172,10 +2174,8 @@ export class Core {
       if (!call.classes.length && !call.named && !call.mcp && !call.decided?.length && call.stage === undefined && !call.screen && !call.resend) return {};
     }
     // Computer use stays on what the session leases (#332), so your own screen and browser are never touched.
-    if (call.screen && meta.call) {
-      const deny = offScreen(await this.leases.leases(), meta.session, this.state.onScreen.get(meta.session), meta.call.tool, meta.call.input);
-      if (deny) return { deny };
-    }
+    const off = call.screen && meta.call ? offScreen(await this.leases.leases(), meta.session, this.state.onScreen.get(meta.session), meta.call.tool, meta.call.input) : undefined;
+    if (off) return { deny: off };
     // A send the cut-off turn started with no recorded end isn't made again (#85): denied with the earlier result. The
     // hooks before this one go first, so a resume's start has said which sends its cut-off turn made (#1033).
     if (call.resend) {
@@ -2410,11 +2410,11 @@ export class Core {
   private readonly abandoned = new Set<string>();
   /** The hooks whose reply the core is building, by event ID. */
   private readonly replying = new Set<string>();
-  /** A held hook whose deep-hook is gone: its stop hold ends at once and delivers nothing, and an answer its reply carried reads stalled. */
-  hookGone(id: string, session: string): void {
+  /** A held hook whose deep-hook is gone ends its stop hold at once and an answer its reply carried reads stalled; one `sent` to Codex delivered it. */
+  hookGone(id: string, session: string, sent = false): void {
     if (this.replying.has(id)) this.abandoned.add(id);
-    this.delivery.hookGone(id, session);
-    this.siblings.gone(id);
+    this.delivery.hookGone(id, session, sent);
+    if (!sent) this.siblings.gone(id);
   }
   /**
    * A deep mcp call cancelled, or its connection `closed` (#1923): it leaves the job it waits on. A cancel stops the job
@@ -2598,8 +2598,8 @@ export class Core {
   async paseoAppAnswer(meta: HookMeta): Promise<Obj> { return this.delivery.paseoAppAnswer(meta); }
 
   waiterGone(key: number): void { return this.delivery.waiterGone(key); }
-
   mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> { return this.state.mcpHello(fd, claimed, paseo); }
+  cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> { return this.state.cliPeer(fd, named); }
   waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> { return this.state.waiterHello(fd, session, at); }
   async notifierGone(): Promise<void> { return this.control.notifierGone(); }
 

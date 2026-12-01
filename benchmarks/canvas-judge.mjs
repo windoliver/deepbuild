@@ -90,8 +90,10 @@ export const EFFICIENCY = {
   'playtest-crawler': Object.fromEntries(['crawler_80_runs_s', 'legal_added_s', 'reach_200_floors_s', 'idle_work'].map((k) => [k, (r) => r[k]])),
   'catalog-budgets': Object.fromEntries(['pack_10000_rows_ms', 'reach_5000_recipes_ms', 'economy_5000_recipes_ms', 'idle_work'].map((k) => [k, (r) => r[k]])), // #194 (benchmarks/catalog.mjs)
   'canvas-gpu-draw-finish': { draw_finish_p95_ms: (r) => r.draw_finish_p95_ms }, // #3617 (benchmarks/draw-finish.mjs)
+  'canvas-particle-landing': { landing_operator_ms: (r) => r.landing_operator_ms, landing_storage_bytes: (r) => r.landing_storage_bytes },
+  'canvas-reading-lens': { lens_gpu_ms: (r) => r.lens_gpu_ms, lens_cpu_ms: (r) => r.lens_cpu_ms },
 };
-export const COUNTS = new Set(['summary_tokens', 'page_rows', 'frames', 'upload_bytes_per_item', 'indexed_target_bytes', 'still_steps', 'idle_steps', 'still_maps', 'still_code_steps', 'idle_work', 'frame_expansions', 'forest_draws_per_variant_material', 'light_lists_bytes', 'checkpoint_50_bytes']);
+export const COUNTS = new Set(['summary_tokens', 'page_rows', 'frames', 'upload_bytes_per_item', 'indexed_target_bytes', 'still_steps', 'idle_steps', 'still_maps', 'still_code_steps', 'idle_work', 'frame_expansions', 'forest_draws_per_variant_material', 'light_lists_bytes', 'checkpoint_50_bytes', 'landing_storage_bytes']);
 /** Targets that are floors, each reading at or above its limit (#184's multiple of real time). */
 export const FLOORS = new Set(['fixture_realtime_x']);
 /**

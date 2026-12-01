@@ -37,23 +37,17 @@ use deep_scene3d_render::surface::{self, Surface, OUTLINE_PASS, SHARPEN_PASS, UP
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
 
-struct Window3 {
-    size: [u32; 2],
-    view: [u32; 2],
-    page: [u8; 3],
-    /// The shell's question card over the view (#177).
-    card: Option<crate::window::Card>,
-}
-
 mod captured;
 mod in_look;
 mod parse;
 mod reports;
+mod window3;
 pub(crate) use parse::*;
 
 use captured::captured;
 use in_look::in_look_status;
 use reports::{fill_lights, ground_reports, light_reports};
+use window3::Window3;
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     match run(app, out, call) {
@@ -237,7 +231,7 @@ fn run_view(
     let mut moved: Option<u32> = None;
     let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
     if let Some(w) = &args.window {
-        deep_app::gpu_view::watch(&ui);
+        crate::window::watch(&ui);
         app.window(w.size)?;
         let win = app.window.as_ref().expect("opened above");
         let mut p = win.paint.borrow_mut();
@@ -547,7 +541,7 @@ fn run_view(
             // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
-            pictures.paint(&mut scene)?;
+            args.look.lens = views::lensed(&mut pictures, &args, n, &composed, &mut scene)?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).
@@ -572,7 +566,7 @@ fn run_view(
                 scene.set_cutaway(Some(cut));
             }
             if n == args.from {
-                receipt = crate::textures::listed(made, &scene, app.planted);
+                receipt = crate::textures::listed(made, &scene, &import_report, app.planted);
             }
             // #420 AC6's wrong programs: mesh edges unwelded, or drawn over their faces.
             scene.plant_edges(
@@ -804,7 +798,9 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(gpui_kit::RenderImage::new([image::Frame::new(frame)])),
+                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
+                            frame,
+                        )])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -820,9 +816,9 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(gpui_kit::RenderImage::new([image::Frame::new(
-                                    image,
-                                )])),
+                                image: Arc::new(crate::window::RenderImage::new([
+                                    image::Frame::new(image),
+                                ])),
                             })
                         }),
                     );
@@ -1982,7 +1978,7 @@ fn run_view(
         Ok(())
     })();
     if args.window.is_some() {
-        deep_app::gpu_view::unwatch(&ui);
+        crate::window::unwatch(&ui);
         if let Some(win) = app.window.as_ref() {
             let mut p = win.paint.borrow_mut();
             p.ui = None;

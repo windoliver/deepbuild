@@ -63,7 +63,7 @@ export async function recordPaseo(out, redact) {
   const dir = realpathSync(mkdtempSync(process.platform === 'darwin' ? '/private/tmp/deep-paseo-' : '/tmp/deep-paseo-'));
   const home = join(dir, 'h'), root = join(home, '.paseo'), cwd = join(dir, 'w');
   for (const path of [join(home, '.deepbuild'), root, cwd]) mkdirSync(path, { recursive: true });
-  writeFileSync(join(root, 'config.json'), `${JSON.stringify({ version: 1, daemon: { listen: `127.0.0.1:${await freePort()}`, relay: { enabled: false } }, pluginsEnabled: true, agents: { providers: { copilot: { command: [process.execPath, ACP] } } } }, null, 2)}\n`);
+  writeFileSync(join(root, 'config.json'), `${JSON.stringify({ version: 1, daemon: { listen: `127.0.0.1:${await freePort()}`, relay: { enabled: false } }, pluginsEnabled: true, agents: { providers: { copilot: { command: [process.execPath, ACP] }, 'corpus-acp': { extends: 'acp', label: 'Corpus scripted ACP agent', command: [process.execPath, ACP] } } } }, null, 2)}\n`);
   const env = { ...base, HOME: home, PASEO_DICTATION_ENABLED: 'false', PASEO_VOICE_MODE_ENABLED: 'false' };
   const paseo = (args, ms = 120_000) => spawnSync(cli, ['--home', root, ...args], { cwd: dir, env, encoding: 'utf8', timeout: ms });
   const kept = [];
@@ -110,6 +110,17 @@ export async function recordPaseo(out, redact) {
     if (own.status !== 0) throw Error(`paseo run of the scripted ACP agent in allow-all exited ${own.status}: ${own.stdout} ${own.stderr}; daemon output ${output.slice(-1500)}`);
     await until(() => kept.slice(from).some((p) => p.hook_event_name === 'agent.turn.after'), "the self-approved turn's end to reach the hub", 30_000);
     keep('self-approved-call', String(kept[from].paseo_agent), kept.slice(from), own.stdout);
+    const held = paseo(['run', '--provider', 'corpus-acp', '--cwd', cwd, '--no-wait', '--json', 'hold: keep working until you are told otherwise']);
+    if (held.status !== 0) throw Error(`paseo run of the custom ACP provider exited ${held.status}: ${held.stdout} ${held.stderr}; daemon output ${output.slice(-1500)}`);
+    const started = jsonIn(held.stdout);
+    const steered = String(started.agentId ?? started.id ?? started.agent?.id);
+    const status = () => { const seen = paseo(['inspect', steered, '--json']); return seen.status === 0 ? jsonIn(seen.stdout).Status : undefined; };
+    const turns = () => kept.filter((p) => p.paseo_agent === steered && p.hook_event_name.startsWith('agent.turn.'));
+    await until(() => turns().some((p) => p.hook_event_name === 'agent.turn.before') && status() === 'running', "the custom ACP provider's holding turn to run", 60_000);
+    const sent = paseo(['send', steered, '--behavior', 'steer', '--no-wait', '--json', 'say: the steer']);
+    if (sent.status !== 0) throw Error(`paseo send --behavior steer exited ${sent.status}: ${sent.stdout} ${sent.stderr}`);
+    await until(() => { const t = turns(); const ends = t.filter((p) => p.hook_event_name === 'agent.turn.after'); return ends.length * 2 === t.length && ends.at(-1)?.outcome === 'completed' && status() === 'idle'; }, 'the steered turns to end', 60_000);
+    keep('steer-mid-turn', steered, turns(), sent.stdout);
     return join(out, 'paseo', version);
   } finally {
     run?.kill();

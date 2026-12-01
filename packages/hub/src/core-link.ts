@@ -12,16 +12,16 @@ export interface CoreLink {
 }
 type OnFrame = (sub: string, event: string, caught?: boolean) => void;
 
-export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
+export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
   const worker = new Worker(new URL('./core-worker.js', import.meta.url), { workerData: { core: options }, resourceLimits: YOUNG });
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void }>();
   let n = 0;
   let started!: (v: { hooks: string[] }) => void;
   const ready = new Promise<{ hooks: string[] }>((resolve) => { started = resolve; });
-  worker.on('message', (m: { op?: string; n?: number; sub?: string; event?: string; caught?: boolean; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
+  worker.on('message', (m: { pathsLeased?: boolean; op?: string; n?: number; sub?: string; event?: string; caught?: boolean; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
     if (m.op === 'rebuilding') return onRebuilding(m.at);
     if (m.op === 'frame') return onFrame(m.sub!, m.event!, m.caught);
-    if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? []);
+    if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? [], m.pathsLeased === true);
     if (m.op === 'acking') return onAcking(m.session!);
     if (m.op === 'scrub') return onScrub(m.values ?? []);
     if (m.op === 'forgot') return onForgot(m.session!);
@@ -43,7 +43,7 @@ export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why
     close: async () => { await worker.terminate(); },
   };
 }
-export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void): Promise<CoreLink> {
+export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void): Promise<CoreLink> {
   const { createCore } = await import('./hub-runtime.js');
   const { answer, asRefusal } = await import('./core-worker.js');
   const core = createCore(options, onFrame, onAsking, onAcking, onScrub, onForgot);
@@ -56,7 +56,7 @@ export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal
       else if (message.op === 'replayed') void core.replayed(message.drafts, message.meta).catch(() => undefined);
       else if (message.op === 'waiter-gone') core.waiterGone(message.key);
       else if (message.op === 'notifier-gone') void core.notifierGone();
-      else if (message.op === 'hook-gone') core.hookGone(message.id, message.session);
+      else if (message.op === 'hook-gone') core.hookGone(message.id, message.session, message.sent === true);
       else if (message.op === 'overrun') void core.overrun(message).catch(() => undefined);
       else if (message.op === 'later') core.later(message.session, message.cwd, message.text);
       else if (message.op === 'line') void core.line(message.session, message.agent, message.text).catch(() => undefined);

@@ -8,6 +8,7 @@ import type { Bot, Lowered } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 export const FIRST_PARTY = ['legal', 'explorer', 'descender'] as const;
+const OTHER_FORMS = [...FIRST_PARTY, 'walker', 'kiter'] as const;
 
 /** The bot's own name in messages: its kind. */
 export function kindOf(bot: Bot): string {
@@ -25,6 +26,8 @@ export function lower(bot: Bot): Lowered {
  * model bot that can't ask as the design spells it, or a descender's `action` the interface doesn't declare.
  */
 export function refusal(bot: Bot, play: PlayIface | undefined): string | undefined {
+  const walks = play?.side && OTHER_FORMS.find((k) => k in bot);
+  if (walks) return `the ${walks} bot plays another form of the play interface, not the side form`;
   const kind = kindOf(bot);
   const declared = new Set(Object.keys(play?.actions ?? {}));
   if ((FIRST_PARTY.some((k) => k in bot) || 'model' in bot) && !play) return `the ${kind} plays a play interface, and the input gives none`;

@@ -15,9 +15,32 @@ pub fn run(mut args: Vec<String>) {
     let (Some(path), Some(mode), Some(value)) = (args.first(), args.get(1), args.get(2)) else {
         panic!("{usage}");
     };
+    if let Err(why) = deep_app::chrome_fixture::plant() {
+        eprintln!("deep-app --chrome: {why}");
+        std::process::exit(2);
+    }
     let fixture = Fixture::read(std::path::Path::new(path))
         .unwrap_or_else(|why| panic!("deep-app --chrome: {why}"));
     let live = match mode.as_str() {
+        "--pointer-leaves" => {
+            Live::PointerLeaves(value.parse().expect("--pointer-leaves takes seconds"))
+        }
+        "--record" => Live::Record(PathBuf::from(value)),
+        "--color-check" => {
+            let display = match args
+                .iter()
+                .position(|a| a == "--display")
+                .and_then(|i| args.get(i + 1))
+            {
+                Some(d) if d == "xdr" => deep_app::lit_live::Display::Xdr,
+                Some(d) if d == "sdr" => deep_app::lit_live::Display::Sdr,
+                _ => panic!("--color-check takes --display xdr|sdr"),
+            };
+            Live::ColorCheck(PathBuf::from(value), display)
+        }
+        "--frames" if args.iter().any(|a| a == "--pointer-sweep") => {
+            Live::Sweep(number(value, "--frames takes a count"))
+        }
         "--snapshot" => Live::Snapshot(PathBuf::from(value)),
         "--idle" => Live::Idle(number(value, "--idle takes seconds")),
         "--frames" => Live::Frames(number(value, "--frames takes a count")),

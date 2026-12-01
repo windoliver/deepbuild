@@ -1,0 +1,12 @@
+{
+  "crates/deep-marks-render/src/graphs.rs": [
+    {
+      "find": [
+        "        draw(&mut out, gid, g, &graph, &drawn);"
+      ],
+      "wrong": [
+        "        let _ = (&mut out, draw);"
+      ]
+    }
+  ]
+}

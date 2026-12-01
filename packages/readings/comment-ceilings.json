@@ -1,0 +1,13 @@
+{
+  "packages/readings/src/baseline.ts": 15,
+  "packages/readings/src/classify.ts": 7,
+  "packages/readings/src/impl.ts": 3,
+  "packages/readings/src/lifecycle.ts": 4,
+  "packages/readings/src/panel.ts": 4,
+  "packages/readings/src/record.ts": 50,
+  "packages/readings/src/types.ts": 9,
+  "packages/readings/src/usage.ts": 26,
+  "packages/readings/test/at-least.test.ts": 2,
+  "packages/readings/test/loops.test.ts": 2,
+  "packages/readings/test/scope.test.ts": 3
+}

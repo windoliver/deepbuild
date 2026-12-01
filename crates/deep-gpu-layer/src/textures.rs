@@ -153,7 +153,12 @@ pub fn prepare(
 /// #2215: the frame's receipt, with a `warnings` entry for each part that is see-through and
 /// anisotropic at once. Raster refracts through the round lobe, which a final stretches as its
 /// reflection does, so the frame says so instead of differing silently.
-pub fn listed(mut receipt: Value, scene: &Scene, planted: Option<Planted>) -> Value {
+pub fn listed(
+    mut receipt: Value,
+    scene: &Scene,
+    imports: &[Value],
+    planted: Option<Planted>,
+) -> Value {
     let parts: BTreeSet<&str> = scene
         .layers
         .iter()
@@ -165,11 +170,22 @@ pub fn listed(mut receipt: Value, scene: &Scene, planted: Option<Planted>) -> Va
         })
         .map(|s| s.id.as_str())
         .collect();
-    if !parts.is_empty() && planted != Some(Planted::RasterListsNothing) {
-        receipt["warnings"] = parts
+    let mut warnings: Vec<Value> = match planted {
+        Some(Planted::RasterListsNothing) => Vec::new(),
+        _ => parts
             .iter()
             .map(|p| json!({"item": p, "what": "anisotropic_transmission"}))
-            .collect();
+            .collect(),
+    };
+    for import in imports {
+        for left_out in import["dropped"].as_array().into_iter().flatten() {
+            if let Some(primitive) = left_out.get("primitive") {
+                warnings.push(json!({"item": import["item"], "what": left_out["input"], "primitive": primitive}));
+            }
+        }
+    }
+    if !warnings.is_empty() {
+        receipt["warnings"] = json!(warnings);
     }
     receipt
 }
@@ -215,7 +231,10 @@ pub fn imports(
             .unwrap_or(0) as usize;
         let mut im = match deep_canvas_scene3d::gltf::import(&bytes, sha, scene, read) {
             Ok(im) => im,
-            Err(p) if whole => return Err(refused("out_of_range", format!("items/{id}/{p}"))),
+            Err(p) if whole => {
+                let code = deep_canvas_scene3d::gltf::code(&p);
+                return Err(refused(code, format!("items/{id}/{p}")));
+            }
             Err(_) => continue,
         };
         if drops_dispersion {
@@ -250,6 +269,11 @@ pub fn imports(
             .dropped
             .iter()
             .map(|(m, input)| json!({"material": m, "input": input}))
+            .chain(
+                im.dropped_primitives
+                    .iter()
+                    .map(|(primitive, input)| json!({"primitive": primitive, "input": input})),
+            )
             .collect();
         out.push(json!({"item": id, "sha256": sha, "materials": materials, "textures": textures, "dropped": dropped}));
     }

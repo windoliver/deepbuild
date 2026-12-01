@@ -14,6 +14,7 @@ export type CoreRequest =
   | { op: 'call'; method: string; params: unknown; context: CallContext }
   | { op: 'mcp-hello'; fd?: number | undefined; parent: { pid: number; start: string } | undefined; paseo?: string }
   | { op: 'waiter-hello'; fd?: number | undefined; session: string; at: number }
+  | { op: 'cli-peer'; fd?: number | undefined; named: { pid: number; start: string } | undefined }
   | { op: 'health'; role: string }
   // The call's event ID, session and agent name it on the record when a handler fails it (#2402).
   | { op: 'extension-hook'; data: unknown; meta?: { id: string; session: string; agent: string } }
@@ -38,7 +39,7 @@ export type CoreMessage =
   | { op: 'notifier-gone' }
   // A deep mcp call whose caller cancelled it or closed its connection (#1923), `closed` for the latter (#1925).
   | { op: 'call-gone'; call: string; closed?: boolean }
-  | { op: 'hook-gone'; id: string; session: string }
+  | { op: 'hook-gone'; id: string; session: string; sent?: true }
   // A call still running past its expected time (#120): recorded as an overrun, with the line the chat shows of it.
   | { op: 'overrun'; session: string; agent: string; cwd: string; data: { call: string; kind: string; command: string | null; expected_ms: number; ran_ms: number; deadline: 'attached' | 'recorded' | 'none' } }
   // Words for an agent whose hooks take no context: they go with its next prompt (#120).
@@ -56,6 +57,7 @@ export async function answer(core: Core | ReadOnlyCore, request: CoreRequest): P
     case 'call': return core.call(request.method, request.params, request.context);
     case 'mcp-hello': return core.mcpHello(request.fd, request.parent, request.paseo);
     case 'waiter-hello': return core.waiterHello(request.fd, request.session, request.at);
+    case 'cli-peer': return core.cliPeer(request.fd, request.named);
     case 'health': return core.health(request.role);
     case 'extension-hook': return core.extensionHook(request.data, request.meta);
     case 'hook-reply': return core.hookReply(request.meta, request.until);
@@ -78,7 +80,7 @@ if (parentPort && workerData?.core) {
   // A record a newer version wrote is opened read-only, by a stand-in that appends nothing (#41).
   const options = workerData.core as CoreOptions;
   const why = unreadable(options);
-  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, caught) => port.postMessage({ op: 'frame', sub, event, ...(caught ? { caught } : {}) }), (sessions, judged, resend, cantRun) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
+  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, caught) => port.postMessage({ op: 'frame', sub, event, ...(caught ? { caught } : {}) }), (sessions, judged, resend, cantRun, pathsLeased) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
   core.started().then(
     () => { shedStartup(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
     (error: unknown) => port.postMessage({ op: 'fatal', message: error instanceof Error ? error.stack ?? error.message : String(error) }),
@@ -89,7 +91,7 @@ if (parentPort && workerData?.core) {
     if (message.op === 'waiter-gone') return core.waiterGone(message.key);
     if (message.op === 'notifier-gone') return void core.notifierGone();
     if (message.op === 'call-gone') return core.callGone(message.call, message.closed === true);
-    if (message.op === 'hook-gone') return core.hookGone(message.id, message.session);
+    if (message.op === 'hook-gone') return core.hookGone(message.id, message.session, message.sent === true);
     if (message.op === 'overrun') return void core.overrun(message).catch(() => undefined);
     if (message.op === 'later') return core.later(message.session, message.cwd, message.text);
     if (message.op === 'line') return void core.line(message.session, message.agent, message.text).catch(() => undefined);

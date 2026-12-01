@@ -28,6 +28,7 @@ impl Hub<'_> {
             issues.push(unfit_issue(r.code, r.path));
         }
         issues.extend(self.inline_vectors(&mut form));
+        self.sandbox.inline_layouts(doc_id, &mut form);
         issues.extend(crate::picks::check(&form));
         // #466: an operator transition's pass, checked before any frame draws it.
         issues.extend(crate::film_operator::check(&form));

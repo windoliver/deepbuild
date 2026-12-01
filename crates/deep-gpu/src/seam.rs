@@ -12,6 +12,8 @@ pub use deep_canvas_seams::Backend;
 pub const BACKEND: Backend = Backend {
     name: if cfg!(target_os = "macos") {
         "wgpu-metal"
+    } else if cfg!(target_os = "linux") {
+        "wgpu-vulkan"
     } else {
         "wgpu"
     },
@@ -37,7 +39,11 @@ impl Row {
 }
 
 /// The macOS tier: Apple GPUs on Metal.
-pub const TIER: &str = "metal-apple";
+pub const TIER: &str = if cfg!(target_os = "linux") {
+    "vulkan"
+} else {
+    "metal-apple"
+};
 
 /// The macOS tier's feature table (technical design: the GPU backend's feature table per tier).
 pub const TABLE: [Row; 3] = [
@@ -318,6 +324,9 @@ pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::Insta
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
     let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
     let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
+    #[cfg(target_os = "linux")]
+    let (instance, platform) =
+        crate::software::unless_hardware_answers(instance, platform, instance_flags)?;
     let candidates: Vec<(Identity, Vec<&'static str>, wgpu::Adapter)> = match &startup.adapters {
         Some(test) => {
             let raw = platform

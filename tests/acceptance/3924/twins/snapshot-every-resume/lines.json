@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/log-reads.ts": [
+    {
+      "find": [
+        "    const cursorLost = after > 0 && !(await this.o.raw('SELECT 1 FROM events WHERE log_pos = ?', [after])).length;"
+      ],
+      "wrong": [
+        "    const cursorLost = after > 0;"
+      ]
+    }
+  ]
+}

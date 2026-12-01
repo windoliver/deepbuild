@@ -1,0 +1,452 @@
+Base 91f756592ce521baf526015ce5dd0047ba37b5bd, 2026-11-30, Linux aarch64, Node 24.22.0. No implementation of #3160 exists.
+Command: node node_modules/vitest/vitest.mjs run --config <a config beside the repo: include tests/acceptance/3160/*.test.ts, setupFiles tests/vitest-setup.ts> --no-file-parallelism
+(the root vitest config needs the workspace build; see README, On the base)
+
+
+ RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts (7 tests | 7 failed) 65ms
+   ❯ AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS (7)
+     × AC1: the corpus holds, for the newest covered version, a recording of a session with hooks whose turn ended on its context limit, saying which hook fired, with what error, and what the transcript error entry holds 16ms
+     × AC1: the corpus holds, for the newest covered version, a recording of a -p job whose turn ended on its context limit, saying what its result line carries 12ms
+     × AC1: AC2 reads BLOCKED, never PASS, without both recordings 3ms
+     × AC1: AC3 reads BLOCKED, never PASS, without both recordings 3ms
+     × AC1: AC4 reads BLOCKED, never PASS, without both recordings 3ms
+     × AC1: AC5 reads BLOCKED, never PASS, without both recordings 3ms
+     × AC1: AC6 reads BLOCKED, never PASS, without both recordings 3ms
+ ❯ tests/acceptance/3160/ac2-session-stop.test.ts (3 tests | 3 failed) 31ms
+   ❯ AC2: replayed, the session's stop reads context overflow, gets its one automatic continue, and an attempt that ended there records context full (3)
+     × AC2: the recorded stop, replayed through the Claude Code facts, reads context_overflow; facts that read it unknown fail here, naming the value 8ms
+     × AC2: the replayed stop gets its one automatic continue, and the re-sent turn ending there again gets no second one 2ms
+     × AC2: an attempt whose session ended on the replayed stop records context full 2ms
+ ❯ tests/acceptance/3160/ac3-job-reason.test.ts (1 test | 1 failed) 267ms
+   × AC3: on the fake agent, a job whose result line has is_error false and terminal_reason prompt_too_long reads stopped with the cause context overflow, and its text is not its result; a runner that reads it finished fails here 227ms
+ ❯ tests/acceptance/3160/ac4-review-run.test.ts (1 test | 1 failed) 278ms
+   × AC4: a review check whose job, answered by gpt-5-codex, ended on prompt_too_long with is_error false does not pass, and its run names the cause context overflow; a runner that reads only the flag fails here, naming the job 247ms
+ ✓ tests/acceptance/3160/ac5-unchanged-results.test.ts (4 tests) 447ms
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts (12 tests | 12 failed) 927ms
+   ❯ AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value (12)
+     × AC6: each of the eleven listed values has its row in the stop entry of adapters/claude-code.facts.json, and the corpus check names none of them 4ms
+     × AC6: a facts file whose stop entry has no row for the listed value rate_limit fails node scripts/corpus.mjs check, naming the value 83ms
+     × AC6: a facts file whose stop entry has no row for the listed value authentication_failed fails node scripts/corpus.mjs check, naming the value 91ms
+     × AC6: a facts file whose stop entry has no row for the listed value oauth_org_not_allowed fails node scripts/corpus.mjs check, naming the value 76ms
+     × AC6: a facts file whose stop entry has no row for the listed value account_on_hold fails node scripts/corpus.mjs check, naming the value 76ms
+     × AC6: a facts file whose stop entry has no row for the listed value billing_error fails node scripts/corpus.mjs check, naming the value 80ms
+     × AC6: a facts file whose stop entry has no row for the listed value invalid_request fails node scripts/corpus.mjs check, naming the value 90ms
+     × AC6: a facts file whose stop entry has no row for the listed value model_not_found fails node scripts/corpus.mjs check, naming the value 77ms
+     × AC6: a facts file whose stop entry has no row for the listed value server_error fails node scripts/corpus.mjs check, naming the value 79ms
+     × AC6: a facts file whose stop entry has no row for the listed value max_output_tokens fails node scripts/corpus.mjs check, naming the value 95ms
+     × AC6: a facts file whose stop entry has no row for the listed value cloud_credential_error fails node scripts/corpus.mjs check, naming the value 80ms
+     × AC6: a facts file whose stop entry has no row for the listed value unknown fails node scripts/corpus.mjs check, naming the value 75ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 24 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3160/ac1-recordings.test.ts > AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS > AC1: the corpus holds, for the newest covered version, a recording of a session with hooks whose turn ended on its context limit, saying which hook fired, with what error, and what the transcript error entry holds
+Error: BLOCKED: AC1: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts:6:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/24]⎯
+
+ FAIL  tests/acceptance/3160/ac1-recordings.test.ts > AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS > AC1: the corpus holds, for the newest covered version, a recording of a -p job whose turn ended on its context limit, saying what its result line carries
+Error: BLOCKED: AC1: adapters/corpus/claude-code/2.1.308/ holds no recording of a -p job whose turn ended on its context limit: no set there holds a result line (type result) whose terminal_reason is set and is not completed. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ jobRecordingOrBlocked tests/acceptance/3160/helpers.ts:81:21
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts:15:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/24]⎯
+
+ FAIL  tests/acceptance/3160/ac1-recordings.test.ts > AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS > AC1: AC2 reads BLOCKED, never PASS, without both recordings
+Error: BLOCKED: AC2: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/24]⎯
+
+ FAIL  tests/acceptance/3160/ac1-recordings.test.ts > AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS > AC1: AC3 reads BLOCKED, never PASS, without both recordings
+Error: BLOCKED: AC3: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/24]⎯
+
+ FAIL  tests/acceptance/3160/ac1-recordings.test.ts > AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS > AC1: AC4 reads BLOCKED, never PASS, without both recordings
+Error: BLOCKED: AC4: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/24]⎯
+
+ FAIL  tests/acceptance/3160/ac1-recordings.test.ts > AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS > AC1: AC5 reads BLOCKED, never PASS, without both recordings
+Error: BLOCKED: AC5: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/24]⎯
+
+ FAIL  tests/acceptance/3160/ac1-recordings.test.ts > AC1: the corpus holds both recordings for the newest covered version; without them every other criterion reads BLOCKED, never PASS > AC1: AC6 reads BLOCKED, never PASS, without both recordings
+Error: BLOCKED: AC6: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ tests/acceptance/3160/ac1-recordings.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/24]⎯
+
+ FAIL  tests/acceptance/3160/ac2-session-stop.test.ts > AC2: replayed, the session's stop reads context overflow, gets its one automatic continue, and an attempt that ended there records context full > AC2: the recorded stop, replayed through the Claude Code facts, reads context_overflow; facts that read it unknown fail here, naming the value
+Error: BLOCKED: AC2: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ replayedContextLimitStop tests/acceptance/3160/helpers.ts:87:13
+ ❯ tests/acceptance/3160/ac2-session-stop.test.ts:7:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/24]⎯
+
+ FAIL  tests/acceptance/3160/ac2-session-stop.test.ts > AC2: replayed, the session's stop reads context overflow, gets its one automatic continue, and an attempt that ended there records context full > AC2: the replayed stop gets its one automatic continue, and the re-sent turn ending there again gets no second one
+Error: BLOCKED: AC2: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ replayedContextLimitStop tests/acceptance/3160/helpers.ts:87:13
+ ❯ tests/acceptance/3160/ac2-session-stop.test.ts:15:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/24]⎯
+
+ FAIL  tests/acceptance/3160/ac2-session-stop.test.ts > AC2: replayed, the session's stop reads context overflow, gets its one automatic continue, and an attempt that ended there records context full > AC2: an attempt whose session ended on the replayed stop records context full
+Error: BLOCKED: AC2: adapters/corpus/claude-code/2.1.308/ holds no recording of a session with hooks whose turn ended on its context limit: no set there stores a Stop or StopFailure payload of the session's own with an expected agent.stop whose cause is context_overflow. The recording is live, made once on the reference Mac; this is not a pass
+ ❯ sessionRecordingOrBlocked tests/acceptance/3160/helpers.ts:76:21
+
+ ❯ tests/acceptance/3160/ac2-session-stop.test.ts:29:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/24]⎯
+
+ FAIL  tests/acceptance/3160/ac3-job-reason.test.ts > AC3: on the fake agent, a job whose result line has is_error false and terminal_reason prompt_too_long reads stopped with the cause context overflow, and its text is not its result; a runner that reads it finished fails here
+AssertionError: job run:01M8Q6J34AQQCYJ38S8HAVHB6X, whose result line has is_error false and terminal_reason prompt_too_long, reads finished with the cause none and the result "Prompt is too long": expected { Object (state, cause, ...) } to deeply equal { state: 'stopped', …(2) }
+
+- Expected
++ Received
+
+  {
+-   "cause": "context_overflow",
+-   "itsTextIsItsResult": false,
+-   "state": "stopped",
++   "cause": null,
++   "itsTextIsItsResult": true,
++   "state": "finished",
+  }
+
+ ❯ tests/acceptance/3160/ac3-job-reason.test.ts:11:5
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/24]⎯
+
+ FAIL  tests/acceptance/3160/ac4-review-run.test.ts > AC4: a review check whose job, answered by gpt-5-codex, ended on prompt_too_long with is_error false does not pass, and its run names the cause context overflow; a runner that reads only the flag fails here, naming the job
+AssertionError: the review job run:01M8Q6J3HCJVRP10B4WDBKW4VW, whose result line has is_error false and terminal_reason prompt_too_long, reads finished with no cause; the review's run run:01M8Q6J3HCJVRP10B4WDBKW4VW reads passed: expected { reviewRunPassed: true, …(1) } to deeply equal { reviewRunPassed: false, …(1) }
+
+- Expected
++ Received
+
+  {
+-   "causeItsRunNames": "context_overflow",
+-   "reviewRunPassed": false,
++   "causeItsRunNames": null,
++   "reviewRunPassed": true,
+  }
+
+ ❯ tests/acceptance/3160/ac4-review-run.test.ts:24:5
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: each of the eleven listed values has its row in the stop entry of adapters/claude-code.facts.json, and the corpus check names none of them
+AssertionError: listed values with no row in the facts' stop entry: account_on_hold, invalid_request, model_not_found, max_output_tokens, cloud_credential_error, unknown: expected [ 'account_on_hold', …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "account_on_hold",
++   "invalid_request",
++   "model_not_found",
++   "max_output_tokens",
++   "cloud_credential_error",
++   "unknown",
++ ]
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:8:104
+      6|     const stop = claudeFacts().stop;
+      7|     const withoutRow = REFERENCE_STOP_FAILURE_ERRORS.filter((value) =>…
+      8|     expect(withoutRow, `listed values with no row in the facts' stop e…
+       |                                                                                                        ^
+      9|     const { code, fails } = corpusCheck(`${REPO}adapters`);
+     10|     const naming = fails.filter((line) => REFERENCE_STOP_FAILURE_ERROR…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value rate_limit fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `rate_limit` the check exits 0 with 0 FAIL lines, 0 naming rate_limit: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value authentication_failed fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `authentication_failed` the check exits 0 with 0 FAIL lines, 0 naming authentication_failed: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value oauth_org_not_allowed fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `oauth_org_not_allowed` the check exits 0 with 0 FAIL lines, 0 naming oauth_org_not_allowed: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value account_on_hold fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `account_on_hold` the check exits 0 with 0 FAIL lines, 0 naming account_on_hold: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value billing_error fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `billing_error` the check exits 0 with 0 FAIL lines, 0 naming billing_error: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value invalid_request fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `invalid_request` the check exits 0 with 0 FAIL lines, 0 naming invalid_request: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value model_not_found fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `model_not_found` the check exits 0 with 0 FAIL lines, 0 naming model_not_found: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value server_error fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `server_error` the check exits 0 with 0 FAIL lines, 0 naming server_error: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value max_output_tokens fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `max_output_tokens` the check exits 0 with 0 FAIL lines, 0 naming max_output_tokens: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value cloud_credential_error fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `cloud_credential_error` the check exits 0 with 0 FAIL lines, 0 naming cloud_credential_error: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/24]⎯
+
+ FAIL  tests/acceptance/3160/ac6-reference-rows.test.ts > AC6: each value the hooks reference lists for a StopFailure's error has its row in the facts, and a facts file with a listed value and no row fails the conformance case, naming the value > AC6: a facts file whose stop entry has no row for the listed value unknown fails node scripts/corpus.mjs check, naming the value
+AssertionError: with no row for `unknown` the check exits 0 with 0 FAIL lines, 0 naming unknown: none: expected { failed: false, namesTheValue: false } to deeply equal { failed: true, namesTheValue: true }
+
+- Expected
++ Received
+
+  {
+-   "failed": true,
+-   "namesTheValue": true,
++   "failed": false,
++   "namesTheValue": false,
+  }
+
+ ❯ tests/acceptance/3160/ac6-reference-rows.test.ts:20:7
+     18|       { failed: code !== 0, namesTheValue: naming.length > 0 },
+     19|       `with no row for \`${value}\` the check exits ${code} with ${fai…
+     20|     ).toEqual({ failed: true, namesTheValue: true });
+       |       ^
+     21|   }, 120_000);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/24]⎯
+
+
+ Test Files  5 failed | 1 passed (6)
+      Tests  24 failed | 4 passed (28)
+   Start at  13:42:45
+   Duration  3.25s (tests 72%, transform 14%, import 12%, setup 1%)
+
+    Isolate  6 workers spawned · ~61ms startup each (spawn + environment, per file)
+             at least ~307ms faster with isolate: false — reuses workers across files instead of one per file
+
+EXIT 1

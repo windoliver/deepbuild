@@ -1,0 +1,32 @@
+#230 Oracle lane: the suite at the base d63e9cdf0 (d63e9cdf01dc5716af68fbeda51c899cec2d5427). Phase 2, November 30, 2026.
+
+Run on the Mac17,10 the brief names (Apple M5 Max, arm64; its container runtime a linux/arm64 VM with 4 CPUs and 6 GB),
+with the base's workspace packages and `deep-show` built once by the caller. Each file was asked for under the
+machine's test grant, one at a time, from the checkout's root:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/230-oracle --no-file-parallelism <file> --testTimeout=600000
+
+Every grant came, the first after about ten minutes and the rest at once. Its one file ran: 4 tests, 4 failed, none passed.
+No test built an image, started cargo or ran a container: the base has no recipe, and each container test stops at
+the assertion that says so before it asks the container runtime anything.
+
+WHAT RAN, AND EACH TEST'S RESULT AT THE BASE
+
+poison.test.ts (ran, 218ms): 4 tests, 4 failed, none passed.
+- AC8 #230.a0caa65b linux/amd64: the adapter our backend opens is the one the upstream lists its known failures under,
+  the Vulkan backend's llvmpipe by adapter name and by driver: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC8 #230.a0caa65b linux/amd64: with lavapipe's fresh memory poisoned, as the upstream runs its zero-initialization
+  cases, our exact-class fixtures, headless snapshots and export frames have the bits they have without it: FAIL "the
+  container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image
+  these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/arm64: the adapter our backend opens is the one the upstream lists its known failures under,
+  the Vulkan backend's llvmpipe by adapter name and by driver: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC8 #230.a0caa65b linux/arm64: with lavapipe's fresh memory poisoned, as the upstream runs its zero-initialization
+  cases, our exact-class fixtures, headless snapshots and export frames have the bits they have without it: FAIL "the
+  container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image
+  these tests run in (README: The container recipe)"

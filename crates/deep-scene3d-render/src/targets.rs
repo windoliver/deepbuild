@@ -10,6 +10,8 @@ use deep_gpu::device::Device;
 use crate::{pipeline, target, texture2d, DEPTH};
 use deep_gpu::degradations::Pipelined as _;
 
+pub mod lens;
+
 /// The emission target's format: linear radiance, half floats.
 pub const EMISSION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
@@ -52,6 +54,7 @@ pub struct Want {
 #[derive(Default)]
 pub struct Core {
     pub want: Want,
+    pub lens: lens::Stage,
     size: [u32; 2],
     pub velocity: Option<Target>,
     pub emission: Option<Target>,

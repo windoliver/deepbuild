@@ -88,6 +88,7 @@ mod video;
 mod view3d;
 mod waiver;
 mod warm;
+#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -98,7 +99,6 @@ use deep_gpu::device::{Backend, Gpu};
 use deep_gpu::guard::Declarations;
 use deep_gpu::seam::Startup;
 use deep_gpu::surface::Path;
-use gpui_kit::HeadlessAppContext;
 use serde_json::{json, Value};
 
 // #1561: the 2D compositor and the drawn passes are a render crate's, which deep-show draws
@@ -107,7 +107,7 @@ pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
 use crate::scene::Scene;
 use crate::serve::serve;
-use crate::window::Win;
+use crate::window::{HeadlessAppContext, Win};
 use crate::worker::Worker;
 
 /// The wrong programs, each reachable only through `--planted` (README: Planted programs).
@@ -602,6 +602,12 @@ pub enum Planted {
     SurfaceBindPose,
     InheritPreviousFrame,
     BoundsBindPose,
+    LandDownMapOnly,
+    LandOneLayer,
+    LandLayersAnyFacing,
+    LandUpFacesAlong,
+    StretchByFrameInterval,
+    StretchNormalsByScale,
     /// #450's: a whole trail drawn from the frames drawn so far (tests/acceptance/450/README.md).
     TrailAppendsPerFrame,
     /// #265's (tests/acceptance/265/README.md: Planted programs): a world-space emitter's anchor
@@ -861,6 +867,12 @@ impl Planted {
             "surface_bind_pose" => Planted::SurfaceBindPose,
             "inherit_previous_frame" => Planted::InheritPreviousFrame,
             "bounds_bind_pose" => Planted::BoundsBindPose,
+            "land_down_map_only" => Planted::LandDownMapOnly,
+            "land_one_layer" => Planted::LandOneLayer,
+            "land_layers_any_facing" => Planted::LandLayersAnyFacing,
+            "land_up_faces_along" => Planted::LandUpFacesAlong,
+            "stretch_by_frame_interval" => Planted::StretchByFrameInterval,
+            "stretch_normals_by_scale" => Planted::StretchNormalsByScale,
             "trail_appends_per_frame" => Planted::TrailAppendsPerFrame,
             "anchor_kept_from_frame" => Planted::AnchorKeptFromFrame,
             "trail_reads_stored_steps" => Planted::TrailReadsStoredSteps,
@@ -1426,7 +1438,7 @@ fn main() {
         Path::Copy
     };
     let mut app = App {
-        cx: deep_replica::headless_context(),
+        cx: window::headless_context(),
         worker,
         backend,
         planted,

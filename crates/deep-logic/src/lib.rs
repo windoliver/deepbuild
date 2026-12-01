@@ -56,7 +56,7 @@ use deep_canvas::registry::{BuildSet, Registry};
 use deep_canvas_sandbox::rewrite;
 use serde_json::{json, Map, Value};
 
-use golden::{checkpoint_hashes, runtime_digest, ulps};
+use golden::{checkpoint_hashes, cpu, runtime_digest, ulps};
 pub use module::module;
 use piece::{History, Piece};
 use world::{track_of, Entry, Record, World};
@@ -112,27 +112,6 @@ fn keys(piece: &Piece, entries: &[Entry]) -> Map<String, Value> {
             )
         })
         .collect()
-}
-
-/// This machine's CPU, as its OS names it.
-fn cpu() -> String {
-    let named = if cfg!(target_os = "macos") {
-        std::process::Command::new("sysctl")
-            .args(["-n", "machdep.cpu.brand_string"])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-    } else {
-        std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|c| {
-            c.lines()
-                .find(|l| l.starts_with("model name"))
-                .and_then(|l| l.split(':').nth(1))
-                .map(|s| s.trim().to_string())
-        })
-    };
-    named
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| std::env::consts::ARCH.to_string())
 }
 
 const F: i64 = 705_600_000;
@@ -458,12 +437,13 @@ impl Logic {
 
     pub fn handle(&mut self, line: &Value) -> Value {
         // #211: the page store this call's items with pages start with.
-        pages::configure(line.get("store"));
+        pages::configure(line.get("store"), line.get("cell_disk"));
+        world::step_blocks::host_as(Some(world::step_blocks::Host::checks()));
         match line.get("call").and_then(Value::as_str) {
             Some("about") => json!({
                 "interface": "logic@1", "sandbox": deep_canvas_sandbox::module::INTERFACE,
                 "engine": {"name": "wasmtime", "version": deep_sandbox_wasmtime::WASMTIME},
-                "arch": std::env::consts::ARCH, "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH, "os": std::env::consts::OS, "step_blocks": world::step_blocks::about(self.planted.step_blocks),
                 "ns_per_fuel": {"app": budget::ns_per_fuel("app"), "web": budget::ns_per_fuel("web")},
             }),
             Some("check") => match self.check(line) {
@@ -531,6 +511,8 @@ impl Logic {
             .filter(|n| *n >= 0)
             .ok_or_else(|| bad("steps"))?;
         let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let host = world::step_blocks::Host::of(line, piece.class).map_err(bad)?;
+        world::step_blocks::host_as(Some(host));
         let restores = forks(line.get("restores"), "from").ok_or_else(|| bad("restores"))?;
         let probes = forks(line.get("probes"), "at").ok_or_else(|| bad("probes"))?;
         let seeks = seeks_of(line.get("seeks")).ok_or_else(|| bad("seeks"))?;
@@ -617,7 +599,7 @@ impl Logic {
             "ok": true, "items": items(&piece), "keys": keys, "steps": rec.steps_json(&piece, only), "occurrences": rec.occurrences(&piece), "checkpoints": rec.checkpoints, "ranges": rec.ranges_json(&piece, only), "ring": world.ring(),
             "traps": libraries_in(&piece, rec.traps), "issues": rec.issues, "budgets": budgets, "saves": saves, "carries": carries, "profiles": profiles, "frames": frames, "restores": restores_out, "probes": probes_out, "seeks": seeks_out, "peeks": peeks,
             "track": entries.iter().map(Entry::to_json).collect::<Vec<_>>(), "closed": world.branches.closed_json(),
-            "meters": world.meters(),
+            "meters": world.meters(), "host": host.json(),
         }))
     }
 
@@ -1002,7 +984,7 @@ impl Logic {
                     .map(|e| {
                         let (kind, from, offset) = match &e.read {
                             piece::Read::Control => ("control", Value::Null, 0),
-                            piece::Read::Reading { .. } | piece::Read::World | piece::Read::Count | piece::Read::Centre | piece::Read::Draws => unreachable!("refused above"),
+                            piece::Read::Reading { .. } | piece::Read::World | piece::Read::Count | piece::Read::Centre | piece::Read::Rows | piece::Read::Draws => unreachable!("refused above"),
                             piece::Read::Array { item, offset } => ("array", json!(item), *offset),
                             piece::Read::Seed => ("seed", Value::Null, 0),
                             piece::Read::Carry => ("carry", Value::Null, 0),
@@ -1019,7 +1001,7 @@ impl Logic {
                     "reads_at": i.reads_at, "writes_at": i.writes_at, "reads_size": i.layout.size("reads"), "writes_size": i.layout.size("writes"),
                     "regions": regions, "writes": writes, "globals": n.globals, "pages": n.pages,
                     "assets": (!i.assets.is_empty()).then(|| B64.encode(i.asset_bytes())), "assets_at": i.assets_at,
-                    "emits_at": i.emits_at, "world_pages": i.pages.as_ref().map(pages::Pages::web),
+                    "emits_at": i.emits_at, "world_pages": i.pages.as_ref().map(pages::Pages::web), "parallel": i.parallel.as_ref().map(world::step_blocks::Parallel::web),
                     "emits": i.emits.iter().map(|e| json!({"kind": e.kind, "max": e.max, "row": e.row(), "size": e.size(),
                         "fields": e.fields.iter().map(|(n, t)| json!([n, t.name()])).collect::<Vec<_>>()})).collect::<Vec<_>>(),
                 })

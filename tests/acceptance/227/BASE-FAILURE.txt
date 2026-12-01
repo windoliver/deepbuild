@@ -1,0 +1,792 @@
+Base of tests/acceptance/227 at 477dad50f ("Design for #227: …", docs only, on 58c845f6b), with nothing of #227 built.
+Each file run once, alone, through the throttle, on the base's own builds of deep-show (full), deep-canvas-render and deep-graph:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/227 --no-file-parallelism --testTimeout=600000 <file>.test.ts
+
+15 tests in 9 files, all failed, each at an assertion. Every grant came at once. Paths: the checkout is <checkout>, a home
+folder ~, a temporary folder <tmp>. budgets.test.ts is shown as it stands; its first draft, two tests, is noted in the README.
+
+====================================================================================================
+circular.test.ts
+====================================================================================================
+Mon Nov 30 10:14:44 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ circular.test.ts (1 test | 1 failed) 4048ms
+   ❯ #227.cd4aa4b4 the circular layout (1)
+     × #227.cd4aa4b4 a circular layout of 6 nodes puts node k, in stable-ID order, at 60k° about the layout's centre, turned from +x towards +y, every node at the same radius, within 1e-9 2436ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  circular.test.ts > #227.cd4aa4b4 the circular layout > #227.cd4aa4b4 a circular layout of 6 nodes puts node k, in stable-ID order, at 60k° about the layout's centre, turned from +x towards +y, every node at the same radius, within 1e-9
+AssertionError: the six-node graph laid out circular is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["g"],"path":"items/g/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."}],"issues_evidence":"837a7dd25602d5993ea25abd456acdb8569754abbecdc23e2d37d1485a6bef66","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ circular.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:14:44
+   Duration  4.31s (tests 95%, transform 4%)
+
+
+real	0m5.045s
+user	0m0.925s
+sys	0m0.876s
+exit 1
+
+====================================================================================================
+machines.test.ts
+====================================================================================================
+Mon Nov 30 10:15:03 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ machines.test.ts (2 tests | 2 failed) 4503ms
+   ❯ #227.3e9d9ba5 the force and stress layouts (2)
+     × #227.3e9d9ba5 a force layout of the Petersen graph with seed 7 gives byte-identical positions on two machines, this Mac's arm64 build and its x86_64 build 2656ms
+     × #227.3e9d9ba5 a stress layout's energy never rises between iterations: the Petersen graph after 0, 1, 2, … 300 sweeps 239ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  machines.test.ts > #227.3e9d9ba5 the force and stress layouts > #227.3e9d9ba5 a force layout of the Petersen graph with seed 7 gives byte-identical positions on two machines, this Mac's arm64 build and its x86_64 build
+AssertionError: the Petersen graph laid out force with seeds 7 and 8 is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["f7"],"path":"items/f7/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."},{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["f8"],"path":"items/f8/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."}],"issues_evidence":"1037b9920e5013c8b8d76f0752d192e8f95584da6201fca3016323efb3cfb022","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ checked machines.test.ts:42:7
+ ❯ machines.test.ts:45:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  machines.test.ts > #227.3e9d9ba5 the force and stress layouts > #227.3e9d9ba5 a stress layout's energy never rises between iterations: the Petersen graph after 0, 1, 2, … 300 sweeps
+AssertionError: the Petersen graph laid out stress at each iteration count is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["s000"],"path":"items/s000/params/layout","actual":{"algo":{"stress":{"iterations":0}},"seed":7},"what":"layout takes an object {algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?}; got an object with stress at algo","fix":"Write layout as {algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?} (spacing: {node, rank, edge} in u): an object {algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?}.","forms":["{algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?} (spacing: {node, rank, edge} in u)"]},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["s001"],"path":"items/s001/params/layout","actual":{"algo":{"stress":{"iterations":1}},"seed":7},"what":"layout takes an object {algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?}; got an object with stress at algo","fix":"Write layout as {algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?} (spacing: {n: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ machines.test.ts:74:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:15:03
+   Duration  4.64s (tests 99%, transform 1%)
+
+
+real	0m5.250s
+user	0m1.106s
+sys	0m0.952s
+exit 1
+
+====================================================================================================
+spectral.test.ts
+====================================================================================================
+Mon Nov 30 10:15:08 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ spectral.test.ts (2 tests | 2 failed) 3058ms
+   ❯ #227.bd44179b the spectral layout (2)
+     × #227.bd44179b a spectral layout gives the same positions when the eigensolver returns its vectors in reverse order, negated: spectral_reversed writes spectral's bytes 3ms
+     × #227.bd44179b a spectral layout fixes its axes by node order: each graph stands where its Laplacian's two lowest directions put it, whatever basis a solver returns 2437ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  spectral.test.ts > #227.bd44179b the spectral layout > #227.bd44179b a spectral layout gives the same positions when the eigensolver returns its vectors in reverse order, negated: spectral_reversed writes spectral's bytes
+AssertionError: the first-party layout pack is in the checkout at packs/network-1.0.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ networkManifest helpers.ts:235:111
+    233| export function networkManifest(): JsonObject {
+    234|   const path = join(NETWORK.dir, 'pack.json');
+    235|   expect(existsSync(path), 'the first-party layout pack is in the chec…
+       |                                                                                                               ^
+    236|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+    237| }
+ ❯ networkProvider helpers.ts:239:20
+ ❯ spectral.test.ts:37:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  spectral.test.ts > #227.bd44179b the spectral layout > #227.bd44179b a spectral layout fixes its axes by node order: each graph stands where its Laplacian's two lowest directions put it, whatever basis a solver returns
+AssertionError: the two graphs laid out spectral is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["path"],"path":"items/path/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."},{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["petersen"],"path":"items/petersen/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."}],"issues_evidence":"77527826dd5798f1d954800b5ae3bc1f546a2ec8e5a3f1caeef74a78ca19f236","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ spectral.test.ts:51:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:15:08
+   Duration  3.17s (tests 99%, import 1%, transform 1%)
+
+
+real	0m3.377s
+user	0m0.663s
+sys	0m0.511s
+exit 1
+
+====================================================================================================
+glide.test.ts
+====================================================================================================
+Mon Nov 30 10:15:19 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ glide.test.ts (2 tests | 2 failed) 4584ms
+   ❯ #227.c32b53d2 a mix glides every node from one layout to another (2)
+     × #227.c32b53d2 at mix 0.5 between a pinned layout A and a circular layout B, each node is at the midpoint within 1e-9, and at 0.25 a quarter of the way 2461ms
+     × #227.c32b53d2 every edge ends on its nodes within 0.5 px at every frame of the glide, routed straight and routed as splines 140ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  glide.test.ts > #227.c32b53d2 a mix glides every node from one layout to another > #227.c32b53d2 at mix 0.5 between a pinned layout A and a circular layout B, each node is at the midpoint within 1e-9, and at 0.25 a quarter of the way
+AssertionError: the Petersen graph mixing a pinned layout and a circular one is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["m0"],"path":"items/m0/params/layouts","actual":{"a":{"algo":"pinned","seed":7,"memory":{"i0":[0,0,68,148],"i1":[0,1,182,268],"i2":[0,2,30,268],"i3":[0,3,106,268],"i4":[0,4,334,268],"o0":[0,5,220,28],"o1":[0,6,220,148],"o2":[0,7,258,268],"o3":[0,8,410,268],"o4":[0,9,372,148]}},"b":{"algo":"circular","seed":7}},"what":"graph@1.0 does not define `layouts`","fix":"Remove the field, or require the kind's minor that defines it.","close":[{"name":"layout"}]},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["m100"],"path":"items/m100/params/layouts","actual":{"a":{"algo":"pinned","seed":7,"memory":{"i0":[0,0,68,148],"i1":[0,1,182,268],"i2":[0,2,30,268],"i3":[0,3,106,268],"i4":[0,4,334,268],"o0":[0,5,220,28],"o1":[0,6,220,148],"o2":[0,7,258,268],"o3":[0,8,410,268],"o4":[0,9,372,148]}},"b":{"algo":"circular","seed":7}},"what":"graph@1.0 does not define `layouts`","fix":"Remove the field, or require the kind's minor that defines it.","close":[{"name":"layout"}]},{"check":"document.validate","code":"unkno: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ glide.test.ts:24:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  glide.test.ts > #227.c32b53d2 a mix glides every node from one layout to another > #227.c32b53d2 every edge ends on its nodes within 0.5 px at every frame of the glide, routed straight and routed as splines
+AssertionError: the Petersen graph laid out circular is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["b"],"path":"items/b/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."}],"issues_evidence":"48d15022d4ee6316261204c498a4eeddc730237460022bb32da2319fc4223306","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ glide.test.ts:36:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:15:39
+   Duration  4.70s (tests 99%, transform 1%)
+
+
+real	0m23.834s
+user	0m1.293s
+sys	0m1.448s
+exit 1
+
+====================================================================================================
+appear.test.ts
+====================================================================================================
+Mon Nov 30 10:15:43 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ appear.test.ts (1 test | 1 failed) 2915ms
+   ❯ #227.cbb93e61 a node and its edges enter and leave by appear (1)
+     × #227.cbb93e61 a node whose appear channel is 0 hides with its edges and isn't picked, while the nodes that have entered draw where they were and are picked 2324ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  appear.test.ts > #227.cbb93e61 a node and its edges enter and leave by appear > #227.cbb93e61 a node whose appear channel is 0 hides with its edges and isn't picked, while the nodes that have entered draw where they were and are picked
+AssertionError: a node at appear 0 is neither drawn nor picked, nor is an edge it ends; an entered node keeps its place and answers a pick:
+  with 1 of 10 nodes entered: o3, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: i1, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: i4, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: i2, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: o1, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: o4, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: i0, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: i3, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: o2, whose appear is 0, is drawn
+  with 1 of 10 nodes entered: routes are drawn for c0, c1, c2, c3, c4, s0, s1, s2, s3, s4, t0, t1, t2, t3, t4, which should not draw
+  with 1 of 10 nodes entered: a pick at o3's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at i1's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at o0's place answers "no picked field", not "o0"
+  with 1 of 10 nodes entered: a pick at i4's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at i2's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at o1's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at o4's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at i0's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at i3's place answers "no picked field", not null
+  with 1 of 10 nodes entered: a pick at o2's place answers "no picked field", not null
+  with 2 of 10 nodes entered: o3, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: i1, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: i4, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: i2, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: o1, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: o4, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: i3, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: o2, whose appear is 0, is drawn
+  with 2 of 10 nodes entered: routes are drawn for c0, c1, c2, c3, c4, s1, s2, s3, s4, t0, t1, t2, t3, t4, which should not draw
+  with 2 of 10 nodes entered: edge s0's route holds 4 points, not 2
+  with 2 of 10 nodes entered: a pick at o3's place answers "no picked field", not null
+  with 2 of 10 nodes entered: a pick at i1's place answers "no picked field", not null
+  with 2 of 10 nodes entered: a pick at o0's place answers "no picked field", not "o0"
+  with 2 of 10 nodes entered: a pick at i4's place answers "no picked field", not null
+  with 2 of 10 nodes entered: a pick at i2's place answers "no picked field", not null
+  with 2 of 10 nodes entered: a pick at o1's place answers "no picked field", not null
+  with 2 of 10 nodes entered: a pick at o4's place answers "no picked field", not null
+  with 2 of 10 nodes entered: a pick at i0's place answers "no picked field", not "i0"
+  with 2 of 10 nodes entered: a pick at i3's place answers "no picked field", not null
+  with 2 of 10 nodes entered: a pick at o2's place answers "no picked field", not null: expected [ …(212) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "with 1 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: i1, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: i2, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: o1, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: o4, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: i0, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: i3, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: o2, whose appear is 0, is drawn",
++   "with 1 of 10 nodes entered: routes are drawn for c0, c1, c2, c3, c4, s0, s1, s2, s3, s4, t0, t1, t2, t3, t4, which should not draw",
++   "with 1 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 1 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not null",
++   "with 1 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: i1, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: i2, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: o1, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: o4, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: i3, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: o2, whose appear is 0, is drawn",
++   "with 2 of 10 nodes entered: routes are drawn for c0, c1, c2, c3, c4, s1, s2, s3, s4, t0, t1, t2, t3, t4, which should not draw",
++   "with 2 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 2 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 2 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 2 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not null",
++   "with 2 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not null",
++   "with 3 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 3 of 10 nodes entered: i1, whose appear is 0, is drawn",
++   "with 3 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 3 of 10 nodes entered: i2, whose appear is 0, is drawn",
++   "with 3 of 10 nodes entered: o4, whose appear is 0, is drawn",
++   "with 3 of 10 nodes entered: i3, whose appear is 0, is drawn",
++   "with 3 of 10 nodes entered: o2, whose appear is 0, is drawn",
++   "with 3 of 10 nodes entered: routes are drawn for c1, c2, c3, c4, s1, s2, s3, s4, t0, t1, t2, t3, t4, which should not draw",
++   "with 3 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 3 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 3 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 3 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not null",
++   "with 3 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 3 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 3 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not null",
++   "with 3 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 3 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not null",
++   "with 3 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 3 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not null",
++   "with 3 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not null",
++   "with 4 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 4 of 10 nodes entered: i1, whose appear is 0, is drawn",
++   "with 4 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 4 of 10 nodes entered: i2, whose appear is 0, is drawn",
++   "with 4 of 10 nodes entered: i3, whose appear is 0, is drawn",
++   "with 4 of 10 nodes entered: o2, whose appear is 0, is drawn",
++   "with 4 of 10 nodes entered: routes are drawn for c1, c2, c3, s1, s2, s3, s4, t0, t1, t2, t3, t4, which should not draw",
++   "with 4 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 4 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 4 of 10 nodes entered: edge c4's route holds 4 points, not 2",
++   "with 4 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 4 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not null",
++   "with 4 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 4 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 4 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not null",
++   "with 4 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 4 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not \"o4\"",
++   "with 4 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 4 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not null",
++   "with 4 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not null",
++   "with 5 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 5 of 10 nodes entered: i1, whose appear is 0, is drawn",
++   "with 5 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 5 of 10 nodes entered: i3, whose appear is 0, is drawn",
++   "with 5 of 10 nodes entered: o2, whose appear is 0, is drawn",
++   "with 5 of 10 nodes entered: routes are drawn for c1, c2, c3, s1, s2, s3, s4, t1, t2, t3, t4, which should not draw",
++   "with 5 of 10 nodes entered: edge t0's route holds 4 points, not 2",
++   "with 5 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 5 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 5 of 10 nodes entered: edge c4's route holds 4 points, not 2",
++   "with 5 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 5 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not null",
++   "with 5 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 5 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 5 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not \"i2\"",
++   "with 5 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 5 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not \"o4\"",
++   "with 5 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 5 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not null",
++   "with 5 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not null",
++   "with 6 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 6 of 10 nodes entered: i1, whose appear is 0, is drawn",
++   "with 6 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 6 of 10 nodes entered: o2, whose appear is 0, is drawn",
++   "with 6 of 10 nodes entered: routes are drawn for c1, c2, c3, s1, s2, s3, s4, t1, t2, t4, which should not draw",
++   "with 6 of 10 nodes entered: edge t3's route holds 4 points, not 2",
++   "with 6 of 10 nodes entered: edge t0's route holds 4 points, not 2",
++   "with 6 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 6 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 6 of 10 nodes entered: edge c4's route holds 4 points, not 2",
++   "with 6 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 6 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not null",
++   "with 6 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 6 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 6 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not \"i2\"",
++   "with 6 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 6 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not \"o4\"",
++   "with 6 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 6 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not \"i3\"",
++   "with 6 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not null",
++   "with 7 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 7 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 7 of 10 nodes entered: o2, whose appear is 0, is drawn",
++   "with 7 of 10 nodes entered: routes are drawn for c1, c2, c3, s2, s3, s4, t2, t4, which should not draw",
++   "with 7 of 10 nodes entered: edge t3's route holds 4 points, not 2",
++   "with 7 of 10 nodes entered: edge t0's route holds 4 points, not 2",
++   "with 7 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 7 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 7 of 10 nodes entered: edge c4's route holds 4 points, not 2",
++   "with 7 of 10 nodes entered: edge t1's route holds 4 points, not 2",
++   "with 7 of 10 nodes entered: edge s1's route holds 4 points, not 2",
++   "with 7 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 7 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not \"i1\"",
++   "with 7 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 7 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 7 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not \"i2\"",
++   "with 7 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 7 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not \"o4\"",
++   "with 7 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 7 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not \"i3\"",
++   "with 7 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not null",
++   "with 8 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 8 of 10 nodes entered: i4, whose appear is 0, is drawn",
++   "with 8 of 10 nodes entered: routes are drawn for c2, c3, s3, s4, t2, t4, which should not draw",
++   "with 8 of 10 nodes entered: edge t3's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge t0's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge c4's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge t1's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge c1's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge s1's route holds 4 points, not 2",
++   "with 8 of 10 nodes entered: edge s2's route holds 6 points, not 2",
++   "with 8 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 8 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not \"i1\"",
++   "with 8 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 8 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not null",
++   "with 8 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not \"i2\"",
++   "with 8 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 8 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not \"o4\"",
++   "with 8 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 8 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not \"i3\"",
++   "with 8 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not \"o2\"",
++   "with 9 of 10 nodes entered: o3, whose appear is 0, is drawn",
++   "with 9 of 10 nodes entered: routes are drawn for c2, c3, s3, which should not draw",
++   "with 9 of 10 nodes entered: edge t3's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge t0's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge t4's route holds 8 points, not 2",
++   "with 9 of 10 nodes entered: edge c4's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge s4's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge t1's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge c1's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge s1's route holds 4 points, not 2",
++   "with 9 of 10 nodes entered: edge t2's route holds 6 points, not 2",
++   "with 9 of 10 nodes entered: edge s2's route holds 6 points, not 2",
++   "with 9 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not null",
++   "with 9 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not \"i1\"",
++   "with 9 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 9 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not \"i4\"",
++   "with 9 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not \"i2\"",
++   "with 9 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 9 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not \"o4\"",
++   "with 9 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 9 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not \"i3\"",
++   "with 9 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not \"o2\"",
++   "with 10 of 10 nodes entered: edge t3's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge c3's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge s3's route holds 6 points, not 2",
++   "with 10 of 10 nodes entered: edge t0's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge c0's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge s0's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge t4's route holds 8 points, not 2",
++   "with 10 of 10 nodes entered: edge c4's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge s4's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge t1's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge c1's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge s1's route holds 4 points, not 2",
++   "with 10 of 10 nodes entered: edge t2's route holds 6 points, not 2",
++   "with 10 of 10 nodes entered: edge c2's route holds 6 points, not 2",
++   "with 10 of 10 nodes entered: edge s2's route holds 6 points, not 2",
++   "with 10 of 10 nodes entered: a pick at o3's place answers \"no picked field\", not \"o3\"",
++   "with 10 of 10 nodes entered: a pick at i1's place answers \"no picked field\", not \"i1\"",
++   "with 10 of 10 nodes entered: a pick at o0's place answers \"no picked field\", not \"o0\"",
++   "with 10 of 10 nodes entered: a pick at i4's place answers \"no picked field\", not \"i4\"",
++   "with 10 of 10 nodes entered: a pick at i2's place answers \"no picked field\", not \"i2\"",
++   "with 10 of 10 nodes entered: a pick at o1's place answers \"no picked field\", not \"o1\"",
++   "with 10 of 10 nodes entered: a pick at o4's place answers \"no picked field\", not \"o4\"",
++   "with 10 of 10 nodes entered: a pick at i0's place answers \"no picked field\", not \"i0\"",
++   "with 10 of 10 nodes entered: a pick at i3's place answers \"no picked field\", not \"i3\"",
++   "with 10 of 10 nodes entered: a pick at o2's place answers \"no picked field\", not \"o2\"",
++ ]
+
+ ❯ none ../222/helpers.ts:68:73
+     66| /** No failures; the message lists them. */
+     67| export function none(failures: readonly string[], what: string): void {
+     68|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     69| }
+     70| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ appear.test.ts:46:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:15:44
+   Duration  3.02s (tests 99%, import 1%, transform 1%)
+
+
+real	0m3.250s
+user	0m1.651s
+sys	0m0.489s
+exit 1
+
+====================================================================================================
+pack.test.ts
+====================================================================================================
+Mon Nov 30 10:16:28 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ pack.test.ts (2 tests | 2 failed) 11598ms
+   ❯ #227.bc02671c a pack adds a layout as a gen@1 provider, and the layout kit refuses its planted layouts (2)
+     × #227.bc02671c a test pack's layout acme.radial installs with no graph-module change, passes the layout kit at pack check and lays out the Petersen graph, and graph's interface digest is the same with the pack and without it 10181ms
+     × #227.bc02671c the kit refuses a planted layout that moves a pinned node and one that writes NaN for an isolated node, each naming the entry 152ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  pack.test.ts > #227.bc02671c a pack adds a layout as a gen@1 provider, and the layout kit refuses its planted layouts > #227.bc02671c a test pack's layout acme.radial installs with no graph-module change, passes the layout kit at pack check and lays out the Petersen graph, and graph's interface digest is the same with the pack and without it
+AssertionError: acme/acme@1.0.0 installs with no error: {"pack":"acme/acme","version":"1.0.0","state":"refused","checks":1,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"entries/graph.layout@1","actual":{"registry":"graph.layout@1"},"what":"this build declares no registry `graph.layout@1`","fix":"Give the field a value of its type inside its range."}],"layouts":[],"named_by":0}: expected [ 'refused', [ { …(8) } ] ] to deeply equal [ 'installed', [] ]
+
+- Expected
++ Received
+
+  [
+-   "installed",
+-   [],
++   "refused",
++   [
++     {
++       "actual": {
++         "registry": "graph.layout@1",
++       },
++       "check": "document.validate",
++       "code": "out_of_range",
++       "fix": "Give the field a value of its type inside its range.",
++       "ids": [],
++       "path": "entries/graph.layout@1",
++       "severity": "error",
++       "what": "this build declares no registry `graph.layout@1`",
++     },
++   ],
+  ]
+
+ ❯ pack.test.ts:38:106
+     36|     expect(installed, 'install_pack answers').toBeDefined();
+     37|     const row = packRow(packs!, acme);
+     38|     expect([row.state, row.errors], `${packAt(acme)} installs with no …
+       |                                                                                                          ^
+     39|     expect(rustNaming(acme.entry), 'no Rust source under crates/ names…
+     40|     expect(graphDigest(after!, 'the schedule after the install'), 'gra…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  pack.test.ts > #227.bc02671c a pack adds a layout as a gen@1 provider, and the layout kit refuses its planted layouts > #227.bc02671c the kit refuses a planted layout that moves a pinned node and one that writes NaN for an isolated node, each naming the entry
+AssertionError: deep://registries lists the registry graph.layout@1: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ registryRow ../222/helpers.ts:403:71
+    401| export function registryRow(reply: JsonObject, name: string): JsonObje…
+    402|   const rows = arr(reply['registries'], 'registries: registries').filt…
+    403|   expect(rows.length, `deep://registries lists the registry ${name}`).…
+       |                                                                       ^
+    404|   return rows[0]!;
+    405| }
+ ❯ layoutsListed helpers.ts:289:15
+ ❯ pack.test.ts:64:40
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:16:28
+   Duration  11.69s (tests 100%)
+
+
+real	0m12.362s
+user	0m1.381s
+sys	0m1.339s
+exit 1
+
+====================================================================================================
+budgets.test.ts
+====================================================================================================
+Mon Nov 30 10:19:55 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ budgets.test.ts (1 test | 1 failed) 3776ms
+   ❯ #227.54668770 the graph's budgets (1)
+     × #227.54668770 a still graph costs nothing per frame, and on the reference Mac, compared with the merge base, a local change on a 10,000-node graph lays out in under 50 ms and under 100 MB 2445ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > #227.54668770 the graph's budgets > #227.54668770 a still graph costs nothing per frame, and on the reference Mac, compared with the merge base, a local change on a 10,000-node graph lays out in under 50 ms and under 100 MB
+AssertionError: the two still graphs and the gliding one is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["gliding"],"path":"items/gliding/params/layouts","actual":{"a":{"algo":"pinned","seed":7,"memory":{"i0":[0,0,68,148],"i1":[0,1,182,268],"i2":[0,2,30,268],"i3":[0,3,106,268],"i4":[0,4,334,268],"o0":[0,5,220,28],"o1":[0,6,220,148],"o2":[0,7,258,268],"o3":[0,8,410,268],"o4":[0,9,372,148]}},"b":{"algo":"circular","seed":7}},"what":"graph@1.0 does not define `layouts`","fix":"Remove the field, or require the kind's minor that defines it.","close":[{"name":"layout"}]},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["held"],"path":"items/held/params/layouts","actual":{"a":{"algo":"pinned","seed":7,"memory":{"i0":[0,0,68,148],"i1":[0,1,182,268],"i2":[0,2,30,268],"i3":[0,3,106,268],"i4":[0,4,334,268],"o0":[0,5,220,28],"o1":[0,6,220,148],"o2":[0,7,258,268],"o3":[0,8,410,268],"o4":[0,9,372,148]}},"b":{"algo":"circular","seed":7}},"what":"graph@1.0 does not define `layouts`","fix":"Remove the field, or require the kind's minor that defines it.","close":[{"name":"layout"}]}],"issues_evidence":"7d90f5c3759e: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ budgets.test.ts:49:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:19:56
+   Duration  3.87s (tests 99%, transform 1%)
+
+
+real	0m4.637s
+user	0m0.814s
+sys	0m0.746s
+exit 1
+
+====================================================================================================
+taste.test.ts
+====================================================================================================
+Mon Nov 30 10:17:52 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ taste.test.ts (1 test | 1 failed) 4068ms
+   ❯ #227.790f4a32 the screenshots, the recording and the one taste call on them (1)
+     × #227.790f4a32 the run draws the Petersen graph in circular and force layouts and a graph gliding between two layouts from the canvas's own frames, records the glide, and the call recorded on exactly those says they look right 2378ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  taste.test.ts > #227.790f4a32 the screenshots, the recording and the one taste call on them > #227.790f4a32 the run draws the Petersen graph in circular and force layouts and a graph gliding between two layouts from the canvas's own frames, records the glide, and the call recorded on exactly those says they look right
+AssertionError: the Petersen graph laid out circular and force is presented: {"notices":[{"code":"pack_missing","severity":"notice","ids":[],"path":"packs/0","actual":{"pack":"deepbuild/network","version":"1.0.0"},"what":"pack `deepbuild/network` at version 1.0.0 is not in this build: its instances are kept as written and skipped when drawing, never drawn with another version","pack":"deepbuild/network","version":"1.0.0"}],"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["ring"],"path":"items/ring/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."},{"check":"document.validate","code":"layout.algo_unsupported","severity":"error","ids":["springs"],"path":"items/springs/params","actual":null,"what":"graph.layout can't evaluate this","fix":"See the issue."}],"issues_evidence":"76acd533d9977d09e8f9aec9ddcdb7ef233ab6fedc9308a52d315a3b19665f9d","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../222/helpers.ts:221:69
+    219| /** The document was presented, with no error issue. */
+    220| export function presented(reply: JsonObject, what: string): void {
+    221|   expect(reply['outcome'], `${what} is presented: ${brief(reply)}`).to…
+       |                                                                     ^
+    222|   expect(errors(reply), `${what} raises no error`).toEqual([]);
+    223| }
+ ❯ taste.test.ts:53:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:18:18
+   Duration  4.16s (tests 99%, transform 1%)
+
+
+real	0m30.059s
+user	0m0.982s
+sys	0m1.370s
+exit 1
+
+====================================================================================================
+first-party.test.ts
+====================================================================================================
+Mon Nov 30 10:18:22 UTC 2026
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/227
+
+ ❯ first-party.test.ts (3 tests | 3 failed) 3450ms
+   ❯ #227.4b4625b5 a bare name is the first-party pack's, matched by its manifest's digest (3)
+     × #227.4b4625b5 the first-party layout pack's circular entry is admitted under that bare name, and algo: circular resolves to it 2310ms
+     × #227.4b4625b5 the same manifest with one byte of its description changed, under the same owner name, is refused naming circular and the network.circular it must take 1ms
+     × #227.4b4625b5 a planted check that admits bare names from any pack fails: under it the changed manifest installs and takes circular 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  first-party.test.ts > #227.4b4625b5 a bare name is the first-party pack's, matched by its manifest's digest > #227.4b4625b5 the first-party layout pack's circular entry is admitted under that bare name, and algo: circular resolves to it
+AssertionError: deepbuild/network@1.0.0 installs with no error: null: expected [ 'undefined', [] ] to deeply equal [ 'installed', [] ]
+
+- Expected
++ Received
+
+  [
+-   "installed",
++   "undefined",
+    [],
+  ]
+
+ ❯ first-party.test.ts:54:104
+     52|     ], { packs: [NETWORK] }));
+     53|     const row = packRow(packs!, NETWORK);
+     54|     expect([row.state, row.errors], `${NETWORK_AT} installs with no er…
+       |                                                                                                        ^
+     55|     const { entries } = layoutsListed(registries!);
+     56|     none(FIRST_PARTY.flatMap((name) => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  first-party.test.ts > #227.4b4625b5 a bare name is the first-party pack's, matched by its manifest's digest > #227.4b4625b5 the same manifest with one byte of its description changed, under the same owner name, is refused naming circular and the network.circular it must take
+AssertionError: the first-party layout pack is in the checkout at packs/network-1.0.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ networkManifest helpers.ts:235:111
+    233| export function networkManifest(): JsonObject {
+    234|   const path = join(NETWORK.dir, 'pack.json');
+    235|   expect(existsSync(path), 'the first-party layout pack is in the chec…
+       |                                                                                                               ^
+    236|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+    237| }
+ ❯ copied first-party.test.ts:16:3
+ ❯ first-party.test.ts:72:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  first-party.test.ts > #227.4b4625b5 a bare name is the first-party pack's, matched by its manifest's digest > #227.4b4625b5 a planted check that admits bare names from any pack fails: under it the changed manifest installs and takes circular
+AssertionError: the first-party layout pack is in the checkout at packs/network-1.0.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ networkManifest helpers.ts:235:111
+    233| export function networkManifest(): JsonObject {
+    234|   const path = join(NETWORK.dir, 'pack.json');
+    235|   expect(existsSync(path), 'the first-party layout pack is in the chec…
+       |                                                                                                               ^
+    236|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+    237| }
+ ❯ copied first-party.test.ts:16:3
+ ❯ oneByteChanged first-party.test.ts:22:16
+ ❯ first-party.test.ts:81:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  02:18:23
+   Duration  3.53s (tests 99%)
+
+
+real	0m3.736s
+user	0m0.628s
+sys	0m0.576s
+exit 1

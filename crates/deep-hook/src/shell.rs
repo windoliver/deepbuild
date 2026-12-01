@@ -9,6 +9,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::inline::{holds, interpreter, Program, INTERPRETERS};
+pub use glob::{glob, one};
 
 /// How deep shells, substitutions and evals nest before the reader reads no further in.
 pub const DEPTH: usize = 12;
@@ -166,67 +167,6 @@ fn spelled(line: &str, cwd: Option<&Path>) -> Vec<Run> {
         cwd: cwd.map(Path::to_path_buf),
         ..Run::default()
     }]
-}
-
-/// Whether `text` matches the shell pattern `pattern` whole: `*` any run, `?` one character, `[…]` a class.
-pub fn glob(pattern: &[u8], text: &[u8]) -> bool {
-    let (mut p, mut t) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while t < text.len() {
-        if p < pattern.len() && pattern[p] == b'*' {
-            star = Some((p, t));
-            p += 1;
-            continue;
-        }
-        if p < pattern.len() {
-            let (hit, next) = one(pattern, p, text[t]);
-            if hit {
-                p = next;
-                t += 1;
-                continue;
-            }
-        }
-        match star {
-            Some((sp, st)) => {
-                p = sp + 1;
-                t = st + 1;
-                star = Some((sp, st + 1));
-            }
-            None => return false,
-        }
-    }
-    pattern[p..].iter().all(|&c| c == b'*')
-}
-
-/// Whether the pattern item at `p` matches `c`, and where the next item starts.
-fn one(pattern: &[u8], p: usize, c: u8) -> (bool, usize) {
-    match pattern[p] {
-        b'?' => (true, p + 1),
-        b'[' => {
-            let mut i = p + 1;
-            let negate = matches!(pattern.get(i), Some(b'!' | b'^'));
-            if negate {
-                i += 1;
-            }
-            let mut hit = false;
-            let first = i;
-            while i < pattern.len() && (pattern[i] != b']' || i == first) {
-                if i + 2 < pattern.len() && pattern[i + 1] == b'-' && pattern[i + 2] != b']' {
-                    hit |= pattern[i] <= c && c <= pattern[i + 2];
-                    i += 3;
-                } else {
-                    hit |= pattern[i] == c;
-                    i += 1;
-                }
-            }
-            if i >= pattern.len() {
-                return (pattern[p] == c, p + 1);
-            }
-            (hit != negate, i + 1)
-        }
-        b'\\' if p + 1 < pattern.len() => (pattern[p + 1] == c, p + 2),
-        other => (other == c, p + 1),
-    }
 }
 
 /// A path or program name as a Mac's volume compares it, so `.PI/settings.json` in a repo with no `.pi` yet reads as the file later
@@ -678,7 +618,7 @@ impl Lexer {
                     let sub = self.backtick();
                     parts.push(Part::Sub(sub));
                 }
-                '~' if self.i == start
+                '~' if (self.i == start || self.assigns(start))
                     && self.peek(1).is_none_or(|n| n == '/' || Self::ends_word(n)) =>
                 {
                     self.i += 1;
@@ -691,6 +631,17 @@ impl Lexer {
             }
         }
         parts
+    }
+
+    fn assigns(&self, start: usize) -> bool {
+        match self.s[start..self.i].split_last() {
+            Some(('=', name)) => {
+                name.first()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_')
+                    && name.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_')
+            }
+            _ => false,
+        }
     }
 
     fn until(&mut self, end: char) -> String {
@@ -790,7 +741,11 @@ impl Lexer {
                 }
                 parts.push(Part::Var(name, None));
             }
-            Some(c) if c.is_ascii_digit() || "@*#?$!-".contains(c) => {
+            Some(c) if c.is_ascii_digit() => {
+                self.i += 1;
+                parts.push(Part::Var(c.to_string(), None));
+            }
+            Some(c) if "@*#?$!-".contains(c) => {
                 self.i += 1;
                 parts.push(Part::Unknown);
             }
@@ -1434,6 +1389,7 @@ impl Reader {
                 if let Some(path) = value.text.as_deref().and_then(|t| ctx.path(t)) {
                     writes.push(path);
                 }
+                writes.extend(self.guessed(&value, target, ctx));
             }
             // `>&file` writes the file; `>&2` and `>&-` only move a descriptor.
             ">&" => match value.text.as_deref() {
@@ -2011,27 +1967,7 @@ impl Reader {
                 continue;
             }
             if is("find") {
-                let words: Vec<Val> = argv[i + 1..].to_vec();
-                let mut n = 0;
-                while n < words.len() {
-                    if matches!(
-                        words[n].text.as_deref(),
-                        Some("-exec" | "-execdir" | "-ok" | "-okdir")
-                    ) {
-                        let end = (n + 1..words.len())
-                            .find(|&e| matches!(words[e].text.as_deref(), Some(";" | "+")))
-                            .unwrap_or(words.len());
-                        self.resolve(
-                            words[n + 1..end].to_vec(),
-                            env.clone(),
-                            ctx,
-                            Stdin::default(),
-                            (Vec::new(), Vec::new()),
-                        );
-                        n = end;
-                    }
-                    n += 1;
-                }
+                self.find(&argv[i + 1..], &env, ctx);
                 break;
             }
             if SHELLS.iter().any(|n| is(n)) {
@@ -2332,7 +2268,10 @@ impl Reader {
             "export" | "declare" | "typeset" | "local" | "readonly" => {
                 for value in &argv[1..] {
                     let Some(text) = &value.text else { continue };
-                    if let Some((n, v)) = text.split_once('=') {
+                    let set = text.split_once('=');
+                    if let Some((n, v)) = set.filter(|(n, _)| {
+                        n.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+                    }) {
                         ctx.vars.insert(
                             n.to_string(),
                             Val {
@@ -2523,6 +2462,8 @@ fn printed(argv: &[Val], stdin: &Stdin, ctx: &Ctx) -> Feed {
 }
 
 mod fetched;
+mod glob;
+pub mod reach;
 pub use fetched::Fetched;
 
 #[cfg(test)]

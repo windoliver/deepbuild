@@ -527,7 +527,6 @@ mod tests {
     fn note(dir: &Path, line: &str) -> Option<String> {
         let home = Path::new("/h");
         Call::new(
-            "Bash",
             Some(line),
             (&[], &[], Names::Writes),
             Some(dir),

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_relay::wire::Frame;
+use deep_relay::wire::{self, Frame, Limits};
 use serde_json::{json, Value};
 
 use crate::card::Card;
@@ -161,6 +161,33 @@ pub struct Faults {
     pub profile: Option<Profile>,
     /// #280: players' messages that reach one copy a whole number of its steps late.
     pub late: Vec<Late>,
+    pub limits: Option<Limits>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Closed {
+    pub player: u8,
+    pub reason: &'static str,
+    pub first: i64,
+    pub count: i64,
+    pub bytes: usize,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Metered {
+    first_frame: Option<i64>,
+    rate: wire::Rate,
+}
+
+impl Metered {
+    fn closes(&mut self, frame: &[u8], now: i64, limits: Limits) -> Option<&'static str> {
+        if frame.len() as u64 > limits.frame_bytes {
+            return Some("size");
+        }
+        let second = (now - *self.first_frame.get_or_insert(now)) / FLICKS;
+        let passed = self.rate.passed(second as u64, limits.frames_per_s);
+        passed.then_some("rate")
+    }
 }
 
 /// #280: each of `player`'s messages, for match step k, reaches copy `to` once that copy has run
@@ -293,6 +320,7 @@ pub struct Shown {
     pub step: i64,
     pub notice: Option<(u8, i64)>,
     pub arrays: Option<Value>,
+    pub overlay: Value,
 }
 
 pub struct Played<S> {
@@ -303,6 +331,7 @@ pub struct Played<S> {
     pub controls: Vec<Value>,
     /// #278: the room's next match, when this one finished and the ask named one.
     pub next: Option<Box<Played<S>>>,
+    pub closed: Vec<Closed>,
 }
 
 impl<S> Played<S> {
@@ -322,7 +351,10 @@ impl<S> Played<S> {
                        "at": s(c.at), "delivered": c.delivered.map(s), "bytes": c.bytes, "messages": c.messages})
             })
             .collect();
-        json!({"frames": self.log.len(), "dropped": self.dropped(), "log": rows})
+        let closed: Vec<Value> = (self.closed.iter())
+            .map(|c| json!({"player": c.player, "reason": c.reason, "first": c.first, "count": c.count, "bytes": c.bytes}))
+            .collect();
+        json!({"frames": self.log.len(), "dropped": self.dropped(), "log": rows, "closed": closed})
     }
 }
 
@@ -400,6 +432,8 @@ pub fn play<S: Stepper>(
         .and_then(|p| p.loss)
         .map(|(rate, seed)| (rate, Rng(seed ^ 0x006c_6f73_7332_3830)));
     let game = game_of(ask.nth);
+    let limits = ask.faults.limits.unwrap_or(wire::SHIPPED);
+    let mut metered = vec![Metered::default(); cfg.players as usize];
     // #278: a room starts with whoever joined before the first player's Start, each stamped
     // `joined` at step 0; a match of one player count starts with every seat taken, as before.
     let seated: Option<Vec<u8>> = match (&ask.start, cfg.ranged) {
@@ -426,6 +460,7 @@ pub fn play<S: Stepper>(
             now,
         );
         copy.limit(ask.steps);
+        copy.keep_to(limits);
         let wrong = match planted {
             Planted::RevealsOtherBits => crate::draw::Wrong::BitsDiffer,
             Planted::WithholdsBits => crate::draw::Wrong::Withholds,
@@ -472,6 +507,7 @@ pub fn play<S: Stepper>(
         shown: Vec::new(),
         controls: Vec::new(),
         next: None,
+        closed: Vec::new(),
     };
     let show = |copies: &[Copy<S>], i: usize, now: i64| {
         let (player, t) = ask.shows[i];
@@ -483,6 +519,7 @@ pub fn play<S: Stepper>(
             step,
             notice,
             arrays: copy.and_then(|c| c.sim().drawn()),
+            overlay: copy.map_or(Value::Null, |c| c.overlay(now)),
         }
     };
     // Past any match's own end: every hold and span, the timeout and each step at a tenth of its
@@ -527,6 +564,7 @@ pub fn play<S: Stepper>(
             q.push(now, Event::Deliver(to, f));
         }
         let mut acted = None;
+        let mut hung: Option<(usize, &'static str)> = None;
         match event {
             Event::Show(i) => played.shown.push(show(&played.copies, i, now)),
             Event::Deliver(to, frame) => {
@@ -580,7 +618,21 @@ pub fn play<S: Stepper>(
                 }
                 q.push(now + step, Event::Tick(i));
                 acted = Some(i);
-                if let Some(frame) = played.copies[i].tick(now) {
+                let frame = played.copies[i].tick(now);
+                let closes = frame
+                    .as_ref()
+                    .and_then(|f| metered[i].closes(f, now, limits).map(|why| (why, f)));
+                if let Some((reason, frame)) = closes {
+                    let read = Frame::decode(frame).ok();
+                    played.closed.push(Closed {
+                        player: i as u8 + 1,
+                        reason,
+                        first: read.as_ref().map_or(0, |f| f.first as i64),
+                        count: read.as_ref().map_or(0, |f| f.steps.len() as i64),
+                        bytes: frame.len(),
+                    });
+                    hung = Some((i, reason));
+                } else if let Some(frame) = frame {
                     let mut out = Out {
                         rng: &mut rng,
                         pending: &mut pending,
@@ -665,37 +717,7 @@ pub fn play<S: Stepper>(
                     send(&mut played, &mut q, &life, &store, i, now, &lat, ask, &old);
                     acted = None;
                     match *f {
-                        Fate::Kill { .. } => {
-                            life[i] = Life::Killed;
-                            // A frame the relay kept back that carries one of its last messages
-                            // never arrives.
-                            let sent = store[i].keys().next_back().copied().unwrap_or(-1);
-                            let last = |to: usize| {
-                                let w = ask.faults.withhold.iter();
-                                let mut w = w.filter(|w| {
-                                    w.player as usize == i + 1 && w.to as usize == to + 1
-                                });
-                                w.next().map_or(0, |w| w.last)
-                            };
-                            let lost = |k: &Kept| {
-                                let carried = Frame::decode(&k.3)
-                                    .ok()
-                                    .map_or(-1, |f| f.first as i64 + f.steps.len() as i64 - 1);
-                                k.1 == i && carried > sent - last(k.2)
-                            };
-                            for (.., row) in kept.iter().filter(|k| lost(k)) {
-                                played.log[*row].delivered = None;
-                            }
-                            kept.retain(|k| !lost(k));
-                            for to in (0..played.copies.len()).filter(|to| *to != i) {
-                                let closed = json!({"closed": {"match": deep_relay::wire::hex(&game),
-                                                               "player": i, "reason": "left"}});
-                                let kept_to = kept.iter().filter(|k| k.1 == i && k.2 == to);
-                                let after = kept_to.map(|k| k.0).max().unwrap_or(0);
-                                let at = (now + lat(i) + lat(to)).max(latest[i][to]).max(after);
-                                q.push(at, Event::Control(to, closed));
-                            }
-                        }
+                        Fate::Kill { .. } => hung = Some((i, "left")),
                         Fate::Freeze { .. } => life[i] = Life::Frozen,
                         Fate::Hide { len, .. } => {
                             // It says it's absent as its next unsent step's message, then stops.
@@ -721,6 +743,36 @@ pub fn play<S: Stepper>(
                         }
                     }
                 }
+            }
+        }
+        if let Some((i, reason)) = hung {
+            acted = None;
+            life[i] = Life::Killed;
+            // A frame the relay kept back that carries one of its last messages
+            // never arrives.
+            let sent = store[i].keys().next_back().copied().unwrap_or(-1);
+            let last = |to: usize| {
+                let w = ask.faults.withhold.iter();
+                let mut w = w.filter(|w| w.player as usize == i + 1 && w.to as usize == to + 1);
+                w.next().map_or(0, |w| w.last)
+            };
+            let lost = |k: &Kept| {
+                let carried = Frame::decode(&k.3)
+                    .ok()
+                    .map_or(-1, |f| f.first as i64 + f.steps.len() as i64 - 1);
+                k.1 == i && carried > sent - last(k.2)
+            };
+            for (.., row) in kept.iter().filter(|k| lost(k)) {
+                played.log[*row].delivered = None;
+            }
+            kept.retain(|k| !lost(k));
+            for to in (0..played.copies.len()).filter(|to| *to != i) {
+                let closed = json!({"closed": {"match": deep_relay::wire::hex(&game),
+                                               "player": i, "reason": reason}});
+                let kept_to = kept.iter().filter(|k| k.1 == i && k.2 == to);
+                let after = kept_to.map(|k| k.0).max().unwrap_or(0);
+                let at = (now + lat(i) + lat(to)).max(latest[i][to]).max(after);
+                q.push(at, Event::Control(to, closed));
             }
         }
         if let Some(i) = acted {
@@ -759,6 +811,7 @@ pub fn play<S: Stepper>(
                 faults: Faults {
                     seed: ask.faults.seed,
                     latency: ask.faults.latency.clone(),
+                    limits: ask.faults.limits,
                     ..Faults::default()
                 },
                 planted: ask.planted,
@@ -1083,6 +1136,58 @@ mod tests {
     }
 
     #[test]
+    fn the_test_relay_closes_a_copy_past_the_limits_its_hello_names_and_tells_the_others_why() {
+        let honest = run(4, 100, Faults::default(), Planted::None);
+        assert_eq!(honest.relay(false)["closed"], json!([]));
+        let tiny = Faults {
+            limits: Some(Limits {
+                frames_per_s: 240,
+                frame_bytes: 60,
+            }),
+            ..Faults::default()
+        };
+        let mut ask = Ask {
+            steps: 100,
+            plays: plays(100, 4),
+            faults: tiny,
+            ..Ask::default()
+        };
+        ask.plays.remove(&2);
+        let word = &mut |_| Ok(Word::default());
+        let cut = play(&cfg(4, 1), &Card::default(), &ask, word).unwrap();
+        let closed = &cut.closed[0];
+        assert_eq!(
+            (closed.player, closed.reason, cut.closed.len()),
+            (1, "size", 1)
+        );
+        assert!(closed.bytes > 60 && closed.count == 1, "{closed:?}");
+        let report = cut.copies[1].report();
+        assert_eq!(report["end"], json!("left"));
+        assert_eq!(report["ended"], json!({"player": 1, "reason": "size"}));
+        let slow = Faults {
+            limits: Some(Limits {
+                frames_per_s: 10,
+                frame_bytes: 65_536,
+            }),
+            ..Faults::default()
+        };
+        let paced = run(4, 100, slow, Planted::None);
+        assert_eq!(paced.closed, Vec::new());
+        assert_eq!(paced.copies[0].hashes(), honest.copies[0].hashes());
+        let mut flood = Metered::default();
+        let limits = Limits {
+            frames_per_s: 10,
+            frame_bytes: 65_536,
+        };
+        let frame = [0u8; 27];
+        let eleven_a_second = (0..33).map(|n| n * FLICKS / 11);
+        let closes: Vec<_> = eleven_a_second
+            .filter_map(|now| flood.closes(&frame, now, limits))
+            .collect();
+        assert_eq!(closes, vec!["rate"]);
+    }
+
+    #[test]
     fn copies_reach_the_same_hashes_whatever_the_relay_drops_or_holds_back() {
         let clean = run(4, 400, Faults::default(), Planted::None);
         assert_eq!(clean.copies[0].hashes().len(), 400);
@@ -1141,6 +1246,7 @@ mod tests {
                 step: 203,
                 notice: Some((2, FLICKS * 3 / 5)),
                 arrays: None,
+                overlay: json!([{"player": 2, "lag": 0.0}]),
             }]
         );
         let clean = run(4, 400, Faults::default(), Planted::None);
