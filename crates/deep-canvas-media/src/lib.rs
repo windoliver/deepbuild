@@ -116,16 +116,3 @@ pub const PLANTED: [&str; 55] = [
     "ends_starts_both",
     "seek_restores_only_new_voice",
 ];
-
-static PLANTED_NOW: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
-
-/// Plants one of [`PLANTED`] for the checks that follow, or none.
-pub fn plant(name: Option<&str>) {
-    let found = name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied());
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) = found;
-}
-
-/// Whether `name` is planted.
-pub fn planted(name: &str) -> bool {
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) == Some(name)
-}

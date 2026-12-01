@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 pub(crate) type Decoded = (i64, usize, Vec<f32>, Option<(i64, i64)>);
 
 use crate::evidence;
-use crate::hub::{Hub, Planted};
+use crate::hub::{Hub, Planted, Scenario};
 use crate::refused;
 use crate::spawn;
 
@@ -165,7 +165,9 @@ pub fn float_wav(samples: &[f32], channels: u16, rate: i64) -> Vec<u8> {
 }
 
 /// The mix's planted wrong programs, from the scenario's; `live` plants the live mixer's too.
-pub fn planted_of(p: Option<Planted>, live: bool) -> MixPlanted {
+pub fn planted_of(scenario: &Scenario, live: bool) -> MixPlanted {
+    let p = scenario.planted;
+    let module = |name: &str| scenario.module_planted.as_deref() == Some(name);
     MixPlanted {
         restores_without_tail: p == Some(Planted::ReverbRestoresWithoutTail),
         ring_drops_oldest: p == Some(Planted::RingDropsOldest),
@@ -173,16 +175,16 @@ pub fn planted_of(p: Option<Planted>, live: bool) -> MixPlanted {
         inverse_only: p == Some(Planted::EmitterAlwaysInverse),
         cone_reversed: p == Some(Planted::ConeSignReversed),
         // #1818's live in the media module's list, planted for the whole run.
-        limiter_sample_peaks: deep_canvas_media::planted("limiter_holds_sample_peaks"),
-        hard_knee: deep_canvas_media::planted("compressor_hard_knee"),
-        no_latency_compensation: deep_canvas_media::planted("mix_without_latency_compensation")
-            || deep_canvas_media::planted("limiter_lookahead_uncompensated"),
-        pitch_ignores_semitones: deep_canvas_media::planted("pitch_ignores_semitones"),
-        sends_tap_post: deep_canvas_media::planted("send_always_post"),
-        delay_empties_at_seek: deep_canvas_media::planted("delay_empties_line_at_seek"),
-        synth_around_master: deep_canvas_media::planted("synth_bypasses_master"),
-        synth_grid_at_seek: deep_canvas_media::planted("synth_grid_from_seek"),
-        synth_ring_drops_oldest: deep_canvas_media::planted("synth_ring_drops_oldest"),
+        limiter_sample_peaks: module("limiter_holds_sample_peaks"),
+        hard_knee: module("compressor_hard_knee"),
+        no_latency_compensation: module("mix_without_latency_compensation")
+            || module("limiter_lookahead_uncompensated"),
+        pitch_ignores_semitones: module("pitch_ignores_semitones"),
+        sends_tap_post: module("send_always_post"),
+        delay_empties_at_seek: module("delay_empties_line_at_seek"),
+        synth_around_master: module("synth_bypasses_master"),
+        synth_grid_at_seek: module("synth_grid_from_seek"),
+        synth_ring_drops_oldest: module("synth_ring_drops_oldest"),
         // #204's export plant is set by the export alone.
         synth_block_64: false,
         air_cutoff_linear_in_hertz: deep_canvas_media::planted("air_cutoff_linear_in_hz"),
@@ -192,10 +194,10 @@ pub fn planted_of(p: Option<Planted>, live: bool) -> MixPlanted {
 }
 
 /// #204: an export's mix plants: the mix's, and the export that renders its synths on 64-sample blocks.
-pub fn export_planted(p: Option<Planted>) -> MixPlanted {
+pub fn export_planted(scenario: &Scenario) -> MixPlanted {
     MixPlanted {
-        synth_block_64: deep_canvas_media::planted("export_synth_block_64"),
-        ..planted_of(p, false)
+        synth_block_64: scenario.module_planted.as_deref() == Some("export_synth_block_64"),
+        ..planted_of(scenario, false)
     }
 }
 
@@ -532,7 +534,7 @@ impl Hub<'_> {
             emits.insert(strip.to_string(), emitter(d, eid, e, &index).map_err(bad)?);
         }
         let (mut strips, mut runs) = (Vec::new(), Vec::new());
-        let plants = synth::Plants::now();
+        let plants = synth::Plants::of(self.scenario.module_planted.as_deref());
         for (sid, s) in obj("strips") {
             // #204: a synth plays in place of an asset.
             let sy = s.pointer("/src/synth");
@@ -729,7 +731,7 @@ impl Hub<'_> {
                     Err(e) => return e,
                 };
                 let rate = mix.rate;
-                let mut player = Player::new(mix, planted_of(self.scenario.planted, false));
+                let mut player = Player::new(mix, planted_of(self.scenario, false));
                 // #204: a synth's report times its voices' render on the host's clock.
                 let epoch = std::time::Instant::now();
                 player.clock = Some(Arc::new(move || epoch.elapsed().as_nanos() as u64));
@@ -880,7 +882,7 @@ impl Hub<'_> {
                     Ok(w) => w,
                     Err(e) => return e,
                 };
-                let player = Player::new(mix, planted_of(self.scenario.planted, true));
+                let player = Player::new(mix, planted_of(self.scenario, true));
                 let planted =
                     |p: crate::stepped::Planted| self.scenario.planted == Some(Planted::Ahead(p));
                 let late = planted(crate::stepped::Planted::LateStepMovesVoice);

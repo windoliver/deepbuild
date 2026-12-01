@@ -379,6 +379,7 @@ impl Hub<'_> {
         let bad = |what: String| json!({"code": "bad_media", "what": what});
         let empty = Map::new();
         let obj = |k: &str| d.get(k).and_then(Value::as_object).unwrap_or(&empty);
+        let plants = crate::mixdown::synth::Plants::of(planted);
         let planted = |p: &str| planted == Some(p);
         let ms = FLICKS / 1000;
         let three_d = d.get("scene").is_some_and(Value::is_object);
@@ -542,7 +543,6 @@ impl Hub<'_> {
                 (!bound_materials.is_empty()).then(|| found.unwrap_or(usize::MAX))
             };
             let mut templates = Vec::new();
-            let plants = crate::mixdown::synth::Plants::now();
             for (t, ..) in &entries {
                 let time = |k: &str| {
                     doc::time(d, t.get(k))

@@ -35,6 +35,8 @@ libc = "0.2"
 # Issue #2662: check_allocations.rs builds its programs with the encoder deep-canvas-sandbox writes with.
 [dev-dependencies]
 wasm-encoder = { version = "=0.258.3", default-features = false, features = ["std", "wasmparser"] }
+# Issue #3023: seal.rs seals test.gpu, which deep-canvas-test-modules holds.
+deep-canvas-test-modules = { path = "../deep-canvas-test-modules" }
 
 [[bin]]
 name = "deep-logic"
@@ -69,3 +71,8 @@ path = "../../tests/acceptance/2662/goldens.rs"
 [[test]]
 name = "acceptance_2662_check_allocations"
 path = "../../tests/acceptance/2662/check_allocations.rs"
+
+# deep-canvas-test-modules' test of #3023, here because the canvas lint reads only files inside that crate.
+[[test]]
+name = "acceptance_3023"
+path = "../../tests/acceptance/3023/seal.rs"

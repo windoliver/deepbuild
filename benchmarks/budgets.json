@@ -1421,6 +1421,24 @@
       ]
     },
     {
+      "id": "canvas-atlas-cells",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "atlas-cells"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "cells_256_added_ms": 20,
+        "no_mode_cells_drawn": 0
+      },
+      "initialReason": "Issue #2390 first measurement: the merge base's render-back has no atlas_cells mode and no such task. A release deep-show's run of the atlas of 160 x 120 px with cells of 8 px, which holds 300: 20 replies of its first 256 cells in mode atlas_cells against 20 render-backs with no mode at that snapshot's size, each side a fresh process whose wall time is divided by its calls, five runs after a warm-up one, the side that goes first alternating; the difference of the sides is what a reply of 256 cells adds, and no_mode_cells_drawn counts the cells the 20 render-backs with no mode list in drawn. canvas.mjs judge holds the time on a reference Mac and the count on any machine. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2390.c523bc27"
+      ]
+    },
+    {
       "id": "canvas-local-tone-map",
       "command": [
         "node",

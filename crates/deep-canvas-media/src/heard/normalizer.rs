@@ -8,7 +8,6 @@
 //! 2022 OpenAI; the full notice is in that file's header.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -41,17 +40,6 @@ impl Tok {
             _ => self.text.clone(),
         }
     }
-}
-
-fn british() -> &'static BTreeMap<&'static str, &'static str> {
-    static TABLE: OnceLock<BTreeMap<&'static str, &'static str>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        include_str!("british.tsv")
-            .lines()
-            .filter(|l| !l.starts_with('#'))
-            .filter_map(|l| l.split_once('\t'))
-            .collect()
-    })
 }
 
 fn is_han(c: char) -> bool {
@@ -430,9 +418,8 @@ pub fn normalize(input: &str) -> Vec<Tok> {
             }
             Piece::Word(w, i) => {
                 for part in contraction(&w) {
-                    let part = british()
-                        .get(part.as_str())
-                        .map_or(part.clone(), |a| a.to_string());
+                    let part = super::row(include_str!("british.tsv"), part.as_str())
+                        .map_or(part.clone(), str::to_string);
                     words.push(Some((part, i)));
                 }
             }

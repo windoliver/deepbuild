@@ -69,8 +69,9 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let args = Arc::new(budget::parse(call)?);
     let planted = app.planted;
     let a = Arc::clone(&args);
+    let memo = app.memo.clone();
     let (doc, judged) = app.worker.call(move |_| {
-        let admitted = budget::admitted(&a, &mut Labels::new())?;
+        let admitted = budget::admitted(&a, &mut Labels::sharing(memo))?;
         let environment = a.environment.clone().unwrap_or_else(budget::this_machine);
         let mut doc = admitted.doc;
         doc["size"] = json!(a.size);
@@ -208,6 +209,7 @@ fn measured(
     planted: Option<Planted>,
 ) -> Result<(Value, Option<f64>), Value> {
     let (args, judged, doc) = (Arc::clone(args), Arc::clone(judged), doc.clone());
+    let memo = app.memo.clone();
     app.worker.call(move |state| {
         let device = state.gpu.recover().map_err(|e| refused("no_device", e))?;
         let runs = budget::measure(
@@ -216,7 +218,7 @@ fn measured(
             &args,
             &doc,
             &judged.limits,
-            &mut Labels::new(),
+            &mut Labels::sharing(memo),
             planted,
         )?;
         let r = budget::result(&judged.limits, &runs[1..], judged.reference, planted);
