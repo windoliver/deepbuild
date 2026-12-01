@@ -1,0 +1,12 @@
+{
+  "adapters/codex.facts.json": [
+    {
+      "find": [
+        "  \"schema\": \"adapter.facts@9\","
+      ],
+      "wrong": [
+        "  \"schema\": \"adapter.facts@99\","
+      ]
+    }
+  ]
+}
