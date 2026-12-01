@@ -1,0 +1,31 @@
+{
+  "packages/hub/src/retention.ts": [
+    {
+      "find": [
+        "import { sha256Hex } from '@deepbuild/contracts';"
+      ],
+      "wrong": [
+        "import { readdir, rm, stat } from 'node:fs/promises';",
+        "import { homedir } from 'node:os';",
+        "import { join } from 'node:path';",
+        "import { sha256Hex } from '@deepbuild/contracts';"
+      ]
+    },
+    {
+      "find": [
+        "  const archived = new Set(await cites(\"'transcript.archived', 'ci.archived'\"));",
+        "  const { removed } = await o.store.retain({ cited, archived });"
+      ],
+      "wrong": [
+        "  const root = join(homedir(), '.deepbuild', 'evidence');",
+        "  const removed: string[] = [];",
+        "  for (const dir of (await readdir(root).catch(() => [] as string[])).filter((d) => /^[0-9a-f]{2}$/.test(d))) {",
+        "    for (const file of await readdir(join(root, dir))) {",
+        "      const path = join(root, dir, file);",
+        "      if ((await stat(path)).mtimeMs < Date.now() - 30 * 86_400_000) { await rm(path, { force: true }); removed.push(`${dir}${file}`); }",
+        "    }",
+        "  }"
+      ]
+    }
+  ]
+}

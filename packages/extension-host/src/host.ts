@@ -48,6 +48,7 @@ import { packageDigest } from './digest.js';
 import { botOf, canonical, feelProbe, holdToInput, lackOf, playInput, runSeed, startedAt, unpaired, unprobed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
+import { Models, type ModelReach } from './models.js';
 export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
 export type { Route, Delivered } from './adapter-routing.js';
@@ -56,9 +57,10 @@ export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFil
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
-import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
+import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { tally, type Tally } from './tally.js';
+import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
 import type { Plant } from './plants.js';
 export type { Plant } from './plants.js';
 import { checkReply, join as joinReplies } from './replies.js';
@@ -129,6 +131,7 @@ export interface ExtensionHostOptions {
    * whose users are the pieces whose runs used what it provides. A version the host last saw otherwise is a new one.
    */
   firstParty?: { id: string; version: string; provides: string[] }[];
+  models?: ModelReach;
   /** Marks each write of the hosted terminals index as a durable write point, as the hub's test disk numbers them (#996). */
   point?: () => void;
 }
@@ -285,6 +288,7 @@ class Host implements ExtensionHost {
   private readonly sourceHost: HostSources;
   private readonly jobTools: JobTools;
   private readonly modelJobs: Jobs;
+  private readonly models: Models;
   private readonly scheduleHost: HostSchedules;
   private readonly sources: Sources;
   private readonly scheduler: Schedules;
@@ -299,6 +303,8 @@ class Host implements ExtensionHost {
   /** The hub's series, once it has an evidence store (#262). */
   private readonly series: SeriesStore | undefined;
   private readonly files: HostFiles;
+  private readonly keymap: Keymap;
+  private readonly versions: Versions;
   /** Each load's hook failures in a row, by hook kind: three set its handler aside (#2402). */
   private readonly misses: HandlerMisses;
   constructor(private readonly options: ExtensionHostOptions) {
@@ -308,7 +314,9 @@ class Host implements ExtensionHost {
       gone: (ext) => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); },
     });
     this.files = new HostFiles(options.home);
+    this.keymap = new Keymap(this.files, options.plant);
     this.entries = this.read('installed.json');
+    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries));
     // An install recorded before #351 holds the check kinds its manifest declares.
     for (const e of Object.values(this.entries)) e.holds ??= manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
@@ -352,10 +360,11 @@ class Host implements ExtensionHost {
       saved: (name, settings) => this.save('schedules.json', { ...this.read('schedules.json'), [name]: settings }),
     });
     this.work = new WorkSources(this.workHost());
-    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.plant === 'reads-files-at-start-only' ? { plant: options.plant } : {}) }, this.sources, series);
+    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
     this.scheduleHost = new HostSchedules({ record: options.record, exts: this.exts, sources: { holds: (id, name) => this.sources.holds(id, name), workExt: (source) => this.sourceHost.workExt(source) }, sending: this.sending }, this.scheduler);
     this.routing = new AdapterRouting({ usable: async (ext) => !(await this.revoked(ext)), ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), plant: options.plant });
-    this.modelJobs = new Jobs({ record: options.record, now: options.now, runner: options.runner, access: { reaches: (ext, kind) => this.reaches(ext, kind), visible: (ext, event) => this.visible(ext, event), refuse: (ext, scope, clause, given) => this.refused(this.connection(ext, scope), 'deep.runner.run', 'grant', clause, [given]) } });
+    this.models = new Models({ record: options.record, now: options.now, leases: options.leases, reach: options.models, key: (piece, secret) => this.sources.secret(piece, secret) });
+    this.modelJobs = new Jobs({ record: options.record, now: options.now, runner: options.runner, served: (piece, name, prompt, deadline) => this.models.serve(piece, name, prompt, deadline, [...this.exts.values()]), access: { reaches: (ext, kind) => this.reaches(ext, kind), visible: (ext, event) => this.visible(ext, event), refuse: (ext, scope, clause, given) => this.refused(this.connection(ext, scope), 'deep.runner.run', 'grant', clause, [given]) } });
     this.noticeHost = new Notices({ record: options.record, now: options.now, files: this.files, entries: this.entries, exts: this.exts, scheduler: this.scheduler, series, answers: this.modelJobs });
   }
 
@@ -546,7 +555,7 @@ class Host implements ExtensionHost {
       this.keys = { ...this.keys, [id]: manifest.publisher_key };
       this.save('keys.json', this.keys);
     }
-    if (before) rmSync(before.folder, { recursive: true, force: true });
+    this.versions.keep(id, before, entry);
     // The copy running is the install before: it stops, after any load of it under way. A read it still serves is
     // waited for when the copy is of the same version, and refused at its edge when the version changed (#103).
     await this.serial(id, async () => {
@@ -565,7 +574,7 @@ class Host implements ExtensionHost {
       if (removed) rmSync(removed.folder, { recursive: true, force: true });
     }
     this.routes.clear();
-    await this.reopen(id, entry.version, dependents(graph(this.pieces(), this.namesAlone), id));
+    await this.reopen(id, entry.version, await this.models.reopens(graph(this.pieces(), this.namesAlone), id, before !== undefined && before.version !== entry.version, this.entries));
     return this.installedOf(entry);
   }
   /** Whether the planted hub that wires by names alone runs (#103). */
@@ -1271,14 +1280,8 @@ class Host implements ExtensionHost {
     // Each channel it registers is held to channel@1's kit (#65), its code running where conformance runs it.
     const kitted: string[] = [];
     try {
-      for (const [name, { kind }] of ext.channels) {
-        const { runKit, slotKits } = await import('@deepbuild/conformance');
-        const kit = slotKits().find((k) => k.slot === CHANNEL) as SlotKit<ChannelFill> | undefined;
-        if (!kit) { kitted.push(`the conformance package ships no ${CHANNEL} kit, so its channel ${name} is unkitted`); continue; }
-        const report = await runKit(kit, this.channelFill(ext, name, kind, kit.revision), { parts: ['fixed'] });
-        const failed = report.cases.find((c) => c.outcome !== 'PASS');
-        if (report.verdict !== 'PASS') kitted.push(`its channel ${name} reads ${report.verdict} on ${CHANNEL}'s kit${failed ? ` at ${failed.id}: ${failed.message}` : ''}`);
-      }
+      for (const [name, { kind }] of ext.channels) kitted.push(...await heldToKit(CHANNEL, `channel ${name}`, (revision) => this.channelFill(ext, name, kind, revision)));
+      kitted.push(...await this.models.kitted(entry.id, ext.run, [...ext.models.values()]));
     } finally {
       await ext.stop?.();
     }
@@ -1297,8 +1300,8 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), starts: 0, deadlines: new Map(),
-      environmentStarts: new Set(), environmentStops: new Set(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), starts: 0, deadlines: new Map(),
+      environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
   /** Whether a load of these bytes runs in the hub: a release package written by no agent, with an index.ts (or the planted twin's rule). */
@@ -1334,6 +1337,8 @@ class Host implements ExtensionHost {
     await this.serial(id, async () => { const running = this.exts.get(id); if (running) await this.unload(running); });
     return this.load(this.installedOf(entry));
   }
+  async rollback(id: string): Promise<Load> { return this.serial(id, async () => { const [running, back] = [this.exts.get(id), this.versions.takeBack(id)]; return !back ? { status: 'refused', id, version: this.entries[id]?.version ?? '', reason: `${id} has no version installed before this one to roll back to` } : running && this.options.plant === 'rollback-keeps-registered' ? this.loadedOf(Object.assign(running, { entry: back })) : this.loadNow(this.installedOf(back)); }); }
+  async press(caller: Connection, chord: string, focus: string): Promise<{ reached: { extension: string; version: string; action: string }[] }> { return { reached: await this.keymap.press(chord, focus, async (at, action) => (await this.callAction({ action, target: { handle: `ext:${at.id}`, version: at.version }, input: {}, caller })).status === 'done') }; }
   /** One load or unload of a package at a time, so two callers can't each start a process of it. */
   private serial<T>(id: string, work: () => Promise<T>): Promise<T> {
     const before = this.loading.get(id) ?? Promise.resolve();
@@ -1379,6 +1384,7 @@ class Host implements ExtensionHost {
     }
     const hub = this.hubBound(entry, folder, digest);
     const ext = this.ext(entry, folder, manifest, digest, hub ? 'hub' : 'sandbox', 'loaded');
+    const fresh = this.versions.first(entry);
     this.exts.set(entry.id, ext);
     // Before the hub is ready, it starts at ready: none of its code runs until then.
     if (this.isReady) {
@@ -1386,7 +1392,8 @@ class Host implements ExtensionHost {
         await this.start(ext);
       } catch (e) {
         await this.unload(ext);
-        return refuse(`${entry.id} didn't load: ${message(e)}`);
+        const back = fresh ? this.versions.takeBack(entry.id) : undefined, again = back ? await this.loadNow(this.installedOf(back)) : null;
+        return refuse(`${entry.id} didn't load: ${message(e)}${!again ? '' : again.status === 'loaded' ? `; ${again.version} is loaded again` : `; ${again.version} didn't load again: ${again.reason}`}`);
       }
       if (this.closed) {
         await this.unload(ext);
@@ -1501,12 +1508,13 @@ class Host implements ExtensionHost {
    * for its reads (`drain` false): each is refused at its edge (#103).
    */
   private async unload(ext: Ext, drain = true): Promise<void> {
+    this.keymap.drop(ext);
     ext.live = false;
     ext.detached = true;
     this.routes.clear();
     if (this.exts.get(ext.entry.id) === ext) {
       this.exts.delete(ext.entry.id);
-      this.scheduler.drop(ext.entry.id);
+      if (this.options.plant !== 'keeps-schedule-timer') this.scheduler.drop(ext.entry.id);
     }
     ext.resolverDrop?.();
     delete ext.resolverDrop;
@@ -1517,7 +1525,7 @@ class Host implements ExtensionHost {
     else for (const refuse of ext.refuseReads) refuse(Error(`${ext.entry.version} was replaced while the read ran, so its answer isn't delivered`));
     await Promise.all(this.terminals.of(ext.entry.id).filter((t) => !t.kept).map((t) => this.terminals.stop(t).catch(() => undefined)));
     try {
-      await this.stopHandlers(ext);
+      await stopHandlers(ext, this.options.plant);
     } finally {
       await this.releaseLeases(ext).catch(() => undefined);
       rmSync(ext.folder, { recursive: true, force: true });
@@ -1541,15 +1549,6 @@ class Host implements ExtensionHost {
       proof = (ended as { id: string }[]).map((e) => e.id);
     }
     for (const id of ids) await table.release(id, proof);
-  }
-  /** Its handlers stop: nothing more is asked of it, and a sandboxed one's process ends. */
-  private async stopHandlers(ext: Ext): Promise<void> {
-    await Promise.allSettled([...ext.environmentStarts]);
-    const stopped = await Promise.allSettled([...ext.environmentStops].map((down) => down()));
-    delete ext.ask;
-    await ext.stop?.();
-    const failed = stopped.flatMap((r) => r.status === 'rejected' ? [r.reason] : []);
-    if (failed.length) throw new AggregateError(failed, `${ext.entry.id}'s environments did not all stop`);
   }
 
   /**
@@ -1826,6 +1825,8 @@ class Host implements ExtensionHost {
         ext.channels.set(name, { kind: channel.kind as ChannelKind, steps: channel.steps === true });
         return null;
       }
+      case 'deep.registerModel':
+        return this.models.register(ext, args, [...this.exts.values()]);
       case 'deep.registerStateSource': {
         const [name] = args;
         if (typeof name !== 'string' || !ADAPTER_NAME.test(name)) throw Error(`deep.registerStateSource takes the source's name first, one lower-case word, not ${JSON.stringify(name)}`);
@@ -2140,6 +2141,7 @@ class Host implements ExtensionHost {
           ext.views.set(args[0] as string, ((args[3] as { binds?: string[] } | undefined)?.binds ?? []).slice());
           ext.commands.set(args[0] as string, ((args[3] as { commands?: { name: string; action: string }[] } | undefined)?.commands ?? []).map((c) => ({ name: c.name, action: c.action })));
           ext.panels.set(args[0] as string, { folder: join(ext.folder, args[1] as string), area: args[2] as string, pages: (args[3] as { pages?: InstalledView['pages'] } | undefined)?.pages ?? [] });
+          this.keymap.bind(ext, args[0] as string, (args[3] as { keys?: { chord: string; action: string }[] } | undefined)?.keys);
           return null;
         }
         if (conformance) ext.refusals.push(refusal);
@@ -2187,7 +2189,7 @@ class Host implements ExtensionHost {
       if (!isPlain(command) || typeof command.name !== 'string' || !command.name) return `${name}'s command ${JSON.stringify(command)} isn't { name, action }`;
       if (!(ext.manifest.actions ?? []).includes(command.action as string)) return `${name}'s command ${command.name} runs ${String(command.action)}, which isn't an action ${ext.entry.id}'s manifest declares`;
     }
-    return null;
+    return this.keymap.keysRefusal(ext, name, (view as { keys?: unknown } | undefined)?.keys);
   }
   /**
    * A model job for a plug-in, through the runner (#366). Every handle it names is checked against its grant before
@@ -2806,7 +2808,7 @@ class Host implements ExtensionHost {
   async loaded(): Promise<Loaded[]> {
     return [...this.exts.values()].map((ext) => this.loadedOf(ext));
   }
-  tally(): Promise<Tally[]> { return tally([...this.exts.values()], this.scheduler.decls(), this.options.record); }
+  tally(): Promise<Tally[]> { return tally({ exts: [...this.exts.values()], schedules: this.scheduler.decls(), bindings: this.keymap.bindings, leases: this.options.leases, record: this.options.record, version: (id) => this.entries[id]?.version ?? '' }); }
   loadProgress(): { loaded: number; total: number } | undefined {
     const loaded = [...this.exts.values()].filter((ext) => ext.live).length;
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
@@ -2843,7 +2845,7 @@ class Host implements ExtensionHost {
           }
           const handle = Object.freeze({ id: value.id, port: lease.port, pid: Number(value.pid) });
           let stopped: Promise<void> | undefined;
-          const down = (): Promise<void> => stopped ??= within(CALL_MS, `environment ${name} down`, ask('env.down', { name, handle }))
+          const down = (): Promise<void> => stopped ??= (this.options.plant === 'stop-without-deadline' ? (work: Promise<unknown>) => work : (work: Promise<unknown>) => within(CALL_MS, `environment ${name}'s stop`, withinClock(this.options.now, deadline, `environment ${name}'s stop`, work)))(ask('env.down', { name, handle }).catch((e: unknown) => { throw Error(`environment ${name} didn't stop: ${message(e)}`); }))
             .then(() => { owner.environmentStops.delete(down); });
           owner.environmentStops.add(down);
           if (cancelled || !owner.live || this.exts.get(owner.entry.id) !== owner) {
@@ -3040,14 +3042,12 @@ class Host implements ExtensionHost {
     // Starts, loads and conformance runs under way finish first, each then unloaded here, so none leaves a process behind.
     await this.starting.catch(() => undefined);
     await Promise.all([...this.loading.values(), ...[...this.checking].map((c) => c.catch(() => undefined))]);
-    const failed: unknown[] = [];
-    for (const ext of [...this.exts.values()]) await this.unload(ext).catch((e: unknown) => { failed.push(e); });
+    for (const ext of [...this.exts.values()]) await this.unload(ext).catch((e: unknown) => stopFailed(ext.entry.id, e, this.options.plant));
     // A call that was under way finishes, or finds its package unloaded, before close returns.
     await Promise.all(this.calls);
     // A terminal that lives past the app runs on, its run kept by the supervisor; AC1's wrong program stops them all.
     await Promise.all(this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host').map((t) => this.terminals.stop(t).catch(() => undefined)));
     this.terminals.close();
-    if (failed.length) throw new AggregateError(failed, 'not every package stopped as the host closed');
   }
 }
 

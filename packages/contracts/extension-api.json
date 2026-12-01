@@ -1043,7 +1043,7 @@
     "tracking": "#366",
     "preview_since": "R1",
     "decide_by": "R4",
-    "digest": "d1:867ba9b60a91e097afdb8ecb28794259d5f1bfa59f66065c0ede01b825b56ea0",
+    "digest": "d1:bce699b0e78cc181b10023b01558d31b7c709cfd707fe5fd9fb8d6601f62780d",
     "params": {
       "type": "object",
       "properties": {
@@ -1074,6 +1074,10 @@
         "deadline": {
           "type": "integer",
           "minimum": 1
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
         }
       },
       "required": [
@@ -1081,6 +1085,38 @@
         "inputs",
         "budget",
         "deadline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.registerModel",
+    "variants": null,
+    "since": "R3",
+    "stability": "preview",
+    "tracking": "#1944",
+    "preview_since": "R3",
+    "decide_by": "R6",
+    "digest": "d1:2a364534c66e7f31b4f6ce33c33e6b8c3ac9ae640677de215b40fe9ae97b6a2d",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^http://[^\\s/]+(/[^\\s]*)?$"
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "endpoint"
       ],
       "additionalProperties": false
     }
