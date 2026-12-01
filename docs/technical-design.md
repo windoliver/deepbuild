@@ -1638,7 +1638,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 
 #### Render-back
 
-**What it is, and its shape:** `deep_show` and `deep show --check --snap` return a document's issues, its audit and snapshots or contact sheets to the agent, as evidence it reads by reference. Diagnostic modes, from lighting only and overdraw to a skeleton, lights and cameras, bounds, physics shapes and a UV checker, draw the same frame for the agent to look at, never as evidence or proof.
+**What it is, and its shape:** `deep_show` and `deep show --check --snap` return a document's issues, its audit and snapshots or contact sheets to the agent, as evidence it reads by reference. Diagnostic modes, from lighting only and overdraw to a skeleton, lights and cameras, bounds, physics shapes and a UV checker, draw the same frame for the agent to look at, never as evidence or proof. Atlas cells draws a tile set's atlas in place of the frame, each cell with the number a row's `tile` names it by.
 
 **It can never:** Count as proof for any claim
 
