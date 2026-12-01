@@ -1,4 +1,4 @@
-# 0048: Flow diagrams: where a band is drawn, what a flow graph hands the sankey layout, and how the pack's rules read a graph
+# 0049: Flow diagrams: where a band is drawn, what a flow graph hands the sankey layout, and how the pack's rules read a graph
 
 Status: accepted (#915). The design states the `sankey` layout, `flow`, `mode: band` and `flow.balance` in Graph and layout memory `graph@1`, `layout@1` (`docs/canvas-primitives.md`), and the suite's surface is in `tests/acceptance/915/README.md`. The decisions below are the ones written nowhere else.
 

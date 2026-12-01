@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::scene::{Scene, Shape};
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
 const SOURCE: &str = include_str!("sway.wgsl");
@@ -214,7 +215,7 @@ impl Sways {
                     label: Some("scene3d sway"),
                     timestamp_writes: None,
                 });
-                pass.set_pipeline(pipeline);
+                pass.uses(pipeline);
                 for (bind, vertices) in moving {
                     pass.set_bind_group(0, &bind, &[]);
                     pass.dispatch_workgroups(vertices.div_ceil(WORKGROUP).max(1), 1, 1);

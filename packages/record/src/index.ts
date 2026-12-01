@@ -294,6 +294,7 @@ function versionsOf(entries: readonly SchemaEntry[], into: Map<string, number[]>
 }
 /** Published versions generated from the schemas at build: one small read, with no work deferred to a hook. */
 let published: ReadonlyMap<string, number[]> | undefined;
+let fold: string | undefined;
 /** A string cut to at most `max` UTF-16 units without splitting a surrogate pair. */
 function cut(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -375,6 +376,7 @@ class SqliteRecord implements RecordStore {
   private indexing: Promise<void> = Promise.resolve();
   /** The first projection an older version made with other columns, when one had: the open replays the log before any read. */
   readonly stale: string | undefined;
+  readonly refold: boolean;
 
   constructor(private readonly options: RecordOptions, backend: Backend) {
     this.backend = backend;
@@ -396,6 +398,11 @@ class SqliteRecord implements RecordStore {
     this.db.exec(DDL);
     this.projector = new Projector(this.db, options.plant);
     this.stale = this.projector.ensure();
+    fold ??= (JSON.parse(readFileSync(new URL('../dist/fold.json', import.meta.url), 'utf8')) as { digest: string }).digest;
+    const folded = (this.db.prepare("SELECT value FROM meta WHERE key = 'fold'").get() as { value: string } | undefined)?.value;
+    const empty = this.db.prepare('SELECT 1 FROM events LIMIT 1').get() === undefined;
+    this.refold = this.stale === undefined && folded !== fold && !empty;
+    if (empty && folded !== fold) this.db.prepare("INSERT INTO meta (key, value) VALUES ('fold', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(fold);
     const extra = options.schemas ?? [];
     this.registry = registry([...listSchemas(), ...extra]);
     published ??= new Map(JSON.parse(readFileSync(new URL('../dist/versions.json', import.meta.url), 'utf8')) as [string, number[]][]);
@@ -965,7 +972,7 @@ class SqliteRecord implements RecordStore {
   }
 
   /**
-   * The open's rebuild, for a projection whose columns differ (#3544). `replaying` hears how far it is, and it leaves
+   * The open's rebuild, for a projection whose columns differ (#3544) or a fold whose digest does (#1591). `replaying` hears how far it is, and it leaves
    * one reading in `meta`, inside its one commit: the table, the events replayed and the time it took.
    */
   async rebuildStale(): Promise<void> {
@@ -975,7 +982,7 @@ class SqliteRecord implements RecordStore {
     await this.replay((replayed) => replaying?.({ replayed, events }), (replayed) => {
       replaying?.({ replayed, events });
       const kept = JSON.parse((this.stmt("SELECT value FROM meta WHERE key = 'rebuilds'").get() as { value: string } | undefined)?.value ?? '[]') as unknown[];
-      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale, events: replayed, ms: now() - began }]));
+      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale ?? null, ...(this.refold ? { fold: true } : {}), events: replayed, ms: now() - began }]));
     });
     replaying?.();
   }
@@ -1007,6 +1014,7 @@ class SqliteRecord implements RecordStore {
           if (rows.length < REPLAY_PAGE) break;
         }
         done?.(replayed);
+        this.stmt("INSERT INTO meta (key, value) VALUES ('fold', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(fold);
       });
     } finally {
       this.projector.forget();
@@ -1260,7 +1268,7 @@ export async function openRecord(options: RecordOptions): Promise<RecordStore> {
   if (!isBackend(storage)) throw new RecordError('storage', `storage ${storage.name} is not one the record can write through`);
   const record = new SqliteRecord(options, storage);
   // A projection remade with new columns is filled again from the log, before recovery reads the tables.
-  if (record.stale) await record.rebuildStale();
+  if (record.stale || record.refold) await record.rebuildStale();
   record.start();
   return record;
 }

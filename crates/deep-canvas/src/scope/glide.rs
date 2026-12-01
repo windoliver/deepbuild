@@ -1,0 +1,143 @@
+use serde_json::Value;
+
+use super::{targets, Bounds, Event, Scope};
+use crate::camera::{add, ease_in_out_cubic, scale, sub, Projector, Vec3, FLICKS_PER_SECOND};
+
+#[derive(Clone, Copy, Debug)]
+struct Eased {
+    from: Vec3,
+    to: Vec3,
+    start: i64,
+    span: i64,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Glide {
+    at: i64,
+    rest: Option<[f64; 2]>,
+    held: bool,
+    away: bool,
+    eased: Option<Eased>,
+}
+
+fn side(at: f64, size: f64, margin: f64) -> f64 {
+    match (at <= margin, at >= size - margin) {
+        (true, false) => -1.0,
+        (false, true) => 1.0,
+        (true, true) if at < size - at => -1.0,
+        (true, true) if at > size - at => 1.0,
+        _ => 0.0,
+    }
+}
+
+impl Scope {
+    fn drawn_bounds(&self, doc: &Value) -> Option<[Vec3; 2]> {
+        let boxes = targets(doc, self.rig.flat)
+            .into_iter()
+            .filter_map(|target| match target.bounds {
+                Bounds::Rect([x, y, w, h]) => Some([[x, y, 0.0], [x + w, y + h, 0.0]]),
+                bounds => bounds
+                    .box3()
+                    .map(|(centre, half)| [sub(centre, half), add(centre, half)]),
+            });
+        crate::draw::union(boxes)
+    }
+
+    fn held_in(&mut self, doc: &Value, before: Vec3) {
+        let user = self.spec.user;
+        let Some([low, high]) = self.drawn_bounds(doc).filter(|_| user.pan_bounds_content) else {
+            return;
+        };
+        let target = self.spec.target;
+        for axis in 0..3 {
+            let margin = (high[axis] - low[axis]) * user.pan_margin;
+            let was = target[axis] + before[axis];
+            let at = (target[axis] + self.offsets.pan[axis]).clamp(
+                (low[axis] - margin).min(was),
+                (high[axis] + margin).max(was),
+            );
+            self.offsets.pan[axis] = at - target[axis];
+        }
+    }
+
+    fn edge(&self) -> Option<(f64, f64, f64)> {
+        let edge = self.spec.user.pan_edge.filter(|edge| edge.rate > 0.0)?;
+        let free = !self.glide.away && !self.glide.held;
+        let at = self.glide.rest.filter(|_| free)?;
+        let rect = self.rect();
+        let (dx, dy) = (
+            side(at[0] - rect[0], rect[2], edge.margin),
+            side(at[1] - rect[1], rect[3], edge.margin),
+        );
+        (dx != 0.0 || dy != 0.0).then_some((dx, dy, edge.rate))
+    }
+
+    pub fn page_point(&self, at: [f64; 2]) -> Option<[f64; 2]> {
+        self.rig.flat.then(|| self.content(at, &self.offsets))
+    }
+
+    pub fn gliding(&self) -> bool {
+        self.glide.eased.is_some() || self.edge().is_some()
+    }
+
+    pub fn settle(&mut self, doc: &Value, t: i64) {
+        let seconds = (t - self.glide.at) as f64 / FLICKS_PER_SECOND as f64;
+        self.glide.at = t;
+        if self.press.as_ref().is_some_and(|press| press.dragging) {
+            self.glide.eased = None;
+        }
+        let shown = self.offsets.pan;
+        if let Some((dx, dy, rate)) = self.edge() {
+            self.glide.eased = None;
+            let rect = self.rect();
+            let view = Projector::new(&self.pose(), [rect[2], rect[3]], [rect[2], rect[3]]);
+            let step = rate * view.pose().view_width * seconds.max(0.0);
+            self.offsets.pan = add(shown, view.screen_step(dx * step, dy * step));
+            self.held_in(doc, shown);
+        } else if let Some(eased) = self.glide.eased {
+            let share = ease_in_out_cubic((t - eased.start) as f64 / eased.span as f64);
+            self.offsets.pan = add(eased.from, scale(sub(eased.to, eased.from), share));
+            if share >= 1.0 {
+                (self.offsets.pan, self.glide.eased) = (eased.to, None);
+            }
+            self.held_in(doc, shown);
+        }
+    }
+
+    pub fn goto(&mut self, doc: &Value, point: Vec3, ease: f64, t: i64, cut: bool) {
+        self.settle(doc, t);
+        let from = self.offsets.pan;
+        self.offsets.pan = sub(point, self.spec.target);
+        self.held_in(doc, from);
+        let eased = Eased {
+            from,
+            to: self.offsets.pan,
+            start: t,
+            span: (ease * FLICKS_PER_SECOND as f64) as i64,
+        };
+        self.glide.eased = (!cut && eased.span > 0).then_some(eased);
+        if self.glide.eased.is_some() {
+            self.offsets.pan = from;
+        }
+    }
+
+    pub fn pointed(&mut self, event: &Event, t: i64) {
+        let panning = self.edge().is_some();
+        match event {
+            Event::Down { .. } => (self.glide.held, self.glide.rest) = (true, None),
+            Event::Up(_) => self.glide.held = false,
+            Event::Move(at) if !self.glide.held && !self.glide.away => self.glide.rest = Some(*at),
+            _ => return,
+        }
+        if !panning {
+            self.glide.at = t;
+        }
+    }
+
+    pub fn window_active(&mut self, active: bool) {
+        self.glide.away = !active;
+        if !active {
+            self.glide.rest = None;
+        }
+    }
+}

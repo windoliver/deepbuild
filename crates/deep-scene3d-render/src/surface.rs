@@ -9,6 +9,7 @@ use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
 use crate::{bind_group, buffer_entry, pipeline, target};
+use deep_gpu::degradations::Pipelined as _;
 
 pub const UPSCALE_PASS: &str = "surface.upscale";
 pub const SHARPEN_PASS: &str = "surface.sharpen";
@@ -434,7 +435,7 @@ impl Step {
                             end_of_pass_write_index: t.end_of_pass_write_index,
                         }),
                     });
-                    pass.set_pipeline(p);
+                    pass.uses(p);
                     pass.set_bind_group(0, self.groups[0].as_ref(), &[]);
                     pass.set_bind_group(1, out, &[]);
                     for _ in 0..self.reps {
@@ -462,7 +463,7 @@ impl Step {
                 timestamp_writes: timestamps,
                 ..Default::default()
             });
-            pass.set_pipeline(pipeline);
+            pass.uses(pipeline);
             if self.blend {
                 pass.set_blend_constant(wgpu::Color {
                     r: 0.5,

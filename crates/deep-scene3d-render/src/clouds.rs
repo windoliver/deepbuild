@@ -3,6 +3,7 @@
 //! the set's layer draws that buffer with the point pipeline, in place of the one record the CPU
 //! would write for the item.
 
+use deep_gpu::degradations::Pipelined as _;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
@@ -28,7 +29,7 @@ pub(crate) fn draw<'a>(
     let Some(pipeline) = pipeline.filter(|_| !sets.is_empty()) else {
         return;
     };
-    enc.set_pipeline(pipeline);
+    enc.uses(pipeline);
     for (buffer, count) in sets {
         enc.set_vertex_buffer(0, buffer.slice(..));
         enc.draw(0..6, 0..*count);
