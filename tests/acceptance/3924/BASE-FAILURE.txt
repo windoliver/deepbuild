@@ -1,7 +1,7 @@
 Base run of tests/acceptance/3924/ at 817b01e1a (parent eeb6c1eef = origin/main, no fix), Spark unit i3924a, 2026-12-01T03:36Z.
 npm ci, workspace build, cargo build --locked -p deep-hook, tsc of the suite: all exit 0. vitest exit 1:
 
- RUN  v5.0.5 /home/jing/runs/i3924a/repo
+ RUN  v5.0.5 ~/runs/i3924a/repo
  ❯ tests/acceptance/3924/feed.test.ts (3 tests | 1 failed) 3243ms
    × #3924.39841d6f a consumer handed a stream event that a power cut then dropped is told to read a fresh snapshot when it subscribes again after its cursor, unless it was never handed one 1142ms
    ✓ #3924.39841d6f control: after a power cut a consumer whose cursor is an event the reopened record holds subscribes again as before and is sent the session's next event once it is durable 1039ms

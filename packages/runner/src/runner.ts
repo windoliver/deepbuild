@@ -1080,16 +1080,15 @@ class LocalRunner implements Runner {
   }
   /** A quiet job is stopped only once the platform reports neither CPU nor disk use by it for the whole timeout. */
   private watchQuiet(job: Job, ms: number): void {
-    let last: string | undefined;
+    let last: { cpu: string; at: number } | undefined;
     const t = setInterval(() => {
       if (job.rec.state !== 'running' || job.resultAt) { clearInterval(t); return; }
       if (Date.now() - job.outputAt < ms) { last = undefined; return; }
       void groupCpu(job.rec.pgid!).then((now) => {
         // Unknown samples break the idle interval; two failed OS reads never stop a healthy job.
         if (now === null) { last = undefined; return; }
-        if (last !== undefined && now === last) { clearInterval(t); void this.stop(job, 'timed_out'); }
-        last = now;
-        job.outputAt = Date.now() - ms + Math.min(ms, 1000);
+        if (last?.cpu !== now) last = { cpu: now, at: Date.now() };
+        else if (Date.now() - last.at >= ms) { clearInterval(t); void this.stop(job, 'timed_out'); }
       });
     }, Math.min(ms, 1000));
     t.unref();

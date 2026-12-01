@@ -494,3 +494,35 @@ pub(crate) fn copy_fit(form: &Value) -> (Vec<Issue>, f64) {
 }
 
 pub(crate) use deep_play::logic::raised_at;
+
+static SUMS_IN_FINISH_ORDER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn started(mut args: Vec<String>) -> Vec<String> {
+    use deep_canvas::schedule::fixed_blocks::SUMS_IN_FINISH_ORDER as NAME;
+    let mut at = 1;
+    while at + 1 < args.len() {
+        let (flag, value) = (args[at].as_str(), args[at + 1].as_str());
+        if flag == "--verdict" {
+            let Some(verdict) = deep_logic::world::step_blocks::Form::named(value) else {
+                println!("{}", crate::bad_input());
+                std::process::exit(2);
+            };
+            deep_logic::world::step_blocks::answer_as(verdict);
+        } else if flag == "--planted" && value == NAME {
+            SUMS_IN_FINISH_ORDER.store(true, std::sync::atomic::Ordering::Relaxed);
+        } else {
+            at += 2;
+            continue;
+        }
+        args.drain(at..at + 2);
+    }
+    args
+}
+
+pub(crate) fn planted_module(given: Option<String>) -> Option<String> {
+    let planted = SUMS_IN_FINISH_ORDER.load(std::sync::atomic::Ordering::Relaxed);
+    given.or_else(|| {
+        planted.then(|| deep_canvas::schedule::fixed_blocks::SUMS_IN_FINISH_ORDER.to_string())
+    })
+}
