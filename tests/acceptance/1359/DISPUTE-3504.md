@@ -26,5 +26,6 @@ The redraft, run by the implementer on 2026-12-01, each once:
   each naming it (`~/.claude.json's mcpServers.deepbuild must run deep-hook; it runs {"command":"<prefix>/homebrew/opt/node/bin/node",…`,
   and the same for `Codex's ~/.codex/config.toml [mcp_servers.deep]`); the login service half passed.
 
-The redraft keeps the ID `#1359.bb7ffee5`, as asked. The amended criterion's own text hashes to `#1359.137e92eb` by
-`criterionId` (`scripts/proof-change.mjs`), so which ID the file carries is for the owner to settle at the swap.
+The redraft carries the amended criterion's ID, `#1359.137e92eb` (its text hashed by `criterionId` in
+`scripts/proof-change.mjs`), in place of `#1359.bb7ffee5`: updated by the coordinator, owner-approved amendment
+2026-12-01. `scripts/lanes-lists.mjs` swaps this file for the redraft and runs it by hand.

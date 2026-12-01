@@ -5,7 +5,7 @@ import { NODE, SECOND, cleanup, needBuild, serviceProgram, setUp, shown, tempDir
 
 afterAll(cleanup, 60 * SECOND);
 
-const ID = '#1359.bb7ffee5';
+const ID = '#1359.137e92eb';
 const CLAUDE_ENTRY = "~/.claude.json's mcpServers.deepbuild";
 const CODEX_ENTRY = "Codex's ~/.codex/config.toml [mcp_servers.deep]";
 
