@@ -15,6 +15,7 @@ function runFor(command: string, args: readonly string[], timeoutMs: number): Pr
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (d: string) => { stdout = (stdout + d).slice(-20_000); });
     child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr = (stderr + d).slice(-20_000); });
+    // deadline: it only ends a hung build at timeoutMs, which then reads BLOCKED; the close event is the wait
     const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { return; } }, timeoutMs);
     child.on('error', (e) => { stderr += `\n[spawn failed: ${e.message}]`; });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });

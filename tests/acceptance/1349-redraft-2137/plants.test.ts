@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  agentCalls, approve, cards, closedEarly, closeWorlds, CRITERION, events, firstLaunch, hubAnswers, installEventFailures, installOnScreen, MIN,
-  mustName, named, openWorld, PLANT, pressSetUp, pressSignIn, refusedCalls, send, signIn, signInTasks, sleep, TRIP, tripAnswer, waitFor,
+  agentCalls, approve, cards, closedEarly, closeWorlds, closing, CRITERION, events, firstLaunch, hubAnswers, installEventFailures, installOnScreen, MIN,
+  mustName, named, openWorld, PLANT, pressSetUp, pressSignIn, refusedCalls, send, signIn, signInTasks, TRIP, tripAnswer, waitFor,
 } from '../1349/helpers.ts';
 import { gitSubcommand, plantedRuntime } from './helpers.ts';
 
@@ -30,14 +30,16 @@ describe(`${named(2)} ${CRITERION[2]} (the build that needs a system git)`, () =
         shown.push(answered.stdout, answered.stderr);
         await waitFor(async () => refusedCalls(w).length > 0 || (await events(w)).some((e) => e.kind === 'workspace.created' && e.log_pos > sent.since), 3 * MIN);
       }
-      await sleep(10_000);
     }
-    if (existsSync(join(w.root, 'control.token'))) shown.push(...(await events(w).catch(() => [])).map((e) => JSON.stringify(e.data)));
-    const calls = refusedCalls(w).filter((c) => c.startsWith('git '));
+    const gitCalls = (): string[] => refusedCalls(w).filter((c) => c.startsWith('git '));
+    const naming = (call: string): RegExp => new RegExp(`\\bgit\\b[^\\n]{0,120}\\b${gitSubcommand(call) ?? 'git'}\\b`);
+    const recorded = async (): Promise<string[]> => (existsSync(join(w.root, 'control.token')) ? (await events(w).catch(() => [])).map((e) => JSON.stringify(e.data)) : []);
+    await waitFor(async () => { const first = gitCalls()[0]; return first !== undefined && [...shown, ...await recorded()].some((t) => naming(first).test(t)); }, 2 * MIN);
+    shown.push(...await recorded());
+    const calls = gitCalls();
     expect(calls.length, `with no shipped git, the work's first git call must reach the system's git and fail (the refusing stand-ins logged ${JSON.stringify(refusedCalls(w))})`).toBeGreaterThan(0);
     const sub = gitSubcommand(calls[0]!);
-    const naming = new RegExp(`\\bgit\\b[^\\n]{0,120}\\b${sub ?? 'git'}\\b`);
-    expect(shown.some((t) => naming.test(t)), `what DeepBuild showed (the screen, setup's stop, the box's and the answer's replies, the record) names the failed call, git ${sub}: ${JSON.stringify(shown.join(' | ').slice(-1500))}`).toBe(true);
+    expect(shown.some((t) => naming(calls[0]!).test(t)), `what DeepBuild showed (the screen, setup's stop, the box's and the answer's replies, the record) names the failed call, git ${sub}: ${JSON.stringify(shown.join(' | ').slice(-1500))}`).toBe(true);
   }, 180 * MIN);
 });
 
@@ -54,7 +56,7 @@ describe(`${named(6)} ${CRITERION[6]} (the planted hub, built in)`, () => {
     if (!task) throw Error('BLOCKED: the planted hub raised no sign-in task to close');
     await pressSignIn(w, `ask:${task.id}`);
     await waitFor(() => agentCalls(w).includes('auth login'), 15_000, 250);
-    await sleep(12_000);
+    await waitFor(async () => closing(await events(w), task), 12_000);
     mustName(PLANT.closesOnReturn, closedEarly(await events(w), task, undefined), [`ask:${task.id}`, 'claude auth status', 'not signed in']);
   }, 180 * MIN);
 });
