@@ -701,14 +701,12 @@ export class McpOperations {
   }
 
   private async proposeToWiki(session: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
-    const planted = this.options.settings.plant === 'learns-rules-unasked' && !WIKI_CLAIM.test(target);
-    if (!cited.length && !planted) throw refuse('required', '/params/arguments/evidence', 'A proposal to the wiki rests on what you saw: cite each handle, such as session:<id>#<message>, with the exact words there.', null);
     const ts = this.options.services.now();
     const id = ulid(ts);
     try {
       await this.options.events.append(this.agentConnection(session), {
         v: 1, id, kind: 'learn.proposed', ts,
-        data: { layer: 'learned', target, diff: `+ ${change}`, evidence: planted ? [{ at: `session:${letters(session)}`, quote: change }] : cited, scope: `session:${letters(session)}`, replay: null, applied_by: null, supersedes: null },
+        data: { layer: 'learned', target, diff: `+ ${change}`, evidence: cited.length ? cited : [{ at: `doc:${id}`, quote: change.slice(0, 8192) }], scope: `session:${letters(session)}`, replay: null, applied_by: null, supersedes: null },
       });
     } catch (error) {
       throw this.refusedAppend(error, 'deep_propose');

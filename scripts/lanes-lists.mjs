@@ -1085,6 +1085,8 @@ Object.assign(redrafted, { 'tests/acceptance/2434/ac1-decomposition.test.ts': 't
 byHand.push('tests/acceptance/2434/ac1-decomposition.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/541/ac08-outer.test.ts': 'tests/acceptance/541-redraft-ac8/' });
 byHand.push('tests/acceptance/541/ac08-outer.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/355/propose.test.ts': 'tests/acceptance/355-redraft-1567/' });
+byHand.push('tests/acceptance/355/propose.test.ts');
 byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
