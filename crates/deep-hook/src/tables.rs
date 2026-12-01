@@ -52,8 +52,16 @@ const TOOLS: &[(&str, &str, &str)] = &[
 const AGENTS: &[(&str, &str, &[&str])] = &[
     ("claude-code", "rewrite", &[]),
     ("codex", "deny", &[]),
-    ("grok", "claude-code", &["GROK_HOOK_EVENT", "GROK_SESSION_ID"]),
-    ("cursor", "claude-code", &["CURSOR_VERSION", "CURSOR_PROJECT_DIR"]),
+    (
+        "grok",
+        "claude-code",
+        &["GROK_HOOK_EVENT", "GROK_SESSION_ID"],
+    ),
+    (
+        "cursor",
+        "claude-code",
+        &["CURSOR_VERSION", "CURSOR_PROJECT_DIR"],
+    ),
 ];
 
 pub fn compiled_tools() -> Vec<(String, Reads)> {

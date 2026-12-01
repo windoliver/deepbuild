@@ -404,11 +404,19 @@ fn call(payload: &Value, rules: &Rules) -> Option<matcher::Call> {
     let tools = rules.tools();
     let (command, paths, read) = match tools.iter().find(|(t, _)| t == tool).map(|(_, r)| r) {
         Some(tables::Reads::Command(f)) => (at(f), Vec::new(), false),
-        Some(tables::Reads::Patch(f)) => (None, at(f).map(matcher::patched).unwrap_or_default(), false),
+        Some(tables::Reads::Patch(f)) => {
+            (None, at(f).map(matcher::patched).unwrap_or_default(), false)
+        }
         Some(tables::Reads::Path { field, reads, pi }) => (
             None,
             at(field)
-                .map(|p| if *pi { tool_paths::pi_path(p) } else { p.to_string() })
+                .map(|p| {
+                    if *pi {
+                        tool_paths::pi_path(p)
+                    } else {
+                        p.to_string()
+                    }
+                })
                 .into_iter()
                 .collect(),
             *reads,
@@ -1037,12 +1045,15 @@ fn forward(agent: &str, event: &str) -> ExitCode {
             Ordering::SeqCst,
         );
     }
-    // Who is calling, by the agents the hub listed (#1893): a hook other than PreToolUse reads them as it finds them,
-    // waiting on nothing, and one whose rules.json can't be read goes by the compiled ones.
+    // Who is calling, by the agents the hub listed (#1893). A hook other than PreToolUse waits on nothing: it reads
+    // them only from a rules.json that is a plain file, never one a read could hang on, and one whose rules.json can't
+    // be read goes by the compiled ones.
     let agents = match &rules {
         Ok(read) if ruling => read.agents(),
-        Err(_) => tables::compiled_agents(),
-        _ => self::rules().unwrap_or_default().agents(),
+        Ok(_) if fs::metadata(home().join("rules.json")).is_ok_and(|m| m.is_file()) => {
+            self::rules().unwrap_or_default().agents()
+        }
+        _ => tables::compiled_agents(),
     };
     let agent = tables::caller(agent, &agents);
     // Guards that can't be read may hold a call: it is denied, never let through unguarded. The hub decides only from
