@@ -24,6 +24,7 @@ use deep_contracts::{parse, parse_lossy, Contract, Value};
 
 use deep_hook::{matcher, reach};
 
+mod account;
 mod actions;
 mod cow;
 mod head;
@@ -1158,7 +1159,6 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .and_then(|p| heavy_call(p, &rules.tables, called.as_ref(), plant.as_deref()));
     let heavy_field = heavy::field(heavy.as_ref());
     let billing = session_start::session_start_fields(event);
-    // The commit the folder had checked out as the hook fired, which the hub reads the session's commits by (#1726).
     let head = head::head_field(event, current_cwd().as_deref());
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
@@ -1421,15 +1421,6 @@ fn unanswered() -> ! {
     }
 }
 
-/// The account Claude Code records beside your sign-in: `oauthAccount.accountUuid` in ~/.claude.json.
-fn account() -> Option<String> {
-    let text = fs::read_to_string(PathBuf::from(env::var_os("HOME")?).join(".claude.json")).ok()?;
-    match member(member(&parse(&text).ok()?, "oauthAccount")?, "accountUuid")? {
-        Value::String(id) if !id.is_empty() => Some(id.clone()),
-        _ => None,
-    }
-}
-
 /// How long the status line's sender waits for the hub's hello, and then for its answer.
 const SEND_BUDGET: Duration = Duration::from_secs(5);
 
@@ -1458,7 +1449,7 @@ fn statusline() -> ExitCode {
     let status = parse(&input).ok();
     if let (Some(limits), Some(account)) = (
         status.as_ref().and_then(|s| member(s, "rate_limits")),
-        account(),
+        account::account(),
     ) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
