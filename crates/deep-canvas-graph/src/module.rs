@@ -249,7 +249,10 @@ fn drawn(params: &Value) -> Value {
         }),
     );
     let paint = match flow {
-        Some(_) => json!({"fill": {"role": "accent"}}),
+        Some(_) => {
+            out.insert("ends".into(), json!({"start": "none", "end": "none"}));
+            json!({"fill": {"role": "accent"}, "stroke": {"role": "ink", "width": 1}})
+        }
         None => json!({"stroke": {"role": "ink", "width": 2}}),
     };
     out.insert("paint".into(), paint);
