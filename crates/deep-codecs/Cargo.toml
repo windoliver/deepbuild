@@ -36,3 +36,12 @@ deep-catalog = { path = "../deep-catalog" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
+
+# Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+[[test]]
+name = "acceptance_1414_helper_reply"
+path = "../../tests/acceptance/1414/helper_reply.rs"
+
+[[test]]
+name = "acceptance_1414_helper_waits"
+path = "../../tests/acceptance/1414/helper_waits.rs"
