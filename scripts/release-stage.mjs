@@ -139,7 +139,7 @@ const plantStandIn = (path, built) => {
   const names = exports.map((line) => /^export (?:async )?(?:function|const) (\w+)/.exec(line)?.[1] ?? fail(`${relative(pkg, path)} exports what its stand-in can't answer with nothing: ${line}`));
   return names.map((name) => `export const ${name} = () => undefined;\n`).join('');
 };
-for (const path of filesUnder(join(pkg, 'packages')).filter((p) => p.endsWith('.js'))) {
+for (const path of filesUnder(join(pkg, 'packages')).filter((p) => /\.[cm]?js$/.test(p))) {
   const built = readFileSync(path, 'utf8');
   const shipped = path.endsWith(`${sep}dist${sep}plant.js`) ? plantStandIn(path, built) : built.replace(/process\.env\.DEEP_[A-Z]+_PLANT\b/g, 'undefined');
   if (shipped !== built) writeFileSync(path, shipped);

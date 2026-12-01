@@ -8,7 +8,7 @@
 // report. `PASS api: ...`, `FAIL api: <crate or method>: <what>`, or `BLOCKED api: <tool> ...` and exit 3 when a tool is
 // missing or a run can't complete: never a PASS for what didn't run.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,7 +123,7 @@ const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1
 if (meta.error || meta.status !== 0) blocked(`cargo metadata could not list the workspace's crates: ${(meta.error?.message ?? meta.stderr ?? '').trim().split('\n')[0]}`);
 const CRATES = JSON.parse(meta.stdout).packages
   .filter((p) => (p.name === 'deep-canvas' || p.name.startsWith('deep-canvas-') || p.name === 'deep-hook') && p.targets.some((t) => t.kind.includes('lib')))
-  .map((p) => ({ name: p.name, lib: relative(root, p.targets.find((t) => t.kind.includes('lib')).src_path) }))
+  .map((p) => ({ name: p.name, lib: relative(realpathSync(root), p.targets.find((t) => t.kind.includes('lib')).src_path) }))
   .sort((a, b) => a.name.localeCompare(b.name));
 if (!CRATES.length) blocked(`cargo metadata names no deep-canvas library or deep-hook in ${root}`);
 const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
