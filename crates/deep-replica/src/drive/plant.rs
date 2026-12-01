@@ -84,6 +84,10 @@ pub enum Plant {
     /// A draw hashes its drawn step in place of its number (#552 criterion 5).
     DrawHashesStep,
     SidePosTakesVec3,
+    JumperCountsRise,
+    JumperAssumesRunSpeed,
+    JumperInPiece,
+    JumperJitterByStep,
 }
 
 impl Plant {
@@ -125,6 +129,10 @@ impl Plant {
             "alone-bits-from-secure" => Some(Plant::AloneBitsFromSecure),
             "draw-hashes-step" => Some(Plant::DrawHashesStep),
             "side-pos-takes-vec3" => Some(Plant::SidePosTakesVec3),
+            "jumper-counts-rise" => Some(Plant::JumperCountsRise),
+            "jumper-assumes-run-speed" => Some(Plant::JumperAssumesRunSpeed),
+            "jumper-in-piece" => Some(Plant::JumperInPiece),
+            "jumper-jitter-by-step" => Some(Plant::JumperJitterByStep),
             _ => None,
         }
     }

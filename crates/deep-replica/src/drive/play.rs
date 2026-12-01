@@ -131,6 +131,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             .then_some(secure_u64 as fn() -> u64),
         draw_hashes_step: plant == Some(Plant::DrawHashesStep),
         side_pos_takes_vec3: plant == Some(Plant::SidePosTakesVec3),
+        jumper: deep_logic::jumper::Plants {
+            counts_rise: plant == Some(Plant::JumperCountsRise),
+            assumes_run_speed: plant == Some(Plant::JumperAssumesRunSpeed),
+            jitter_by_step: plant == Some(Plant::JumperJitterByStep),
+        },
+        jumper_in_piece: plant == Some(Plant::JumperInPiece),
     };
     let asked: Vec<i64> = call
         .get("frames")

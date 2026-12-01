@@ -1,4 +1,4 @@
-# 0049: Camera goto, edge pan and mouse look
+# 0051: Camera goto, edge pan and mouse look
 
 Status: accepted (#543). The design gives the fields and semantics (canvas primitives: Camera `camera@1`: goto and edge pan; Control: actions, key repeat and gamepads; Input router, focus and gesture serial; Control: kinds as a registry). These are the choices it leaves open, each with the symbol that holds it.
 

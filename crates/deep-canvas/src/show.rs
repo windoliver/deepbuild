@@ -208,7 +208,7 @@ impl Diff {
 }
 
 /// The entries of `doc`'s maps keyed by ID (items first) that `owns` gives a writer, by map.
-fn held<'a>(
+pub(crate) fn held<'a>(
     doc: &'a Value,
     owns: &dyn Fn(&str, &str, &Value) -> bool,
 ) -> BTreeMap<&'static str, BTreeMap<&'a str, &'a Value>> {

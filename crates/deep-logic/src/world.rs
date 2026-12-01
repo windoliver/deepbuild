@@ -193,7 +193,8 @@ impl Record {
                     .into_iter()
                     .flatten()
                 {
-                    let mut r = json!({"step": k, "t": k * item.step});
+                    let offset = row.get("offset").and_then(Value::as_i64).unwrap_or(0);
+                    let mut r = json!({"step": k, "t": k * item.step + offset});
                     if let (Some(o), Some(fields)) = (r.as_object_mut(), row.as_object()) {
                         o.extend(fields.clone());
                     }
@@ -319,6 +320,20 @@ pub(crate) struct Live {
 
 /// The rows a step emitted, in list order: each its kind's index and its bytes.
 type Rows = Vec<(usize, Vec<u8>)>;
+
+enum Unfit {
+    Count(String, u32),
+    Offset(String, u32),
+}
+
+impl Unfit {
+    fn named(self) -> Value {
+        match self {
+            Unfit::Count(kind, count) => json!({"occurrence": kind, "count": count}),
+            Unfit::Offset(kind, offset) => json!({"occurrence": kind, "row_offset": offset}),
+        }
+    }
+}
 
 impl Stored {
     fn bytes(&self) -> u64 {
@@ -748,18 +763,28 @@ fn walled(item: &Item, arrays: &mut [u8]) {
 /// The rows a step wrote to the item's emit region, each kind's in declaration order and sorted by
 /// (a, b) with ties in the order the program wrote them; or the first kind whose count passes its
 /// `max_per_step`, and the count.
-fn emitted(item: &Item, memory: &[u8], planted: &Planted) -> Result<Rows, (String, u32)> {
+fn emitted(item: &Item, memory: &[u8], planted: &Planted) -> Result<Rows, Unfit> {
     let mut rows = Vec::new();
     let mut at = item.emits_at as usize;
     for (j, e) in item.emits.iter().enumerate() {
         let count = u32::from_le_bytes(memory[at..at + 4].try_into().expect("4 bytes"));
         if count > e.max && !planted.occurrences_keep_cap {
-            return Err((e.kind.clone(), count));
+            return Err(Unfit::Count(e.kind.clone(), count));
         }
         let size = e.row() as usize;
         let mut kind: Vec<Vec<u8>> = (0..count.min(e.max) as usize)
             .map(|r| memory[at + 4 + r * size..][..size].to_vec())
             .collect();
+        for row in &mut kind {
+            let late = e.offset_of(row).filter(|o| i64::from(*o) >= item.step);
+            if planted.occurrences_drop_offset && e.offset {
+                row[8..12].fill(0);
+            } else if let (Some(_), true) = (late, planted.occurrence_offset_clamped) {
+                row[8..12].copy_from_slice(&((item.step - 1) as u32).to_le_bytes());
+            } else if let Some(offset) = late {
+                return Err(Unfit::Offset(e.kind.clone(), offset));
+            }
+        }
         let pair = |r: &Vec<u8>| {
             (
                 u32::from_le_bytes(r[..4].try_into().expect("4 bytes")),

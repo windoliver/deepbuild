@@ -1621,6 +1621,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 - snapping, guides and gestures produce patches;
 - a whole revision through `deep_show` names every item it removes, or it's refused with `unintended_removal`, and its reply lists what changed and what didn't;
 - a change you asked for by pointing stays inside your selection, or it's refused with `outside_selection`;
+- a change you asked for in words stays inside what its definition names, or its `document.changes` check fails with `document.changed_outside` and a fix that puts each entry back;
 - a patch refused with `not_your_layer` leaves a suggestion on your item, which only your gesture applies;
 - undo is by writer.
 
@@ -1638,7 +1639,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 
 #### Render-back
 
-**What it is, and its shape:** `deep_show` and `deep show --check --snap` return a document's issues, its audit and snapshots or contact sheets to the agent, as evidence it reads by reference. Diagnostic modes, from lighting only and overdraw to a skeleton, lights and cameras, bounds, physics shapes and a UV checker, draw the same frame for the agent to look at, never as evidence or proof.
+**What it is, and its shape:** `deep_show` and `deep show --check --snap` return a document's issues, its audit and snapshots or contact sheets to the agent, as evidence it reads by reference. Diagnostic modes, from lighting only and overdraw to a skeleton, lights and cameras, bounds, physics shapes and a UV checker, draw the same frame for the agent to look at, never as evidence or proof. Atlas cells draws a tile set's atlas in place of the frame, each cell with the number a row's `tile` names it by.
 
 **It can never:** Count as proof for any claim
 
@@ -1651,6 +1652,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 - validation;
 - the geometry audit;
 - determinism by hash;
+- what a revision changed since its task opened, held to the items the definition names, with the first path that differs for each changed entry;
 - physics queries over a bake: a value at an occurrence, the count and order of occurrences, and ray, sweep and overlap probes;
 - navigation: every declared goal reachable from every declared start on a navigation graph, by the check's own search, and no stored path crossing blocked space;
 - logic checks: seeking against playing by hash, on one machine, across machines and in the web player, budgets for fuel, memory and stack, and a trap reported with its step, the inputs that step read and where it stopped; saves an earlier program wrote, opened under the new one by the state layout they bind;
@@ -3061,7 +3063,7 @@ One question is yours, only if you want it. Every other question is decided belo
 | Where extension actions are served | From a second server entry, `deep-actions`, with one tool to find actions and one to call them, so a bad schema can't hide `deep_ask`. R2. | Clients stop dropping every tool when one schema fails |
 | Open asks per session | Five, drafted at setup like the deadlines. Past that, a session's asks fold into one exception you answer in bulk, use to pause the session, or leave to the defaults. R1. | The dogfood week shows sessions that need more than five open asks at once |
 | Where a consumer resumes | From `log_pos`, the event's position in the event log, which the hub assigns at append: it only grows and is never reused, and it's apart from an event's ID and its `seq`, which keep their meanings. Every frame carries it, every read returns the one it reflects, and a consumer that sees a gap refetches. R1. | The record is ever written by more than one hub |
-| What an agent's revision may change | A whole revision names every item it removes, or it's refused with `unintended_removal`. A change you ask for by pointing may touch only what you selected and what derives from it, or it's refused with `outside_selection`. A refused patch to your own item becomes a suggestion you accept or leave, never an ask. A change you accept, or a put back, is written as you, so those items become yours. R1 for removals; R6 for the selection's bound, suggestions and put back. | A case needs an agent to restructure a document you pointed at, beyond what you selected |
+| What an agent's revision may change | A whole revision names every item it removes, or it's refused with `unintended_removal`. A change you ask for by pointing may touch only what you selected and what derives from it, or it's refused with `outside_selection`. A change you ask for in words may touch only what its definition names (#3224): the definition's `document.changes` requirement holds what the agent's layers changed since the task opened to the items your words name, an entry changed outside them fails with `document.changed_outside` and a fix that puts it back, and words that name no item leave the whole document open. A refused patch to your own item becomes a suggestion you accept or leave, never an ask. A change you accept, or a put back, is written as you, so those items become yours. R1 for removals; R6 for the selection's bound, the definition's bound, suggestions and put back. | A case needs an agent to restructure a document you pointed at or named in words, beyond what you selected or named |
 | When a note closes | A note you pin to an item closes when a later revision changed that item and the document's checks pass, or when you close it. An agent's word never closes it, and an agent can't edit it. R2. | A kind of note needs a judgement no check can make; then it stays open for you |
 | What an answer authorizes | Only its `decision`: allow, deny or none, declared on each option and set by the trusted path from the one you chose. Adapters map only that; labels and your words never authorize. A link an agent writes shows as plain text with its host; a sign-in names a provider or a secret, and the trusted path supplies where to go. R1. | An agent's permission reply needs more than allow or deny |
 | What changed, for actions and schedules | Only what the hub recorded. An extension action's or a schedule run's outcome comes from the change it reported, a missing report is unverified, and the return card puts no-ops and unverified changes above the agent's text. R2. | A source can't report what it changed at all; then its runs stay unverified, never passed |

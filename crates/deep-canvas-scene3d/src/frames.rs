@@ -126,7 +126,8 @@ impl Frames {
         let moving = !look.motifs.is_empty() && map.get("motif_slots").is_some();
         let fast = (!moving)
             .then(|| fast_path(map, &program, &scene))
-            .flatten();
+            .flatten()
+            .filter(|_| look.print.is_identity());
         let mut bounds = Vec::with_capacity(scene.layers.iter().map(|l| l.solids.len() * 8).sum());
         for l in &scene.layers {
             for s in &l.solids {
@@ -370,6 +371,8 @@ fn fast_path(map: &Map<String, Value>, program: &Program, scene: &Scene) -> Opti
         || scene.exposure.is_some()
         || !scene.lights.is_empty()
         || !scene.others.is_empty()
+        || scene.water.is_some()
+        || scene.layers.iter().any(|l| !l.puffs.is_empty())
         // A builder's solid isn't a unit mesh its size scales (#420).
         || scene.layers.iter().any(|l| l.solids.iter().any(|s| s.mesh.is_some()))
         || scene

@@ -12,7 +12,7 @@ export interface Judged { name: string; at: (values: Record<string, unknown[]>, 
 
 /** How far a measure moved between two of its values: a number's difference, a position's straight-line distance. */
 export function moved(a: unknown, b: unknown): number {
-  const xs = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number) : [Number(v)]);
+  const xs = (v: unknown): number[] => (Array.isArray(v) ? v.flat(Infinity).map(Number) : [Number(v)]);
   const [p, q] = [xs(a), xs(b)];
   return Math.sqrt(p.reduce((s, x, i) => s + (x - (q[i] ?? 0)) ** 2, 0));
 }

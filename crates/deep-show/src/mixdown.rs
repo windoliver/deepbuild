@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 pub(crate) type Decoded = (i64, usize, Vec<f32>, Option<(i64, i64)>);
 
 use crate::evidence;
-use crate::hub::{Hub, Planted};
+use crate::hub::{Hub, Planted, Scenario};
 use crate::refused;
 use crate::spawn;
 
@@ -165,7 +165,9 @@ pub fn float_wav(samples: &[f32], channels: u16, rate: i64) -> Vec<u8> {
 }
 
 /// The mix's planted wrong programs, from the scenario's; `live` plants the live mixer's too.
-pub fn planted_of(p: Option<Planted>, live: bool) -> MixPlanted {
+pub fn planted_of(scenario: &Scenario, live: bool) -> MixPlanted {
+    let p = scenario.planted;
+    let module = |name: &str| scenario.module_planted.as_deref() == Some(name);
     MixPlanted {
         restores_without_tail: p == Some(Planted::ReverbRestoresWithoutTail),
         ring_drops_oldest: p == Some(Planted::RingDropsOldest),
@@ -173,26 +175,29 @@ pub fn planted_of(p: Option<Planted>, live: bool) -> MixPlanted {
         inverse_only: p == Some(Planted::EmitterAlwaysInverse),
         cone_reversed: p == Some(Planted::ConeSignReversed),
         // #1818's live in the media module's list, planted for the whole run.
-        limiter_sample_peaks: deep_canvas_media::planted("limiter_holds_sample_peaks"),
-        hard_knee: deep_canvas_media::planted("compressor_hard_knee"),
-        no_latency_compensation: deep_canvas_media::planted("mix_without_latency_compensation")
-            || deep_canvas_media::planted("limiter_lookahead_uncompensated"),
-        pitch_ignores_semitones: deep_canvas_media::planted("pitch_ignores_semitones"),
-        sends_tap_post: deep_canvas_media::planted("send_always_post"),
-        delay_empties_at_seek: deep_canvas_media::planted("delay_empties_line_at_seek"),
-        synth_around_master: deep_canvas_media::planted("synth_bypasses_master"),
-        synth_grid_at_seek: deep_canvas_media::planted("synth_grid_from_seek"),
-        synth_ring_drops_oldest: deep_canvas_media::planted("synth_ring_drops_oldest"),
+        limiter_sample_peaks: module("limiter_holds_sample_peaks"),
+        hard_knee: module("compressor_hard_knee"),
+        no_latency_compensation: module("mix_without_latency_compensation")
+            || module("limiter_lookahead_uncompensated"),
+        pitch_ignores_semitones: module("pitch_ignores_semitones"),
+        sends_tap_post: module("send_always_post"),
+        delay_empties_at_seek: module("delay_empties_line_at_seek"),
+        synth_around_master: module("synth_bypasses_master"),
+        synth_grid_at_seek: module("synth_grid_from_seek"),
+        synth_ring_drops_oldest: module("synth_ring_drops_oldest"),
         // #204's export plant is set by the export alone.
         synth_block_64: false,
+        air_cutoff_linear_in_hertz: module("air_cutoff_linear_in_hz"),
+        air_dulls_behind: module("air_dulls_voice_behind"),
+        air_restarts_at_seek: module("air_filter_restarts_at_seek"),
     }
 }
 
 /// #204: an export's mix plants: the mix's, and the export that renders its synths on 64-sample blocks.
-pub fn export_planted(p: Option<Planted>) -> MixPlanted {
+pub fn export_planted(scenario: &Scenario) -> MixPlanted {
     MixPlanted {
-        synth_block_64: deep_canvas_media::planted("export_synth_block_64"),
-        ..planted_of(p, false)
+        synth_block_64: scenario.module_planted.as_deref() == Some("export_synth_block_64"),
+        ..planted_of(scenario, false)
     }
 }
 
@@ -347,14 +352,17 @@ impl Hub<'_> {
             let mut form = d.clone();
             self.inline_occurrences(&mut form, &[])
                 .map_err(|i| json!({"code": i.code, "issues": [i.to_json()]}))?;
-            return self.mix_with(&form).map(|(m, _)| m);
+            return self.mix_with(&form).map(|(m, ..)| m);
         }
-        self.mix_with(d).map(|(m, _)| m)
+        self.mix_with(d).map(|(m, ..)| m)
     }
 
     /// A media document's mix, and what #500 adds to the reply: its spawns' `voices` and its
     /// sound `cues`.
-    fn mix_with(&mut self, d: &Value) -> Result<(Mix, Map<String, Value>), Value> {
+    fn mix_with(
+        &mut self,
+        d: &Value,
+    ) -> Result<(Mix, Map<String, Value>, spawn::twins::Planning), Value> {
         // #155: generator sources play the assets their jobs made, or the mix is BLOCKED.
         let resolved;
         let d = if Hub::has_generator(d) {
@@ -523,10 +531,10 @@ impl Hub<'_> {
                 .pointer("/src/strip")
                 .and_then(Value::as_str)
                 .ok_or_else(|| bad(format!("emitter {eid}: src.strip")))?;
-            emits.insert(strip.to_string(), emitter(d, eid, e).map_err(bad)?);
+            emits.insert(strip.to_string(), emitter(d, eid, e, &index).map_err(bad)?);
         }
         let (mut strips, mut runs) = (Vec::new(), Vec::new());
-        let plants = synth::Plants::now();
+        let plants = synth::Plants::of(self.scenario.module_planted.as_deref());
         for (sid, s) in obj("strips") {
             // #204: a synth plays in place of an asset.
             let sy = s.pointer("/src/synth");
@@ -667,11 +675,13 @@ impl Hub<'_> {
         }
         strips.extend(runs);
         let mut extra = Map::new();
+        let mut planning = spawn::twins::Planning::default();
         if d.get("cues").is_some() {
             extra.insert("cues".into(), Value::Object(spawn::cues(d, &mut strips)));
         }
         if d.get("spawns").is_some() {
-            let (mut voices, report) = self.spawned(d, index("master").unwrap_or(0))?;
+            let (mut voices, report, planned) = self.spawned(d, index("master").unwrap_or(0))?;
+            planning = planned;
             // #204: a voice's `inherits` names a voice by its place among the spawns'.
             let offset = strips.len();
             for v in &mut voices {
@@ -687,7 +697,7 @@ impl Hub<'_> {
             crate::present::clocked(strips, &path, &crate::present::playing(d), FLICKS / rate);
         let mix =
             Mix::new(rate, strips, buses).map_err(|b| json!({"code": "bus_cycle", "bus": b}))?;
-        Ok((mix, extra))
+        Ok((mix, extra, planning))
     }
 
     pub fn mix_call(&mut self, call: &MixCall) -> Value {
@@ -716,21 +726,41 @@ impl Hub<'_> {
                 if let Err(i) = self.inline_occurrences(&mut doc, track) {
                     return json!({"code": i.code, "issues": [i.to_json()]});
                 }
-                let (mix, extra) = match self.mix_with(&doc) {
-                    Ok((m, extra)) => (Arc::new(m), extra),
+                let (mix, mut extra, mut planning) = match self.mix_with(&doc) {
+                    Ok((m, extra, planning)) => (Arc::new(m), extra, planning),
                     Err(e) => return e,
                 };
                 let rate = mix.rate;
-                let mut player = Player::new(mix, planted_of(self.scenario.planted, false));
+                let mut player = Player::new(mix, planted_of(self.scenario, false));
                 // #204: a synth's report times its voices' render on the host's clock.
                 let epoch = std::time::Instant::now();
                 player.clock = Some(Arc::new(move || epoch.elapsed().as_nanos() as u64));
+                let twin = |name: &str| self.scenario.module_planted.as_deref() == Some(name);
+                let (live_clock, only_new_voice, each_block) = (
+                    twin(spawn::twins::OFFSETS_FROM_LIVE_CLOCK),
+                    twin(spawn::twins::SEEK_RESTORES_ONLY_NEW_VOICE),
+                    twin(spawn::twins::REQUANTIZES_EACH_BLOCK),
+                );
                 let mut at = 0i64;
                 let mut out = Vec::new();
                 for (from, to, write) in segments {
                     let (first, last) = (sample_at(*from, rate), sample_at(*to, rate));
                     let sought_at = std::time::Instant::now();
                     let seek = if first != at {
+                        if live_clock || only_new_voice {
+                            let mut moved = doc.clone();
+                            if live_clock {
+                                spawn::twins::rows_on_a_clock_started_at(*from, &mut moved);
+                            }
+                            let mut again = match self.mix_with(&moved) {
+                                Ok((m, ..)) => m,
+                                Err(e) => return e,
+                            };
+                            if live_clock || planning.silence_ending_at(*from, &mut again.strips) {
+                                let planted = planted_of(self.scenario, false);
+                                player = Player::new(Arc::new(again), planted);
+                            }
+                        }
                         let s = player.seek(first);
                         let m: Map<String, Value> = s
                             .into_iter()
@@ -752,6 +782,10 @@ impl Hub<'_> {
                         0.0
                     };
                     let (sha, pcm) = read(&mut player, (last - first).max(0), *write, step);
+                    if each_block {
+                        let block = deep_canvas_media::mix::BLOCK;
+                        planning.requantize_for(((last - first).max(0) + block - 1) / block);
+                    }
                     let mut seg = json!({"from": from, "to": to, "first": first, "frames": (last - first).max(0),
                         "channels": 2, "sha256": sha, "seek": seek, "seek_ms": seek_ms,
                         "taps": player.take_taps().into_iter().map(|(k, v)| (k, json!(v))).collect::<Map<String, Value>>()});
@@ -788,6 +822,9 @@ impl Hub<'_> {
                         )
                     })
                     .collect();
+                if doc.get("spawns").is_some() {
+                    extra.insert("spawns".into(), planning.report());
+                }
                 let mut reply = json!({"sample_rate": rate, "channels": 2, "segments": out, "processors": processors, "synths": synths});
                 reply
                     .as_object_mut()
@@ -845,7 +882,7 @@ impl Hub<'_> {
                     Ok(w) => w,
                     Err(e) => return e,
                 };
-                let player = Player::new(mix, planted_of(self.scenario.planted, true));
+                let player = Player::new(mix, planted_of(self.scenario, true));
                 let planted =
                     |p: crate::stepped::Planted| self.scenario.planted == Some(Planted::Ahead(p));
                 let late = planted(crate::stepped::Planted::LateStepMovesVoice);
@@ -1056,6 +1093,27 @@ fn processor(id: &str, p: &Value, bus: &dyn Fn(&str) -> Option<usize>) -> Result
     })
 }
 
+pub(crate) type Path = [Vec<(i64, f64, bool)>; 3];
+
+pub(crate) fn path_of(position: Option<&Value>) -> Option<Path> {
+    let position = position?;
+    let axis = |k: usize| -> Option<Vec<(i64, f64, bool)>> {
+        match vec3(Some(position)) {
+            Some(fixed) => Some(vec![(0, fixed[k], false)]),
+            None => keys(position)?
+                .into_iter()
+                .map(|(t, v, linear)| Some((t, vec3(Some(v))?[k], linear)))
+                .collect::<Option<Vec<_>>>()
+                .filter(|keys| !keys.is_empty()),
+        }
+    };
+    Some([axis(0)?, axis(1)?, axis(2)?])
+}
+
+pub(crate) fn along(path: &Path, t: i64) -> [f64; 3] {
+    [0, 1, 2].map(|k| at_keys(&path[k], t))
+}
+
 /// The listener (the camera) and its right, forward × up.
 pub(crate) fn listener(d: &Value) -> ([f64; 3], [f64; 3]) {
     let cam = vec3(d.pointer("/scene/camera/position")).unwrap_or([0.0; 3]);
@@ -1073,7 +1131,13 @@ pub(crate) fn listener(d: &Value) -> ([f64; 3], [f64; 3]) {
 }
 
 /// An emitter: its item's place in the document's scene at t, heard by the camera.
-fn emitter(d: &Value, id: &str, e: &Value) -> Result<Emit, String> {
+fn emitter(
+    d: &Value,
+    id: &str,
+    e: &Value,
+    bus: &dyn Fn(&str) -> Option<usize>,
+) -> Result<Emit, String> {
+    let air = spawn::quantize::air(&format!("emitter {id}"), e.get("air"), bus)?;
     let item = e
         .get("item")
         .and_then(Value::as_str)
@@ -1081,7 +1145,7 @@ fn emitter(d: &Value, id: &str, e: &Value) -> Result<Emit, String> {
     let it = d
         .pointer(&format!("/scene/items/{item}"))
         .ok_or(format!("emitter {id}: no scene item {item}"))?;
-    let pos = vec3(it.get("position")).ok_or(format!("emitter {id}: position"))?;
+    let path = path_of(it.get("position")).ok_or(format!("emitter {id}: position"))?;
     let yaw: Vec<(i64, f64, bool)> = match it.get("yaw") {
         None => vec![(0, 0.0, false)],
         Some(Value::Number(n)) => vec![(0, n.as_f64().unwrap_or(0.0), false)],
@@ -1122,11 +1186,12 @@ fn emitter(d: &Value, id: &str, e: &Value) -> Result<Emit, String> {
         place: Arc::new(move |t| {
             let a = deep_canvas::ops::rad(at_keys(&yaw, t));
             Place {
-                source: pos,
+                source: along(&path, t),
                 forward: [deep_canvas::ops::sin(a), 0.0, deep_canvas::ops::cos(a)],
                 listener: cam,
                 right,
             }
         }),
+        air,
     })
 }
