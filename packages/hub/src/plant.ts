@@ -374,7 +374,8 @@ export type Plant =
   | 'key-leaves-out-programs' | 'key-holds-program-link' | 'program-readings-head-only' | 'skips-absent-program'
   | 'loop-holds-receiver-alone' | 'names-other-session-for-unreported-address' | 'channel-without-count'
   | 'drops-job-failure'
-  | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent';
+  | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
+  | 'claims-nothing-on-work' | 'counts-run-under-load';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -417,6 +418,7 @@ const PLANTS: readonly string[] = [
   'retry-reads-working', 'sent-back-without-hold', 'repeat-by-command', 'repeat-notifies-each', 'repeat-raises-ask',
   'doctor-healthy-fix',
   'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'claim-on-tool-calls',
+  'claims-nothing-on-work', 'counts-run-under-load',
   'runs-disk-bytes',
   'writes-before-parsing', 'replaces-from-first-plan', 'copies-original-each-write', 'no-folder-flush', 'skips-entry-check', 'restarts-without-answer',
   'new-run-is-evidence', 'counts-waiting-stops',
