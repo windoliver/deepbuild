@@ -2,7 +2,7 @@
 
 Taken on November 30 and December 1, 2026 on a reference Mac (Mac17,10, arm64, 18 cores) shared with other sessions. The one-minute load was 30 to 65 through every run below and the thermal state was "fair", so no timing here is a budget result.
 
-The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0049. The frozen suite, the integration tests and the pictures ran on the last merge, at `7a1b3d006`; deep-canvas's unit tests on the one before, at `b77150997`; deep-show's unit tests, clippy and the mutants on `4e9963fe9`. None of the later merges changed a file of this change.
+The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f7667a9`; each time only the ADR list or the comment ceilings conflicted, and this change's ADR page now takes 0049. The frozen suite, the integration tests and the pictures ran on the last merge, at `97d6a701c`, and on the one before, at `7a1b3d006`, where the pictures came out the same bytes; deep-canvas's unit tests on the one before, at `b77150997`; deep-show's unit tests, clippy and the mutants on `4e9963fe9`. None of the later merges changed a file of this change.
 
 ## The blind suite
 
@@ -24,9 +24,9 @@ The base is `eebfcf019`. Main was merged in at `6f374693a`, `4e9963fe9` and `a9f
 | `#3224.5e138a09` a base the history lost, an edited bound | `ac6-history-bound.test.ts` | fails | passes |
 | `#3224.0a5393b3` the budget | `ac7-budget.test.ts` | fails | its row passes; the timing reads INCONCLUSIVE |
 
-`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 10:22 on December 1 under a build grant, on `7a1b3d006`. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
+`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 10:30 on December 1 under a build grant, on `97d6a701c`. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
 
-**Criterion 7's timing is set aside by the owner.** Its test reads the row first: PASS, 1 changed and 9,999 unchanged, with `timing.check_ms`. It then refuses to judge the time: thermal state "fair" and a load near 45 on 18 cores. No release build was made. `budget-reading-debug-build.json` is one reading outside the suite, on the unoptimized debug build at a load of 35 to 36: 37.7 ms for the first run, then 11.6, 26.4 and 15.3 ms over three fresh processes, against the 50 ms the criterion gives a release build. It is a reading, never a budget result.
+**Criterion 7's timing is set aside by the owner.** Its test reads the row first: PASS, 1 changed and 9,999 unchanged, with `timing.check_ms`. It then refuses to judge the time: on the last run the thermal state was nominal and the load 18.4 on 18 cores, one run earlier thermal state "fair". No release build was made. `budget-reading-debug-build.json` is one reading outside the suite, on the unoptimized debug build at a load of 35 to 36: 37.7 ms for the first run, then 11.6, 26.4 and 15.3 ms over three fresh processes, against the 50 ms the criterion gives a release build. It is a reading, never a budget result.
 
 ## The house fixture's results
 
