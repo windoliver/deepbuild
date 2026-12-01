@@ -1,12 +1,12 @@
-//! `deep-hook mcp actions`: deep-actions (#363), the second MCP server entry, which serves the plug-ins' two action
-//! tools apart from the deep_* tools. It is deep-hook rather than a second Node process so that a session's servers
-//! fit #824's memory budget: an idle Node process alone holds about 11 MB on the reference Mac. It serves what `deep
-//! mcp actions` serves, from actions.json (scripts/actions-server.mjs writes it from the hub's own tool list and
-//! codes): newline-delimited JSON-RPC on stdin and stdout, each tool call forwarded to the hub as `deep mcp` forwards
-//! it, presenting the agent that started it as its parent. With the hub away a call is answered within a second that
-//! the hub is unreachable, never with a success.
+//! `deep-hook mcp` and `deep-hook mcp actions`: DeepBuild's two MCP server entries, the deep_* tools and deep-actions
+//! (#363), the plug-ins' two action tools. They are deep-hook rather than Node processes so that a session's servers
+//! fit #824's memory budget: an idle Node process alone holds about 11 MB on the reference Mac (#3504). Each serves
+//! what `deep mcp` or `deep mcp actions` serves, from deep.json and actions.json (scripts/actions-server.mjs writes
+//! them from the hub's own tool lists and codes): newline-delimited JSON-RPC on stdin and stdout, each tool call
+//! forwarded to the hub as `deep mcp` forwards it, presenting the agent that started it as its parent. With the hub
+//! away a call is answered within a second that the hub is unreachable, never with a success.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -20,14 +20,18 @@ use std::time::{Duration, Instant};
 use deep_contracts::generated::{McpHandshakeProtocolVersion, McpMetaProtocolVersion};
 use deep_contracts::{jcs, parse, Contract, Value};
 
-use super::{address, home, member, quoted, read_line, set_cwd, setting, worktree_hub, Got};
+use super::{
+    address, home, hub_plant, member, quoted, read_line, set_cwd, setting, worktree_hub, Got,
+};
 
-/// The two tools and the codes' pages, as the hub lists them.
+/// The two action tools and the codes' pages, as the hub lists them.
 const DATA: &str = include_str!("actions.json");
+const DEEP: &str = include_str!("deep.json");
 /// How long the hub has to take the connection and name its role.
 const UNREACHABLE: Duration = Duration::from_millis(1000);
-/// Longer than any call the hub holds open, as `deep mcp` waits.
+/// Longer than any call the hub holds open, as `deep mcp` waits for any client but Codex.
 const ANSWER: Duration = Duration::from_secs(55);
+const CODEX_TOOL_S: f64 = 60.0;
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 
 fn supported() -> Value {
@@ -170,11 +174,11 @@ fn unreachable(why: &str) -> Value {
     ])
 }
 
-fn too_large() -> Value {
+fn too_large(who: &str) -> Value {
     object(vec![
         ("code", text("too_large")),
         ("retryable", Value::Bool(false)),
-        ("remediation", text(&format!("The DeepBuild hub's reply ran past {CAP_TEXT} with no end of line, so deep-actions gave up on it and read none of it. The hub may already have acted on the call, so check its effect before making it again."))),
+        ("remediation", text(&format!("The DeepBuild hub's reply ran past {CAP_TEXT} with no end of line, so {who} gave up on it and read none of it. The hub may already have acted on the call, so check its effect before making it again."))),
         ("path", text("")),
         ("actual", text("")),
         ("evidence", Value::Array(Vec::new())),
@@ -222,6 +226,8 @@ struct Hub {
     connecting: Arc<AtomicBool>,
     // Connects that failed so far: calls that waited on a try that failed fail with it, as `deep mcp`'s share one.
     failed: AtomicU64,
+    in_flight: Mutex<HashMap<String, String>>,
+    who: &'static str,
 }
 
 impl Hub {
@@ -281,16 +287,17 @@ impl Hub {
         }
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
         let woken = Arc::clone(&waiting);
+        let who = self.who;
         // A write that fails shuts the connection, which the reader takes as its close.
         let (queue, requests) = mpsc::channel::<String>();
         thread::Builder::new()
             .spawn(move || {
                 for request in requests {
                     if writer.write_all(request.as_bytes()).is_err() {
-                        let _ = writer.shutdown(Shutdown::Both);
-                        return;
+                        break;
                     }
                 }
+                let _ = writer.shutdown(Shutdown::Both);
             })
             .ok()?;
         reader.get_ref().set_read_timeout(None).ok()?;
@@ -306,7 +313,7 @@ impl Hub {
                         let refusal = match end {
                             Capped::TooLong => {
                                 let _ = lines.reader.get_ref().shutdown(Shutdown::Both);
-                                too_large()
+                                too_large(who)
                             }
                             _ => unreachable("it closed the connection"),
                         };
@@ -353,12 +360,41 @@ impl Hub {
         Some((queue, waiting))
     }
 
-    /// One call through the hub, answered within ANSWER of its start.
-    fn call(&self, tool: &str, arguments: &Value) -> Reply {
-        let due = Instant::now() + ANSWER;
+    /// One call through the hub, answered within `wait` of its start.
+    fn call(
+        &self,
+        tool: &str,
+        arguments: &Value,
+        client: Option<&Value>,
+        mine: &str,
+        wait: Duration,
+    ) -> Reply {
         let id = format!("mcp#{}", self.ids.fetch_add(1, Ordering::Relaxed) + 1);
+        self.in_flight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(mine.to_string(), id.clone());
+        let reply = self.send(&id, tool, arguments, client, wait);
+        let mut in_flight = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        if in_flight.get(mine) == Some(&id) {
+            in_flight.remove(mine);
+        }
+        reply
+    }
+
+    fn send(
+        &self,
+        id: &str,
+        tool: &str,
+        arguments: &Value,
+        client: Option<&Value>,
+        wait: Duration,
+    ) -> Reply {
+        let due = Instant::now() + wait;
+        let id = id.to_string();
+        let client = client.map_or(String::new(), |c| format!(",\"client\":{}", ordered(c)));
         let request = format!(
-            "{{\"v\":1,\"id\":{},\"method\":\"mcp.call\",\"params\":{{\"tool\":{},\"arguments\":{}}}}}\n",
+            "{{\"v\":1,\"id\":{},\"method\":\"mcp.call\",\"params\":{{\"tool\":{},\"arguments\":{}{client}}}}}\n",
             quoted(&id),
             quoted(tool),
             ordered(arguments)
@@ -410,24 +446,165 @@ impl Hub {
             }
         }
     }
+
+    fn cancel(&self, mine: &str) -> bool {
+        let id = self
+            .in_flight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(mine);
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        id.zip(conn.as_ref()).is_some_and(|(id, (queue, _))| {
+            let cancel = format!(
+                "{{\"v\":1,\"id\":{},\"method\":\"mcp.cancel\",\"params\":{{\"call\":{}}}}}\n",
+                quoted(&format!("{id}:cancel")),
+                quoted(&id)
+            );
+            queue.send(cancel).is_ok()
+        })
+    }
+
+    fn tools(&self) -> Option<Vec<Value>> {
+        let (queue, waiting) = self.connect()?;
+        let id = format!("mcp#{}", self.ids.fetch_add(1, Ordering::Relaxed) + 1);
+        let (tx, rx) = mpsc::channel();
+        waiting
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()?
+            .insert(id.clone(), tx);
+        let request = format!(
+            "{{\"v\":1,\"id\":{},\"method\":\"mcp.tools\",\"params\":{{}}}}\n",
+            quoted(&id)
+        );
+        queue.send(request).ok()?;
+        match rx.recv_timeout(UNREACHABLE).ok()? {
+            Reply::Result(result) => match member(&result, "tools") {
+                Some(Value::Array(tools)) => Some(tools.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+fn codex_tool_s() -> f64 {
+    let codex = std::env::var_os("CODEX_HOME")
+        .filter(|h| !h.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| home().with_file_name(".codex"));
+    let text = fs::read_to_string(codex.join("config.toml")).unwrap_or_default();
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mut table = "";
+    for line in text.lines().map(str::trim) {
+        if let Some(name) = line.strip_prefix('[') {
+            table = name.split(']').next().unwrap_or_default().trim();
+        } else if let Some((key, value)) = line.split_once('=') {
+            let value = value.split('#').next().unwrap_or_default().trim();
+            if table == "mcp_servers.deep" && key.trim() == "tool_timeout_sec" {
+                let number = value
+                    .split_once('.')
+                    .map_or(digits(value), |(a, b)| digits(a) && digits(b));
+                return if number {
+                    value.parse().unwrap_or(CODEX_TOOL_S)
+                } else {
+                    CODEX_TOOL_S
+                };
+            }
+        }
+    }
+    CODEX_TOOL_S
+}
+
+fn answer_wait(client: Option<&Value>) -> Duration {
+    match client.and_then(|c| member(c, "name")) {
+        Some(Value::String(name)) if name.to_lowercase().contains("codex") => {
+            ANSWER.max(Duration::from_secs_f64(codex_tool_s()))
+        }
+        _ => ANSWER,
+    }
+}
+
+fn nearest<'a>(wrong: &str, listed: &[&'a str]) -> Option<&'a str> {
+    let reach = (wrong.chars().count() / 3).max(1);
+    listed
+        .iter()
+        .filter(|name| **name != wrong)
+        .map(|name| (distance(wrong, name), *name))
+        .filter(|(d, _)| *d <= reach)
+        .min()
+        .map(|(_, name)| name)
+}
+
+fn distance(a: &str, b: &str) -> usize {
+    let (x, y): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut d: Vec<Vec<usize>> = (0..=x.len())
+        .map(|i| {
+            (0..=y.len())
+                .map(|j| {
+                    if i == 0 {
+                        j
+                    } else if j == 0 {
+                        i
+                    } else {
+                        0
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    for i in 1..=x.len() {
+        for j in 1..=y.len() {
+            let swap = usize::from(x[i - 1] != y[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + swap);
+            if i > 1 && j > 1 && x[i - 1] == y[j - 2] && x[i - 2] == y[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[x.len()][y.len()]
 }
 
 /// Serves the agent on stdin and stdout until stdin closes, then waits for the calls still running.
-pub fn serve() -> ExitCode {
+pub fn serve(rest: &[String]) -> ExitCode {
+    let (deep, server) = match rest {
+        [] => (true, "deep"),
+        [s] if s == "actions" => (false, "deep-actions"),
+        _ => {
+            eprintln!("Usage: deep-hook <agent> <event>, with the hook's JSON on stdin. Run deep-hook --help.");
+            return ExitCode::from(2);
+        }
+    };
     let data = parse(DATA).expect("actions.json is JSON");
-    let tools = list(member(&data, "tools")).to_vec();
+    let listed = if deep {
+        parse(DEEP).expect("deep.json is JSON")
+    } else {
+        data.clone()
+    };
+    let tools = list(member(&listed, "tools")).to_vec();
     let codes = list(member(&data, "codes")).to_vec();
-    let instructions = member(&data, "instructions")
+    let instructions = member(&listed, "instructions")
         .cloned()
-        .expect("actions.json holds instructions");
+        .expect("the server's data holds instructions");
+    let who = if deep { "deep mcp" } else { server };
+    let _ballast =
+        (deep && hub_plant().as_deref() == Some("mcp-loads-hub")).then(|| vec![1u8; 48 << 20]);
     let (pid, start) = parent();
     let folder = std::env::current_dir().unwrap_or_default();
     // A worktree `deep hub use --root` sent to a dev hub reaches that hub, as the session's hooks do.
     set_cwd(folder.clone());
     let cwd = folder.to_string_lossy().into_owned();
+    let paseo = std::env::var("DEEP_PASEO_BIND")
+        .ok()
+        .filter(|bind| !bind.is_empty())
+        .map_or(String::new(), |bind| {
+            format!(",\"paseo\":{}", quoted(&bind))
+        });
     let hub = Hub {
         hello: format!(
-            "{{\"v\":1,\"hello\":\"mcp\",\"parent\":{{\"pid\":{pid},\"start\":{}}},\"cwd\":{}}}\n",
+            "{{\"v\":1,\"hello\":\"mcp\",\"parent\":{{\"pid\":{pid},\"start\":{}}},\"cwd\":{}{paseo}}}\n",
             quoted(&start),
             quoted(&cwd)
         ),
@@ -435,7 +612,19 @@ pub fn serve() -> ExitCode {
         ids: AtomicU64::new(0),
         connecting: Arc::default(),
         failed: AtomicU64::new(0),
+        in_flight: Mutex::default(),
+        who,
     };
+    let named = |info: Option<&Value>| {
+        let part = |key| {
+            info.and_then(|i| member(i, key))
+                .cloned()
+                .unwrap_or(Value::Null)
+        };
+        object(vec![("name", part("name")), ("version", part("version"))])
+    };
+    let mut client: Option<Value> = None;
+    let cancelled = Mutex::new(HashSet::new());
     let out = Mutex::new(io::stdout());
     let send = |id: &Value, key: &str, value: Value| {
         let message = object(vec![
@@ -486,16 +675,23 @@ pub fn serve() -> ExitCode {
                 );
                 continue;
             };
-            // A notification.
-            let Some(id) = member(&request, "id").cloned() else {
-                continue;
-            };
             let empty = Value::Object(Vec::new());
             let params = member(&request, "params").unwrap_or(&empty);
             let method = match member(&request, "method") {
                 Some(Value::String(method)) => method.clone(),
                 Some(other) => jcs(other),
                 None => "undefined".into(),
+            };
+            // A notification; a cancelled request gets no reply, and the hub drops it (#1923).
+            let Some(id) = member(&request, "id").cloned() else {
+                if method == "notifications/cancelled" {
+                    let mine = ordered(member(params, "requestId").unwrap_or(&Value::Null));
+                    let mut gone = cancelled.lock().unwrap_or_else(|e| e.into_inner());
+                    if hub.cancel(&mine) {
+                        gone.insert(mine);
+                    }
+                }
+                continue;
             };
             let asked = (!opened && method != "initialize")
                 .then(|| member(params, "_meta").and_then(|meta| member(meta, VERSION_KEY)))
@@ -528,9 +724,16 @@ pub fn serve() -> ExitCode {
                 }
                 value => send(id, key, value),
             };
+            if alone {
+                if let Some(info) = member(params, "_meta")
+                    .and_then(|m| member(m, "io.modelcontextprotocol/clientInfo"))
+                {
+                    client = Some(named(Some(info)));
+                }
+            }
             let info = || {
                 object(vec![
-                    ("name", text("deep-actions")),
+                    ("name", text(server)),
                     // #1495: the hook binary's version is its crate's, which a release moves.
                     ("version", text(env!("CARGO_PKG_VERSION"))),
                 ])
@@ -555,6 +758,7 @@ pub fn serve() -> ExitCode {
                 }
                 "initialize" => {
                     opened = true;
+                    client = Some(named(member(params, "clientInfo")));
                     // #2854: the client's revision when mcp.handshake@1 holds it, as a whole string; the newest otherwise.
                     let version = member(params, "protocolVersion")
                         .and_then(|v| {
@@ -579,11 +783,17 @@ pub fn serve() -> ExitCode {
                     );
                 }
                 "ping" if !alone => send(&id, "result", empty.clone()),
-                "tools/list" => send(
-                    &id,
-                    "result",
-                    object(vec![("tools", Value::Array(tools.clone()))]),
-                ),
+                "tools/list" => {
+                    let listed = deep.then(|| hub.tools()).flatten();
+                    send(
+                        &id,
+                        "result",
+                        object(vec![(
+                            "tools",
+                            Value::Array(listed.unwrap_or_else(|| tools.clone())),
+                        )]),
+                    )
+                }
                 "resources/list" => {
                     let listed = codes.iter().map(|page| {
                         let code = string(member(page, "code"));
@@ -652,41 +862,45 @@ pub fn serve() -> ExitCode {
                         Some(other) => jcs(other),
                         None => "undefined".into(),
                     };
-                    if !tools.iter().any(|t| string(member(t, "name")) == name) {
-                        let names: Vec<&str> =
-                            tools.iter().map(|t| string(member(t, "name"))).collect();
-                        send(
-                            &id,
-                            "error",
-                            failure(
-                                -32602.0,
-                                format!("No tool {name}; the tools are {}.", names.join(", ")),
-                            ),
-                        );
+                    let names: Vec<&str> =
+                        tools.iter().map(|t| string(member(t, "name"))).collect();
+                    if !names.contains(&name.as_str()) && name != "deep_start" {
+                        let message = match nearest(&name, &names) {
+                            Some(near) => format!("No tool {name}; call {near} in place of it."),
+                            None => format!("No tool {name}; the tools are {}.", names.join(", ")),
+                        };
+                        send(&id, "error", failure(-32602.0, message));
                         continue;
                     }
                     let arguments = match member(params, "arguments") {
                         None | Some(Value::Null) => empty.clone(),
                         Some(given) => given.clone(),
                     };
-                    let hub = &hub;
+                    let (hub, cancelled, client) = (&hub, &cancelled, client.clone());
+                    let mine = ordered(&id);
                     // A call that waits holds up no other call.
                     scope.spawn(move || {
-                        let (ok, value) = match hub.call(&name, &arguments) {
+                        let wait = answer_wait(client.as_ref());
+                        let reply = hub.call(&name, &arguments, client.as_ref(), &mine, wait);
+                        if cancelled.lock().unwrap_or_else(|e| e.into_inner()).remove(&mine) {
+                            return;
+                        }
+                        let (ok, value) = match reply {
                             Reply::Result(value) => (true, value),
                             Reply::Refused(value) => (false, value),
                             // Not "unreachable": the hub answered, and the call may have run.
                             Reply::Unread(line) => {
                                 let content = object(vec![
                                     ("type", text("text")),
-                                    ("text", Value::String(format!("deep-actions couldn't read the hub's reply as JSON both languages read alike; the call may have run. The hub's reply: {line}"))),
+                                    ("text", Value::String(format!("{who} couldn't read the hub's reply as JSON both languages read alike; the call may have run. The hub's reply: {line}"))),
                                 ]);
                                 send(&id, "result", object(vec![("content", Value::Array(vec![content])), ("isError", Value::Bool(true))]));
                                 return;
                             }
                         };
                         // A plug-in action that started and failed is an error the agent sees, with its report (#363).
-                        let failed = ok && string(member(&value, "status")) == "failed";
+                        let status = string(member(&value, "status"));
+                        let failed = ok && ((!deep && status == "failed") || (name == "deep_env" && status == "BLOCKED"));
                         let content = object(vec![
                             ("type", text("text")),
                             ("text", Value::String(ordered(&value))),

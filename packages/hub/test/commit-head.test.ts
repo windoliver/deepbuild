@@ -1,6 +1,3 @@
-// #1726: a session's commits are read by the head its hook saw, not by the folder when the hook reaches the hub, and a
-// call's commits are in the record before the session's next hook. The hub's git is slowed (rev-list sleeps), so the
-// order can't come out right by luck, and your own commit is in the folder before the session's hooks reach the hub.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
