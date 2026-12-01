@@ -9,9 +9,8 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import type { CheckResult, CheckRunnerFill, CheckSpec, Failure } from '@deepbuild/conformance';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Supervisor } from '@deepbuild/supervisor';
-import { moreRuns, verdict, type BaseResult, type Result, type Run } from '@deepbuild/verdicts';
+import { globMatch, moreRuns, verdict, type BaseResult, type Result, type Run } from '@deepbuild/verdicts';
 import { gitEnv } from './env.js';
-import { matches } from './glob.js';
 
 export type CheckoutPlant =
   | 'base-in-command-check' | 'any-nonzero-base-exit' | 'any-failure-of-collected-test' | 'snapshot-through-index' | 'snapshot-into-repo' | 'keeps-skip-worktree'
@@ -487,7 +486,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
       if (diff === null) continue;
       const changed = diff.split('\0').filter(Boolean);
       const inputs = c.spec.inputs;
-      if (changed.some((p) => !inputs.length || inputs.some((g) => matches(g, p)) || was.head.read.includes(p))) continue;
+      if (changed.some((p) => !inputs.length || inputs.some((g) => globMatch(g, p)) || was.head.read.includes(p))) continue;
       return { ...was, carried: true };
     }
     return null;
