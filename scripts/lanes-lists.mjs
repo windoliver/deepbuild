@@ -788,6 +788,9 @@ timed.push('tests/acceptance/1181/ac09-budget.test.ts');
 byHand.push('tests/acceptance/3502/rows.test.mjs', 'tests/acceptance/3502/build.test.mjs', 'tests/acceptance/3502/pictures.test.mjs', 'tests/acceptance/3502/withdrawals.test.mjs');
 redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-3502/';
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
+redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
+redrafted['tests/acceptance/304/modes.test.ts'] = 'tests/acceptance/304-redraft-1130/';
+byHand.push('tests/acceptance/304/defaults.test.ts', 'tests/acceptance/304/modes.test.ts');
 
 alone.push('tests/acceptance/2898/');
 alone.push('tests/acceptance/189/saves/', 'tests/acceptance/189-oracle/', 'tests/acceptance/189/carry/');
@@ -1090,5 +1093,6 @@ redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acce
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
 byHand.push('tests/acceptance/1437/ac2-leave.live.test.ts', 'tests/acceptance/1437/ac4-xdr.live.test.ts', 'tests/acceptance/1437/ac7-budgets.live.test.ts', 'tests/acceptance/1437/ac8-recording.live.test.ts');
 byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
+byHand.push('tests/acceptance/669-redraft-1716/', 'tests/acceptance/1156-redraft-1716/', 'tests/acceptance/1716-redraft-ea8fdc65/');
 redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359-redraft-3504/';
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
