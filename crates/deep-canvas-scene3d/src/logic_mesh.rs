@@ -6,7 +6,7 @@ use deep_canvas::document::Issue;
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Value};
 
-use crate::geom::{add, cross, spread, sub, unit, Chunk, Mesh, V3};
+use crate::geom::{add, cross, dot, spread, sub, unit, Chunk, Mesh, V3};
 use crate::spec::{p, Spec as KindSpec};
 
 pub const KIND: &str = "mesh.logic@1";
@@ -581,12 +581,14 @@ fn out_of_range(id: &str, path: String, chunk: u32, index: usize, value: f64, st
 
 fn raised(doc: &Value, id: &str, item: &Value) -> Vec<Issue> {
     let arrays = doc.get("arrays");
-    if let Some(skin) = Skin::read(item) {
+    if let Some(skin) = Skin::read(id, item) {
         let path = format!("items/{id}/params/skin/positions");
         let Some(array) = arrays.and_then(|a| a.get(skin.form())) else {
             return Vec::new();
         };
-        let origin = skin.origin(doc);
+        let origin = skin
+            .target(doc, array)
+            .map_or([0.0; 3], |t| Skin::origin(&t.1));
         return (columns::excursions_by(array, |e| far(e, origin)).into_iter())
             .map(|(step, row, value)| out_of_range(id, path.clone(), 0, row, value, step))
             .collect();
@@ -608,7 +610,7 @@ fn raised(doc: &Value, id: &str, item: &Value) -> Vec<Issue> {
 pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
     let mut out = Vec::new();
     for (id, item) in meshes(doc) {
-        let form = match Skin::read(item) {
+        let form = match Skin::read(id, item) {
             Some(skin) => Some(skin.form()),
             None => Spec::read(item).and_then(|s| s.form(POSITIONS)),
         };
@@ -635,7 +637,7 @@ pub fn check(doc: &Value, entries: &[SealedEntry]) -> Vec<Issue> {
     for (id, item) in meshes(doc) {
         let before = issues.len();
         let path = format!("items/{id}/params");
-        if let Some(skin) = Skin::read(item) {
+        if let Some(skin) = Skin::read(id, item) {
             let at = format!("{path}/skin/positions");
             match source(id, &at, &skin.form()) {
                 Ok(array) => issues.extend(skin.refusals(doc, id, &at, array)),
@@ -723,17 +725,25 @@ fn far(element: &[f64], origin: V3) -> Option<f64> {
 pub struct Skin {
     pub logic: String,
     pub positions: String,
-    pub item: String,
+    own: String,
+    item: Option<String>,
+    material: Option<String>,
+    lattice: Option<Value>,
 }
 
+type Target = (String, Value, bool);
+
 impl Skin {
-    pub fn read(item: &Value) -> Option<Skin> {
+    pub fn read(id: &str, item: &Value) -> Option<Skin> {
         let skin = item.get("params")?.get("skin")?;
         let named = |k: &str| skin.get(k).and_then(Value::as_str).map(str::to_string);
         Some(Skin {
             logic: named("logic")?,
             positions: named("positions")?,
-            item: named("item")?,
+            own: id.to_string(),
+            item: named("item").filter(|i| i != "auto"),
+            material: named("material"),
+            lattice: skin.get("lattice").filter(|l| !l.is_null()).cloned(),
         })
     }
 
@@ -741,28 +751,75 @@ impl Skin {
         format!("{}.{}", self.logic, self.positions)
     }
 
-    fn target<'d>(&self, doc: &'d Value) -> Option<&'d Value> {
-        doc.get("items")?.get(&self.item)
+    fn first(array: &Value) -> Vec<V3> {
+        let read = Read::whole(&json!({"as": "f64"}), "vec3");
+        let mapped = read.and_then(|r| columns::mapped(&r, array, 0, None));
+        mapped.map_or(Vec::new(), |m| m.values.as_chunks::<3>().0.to_vec())
     }
 
-    fn origin(&self, doc: &Value) -> V3 {
-        let pos = self
-            .target(doc)
-            .and_then(|i| i.get("at")?.get("pos")?.as_array());
+    fn built_for(&self, doc: &Value, first: &[V3]) -> Option<Value> {
+        let lattice = self.lattice.as_ref()?;
+        let side = |v: &Value| v.as_u64().filter(|n| (2..=4_096).contains(n));
+        let apart = |a: usize, b: usize| {
+            let d = first.get(a).zip(first.get(b)).map(|(p, q)| sub(*q, *p));
+            let len = d.map_or(0.0, |d| deep_canvas::ops::sqrt(dot(d, d)));
+            if len > 0.0 {
+                len
+            } else {
+                1.0
+            }
+        };
+        let radius = lattice.get("tube").and_then(Value::as_f64);
+        let mut item = if let Some(radius) = radius.filter(|r| *r > 0.0) {
+            json!({"kind": "tube@1", "params": {"path": first, "radius": radius}})
+        } else if let Some(detail) = lattice.get("ball").and_then(Value::as_u64) {
+            json!({"kind": "ball@1", "params": {"tessellation": "geodesic", "detail": detail}})
+        } else {
+            let grid = lattice.get("plate")?.as_array()?;
+            let (nu, nv) = (side(grid.first()?)?, side(grid.get(1)?)?);
+            let size = [
+                apart(0, 1) * (nu - 1) as f64,
+                apart(0, nu as usize) * (nv - 1) as f64,
+            ];
+            json!({"kind": "plate@1", "params": {"grid": [nu - 1, nv - 1], "size": size, "two_sided": true}})
+        };
+        let own = doc.get("items").and_then(|i| i.get(&self.own));
+        for kept in ["layer", "order"] {
+            if let Some(v) = own.and_then(|o| o.get(kept)) {
+                item[kept] = v.clone();
+            }
+        }
+        if let Some(m) = &self.material {
+            item["material"] = json!(m);
+        }
+        Some(item)
+    }
+
+    fn target(&self, doc: &Value, array: &Value) -> Option<Target> {
+        match &self.item {
+            Some(id) => Some((id.clone(), doc.get("items")?.get(id)?.clone(), false)),
+            None => {
+                let built = self.built_for(doc, &Skin::first(array))?;
+                Some((format!("{}.auto", self.own), built, true))
+            }
+        }
+    }
+
+    fn origin(item: &Value) -> V3 {
+        let pos = item.get("at").and_then(|a| a.get("pos")?.as_array());
         let part = |k: usize| pos.and_then(|p| p.get(k)?.as_f64()).unwrap_or(0.0);
         [part(0), part(1), part(2)]
     }
 
-    fn lattice(&self, doc: &Value) -> Option<(&'static str, u64)> {
-        let target = self.target(doc)?;
+    fn lattice(doc: &Value, (id, item, _): &Target) -> Option<(&'static str, u64)> {
         let kind = LATTICES
             .into_iter()
-            .find(|k| target.get("kind") == Some(&json!(k)))?;
+            .find(|k| item.get("kind") == Some(&json!(k)))?;
         if kind == "tube@1" {
-            let path = target.get("params")?.get("path")?.as_array()?;
+            let path = item.get("params")?.get("path")?.as_array()?;
             return Some((kind, path.len() as u64));
         }
-        let built = crate::build::built(doc, &self.item, target, &Default::default(), 0.0);
+        let built = crate::build::built(doc, id, item, &Default::default(), 0.0);
         let welded = built.ok()?.mesh?.welded();
         Some((kind, welded.iter().max().map_or(0, |m| u64::from(*m) + 1)))
     }
@@ -775,22 +832,26 @@ impl Skin {
             .unwrap_or_default();
         if ty != "vec3" {
             let actual = json!({"array": form, "type": ty, "expected": "vec3"});
-            return vec![refusal(
-                id,
-                at,
-                actual,
-                "a skin from logic reads a vec3 array of particle positions",
-            )];
+            let what = "a skin from logic reads a vec3 array of particle positions";
+            return vec![refusal(id, at, actual, what)];
         }
         let count = array.get("count").and_then(Value::as_u64).unwrap_or(0);
         let item = format!("items/{id}/params/skin/item");
-        match self.lattice(doc) {
+        let target = self.target(doc, array);
+        match target.as_ref().and_then(|t| Skin::lattice(doc, t)) {
             Some((_, lattice)) if lattice == count => Vec::new(),
             Some((kind, lattice)) => {
-                let actual = json!({"array": form, "count": count, "item": self.item, "kind": kind, "lattice": lattice});
+                let on = target.map(|t| t.0);
+                let actual = json!({"array": form, "count": count, "item": on, "kind": kind, "lattice": lattice});
                 let what =
                     "the array's count isn't the count of the lattice the skinned item is built on";
                 vec![refusal(id, &item, actual, what)]
+            }
+            None if self.item.is_none() => {
+                let at = format!("items/{id}/params/skin/lattice");
+                let what = "a skin whose item is auto says the lattice the core builds: {plate: [nu, nv]}, {tube: radius} or {ball: detail}";
+                let actual = self.lattice.clone().unwrap_or(Value::Null);
+                vec![Issue::error("out_of_range", id, at, actual, what)]
             }
             None => {
                 let what = "a skin from logic draws on a plate, a tube or a ball of the document, built on the array's lattice";
@@ -808,36 +869,42 @@ impl Skin {
 
 pub fn skins(doc: &Value) -> BTreeSet<String> {
     meshes(doc)
-        .filter_map(|(_, i)| Skin::read(i).map(|s| s.form()))
+        .filter_map(|(id, i)| Skin::read(id, i).map(|s| s.form()))
         .collect()
 }
 
 pub fn write_skins(doc: &mut Value, t: i64) {
     let mut writes = Vec::new();
-    for (_, item) in meshes(doc) {
-        let Some(skin) = Skin::read(item) else {
+    for (id, item) in meshes(doc) {
+        let Some(skin) = Skin::read(id, item) else {
             continue;
         };
         let Some(array) = doc.get("arrays").and_then(|a| a.get(skin.form())) else {
             continue;
         };
-        let Some((kind, _)) = skin.lattice(doc) else {
+        let Some(target) = skin.target(doc, array) else {
+            continue;
+        };
+        let Some((kind, _)) = Skin::lattice(doc, &target) else {
             continue;
         };
         let read = Read::whole(&json!({"as": "f64"}), "vec3");
         let Some(m) = read.and_then(|r| columns::mapped(&r, array, t, None)) else {
             continue;
         };
-        let origin = skin.origin(doc);
+        let origin = Skin::origin(&target.1);
         let lost = m.hidden.iter().any(|h| *h);
         let hidden = lost || m.values.chunks(3).any(|p| far(p, origin).is_some());
         let positions: Vec<Value> = m.values.chunks(3).map(|p| json!(p)).collect();
-        writes.push((skin.item, kind == "tube@1", hidden, positions));
+        writes.push((target, kind == "tube@1", hidden, positions));
     }
     let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) else {
         return;
     };
-    for (id, path, hidden, positions) in writes {
+    for ((id, built, auto), path, hidden, positions) in writes {
+        if auto {
+            items.entry(id.clone()).or_insert(built);
+        }
         let Some(item) = items.get_mut(&id).and_then(Value::as_object_mut) else {
             continue;
         };
@@ -927,9 +994,12 @@ pub(crate) fn spec() -> KindSpec {
             name("indices"),
             name("counts"),
             whole("skin", "{logic, positions, item}")
-                .takes("{logic: ID, positions: name, item: ID}"),
+                .takes("{logic: ID, positions: name, item?: ID, material?: ID, lattice?: {plate: [u16, u16]} | {tube: m} | {ball: u16}}"),
         ],
         reads: None,
         fixture: json!({}),
     }
 }
+
+#[cfg(test)]
+mod tests;

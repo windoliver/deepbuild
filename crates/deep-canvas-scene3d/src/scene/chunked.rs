@@ -28,7 +28,7 @@ pub(super) fn draw(
     layer: &mut Layer3,
 ) -> Result<(), Refused> {
     let path = format!("items/{id}/params");
-    if logic_mesh::Skin::read(item).is_some() {
+    if logic_mesh::Skin::read(id, item).is_some() {
         return Ok(());
     }
     let Some(spec) = Spec::read(item) else {
