@@ -785,7 +785,6 @@ alone.push('tests/acceptance/981/');
 timed.push('tests/acceptance/981/ac8-budget.test.ts');
 timed.push('tests/acceptance/1255/ac5-budget.test.ts');
 timed.push('tests/acceptance/1181/ac09-budget.test.ts');
-timed.push('tests/acceptance/3604/ac15-budget.test.ts');
 byHand.push('tests/acceptance/3502/rows.test.mjs', 'tests/acceptance/3502/build.test.mjs', 'tests/acceptance/3502/pictures.test.mjs', 'tests/acceptance/3502/withdrawals.test.mjs');
 redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-3502/';
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
@@ -924,12 +923,12 @@ Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, '
 byHand.push(...redrafted3289);
 Object.assign(redrafted, { 'tests/acceptance/3289/lane.test.ts': 'tests/acceptance/3289-redraft-bound/' });
 byHand.push('tests/acceptance/3289/lane.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/902/ac10-taste.test.ts': 'tests/acceptance/902-redraft-ac10/' });
+byHand.push('tests/acceptance/902/ac10-taste.test.ts');
 
 timed.push('tests/acceptance/3257/ac7-budget.test.ts');
 
 timed.push('tests/acceptance/1857/cap.test.ts', 'tests/acceptance/1857/budgets.test.ts');
-
-timed.push('tests/acceptance/1867/codex-watch.test.ts', 'tests/acceptance/1867/claude-json.test.ts');
 
 timed.push('tests/acceptance/2750/budgets.test.ts');
 
@@ -971,8 +970,6 @@ timed.push('tests/acceptance/3507/ac3-timing.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/3507/ac2-classes.test.mjs': 'tests/acceptance/3507-redraft-ac2/' });
 byHand.push('tests/acceptance/3507/ac2-classes.test.mjs');
 alone.push('tests/acceptance/3507-redraft-ac2/');
-
-timed.push('tests/acceptance/3617/ac2-onepass.test.ts');
 
 for (const name of ['ac1-section', 'ac3-agent-routes', 'ac5-taste-call']) {
   redrafted[`tests/acceptance/1352/${name}.test.mjs`] = 'tests/acceptance/1352-redraft-3402/';
@@ -1051,6 +1048,8 @@ for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   for (const file of lists?.slow ?? []) if (!slow.includes(file)) slow.push(file), fromLaneFiles.slow.push(file);
 }
 
+Object.assign(redrafted, { 'tests/acceptance/138/manifest.test.ts': 'tests/acceptance/138-redraft-3648/' });
+byHand.push('tests/acceptance/138/manifest.test.ts');
 Object.assign(redrafted, Object.fromEntries([
   ['1098', 'criteria'], ['1098', 'plants'], ['112', 'widen'], ['20', 'growth'], ['2365', 'tail'], ['2365', 'rewrite'], ['355', 'outside'], ['355', 'pages'], ['355', 'scope'],
   ...['base', 'budgets', 'drafting', 'evidence', 'proof-redraft', 'rollback', 'scope'].map((file) => ['62', file]), ['62-sweep-2047', 'rebuild'],
@@ -1085,5 +1084,7 @@ Object.assign(redrafted, { 'tests/acceptance/541/ac08-outer.test.ts': 'tests/acc
 byHand.push('tests/acceptance/541/ac08-outer.test.ts');
 byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
+Object.assign(redrafted, { 'tests/acceptance/2854/ac5-facts.test.ts': 'tests/acceptance/2854-redraft-3160/' });
+byHand.push('tests/acceptance/2854/ac5-facts.test.ts');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');

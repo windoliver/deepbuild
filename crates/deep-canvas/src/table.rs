@@ -10,6 +10,7 @@ use crate::interval::Iv;
 
 /// The most points a table holds.
 pub const MAX_POINTS: usize = 4096;
+pub const HELD_BY_ITEMS: &str = "function_tables";
 
 /// How a table reads between its knots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

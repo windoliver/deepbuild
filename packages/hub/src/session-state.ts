@@ -1073,6 +1073,17 @@ export class SessionState {
     });
   }
 
+  async cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> {
+    let hook: string;
+    try { hook = deepHook(); } catch { return named; }
+    const pid = fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
+    const start = pid === undefined ? undefined : await this.startOf(pid, true);
+    if (!start) return named;
+    const seen = { pid: pid!, start };
+    if (!named || named.pid === seen.pid) return seen;
+    return this.options.schedule.queue(async () => ((await this.agentAbove(seen)) ? seen : named));
+  }
+
   async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
     if (this.waiterUnbound(session, undefined)?.ended) return { session };
     let hook: string | undefined;
@@ -1243,6 +1254,6 @@ export class SessionState {
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */
   async notAnAgent(context: CallContext, method: string): Promise<void> {
     const agent = await this.agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers. Run it from your own terminal.`, method));
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers or lands its own work. Run it from your own terminal.`, method));
   }
 }
