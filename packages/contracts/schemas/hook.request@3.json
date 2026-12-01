@@ -105,6 +105,31 @@
       "additionalProperties": false,
       "description": "For a shell call whose command a heavy.command@1 entry matches (#1015): the entry, so the hub runs the call under `deep lease` with its kinds. Set on a spooled call too, which then ran unleased."
     },
+    "reach": {
+      "type": "object",
+      "properties": {
+        "writes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "maxItems": 256,
+          "description": "The absolute paths the line's redirections and writing programs write, as written: the hub resolves `..` and links."
+        },
+        "known": {
+          "type": "boolean",
+          "description": "Whether deep-hook read every run of the line whole and knows what each writes; false for a script file's runs, an interpreter, a pattern, a computed value or a program it doesn't know."
+        }
+      },
+      "required": [
+        "writes",
+        "known"
+      ],
+      "additionalProperties": false,
+      "description": "At PreToolUse, for a shell call that writes files or whose reach can't be worked out (#354): what it writes, for the hub to hold against other sessions' path leases before it runs, or that nobody can say, so the hub compares the leased files after it ends. A minor of hook.request@3."
+    },
     "payload": {
       "x-opaque": "the agent's hook JSON, unchanged; its adapter reads it",
       "description": "The agent's hook JSON, unchanged."
@@ -138,6 +163,29 @@
       "minLength": 1,
       "maxLength": 8192,
       "description": "At SessionStart, the session's own inbox address: the path the agent exports to its hooks (Claude Code's CLAUDE_CODE_MESSAGING_SOCKET), never the token beside it (#3405). A minor of hook.request@3."
+    },
+    "head": {
+      "type": "object",
+      "properties": {
+        "sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "sha",
+        "branch"
+      ],
+      "additionalProperties": false,
+      "description": "At SessionStart, PostToolUse, PostToolUseFailure, Stop, StopFailure and SessionEnd in a git folder, the commit that folder had checked out as the hook fired and its branch (null when detached), read from git's files: the hub reads the session's commits by it, never by the folder as it is when the hook reaches it (#1726). A minor of hook.request@3."
     }
   },
   "required": [

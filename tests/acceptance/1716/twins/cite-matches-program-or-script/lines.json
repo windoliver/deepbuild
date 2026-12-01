@@ -1,0 +1,23 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "interface ValidityInput { claim: { claim: string; message: string }; checkout: string; deliverables: string[]; session: SessionLog }"
+      ],
+      "wrong": [
+        "const wordsOf = (text: string): string[] => text.trim().split(/\\s+/);",
+        "const sameProgram = (cite: string, command: string): boolean => { const c = wordsOf(cite), r = wordsOf(command); return c.length > 0 && c.every((w, i) => r[i] === w); };",
+        "",
+        "interface ValidityInput { claim: { claim: string; message: string }; checkout: string; deliverables: string[]; session: SessionLog }"
+      ]
+    },
+    {
+      "find": [
+        "    const run = runs.find((r) => cite === r.command) ?? runs.find((r) => cite.startsWith(`${r.command} `));"
+      ],
+      "wrong": [
+        "    const run = runs.find((r) => cite === r.command) ?? runs.find((r) => cite.startsWith(`${r.command} `)) ?? runs.find((r) => sameProgram(cite, r.command) || (scriptOf(checkout, r.command) ?? '').trim() === cite);"
+      ]
+    }
+  ]
+}

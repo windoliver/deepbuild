@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/pages/cells.rs": [
+    {
+      "find": [
+        "            Some(kind) => kind.starts_with(\"camera@\"),"
+      ],
+      "wrong": [
+        "            Some(_) => false,"
+      ]
+    }
+  ]
+}

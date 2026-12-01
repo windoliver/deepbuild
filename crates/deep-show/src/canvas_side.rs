@@ -40,7 +40,7 @@ struct CanvasSide {
     recorded: std::sync::Arc<BTreeMap<String, Vec<shared::Recorded>>>,
     /// #2694: the calls kept to play again, each at the time it was first played; #1416: the
     /// newest whole and each older one as a reverse delta, rebuilt only by a hub that plays them.
-    calls: crate::delta::Stack,
+    calls: crate::hub::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     played: i64,
 }

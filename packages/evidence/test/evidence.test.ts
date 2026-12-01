@@ -702,3 +702,26 @@ describe('sync: a file counts as synced only once it and its folder are (#1410)'
     await store.sync(['0'.repeat(64)]);
   });
 });
+
+it('a journal line a crash cut short never loses the record put after it (#2129)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deep-evidence-unit-'));
+  roots.push(root);
+  writeFileSync(join(root, 'records.jsonl'), '{"sha256":"0000');
+  const first = await openEvidenceStore({ root });
+  const put = await first.connect({ role: 'deepbuild', via: 'capture' }).put({ bytes: Buffer.from('after the crash'), kind: 'log', source: 'test', redaction: 'complete', license: { name: 'CC0-1.0', allows: [] } });
+  if (put.status !== 'stored') throw Error(put.reason);
+  const again = await openEvidenceStore({ root });
+  expect((await again.get(put.evidence.sha256))?.sha256).toBe(put.evidence.sha256);
+});
+
+it('the same bytes put again keep their truncated mark (#2129)', async () => {
+  const { store, writer } = await open();
+  const half = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('0000000d4948445200000001', 'hex')]);
+  const label = { kind: 'screenshot', source: 'test', redaction: 'complete', license: { name: 'CC0-1.0', allows: [] } } as const;
+  const first = await writer.put({ bytes: half, declares: 'png', ...label });
+  if (first.status !== 'stored') throw Error(first.reason);
+  expect(first.slot.state).toBe('truncated');
+  await writer.put({ bytes: half, ...label });
+  await expect(store.admitBaseline(first.evidence.sha256)).rejects.toThrow(/truncated/);
+  expect((await store.get(first.evidence.sha256))?.intake).toBe('truncated');
+});

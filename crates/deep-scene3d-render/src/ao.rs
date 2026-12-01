@@ -11,6 +11,7 @@ use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 
 use crate::{bind_group, buffer_entry, pipeline, target, texture2d, DEPTH};
+use deep_gpu::degradations::Pipelined as _;
 
 pub const PREPASS: &str = "scene3d.ao_prepass";
 pub const OCCLUSION: &str = deep_canvas_scene3d::module::AO_PASS;
@@ -505,7 +506,7 @@ impl Frame {
                     timestamp_writes,
                     ..Default::default()
                 });
-                pass.set_pipeline(&self.prepass);
+                pass.uses(&self.prepass);
                 pass.set_bind_group(0, &self.frame, &[]);
                 for (vertices, indices, count, instances, n) in &self.solids {
                     pass.set_vertex_buffer(0, vertices.slice(..));

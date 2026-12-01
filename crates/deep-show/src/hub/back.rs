@@ -3,7 +3,8 @@ use std::borrow::Cow;
 use serde_json::Value;
 
 use super::Row;
-use crate::delta::{apply, diff, Delta};
+pub(crate) mod delta;
+use delta::{apply, diff, Delta};
 
 pub struct Back {
     from: u64,

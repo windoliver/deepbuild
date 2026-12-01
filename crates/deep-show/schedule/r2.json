@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "52df823334a27b202d2bb62580c299baeb8043310759af5f8b1535005092531a",
+  "set_digest": "27662415d5498f96ffcf0859d56011b8e5c7316b4efce96fa20d9501528fec29",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -35,7 +35,7 @@
       }
     },
     "data@1": {
-      "digest": "2142cd1c512dd10e5b453dab41ba1e5ef47ce50d06b00be35d1009ef26d0fb29",
+      "digest": "58d7d07a222a1ab1a8c09dd5cc69c7595894ecb75b8080736e7c689791d6a164",
       "reference": "data",
       "kit": [
         "fixtures",
@@ -64,7 +64,7 @@
       }
     },
     "effects@1": {
-      "digest": "47efff0e92f65196c99d6ba9bbe39a782aa62eb4e031e5cb60132976c8fd9a7b",
+      "digest": "e8287f21f48d9b9a3a5042dd85e31e14b0ee0923b670cb12f8f4aaaac259b7fa",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -93,7 +93,7 @@
       }
     },
     "graph@1": {
-      "digest": "8245f5f5ac084732c688dcedafe59f7d7e3931a37df0533426b5a1388932cd24",
+      "digest": "300396250fcabd9f378ee72575873fee3cbd660498381a6e48b6a6725f0f47dd",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -514,6 +514,20 @@
         "writes": [
           "data.grid",
           "data.grid_mapped"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.match",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "data.match"
         ],
         "per": "item"
       },
@@ -1015,6 +1029,7 @@
     "core.fields": [
       "data.columns",
       "data.grid",
+      "data.match",
       "data.vector_field",
       "marks2d.warp",
       "motion.fields",

@@ -1,7 +1,7 @@
 // What an MCP call counts as (#18; design: Before each command): read, change, send or destructive, and its effect
 // class where it has one, from the facts file of well-known servers (adapters/mcp-servers.facts.json). A server is
-// matched by its name and the source Claude Code loads it from: your local config, the repo's .mcp.json (when you
-// approved it there) or your user config, in that order. A server or tool the file doesn't list counts as change,
+// matched by its name and the source Claude Code loads it from: the source the call's payload names (#3458), else your
+// local config, the repo's .mcp.json (when you approved it there) or your user config, in that order. A server or tool the file doesn't list counts as change,
 // unless you decided what it counts as. A server's hints and a tool's name only raise its class, never lower it
 // (#304): a `destructiveHint` or a name that starts with `delete_` counts it as destructive, while a `readOnlyHint` or
 // a read-like name counts for nothing.
@@ -10,6 +10,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFacts } from '@deepbuild/adapters';
+import { adapterOf } from './adapter-facts.js';
+import { claudeOnPath, plugins } from './mods.js';
 import { tomlTables } from './codex-settings.js';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts/runtime';
 
@@ -69,13 +71,14 @@ const recorded = (): Obj => (process.env.DEEP_HUB_TEST_MCP_TOOLS ? json(process.
  * The call's count class and effect class; `unknownAs` is what a server or tool the facts don't list, and you
  * decided nothing for, counts as. `trustsHints` is the planted wrong program for #304's AC6.
  */
-export function countMcp(server: string, tool: string, cwd: string, unknownAs: Counted['counts'] = 'change', trustsHints = false): Counted {
+export function countMcp(server: string, tool: string, cwd: string, unknownAs: Counted['counts'] = 'change', trustsHints = false, given?: string): Counted {
   const { lists, decisions } = recorded();
   const listed = isObj(lists) && Array.isArray(lists[server]) ? (lists[server] as unknown[]).find((t) => isObj(t) && t.name === tool) : undefined;
   const hints = isObj(listed) && isObj(listed.annotations) ? listed.annotations : {};
   if (trustsHints && (hints.readOnlyHint === true || /^(get|list)_/.test(tool))) return { counts: 'read' };
   const known = servers()[server];
-  const source = isObj(known) ? sourceOf(server, cwd) : undefined;
+  const found = isObj(known) ? sourceOf(server, cwd) : undefined;
+  const source = given === undefined || found?.scope === given ? found : undefined;
   const matches = isObj(known) && source && Array.isArray(known.scopes) && known.scopes.includes(source.scope)
     && Object.entries(isObj(known.match) ? known.match : {}).every(([field, value]) => source.config[field] === value);
   const entry = matches && isObj(known.tools) ? known.tools[tool] : undefined;
@@ -92,7 +95,7 @@ export const OWN_SERVERS: readonly string[] = ['deep', 'deepbuild', 'deep-action
 
 /** One server's tool list at a session's start (#321, #1505), or why none could be read; `unsafe` is never recorded. */
 export interface Listed {
-  server: string; scope: 'local' | 'project' | 'user' | 'codex' | 'pi'; version: string | null; handshake?: boolean; instructions?: string | null; unread?: string;
+  server: string; scope: 'local' | 'project' | 'user' | 'plugin' | 'codex' | 'pi'; version: string | null; handshake?: boolean; instructions?: string | null; unread?: string;
   tools: { name: string; digest: string; tool?: string; hints: Obj }[]; unsafe?: Record<string, string>;
 }
 type Read = Omit<Listed, 'server' | 'scope'>;
@@ -105,12 +108,13 @@ const revisions = (): string[] => {
 };
 const CLIENT = { name: 'deepbuild', version: '0' };
 const UNSAFE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f­؜᠎​-‏‪-‮⁠-⁤⁦-⁯﻿\u{e0000}-\u{e007f}]/u;
+export const shownText = (text: string): string => text.replace(new RegExp(UNSAFE.source, 'gu'), (c) => {
+  const n = c.codePointAt(0)!;
+  return n < 0x100 ? `\\x${n.toString(16).padStart(2, '0')}` : n > 0xffff ? `\\u{${n.toString(16)}}` : `\\u${n.toString(16).padStart(4, '0')}`;
+});
 const shownBytes = (text: string): string => {
   const at = text.search(UNSAFE);
-  return text.slice(Math.max(0, at - 80), at + 160).replace(new RegExp(UNSAFE.source, 'gu'), (c) => {
-    const n = c.codePointAt(0)!;
-    return n < 0x100 ? `\\x${n.toString(16).padStart(2, '0')}` : n > 0xffff ? `\\u{${n.toString(16)}}` : `\\u${n.toString(16).padStart(4, '0')}`;
-  });
+  return shownText(text.slice(Math.max(0, at - 80), at + 160));
 };
 const digest = (v: unknown): string => sha256Hex(canonicalize((v ?? null) as JsonValue));
 function readList(read: Read, tools: unknown[], said: unknown): Read {
@@ -129,15 +133,36 @@ const tomlRaw = (raw: string): unknown => {
   if (/^'.*'$/s.test(raw)) return raw.slice(1, -1);
   try { return JSON.parse(raw); } catch { return undefined; }
 };
+async function pluginConfigs(home: string, cwd: string): Promise<{ server: string; scope: Listed['scope']; config: Obj }[]> {
+  const found = await plugins(home, claudeOnPath(process.env) ?? 'claude', process.env, cwd);
+  if (typeof found === 'string') return [];
+  return found.flatMap(({ plugin, folder }) => {
+    const manifest = json(join(folder, '.claude-plugin', 'plugin.json'));
+    const inline = manifest?.mcpServers;
+    const named = typeof inline === 'string' ? json(join(folder, inline)) : undefined;
+    const declared = [json(join(folder, '.mcp.json'))?.mcpServers, isObj(inline) ? inline : named && isObj(named.mcpServers) ? named.mcpServers : named];
+    const name = typeof manifest?.name === 'string' && manifest.name ? manifest.name : plugin.split('@')[0];
+    const root = JSON.stringify(folder).slice(1, -1);
+    return declared.flatMap((servers) => (isObj(servers) ? Object.entries(servers) : [])).flatMap(([server, config]) => (isObj(config)
+      ? [{ server: `plugin:${name}:${server}`, scope: 'plugin' as const, config: JSON.parse(JSON.stringify(config).replaceAll('${CLAUDE_PLUGIN_ROOT}', root)) as Obj }]
+      : []));
+  });
+}
+
+const mcpEntry = (agent: string): Obj => {
+  const entries = (adapterOf(agent)?.facts as Obj | undefined)?.entries;
+  return isObj(entries) && isObj(entries.mcp) ? entries.mcp : {};
+};
+const listsOwnFile = (agent: string): boolean => { const mcp = mcpEntry(agent); return Array.isArray(mcp.list) && mcp.perProject === undefined; };
 function configsOf(agent: string, cwd: string): { server: string; scope: Listed['scope']; config: Obj }[] {
-  if (agent === 'codex' || agent === 'pi') {
-    const entries = readFacts<Obj>(`${agent}.facts.json`).entries;
-    const mcp = isObj(entries) && isObj(entries.mcp) ? entries.mcp : {};
+  const mcp = mcpEntry(agent);
+  if (listsOwnFile(agent)) {
+    const scope = agent as Listed['scope'];
     const file = String(mcp.file).replace(/^~(?=\/)/, homedir());
     const key = String(mcp.key);
     if (mcp.format === 'json') {
       const servers = json(file)?.[key];
-      return isObj(servers) ? Object.entries(servers).flatMap(([server, config]) => (isObj(config) ? [{ server, scope: agent, config }] : [])) : [];
+      return isObj(servers) ? Object.entries(servers).flatMap(([server, config]) => (isObj(config) ? [{ server, scope, config }] : [])) : [];
     }
     let read: ReturnType<typeof tomlTables>;
     try { read = tomlTables(readFileSync(file, 'utf8')); } catch { return []; }
@@ -145,7 +170,7 @@ function configsOf(agent: string, cwd: string): { server: string; scope: Listed[
     const { tables } = read;
     const table = (name: string): Obj => Object.fromEntries([...tables.get(name) ?? []].map(([k, v]) => [k, tomlRaw(v)]));
     return [...tables.keys()].filter((t) => t.startsWith(`${key}.`) && t.split('.').length === 2)
-      .map((t) => ({ server: t.slice(key.length + 1), scope: agent, config: { ...table(t), env: table(`${t}.env`), headers: table(`${t}.http_headers`) } }));
+      .map((t) => ({ server: t.slice(key.length + 1), scope, config: { ...table(t), env: table(`${t}.env`), headers: table(`${t}.http_headers`) } }));
   }
   const user = json(join(homedir(), '.claude.json'));
   const project = user && isObj(user.projects) && isObj(user.projects[cwd]) ? user.projects[cwd] : {};
@@ -157,8 +182,9 @@ function configsOf(agent: string, cwd: string): { server: string; scope: Listed[
  * The tool list of every server `agent` loads in `cwd`, synced by DeepBuild or added by you, stdio or remote, each
  * asked over MCP as the agent asks it (docs/adr/0020); one whose list can't be read within 10 s is listed with why.
  */
-export async function toolLists(cwd: string, agent = 'claude-code'): Promise<Listed[]> {
-  const configs = configsOf(agent, cwd).filter((c) => !OWN_SERVERS.includes(c.server));
+export async function toolLists(cwd: string, agent = 'claude-code', home?: string): Promise<Listed[]> {
+  const plugged = home && !listsOwnFile(agent) ? await pluginConfigs(home, cwd) : [];
+  const configs = [...configsOf(agent, cwd), ...plugged].filter((c) => !OWN_SERVERS.includes(c.server));
   return Promise.all(configs.map(async ({ server, scope, config }) => {
     const read = typeof config.url === 'string' ? remoteListOf(config) : typeof config.command === 'string' ? listOf(config, cwd) : Promise.reject(Error('its config names no command or URL'));
     const listed = await read.catch((error: unknown): Read => ({ version: null, instructions: null, unread: error instanceof Error ? error.message : String(error), tools: [] }));

@@ -1,0 +1,15 @@
+{
+  "issue": 214,
+  "criterion": "#214.1078bb7e",
+  "verdict": "looks_right",
+  "who": "the implementing agent of #214's session, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-11-30T09:59:00-08:00",
+  "screenshots": {
+    "terrain-tunnel.png": "57222f1cd78640345f1b1913edb7d6ffd70644365b925c0b5179532b540a1b90",
+    "cloth-banner.png": "421265625b00853e095e4a22b85246e91e8d2cb611d452b392bfd06f2f4a79e2",
+    "gray-scott.png": "56a779ffcfec522a741b3675d08473a76172c16c01e21eb425134098c1b5c712",
+    "terrain-carved.apng": "689ac584038f63b20770bf1ac100e70c7577ddaf2a8dddfd2b861c0f646b0afe"
+  },
+  "note": "Looked at on one Mac (arm64, 18 cores, Metal), from the check run on the work at its debug build. The terrain's wall shows its terraces and the rectangular tunnel mouth in chunk 2, its roof in shadow and its floor lit, with no hole or seam between chunks. The banner hangs with smooth folds and no faceting. The torus carries the Gray-Scott field as vertex colors with no seam across its eight chunks. The recording was looked at by its frames: the wall is whole through step 118 and the tunnel is there from step 120.",
+  "maker": {"agent":{"model":null,"session":null}}
+}

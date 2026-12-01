@@ -1,0 +1,36 @@
+{
+  "crates/deep-show/src/input/camera.rs": [
+    {
+      "find": [
+        "        for (point, ease) in to {",
+        "            self.jump(panel, point, ease);",
+        "        }",
+        "        if let Some(scope) = self.scopes.get_mut(panel) {",
+        "            scope.camera.held.insert(control.to_string(), value.clone());"
+      ],
+      "wrong": [
+        "        let gotos = self.forms.get(doc).and_then(|form| form[\"controls\"].as_object());",
+        "        let gotos = gotos.into_iter().flatten().filter(|(_, c)| c[\"goto\"][\"to\"] == control);",
+        "        let gotos: Vec<String> = gotos.map(|(id, _)| id.clone()).collect();",
+        "        for (point, ease) in to {",
+        "            self.jump(panel, point, ease);",
+        "            for id in &gotos {",
+        "                let entry = deep_canvas_input::track::Entry {",
+        "                    t: self.now,",
+        "                    seq: 0,",
+        "                    control: id.clone(),",
+        "                    value: json!(point),",
+        "                    samples: None,",
+        "                    writer: deep_canvas_input::track::Writer::You,",
+        "                    serial: Some(1),",
+        "                    player: None,",
+        "                };",
+        "                self.tracks.entry(doc.to_string()).or_default().append(entry);",
+        "            }",
+        "        }",
+        "        if let Some(scope) = self.scopes.get_mut(panel) {",
+        "            scope.camera.held.insert(control.to_string(), value.clone());"
+      ]
+    }
+  ]
+}

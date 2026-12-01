@@ -235,5 +235,18 @@
       "sends-on-seek"
     ],
     "since": "R6"
+  },
+  {
+    "method": "deep.registerModel",
+    "variant": null,
+    "interface": "model@1",
+    "digest": "d1:8b028490ac31c0d2d32c51259926405be9ad9e0f0e056049b1d395b48ae39c02",
+    "fills": "one per name",
+    "kit": "model@1",
+    "planted": [
+      "canned-on-timeout",
+      "answer-as-verdict"
+    ],
+    "since": "R3"
   }
 ]

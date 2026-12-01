@@ -22,9 +22,12 @@ use serde_json::{json, Map, Value};
 
 use providers::{pack_runs, PROVIDER_KEYS};
 
+mod graph_layouts;
 mod make;
 mod mesh;
 mod providers;
+mod shipped;
+pub use shipped::shipped;
 
 /// How long a check-time run may take before it is stopped as one that never ends.
 const DEADLINE: Duration = Duration::from_secs(60);
@@ -64,6 +67,7 @@ pub struct Host {
     /// Each pack version whose providers passed its check, by its manifest's hash.
     vetted: std::collections::BTreeSet<String>,
     key_planted: Option<String>,
+    laid: BTreeMap<String, Vec<(String, String, Value)>>,
     /// Each hash `put` kept, in order (#1172: a check's are given to the next host).
     kept: std::cell::RefCell<Vec<String>>,
 }
@@ -571,6 +575,9 @@ impl Host {
         if issues.is_empty() {
             self.packs.insert(pack.id.text(), manifest.clone());
             issues.extend(self.vet_providers(manifest, sealed, &mut entries));
+        }
+        if issues.is_empty() {
+            issues.extend(self.vet_layouts(manifest, pack, sealed, &mut entries));
         }
         if issues.is_empty() {
             self.layout_entries.extend(entries);
@@ -1122,6 +1129,11 @@ impl Host {
                         continue;
                     }
                 };
+                let uses = (gen, id.as_str(), path.as_str());
+                let Some(graphs) = graph_layouts::graphs_in(doc, &value, uses, &mut issues) else {
+                    provided.push(json!({"item": id, "provider": gen, "key": null, "trap": null, "out": null}));
+                    continue;
+                };
                 let tables = match providers::tables(&value) {
                     Ok(t) => t,
                     Err(why) => {
@@ -1137,7 +1149,7 @@ impl Host {
                 };
                 let keys: Vec<String> = keys
                     .into_iter()
-                    .chain(tables.iter().map(|t| hash(t)))
+                    .chain(graphs.iter().chain(&tables).map(|read| hash(read)))
                     .collect();
                 let seed = value
                     .get("seed")
@@ -1149,7 +1161,7 @@ impl Host {
                     None => {
                         let m = match providers::meshes(doc, &value) {
                             Ok(meshes) => {
-                                let read = [meshes, tables].concat();
+                                let read = [meshes, graphs, tables].concat();
                                 self.make(sealed, &manifest, &spec, &given, seed, &read)
                             }
                             Err(e) => Made {
@@ -1198,6 +1210,7 @@ impl Host {
         }
         self.provided.insert(doc_id.to_string(), provided);
         issues.extend(self.layouts_named(sealed, doc));
+        issues.extend(self.lay_out(sealed, doc_id, doc));
         issues
     }
 
@@ -1484,18 +1497,4 @@ fn decode_data(ran: &Ran, cap: u64) -> Result<Vec<u8>, String> {
         ));
     }
     out_bytes(ran, 4 + len).map(|b| b[4..].to_vec())
-}
-
-/// A shipped module as the build seals it: #192's test builds raise only the logic module's
-/// version (`test-logic-version-bump`) or only the sandbox module's (`test-sandbox-version-bump`).
-pub fn shipped(mut m: deep_canvas::registry::Module) -> deep_canvas::registry::Module {
-    let bump = match m.manifest.name.as_str() {
-        "logic" => cfg!(feature = "test-logic-version-bump"),
-        "sandbox" => cfg!(feature = "test-sandbox-version-bump"),
-        _ => false,
-    };
-    if bump {
-        m.manifest.version.minor += 1;
-    }
-    m
 }

@@ -1,0 +1,18 @@
+{
+  "packages/checks-journey/runtime/driver.mjs": 68,
+  "packages/checks-journey/src/api.ts": 4,
+  "packages/checks-journey/src/compare.ts": 6,
+  "packages/checks-journey/src/features.ts": 12,
+  "packages/checks-journey/src/index.ts": 72,
+  "packages/checks-journey/src/journey.ts": 16,
+  "packages/checks-journey/src/latency.ts": 4,
+  "packages/checks-journey/src/motion.ts": 8,
+  "packages/checks-journey/src/png.ts": 12,
+  "packages/checks-journey/src/reading.ts": 4,
+  "packages/checks-journey/src/replay.ts": 7,
+  "packages/checks-journey/src/run.ts": 21,
+  "packages/checks-journey/src/screens.ts": 14,
+  "packages/checks-journey/test/png.test.ts": 2,
+  "packages/checks-journey/test/units.test.ts": 3,
+  "packages/checks-journey/test/unrun.test.ts": 4
+}

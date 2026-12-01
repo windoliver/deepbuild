@@ -126,7 +126,7 @@ impl Hub<'_> {
                 .unwrap_or(0),
         };
         let frames = sample_at(end, rate);
-        let mut player = Player::tapped(mix, planted_of(self.scenario.planted, false));
+        let mut player = Player::tapped(mix, planted_of(self.scenario, false));
         let mut buf = vec![0f32; 2 * 4096];
         let mut left = frames.max(0) as usize;
         while left > 0 {
@@ -336,7 +336,7 @@ impl Hub<'_> {
     fn window_pcm(&mut self, d: &Value, from: i64, to: i64) -> Result<Scope, Value> {
         let mix = Arc::new(self.mix_of(d)?);
         let rate = mix.rate;
-        let mut player = Player::new(mix, planted_of(self.scenario.planted, false));
+        let mut player = Player::new(mix, planted_of(self.scenario, false));
         let (first, last) = (sample_at(from, rate), sample_at(to, rate));
         if first != 0 {
             player.seek(first);

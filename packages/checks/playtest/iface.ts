@@ -7,7 +7,25 @@
 /** A declared name: its logic array path, or the path with the unit, range and step the brief gives it. */
 export type Name = string | { name: string; unit?: string; range?: [number, number]; step?: number };
 
+export interface Feel { coyote: number; buffer: number; to_run: number; to_stop: number; turn: number; air: number }
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+export interface SideForm {
+  units: { pos: Name; facing?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
+  regions?: Record<string, Box>;
+  body: { w: number; h: number };
+  run: number;
+  jump: number;
+  climb?: number;
+  level: string;
+  feel?: Partial<Feel>;
+}
+export const SIDE_FEEL: Feel = { coyote: 0.12, buffer: 0.10, to_run: 0.15, to_stop: 0.10, turn: 2, air: 0.5 };
+export const SIDE_CLIMB = 2;
+export const lockedSide = (side: SideForm): SideForm & { climb: number; feel: Feel } => ({ ...side, climb: side.climb ?? SIDE_CLIMB, feel: { ...SIDE_FEEL, ...side.feel } });
+export const SIDE_REFUSES = 'reads another form of the play interface, and this one declares the side form';
+
 export interface PlayIface {
+  side?: SideForm;
   grid?: { cells: Name; size: [number, number]; floor?: Name; [k: string]: unknown };
   units?: { cell?: Name; hp?: Name; side?: Name; alive?: Name; self?: number };
   turn?: Name;
@@ -29,7 +47,7 @@ export const UNITS: ReadonlySet<string> = new Set([
   'Hz', 'kg', 'N', 'N·s', 'm/s', 'm/s²', 'lm', 'lux', 'K', 'EV100', 'dB', 'LUFS', 'LU', 'dBTP', '%', 'B', 'KiB', 'MiB',
 ]);
 
-const pathOf = (n: Name): string => (typeof n === 'string' ? n : n.name);
+export const pathOf = (n: Name): string => (typeof n === 'string' ? n : n.name);
 
 /** Every name the interface declares, by the name an expression or a message uses: `turn`, `hp`, a value's key. */
 export function declared(play: PlayIface): { name: string; at: Name; row?: number }[] {

@@ -415,3 +415,17 @@ it('refuses a job that names a sub-agent its agent takes none of, before any pro
   expect(rec.refused).toBe('codex takes no sub-agents, and this job names one (reader)');
   expect(existsSync(ran), 'a process of the job, its version check included').toBe(false);
 }, 60_000);
+
+it('a silent job that uses no CPU for its whole output timeout is stopped as timed out (#2129)', async () => {
+  const bin = join(dir, 'silent');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+for a in "$@"; do [ "$a" = --version ] && { echo "${facts.versions.at(-1)!} (Claude Code)"; exit 0; }; done
+cat >/dev/null
+exec sleep 60
+`, { mode: 0o755 });
+  await open(bin);
+  await runner.report({ agent: 'claude-code', account: ACCOUNT, rate_limits: limits(5) });
+  const rec = await runner.run({ kind: 'read', agent: 'claude-code', prompt: 'Read.', output_timeout_ms: 2000, deadline_ms: 600_000 });
+  expect([rec.state, rec.stop?.cause]).toEqual(['stopped', 'timed_out']);
+}, 30_000);

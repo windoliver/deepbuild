@@ -1,0 +1,12 @@
+{
+  "adapters/claude-code.facts.json": [
+    {
+      "find": [
+        "    \"conformance\": \"claude/usage/counting\","
+      ],
+      "wrong": [
+        "    \"conformance\": \" \","
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "crates/deep-lottie/src/check.rs": 12,
+  "crates/deep-lottie/src/colors.rs": 24,
+  "crates/deep-lottie/src/geom.rs": 23,
+  "crates/deep-lottie/src/ids.rs": 12,
+  "crates/deep-lottie/src/items.rs": 23,
+  "crates/deep-lottie/src/layers.rs": 57,
+  "crates/deep-lottie/src/lib.rs": 39,
+  "crates/deep-lottie/src/out.rs": 24,
+  "crates/deep-lottie/src/read.rs": 34,
+  "crates/deep-lottie/src/shapes.rs": 36,
+  "crates/deep-lottie/tests/mapper.rs": 12,
+  "crates/deep-lottie/tests/round_trip.rs": 12
+}
