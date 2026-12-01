@@ -2095,6 +2095,9 @@ fn modules(set: BuildSet) -> Vec<Module> {
     // the decode worker (or, planted, through media).
     #[cfg(feature = "test-leave-out-media")]
     out.retain(|m| m.manifest.name != "media");
+    // #1821: the core set with motion and media, a 2D film build without scene3d.
+    #[cfg(feature = "test-core-motion-media")]
+    out.extend([physics::motion(), deep_canvas_media::module::module()]);
     #[cfg(feature = "test-probe")]
     out.push(deep_canvas_test_modules::probe::module(false));
     #[cfg(feature = "test-probe-via-media")]
@@ -2393,6 +2396,14 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
             }
         }
     }
+    // #1821: media's manifest with scene3d a required dependency, as it was before.
+    if planted == Some(StartPlanted::MediaRequiresScene3d) {
+        for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
+            if let Some(d) = m.manifest.depends_on.get_mut("scene3d") {
+                d.optional = false;
+            }
+        }
+    }
     if planted == Some(StartPlanted::Run(Planted::TargetReaderIsWriter)) {
         for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
             *m = deep_canvas_media::module::png_reads_itself();
@@ -2550,6 +2561,8 @@ enum StartPlanted {
     ControlKind(&'static str),
     /// #501: a run's wrong program given at startup, as the scenario's `planted` would give it.
     Run(Planted),
+    /// #1821: media's manifest requiring scene3d, which a build without scene3d refuses.
+    MediaRequiresScene3d,
 }
 
 #[cfg(test)]
@@ -2596,6 +2609,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "runtime_digest_hashes_only_shapes" => Ok(StartPlanted::Seal(Fault::RuntimeOnlyShapes)),
         "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
         "starts_without_look" => Ok(StartPlanted::StartsWithoutLook),
+        "media_requires_scene3d" => Ok(StartPlanted::MediaRequiresScene3d),
         "shapes_on_ui_thread" => Ok(StartPlanted::ShapesOnUiThread),
         "run_per_document" => Ok(StartPlanted::RunPerDocument),
         "card_ignores_unknown_occlusion" => Ok(StartPlanted::IgnoresUnknownOcclusion),

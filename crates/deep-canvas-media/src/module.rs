@@ -27,7 +27,7 @@ const HZ: i64 = RATE / BLOCK;
 fn manifest(implementation: &str) -> Manifest {
     let dep = |r: &str| Dependency {
         range: Range::parse(r).expect("a range"),
-        optional: false,
+        optional: true,
     };
     Manifest {
         name: "media".into(),
@@ -37,7 +37,14 @@ fn manifest(implementation: &str) -> Manifest {
             patch: 0,
         },
         core: Range::parse("*").expect("a range"),
-        depends_on: [("scene3d".to_string(), dep("^1"))].into_iter().collect(),
+        // Core plus optional motion (The media module); scene3d too is optional, read only by a
+        // document whose emitters sit on 3D items, so a 2D build holds media (#1821).
+        depends_on: [
+            ("motion".to_string(), dep("^1")),
+            ("scene3d".to_string(), dep("^1")),
+        ]
+        .into_iter()
+        .collect(),
         feature: "media".into(),
         license: "Apache-2.0".into(),
         implements: "media@1".into(),
@@ -117,8 +124,9 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
         json!({"form": "spectrum.<name>", "types": ["f64"], "fixture": spectrum_fixture()}),
         "R6",
     );
-    // A bell on a box, so the kit checks a document with strips and an emitter (#427).
-    r.fixture("bell", deep_canvas_scene3d::emitters::bell(), None)
+    // A bell on a box, so the kit checks a document with strips and an emitter (#427). It and the
+    // reverb board need scene3d's box, so a build without scene3d leaves them out (#1821).
+    r.fixture("bell", crate::fixtures::bell(), None)
         .sidecar(json!({"codes": []}));
     r.fixture("reverb", crate::fixtures::reverb_board(), None)
         .sidecar(json!({"codes": [], "at_times": ["0s", "3s"]}));

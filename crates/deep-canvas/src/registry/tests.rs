@@ -128,6 +128,31 @@ fn a_missing_optional_dependency_leaves_its_readers_out() {
     assert_eq!(sealed.missing_for("a", "write_x").as_deref(), Some("a"));
 }
 
+/// #1821: a fixture whose document requires a missing optional dependency is left out with its
+/// readers; the module's other fixtures stay, and every one stays when the build holds it.
+#[test]
+fn a_missing_optional_dependency_leaves_its_fixtures_out() {
+    fn with_fixtures(r: &mut Registrar) {
+        register_b(r);
+        r.fixture(
+            "on_a",
+            json!({"requires": {"modules": {"a": "^1", "b": "^1"}}}),
+            None,
+        )
+        .fixture("alone", json!({"requires": {"modules": {"b": "^1"}}}), None);
+    }
+    let names = |s: &Sealed| -> Vec<String> {
+        (s.fixtures.iter())
+            .filter(|(m, _)| m == "b")
+            .map(|(_, f)| f.name.clone())
+            .collect()
+    };
+    let without = seal_core([module("b", &[("a", true)], with_fixtures)]).unwrap();
+    assert_eq!(names(&without), ["alone"]);
+    let with = seal_core([a(), module("b", &[("a", true)], with_fixtures)]).unwrap();
+    assert_eq!(names(&with), ["on_a", "alone"]);
+}
+
 #[test]
 fn one_module_writing_an_array_twice_refuses() {
     fn write_twice(r: &mut Registrar) {
