@@ -226,8 +226,11 @@ pub struct World {
     pub soft: BTreeMap<String, Soft>,
     /// In kinematic mode, what sets each driven joint's coordinate (#1918).
     pub solve: Option<Solve>,
+    pub balances: Vec<Balance>,
 }
 
+mod balance;
+pub use balance::{Balance, Within};
 mod centre;
 mod character;
 pub mod data;
@@ -278,6 +281,7 @@ const WORLD_KEYS: &[&str] = &[
     "forces",
     "inputs",
     "outputs",
+    "balance",
     "solve",
     "soft",
 ];
@@ -638,7 +642,9 @@ impl Reader {
                 outputs.insert(id.clone(), o);
             }
         }
+        let balances = self.balances(m, &outputs);
         World {
+            balances,
             dimensions,
             step_rate,
             substeps: substeps as u32,

@@ -183,7 +183,7 @@ fn at(array: &Value, t: i64, width: usize) -> Vec<Value> {
 /// Whether a world of `form` writes an instancer's columns or a readout's value, or draws a soft
 /// body through a skin (#524: skin.rs).
 pub fn writes(form: &Value) -> bool {
-    outputs(form).next().is_some() || crate::skin::writes(form)
+    outputs(form).next().is_some() || crate::skin::writes(form) || crate::plot::plots(form)
 }
 
 /// Each output of `form`'s worlds that writes an item's params: its world's ID, its own and the
@@ -240,6 +240,7 @@ fn value_at(array: &Value, t: i64) -> Value {
 /// shows, or `{value/<i>}` its part i.
 pub fn write(form: &mut Value, t: i64) {
     crate::skin::write(form, t);
+    crate::plot::write(form, t);
     readouts(form, t);
     let mut cols = Vec::new();
     for (id, oid, item, each) in outputs(form) {

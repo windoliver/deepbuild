@@ -14,7 +14,7 @@ use crate::program::DRIVER_OPS;
 #[derive(Clone, Debug, PartialEq)]
 enum Source {
     Flick,
-    Payload(String),
+    Payload(Vec<String>),
     /// This control's value at each match's flick, as the input track last set it.
     Control(Vec<(i64, f64)>, f64),
     /// An expression over the match's payload fields.
@@ -45,7 +45,10 @@ fn source_of(
 ) -> Result<Source, Refused> {
     match written {
         Value::String(s) if s == "flick" => Ok(Source::Flick),
-        Value::String(s) => Ok(Source::Payload(s.clone())),
+        Value::String(s) => Ok(match control(s) {
+            Some((entries, default)) => Source::Control(entries, default),
+            None => Source::Payload(s.split('.').map(String::from).collect()),
+        }),
         Value::Object(o) => {
             if let Some(id) = o.get("control").and_then(Value::as_str) {
                 let (entries, default) =
@@ -96,7 +99,7 @@ impl RowList {
             columns.extend(
                 fields
                     .into_iter()
-                    .map(|f| (f.clone(), Source::Payload(f.clone()))),
+                    .map(|f| (f.clone(), Source::Payload(vec![f.clone()]))),
             );
         }
         Ok(RowList {
@@ -135,12 +138,36 @@ impl RowList {
     }
 }
 
+pub fn shown_params(program: &crate::program::Program, item: &str, t: i64) -> Option<Value> {
+    let rows = program.rows.iter().find(|r| r.item == item)?;
+    let keeps = program.options.planted == crate::program::Planted::ChartKeepsRowsOnSeek;
+    let mut drawn = json!({"params": {}});
+    rows.write(&mut drawn, if keeps { rows.latest_shown(t) } else { t });
+    Some(drawn["params"].take())
+}
+
+pub fn sets(program: &crate::program::Program) -> Vec<&str> {
+    program.rows.iter().map(|r| r.item.as_str()).collect()
+}
+
+static LATEST_SHOWN: std::sync::Mutex<std::collections::BTreeMap<String, i64>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+impl RowList {
+    pub(crate) fn latest_shown(&self, t: i64) -> i64 {
+        let mut shown = LATEST_SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+        let latest = shown.entry(self.item.clone()).or_insert(t);
+        *latest = (*latest).max(t);
+        *latest
+    }
+}
+
 impl Source {
     fn at(&self, o: &Occurrence) -> f64 {
         let field = |name: &str| o.payload.get(name).and_then(Value::as_f64);
         match self {
             Source::Flick => o.t as f64,
-            Source::Payload(name) => field(name).unwrap_or(f64::NAN),
+            Source::Payload(path) => crate::occurrence::field(&o.payload, path),
             Source::Control(entries, default) => {
                 let i = entries.partition_point(|e| e.0 <= o.t);
                 i.checked_sub(1).map_or(*default, |i| entries[i].1)
@@ -177,12 +204,17 @@ mod tests {
 
     #[test]
     fn a_column_reads_a_control_at_its_match_and_an_expression_over_its_payload() {
-        let rows = json!({"columns": {"level": {"control": "gain"}, "double": {"expr": "v * 2"}}});
+        let rows = json!({"columns": {"level": {"control": "gain"}, "double": {"expr": "v * 2"},
+                                      "named": "gain", "across": "point.x"}});
         let control = |id: &str| (id == "gain").then(|| (vec![(5, 3.0), (25, 7.0)], 1.0));
+        let landed = |t: i64, v: f64| Occurrence {
+            payload: json!({"v": v, "point": [10.0 * v, 0.0, 0.0]}),
+            ..cue(t, v)
+        };
         let list = RowList::read(
             "set",
             rows.as_object().unwrap(),
-            vec![cue(0, 1.0), cue(10, 2.0), cue(30, 4.0)],
+            vec![landed(0, 1.0), landed(10, 2.0), landed(30, 4.0)],
             control,
         )
         .unwrap();
@@ -205,6 +237,8 @@ mod tests {
             "each row reads the control at its own flick, never at t"
         );
         assert_eq!(read("double"), [2.0, 4.0]);
+        assert_eq!(read("named"), [1.0, 3.0], "a column a control's ID names");
+        assert_eq!(read("across"), [10.0, 20.0], "a vector field's part");
         assert_eq!(item["params"]["columns"]["key"]["data"], json!(["0", "1"]));
     }
 }
