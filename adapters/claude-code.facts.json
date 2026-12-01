@@ -1183,7 +1183,7 @@
     "otherwise": "unknown"
   },
   "toolDetail": {
-    "readBy": "what a call of each kind carries: a shell call's command, a file call's paths",
+    "readBy": "what a call of each kind carries: a shell call's command, a file call's paths and the folder a search reads; deep-hook reads them too, from the tools table the hub writes into rules.json (#1893)",
     "conformance": "claude/toolDetail/paths-and-command",
     "command": { "shell": "tool_input.command" },
     "paths": {
@@ -1191,7 +1191,8 @@
       "Edit": "tool_input.file_path",
       "MultiEdit": "tool_input.file_path",
       "Write": "tool_input.file_path",
-      "NotebookEdit": "tool_input.notebook_path"
+      "NotebookEdit": "tool_input.notebook_path",
+      "Grep": "tool_input.path"
     },
     "mcp": { "tool": "tool" }
   },
