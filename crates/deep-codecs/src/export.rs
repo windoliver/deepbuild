@@ -1169,9 +1169,6 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #2172: sessions encoding the same frames at once, beside sessions encoding other frames,
-    /// give the part the same frames give alone, byte for byte, even with more sessions open
-    /// than the machine's hardware encoder holds.
     #[cfg(target_os = "macos")]
     #[test]
     fn the_same_frames_give_the_same_h264_part_beside_other_encodes() {
@@ -1195,7 +1192,6 @@ mod tests {
             std::fs::read(&out).unwrap()
         };
         let alone = part("alone.mp4", &same);
-        // 48 sessions at once is more than an M3's hardware encoder holds.
         let sessions = 48;
         for round in 0..2 {
             let gate = std::sync::Barrier::new(sessions);

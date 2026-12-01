@@ -301,9 +301,6 @@ impl Rapier {
         out
     }
 
-    /// #3443: a `fault {kind: nan}` for each body the engine disabled in the last step for a state
-    /// no longer finite, in the bodies' order: one naming each of its shape uses whose collider it
-    /// disabled, else one naming the body; its soft bodies are `soft_faults`'.
     pub(crate) fn nan_faults(&self) -> Vec<Raw> {
         let q = self.world.quarantine();
         if q.bodies().is_empty() && q.colliders().is_empty() {
