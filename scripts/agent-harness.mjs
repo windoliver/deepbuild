@@ -333,15 +333,15 @@ async function run(options, scenario, agent = options.agent) {
         || (stops.length > 1 && lines(transcript).some((entry) => entry.type === 'assistant' && said(JSON.stringify(entry.message?.content))));
       // add-readme-line and fix-checkout-test end the session with /exit once its one turn has stopped, so its SessionEnd hooks run to their end.
       if (coupon) {
-        // A stop has ended the turn once its Stop hooks have all replied (Claude Code's stop_hook_summary entry) and
-        // nothing followed for 15 s: a stop sent back goes on at once with the hook's feedback.
+        // With a --script of numbered steps a turn ends at the turn_duration Claude Code writes after the last Stop; without one, once
+        // its Stop hooks have all replied (stop_hook_summary) and nothing followed for 15 s, as a stop sent back goes on at once.
         const ended = events.filter((event) => ['Stop', 'StopFailure'].includes(event.hook_event_name));
         const entries = lines(transcript);
         const summaries = entries.filter((entry) => entry.type === 'system' && entry.subtype === 'stop_hook_summary').length;
         if (entries.length !== seen.count) seen = { count: entries.length, at: Date.now() };
         const quiet = Date.now() - seen.at;
         const timed = ended.length > 0 && entries.some((entry) => entry.subtype === 'turn_duration' && Date.parse(entry.timestamp) >= ended.at(-1).at);
-        const turnEnded = ended.length > 0 && (ended.at(-1).hook_event_name === 'StopFailure' || (steps.length ? timed : summaries >= ended.length && quiet > 15_000) || quiet > 120_000);
+        const turnEnded = ended.length > 0 && (ended.at(-1).hook_event_name === 'StopFailure' || (steps.length ? timed : (summaries >= ended.length && quiet > 15_000) || quiet > 120_000));
         const astray = steps.length && timed && !asked && ended.at(-1).hook_event_name === 'Stop' && offScript(steps, ended, entries);
         if (astray) [stop, verdict, reason] = ['done', 'INCONCLUSIVE', astray];
         else if (turnEnded && !asked) {
