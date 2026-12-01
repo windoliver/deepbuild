@@ -1,6 +1,7 @@
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { join, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { laySets } from './player-sets.mjs';
 
 const DIST = 'crates/deep-player/web/dist';
 export const SHADER_RECORD = 'shaders.json';
@@ -19,6 +20,10 @@ export function shaderRecord(root, dist) {
 }
 
 export function staleShaders(root) {
+  if (existsSync(join(root, DIST, 'sets.json'))) {
+    const unlaid = laySets(root).filter(([state]) => state !== 'PASS');
+    if (unlaid.length) throw Error(`the player's sets aren't laid: ${unlaid.map(([state, message]) => `${state} ${message}`).join('; ')}`);
+  }
   const record = JSON.parse(readFileSync(join(root, DIST, SHADER_RECORD), 'utf8'));
   const unrecorded = builtSets(join(root, DIST)).filter((set) => !Array.isArray(record[set]));
   if (unrecorded.length) throw Error(`${DIST}/${SHADER_RECORD} records no shaders for the ${unrecorded.join(', ')} set`);

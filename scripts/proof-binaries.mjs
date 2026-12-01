@@ -309,7 +309,10 @@ export function buildBinaries(cwd, bin, names, run = spawnSync, { timeout = 20 *
     if (!compile && result.status !== 0) return null;
     if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build failed for ${names.join(', ')}: ${result.error?.message ?? result.stderr?.trim() ?? result.signal ?? result.status}`);
     const artifacts = result.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
-    if (!artifacts.some((artifact) => artifact.reason === 'build-finished' && artifact.success)) throw Error('BLOCKED test binaries: cargo reported no successful build');
+    if (!artifacts.some((artifact) => artifact.reason === 'build-finished' && artifact.success)) {
+      if (!compile) return null;
+      throw Error('BLOCKED test binaries: cargo reported no successful build');
+    }
     const binaries = artifacts.filter((artifact) => artifact.reason === 'compiler-artifact' && artifact.target.kind.includes('bin') && artifact.executable && !artifact.profile.test);
     for (const name of names) if (!binaries.some((artifact) => artifact.target.name === name)) throw Error(`BLOCKED test binaries: cargo reported no executable for ${name}`);
     for (const artifact of binaries) copyFileSync(artifact.executable, join(bin, basename(artifact.executable)), constants.COPYFILE_FICLONE);
