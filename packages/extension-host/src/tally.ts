@@ -20,6 +20,7 @@ const HELD: Record<string, (ext: Ext, variant: string | null) => number> = {
   'deep.registerChannel': (ext) => ext.channels.size,
   'deep.registerStateSource': (ext) => ext.stateSources.length,
   'deep.registerPort': (ext) => ext.ports.size,
+  'deep.registerModel': (ext) => ext.models.size,
 };
 
 async function running(record: RecordStore, run: string | null): Promise<number> {
