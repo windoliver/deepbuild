@@ -767,6 +767,9 @@ impl Render for LitFrame {
         style.size.width = Some(relative(1.).into());
         style.size.height = Some(relative(1.).into());
         let moved = move |at: Option<[f32; 2]>, cx: &mut App| {
+            if cx.reduce_motion() {
+                return;
+            }
             crate::lit_chrome::set_pointer(at);
             cx.notify(me);
             if planted("rebuilds_on_move") {
