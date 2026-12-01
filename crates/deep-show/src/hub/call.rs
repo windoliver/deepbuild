@@ -154,6 +154,7 @@ pub enum Call {
     Export(crate::time::Export),
     /// #501: an export through a sealed `export.target@1` entry.
     ExportRun(Box<crate::export::Job>),
+    Receipt(String),
     /// #501: a document's session state, read or set.
     Session {
         doc: String,
@@ -510,7 +511,7 @@ pub struct Scenario {
     pub packs: Vec<(String, PathBuf)>,
     pub pack_checks: Option<crate::packs::checked::Store>,
     /// #518: the encode tools the hub holds from installed plug-ins, in registration order.
-    pub job_tools: Vec<crate::export::tools::Tool>,
+    pub job_tools: crate::export::tools::Registered,
     /// #1961: your notes the hub holds when the run starts, each `{note, doc, item, …}`.
     pub notes: Vec<Value>,
     /// #200: the hub's installed slot fills, each `{slot, fill, kit}` with the kit result the hub

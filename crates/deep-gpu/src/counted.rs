@@ -348,13 +348,16 @@ impl Wgpu {
             }
             (desc.multiview_mask, desc.cache.is_some()).hash(h);
         });
-        self.kept(
+        let label = desc.label.unwrap_or("render pipeline");
+        let made = self.kept(
             |k| &mut k.render,
             Some(key),
             Some(&self.counts.pipelines),
-            Some(desc.label.unwrap_or("render pipeline")),
+            Some(label),
             || self.raw.create_render_pipeline(desc),
-        )
+        );
+        crate::degradations::name(&made, label);
+        made
     }
 
     pub fn create_compute_pipeline(
@@ -366,13 +369,16 @@ impl Wgpu {
             options(h, &desc.compilation_options);
             desc.cache.is_some().hash(h);
         });
-        self.kept(
+        let label = desc.label.unwrap_or("compute pipeline");
+        let made = self.kept(
             |k| &mut k.compute,
             Some(key),
             Some(&self.counts.pipelines),
-            Some(desc.label.unwrap_or("compute pipeline")),
+            Some(label),
             || self.raw.create_compute_pipeline(desc),
-        )
+        );
+        crate::degradations::name(&made, label);
+        made
     }
 }
 

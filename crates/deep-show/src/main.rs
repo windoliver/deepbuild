@@ -649,7 +649,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden_record" | "golden_verify" => {
             return golden::parse(name, c).map(Call::RuntimeGolden)
         }
-        "rate" | "time" | "export" | "play" | "determinism" => {
+        "rate" | "time" | "export" | "receipt" | "play" | "determinism" => {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
@@ -1197,7 +1197,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     })?;
     let fault = match input.get("fault") {
         None => None,
-        Some(_) if commit_fault.is_some() || kill_at.is_some() => None,
+        Some(f) if commit_fault.is_some() || kill_at.is_some() || export::tools::faults(f) => None,
         Some(f) => Some(HoldFault {
             holds: match f.get("holds")?.as_str()? {
                 "fallback_pipeline" => Hold::FallbackPipeline,
@@ -1257,7 +1257,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p)
         })
         .map(str::to_string);
@@ -1665,7 +1665,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         evidence: PathBuf::from(input.get("evidence")?.as_str()?),
         packs,
         pack_checks: packs::checked::given(input)?,
-        job_tools: export::tools::parse(input.get("job_tools"))?,
+        job_tools: export::tools::parse(input)?,
         notes,
         installed,
         plugin_entries,
@@ -2569,15 +2569,15 @@ fn start_args(args: &[String]) -> Result<StartArgs, ()> {
             "--costs" if costs.is_none() => costs = Some(value.clone()),
             // #1901: the folder kept output lives in across processes.
             "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),
+            "--withhold" => scene3d::degradations::withhold(value)?,
             _ => return Err(()),
         }
         rest = more;
     }
-    if rest.is_empty() {
-        Ok((planted, costs, cache))
-    } else {
-        Err(())
+    if !rest.is_empty() {
+        return Err(());
     }
+    Ok((planted, costs, cache))
 }
 
 /// The planted twin a startup argument names.

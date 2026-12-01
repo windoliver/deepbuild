@@ -106,7 +106,7 @@ pub(super) fn resolve_ids(
     if let Some([x, y, w, h]) = rect {
         pass.set_scissor_rect(x, y, w, h);
     }
-    pass.set_pipeline(&drawn.resolve.0);
+    pass.uses(&drawn.resolve.0);
     pass.set_bind_group(0, &drawn.resolve.1, &[]);
     pass.draw(0..3, 0..1);
 }
@@ -118,7 +118,7 @@ pub(super) fn geometry_pass<'a>(
     [r, g, b, a]: [f64; 4],
     clear_depth: f64,
     sky: Option<&SkyDraw>,
-    bundles: impl Iterator<Item = &'a wgpu::RenderBundle>,
+    bundles: impl Iterator<Item = &'a deep_gpu::degradations::Bundle>,
     puffs: Option<&PuffDraw>,
     timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     crop: Option<[u32; 4]>,
@@ -173,16 +173,16 @@ pub(super) fn geometry_pass<'a>(
         }
         // The sky first, behind everything (#422).
         if let Some((pipeline, binds)) = sky {
-            pass.set_pipeline(pipeline);
+            pass.uses(pipeline);
             for (i, b) in binds.iter().enumerate() {
                 pass.set_bind_group(i as u32, b, &[]);
             }
             pass.draw(0..3, 0..1);
         }
-        pass.execute_bundles(bundles);
+        deep_gpu::degradations::Replays::replays(&mut pass, bundles);
         // The puffs last, back to front over everything they're in front of (#422).
         if let Some((pipeline, binds, buffer, count)) = puffs {
-            pass.set_pipeline(pipeline);
+            pass.uses(pipeline);
             for (i, b) in binds.iter().enumerate() {
                 pass.set_bind_group(i as u32, b, &[]);
             }
@@ -204,7 +204,7 @@ pub(super) fn geometry_pass<'a>(
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(pipeline);
+            pass.uses(pipeline);
             pass.set_bind_group(0, bind, &[]);
             pass.draw(0..3, 0..1);
         }
@@ -225,7 +225,7 @@ pub(super) fn geometry_pass<'a>(
                     })],
                     ..Default::default()
                 });
-                pass.set_pipeline(pipeline);
+                pass.uses(pipeline);
                 pass.set_bind_group(0, bind, &[]);
                 pass.set_blend_constant(wgpu::Color {
                     r: 0.5,
@@ -281,7 +281,7 @@ pub(super) fn per_pixel_pass(
     for (i, b) in binds.iter().take(3).enumerate() {
         pass.set_bind_group(i as u32, b, &[]);
     }
-    pass.set_pipeline(pipeline);
+    pass.uses(pipeline);
     for (vertices, indices, count, instances, k, maps, _) in draws {
         pass.set_bind_group(3, maps, &[]);
         pass.set_vertex_buffer(0, vertices.slice(..));
@@ -334,7 +334,7 @@ pub(super) fn glass_pass(
         let Some(p) = own.as_ref().or(pipeline) else {
             continue;
         };
-        pass.set_pipeline(p);
+        pass.uses(p);
         pass.set_bind_group(3, maps, &[]);
         pass.set_vertex_buffer(0, vertices.slice(..));
         pass.set_vertex_buffer(1, instances.slice(..));
@@ -343,7 +343,7 @@ pub(super) fn glass_pass(
     }
     // Blend and add parts, back to front, over the glass (#428).
     for (pipeline, (vertices, indices, count, instances, k, maps)) in late {
-        pass.set_pipeline(pipeline);
+        pass.uses(pipeline);
         pass.set_bind_group(3, maps, &[]);
         pass.set_vertex_buffer(0, vertices.slice(..));
         pass.set_vertex_buffer(1, instances.slice(..));

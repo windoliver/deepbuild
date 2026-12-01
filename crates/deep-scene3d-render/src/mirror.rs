@@ -13,6 +13,7 @@ use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 
 use crate::{Renderer, LINEAR, MIRROR_PASS, OUTPUT_PASS};
+use deep_gpu::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("mirror.wgsl");
 /// What the planted overlay changes in [`SOURCE`]: its uniform gains the frame's full size, and
@@ -347,7 +348,7 @@ impl Mirrorer {
                         timestamp_writes: timestamps,
                         ..Default::default()
                     });
-                    pass.set_pipeline(&pipeline);
+                    pass.uses(&pipeline);
                     pass.set_bind_group(0, &bind, &[]);
                     pass.draw(0..3, 0..1);
                 })
