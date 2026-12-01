@@ -1,8 +1,8 @@
 # Evidence for #3224: `document.changes`, an edit asked for in words held to the items it names
 
-Taken on November 30, 2026 on a reference Mac (Mac17,10, arm64, 18 cores) shared with other sessions. The one-minute load was 30 to 45 through every run below and the thermal state was "fair", so no timing here is a budget result.
+Taken on November 30 and December 1, 2026 on a reference Mac (Mac17,10, arm64, 18 cores) shared with other sessions. The one-minute load was 30 to 65 through every run below and the thermal state was "fair", so no timing here is a budget result.
 
-The base is `eebfcf019`. Main was merged in once, at `6f374693a`, as `d672517af`; the one conflict was the ADR list, and the change's ADR page took the next free number there, 0045. Every run under "On the change" is on that merged tree.
+The base is `eebfcf019`. Main was merged in at `6f374693a` (the ADR list conflicted; this change's page took 0045) and again at `4e9963fe9` (the comment ceilings conflicted; `crates/deep-canvas/src/registry/mod.rs` takes main's ceiling less the one comment this change removes). Every run under "On the change" is on the second merge, with the review fixes below.
 
 ## The blind suite
 
@@ -24,28 +24,36 @@ The base is `eebfcf019`. Main was merged in once, at `6f374693a`, as `d672517af`
 | `#3224.5e138a09` a base the history lost, an edited bound | `ac6-history-bound.test.ts` | fails | passes |
 | `#3224.0a5393b3` the budget | `ac7-budget.test.ts` | fails | its row passes; the timing reads INCONCLUSIVE |
 
-`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 20:48 under a build grant. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
+`suite-on-the-change.txt` is each file's output, run once, one file at a time, at 00:10 on December 1 under a build grant. Criteria 1, 2 and 4 each hold their planted check to the same judgements and show it failing.
 
-**Criterion 7 is not proven.** Its test reads the row first: PASS, 1 changed and 9,999 unchanged, with `timing.check_ms`. It then refuses to judge the time: thermal state "fair" and a load of 39.7 on 18 cores. The release build its timed path needs was started and stopped at once, by its PID: it could not have finished inside the hour a change's testing may take. `budget-reading-debug-build.json` is one reading outside the suite, on the unoptimized debug build at a load of 35 to 36: 37.7 ms for the first run, then 11.6, 26.4 and 15.3 ms over three fresh processes, against the 50 ms the criterion gives a release build. It is a reading, never a budget result.
+**Criterion 7's timing is set aside by the owner.** Its test reads the row first: PASS, 1 changed and 9,999 unchanged, with `timing.check_ms`. It then refuses to judge the time: thermal state "fair" and a load near 45 on 18 cores. No release build was made. `budget-reading-debug-build.json` is one reading outside the suite, on the unoptimized debug build at a load of 35 to 36: 37.7 ms for the first run, then 11.6, 26.4 and 15.3 ms over three fresh processes, against the 50 ms the criterion gives a release build. It is a reading, never a budget result.
 
 ## The house fixture's results
 
 `house-results.json` holds each row as `deep-show run` returned it on the suite's own fixtures, with `unchanged` shown as a count: the door alone; the door with `window_2` lowered, with its issue and its fix; the fix applied, whose revision hashes as the door-only one; the darkened material; the reordered twin, where `deep_show`'s own reply lists two IDs as changed and the check lists none; the rug removed; `door_handle` created under both `created` values; the turned door with a driver on `lamp`; a bound marked `by: "agent"`; and a `since` no revision carries.
 
-## Unit tests
+## Review fixes, and the tests that hold them
 
-`unit-tests.txt`: `cargo test -p deep-canvas --lib` passes, 374 tests, six of them the reader's in `crates/deep-canvas/src/changes.rs`: the first path and the ops that put an entry back, the same entry written another way, a removal and a creation, a collection read at `since`, entries outside the writer's layers, and an entry of another map.
+Two gaps the first round of this pull request left open are closed:
+
+- **Another writer's entries outside `items`.** In a `deep_show` document that several layers write, the row now reads the owners #96 holds of it, brought up to its newest revision, so another session's marker is never read as the working agent's.
+- **A fix for a field no patch op sets** (`kind`, `modifiers`, a `material` the item lacked) is now a `delete` and a `create` of the item as it was, in one patch, where the first round gave text.
+
+`crates/deep-show/tests/document_changes.rs` holds both through `deep-show run`: a second session's marker changes and the working agent's requirement still passes; a rug given a material outside the bound fails, its fix applies, and the revision hashes as the door-only one. `new-tests-on-the-earlier-code.txt` is the same two tests on the first round's row and reader: both fail, the first with `beta_cue` named as changed, the second with no fix as patch ops.
+
+## Unit tests and mutants
+
+`unit-tests.txt`: `cargo test -p deep-canvas --lib` passes, 375 tests, seven of them the reader's, and the two integration tests pass.
+
+`mutants.json`: seven mutants of the reader and three of the row, each a wrong line put in by hand and taken out after. All ten are killed: the reader's by its unit tests, the row's by the frozen suite's criterion 6 and by the integration test above.
 
 ## Lints and generated lists
 
-- **Pass:** `cargo clippy -p deep-canvas --all-targets --no-deps -- -D warnings` and `cargo clippy -p deep-show --no-deps -- -D warnings`, the binary alone, with no finding; `rustfmt --check` on the files the change adds and edits; `canvas-skill.mjs --check`; `kit-ledger.mjs` (22 modules at the tree's digests); `canvas-closures.mjs closures` and `paths`; `doc-ceilings`, `glossary-lint`, `design-links`, `plant-lint`, `loads-lint`, `reading-rule`, `unread-exports` and `repo-rules`; `comment-ratchet`, after the ceiling of `crates/deep-canvas/src/registry/mod.rs` dropped by one.
+- **Pass:** `cargo clippy --all-targets --no-deps -- -D warnings` on deep-canvas and on deep-show; `cargo test -p deep-show --bin deep-show`, 68 tests, the paths listing among them; `proof.mjs guard`; `rustfmt --check` on the files the change adds and edits; `canvas-skill.mjs --check`; `kit-ledger.mjs` (22 modules at the tree's digests); `canvas-closures.mjs closures` and `paths`; `doc-ceilings`, `glossary-lint`, `design-links`, `plant-lint`, `loads-lint`, `reading-rule`, `unread-exports` and `repo-rules`; `comment-ratchet`, after the ceiling of `crates/deep-canvas/src/registry/mod.rs` dropped by one.
 - **Fail on main's own files, none of the change's:** `size-ratchet` (seven files), `twins-lint` (suites 992 and 995-sweep-2047), `alone-lint` (`164-oracle`), `canvas-lint` (three findings), and `canvas-closures.mjs drift` (`card@1`), which fails the same way on the base.
-- **The paths listing test fails on three fixtures of main's.** `paths-listing.txt` has the comparison: `document.changes` is in the seal and in the file, and the only difference is three fixtures main's file lacks.
 
 ## Not run
 
-- Criterion 7's timed path: no release build, no five readings.
-- `cargo clippy -p deep-show --all-targets`: only the binary's own target was read.
-- deep-show's own unit tests on the merged tree. The paths listing test ran before the merge.
-- The proof lanes (`scripts/proof.mjs`), mutants of the added lines, `scripts/affected.mjs` and the release preflight.
+- Criterion 7's timed path: no release build, no five readings. Set aside by the owner as a load-bound blocker.
+- The proof lanes `before` and `trace` (`scripts/proof.mjs`), which rebuild each twin in a cold copy; `guard` passes. `scripts/affected.mjs` and the release preflight.
 - Linux, and any machine but this one.
