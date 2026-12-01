@@ -79,6 +79,7 @@ import { Writes } from './receipts.js';
 import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
 import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
+import { compactWhenIdle } from './compaction.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -316,6 +317,7 @@ export class HubControl {
       case 'build.rolled_back': return this.readings.rolledBack(params);
       case 'test.load': return this.readings.testLoad(params);
       case 'record.backup': await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
+      case 'hub.maintain': await this.options.state().notAnAgent(context, method); await this.evidence.retain(); return { storage: await this.options.services.record.compact() };
       case 'lease.wait': return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.exited': return this.options.services.heavy.exited(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
@@ -442,6 +444,10 @@ export class HubControl {
   async attach(session: string, args: Obj): Promise<Obj> { return this.evidence.attach(session, args); }
 
   async retain(): Promise<void> { return this.evidence.retain(); }
+  async retainAndCompactWhenIdle(): Promise<void> {
+    await this.evidence.retain();
+    await compactWhenIdle(this.options.services.record, this.options.state().states.values());
+  }
 
   async notifierGone(): Promise<void> { return this.readings.notifierGone(); }
 

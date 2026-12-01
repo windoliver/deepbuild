@@ -114,16 +114,16 @@ impl G {
 
 pub const HALF_RANGE: [f64; 2] = [-65504.0, 65504.0];
 
-fn texture(target_op: &str, output: &str, ty: &str) -> Value {
+pub(crate) fn texture(target_op: &str, output: &str, ty: &str) -> Value {
     let range = (ty == "texture").then_some(HALF_RANGE);
     json!({"type": ty, "from": {"texture": {"target": {"op": target_op, "output": output}}}, "range": range})
 }
 
-fn param(path: &str, ty: &str, default: Value, range: [f64; 2]) -> Value {
+pub(crate) fn param(path: &str, ty: &str, default: Value, range: [f64; 2]) -> Value {
     json!({"type": ty, "from": {"param": path}, "default": default, "range": range})
 }
 
-fn pass(
+pub(crate) fn pass(
     id: &str,
     about: &str,
     inputs: Value,
