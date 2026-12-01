@@ -727,6 +727,9 @@ pub(super) fn declarations(piece: &Value) -> Result<Declarations, Refused> {
         if item.get("kind").and_then(Value::as_str) == Some("path@1") {
             continue;
         }
+        if item.get("kind").and_then(Value::as_str) == Some(crate::pages::cells::KIND) {
+            continue;
+        }
         if item.get("kind").and_then(Value::as_str) != Some("logic@1") {
             return Err(logic_refused(
                 id,
@@ -1333,8 +1336,10 @@ pub fn check_in(
             process: d.process.clone(),
             separation,
             circuit,
+            cells: Vec::new(),
         });
     }
+    crate::pages::cells::attach(piece, &mut items, &asset)?;
     // A save holds every item at one instant, so a piece with saves steps at one rate.
     if items.iter().any(|i| i.saves.is_some()) && !items.windows(2).all(|w| w[0].step == w[1].step)
     {
