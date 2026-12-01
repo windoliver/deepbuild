@@ -627,10 +627,6 @@ impl Jumper {
             self.route.clear();
         }
         let mut out = Vec::new();
-        let Some(region) = self.to.get(self.next).copied() else {
-            self.send(&mut out, [0, 0]);
-            return out;
-        };
         let body = Body {
             x,
             y,
@@ -639,6 +635,12 @@ impl Jumper {
             ..Body::default()
         };
         let standing = self.graph.sim().standing_on(&body);
+        let Some(region) = self.to.get(self.next).copied() else {
+            if standing.is_some() {
+                self.send(&mut out, [0, 0]);
+            }
+            return out;
+        };
         if let Some(s) = standing {
             while self
                 .route
@@ -671,8 +673,7 @@ impl Jumper {
             (Some(l), _) if l.kind == Kind::Ladder => {
                 let rung = self.graph.level.ladders[l.ladder];
                 let ahead = x + vx / rate;
-                let hw = self.graph.form.hw;
-                let on = ahead - hw < rung.x1 - MARGIN && ahead + hw > rung.x0 + MARGIN;
+                let on = ahead > rung.x0 + MARGIN && ahead < rung.x1 - MARGIN;
                 Some(if on || standing.is_none() {
                     [0, FULL]
                 } else {
