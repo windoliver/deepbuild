@@ -8165,6 +8165,27 @@ export interface AskRouted {
     to: string;
     first: string | null;
     next: string | null;
+    because: "owners" | "approver" | "half_deadline";
+  };
+  evidence?: Array<string>;
+}
+
+/** ask.routed@2 */
+export interface AskRoutedV2 {
+  v: 2;
+  id: string;
+  kind: "ask.routed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    to: string;
+    first: string | null;
+    next: string | null;
     because: "owners" | "approver" | "approvers" | "half_deadline";
   };
   evidence?: Array<string>;
