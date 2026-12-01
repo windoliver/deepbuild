@@ -1122,6 +1122,9 @@ fn run_view(
                 sc.sample_turn = (plan.len() > 1).then(|| {
                     deep_canvas_scene3d::samples::r2(k as u32 + 13)[0] * std::f64::consts::TAU
                 });
+                if looks.vary.light {
+                    sc.light_sample = k as u32;
+                }
                 if noise_from_frame {
                     sc.sample_turn = Some(n as f64 * 2.399963);
                 }

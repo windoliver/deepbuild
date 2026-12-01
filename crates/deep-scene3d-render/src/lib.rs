@@ -5364,6 +5364,7 @@ impl Renderer {
                 .shadowing
                 .contact
                 .zip(scene.sun.as_ref().filter(|s| s.shadow).map(|s| s.toward)),
+            scene.light_sample,
             self.planted.ao,
         );
         // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
