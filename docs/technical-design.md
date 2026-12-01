@@ -404,25 +404,22 @@ export default function (deep: Deep) {
                                      // under an empty gpui-shell policy plus DeepBuild's modules, or an export
                                      // area: sidebar · home · a tab in any panel · the line, or replace a shipped view
   deep.readNow(view)                   // re-read every source a view binds, each through its quota
-  deep.registerLayer(name, layer)      // a map layer: rows(project) → rows and links, each row with its anchor and what supports it (R2)
-                                     // children(id, level) → rows, called only when that level is reached; every answer is recorded
+  deep.registerLayer(name, layer)      // a map layer: rows(project) → rows and links, each row with its anchor and what supports it (R2) · children(id, level) → rows, called only when that level is reached; every answer is recorded
   deep.registerFacts(name, reader)     // what parts hold, read from the repo's files with no model: reader(repo, paths) → facts with file and line (R2)
   deep.registerAdapter(name, adapter)  // install(), mapHook(), deliver(answer, session), start(task), doctor(), facts
                                      // facts: adapter.facts@1 data that names the agent versions it covers, each field naming the core rule that reads it
                                      // optional, each only with its conformance test: readUsage() · classifyStop() · skills()
-                                     // adapter.caps: { holdStop, wakeIdle, steer, followUp, answerPermission, nativeTools, mcp, rewrite, editInput, errorTurnHook, startTurn }
-                                     // rewrite: the adapter can rewrite a command before it runs · editInput: a permission reply may carry edited input
-                                     // errorTurnHook: a turn that ends in an error runs a hook · startTurn: a hook can start a turn
-                                     // adapter.unsupported: the operations it names as missing, per surface
-                                     // each returns { outcome: "unsupported", operation, surface }, never a no-op success
+                                     // adapter.caps: { holdStop, wakeIdle, steer, followUp, answerPermission, nativeTools, mcp, rewrite, editInput, errorTurnHook, startTurn, versionFromProcess, replyUnseen }
+                                     // rewrite: a command can be rewritten before it runs · editInput: a permission reply may carry edited input · errorTurnHook: a turn that ends in an error runs a hook
+                                     // startTurn: a hook can start a turn · versionFromProcess: its version is read from its process · replyUnseen: no transcript shows a hook's reply
+                                     // adapter.unsupported: the operations it names as missing, per surface; each returns { outcome: "unsupported", operation, surface }, never a no-op success
                                      // start(task) → a driven session: startTurn · steer(turn) · followUp · interrupt · respond(permission) · history() · handle
   deep.startSession(task)              // { agent, repo, worktree, home, mode, prompt } through that agent's adapter, on your own sign-in, in the home picked (R2)
                                      // only your Send starts one: a plug-in's call waits as a draft in the box until you send it
   deep.registerScheduler(scheduler)    // scheduler(task, plans) → { agent, model, when, why } (R6)
   deep.registerIndex(name, index)      // over the wiki: upsert(claims) · search(q) → hits with sources · dropSource(uri) · rebuild(pages)
                                      // neighbors() and vectors() only when the backend can
-                                     // the hub re-attaches each hit's provenance (outside or inside, and its sources) from the claim records, never from the index
-                                     // and drops a hit whose claim is outside the calling session's scope, superseded, rolled back or drifted out of the slice, reading each from the claim records
+                                     // the hub re-attaches each hit's provenance (outside or inside, and its sources) from the claim records, never from the index, and drops a hit whose claim is outside the calling session's scope, superseded, rolled back or drifted out of the slice
   deep.store(kind, schema)             // the plug-in's own data, kept in the record; its schema only moves forward
   deep.store.put(kind, key, value)     // one item of that store under its key, checked against the store's schema and held to its quota
   deep.store.get(kind, key) · deep.store.list(kind) // the latest item under a key, or nothing; the latest item under every key
@@ -1621,6 +1618,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 - snapping, guides and gestures produce patches;
 - a whole revision through `deep_show` names every item it removes, or it's refused with `unintended_removal`, and its reply lists what changed and what didn't;
 - a change you asked for by pointing stays inside your selection, or it's refused with `outside_selection`;
+- a change you asked for in words stays inside what its definition names, or its `document.changes` check fails with `document.changed_outside` and a fix that puts each entry back;
 - a patch refused with `not_your_layer` leaves a suggestion on your item, which only your gesture applies;
 - undo is by writer.
 
@@ -1638,7 +1636,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 
 #### Render-back
 
-**What it is, and its shape:** `deep_show` and `deep show --check --snap` return a document's issues, its audit and snapshots or contact sheets to the agent, as evidence it reads by reference. Diagnostic modes, from lighting only and overdraw to a skeleton, lights and cameras, bounds, physics shapes and a UV checker, draw the same frame for the agent to look at, never as evidence or proof.
+**What it is, and its shape:** `deep_show` and `deep show --check --snap` return a document's issues, its audit and snapshots or contact sheets to the agent, as evidence it reads by reference. Diagnostic modes, from lighting only and overdraw to a skeleton, lights and cameras, bounds, physics shapes and a UV checker, draw the same frame for the agent to look at, never as evidence or proof. Atlas cells draws a tile set's atlas in place of the frame, each cell with the number a row's `tile` names it by.
 
 **It can never:** Count as proof for any claim
 
@@ -1651,6 +1649,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 - validation;
 - the geometry audit;
 - determinism by hash;
+- what a revision changed since its task opened, held to the items the definition names, with the first path that differs for each changed entry;
 - physics queries over a bake: a value at an occurrence, the count and order of occurrences, and ray, sweep and overlap probes;
 - navigation: every declared goal reachable from every declared start on a navigation graph, by the check's own search, and no stored path crossing blocked space;
 - logic checks: seeking against playing by hash, on one machine, across machines and in the web player, budgets for fuel, memory and stack, and a trap reported with its step, the inputs that step read and where it stopped; saves an earlier program wrote, opened under the new one by the state layout they bind;
@@ -2862,7 +2861,7 @@ An eval's first judge request is a control the package ships, kept by hash: a ch
 Agents build DeepBuild and agents build on it, so its proof comes in layers, and no single place lets fitting what an agent can see pass for the real thing. Each layer, and where it lives:
 
 - **Criteria with IDs and a trace.** Each acceptance criterion has an ID that the test proving it carries, a lint holds each criterion to a checked shape, and the trace lane refuses `Closes` until every criterion has a test that ran and could fail (Criteria to tests, both ways, and Criteria in a checked shape, above).
-- **Tests written first, by a job that never sees the code.** An issue's acceptance tests come from the issue, the design and the base commit before the work, and the implementing agent can't change them, as a definition of done is drafted for your own tasks (Dogfooding, above; [What done means, fixed at the start](#definition); AGENTS.md).
+- **Tests written blind, by a job that never sees the code.** An issue's acceptance tests come from the issue, the design and the base commit, in a job of their own that runs beside the work and finishes before it is verified, and the implementing agent can't change them, as a definition of done is drafted for your own tasks (Dogfooding, above; [What done means, fixed at the start](#definition); AGENTS.md).
 - **Wrong programs.** A test counts only if it fails on a wrong program: the merge base, a planted twin, or a mutant of the lines a change adds (Wrong programs, above; [Fail before, pass after](#verdicts) for your checks).
 - **Universal rules as generated properties.** A rule stated with every, never, only or always is held by a generator with recorded seeds and shrinking, never by one fixture ([Rules every primitive follows](#prim-rules)).
 - **Lifecycle tables checked by enumeration.** Each record object with a lifecycle moves only through its table; a test walks every reachable state of a small world, and recorded runs are read back against the same tables ([Lifecycles](#lifecycles)).
@@ -3061,7 +3060,7 @@ One question is yours, only if you want it. Every other question is decided belo
 | Where extension actions are served | From a second server entry, `deep-actions`, with one tool to find actions and one to call them, so a bad schema can't hide `deep_ask`. R2. | Clients stop dropping every tool when one schema fails |
 | Open asks per session | Five, drafted at setup like the deadlines. Past that, a session's asks fold into one exception you answer in bulk, use to pause the session, or leave to the defaults. R1. | The dogfood week shows sessions that need more than five open asks at once |
 | Where a consumer resumes | From `log_pos`, the event's position in the event log, which the hub assigns at append: it only grows and is never reused, and it's apart from an event's ID and its `seq`, which keep their meanings. Every frame carries it, every read returns the one it reflects, and a consumer that sees a gap refetches. R1. | The record is ever written by more than one hub |
-| What an agent's revision may change | A whole revision names every item it removes, or it's refused with `unintended_removal`. A change you ask for by pointing may touch only what you selected and what derives from it, or it's refused with `outside_selection`. A refused patch to your own item becomes a suggestion you accept or leave, never an ask. A change you accept, or a put back, is written as you, so those items become yours. R1 for removals; R6 for the selection's bound, suggestions and put back. | A case needs an agent to restructure a document you pointed at, beyond what you selected |
+| What an agent's revision may change | A whole revision names every item it removes, or it's refused with `unintended_removal`. A change you ask for by pointing may touch only what you selected and what derives from it, or it's refused with `outside_selection`. A change you ask for in words may touch only what its definition names (#3224): the definition's `document.changes` requirement holds what the agent's layers changed since the task opened to the items your words name, an entry changed outside them fails with `document.changed_outside` and a fix that puts it back, and words that name no item leave the whole document open. A refused patch to your own item becomes a suggestion you accept or leave, never an ask. A change you accept, or a put back, is written as you, so those items become yours. R1 for removals; R6 for the selection's bound, the definition's bound, suggestions and put back. | A case needs an agent to restructure a document you pointed at or named in words, beyond what you selected or named |
 | When a note closes | A note you pin to an item closes when a later revision changed that item and the document's checks pass, or when you close it. An agent's word never closes it, and an agent can't edit it. R2. | A kind of note needs a judgement no check can make; then it stays open for you |
 | What an answer authorizes | Only its `decision`: allow, deny or none, declared on each option and set by the trusted path from the one you chose. Adapters map only that; labels and your words never authorize. A link an agent writes shows as plain text with its host; a sign-in names a provider or a secret, and the trusted path supplies where to go. R1. | An agent's permission reply needs more than allow or deny |
 | What changed, for actions and schedules | Only what the hub recorded. An extension action's or a schedule run's outcome comes from the change it reported, a missing report is unverified, and the return card puts no-ops and unverified changes above the agent's text. R2. | A source can't report what it changed at all; then its runs stay unverified, never passed |

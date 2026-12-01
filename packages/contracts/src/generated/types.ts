@@ -83,6 +83,23 @@ export interface AdapterCaps {
   startTurn: boolean;
 }
 
+/** adapter.caps@2 */
+export interface AdapterCapsV2 {
+  holdStop: boolean;
+  wakeIdle: boolean;
+  steer: boolean;
+  followUp: boolean;
+  answerPermission: boolean;
+  nativeTools: boolean;
+  mcp: boolean;
+  rewrite: boolean;
+  editInput: boolean;
+  errorTurnHook: boolean;
+  startTurn: boolean;
+  versionFromProcess: boolean;
+  replyUnseen: boolean;
+}
+
 /** adapter.event@1 */
 export interface AdapterEvent {
   agent: string;
@@ -8152,6 +8169,27 @@ export interface AskMootV2 {
 /** ask.routed@1 */
 export interface AskRouted {
   v: 1;
+  id: string;
+  kind: "ask.routed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    to: string;
+    first: string | null;
+    next: string | null;
+    because: "owners" | "approver" | "half_deadline";
+  };
+  evidence?: Array<string>;
+}
+
+/** ask.routed@2 */
+export interface AskRoutedV2 {
+  v: 2;
   id: string;
   kind: "ask.routed";
   subject: string;

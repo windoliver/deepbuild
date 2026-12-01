@@ -259,6 +259,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         distributions,
         shadowing,
         sample_turn,
+        light_sample,
         print,
         mirror: _,
         flare: _,
@@ -297,6 +298,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     dst.distributions.clone_from(distributions);
     same(&mut dst.shadowing, shadowing);
     dst.sample_turn = *sample_turn;
+    dst.light_sample = *light_sample;
     same(&mut dst.print, print);
     dst.dof.clone_from(dof);
     same(&mut dst.optics, optics);

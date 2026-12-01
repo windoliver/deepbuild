@@ -153,6 +153,7 @@ impl Hub<'_> {
         let toured = (unattended && crate::physics::derives_inputs(form))
             .then(|| crate::tour::entries(form));
         let track = toured.as_deref().unwrap_or(track);
+        self.plant_colliders(form, track)?;
         // #194: what the items fire, baked before the worlds that take it.
         let mut rows = Vec::new();
         for _ in 0..TURNS_MOST {
@@ -180,7 +181,8 @@ impl Hub<'_> {
             track.extend(read);
         }
         track.extend(rows);
-        let compares = deep_play::logic::inline_logic(form, piece, &track, drops)?;
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
         self.compares.borrow_mut().extend(compares);
         Ok(())
     }
@@ -450,7 +452,8 @@ impl Hub<'_> {
 }
 
 /// #1164: the logic twins a scenario's `planted` may name, alone or as a list applied together.
-const PLANTED: [&str; 4] = [
+const PLANTED: [&str; 5] = [
+    "occurrences_drop_offset",
     "restore_zeroes_move_count",
     "check_compares_step_hashes",
     // #1250: the planted piece that reads the wall clock, in the live play and its clip's replica.

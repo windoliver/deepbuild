@@ -4,7 +4,7 @@
 // broken fake by the exact codes it raises.
 import { checkViewBindings, ContractError, getSchema, parseDigest, parseHandle, registry, validate } from '@deepbuild/contracts';
 import type { ContractIssue, JsonValue, Schema, SchemaEntry } from '@deepbuild/contracts';
-import type { AdapterEvent, HookRequestLine, Mapped } from '@deepbuild/adapters';
+import { capsSchema, type AdapterEvent, type HookRequestLine, type Mapped } from '@deepbuild/adapters';
 import { codeFamilies } from './families.js';
 import { cleanFill, HARNESS } from './kit.js';
 import { FLAG_OF, isObject, OPERATIONS } from './types.js';
@@ -35,7 +35,7 @@ function load(fill: Fill): void {
     if (!held.ok) { const first = held.issues[0] as ContractIssue; throw new ContractError({ ...first, path: `/adapter/doctor/${i}${first.path}` }); }
   });
   // The caps a case's flags read; a field the schema doesn't list is left to the schema's own check of the adapter.
-  const caps = validate('adapter.caps@1', adapter.caps);
+  const caps = validate(capsSchema(adapter.caps), adapter.caps);
   const capsIssue = caps.ok ? undefined : caps.issues.find((i) => i.code !== 'unlisted_field');
   if (capsIssue) throw new ContractError({ ...capsIssue, path: `/adapter/caps${capsIssue.path}` });
   if (typeof adapter.mapHook !== 'function') throw refuse('required', '/adapter/mapHook', undefined, 'Give the adapter a mapHook(); factsAdapter() builds one from its facts.');

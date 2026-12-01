@@ -387,13 +387,14 @@ function unsupported(word: string): void {
   console.error(`Unsupported command ${JSON.stringify(word)}.${near ? ` Did you mean deep ${near}?` : ''} Run deep --help for available commands.`);
 }
 
-// The first `deep` command sets everything up, as the app's Set up click does (#326): in a home with nothing of
-// DeepBuild, or one where a setup started and didn't finish (#1002, setup.ts), the commands you run yourself first run
+// The first `deep` command sets everything up, as the app's Set up click does (#326): in a home with no hooks of
+// DeepBuild's recorded, or one where a setup started and didn't finish (#1002, #3596, setup.ts), the commands you run yourself first run
 // setup's steps without asking. The hub's modules load only then, so a set-up home starts as fast as before (#24's
 // budget). Setup runs only for a command whose arguments read (#2200): each of these runs it after its own usage check,
 // so a command that can't run sets nothing up. Its exit code, 0 to go on, else the command's.
 const installed = join(homedir(), '.deepbuild');
-const unfinished = !existsSync(join(installed, 'setup-finished.json')) && (!existsSync(installed) || existsSync(join(installed, 'setup-stopped.json')));
+const overHooks = process.env.DEEP_HUB_PLANT === 'first-command-sets-up-over-hooks';
+const unfinished = !existsSync(join(installed, 'setup-finished.json')) && (existsSync(join(installed, 'setup-stopped.json')) || overHooks || !existsSync(join(installed, 'claude-hooks.json')));
 const setUp = async (): Promise<number> => (unfinished ? (await import('@deepbuild/hub')).setUpFirst(fileURLToPath(import.meta.url)) : 0);
 const yours = { status: 'statusCommand', inbox: 'inboxCommand', secret: 'secretCommand', env: 'envCommand', install: 'installCommand', guard: 'guardCommand', memory: 'memoryCommand' } as const;
 

@@ -1,0 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+const R = process.env.RENDER_ROOT;
+const [a, b] = process.argv.slice(2);
+const load = (side, d) => JSON.parse(readFileSync(`${R}/${side}/${d}/reply.json`, 'utf8'));
+const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
+const rows = [];
+for (const [d, name] of [['.', 'crease orbit'], ['shore', 'water shore'], ['plate', 'terrain plate']]) {
+  const [x, y] = [load(a, d), load(b, d)];
+  let hash = 0, file = 0, other = 0;
+  const n = Math.min(x.frames.length, y.frames.length);
+  for (let i = 0; i < n; i++) {
+    const [f, g] = [x.frames[i], y.frames[i]];
+    if (f.pixel_hash === g.pixel_hash) hash++;
+    if (sha(`${R}/${a}/${d}/${f.final}.png`) === sha(`${R}/${b}/${d}/${g.final}.png`)) file++;
+    const rest = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k]) => !['final', 'pixel_hash', 'frame_seq'].includes(k))));
+    if (rest(f) === rest(g)) other++;
+  }
+  rows.push({ scene: name, frames: `${x.frames.length} / ${y.frames.length}`, 'pixel hash equal': `${hash}/${n}`, 'PNG bytes equal': `${file}/${n}`, 'other frame fields equal': `${other}/${n}` });
+  if (d === '.') {
+    const derived = (r) => r.frames.map((f) => Object.values(f.edge_sets_derived ?? {}).reduce((s, v) => s + v, 0));
+    const [dx, dy] = [derived(x), derived(y)];
+    console.log(`edge sets derived over the orbit: ${a} frame0=${dx[0]} total=${dx.reduce((s, v) => s + v, 0)} | ${b} frame0=${dy[0]} total=${dy.reduce((s, v) => s + v, 0)}`);
+    console.log(`distinct frames in the orbit (${b}): ${new Set(y.frames.map((f) => f.pixel_hash)).size} of ${y.frames.length}`);
+  }
+  if (d === 'shore') console.log(`foam target sha: ${x.frames[0].foam === y.frames[0].foam ? 'equal' : 'DIFFERENT'} (${String(y.frames[0].foam).slice(0, 12)})`);
+  if (d === 'plate') console.log(`terrain tiles: lod field ${JSON.stringify(x.frames[0].lod) === JSON.stringify(y.frames[0].lod) ? 'equal' : 'DIFFERENT'}; ${JSON.stringify(y.frames[0].lod).slice(0, 110)}`);
+}
+console.table(rows);
