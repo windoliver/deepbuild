@@ -1206,8 +1206,7 @@ class AsksCore implements Asks {
 
   private askerGone(e: Event): void {
     const session = e.session!;
-    if (e.kind === 'session.end' && e.writer !== 'core') return;
-    if (!this.goneEnds.has(session)) this.goneEnds.set(session, { because: e.kind === 'session.gone' ? 'session_gone' : 'session_ended', session: `session:${letters(session)}`, ended_at: e.ts });
+    if ((e.kind === 'session.gone' || e.writer === 'core') && !this.goneEnds.has(session)) this.goneEnds.set(session, { because: e.kind === 'session.gone' ? 'session_gone' : 'session_ended', session: `session:${letters(session)}`, ended_at: e.ts });
     const thread = this.threadOf(session);
     if ([...this.sessions].some(([other, info]) => other !== session && info.thread === thread && !this.endOrder.has(other))) return;
     for (const a of this.openIn(thread)) {

@@ -302,12 +302,15 @@ pub fn tick(now: u64, cx: &mut App) {
     if closed {
         return;
     }
-    let events = if open {
-        Vec::new()
-    } else {
-        crate::record::history()
-    };
-    if !open && crate::states::ended(&events, &ask).is_some() {
+    let unanswerable = !open
+        && crate::record::with_view(|view| view.table().closed_by(&ask))
+            .flatten()
+            .is_some_and(|kind| kind == "ask.unanswerable");
+    if unanswerable {
+        let events = crate::record::history();
+        if crate::states::ended(&events, &ask).is_none() {
+            return;
+        }
         shown.update(cx, |card, cx| {
             let drawn = card.controller.as_ref().map(Controller::state_name);
             if let Some(controller) = card.controller.as_mut() {

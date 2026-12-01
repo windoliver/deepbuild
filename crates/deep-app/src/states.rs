@@ -408,10 +408,10 @@ pub fn ended(events: &[Value], handle: &str) -> Option<u64> {
     events[..at]
         .iter()
         .rev()
-        .find(|event| {
-            (event["kind"] == "session.gone" || event["kind"] == "session.end")
-                && letters(event["session"].as_str().unwrap_or_default()) == session
-        })
+        .filter(|event| letters(event["session"].as_str().unwrap_or_default()) == session)
+        .take_while(|event| event["kind"] != "session.start")
+        .filter(|event| event["kind"] == "session.gone" || event["kind"] == "session.end")
+        .last()
         .and_then(|event| event["ts"].as_u64())
         .or(end["ts"].as_u64())
 }
@@ -1042,6 +1042,10 @@ impl Table {
     /// Whether the ask `handle` is open: any ask no event closed is, whether or not the record holds its creation.
     pub fn is_open(&self, handle: &str) -> bool {
         self.readings.get(handle).is_none_or(Reading::open)
+    }
+
+    pub fn closed_by(&self, handle: &str) -> Option<&'static str> {
+        self.readings.get(handle).and_then(|reading| reading.closed)
     }
 
     /// When the ask's default applies: the deadline the core last gave it, else its own.
