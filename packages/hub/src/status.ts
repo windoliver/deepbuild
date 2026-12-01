@@ -151,10 +151,10 @@ const TABLE: readonly Rule[] = [
   { rule: 'waiting', state: 'needs you', cause: 'waiting', lacks: 'no permission prompt showing',
     match: (f, now) => (f.status === 'waiting' && now - (f.last_seen ?? 0) <= WAITING_QUIET_MS && (!goneMidTurn(f) || activePlant() === 'waiting-first') ? { why: say('permission_prompt'), since: f.last_seen, waits_on: 'you', facts: [f.statusBy], until: (f.last_seen ?? 0) + WAITING_QUIET_MS } : undefined) },
   { rule: 'words', state: 'needs you', cause: 'words', lacks: 'no words of yours whose delivery stalled or timed out',
-    match: (f) => (f.words ? { why: f.words.outcome === 'timed_out' ? say('words_timed_out') : say('words_stalled'), since: f.words.at?.ts ?? f.last_seen, waits_on: 'you', facts: [f.words.at] } : undefined) },
+    match: (f) => (f.words && !goneMidTurn(f) ? { why: f.words.outcome === 'timed_out' ? say('words_timed_out') : say('words_stalled'), since: f.words.at?.ts ?? f.last_seen, waits_on: 'you', facts: [f.words.at] } : undefined) },
   // A session whose hooks can't run sends no hook to say so (#993): stuck, never folded away as quiet.
   { rule: 'hooks', state: 'stuck', cause: 'stuck', lacks: 'its hooks can run',
-    match: (f) => (f.cantRun ? { why: say('hooks_cant_run'), since: f.last_seen, waits_on: 'you', facts: [f.cantRun] } : undefined) },
+    match: (f) => (f.cantRun && !goneMidTurn(f) ? { why: say('hooks_cant_run'), since: f.last_seen, waits_on: 'you', facts: [f.cantRun] } : undefined) },
   { rule: 'stuck', state: 'stuck', cause: 'stuck', lacks: 'no stop blocked on you or a service',
     match: (f) => (f.status === 'stuck' ? { why: f.stopCause ? say('blocked_on_cause', causeWords(f.stopCause)) : say('blocked_on'), since: f.last_seen, waits_on: 'you', facts: [f.statusBy] } : undefined) },
   { rule: 'gone', state: 'flagged', cause: 'gone', lacks: 'no process gone mid-turn',

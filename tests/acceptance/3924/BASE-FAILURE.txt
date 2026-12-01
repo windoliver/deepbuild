@@ -1,0 +1,17 @@
+Base run of tests/acceptance/3924/ at 817b01e1a (parent eeb6c1eef = origin/main, no fix), Spark unit i3924a, 2026-12-01T03:36Z.
+npm ci, workspace build, cargo build --locked -p deep-hook, tsc of the suite: all exit 0. vitest exit 1:
+
+ RUN  v5.0.5 /home/jing/runs/i3924a/repo
+ ❯ tests/acceptance/3924/feed.test.ts (3 tests | 1 failed) 3243ms
+   × #3924.39841d6f a consumer handed a stream event that a power cut then dropped is told to read a fresh snapshot when it subscribes again after its cursor, unless it was never handed one 1142ms
+   ✓ #3924.39841d6f control: after a power cut a consumer whose cursor is an event the reopened record holds subscribes again as before and is sent the session's next event once it is durable 1039ms
+   ✓ #3924.39841d6f control: after a clean stop and start, which lose nothing, a consumer subscribes again after its cursor as before and is sent the session's next event once it is durable 1026ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/3924/feed.test.ts > #3924.39841d6f a consumer handed a stream event that a power cut then dropped is told to read a fresh snapshot when it subscribes again after its cursor, unless it was never handed one
+AssertionError: #3924.39841d6f before the power cut the consumer scoped to session 2e78c6e2-fa37-4a3a-a910-a95fc412665e was handed session.start 01M8QTSFMH8BH05GDJ6GBXHNNQ at log_pos 3, session.rules_delivered 01M8QTSFQCFK7D433V5KAJDQHA at log_pos 4, session.state 01M8QTSFRAK6PTE6R99YS9W5CM at log_pos 6, tool.before 01M8QTSFRGY6YFYZ6NPSHJJH7Y at log_pos 8; the record the hub reopened lacks session.state 01M8QTSFRAK6PTE6R99YS9W5CM at log_pos 6, tool.before 01M8QTSFRGY6YFYZ6NPSHJJH7Y at log_pos 8 (1 of 3 tries); its stream.subscribe after 8, the last log_pos it holds, was answered {"v":1,"id":"stream.subscribe#1","result":{"subscribed":true,"after":8,"start":"01M8QTSFVFCSXJQKJR368X6N1P","head":1026}}: expected 'subscribed as an ordinary resume' not to be 'subscribed as an ordinary resume' // Object.is equality
+ ❯ tests/acceptance/3924/feed.test.ts:35:321
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  19:36:19
+   Duration  3.41s (tests 98%, transform 1%)
