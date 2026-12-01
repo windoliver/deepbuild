@@ -132,6 +132,7 @@ pub struct CallRow {
     /// [`REVERTS`] or [`ATTEMPTS`]: the key of its words.
     pub sends: &'static str,
     pub applies: String,
+    pub deadline: u64,
     /// The pictures its evidence lists (#3234), which its row arms on.
     pub pictures: Vec<crate::pictures::Listed>,
 }
@@ -155,6 +156,7 @@ pub struct Model {
     /// The default's label, and when it applies.
     pub default: String,
     pub applies: String,
+    pub deadline: u64,
     /// The kind's own fields, named, in the order the card draws them.
     pub fields: Vec<(String, String)>,
     pub steps: Vec<Step>,
@@ -505,6 +507,7 @@ impl Model {
             options,
             default,
             applies,
+            deadline,
             fields,
             steps,
             own_member,
@@ -629,6 +632,7 @@ fn calls(events: &[Value], handle: &str, now: u64) -> Vec<CallRow> {
                 back,
                 sends: if landed { REVERTS } else { ATTEMPTS },
                 applies: states::moment(states::deadline(events, ask).unwrap_or(now), now),
+                deadline: states::deadline(events, ask).unwrap_or(now),
                 pictures: crate::pictures::of(events, ask),
             })
         })

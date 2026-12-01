@@ -70,6 +70,7 @@
   "call.overrun@1": "d1:046f0b6b50e28b7b8fd63788af4132c9a856250c2768d8a14bf1bcc6aa12372c",
   "capability.refused@1": "d1:58b1bc494f3e12c48305fb46d5f27e8a2f93287d379ebefade87a1deea69ad2a",
   "card.taken_over@1": "d1:d21b2cbcde578d0a0eacc34963d8f61f3340ad6a91b73480de8535c08e212ca7",
+  "card.used@1": "d1:7b3cc4a109a2904d78218ae26f9916086f0d8c12575a45a3dca47d3358d19808",
   "card_rule.set@1": "d1:b0d0f3ff9a803f01af46f187bcc2ccee9cc2bde5453755a25afad82e4f29c520",
   "channel.answered@1": "d1:1e5bd74e26d6a023ff944a5130add79b2fdffcfa8c6b75ef7f6a284da4f0f5c9",
   "channel.conflict@1": "d1:3c3b047279ee3dd5d4f69061d53a6c154c45c1ad9b56f04c8056e64857dd5f40",
