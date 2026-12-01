@@ -28,7 +28,8 @@ A binary that links the crate starts each helper as a copy of itself with the ar
   chain's links and the granules Vorbis and Opus end by. `src/mkv.rs`: Matroska and WebM's first audio track and its
   DiscardPadding; their first video track (#3464) as a movie of that one track, each frame at its block's own
   timestamp and key by its block, VP9 alone decoded and any other video codec refused naming it, and an element whose
-  size runs past its parent's end refused `size_past_end`, naming it, before anything is sized from it.
+  size runs past its parent's end refused `size_past_end`, naming it, before anything is sized from it; a
+  sound-only file reads as its sound, as before.
 - `src/vp9.rs`: a VP9 key frame's uncompressed header, read for the `vpcC` box VideoToolbox opens a VP9 session with
   (#3464), since a WebM's VP9 track needn't carry one. VP9, like AV1, decodes through the platform's supplemental
   decoder where it has one; elsewhere a VP9 decode is refused `unsupported_codec`, naming `vp9`.

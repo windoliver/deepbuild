@@ -178,14 +178,8 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
         }
     }
     if data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
-        match mkv::movie(data) {
-            Some(Ok(movie)) => return Ok(Format::Movie(movie)),
-            Some(Err(r)) if r["refused"]["code"] != "size_past_end" => return Err(r),
-            Some(Err(r)) => match audio::read(data) {
-                Some(Ok(sound)) => return Ok(Format::Audio(sound)),
-                _ => return Err(r),
-            },
-            None => {}
+        if let Some(movie) = mkv::movie(data) {
+            return movie.map(Format::Movie);
         }
     }
     if let Some(read) = audio::read(data) {

@@ -344,13 +344,8 @@ fn name(id: u32) -> String {
 
 fn video_codec(id: &str) -> String {
     match id {
-        "V_VP9" => "vp9".into(),
-        "V_VP8" => "vp8".into(),
-        "V_AV1" => "av1".into(),
         "V_MPEG4/ISO/AVC" => "h264".into(),
         "V_MPEGH/ISO/HEVC" => "hevc".into(),
-        "V_THEORA" => "theora".into(),
-        "V_PRORES" => "prores".into(),
         other => other.trim_start_matches("V_").to_lowercase(),
     }
 }
@@ -361,7 +356,9 @@ pub fn movie(data: &[u8]) -> Option<Result<mp4::Movie, Value>> {
         ..State::default()
     };
     walk(data, 0, &mut s, 0, false);
-    if let Some((id, size)) = s.past_end {
+    let sound_only =
+        |s: &State| !s.tracks.iter().any(|e| e.kind == 1) && s.tracks.iter().any(|e| e.kind == 2);
+    if let Some((id, size)) = s.past_end.filter(|_| !sound_only(&s)) {
         return Some(Err(refused(
             "size_past_end",
             json!({"element": name(id), "size": size}),
@@ -498,5 +495,47 @@ mod tests {
         let movie = movie(&file).unwrap().unwrap();
         let times: Vec<i64> = movie.tracks[0].samples.iter().map(|s| s.cts).collect();
         assert_eq!(times, (0..20).map(|k| k * 10).collect::<Vec<i64>>());
+    }
+
+    fn cut_file(kinds: &[u8]) -> Vec<u8> {
+        let entries: Vec<u8> = kinds
+            .iter()
+            .enumerate()
+            .flat_map(|(n, k)| {
+                let codec: &[u8] = if *k == 1 { b"V_VP9" } else { b"A_OPUS" };
+                el(
+                    &[0xae],
+                    &[
+                        el(&[0xd7], &[n as u8 + 1]),
+                        el(&[0x83], &[*k]),
+                        el(&[0x86], codec),
+                    ]
+                    .concat(),
+                )
+            })
+            .collect();
+        let cluster = el(
+            &[0x1f, 0x43, 0xb6, 0x75],
+            &[el(&[0xe7], &[0]), el(&[0xa3], &[0x81, 0, 0, 0x80, 1, 2, 3])].concat(),
+        );
+        let segment = [el(&[0x16, 0x54, 0xae, 0x6b], &entries), cluster].concat();
+        let mut file = [
+            el(&[0x1a, 0x45, 0xdf, 0xa3], &[]),
+            el(&[0x18, 0x53, 0x80, 0x67], &segment),
+        ]
+        .concat();
+        file.truncate(file.len() - 2);
+        file
+    }
+
+    #[test]
+    fn a_cut_file_with_video_is_refused_and_a_cut_sound_only_file_is_left_to_the_sound_reader() {
+        for kinds in [&[1u8][..], &[1, 2], &[2, 1]] {
+            let refusal = movie(&cut_file(kinds)).and_then(Result::err);
+            let code = refusal.map(|r| r["refused"]["code"].clone());
+            assert_eq!(code, Some(json!("size_past_end")), "{kinds:?}");
+            assert!(crate::format(&cut_file(kinds)).is_err(), "{kinds:?}");
+        }
+        assert!(movie(&cut_file(&[2])).is_none());
     }
 }
