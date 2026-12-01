@@ -46,6 +46,7 @@ pub struct Room {
     closed: bool,
     limits: wire::Limits,
     signals: Vec<Value>,
+    closed_since_start: Option<Value>,
 }
 
 impl Room {
@@ -60,9 +61,13 @@ impl Room {
             // Frames before a start are the last match's.
             self.early.clear();
             self.signals.clear();
+            self.closed_since_start = None;
             self.start = Some(start.clone());
         } else if m.get("closed").is_some() {
-            self.closed = true;
+            match self.start {
+                Some(_) => self.closed_since_start = Some(m.clone()),
+                None => self.closed = true,
+            }
         } else if m.get("signal").is_some() {
             self.signals.push(m.clone());
         }
@@ -223,6 +228,7 @@ impl Hub<'_> {
             closed: false,
             limits,
             signals: Vec::new(),
+            closed_since_start: None,
         };
         let seating = Instant::now() + SEATING;
         while room.me == 0 {
@@ -543,7 +549,7 @@ impl Hub<'_> {
             false => cfg.players as usize - 1,
         };
         let patience = Instant::now() + DIRECT;
-        let mut ended: Option<Value> = None;
+        let mut ended: Option<Value> = room.closed_since_start.take();
         let mut signalled = std::mem::take(&mut room.signals).into_iter();
         while direct.len() < wanted && Instant::now() < patience && ended.is_none() {
             if let Some((player, peer)) = listener.as_mut().and_then(|l| l.accept(&room.game)) {
