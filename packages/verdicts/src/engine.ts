@@ -258,7 +258,7 @@ function waivedFailure(claim: ClaimInput, check: string, f: Failure): boolean {
 const waived = (claim: ClaimInput, r: Run): boolean =>
   r.outcome === 'failed' && r.failures.length > 0 && r.failures.every((f) => waivedFailure(claim, r.check, f));
 const isFix = (claim: ClaimInput, c: ClaimCheck): boolean =>
-  c.covers.some((req) => claim.requirements.find((q) => q.req === req)?.on_base === 'fails');
+  c.covers.some((req) => claim.requirements.some((q) => q.req === req && q.on_base === 'fails'));
 /** The tests the merge base fails, for a check that isn't a fix check; null when none can be inherited. */
 const baseFailed = (claim: ClaimInput, c: ClaimCheck): Set<string> | null =>
   !isFix(claim, c) && c.base?.outcome === 'failed' ? new Set(c.base.failed_tests) : null;
