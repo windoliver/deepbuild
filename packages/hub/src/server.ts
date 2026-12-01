@@ -705,7 +705,7 @@ class Hub {
     const authority = [...new Set(classes.filter((c) => AUTHORITY.has(c)))];
     const named = this.namedDefaults(meta, data, entries);
     const decided = [...new Set(meta.matched.filter((n) => DECIDED_MATCH.test(String(entries[n]?.match ?? ''))).map((n) => String(entries[n]!.match).slice('effect:'.length)))];
-    const mcp = data.kind === 'mcp' && typeof data.server === 'string' && typeof data.tool === 'string' ? { server: data.server, tool: data.tool } : undefined;
+    const mcp = data.kind === 'mcp' && typeof data.server === 'string' && typeof data.tool === 'string' ? { server: data.server, tool: data.tool, ...(typeof data.source === 'string' ? { source: data.source } : {}) } : undefined;
     // A destructive call is staged first (#347, #1294): what deep-hook read of its reach, or null when it couldn't
     // name it. The planted stager stages the working folder of every shell call.
     const reach = (match: string) => {

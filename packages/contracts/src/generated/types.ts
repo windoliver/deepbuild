@@ -11816,6 +11816,64 @@ export interface McpToolsListedV4 {
   evidence?: Array<string>;
 }
 
+/** mcp.tools_listed@5 */
+export interface McpToolsListedV5 {
+  v: 5;
+  id: string;
+  kind: "mcp.tools_listed";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    server: string;
+    scope: "user" | "local" | "project" | "codex" | "pi" | "plugin";
+    version: string | null;
+    tools: Array<{
+      name: string;
+      digest: string;
+      hints: unknown;
+      tool: string;
+    }>;
+    instructions: string | null;
+    unread?: string;
+    held?: {
+      ask: string;
+      tools: Array<string>;
+    };
+    limit?: {
+      client: string | null;
+      client_version: string | null;
+      from: string;
+      result: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+      error_cap: {
+        chars?: number;
+        tokens?: number;
+        bytes?: number;
+      };
+    };
+    handshake?: boolean;
+  };
+  evidence?: Array<string>;
+}
+
 /** merge.dry_run@1 */
 export interface MergeDryRun {
   v: 1;
@@ -15744,6 +15802,84 @@ export interface ToolBeforeV4 {
     command: string | null;
     server: string;
     tool: string;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+    counts: "read" | "change" | "send" | "destructive";
+    effect?: "push" | "merge" | "dispatch" | "send" | "delete";
+  } | {
+    kind: "unknown";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  };
+  evidence?: Array<string>;
+}
+
+/** tool.before@5 */
+export interface ToolBeforeV5 {
+  v: 5;
+  id: string;
+  kind: "tool.before";
+  subject?: string;
+  writer: "hook";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    kind: "shell";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "read";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "edit";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "write";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "search";
+    paths: Array<string>;
+    command: string | null;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "fetch";
+    paths: Array<string>;
+    command: string | null;
+    host?: string;
+    late?: boolean;
+    matched?: Array<string>;
+    call?: string;
+  } | {
+    kind: "mcp";
+    paths: Array<string>;
+    command: string | null;
+    server: string;
+    tool: string;
+    source?: string;
     late?: boolean;
     matched?: Array<string>;
     call?: string;
