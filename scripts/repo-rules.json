@@ -1170,10 +1170,6 @@
           "spec": "* path=../deep-marks-vello",
           "why": "Issue #373: the draw list in Vello CPU terms (paints, OKLab ramps, outlines, scopes) that raster shares with render-back."
         },
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #391: the headless app context the view draws in, as deep-text-render uses it."
-        },
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #391: the font roles a text mark names, and the shaped run a text cache entry holds."
@@ -1181,10 +1177,6 @@
         "deep-text-gpui": {
           "spec": "* path=../deep-text-gpui",
           "why": "Issue #391: shapes and paints each text mark through the canvas's atlas, never GPUI's text system."
-        },
-        "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #391: the headless windows, their frames through the GPUI patch's present_frame, and the offscreen capture."
         },
         "image": {
           "spec": "^0.25",
@@ -1197,10 +1189,6 @@
         "vello_cpu": {
           "spec": "^0.3",
           "why": "Issue #373: goldens and snapshots of 2D marks render with Vello CPU, its f32 pipeline at the scalar SIMD level, the same bytes on every platform; already in the tree through deep-text."
-        },
-        "deep-marks-gpui": {
-          "spec": "* path=../deep-marks-gpui",
-          "why": "Issue #380: paints a path mark's mesh, shared with the app's line."
         },
         "deep-canvas-seams": {
           "spec": "* path=../deep-canvas-seams",
@@ -1259,6 +1247,22 @@
         "objc2-core-video": {
           "spec": "^0.3",
           "why": "Issue #499: the CVPixelBuffer a decoded video frame arrives in; already in the tree."
+        },
+        "deep-replica": {
+          "spec": "* path=../deep-replica",
+          "why": "Issue #391: the headless app context the view draws in, as deep-text-render uses it. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #391: the headless windows, their frames through the GPUI patch's present_frame, and the offscreen capture. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "deep-marks-gpui": {
+          "spec": "* path=../deep-marks-gpui",
+          "why": "Issue #380: paints a path mark's mesh, shared with the app's line. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "deep-text-gpui": {
+          "spec": "* path=../deep-text-gpui",
+          "why": "Issue #230: on macOS with its gpui feature, where a text mark is painted through the GPUI patch; every platform shapes through it with the feature off."
         }
       }
     },
@@ -1719,6 +1723,14 @@
         "wgpu": {
           "spec": "^30",
           "why": "Issue #70: wgpu's Vulkan backend, the GPU layer's backend on Linux."
+        },
+        "ash": {
+          "spec": "^0.38",
+          "why": "Issue #230: the Vulkan entry made from the bundled software adapter's own entry point, so no system loader is used; the version wgpu-hal already holds."
+        },
+        "libloading": {
+          "spec": "^0.8",
+          "why": "Issue #230: loads the bundled software adapter from the file beside the core; the version ash already holds."
         }
       },
       "dev-dependencies": {
@@ -1733,14 +1745,6 @@
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
           "why": "Issue #377: the GPU layer the binary drives."
-        },
-        "deep-app": {
-          "spec": "* path=../deep-app",
-          "why": "Issue #377: the app's GPU-layer view, its panel runtime and the panel mount the plug-in fixture loads through."
-        },
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #377: the app's headless context, whose offscreen window the binary draws and captures."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -1773,14 +1777,6 @@
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #382: the shaper and glyph atlas the status layer's marks and legend are rasterized from, exact before the status colors composite them."
-        },
-        "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #377: the headless window, the page, the view and the question card the handoff is captured from."
-        },
-        "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree."
         },
         "bytemuck": {
           "spec": "^1",
@@ -1883,6 +1879,22 @@
         "gpui-pre-apple": {
           "spec": "=0.3.14",
           "why": "Issue #377: the GPUI patch's planted twins and its GPU ledger, which times GPUI's frames for handoff_ms."
+        },
+        "deep-app": {
+          "spec": "* path=../deep-app",
+          "why": "Issue #377: the app's GPU-layer view, its panel runtime and the panel mount the plug-in fixture loads through. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "deep-replica": {
+          "spec": "* path=../deep-replica",
+          "why": "Issue #377: the app's headless context, whose offscreen window the binary draws and captures. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #377: the headless window, the page, the view and the question card the handoff is captured from. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "gpui-shell": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
         }
       }
     },

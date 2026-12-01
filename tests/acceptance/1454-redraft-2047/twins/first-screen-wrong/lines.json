@@ -1,0 +1,24 @@
+{
+  "crates/deep-app/src/setup.rs": [
+    {
+      "find": [
+        "pub fn count() -> Option<&'static str> {",
+        "    if !needed() {"
+      ],
+      "wrong": [
+        "pub fn count() -> Option<&'static str> {",
+        "    if needed() {"
+      ]
+    }
+  ],
+  "crates/deep-app/src/notify.rs": [
+    {
+      "find": [
+        "        self.setting.off() && !self.delivered.iter().any(|held| held == ask)"
+      ],
+      "wrong": [
+        "        !self.setting.off() && !self.delivered.iter().any(|held| held == ask)"
+      ]
+    }
+  ]
+}

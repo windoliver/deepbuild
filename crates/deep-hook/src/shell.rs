@@ -789,7 +789,11 @@ impl Lexer {
                 }
                 parts.push(Part::Var(name, None));
             }
-            Some(c) if c.is_ascii_digit() || "@*#?$!-".contains(c) => {
+            Some(c) if c.is_ascii_digit() => {
+                self.i += 1;
+                parts.push(Part::Var(c.to_string(), None));
+            }
+            Some(c) if "@*#?$!-".contains(c) => {
                 self.i += 1;
                 parts.push(Part::Unknown);
             }
@@ -1433,6 +1437,7 @@ impl Reader {
                 if let Some(path) = value.text.as_deref().and_then(|t| ctx.path(t)) {
                     writes.push(path);
                 }
+                writes.extend(self.guessed(&value, target, ctx));
             }
             // `>&file` writes the file; `>&2` and `>&-` only move a descriptor.
             ">&" => match value.text.as_deref() {
@@ -2010,27 +2015,7 @@ impl Reader {
                 continue;
             }
             if is("find") {
-                let words: Vec<Val> = argv[i + 1..].to_vec();
-                let mut n = 0;
-                while n < words.len() {
-                    if matches!(
-                        words[n].text.as_deref(),
-                        Some("-exec" | "-execdir" | "-ok" | "-okdir")
-                    ) {
-                        let end = (n + 1..words.len())
-                            .find(|&e| matches!(words[e].text.as_deref(), Some(";" | "+")))
-                            .unwrap_or(words.len());
-                        self.resolve(
-                            words[n + 1..end].to_vec(),
-                            env.clone(),
-                            ctx,
-                            Stdin::default(),
-                            (Vec::new(), Vec::new()),
-                        );
-                        n = end;
-                    }
-                    n += 1;
-                }
+                self.find(&argv[i + 1..], &env, ctx);
                 break;
             }
             if SHELLS.iter().any(|n| is(n)) {
@@ -2331,7 +2316,10 @@ impl Reader {
             "export" | "declare" | "typeset" | "local" | "readonly" => {
                 for value in &argv[1..] {
                     let Some(text) = &value.text else { continue };
-                    if let Some((n, v)) = text.split_once('=') {
+                    let set = text.split_once('=');
+                    if let Some((n, v)) = set.filter(|(n, _)| {
+                        n.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+                    }) {
                         ctx.vars.insert(
                             n.to_string(),
                             Val {
@@ -2523,6 +2511,7 @@ fn printed(argv: &[Val], stdin: &Stdin, ctx: &Ctx) -> Feed {
 
 mod fetched;
 mod link_file;
+pub mod reach;
 pub use fetched::Fetched;
 
 #[cfg(test)]
