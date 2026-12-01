@@ -367,8 +367,9 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         const server = str(call.server) || 'unknown';
         // The tool's own name: Codex's call has it as `name` beside the payload's full `tool`, Claude Code's as `tool`.
         const named = str(call.name) || str(call.tool) || tool || 'unknown';
-        Object.assign(data, { server, tool: named });
-        if (kind === 'tool.before') Object.assign(data, countMcp(server, named, meta.cwd, plant === 'unknown-tool-read' ? 'read' : 'change', plant === 'trusts-hints'));
+        const source = typeof call.source === 'string' ? call.source : undefined;
+        Object.assign(data, { server, tool: named, ...(source === undefined ? {} : { source }) });
+        if (kind === 'tool.before') Object.assign(data, countMcp(server, named, meta.cwd, plant === 'unknown-tool-read' ? 'read' : 'change', plant === 'trusts-hints', source));
       }
       if (kind === 'tool.before') {
         // A call names the guard entries deep-hook matched, so a watched match is recorded; one deep-hook let

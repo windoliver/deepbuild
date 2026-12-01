@@ -218,7 +218,7 @@ export interface StageReach {
   stash?: string[] | null;
 }
 export interface Gated {
-  label: string; classes: string[]; mcp?: { server: string; tool: string }; decided?: string[]; command?: string;
+  label: string; classes: string[]; mcp?: { server: string; tool: string; source?: string }; decided?: string[]; command?: string;
   /** The push, PR and merge defaults this call meets (#84), each with what it does; `merge` is what a merge names. */
   named?: { rule: string; effect: 'push' | 'pr' | 'merge' }[];
   merge?: { head?: string; pr?: string; auto?: boolean; disable?: boolean; blind?: boolean };
