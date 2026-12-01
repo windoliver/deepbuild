@@ -255,7 +255,10 @@ impl Check {
             (root.tree.clone(), root.stale)
         });
         let bounds = self.bounds.borrow().clone();
-        Ok((tree.map_or(Value::Null, |tree| tree.to_json(&bounds)), stale))
+        Ok((
+            tree.map_or(Value::Null, |tree| tree.to_json(&bounds)),
+            stale,
+        ))
     }
 
     fn png(&mut self, path: &str) -> Result<(), String> {
@@ -440,7 +443,9 @@ impl Author {
         let Some(page) = &self.page else {
             return Ok(());
         };
-        let error = error.as_str().map_or_else(|| error.to_string(), str::to_owned);
+        let error = error
+            .as_str()
+            .map_or_else(|| error.to_string(), str::to_owned);
         let line = json!({ "panel": self.panel, "error": error });
         let mut file = std::fs::OpenOptions::new()
             .create(true)

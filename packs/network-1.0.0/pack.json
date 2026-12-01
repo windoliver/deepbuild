@@ -1,0 +1,240 @@
+{
+  "name": "network",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "The first-party network layouts (#227; canvas primitives: Graph and layout memory: network layouts): entries of graph.layout@1, each a gen@1 provider that reads a graph's columns and writes its nodes' centres. Written by scripts/network-pack.mjs from src/network.rs.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "graph": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "providers": {
+    "circular": {
+      "program": "0708b7844df164e5115c2ba0b6763aa5c024164b755977cbd060f74f00745cc0",
+      "params": {},
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 16384
+        }
+      }
+    },
+    "shell": {
+      "program": "37c75ebe74355b7bbb3b99fbc7a54866a312e74faf6b6cd47ec1c2f65c664382",
+      "params": {},
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 16384
+        }
+      }
+    },
+    "spiral": {
+      "program": "c67d431007499c2fe03ed926fae89e125b67b99d0aa504029472ffeb0ef0bda5",
+      "params": {},
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 16384
+        }
+      }
+    },
+    "force": {
+      "program": "755a5e56275889ec498c85bad20b223fe479fb1f3021bb0a2f94d81d460bc466",
+      "params": {
+        "iterations": {
+          "type": "u32",
+          "unit": "",
+          "default": 300,
+          "range": [
+            0,
+            3000
+          ]
+        }
+      },
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 1024
+        }
+      },
+      "budget": {
+        "fuel": 10000000000
+      }
+    },
+    "stress": {
+      "program": "6263aa383ba4daf43b20249b3d69076bd64e61e5bb48b6ab903602f9e461b79d",
+      "params": {
+        "iterations": {
+          "type": "u32",
+          "unit": "",
+          "default": 300,
+          "range": [
+            0,
+            3000
+          ]
+        }
+      },
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 512
+        }
+      },
+      "budget": {
+        "fuel": 10000000000
+      }
+    },
+    "spectral": {
+      "program": "1acb88b7e2e67895682b82a15f75a3c717d64dbac014bedb95dbab9320e4550b",
+      "params": {},
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 256
+        }
+      },
+      "budget": {
+        "fuel": 10000000000
+      }
+    },
+    "bipartite": {
+      "program": "ce06f822aaca7f717b4f0c8def1279f99987cc4f267c792a9e956eb437049bfc",
+      "params": {},
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 16384
+        }
+      }
+    },
+    "spectral_reversed": {
+      "program": "b22f10f42fb600149f94c6b85cef29ee8f4429bc2d3f98e84ed0492728d5a707",
+      "params": {},
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 256
+        }
+      },
+      "budget": {
+        "fuel": 10000000000
+      }
+    }
+  },
+  "entries": {
+    "graph.layout@1": [
+      {
+        "name": "circular",
+        "provider": "circular",
+        "description": "One ring: node k of n, in stable-ID order, at the angle 360k/n degrees, on a circle wide enough that neighbours clear."
+      },
+      {
+        "name": "shell",
+        "provider": "shell",
+        "description": "Rings about one centre: each list of rings is a circle, laid as circular lays it, outside the ring before."
+      },
+      {
+        "name": "spiral",
+        "provider": "spiral",
+        "description": "A spiral from the centre out: node k turns by the golden angle and stands at the square root of k."
+      },
+      {
+        "name": "force",
+        "provider": "force",
+        "description": "Springs along the edges and every pair pushing apart, from places drawn from the seed, for a fixed count of steps."
+      },
+      {
+        "name": "stress",
+        "provider": "stress",
+        "description": "Each pair as far apart as the edges between them, sweep by sweep from the ring, never raising the energy."
+      },
+      {
+        "name": "spectral",
+        "provider": "spectral",
+        "description": "The two lowest directions of the graph, with its axes fixed by node order whatever an eigensolver returns."
+      },
+      {
+        "name": "bipartite",
+        "provider": "bipartite",
+        "description": "Two lines along the direction: a node stands on the first when its depth from the first node of its component is even."
+      }
+    ]
+  },
+  "assets": [
+    {
+      "path": "objects/circular.wasm",
+      "sha256": "0708b7844df164e5115c2ba0b6763aa5c024164b755977cbd060f74f00745cc0",
+      "size": 5038
+    },
+    {
+      "path": "objects/shell.wasm",
+      "sha256": "37c75ebe74355b7bbb3b99fbc7a54866a312e74faf6b6cd47ec1c2f65c664382",
+      "size": 6295
+    },
+    {
+      "path": "objects/spiral.wasm",
+      "sha256": "c67d431007499c2fe03ed926fae89e125b67b99d0aa504029472ffeb0ef0bda5",
+      "size": 5418
+    },
+    {
+      "path": "objects/force.wasm",
+      "sha256": "755a5e56275889ec498c85bad20b223fe479fb1f3021bb0a2f94d81d460bc466",
+      "size": 6553
+    },
+    {
+      "path": "objects/stress.wasm",
+      "sha256": "6263aa383ba4daf43b20249b3d69076bd64e61e5bb48b6ab903602f9e461b79d",
+      "size": 8870
+    },
+    {
+      "path": "objects/spectral.wasm",
+      "sha256": "1acb88b7e2e67895682b82a15f75a3c717d64dbac014bedb95dbab9320e4550b",
+      "size": 10377
+    },
+    {
+      "path": "objects/bipartite.wasm",
+      "sha256": "ce06f822aaca7f717b4f0c8def1279f99987cc4f267c792a9e956eb437049bfc",
+      "size": 5687
+    },
+    {
+      "path": "objects/spectral_reversed.wasm",
+      "sha256": "b22f10f42fb600149f94c6b85cef29ee8f4429bc2d3f98e84ed0492728d5a707",
+      "size": 10470
+    }
+  ]
+}
