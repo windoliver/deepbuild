@@ -339,6 +339,24 @@ pub fn story_issues(doc: &Map<String, Value>, id: &str, t: &str, issues: &mut Ve
     }
 }
 
+pub fn typed_numbers(doc: &Map<String, Value>, id: &str, t: &str, issues: &mut Vec<Issue>) {
+    let whole = Value::Object(doc.clone());
+    let texts = Texts::of(&whole);
+    let words = template::parts(t).unwrap_or_default();
+    let typed = words
+        .iter()
+        .any(|part| matches!(part, Part::Words(w) if texts.shows_number(w)));
+    if typed {
+        issues.push(Issue::error(
+            "number_unsourced",
+            id,
+            format!("items/{id}/params/template"),
+            json!(t),
+            "its words show a number with no source; show the number through a `{path}` slot",
+        ));
+    }
+}
+
 /// The honest-numbers issues `doc` raises once shown inside a document where status can show, as
 /// on a return card (Honest numbers): each story number it shows. A document that binds a status
 /// or a reading itself raised them in its own check, so they aren't raised twice.

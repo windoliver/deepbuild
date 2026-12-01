@@ -23,12 +23,8 @@ const SCHEMAS = join(root, 'packages/contracts/schemas');
 const MACHINE = /^([a-z_]+)\.machine@\d+\.json$/;
 const folders = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []);
 
-/** Every table in `dir`, by its object's name. */
-function readTables(dir = SCHEMAS) {
-  const tables = new Map();
-  for (const file of readdirSync(dir).filter((f) => MACHINE.test(f)).sort()) tables.set(MACHINE.exec(file)[1], JSON.parse(readFileSync(join(dir, file), 'utf8')));
-  return tables;
-}
+/** Every table in `dir`, each version with its object's name, in file-name order. */
+const readVersions = (dir = SCHEMAS) => readdirSync(dir).filter((f) => MACHINE.test(f)).sort().map((file) => [MACHINE.exec(file)[1], JSON.parse(readFileSync(join(dir, file), 'utf8'))]);
 /** The kinds this checkout's log can hold: every published event schema. */
 const published = new Set(readdirSync(SCHEMAS).filter((f) => f.endsWith('.json') && !MACHINE.test(f)).map((f) => f.replace(/@\d+\.json$/, '')));
 
@@ -40,11 +36,15 @@ const say = (state, command, text) => {
 
 // ---- The small world ---------------------------------------------------------------------------------------
 
+const WRITERS = ['core', 'app', 'cli', 'hook', 'mcp', 'ext'];
+const AGENTS = new Set(['hook', 'mcp']);
+const WRITER_GUARDS = new Set(['core', 'not_agent', 'trusted_path']);
+
 /** What each guard reads in the world: the clock, and the state of the session an object belongs to. */
 const WORLD_GUARDS = {
-  core: () => true,
-  not_agent: () => true,
-  trusted_path: () => true,
+  core: (env) => env.writer === 'core',
+  not_agent: (env) => !AGENTS.has(env.writer),
+  trusted_path: (env) => env.writer === 'app' || env.writer === 'cli',
   newer_attempt: () => true,
   past_deadline: (env) => env.clock === 'past',
   proven_ended: (env, tables) => env.session !== null && tables.get('session_binding')?.final.includes(env.session),
@@ -62,12 +62,12 @@ function objectsOf(tables) {
   }));
 }
 
+const rowFor = (table, state, event, env, tables) => table.moves.find((m) => m.from === state && m.event === event && (m.guard === undefined || WORLD_GUARDS[m.guard](env, tables)));
 /** Delivers one event to a state: the first row from it whose guard holds moves it; with none, it stays. */
-function deliver(table, state, event, env, tables) {
-  const row = table.moves.find((m) => m.from === state && m.event === event && (m.guard === undefined || WORLD_GUARDS[m.guard](env, tables)));
-  return row ? row.to : state;
-}
-const enabled = (table, state, env, tables) => [...new Set(table.moves.filter((m) => m.from === state && (m.guard === undefined || WORLD_GUARDS[m.guard](env, tables))).map((m) => m.event))];
+const deliver = (table, state, event, env, tables) => rowFor(table, state, event, env, tables)?.to ?? state;
+const enabled = (table, state, env, tables) => WRITERS.flatMap((writer) =>
+  [...new Set(table.moves.filter((m) => m.from === state && (m.guard === undefined || WORLD_GUARDS[m.guard]({ ...env, writer }, tables))).map((m) => m.event))]
+    .map((event) => ({ event, env: { ...env, writer } })));
 
 /**
  * One object's world: its state with the clock (before or past its deadline, stepped back at most once), whether
@@ -86,15 +86,15 @@ function walk(table, item, tables) {
     const n = queue.shift();
     const env = { clock: n.clock, session: n.session };
     const next = [];
-    for (const event of enabled(table, n.state, env, tables)) {
-      const to = deliver(table, n.state, event, env, tables);
+    for (const { event, env: by } of enabled(table, n.state, env, tables)) {
+      const to = deliver(table, n.state, event, by, tables);
       const logs = published.has(event);
-      next.push({ ...n, state: to, logged: logs ? deliver(table, n.logged, event, env, tables) : n.logged, path: [...n.path, event], log: logs ? [...n.log, { event, env }] : n.log });
+      next.push({ ...n, state: to, logged: logs ? deliver(table, n.logged, event, by, tables) : n.logged, path: [...n.path, event], log: logs ? [...n.log, { event, env: by }] : n.log });
     }
     if (n.clock === 'before') next.push({ ...n, clock: 'past', path: [...n.path, 'the deadline passes'] });
     if (n.clock === 'past' && !n.back) next.push({ ...n, clock: 'before', back: true, path: [...n.path, 'the clock steps back'] });
     if (!n.restarted) next.push({ ...n, restarted: true, state: replay(n.log), path: [...n.path, 'the hub restarts'] });
-    if (session) for (const event of enabled(session, n.session, {}, tables)) next.push({ ...n, session: deliver(session, n.session, event, {}, tables), path: [...n.path, `${item.session} ${event}`] });
+    if (session) for (const { event, env: by } of enabled(session, n.session, {}, tables)) next.push({ ...n, session: deliver(session, n.session, event, by, tables), path: [...n.path, `${item.session} ${event}`] });
     const out = [];
     for (const m of next) {
       const k = key(m);
@@ -109,7 +109,7 @@ function walk(table, item, tables) {
   return { nodes, edges, replay };
 }
 
-function world(tables) {
+function world(versions, tables) {
   let states = 0;
   let crashes = 0;
   const tableProblems = new Map();
@@ -118,9 +118,10 @@ function world(tables) {
   const once = new Map();
   const first = (id, key) => { const keys = once.get(id) ?? once.set(id, new Set()).get(id); return !keys.has(key) && keys.add(key); };
   const counts = new Map();
-  for (const [object, table] of tables) {
+  for (const [object, table] of versions) {
     for (const m of table.moves) if (m.guard !== undefined && !(m.guard in WORLD_GUARDS)) problem(table.id, `BLOCKED|the guard ${m.guard} of ${m.from} --${m.event}--> ${m.to} has no meaning in the world`);
     if (tableProblems.has(table.id)) continue;
+    const guarded = new Set(table.moves.filter((m) => WRITER_GUARDS.has(m.guard)).map((m) => m.event));
     const named = (a, b) => (table.conflicts ?? []).some((c) => c.events.includes(a) && c.events.includes(b) && (a !== b || c.events[0] === c.events[1]));
     for (const item of objectsOf(tables).filter((o) => o.object === object)) {
       const { nodes, edges, replay } = walk(table, item, tables);
@@ -141,13 +142,17 @@ function world(tables) {
         if (back !== n.state && first(table.id, `crash ${n.state}`)) {
           problem(table.id, `${item.object} ${item.name} recovers from the log as ${back}, not ${n.state}, after ${n.path.join(' → ')}`);
         }
-        // Two events in either order, or one from both devices, end alike or in a conflict the table names.
         const env = { clock: n.clock, session: n.session };
         const here = enabled(table, n.state, env, tables);
-        for (const [i, a] of here.entries()) for (const b of here.slice(i)) {
-          const ab = deliver(table, deliver(table, n.state, a, env, tables), b, env, tables);
-          const ba = deliver(table, deliver(table, n.state, b, env, tables), a, env, tables);
-          const once = deliver(table, n.state, a, env, tables);
+        for (const { event, env: by } of here) {
+          if (!AGENTS.has(by.writer) || !guarded.has(event) || !first(table.id, `agent ${n.state} ${event}`)) continue;
+          problem(table.id, `a ${by.writer} writer moves ${item.object} ${item.name} from ${n.state} to ${deliver(table, n.state, event, by, tables)} on ${event}, which the table keeps from agents on its other rows`);
+        }
+        // Two events in either order, or one from both devices, end alike or in a conflict the table names.
+        for (const [i, { event: a, env: ea }] of here.entries()) for (const { event: b, env: eb } of here.slice(i)) {
+          const ab = deliver(table, deliver(table, n.state, a, ea, tables), b, eb, tables);
+          const ba = deliver(table, deliver(table, n.state, b, eb, tables), a, ea, tables);
+          const once = deliver(table, n.state, a, ea, tables);
           const pair = [a, b].sort().join(' ');
           if (a === b ? ab === once || named(a, a) : ab === ba || named(a, b)) continue;
           if (!first(table.id, pair)) continue;
@@ -158,8 +163,8 @@ function world(tables) {
       }
     }
   }
-  console.log(`lifecycle world: ${states} states reached, ${crashes} crashes replayed, over ${tables.size} tables`);
-  for (const [, table] of tables) {
+  console.log(`lifecycle world: ${states} states reached, ${crashes} crashes replayed, over ${versions.length} tables`);
+  for (const [, table] of versions) {
     const found = tableProblems.get(table.id) ?? [];
     for (const text of found) {
       const [state, rest] = text.startsWith('BLOCKED|') ? ['BLOCKED', text.slice(8)] : ['FAIL', text];
@@ -310,8 +315,9 @@ async function replay(files, tables) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [command, ...rest] = process.argv.slice(2);
   const at = rest.indexOf('--tables');
-  const tables = readTables(at >= 0 ? rest[at + 1] : SCHEMAS);
-  if (command === 'world') world(tables);
+  const versions = readVersions(at >= 0 ? rest[at + 1] : SCHEMAS);
+  const tables = new Map(versions);
+  if (command === 'world') world(versions, tables);
   else if (command === 'replay') await replay(rest, tables);
   else {
     console.error(`usage: node ${relative(process.cwd(), process.argv[1])} world [--tables <dir>] | replay [<log.jsonl> ...]`);
