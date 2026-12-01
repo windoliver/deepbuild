@@ -1,4 +1,4 @@
-# 0045: Waits on the render side have limits
+# 0047: Waits on the render side have limits
 
 Status: accepted (#1414). The suite's surface is in `tests/acceptance/1414/README.md`. The decisions below are the ones written nowhere else.
 
