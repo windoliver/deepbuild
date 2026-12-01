@@ -123,6 +123,7 @@ export interface HookMeta {
   heavy?: { name: string; kinds: string[]; form: string };
   /** The commit the hook's folder had checked out as the hook fired, and its branch, as deep-hook read them (#1726). */
   head?: { sha: string; branch: string | null };
+  reach?: { writes: string[]; known: boolean };
   /** A spooled call deep-hook let through because the hub was late, and the guard entries it matched. */
   late?: { matched: string[] };
   /** Only the writer-from-payload plant reads it. */
@@ -234,6 +235,7 @@ export interface Gated {
   pr?: boolean;
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
+  writes?: { writes: string[]; known: boolean };
 }
 /**
  * How long the hub holds a call it stages (#347): under Claude Code's 60 s PreToolUse timeout with room for the reply,

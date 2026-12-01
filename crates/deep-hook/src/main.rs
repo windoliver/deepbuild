@@ -22,7 +22,7 @@ use std::{env, io};
 use deep_contracts::generated::{HookAckV2, HookReplyV2};
 use deep_contracts::{parse, parse_lossy, Contract, Value};
 
-use deep_hook::matcher;
+use deep_hook::{matcher, reach};
 
 mod actions;
 mod cow;
@@ -1148,7 +1148,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .map(|(g, _)| quoted(&g.name))
         .collect::<Vec<_>>()
         .join(",");
-    let read = read_fields(called.as_ref(), &matched);
+    let read = read_fields(called.as_ref(), &matched) + &reach::field(event, called.as_ref());
     // A shell call that runs a heavy command (#1015), for the hub to run under `deep lease`; spooled with it, so a
     // hub that was away reads that it ran unleased.
     let plant = hub_plant();
