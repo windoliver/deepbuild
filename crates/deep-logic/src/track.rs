@@ -52,6 +52,7 @@ pub enum Given {
 /// #860: the key a track keeps its rewinds under, which no control's ID can be (each of an ID's
 /// segments starts with a letter or a digit).
 pub const REWIND: &str = ":rewind";
+pub const ROW_BYTES: usize = 64;
 /// #277: the key a track keeps the net module's seat entries under, `seat {player, state}`, each
 /// entry's value the state's number in `SEATS`.
 pub const SEAT: &str = ":seat";
@@ -273,6 +274,20 @@ impl Entry {
                 })
             }
         };
+        if let Some(row) = v.get("row") {
+            use base64::Engine as _;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(row.as_str()?);
+            return Some(Entry {
+                t: v.get("t")?.as_i64()?,
+                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
+                control: v.get("list")?.as_str()?.to_string(),
+                value: Given::Record(bytes.ok()?),
+                writer: "physics".to_string(),
+                player: 1,
+                as_of: None,
+                arrived: 0,
+            });
+        }
         // #277: a seat entry the net module writes: `{seat: {player, state}, writer: "net"}`.
         if let Some(seat) = v.get("seat") {
             let state = SEATS

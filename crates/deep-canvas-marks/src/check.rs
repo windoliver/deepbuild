@@ -192,6 +192,12 @@ pub(crate) fn traced(doc: &Map<String, Value>) -> (Vec<Value>, Vec<Issue>) {
                 deep_canvas::document::story_issues(doc, id, t, &mut issues);
             }
         }
+        let kind = item.get("kind").and_then(Value::as_str);
+        if let (Some("overlay.text@1"), Some(Value::String(t))) =
+            (kind, item.pointer("/params/template"))
+        {
+            deep_canvas::document::typed_numbers(doc, id, t, &mut issues);
+        }
         issues.extend(changed_cells(id, item));
     }
     (shown, issues)

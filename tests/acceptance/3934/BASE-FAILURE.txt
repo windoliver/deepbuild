@@ -1,0 +1,136 @@
+base: eeb6c1eef (the working tree as it is, unfixed; docs/parallel-proof.md carries the #3934 bullet uncommitted)
+command: node --test --test-reporter=spec tests/acceptance/3934/*.test.mjs
+date: 2026-11-30
+
+✖ #3934.5b34efd5 a timed request standing aside drains again when the load falls below the cores with a build that started beside it still held: the log reads drain, a build asked then does not start, the request does not stand aside again while the holder is in its way though the load is back above the cores, and DEEP_THROTTLE_ASIDE_MIN starts again once the holder ends (42542.08475ms)
+✖ #3934.5b34efd5 a build and a plain test asked behind a timed request that waits only on a load at the cores start once it has stood aside for DEEP_THROTTLE_ASIDE_MIN and not before, the log reading aside; once the load is below the cores it is granted, and while it holds its grant a build and a test asked beside it start only when it is given back (42651.799708ms)
+✖ #3934.5b34efd5 once a timed request that waits only on the load has stood aside for a DEEP_THROTTLE_ASIDE_MIN of 0.5, a build asked behind it starts, and so does a build asked behind a second timed request that has just joined the line behind it; once the load is below the cores the first in line is granted first, the second only when the first is given back, and a build asked meanwhile only when both are (66580.818375ms)
+✖ #3934.5b34efd5 an affected run asked behind a timed request that waits only on a load above the cores is admitted once the request stands aside, and its job is dealt a turn while the request still waits; when the load falls with the run holding its grant the log reads drain, and a job asked then gets no turn (42579.369ms)
+✖ #3934.5b34efd5 a timed request under a load that stays above the cores stands aside for the rest of its wait, a build asked behind it starting meanwhile, and ends with INCONCLUSIVE no grant; the build that started beside it is not marked as its blocker, so the next timed request, at a load below the cores, still stops a new build until that build ends and it has run (42578.023708ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 66641.9645
+
+✖ failing tests:
+
+test at tests/acceptance/3934/drain.test.mjs:5:1
+✖ #3934.5b34efd5 a timed request standing aside drains again when the load falls below the cores with a build that started beside it still held: the log reads drain, a build asked then does not start, the request does not stand aside again while the holder is in its way though the load is back above the cores, and DEEP_THROTTLE_ASIDE_MIN starts again once the holder ends (42542.08475ms)
+  AssertionError [ERR_ASSERTION]: the build `node throttle.mjs build --wait 5 -- node stub.mjs held hold` (throttle pid 21016) did not start within 36 s behind a timed request that no holder blocks and that waits only on the load, 16 on 8 cores: with DEEP_THROTTLE_ASIDE_MIN at 6 s it never stood aside
+  the pinned load is 16 on 8 cores; DEEP_THROTTLE_ASIDE_MIN is 0.1 (6 s)
+  notes:
+  
+  log:
+  
+  node throttle.mjs timed --wait 5 -- node stub.mjs timed exit: still running
+  
+  node throttle.mjs build --wait 5 -- node stub.mjs held hold: still running
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3934/drain.test.mjs:17:10)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3934/grants.test.mjs:5:1
+✖ #3934.5b34efd5 a build and a plain test asked behind a timed request that waits only on a load at the cores start once it has stood aside for DEEP_THROTTLE_ASIDE_MIN and not before, the log reading aside; once the load is below the cores it is granted, and while it holds its grant a build and a test asked beside it start only when it is given back (42651.799708ms)
+  AssertionError [ERR_ASSERTION]: the build `node throttle.mjs build --wait 3 -- node stub.mjs build hold` (throttle pid 21152) and the plain test `node throttle.mjs test --wait 3 -- node stub.mjs plain hold` (throttle pid 21153) did not start within 36 s behind a timed request that no holder blocks and that waits only on the load, 8 on 8 cores: with DEEP_THROTTLE_ASIDE_MIN at 6 s it never stood aside
+  the pinned load is 8 on 8 cores; DEEP_THROTTLE_ASIDE_MIN is 0.1 (6 s)
+  notes:
+  
+  log:
+  
+  node throttle.mjs timed --wait 3 -- node stub.mjs timed hold: still running
+  
+  node throttle.mjs build --wait 3 -- node stub.mjs build hold: still running
+  
+  node throttle.mjs test --wait 3 -- node stub.mjs plain hold: still running
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3934/grants.test.mjs:16:10)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3934/line.test.mjs:5:1
+✖ #3934.5b34efd5 once a timed request that waits only on the load has stood aside for a DEEP_THROTTLE_ASIDE_MIN of 0.5, a build asked behind it starts, and so does a build asked behind a second timed request that has just joined the line behind it; once the load is below the cores the first in line is granted first, the second only when the first is given back, and a build asked meanwhile only when both are (66580.818375ms)
+  AssertionError [ERR_ASSERTION]: the build `node throttle.mjs build --wait 5 -- node stub.mjs build exit` (throttle pid 21035) did not start within 60 s behind a timed request that no holder blocks and that waits only on the load, 8 on 8 cores: with DEEP_THROTTLE_ASIDE_MIN at 30 s it never stood aside
+  the pinned load is 8 on 8 cores; DEEP_THROTTLE_ASIDE_MIN is 0.5 (30 s)
+  notes:
+  
+  log:
+  
+  node throttle.mjs timed --wait 5 -- node stub.mjs first hold: still running
+  
+  node throttle.mjs build --wait 5 -- node stub.mjs build exit: still running
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3934/line.test.mjs:15:10)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3934/turns.test.mjs:5:1
+✖ #3934.5b34efd5 an affected run asked behind a timed request that waits only on a load above the cores is admitted once the request stands aside, and its job is dealt a turn while the request still waits; when the load falls with the run holding its grant the log reads drain, and a job asked then gets no turn (42579.369ms)
+  AssertionError [ERR_ASSERTION]: the run `DEEP_THROTTLE_RUN=0 node throttle.mjs test --wait 3 -- node stub.mjs run drive <sandbox>/run.steps.json` (throttle pid 21048) was not admitted within 36 s behind a timed request that no holder blocks and that waits only on the load, 12 on 8 cores: with DEEP_THROTTLE_ASIDE_MIN at 6 s it never stood aside
+  the pinned load is 12 on 8 cores; DEEP_THROTTLE_ASIDE_MIN is 0.1 (6 s)
+  notes:
+  
+  log:
+  
+  node throttle.mjs timed --wait 3 -- node stub.mjs timed exit: still running
+  
+  DEEP_THROTTLE_RUN=0 node throttle.mjs test --wait 3 -- node stub.mjs run drive <sandbox>/run.steps.json: still running
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3934/turns.test.mjs:15:10)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3934/wait.test.mjs:5:1
+✖ #3934.5b34efd5 a timed request under a load that stays above the cores stands aside for the rest of its wait, a build asked behind it starting meanwhile, and ends with INCONCLUSIVE no grant; the build that started beside it is not marked as its blocker, so the next timed request, at a load below the cores, still stops a new build until that build ends and it has run (42578.023708ms)
+  AssertionError [ERR_ASSERTION]: the build `node throttle.mjs build --wait 5 -- node stub.mjs held hold` (throttle pid 21056) did not start within 36 s behind a timed request that no holder blocks and that waits only on the load, 24 on 8 cores: with DEEP_THROTTLE_ASIDE_MIN at 6 s it never stood aside
+  the pinned load is 24 on 8 cores; DEEP_THROTTLE_ASIDE_MIN is 0.1 (6 s)
+  notes:
+  
+  log:
+  
+  node throttle.mjs timed --wait 0.75 -- node stub.mjs timed exit: still running
+  
+  node throttle.mjs build --wait 5 -- node stub.mjs held hold: still running
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3934/wait.test.mjs:16:10)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
