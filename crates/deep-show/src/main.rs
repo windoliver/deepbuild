@@ -2017,7 +2017,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_input::module::module(),
             deep_canvas_export::module::module(),
         ]);
-        out.extend(physics::module().into_iter().chain(net::module()));
+        out.extend(geometry::with_popup(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest

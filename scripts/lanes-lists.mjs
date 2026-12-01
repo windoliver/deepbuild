@@ -890,8 +890,10 @@ Object.assign(redrafted, {
   'tests/acceptance/1492/idle-energy.test.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1492/helpers.ts': 'tests/acceptance/1492/redraft-3300/',
   'tests/acceptance/1551/lane.test.ts': 'tests/acceptance/1551/redraft-3300/',
+  'tests/acceptance/1851/waiter.test.ts': 'tests/acceptance/1851/redraft/',
+  'tests/acceptance/1851/helpers.ts': 'tests/acceptance/1851/redraft/',
 });
-byHand.push('tests/acceptance/1492/idle-energy.test.ts', 'tests/acceptance/1551/lane.test.ts');
+byHand.push('tests/acceptance/1492/idle-energy.test.ts', 'tests/acceptance/1551/lane.test.ts', 'tests/acceptance/1851/waiter.test.ts');
 redrafted['tests/acceptance/854/redraft-3300/idle.test.ts'] = 'tests/acceptance/854/redraft-3370/';
 byHand.push('tests/acceptance/854/redraft-3300/idle.test.ts');
 

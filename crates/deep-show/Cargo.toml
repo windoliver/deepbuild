@@ -343,6 +343,8 @@ deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 # transport's clock.
 deep-canvas-media = { path = "../deep-canvas-media" }
 deep-canvas-export = { path = "../deep-canvas-export" }
+deep-canvas-popup = { path = "../deep-canvas-popup" }
+deep-dieline-reader = { path = "../deep-dieline-reader" }
 deep-lottie-reader = { path = "../deep-lottie-reader" }
 deep-pptx-reader = { path = "../deep-pptx-reader" }
 deep-logic = { path = "../deep-logic" }
