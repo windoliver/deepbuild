@@ -1,0 +1,87 @@
+{
+  "crates/deep-canvas-marks/src/check.rs": [
+    {
+      "finding": "a static item",
+      "count": 2,
+      "why": "SHAPER, the thread's shaper for #417's missing-glyph check. A shaper holds the bundled faces and layout scratch, so any shaper shapes a spec to the same glyphs, whatever it shaped before. One the host owns needs a fourth argument to check::check, which #2660's blind file calls with three."
+    }
+  ],
+  "crates/deep-canvas-marks/src/scene.rs": [
+    {
+      "finding": "a static item",
+      "count": 2,
+      "why": "LAYOUT_SHAPER, the thread's shaper that auto layout measures text leaves with (#375). A shaper holds the bundled faces and layout scratch, so any shaper shapes a spec to the same glyphs, whatever it shaped before."
+    }
+  ],
+  "crates/deep-canvas-marks/src/story.rs": [
+    {
+      "finding": "a static item",
+      "count": 2,
+      "why": "COMPILED, a set's periods compiled once per content: a memo of a pure function, reused only when its whole input compares equal, at most 64 sets a thread."
+    }
+  ],
+  "crates/deep-canvas-marks/src/vector_field.rs": [
+    {
+      "finding": "a static item",
+      "count": 3,
+      "why": "INTEGRATED and FOLLOWS, integrated streams and follow tables by a key that holds every input, at most 16 each: memos of pure functions. CLOCK, the clock a binary that times integrations hands in: it sets the milliseconds a reading reports and nothing a frame draws or a check reads."
+    }
+  ],
+  "crates/deep-canvas-marks/src/warp.rs": [
+    {
+      "finding": "a static item",
+      "count": 3,
+      "why": "CARRIED, carried paths by content key, at most 512: a memo of a pure function. CLOCK and MAPPED, the clock a binary that times its frames hands in and the tally of points and milliseconds it takes: a timing reading, which no frame draws and no check reads."
+    }
+  ],
+  "crates/deep-canvas/src/gauge.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "LISTED, the gauges a process has used (#1431), one entry for each Gauge static. Only the footprint reading reads it."
+    }
+  ],
+  "crates/deep-text/src/cache.rs": [
+    {
+      "finding": "a static item",
+      "count": 2,
+      "why": "SCOPE, the thread's scope under #856's planted cache per document, which deep-show sets when its scenario plants it. The lint is right that a run could carry it on; #4131 moves it to a value."
+    }
+  ],
+  "crates/deep-text/src/fonts.rs": [
+    {
+      "finding": "a macro definition",
+      "count": 2,
+      "why": "face_bytes!, once for each target: it passes a face's include_bytes! through on native and expands to no bytes in the web player, so the bundle's file is not compiled in twice (#172). It names no predicate and calls no function."
+    },
+    {
+      "finding": "a raw pointer",
+      "count": 1,
+      "why": "face_of finds a glyph's face by the address of its bytes before it compares them, since a run's glyphs are read every frame and a compare is a pass over the whole file. The answer is the one the compare gives."
+    },
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "PROVIDED, the web player's faces as the bundle gives them (#172): one entry for each face file, the first bytes given kept. Native builds compile the same files in."
+    },
+    {
+      "finding": "a target predicate",
+      "count": 7,
+      "why": "The web player's split (#172): on wasm32 a face's bytes come from the bundle through provide, and on native they are compiled in. Both shape from the same eleven files, so a spec shapes to the same glyphs on either."
+    }
+  ],
+  "crates/deep-text/src/lib.rs": [
+    {
+      "finding": "a target predicate",
+      "count": 1,
+      "why": "provide is exported for the web player alone (#172), as fonts.rs has it."
+    }
+  ],
+  "crates/deep-text/src/vertical.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "PLANTED, #1215's planted vertical shaper, which deep-marks-render sets for one line and resets. The lint is right that a run could carry it on; #4131 moves it to a value."
+    }
+  ]
+}

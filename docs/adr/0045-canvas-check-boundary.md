@@ -63,7 +63,7 @@ Status: accepted (#2381). The canvas lint refuses state a check could carry betw
   - `CACHE` holds the run cache and the shape cache, each held to `ENTRIES` entries and `BOUND` bytes by `Lru::put`, so it declares `entries 2 * ENTRIES, bytes 2 * BOUND`. A run or a paragraph is a pure function of its key, so a check reads the same from a cold cache as from a warm one.
   - The shaping log a host turns on with `record` is not in that bound: the host drains it with `take_log`.
   - `FACE_HASHES` is each bundled face's hash, built once: `entries FACES.len(), bytes 8 * FACES.len()`.
-  - `SCOPE`, the thread's scope under #856's planted cache per document, is no cache and declares nothing, so the lint still names it.
+  - `SCOPE`, the thread's scope under #856's planted cache per document, is no cache and declares nothing. The accepted list holds it, with #4131.
 - **The lint's rule for a declared cache is a proposal until the owner approves it.** `scripts/canvas-lint.mjs`, `boundedCache`. A static is let through when it declares both bounds as the cache lint reads them (`cache: entries <bound>, bytes <bound>`), on its line or in the comment and attribute lines just above. A `static mut` is refused whatever it declares. The lint reads the declaration and does not check that the code holds the cache to it; `scripts/cache-lint.mjs` counts the declared caches.
 
 - **The bundled faces declare their bound.** `crates/deep-text/src/fonts.rs`, `FACES`. It is one static so that a face's bytes have one address (the issue's group 2): a table built at compile time and never written. It declares `entries 11, bytes 15_146_600`, the eleven face files' sizes, and the test `the_faces_are_the_eleven_files_their_declared_bound_counts` holds the declaration to the files.
@@ -75,6 +75,19 @@ Each is a commit of its own that changes `scripts/canvas-lint.mjs` and its test 
 - **The listing audits a crate at each version it resolves.** `checkList` and `readList`. An entry of `lint/canvas/crates.json` gives `versions`, two or more different versions, in place of `version` (the issue's group 6, its third choice). Two resolved versions pass only when the listing names exactly those. `embedded-io` is listed at 0.4.0 and 0.6.1: postcard names both as optional dependencies, no build here compiles either, and `cargo metadata`, which the lint reads, resolves both through postcard's weak `?/alloc` features.
 - **A predicate on a feature only a test build turns on is let through.** `readScope`'s `shipped` and `testFeatures`. Every feature the predicate names is the crate's own, is named `test-…`, and is asked for by no package's normal or build dependency and by no feature outside the `test-` names, the default among them (the issue's group 5). Clippy still reads the code under it. It settles `deep-text`'s `test-fonts-next`, #140's next version of the fonts backend.
 - **A crate may include a data file this repository tracks.** `versioned`. `include_str!` and `include_bytes!` of a file `git ls-files` names, by a literal path through no symlink (the issue's group 3). It settles `crates/deep-canvas-effects/src/fx.rs`, `PACK`: `fx::library()` takes no manifest, and #3799's blind suite calls it so, which is why fx@1's manifest did not move to its host as chrome-fx@1's did.
+
+- **The lint reads a list of findings the owner accepts.** `readAccepted`, `hold` and `lint/canvas/accepted.json`. Per file, the list gives a finding, how many of it the file holds, and why. Only a static item, a target predicate, a macro definition and a raw pointer can be accepted; a clock, entropy, the file system, threads, unsafe code, a build predicate and libm outside the ops module never can. The count is exact: one finding more and every one in the file is reported, one fewer and the entry fails as stale.
+
+## What the accepted list holds
+
+28 lines, each right as the design has it, where no rule of the lint can tell:
+
+- **The web player's faces (#172).** `crates/deep-text/src/fonts.rs` and `lib.rs`: on wasm32 a face's bytes come from the bundle through `provide`, and on native they are compiled in. That is eight target predicates, `face_bytes!` once for each target, the `PROVIDED` static, and `face_of`'s match by address before it compares bytes. Both sides shape from the same eleven files.
+- **A thread's shaper.** `crates/deep-canvas-marks/src/check.rs`, `SHAPER`, and `scene.rs`, `LAYOUT_SHAPER`. A shaper holds the bundled faces and layout scratch, so any shaper shapes a spec to the same glyphs. One the host owns needs a fourth argument to `check::check`, which #2660's blind file calls with three.
+- **Memos of pure functions, bounded in entries.** `story.rs`, `COMPILED`; `vector_field.rs`, `INTEGRATED` and `FOLLOWS`; `warp.rs`, `CARRIED`. None has a byte bound, so none declares the two bounds the first rule reads.
+- **A host's timing reading.** `vector_field.rs`, `CLOCK`; `warp.rs`, `CLOCK` and `MAPPED`. A binary that times its frames hands the clock in and takes the tally; no frame draws from either and no check reads them.
+- **The gauges' registry (#1431).** `crates/deep-canvas/src/gauge.rs`, `LISTED`: one entry for each `Gauge` static, read only by the footprint reading.
+- **Two planted switches, where the lint is right.** `crates/deep-text/src/cache.rs`, `SCOPE`, #856's planted scope, and `vertical.rs`, `PLANTED`, #1215's planted vertical shaper. Each is a switch a proof binary sets, and a run could carry it on. #4131 moves them to values; until then the list accepts them and says so.
 
 ## A blind suite's Rust file outside the scope
 
