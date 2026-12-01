@@ -168,7 +168,7 @@ export function extensionSide(call, load, imports = (file) => import(file)) {
       if (method === 'run') {
         const runner = checks.get(params?.type);
         if (!runner) throw Error(`no check kind ${params?.type} is registered here`);
-        return await runner(params.spec, params.ctx);
+        return await scope.run(params.scope, () => runner(params.spec, params.ctx));
       }
       if (method === 'env.up' || method === 'env.down') {
         const env = environments.get(params?.name);

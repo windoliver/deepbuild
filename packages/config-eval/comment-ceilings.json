@@ -1,0 +1,17 @@
+{
+  "packages/config-eval/src/archive.ts": 16,
+  "packages/config-eval/src/control.ts": 6,
+  "packages/config-eval/src/index.ts": 67,
+  "packages/config-eval/src/launcher.ts": 56,
+  "packages/config-eval/src/recording.ts": 58,
+  "packages/config-eval/src/removal.ts": 3,
+  "packages/config-eval/test/archive.test.ts": 7,
+  "packages/config-eval/test/control.test.ts": 2,
+  "packages/config-eval/test/hub-launcher.test.ts": 2,
+  "packages/config-eval/test/judge.test.ts": 6,
+  "packages/config-eval/test/kind.test.ts": 3,
+  "packages/config-eval/test/launcher.test.ts": 26,
+  "packages/config-eval/test/recording.test.ts": 18,
+  "packages/config-eval/test/removal-plan.test.ts": 1,
+  "packages/config-eval/test/removal-symlink.test.ts": 1
+}
