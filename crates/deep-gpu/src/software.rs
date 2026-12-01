@@ -33,11 +33,15 @@ fn open(flags: wgpu::InstanceFlags) -> Result<wgpu::Instance, String> {
             file.display()
         ));
     }
-    let failed = |what: &str, e: &dyn std::fmt::Display| format!("{NAME} at {}: {what}: {e}", file.display());
+    let failed = |what: &str, e: &dyn std::fmt::Display| {
+        format!("{NAME} at {}: {what}: {e}", file.display())
+    };
     unsafe {
         let library = libloading::Library::new(&file).map_err(|e| failed("can't be loaded", &e))?;
         let negotiate = library
-            .get::<unsafe extern "system" fn(*mut u32) -> vk::Result>(b"vk_icdNegotiateLoaderICDInterfaceVersion\0")
+            .get::<unsafe extern "system" fn(*mut u32) -> vk::Result>(
+                b"vk_icdNegotiateLoaderICDInterfaceVersion\0",
+            )
             .map_err(|e| failed("no interface negotiation", &e))?;
         let mut interface = LOADER_INTERFACE;
         negotiate(&mut interface)
@@ -47,7 +51,9 @@ fn open(flags: wgpu::InstanceFlags) -> Result<wgpu::Instance, String> {
             .get::<vk::PFN_vkGetInstanceProcAddr>(b"vk_icdGetInstanceProcAddr\0")
             .map_err(|e| failed("no entry point", &e))?;
         std::mem::forget(library);
-        let entry = ash::Entry::from_static_fn(ash::StaticFn { get_instance_proc_addr });
+        let entry = ash::Entry::from_static_fn(ash::StaticFn {
+            get_instance_proc_addr,
+        });
         let version = entry
             .try_enumerate_instance_version()
             .map_err(|e| failed("no instance version", &e))?
@@ -55,7 +61,11 @@ fn open(flags: wgpu::InstanceFlags) -> Result<wgpu::Instance, String> {
         let extensions = hal::vulkan::Instance::desired_extensions(&entry, version, flags)
             .map_err(|e| failed("no instance extensions", &e))?;
         let names: Vec<*const c_char> = extensions.iter().map(|e| e.as_ptr()).collect();
-        let api = if version < vk::API_VERSION_1_1 { vk::API_VERSION_1_0 } else { vk::API_VERSION_1_3 };
+        let api = if version < vk::API_VERSION_1_1 {
+            vk::API_VERSION_1_0
+        } else {
+            vk::API_VERSION_1_3
+        };
         let app = vk::ApplicationInfo::default()
             .application_name(c"deep")
             .engine_name(c"wgpu-hal")

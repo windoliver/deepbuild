@@ -1,0 +1,10 @@
+{
+  "crates/deep-player/src/draw.rs": 19,
+  "crates/deep-player/src/gpu.rs": 31,
+  "crates/deep-player/src/lib.rs": 3,
+  "crates/deep-player/src/net.rs": 76,
+  "crates/deep-player/src/page.rs": 129,
+  "crates/deep-player/src/play.rs": 129,
+  "crates/deep-player/src/seal.rs": 12,
+  "crates/deep-player/web/element.js": 173
+}

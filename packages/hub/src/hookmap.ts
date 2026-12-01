@@ -3,7 +3,7 @@
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
-import { planWindowSignature, spentWindows, type WindowReadings } from '@deepbuild/asks';
+import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
 import { scrubText } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
@@ -603,22 +603,28 @@ export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string,
 type PlanWindows = Pick<Runner, 'account' | 'windowsOf'> | undefined;
 const WINDOW_WORDS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' };
 
-export function planWindowsOf(runner: PlanWindows, blockSignature: string): WindowReadings | undefined {
-  const account = runner?.account('claude-code');
-  return account && planWindowSignature(account) === blockSignature ? runner!.windowsOf(account) : undefined;
+export const WINDOW_AGENT = 'claude-code';
+export interface SpentWindow { errors: string[]; share: number }
+export const spentWindowOf = (agent: string): SpentWindow | undefined =>
+  (((adapterOf(agent)?.facts as JsonObject | undefined)?.stop as JsonObject | undefined)?.cause as JsonObject | undefined)?.spentWindow as SpentWindow | undefined;
+
+export function planWindowsOf(runner: PlanWindows, rule: SpentWindow | undefined, blockSignature: string): HeldWindows | undefined {
+  const account = runner?.account(WINDOW_AGENT);
+  const readings = rule && account && planWindowSignature(account) === blockSignature ? runner!.windowsOf(account) : undefined;
+  return readings && { readings, share: rule!.share };
 }
 
-export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, runner: PlanWindows, now: number, plant: Plant | undefined, says: (reading: string) => void): string | undefined {
-  const error = meta.fields?.error;
+export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, rule: SpentWindow | undefined, runner: PlanWindows, now: number, plant: Plant | undefined, says: (reading: string) => void): string | undefined {
+  const error = meta.fields?.error ?? '';
   const everyLimit = plant === 'every-limit-spent';
-  if (data.cause !== 'rate_limited' || (meta.agent !== 'claude-code' && meta.agent !== 'claude') || !(error === 'rate_limit' || (everyLimit && error === 'overloaded'))) return undefined;
-  const account = runner?.account('claude-code');
+  if (!rule || data.cause !== 'rate_limited' || !(rule.errors.includes(error) || (everyLimit && error === 'overloaded'))) return undefined;
+  const account = runner?.account(WINDOW_AGENT);
   const windows = [...(account ? runner!.windowsOf(account) ?? [] : [])];
   if (!account || !windows.length) {
     says('The plan window is unknown: this account has sent no window reading, so this stop reads as a rate limit.');
     return undefined;
   }
-  const last = spentWindows(windows, now, everyLimit ? 0 : undefined).at(-1);
+  const last = spentWindows(windows, now, everyLimit ? 0 : rule.share).at(-1);
   if (!last) return undefined;
   const [name, window] = last;
   const fiveHourResets = windows.find(([other]) => other === 'five_hour')?.[1].resets;

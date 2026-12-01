@@ -1862,6 +1862,43 @@
     }
   },
   {
+    "source": "host.open",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Use the service on build-01 at port 8000 for acme/served's model qwen? It listens on 0.0.0.0, wider than localhost, so anything that reaches build-01 reaches it.",
+        "options": [
+          {
+            "id": "allow",
+            "label": "Use it on build-01",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Don't",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "5b1e0c9d7a3f4e2b6c8d0a1f3e5b7c9d2a4f6e8b0c1d3f5a7b9c2e4d6f8a0b1c",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "5b1e0c9d7a3f4e2b6c8d0a1f3e5b7c9d2a4f6e8b0c1d3f5a7b9c2e4d6f8a0b1c"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
     "source": "job.send",
     "kind": "authority",
     "fixture": {
