@@ -38,7 +38,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'app.notifications': "Asks wait for you unseen: macOS doesn't show DeepBuild's notifications.",
 };
 
-export interface DoctorPort {
+interface DoctorPort {
   root: string;
   plant: string | undefined;
   now(): number;

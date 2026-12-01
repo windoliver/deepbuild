@@ -265,7 +265,7 @@ export function serviceArgs(file: string): string[] | undefined {
     : [...(/^ExecStart=(.*)$/m.exec(text)?.[1] ?? '').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!.replace(/\\(.)/g, '$1'));
 }
 
-export function mcpProgram(): string | undefined {
+function mcpProgram(): string | undefined {
   const server = readJson(join(homedir(), '.claude.json'))?.mcpServers;
   const ours = isObj(server) ? server.deepbuild : undefined;
   return isObj(ours) && typeof ours.command === 'string' && ours.command.startsWith('/') ? ours.command : undefined;
