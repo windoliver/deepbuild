@@ -1,0 +1,8 @@
+{
+  "packages/cli/src/login-service.ts": 3,
+  "packages/cli/src/main.ts": 81,
+  "packages/cli/src/update-check.ts": 3,
+  "packages/cli/test/cli.test.ts": 20,
+  "packages/cli/test/kinds.test.ts": 2,
+  "packages/cli/test/loads.test.ts": 4
+}

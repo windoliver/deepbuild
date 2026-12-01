@@ -1,0 +1,9 @@
+{
+  "readBy": "deep-hook's agents table (#1893), which the hub writes into rules.json as `agents`: how a heavy call is decided with the hub up but late, by the agent a hook's command names (`rewrite`: into its `deep lease` form, as Claude Code's calls can be rewritten; `deny`: denied once with that form, as Codex's can't), and which other tools run another agent's hooks, each named by variables it sets in its hooks' environment, so a hook with one of them set is sent under that tool's name. Claude Code's CLAUDECODE names no caller: a tool started from a shell inside a Claude Code session inherits it (#993). The hub checks the name against the payload's own fields",
+  "agents": {
+    "claude-code": { "late": "rewrite" },
+    "codex": { "late": "deny" },
+    "grok": { "runs": "claude-code", "env": ["GROK_HOOK_EVENT", "GROK_SESSION_ID"] },
+    "cursor": { "runs": "claude-code", "env": ["CURSOR_VERSION", "CURSOR_PROJECT_DIR"] }
+  }
+}

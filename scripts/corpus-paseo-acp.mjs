@@ -12,6 +12,8 @@ const MODES = [
   { id: 'https://agentclientprotocol.com/protocol/session-modes#plan', name: 'Plan', description: 'Plan mode for creating and executing multi-step plans' },
 ];
 const COMMAND = 'echo corpus-probe';
+const HOLD = 'hold:';
+const SAY = 'say:';
 const sessions = new Map();
 const waiting = new Map();
 let asked = 0;
@@ -28,7 +30,16 @@ const options = (session) => [{
   options: [{ value: 'off', name: 'Off' }, { value: 'on', name: 'On' }],
 }];
 
-async function prompt(sessionId, session) {
+async function prompt(sessionId, session, said) {
+  const text = (Array.isArray(said) ? said : []).map((block) => block?.text ?? '').join('');
+  if (text.startsWith(HOLD)) {
+    await new Promise((done) => { session.cancel = done; });
+    return { stopReason: 'cancelled' };
+  }
+  if (text.startsWith(SAY)) {
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+    return { stopReason: 'end_turn' };
+  }
   const call = { toolCallId: `call-${++session.calls}`, title: `Run ${COMMAND}`, kind: 'execute', status: 'pending', rawInput: { command: COMMAND } };
   update(sessionId, { sessionUpdate: 'tool_call', ...call });
   let allowed = session.allowAll === 'on';
@@ -65,7 +76,7 @@ async function handle(method, params) {
       return { configOptions: options(session) };
     case 'session/prompt':
       if (!session) throw Object.assign(Error(`no session ${params.sessionId}`), { code: -32602 });
-      return prompt(params.sessionId, session);
+      return prompt(params.sessionId, session, params.prompt);
     default:
       throw Object.assign(Error(`Method not found: ${method}`), { code: -32601 });
   }
@@ -74,7 +85,8 @@ async function handle(method, params) {
 createInterface({ input: process.stdin }).on('line', (text) => {
   let message;
   try { message = JSON.parse(text); } catch { return; }
-  if (message.method === undefined) {
+  if (message.method === 'session/cancel') sessions.get(message.params?.sessionId)?.cancel?.();
+  else if (message.method === undefined) {
     // An answer to a request of this agent's own.
     waiting.get(message.id)?.(message.result);
     waiting.delete(message.id);
