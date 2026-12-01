@@ -1089,3 +1089,4 @@ byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
+byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
