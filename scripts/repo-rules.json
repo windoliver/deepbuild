@@ -2814,6 +2814,10 @@
         }
       },
       "dev-dependencies": {
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #557: its blind keyboard_crawler test records a person's D press through the input module, to compare with a bot's entry byte for byte."
+        },
         "wasm-encoder": {
           "spec": "=0.258.3",
           "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."

@@ -42,6 +42,8 @@ pub struct Plants {
     pub alone_secure: Option<fn() -> u64>,
     pub draw_hashes_step: bool,
     pub side_pos_takes_vec3: bool,
+    pub writes_first_action: bool,
+    pub orders_on_primary: bool,
     pub jumper: crate::jumper::Plants,
     pub jumper_in_piece: bool,
 }
@@ -356,10 +358,15 @@ fn rewinds_of(
 }
 
 /// The values a player's gesture on a listed row's action writes (Play interface `game.play@1`):
-/// on an actions control, its named action's index there with repeat 0; a cell on a point
-/// control, a press and a release of its first button there; on a pick on rows, the key in its
-/// first set; otherwise the row's first argument, an option's index.
-pub(crate) fn gesture(controls: &Value, action: &Action, [_, a, b]: [i32; 3]) -> Vec<Given> {
+/// on an actions control, its named action's index there with repeat 0; on a point control, a
+/// press and a release of the action's button and mods at the cell or ground point (mm); on a
+/// pick on rows, the key in its first set; otherwise the row's first argument, an option's index.
+pub(crate) fn gesture(
+    controls: &Value,
+    action: &Action,
+    [_, a, b]: [i32; 3],
+    plants: Plants,
+) -> Vec<Given> {
     let control = &controls[&action.control];
     match control.get("kind").and_then(Value::as_str) {
         Some("actions") => {
@@ -373,6 +380,7 @@ pub(crate) fn gesture(controls: &Value, action: &Action, [_, a, b]: [i32; 3]) ->
                         .keys()
                         .position(|k| k == name)
                 })
+                .filter(|_| !plants.writes_first_action)
                 .unwrap_or(0);
             vec![Given::Action {
                 tag: 0,
@@ -381,15 +389,38 @@ pub(crate) fn gesture(controls: &Value, action: &Action, [_, a, b]: [i32; 3]) ->
             }]
         }
         Some("point") => {
-            let button = control
-                .pointer("/buttons/0")
-                .and_then(Value::as_str)
-                .unwrap_or("primary");
+            let button = match action.button.as_deref() {
+                _ if plants.orders_on_primary => "primary",
+                Some(b) => b,
+                None => control
+                    .pointer("/buttons/0")
+                    .and_then(Value::as_str)
+                    .unwrap_or("primary"),
+            };
+            let held = |name: &str| {
+                action
+                    .mods
+                    .iter()
+                    .any(|m| m == name || (name == "meta" && m == "command"))
+            };
+            let mods = json!({"shift": held("shift"), "ctrl": held("ctrl"), "alt": held("alt"), "meta": held("meta")});
+            let (field, at) = if action.args == "ground" {
+                let y = control
+                    .pointer("/on/plane/y")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                (
+                    "ground",
+                    json!([f64::from(a) / 1000.0, y, f64::from(b) / 1000.0]),
+                )
+            } else {
+                ("cell", json!([a, b]))
+            };
             ["press", "release"]
                 .iter()
                 .filter_map(|phase| {
                     crate::point::Point::parse(
-                        &json!({"phase": phase, "button": button, "cell": [a, b]}),
+                        &json!({"phase": phase, "button": button, "mods": mods, field: at}),
                     )
                     .map(Given::Point)
                 })
@@ -675,7 +706,7 @@ pub fn play(
                     json!({"ok": false, "code": "action_undeclared", "action": name,
                            "what": format!("the policy puts the action {name} on {control}, which the play interface doesn't declare there")})
                 })?;
-            Ok(gesture(&controls, action, [0, 0, 0]))
+            Ok(gesture(&controls, action, [0, 0, 0], plants))
         };
         entries.extend(policy(p, seed, step, (first, until), &values)?);
     }
@@ -773,7 +804,7 @@ pub fn play(
                 for (a, stick) in j.act(k, &world, iface) {
                     let action = &iface.actions[a];
                     let values = match stick {
-                        None => gesture(&controls, action, [a as i32, 0, 0]),
+                        None => gesture(&controls, action, [a as i32, 0, 0], plants),
                         Some(values) => {
                             let of = u32::from(action.action.as_deref() == Some("right"));
                             vec![Given::Action { tag: 1, of, values }]
@@ -803,7 +834,7 @@ pub fn play(
             };
             if k + 1 < until {
                 if let Some(row) = row {
-                    for value in gesture(&controls, &iface.actions[row[0] as usize], row) {
+                    for value in gesture(&controls, &iface.actions[row[0] as usize], row, plants) {
                         let control = iface.actions[row[0] as usize].control.clone();
                         let seq = world.track.get(&control).map_or(0, Vec::len) as u32;
                         world.append(Entry {
