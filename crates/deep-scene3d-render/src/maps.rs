@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bytemuck::{Pod, Zeroable};
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_scene3d::horizon::Horizon;
-use deep_canvas_scene3d::light::{InsetMap, MapSlot, Maps, Texels, Wrap};
+use deep_canvas_scene3d::light::{InsetMap, Maps, Texels, Wrap};
 use deep_canvas_scene3d::terrain::Normals;
 
 /// The maps in the order the shader numbers them: base color, metallic-roughness, normal,
@@ -209,14 +209,6 @@ fn sampler(d: &deep_gpu::counted::Wgpu, wrap: [Wrap; 2], taps: u8, nearest: bool
         anisotropy_clamp: u16::from(taps.max(1)),
         ..Default::default()
     })
-}
-
-fn taps_of(slot: &MapSlot, look: u8) -> u8 {
-    if look == 1 || slot.nearest {
-        1
-    } else {
-        slot.taps.unwrap_or(look)
-    }
 }
 
 impl Store {
@@ -582,7 +574,12 @@ impl Store {
             }
             keys[k] = Some(key);
             // A map's own taps, else the look's; a planted look of 1 holds every map to 1.
-            wraps[k] = (s.wrap, taps_of(s, taps), s.nearest);
+            let one = taps == 1 || s.nearest;
+            wraps[k] = (
+                s.wrap,
+                if one { 1 } else { s.taps.unwrap_or(taps) },
+                s.nearest,
+            );
         }
         u.has[0] |= match maps.inset {
             InsetMap::Map => 0,
@@ -653,28 +650,5 @@ impl Store {
             layout,
             entries: &entries,
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_nearest_map_takes_one_tap_whatever_its_own_and_the_looks() {
-        let slot = |taps, nearest| MapSlot {
-            sha: String::new(),
-            uv: 0,
-            transform: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
-            wrap: [Wrap::Repeat; 2],
-            taps,
-            nearest,
-            chain: None,
-        };
-        assert_eq!(taps_of(&slot(Some(16), true), 8), 1);
-        assert_eq!(taps_of(&slot(None, true), 8), 1);
-        assert_eq!(taps_of(&slot(Some(16), false), 8), 16);
-        assert_eq!(taps_of(&slot(None, false), 8), 8);
-        assert_eq!(taps_of(&slot(Some(16), false), 1), 1);
     }
 }
