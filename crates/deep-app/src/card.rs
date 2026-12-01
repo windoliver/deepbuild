@@ -645,7 +645,9 @@ impl Card {
         match did {
             Did::NeedsConfirmation(reason) => self.confirm(reason, cx),
             Did::SignIn(ask) => self.sign_in(ask, cx),
-            Did::Fix(_, recipe) if recipe == "notifications" => crate::opened::url(cx, crate::opened::NOTIFICATIONS),
+            Did::Fix(_, recipe) if recipe == "notifications" => {
+                crate::opened::url(cx, crate::opened::NOTIFICATIONS)
+            }
             Did::Fix(ask, _) => self.fix(ask, cx),
             // The maker's own price page, in your browser (#1349): it answers nothing.
             Did::Page(page) => cx.open_url(&page),
@@ -667,9 +669,17 @@ impl Card {
                 .background_spawn(async move { crate::answer::confirm(&ask, &reason) })
                 .await;
             let _ = card.update(cx, |card, cx| {
-                if let Some(controller) = card.controller.as_mut() {
-                    let (events, now) = (crate::record::history(), crate::views::now());
-                    controller.confirmed(said.is_ok(), &events, now);
+                let (events, now) = (crate::record::history(), crate::views::now());
+                match card
+                    .controller
+                    .as_mut()
+                    .map(|c| c.confirmed(said.is_ok(), &events, now))
+                {
+                    Some(Did::Fix(_, recipe)) if recipe == "notifications" => {
+                        crate::opened::url(cx, crate::opened::NOTIFICATIONS)
+                    }
+                    Some(Did::Fix(ask, _)) => card.fix(ask, cx),
+                    _ => {}
                 }
                 card.failed = said.err().map(|error| why(&error).into());
                 card.send(cx);
@@ -703,7 +713,9 @@ impl Card {
         self.failed = None;
         cx.spawn(async move |card, cx| {
             let ran = cx
-                .background_spawn(async move { crate::answer::fix(&serde_json::json!({ "ask": ask })) })
+                .background_spawn(
+                    async move { crate::answer::fix(&serde_json::json!({ "ask": ask })) },
+                )
                 .await;
             if let Err(error) = ran {
                 let _ = card.update(cx, |card, cx| {

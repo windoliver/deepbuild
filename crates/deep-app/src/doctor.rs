@@ -23,7 +23,13 @@ impl Doctor {
             .find(|e| e["kind"] == "doctor.fixed" && e["data"]["ask"] == handle)
             .is_some_and(|e| e["data"]["result"] == "still_failing");
         let text = |v: &Value| v.as_str().map(str::to_owned);
-        Some(Doctor { item, recipe: text(&data["fix"]["recipe"]), changes: text(&data["fix"]["changes"]), failed, bundle: text(&data["bundle"]) })
+        Some(Doctor {
+            item,
+            recipe: text(&data["fix"]["recipe"]),
+            changes: text(&data["fix"]["changes"]),
+            failed,
+            bundle: text(&data["bundle"]),
+        })
     }
 
     pub fn rows(&self) -> Vec<Row> {
@@ -38,11 +44,19 @@ impl Doctor {
         match &self.bundle {
             Some(bundle) => {
                 let path = Path::new(bundle);
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let folder = path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let folder = path
+                    .parent()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 rows.push(Row::Text(copy::fill("question.bundle", &[&name, &folder])));
             }
-            None if self.changes.is_none() => rows.push(Row::Text(copy::text("question.no_fix").to_owned())),
+            None if self.changes.is_none() => {
+                rows.push(Row::Text(copy::text("question.no_fix").to_owned()))
+            }
             None => {}
         }
         rows

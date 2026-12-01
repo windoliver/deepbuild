@@ -46,7 +46,12 @@ struct State {
     note: Option<String>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { checked: None, running: false, first: None, note: None });
+static STATE: Mutex<State> = Mutex::new(State {
+    checked: None,
+    running: false,
+    first: None,
+    note: None,
+});
 
 fn sized(bytes: u64) -> String {
     if bytes >= 1_000_000_000 {
@@ -61,7 +66,10 @@ fn home() -> PathBuf {
 }
 
 fn plist() -> PathBuf {
-    home().join("Library").join("LaunchAgents").join(format!("{LABEL}.plist"))
+    home()
+        .join("Library")
+        .join("LaunchAgents")
+        .join(format!("{LABEL}.plist"))
 }
 
 fn uid() -> u32 {
@@ -92,7 +100,12 @@ fn ran(program: &str, args: &[&str]) -> bool {
 }
 
 fn said(program: &str, args: &[&str]) -> String {
-    let Ok(mut child) = Command::new(program).args(args).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else {
+    let Ok(mut child) = Command::new(program)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
         return String::new();
     };
     let mut out = String::new();
@@ -105,28 +118,49 @@ fn said(program: &str, args: &[&str]) -> String {
 
 fn login_service() -> (bool, bool) {
     if let Some(file) = std::env::var_os("DEEP_APP_TEST_LOGIN_SERVICE") {
-        let read: serde_json::Value = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        return (read["loaded"].as_bool().unwrap_or(false), read["allowed"].as_bool().unwrap_or(false));
+        let read: serde_json::Value = std::fs::read_to_string(file)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        return (
+            read["loaded"].as_bool().unwrap_or(false),
+            read["allowed"].as_bool().unwrap_or(false),
+        );
     }
-    let loaded = plist().exists() && ran("/bin/launchctl", &["print", &format!("gui/{}/{LABEL}", uid())]);
+    let loaded = plist().exists()
+        && ran(
+            "/bin/launchctl",
+            &["print", &format!("gui/{}/{LABEL}", uid())],
+        );
     (loaded, true)
 }
 
 fn programs() -> Vec<String> {
     let text = std::fs::read_to_string(plist()).unwrap_or_default();
-    let Some(args) = text.split("<key>ProgramArguments</key>").nth(1).and_then(|rest| rest.split("</array>").next()) else {
+    let Some(args) = text
+        .split("<key>ProgramArguments</key>")
+        .nth(1)
+        .and_then(|rest| rest.split("</array>").next())
+    else {
         return Vec::new();
     };
     args.split("<string>")
         .skip(1)
         .filter_map(|s| s.split("</string>").next())
-        .map(|s| s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&"))
+        .map(|s| {
+            s.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&amp;", "&")
+        })
         .filter(|s| s.starts_with('/'))
         .collect()
 }
 
 fn walked(dir: &Path) -> u64 {
-    let Ok(names) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(names) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     names
         .flatten()
         .map(|entry| match entry.file_type() {
@@ -139,15 +173,24 @@ fn walked(dir: &Path) -> u64 {
 
 fn free() -> Option<u64> {
     if let Some(file) = std::env::var_os("DEEP_HUB_TEST_DISK") {
-        let read: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+        let read: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
         return Some(read["size"].as_u64()?.saturating_sub(walked(&home())));
     }
     let out = said("/bin/df", &["-k", &home().to_string_lossy()]);
-    out.lines().nth(1)?.split_whitespace().nth(3)?.parse::<u64>().ok().map(|kb| kb * 1024)
+    out.lines()
+        .nth(1)?
+        .split_whitespace()
+        .nth(3)?
+        .parse::<u64>()
+        .ok()
+        .map(|kb| kb * 1024)
 }
 
 fn network() -> bool {
-    std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9")).is_ok()
+    std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| s.connect("192.0.2.1:9"))
+        .is_ok()
 }
 
 pub fn first_failing() -> Option<Failing> {
@@ -169,7 +212,11 @@ pub fn first_failing() -> Option<Failing> {
 
 fn refresh() {
     let Ok(mut state) = STATE.lock() else { return };
-    if state.running || state.checked.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) {
+    if state.running
+        || state
+            .checked
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(3))
+    {
         return;
     }
     state.running = true;
@@ -194,7 +241,10 @@ fn restart() {
         Ok(launcher) if !launcher.is_empty() => ran(&launcher, &[&file]),
         _ => {
             let domain = format!("gui/{}", uid());
-            ran("/bin/launchctl", &["kickstart", "-k", &format!("{domain}/{LABEL}")]) || ran("/bin/launchctl", &["bootstrap", &domain, &file])
+            ran(
+                "/bin/launchctl",
+                &["kickstart", "-k", &format!("{domain}/{LABEL}")],
+            ) || ran("/bin/launchctl", &["bootstrap", &domain, &file])
         }
     };
     let by = Instant::now() + BACK_WITHIN;
@@ -228,17 +278,30 @@ pub fn press(cx: &mut App) {
 
 pub fn section(chrome: &chrome::Chrome) -> Vec<AnyElement> {
     refresh();
-    let (first, note) = STATE.lock().map(|s| (s.first.clone(), s.note.clone())).unwrap_or_default();
+    let (first, note) = STATE
+        .lock()
+        .map(|s| (s.first.clone(), s.note.clone()))
+        .unwrap_or_default();
     let first = first.filter(|_| !planted("hub-down-restart-only"));
     let label = match first {
         Some(Failing::LoginItem) => copy::text("hub_down.login_items"),
         _ => copy::text("hub_down.restart"),
     };
-    let line = |id: &'static str, words: String| observed(id).role(Role::Label).aria_label(words.clone()).child(words).into_any_element();
+    let line = |id: &'static str, words: String| {
+        observed(id)
+            .role(Role::Label)
+            .aria_label(words.clone())
+            .child(words)
+            .into_any_element()
+    };
     first
         .map(|f| line("hub-down-item", f.words()))
         .into_iter()
         .chain(note.map(|n| line("hub-down-note", n)))
-        .chain(std::iter::once(control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx)).into_any_element()))
+        .chain(std::iter::once(
+            control("hub-down-fix", Control::Main, label, chrome)
+                .on_click(|_, _, cx| press(cx))
+                .into_any_element(),
+        ))
         .collect()
 }

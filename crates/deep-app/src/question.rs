@@ -28,6 +28,7 @@ use crate::{
 mod escapes;
 mod faults;
 pub use faults::Faults;
+mod fix;
 mod look;
 mod row;
 pub use row::Row;
@@ -175,6 +176,7 @@ struct SendWaiting {
 enum SwitchWaiting {
     Step(usize),
     Undo,
+    Fix,
 }
 
 pub struct Controller {
@@ -999,11 +1001,7 @@ impl Controller {
                 (Some(_), Phase::Up) if shown => Did::SignIn(self.model.ask.clone()),
                 _ => Did::Nothing,
             },
-            Target::Fix => match (self.model.doctor.as_ref().and_then(|d| d.recipe.clone()), phase) {
-                (Some(recipe), Phase::Up) if shown && source.trusted() => Did::Fix(self.model.ask.clone(), recipe),
-                (Some(_), Phase::Up) if shown => Did::Refused,
-                _ => Did::Nothing,
-            },
+            Target::Fix => self.fix_press(phase, shown, source),
             Target::Page => match (&self.model.price_page, phase) {
                 (Some(page), Phase::Up) if shown => Did::Page(page.clone()),
                 _ => Did::Nothing,
@@ -1207,6 +1205,7 @@ impl Controller {
                 }
                 (true, SwitchWaiting::Undo) if self.undoable() => self.undo_answer(now, now),
                 (true, SwitchWaiting::Undo) => Did::Nothing,
+                (true, SwitchWaiting::Fix) => self.fix_did().unwrap_or(Did::Nothing),
             };
         }
         // The ask's own steps were switched off while the OS asked: the approval waits for its switch again.
