@@ -64,6 +64,7 @@ pub struct Player {
     /// #1217: the frame a click landed on, kept while its object-ID target is read back.
     #[cfg(feature = "full")]
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
+    pads: crate::pads::Pads,
 }
 
 #[wasm_bindgen]
@@ -88,6 +89,7 @@ impl Player {
             draw: None,
             levels: HashMap::new(),
             maps: Default::default(),
+            pads: Default::default(),
             #[cfg(feature = "full")]
             net: None,
             #[cfg(feature = "full")]
@@ -313,6 +315,17 @@ impl Player {
         let read = |sha: &str| files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
             p.enter(self.sealed, control, value, &read).map_err(fail)?;
+        }
+        Ok(())
+    }
+
+    pub fn pad(&mut self, slot: u32, buttons: Vec<f64>, axes: Vec<f64>) -> Result<(), JsValue> {
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        if let Some(p) = self.played.as_mut() {
+            let t = p.step_at() * p.step;
+            let wrote = self.pads.read(p.document(), slot, &buttons, &axes, t);
+            p.written(self.sealed, wrote, &read).map_err(fail)?;
         }
         Ok(())
     }

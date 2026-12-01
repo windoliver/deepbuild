@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: imports.test.ts builds deep-app's test target sweep_1847_imports with cargo into this checkout's target/ and runs it from there, twice, once for each criterion", "slow": ["imports.test.ts"] }
