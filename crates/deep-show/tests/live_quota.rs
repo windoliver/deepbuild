@@ -182,23 +182,21 @@ fn a_live_writers_layer_past_the_default_items_is_over_quota_with_no_wait() {
 fn a_live_writer_past_the_default_documents_is_over_quota_with_no_wait() {
     let docs: Vec<String> = (1..=LIVE_DOCS + 1).map(ulid).collect();
     let mut side = Side::open("docs", &docs);
-    for doc in &docs[..LIVE_DOCS] {
-        let r = side.show(doc, json!({"one": rect("one")}));
-        assert_eq!(
-            r["outcome"],
-            json!("presented"),
-            "{doc} within the quota is presented: {}",
-            short(&r)
-        );
+    let set =
+        json!([{"op": "set", "id": "one", "path": "items/one/params/box", "value": [8, 0, 4, 4]}]);
+    for (k, doc) in docs.iter().enumerate() {
+        let shown = side.show(doc, json!({"one": rect("one")}));
+        assert_eq!(shown["rev"], json!(1), "{doc} is shown: {}", short(&shown));
+        let patched = side.patch(doc, 1000 + k, 1, "move".into(), set.clone());
+        if k < LIVE_DOCS {
+            assert_eq!(
+                patched["outcome"],
+                json!("applied"),
+                "{doc} within the quota is written: {}",
+                short(&patched)
+            );
+        } else {
+            refused_without_a_wait(&patched, "over_quota", "doc");
+        }
     }
-    let past = side.show(&docs[LIVE_DOCS], json!({"one": rect("one")}));
-    assert_eq!(past["outcome"], json!("refused"), "{}", short(&past));
-    let found =
-        issue(&past, "over_quota").unwrap_or_else(|| panic!("no over_quota: {}", short(&past)));
-    assert_eq!(found["path"], json!("doc"), "{}", short(&past));
-    assert!(
-        found.get("retry_after_ms").is_none() && past.get("retry_after_ms").is_none(),
-        "{}",
-        short(&past)
-    );
 }
