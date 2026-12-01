@@ -1335,6 +1335,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #402: a grid's params as the document holds them, and the module's fixture. Already in the workspace tree."
+        },
+        "unicode-width": {
+          "spec": "^0.2.2",
+          "why": "Issue #991: the Unicode width tables the emulator gives each character its one or two cells by. Already in the workspace tree."
         }
       }
     },

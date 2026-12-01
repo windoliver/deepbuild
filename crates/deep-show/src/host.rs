@@ -11,7 +11,9 @@
 //! A clipboard read through the terminal's escape is counted and never answered. Only the planted
 //! twins report each read (`C <terminator>`) for the hub to answer, or drop every answer.
 
+use std::collections::VecDeque;
 use std::io::{BufWriter, Read, Write};
+use std::time::{Duration, Instant};
 
 use deep_canvas_cells::emulator::Terminal;
 use serde_json::{json, Value};
@@ -39,6 +41,8 @@ pub fn run(args: &[String]) -> i32 {
     let mut out = BufWriter::new(stdout.lock());
     let mut applied: u64 = 0;
     let mut answered = 0usize;
+    let mut update_opened: Option<(u64, Instant)> = None;
+    let mut rows_kept_whole = VecDeque::new();
     let mut head = [0u8; 5];
     let mut buf = Vec::new();
     loop {
@@ -50,9 +54,27 @@ pub fn run(args: &[String]) -> i32 {
         if input.read_exact(&mut buf).is_err() {
             return 0;
         }
+        if update_opened.is_some_and(|(_, opened)| opened.elapsed() > Duration::from_secs(1)) {
+            term.close_update();
+            update_opened = None;
+        }
         match head[0] {
             b'D' => {
+                let left_before = term.history_len() as u64 + term.history_dropped();
                 term.feed(&buf);
+                update_opened = term.update_open().map(|n| match update_opened {
+                    Some(same) if same.0 == n => same,
+                    _ => (n, Instant::now()),
+                });
+                if planted == Some("scrollback_in_rows") {
+                    let left = (term.history_len() as u64 + term.history_dropped()).saturating_sub(left_before);
+                    for _ in 0..left.min(10_000) {
+                        rows_kept_whole.push_back(term.row(0).to_vec());
+                    }
+                    while rows_kept_whole.len() > 10_000 {
+                        rows_kept_whole.pop_front();
+                    }
+                }
                 applied += len as u64;
                 let replies = std::mem::take(&mut term.replies);
                 if !replies.is_empty() && planted != Some("queries_dropped") {

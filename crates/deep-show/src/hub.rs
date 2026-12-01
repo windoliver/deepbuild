@@ -342,6 +342,8 @@ pub enum Planted {
     Terminal30PerSecond,
     /// #402: the cell grid draws each patch a frame after the frame it should.
     CellsAFrameLate,
+    CellsOneCellWide,
+    CellsDrawsMidUpdate,
     /// #402: a video stream shows the frames a pause queued when its panel resumes.
     VideoShowsLate,
     /// #402: a video stream drops frames and its counter stays 0.

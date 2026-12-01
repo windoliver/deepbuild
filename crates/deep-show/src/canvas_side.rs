@@ -19,11 +19,13 @@ const CANVAS_SPACING: i64 = 10 * (shared::FLICKS / 120);
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
 /// otherwise evaluate every earlier page again on each new one. A render-back is one (#3262): it
 /// mints no revision and writes nothing but its snapshot, by hash.
-const READS: [&str; 7] = [
+const READS: [&str; 9] = [
     "deep_kinds",
     "cells",
     "cell",
     "updates",
+    "select",
+    "find",
     "revisions",
     "deep_query",
     "render_back",

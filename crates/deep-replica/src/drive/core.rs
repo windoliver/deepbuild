@@ -504,6 +504,7 @@ impl Core {
         let t = self.terms.get_mut(session).expect("opened above");
         if !output.is_empty() {
             t.term.feed(output.as_bytes());
+            t.term.close_update();
             t.revision += 1;
         }
         Ok(
