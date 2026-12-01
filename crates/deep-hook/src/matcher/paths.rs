@@ -7,7 +7,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use super::{command_of, git_cwd, git_rest, Call, Hit};
-use crate::shell::{glob as glob_path, lexical, one, reach::found, real, same_name, Run};
+use crate::shell::reach::{found, spread};
+use crate::shell::{glob as glob_path, lexical, one, real, same_name, Run};
 
 impl Call {
     /// A hit when a path this call writes (`kind` is `write`) or reads matches one of `rest`'s globs and none of its
@@ -23,12 +24,17 @@ impl Call {
         if paths.is_empty() {
             return None;
         }
-        // Each glob and each path is spelled out once, its links resolved, not once per pair
-        // of them; the exceptions only once some glob matches.
+        // Each glob, exception and path is spelled out once, its links resolved, not once per
+        // pair of them; a pattern's expansions and a hard link's guarded name are each read too.
         let globs: Vec<Vec<String>> = globs.iter().map(|g| self.glob_spellings(g)).collect();
-        let mut excepted: Option<Vec<Vec<String>>> = None;
+        let excepted: Vec<Vec<String>> = but.iter().map(|g| self.glob_spellings(&g[1..])).collect();
         let widen = !cfg!(feature = "plant-paths-as-written");
-        let any = |globs: &[Vec<String>], forms: &[String], test: fn(&[u8], &[u8]) -> bool| {
+        let dotted = self.command.as_deref().is_some_and(|line| {
+            ["dotglob", "GLOBIGNORE", "globdots", "GLOB_DOTS", "(D", "(N"]
+                .iter()
+                .any(|w| line.contains(w))
+        });
+        let any = |globs: &[Vec<String>], forms: &[String], test: &dyn Fn(&[u8], &[u8]) -> bool| {
             globs.iter().any(|g| {
                 forms.iter().any(|text| {
                     g.iter().any(|p| match widen && expands(text.as_bytes()) {
@@ -38,16 +44,20 @@ impl Call {
                 })
             })
         };
-        let k = paths.iter().position(|w| {
+        let named = |w: &Path| {
             let forms = self.path_spellings(w);
-            (any(&globs, &forms, may_meet) || (widen && hard_link_of(w, &globs)))
-                && !any(
-                    excepted.get_or_insert_with(|| {
-                        but.iter().map(|g| self.glob_spellings(&g[1..])).collect()
-                    }),
-                    &forms,
-                    each_expansion_within,
-                )
+            (kind == "write" && widen && hard_link_of(w, &globs, self.cwd.as_deref()))
+                || (any(&globs, &forms, &|p, t| may_meet(p, t, dotted))
+                    && !any(&excepted, &forms, &each_expansion_within))
+        };
+        let k = paths.iter().position(|w| match widen {
+            true => braces(&w.to_string_lossy()).iter().any(|v| {
+                let v = Path::new(v);
+                named(v)
+                    || (expands(v.as_os_str().as_encoded_bytes())
+                        && spread(v).iter().skip(1).any(|e| named(e.as_path())))
+            }),
+            false => named(w.as_path()),
         })?;
         // A redirection isn't one of its run's words, so the call's own line names it.
         let ran = match (by[k], &self.command, self.args.get(k)) {
@@ -120,69 +130,128 @@ fn expands(text: &[u8]) -> bool {
     text.iter().any(|c| matches!(c, b'*' | b'?' | b'['))
 }
 
-type Item = (usize, bool);
+fn braces(text: &str) -> Vec<String> {
+    let mut out = vec![text.to_string()];
+    while out.len() < MOST_BRACED {
+        let Some((k, (open, close))) = out.iter().enumerate().find_map(|(k, t)| {
+            let open = t.find('{')?;
+            let close = open + t[open..].find('}')?;
+            t[open..close].contains(',').then_some((k, (open, close)))
+        }) else {
+            break;
+        };
+        let t = out.remove(k);
+        let alternatives = t[open + 1..close].split(',');
+        out.extend(alternatives.map(|a| format!("{}{a}{}", &t[..open], &t[close + 1..])));
+    }
+    out
+}
+
+const MOST_BRACED: usize = 64;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Item {
+    One(usize),
+    Star(usize),
+    Any,
+}
 
 fn items(p: &[u8]) -> Vec<Item> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < p.len() {
-        out.push((at, p[at] == b'*'));
-        at = if p[at] == b'*' {
-            at + 1
+        if p[at] == b'*' {
+            let run = p[at..].iter().take_while(|c| **c == b'*').count();
+            out.push(if run > 1 { Item::Any } else { Item::Star(at) });
+            at += run;
         } else {
-            one(p, at, 0).1
-        };
+            out.push(Item::One(at));
+            at = one(p, at, 0).1;
+        }
     }
     out
 }
 
-fn may_meet(rule: &[u8], path: &[u8]) -> bool {
-    let (a, b) = (items(rule), items(path));
-    let mut dead_ends = HashSet::new();
-    may_meet_from(rule, &a, path, &b, (0, 0, true), &mut dead_ends)
+fn may_meet(rule: &[u8], path: &[u8], dotted: bool) -> bool {
+    let meet = |path: &[u8]| {
+        let (a, b) = (items(rule), items(path));
+        let mut dead_ends = HashSet::new();
+        Meet {
+            rule,
+            a: &a,
+            path,
+            b: &b,
+            dotted,
+        }
+        .from((0, 0, true), &mut dead_ends)
+    };
+    let text = String::from_utf8_lossy(path);
+    meet(path) || (text.contains("**/") && meet(text.replace("**/", "").as_bytes()))
 }
 
-fn may_meet_from(
-    rule: &[u8],
-    a: &[Item],
-    path: &[u8],
-    b: &[Item],
-    (i, j, fresh): (usize, usize, bool),
-    dead_ends: &mut HashSet<(usize, usize, bool)>,
-) -> bool {
-    if i == a.len() && j == b.len() {
-        return true;
-    }
-    if dead_ends.contains(&(i, j, fresh)) {
-        return false;
-    }
-    let leads = |j: usize| b[j].0 == 0 || path[b[j].0 - 1] == b'/';
-    let path_item_can_be = |j: usize, c: u8, first: bool| {
-        let literal = !matches!(path[b[j].0], b'*' | b'?' | b'[');
-        literal || (c != b'/' && !(first && leads(j) && c == b'.'))
-    };
-    let found = if i < a.len() && a[i].1 {
-        may_meet_from(rule, a, path, b, (i + 1, j, fresh), dead_ends)
-            || (j < b.len() && may_meet_from(rule, a, path, b, (i, j + 1, true), dead_ends))
-    } else if j < b.len() && b[j].1 {
-        may_meet_from(rule, a, path, b, (i, j + 1, true), dead_ends)
-            || (i < a.len()
-                && (0..=u8::MAX).any(|c| one(rule, a[i].0, c).0 && path_item_can_be(j, c, fresh))
-                && may_meet_from(rule, a, path, b, (i + 1, j, false), dead_ends))
-    } else {
-        i < a.len()
-            && j < b.len()
-            && (0..=u8::MAX).any(|c| {
-                one(rule, a[i].0, c).0 && one(path, b[j].0, c).0 && path_item_can_be(j, c, true)
-            })
-            && may_meet_from(rule, a, path, b, (i + 1, j + 1, true), dead_ends)
-    };
-    if !found {
-        dead_ends.insert((i, j, fresh));
-    }
-    found
+struct Meet<'a> {
+    rule: &'a [u8],
+    a: &'a [Item],
+    path: &'a [u8],
+    b: &'a [Item],
+    dotted: bool,
 }
 
+impl Meet<'_> {
+    fn path_item_can_be(&self, at: usize, c: u8, first: bool) -> bool {
+        let leads = at == 0 || self.path[at - 1] == b'/';
+        let literal = !matches!(self.path[at], b'*' | b'?' | b'[');
+        literal || (c != b'/' && !(first && leads && c == b'.' && !self.dotted))
+    }
+
+    fn rule_can_be(&self, i: usize, c: u8) -> bool {
+        matches!(self.a[i], Item::One(at) if one(self.rule, at, c).0)
+    }
+
+    fn from(
+        &self,
+        (i, j, fresh): (usize, usize, bool),
+        dead_ends: &mut HashSet<(usize, usize, bool)>,
+    ) -> bool {
+        let (a, b) = (self.a, self.b);
+        if i == a.len() && j == b.len() {
+            return true;
+        }
+        if dead_ends.contains(&(i, j, fresh)) {
+            return false;
+        }
+        let found = match (a.get(i), b.get(j)) {
+            (Some(Item::Star(_) | Item::Any), _) => {
+                self.from((i + 1, j, fresh), dead_ends)
+                    || (j < b.len() && self.from((i, j + 1, true), dead_ends))
+            }
+            (_, Some(Item::Any)) => {
+                self.from((i, j + 1, true), dead_ends)
+                    || (i < a.len() && self.from((i + 1, j, true), dead_ends))
+            }
+            (_, Some(Item::Star(at))) => {
+                self.from((i, j + 1, true), dead_ends)
+                    || (i < a.len()
+                        && (0..=u8::MAX).any(|c| {
+                            self.rule_can_be(i, c) && self.path_item_can_be(*at, c, fresh)
+                        })
+                        && self.from((i + 1, j, false), dead_ends))
+            }
+            (Some(Item::One(_)), Some(Item::One(at))) => {
+                (0..=u8::MAX).any(|c| {
+                    self.rule_can_be(i, c)
+                        && one(self.path, *at, c).0
+                        && self.path_item_can_be(*at, c, true)
+                }) && self.from((i + 1, j + 1, true), dead_ends)
+            }
+            _ => false,
+        };
+        if !found {
+            dead_ends.insert((i, j, fresh));
+        }
+        found
+    }
+}
 fn each_expansion_within(exception: &[u8], path: &[u8]) -> bool {
     let fixed = |p: &[u8]| {
         p.iter()
@@ -196,7 +265,7 @@ fn each_expansion_within(exception: &[u8], path: &[u8]) -> bool {
     }
 }
 
-fn hard_link_of(written: &Path, globs: &[Vec<String>]) -> bool {
+fn hard_link_of(written: &Path, globs: &[Vec<String>], cwd: Option<&Path>) -> bool {
     let Ok(meta) = fs::metadata(written) else {
         return false;
     };
@@ -205,26 +274,33 @@ fn hard_link_of(written: &Path, globs: &[Vec<String>]) -> bool {
     }
     let same =
         |p: &Path| fs::metadata(p).is_ok_and(|m| (m.dev(), m.ino()) == (meta.dev(), meta.ino()));
-    globs
-        .iter()
-        .flatten()
-        .filter(|g| g.starts_with('/'))
-        .any(|g| {
-            if !expands(g.as_bytes()) {
-                return same(Path::new(g));
-            }
-            let cut = g.find(['*', '?', '[']).unwrap_or(g.len());
-            let folder = &g[..g[..cut].rfind('/').unwrap_or(0).max(1)];
-            fs::read_dir(folder)
-                .into_iter()
+    globs.iter().flatten().any(|g| {
+        let Some(g) = g.strip_prefix("*/").map_or(Some(g.clone()), |rest| {
+            (!expands(rest.as_bytes()))
+                .then(|| cwd.map(|c| c.join(rest).to_string_lossy().into_owned()))
                 .flatten()
-                .flatten()
-                .take(MOST_NAMES_READ)
-                .map(|e| e.path())
-                .any(|e| {
-                    glob_path(g.as_bytes(), same_name(&e.to_string_lossy()).as_bytes()) && same(&e)
-                })
-        })
+        }) else {
+            return false;
+        };
+        if !g.starts_with('/') {
+            return false;
+        }
+        if !expands(g.as_bytes()) {
+            return same(Path::new(&g));
+        }
+        let cut = g.find(['*', '?', '[']).unwrap_or(g.len());
+        let folder = &g[..g[..cut].rfind('/').unwrap_or(0).max(1)];
+        let mut names = fs::read_dir(folder).into_iter().flatten().flatten();
+        let read: Vec<_> = names
+            .by_ref()
+            .take(MOST_NAMES_READ)
+            .map(|e| e.path())
+            .collect();
+        names.next().is_some()
+            || read.iter().any(|e| {
+                glob_path(g.as_bytes(), same_name(&e.to_string_lossy()).as_bytes()) && same(e)
+            })
+    })
 }
 
 const MOST_NAMES_READ: usize = 4096;
