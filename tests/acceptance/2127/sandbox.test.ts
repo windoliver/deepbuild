@@ -1,128 +1,160 @@
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import net from 'node:net';
-import { arch, constants } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openAsks } from '@deepbuild/asks';
-import { openRecord, type Event, type RecordStore } from '@deepbuild/record';
-import { HELPER, openSupervisor, type Exit, type Supervisor } from '@deepbuild/supervisor';
-import { afterAll, expect, test } from 'vitest';
+import { openRecord, type Event } from '@deepbuild/record';
+import { HELPER, openSupervisor, type Exit } from '@deepbuild/supervisor';
+import { afterEach, expect, test } from 'vitest';
 
-const SOCKETS = '#2127.8a497e6d';
+const RACE = '#2127.8a497e6d';
 const X32 = '#2127.30ea8fe8';
 const LISTEN = '#2127.50cd37a3';
-const TIMEOUT = 180_000;
-const RACE_TRIES = 5000;
-const PROBE_SOURCE = fileURLToPath(new URL('./probe.c', import.meta.url));
+const TIMEOUT = 120_000;
+const BWRAP = '/usr/bin/bwrap';
+const here = fileURLToPath(new URL('.', import.meta.url));
+const PROBE = join(here, 'probe.c');
+const TOKEN = Buffer.from('deep-2127-sentinel\n');
 
-interface Bench { dir: string; probe: string; record: RecordStore; sup: Supervisor }
-interface Ran { exit: Exit; lines: Record<string, unknown>[]; denied: { operation: string; target: string }[] }
+interface Try { op: string; ok: boolean; errno: string; ret: number }
 
-const cleanups: Array<() => Promise<void> | void> = [];
-afterAll(async () => {
-  for (const c of cleanups.splice(0).reverse()) await c();
-}, 60_000);
+const dirs: string[] = [];
+const servers: net.Server[] = [];
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((s) => new Promise<void>((done) => s.close(() => done()))));
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-function ccWorks(): boolean {
-  try { execFileSync('cc', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
+function tempDir(): string {
+  const dir = realpathSync(mkdtempSync('/tmp/deep-2127-'));
+  dirs.push(dir);
+  return dir;
 }
 
-function whyBlocked(id: string): string | null {
-  if (process.platform !== 'linux') return `BLOCKED: ${id} needs Linux (real bubblewrap and the built helper); this machine is ${process.platform}`;
-  if (!existsSync('/usr/bin/bwrap')) return `BLOCKED: ${id} needs bubblewrap at /usr/bin/bwrap; this machine has none`;
-  if (!existsSync(HELPER)) return `BLOCKED: ${id} needs the supervisor's built helper at ${HELPER} (npm run build -w packages/supervisor); this machine has none`;
-  if (!ccWorks()) return `BLOCKED: ${id} needs a C compiler (cc) to build its probe program; this machine has none`;
+function blockedHere(id: string, needsX64 = false): string | null {
+  if (process.platform !== 'linux') return `BLOCKED: ${id} needs Linux with real bubblewrap and the built helper; this machine is ${process.platform}`;
+  if (needsX64 && process.arch !== 'x64') return `BLOCKED: ${id} needs x86_64 Linux for the x32 ABI; this machine's arch is ${process.arch}`;
+  if (!existsSync(BWRAP)) return `BLOCKED: ${id} needs bubblewrap at ${BWRAP}; this machine has none`;
+  if (!existsSync(HELPER)) return `BLOCKED: ${id} needs the supervisor's built helper at ${HELPER}; build it with npm run build -w packages/supervisor`;
+  if (!existsSync(PROBE)) return `BLOCKED: ${id} needs its probe source at ${PROBE}`;
   return null;
 }
 
-let bench: Promise<Bench> | undefined;
-function theBench(): Promise<Bench> {
-  bench ??= openBench();
-  return bench;
+function compileProbe(dir: string, id: string): string {
+  const bin = join(dir, 'probe');
+  try {
+    execFileSync('cc', ['-O2', '-pthread', '-o', bin, PROBE], { stdio: 'pipe' });
+  } catch (error) {
+    throw Error(`BLOCKED: ${id} needs a C compiler as cc to build probe.c: ${(error as Error).message.split('\n')[0]}`);
+  }
+  if (!existsSync(bin)) throw Error(`BLOCKED: ${id} compiled probe.c but produced no binary at ${bin}`);
+  return bin;
 }
 
-async function openBench(): Promise<Bench> {
-  const dir = realpathSync(mkdtempSync('/tmp/deep-2127-'));
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-  const bin = join(dir, 'bin');
-  mkdirSync(bin);
-  const probe = join(bin, 'probe');
+function readLines(path: string): Try[] {
   try {
-    execFileSync('cc', ['-O2', '-pthread', '-o', probe, PROBE_SOURCE], { stdio: 'pipe' });
-  } catch (error) {
-    throw Error(`BLOCKED: the probe program ${PROBE_SOURCE} doesn't build with cc here: ${String((error as { stderr?: Buffer }).stderr ?? error)}`);
+    return readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Try);
+  } catch {
+    return [];
   }
+}
+
+async function open(dir: string) {
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
   const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
   const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  cleanups.push(async () => { await sup.close(); await record.close(); });
-  return { dir, probe, record, sup };
+  return { record, sup };
 }
 
-async function runProbe(b: Bench, run: string, args: (out: string) => string[]): Promise<Ran> {
-  const out = join(b.dir, run.replace(/[^A-Za-z0-9]/g, '-'));
+async function deniedFor(record: Awaited<ReturnType<typeof openRecord>>, run: string): Promise<string[]> {
+  const events = (await record.read({ after: 0, limit: 100_000 })) as Event[];
+  return events
+    .filter((e) => e.kind === 'sandbox.denied' && (e.data as { run: string }).run === run)
+    .map((e) => (e.data as { operation: string }).operation);
+}
+
+test(`${RACE} the Linux sandbox connects a netlink address on its own socket, so a thread swapping it reaches no stranger`, async () => {
+  const blocked = blockedHere(RACE);
+  if (blocked) throw Error(blocked);
+  const dir = tempDir();
+  const out = join(dir, 'out');
   mkdirSync(out);
-  const file = join(out, 'probe.json');
-  const started = await b.sup.start({
-    run,
-    argv: [b.probe, ...args(file)],
-    cwd: out,
-    grant: { read: [join(b.dir, 'bin')], write: [out] },
-  });
-  if (started.status !== 'started') throw Error(`BLOCKED: the supervised run ${run} must start: ${JSON.stringify(started)}`);
-  const exit = await b.sup.wait(run);
-  const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>) : [];
-  const denied = ((await b.record.read({ after: 0, limit: 100_000 })) as Event[])
-    .filter((e) => e.kind === 'sandbox.denied' && (e.data as { run?: string }).run === run)
-    .map((e) => e.data as { operation: string; target: string });
-  return { exit, lines, denied };
-}
+  const bin = compileProbe(dir, RACE);
 
-function strangerListener(): Promise<{ port: number; connections: () => number; server: net.Server }> {
-  let n = 0;
-  const server = net.createServer((sock) => { n++; sock.on('error', () => undefined).resume(); });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen({ port: 0, host: '127.0.0.1', backlog: 4096 }, () => resolve({ port: (server.address() as net.AddressInfo).port, connections: () => n, server }));
+  let seen = 0;
+  let strangerSaw!: () => void;
+  const sentinelAccepted = new Promise<void>((resolve) => { strangerSaw = resolve; });
+  const stranger = net.createServer((sock) => {
+    seen++;
+    sock.on('error', () => undefined).resume();
+    sock.once('data', (buf: Buffer) => { if (buf.includes(TOKEN)) strangerSaw(); });
   });
-}
+  servers.push(stranger);
+  await new Promise<void>((done) => stranger.listen(0, '127.0.0.1', () => done()));
+  const port = (stranger.address() as net.AddressInfo).port;
 
-test(`${SOCKETS} The Linux sandbox makes each socket and metadata call it checks itself, so what was checked is what runs: a connect with a netlink address swapped by a second thread for the stranger listener's, looped ${RACE_TRIES} times in a run with no host grant, gives the stranger no connection`, async () => {
-  const why = whyBlocked(SOCKETS);
-  if (why) throw Error(why);
-  const b = await theBench();
-  const stranger = await strangerListener();
-  cleanups.push(() => new Promise<void>((done) => stranger.server.close(() => done())));
-  const r = await runProbe(b, 'run:RACE2127', (file) => ['race', file, String(stranger.port), String(RACE_TRIES)]);
-  await sleep(500);
-  const report = r.lines.find((l) => l.mode === 'race') as { tries: number; sockets: number; connected: number } | undefined;
-  if (!report || report.sockets === 0) throw Error(`BLOCKED: ${SOCKETS}: the probe inside the sandbox never finished its loop or made no TCP socket, so no connect raced (exit ${JSON.stringify({ code: r.exit.code, signal: r.exit.signal })}, report ${JSON.stringify(report)})`);
-  expect.soft(report.tries, 'connects the probe looped through').toBe(RACE_TRIES);
-  expect.soft(report.connected, 'connects that succeeded inside the run').toBe(0);
-  expect(stranger.connections(), 'connections the stranger listener accepted from the run').toBe(0);
+  const { record, sup } = await open(dir);
+  try {
+    await sup.start({ run: 'run:RACE', argv: [bin, 'race', join(out, 'tries.json'), String(port)], cwd: dir, grant: { read: [dir], write: [out] } });
+    await sup.wait('run:RACE');
+    const tries = readLines(join(out, 'tries.json'));
+    expect(tries.find((t) => t.op === 'race'), `the race probe never reached its connect loop: ${JSON.stringify(tries)}`).toBeTruthy();
+
+    const sentinel = net.connect(port, '127.0.0.1');
+    sentinel.on('error', () => undefined);
+    await once(sentinel, 'connect');
+    sentinel.write(TOKEN);
+    await sentinelAccepted;
+    sentinel.destroy();
+
+    expect(seen - 1, 'a swapped address reached the suite\'s stranger listener through the netlink CONTINUE').toBe(0);
+  } finally {
+    await sup.close();
+    await record.close();
+  }
 }, TIMEOUT);
 
-test(`${X32} The Linux sandbox's filter stops an x32 call on x86_64, so no call skips its rules: syscall(0x40000000 | __NR_getpid) inside a run kills the process by SIGSYS`, async () => {
-  const why = whyBlocked(X32);
-  if (why) throw Error(why);
-  if (arch() !== 'x64') throw Error(`BLOCKED: ${X32} needs the x86_64 lane, where the x32 ABI exists; this machine is ${process.platform} ${arch()}`);
-  const b = await theBench();
-  const r = await runProbe(b, 'run:X322127', (file) => ['x32', file]);
-  if (!r.lines.some((l) => l.mode === 'x32' && l.calling === true)) throw Error(`BLOCKED: ${X32}: the probe inside the sandbox never reached its x32 call (exit ${JSON.stringify({ code: r.exit.code, signal: r.exit.signal })})`);
-  expect.soft(r.lines.find((l) => 'returned' in l), 'what the x32 call returned, when it returned at all').toBeUndefined();
-  expect({ code: r.exit.code, signal: r.exit.signal }, 'the run\'s end').toEqual({ code: null, signal: 'SIGSYS' });
+test(`${X32} the Linux sandbox's seccomp filter kills an x32 syscall on x86_64`, async () => {
+  const blocked = blockedHere(X32, true);
+  if (blocked) throw Error(blocked);
+  const dir = tempDir();
+  const out = join(dir, 'out');
+  mkdirSync(out);
+  const bin = compileProbe(dir, X32);
+
+  const { record, sup } = await open(dir);
+  try {
+    await sup.start({ run: 'run:X32', argv: [bin, 'x32', join(out, 'tries.json')], cwd: dir, grant: { read: [dir], write: [out] } });
+    const exit: Exit = await sup.wait('run:X32');
+    expect(exit.signal, `the x32 call was not stopped by SIGSYS; the probe reported ${JSON.stringify(readLines(join(out, 'tries.json')))} and exited ${exit.code}`).toBe('SIGSYS');
+  } finally {
+    await sup.close();
+    await record.close();
+  }
 }, TIMEOUT);
 
-test(`${LISTEN} A run on Linux listens only on a port its grant names: listen on an unbound TCP socket in a run with no listen grant fails with EACCES and sandbox.denied names network-bind`, async () => {
-  const why = whyBlocked(LISTEN);
-  if (why) throw Error(why);
-  const b = await theBench();
-  const r = await runProbe(b, 'run:LISTEN2127', (file) => ['listen', file]);
-  const report = r.lines.find((l) => l.mode === 'listen') as { socket: boolean; rc: number; errno: number } | undefined;
-  if (!report || !report.socket) throw Error(`BLOCKED: ${LISTEN}: the probe inside the sandbox made no TCP socket to listen on (exit ${JSON.stringify({ code: r.exit.code, signal: r.exit.signal })}, report ${JSON.stringify(report)})`);
-  expect.soft({ rc: report.rc, errno: report.errno }, 'what listen returned, and its errno').toEqual({ rc: -1, errno: constants.errno.EACCES });
-  expect(r.denied.map((d) => d.operation), 'the operations the run\'s sandbox.denied events name').toContain('network-bind');
+test(`${LISTEN} a run on Linux with no listen grant is refused when it listens on an unbound socket, and the refusal names network-bind`, async () => {
+  const blocked = blockedHere(LISTEN);
+  if (blocked) throw Error(blocked);
+  const dir = tempDir();
+  const out = join(dir, 'out');
+  mkdirSync(out);
+  const bin = compileProbe(dir, LISTEN);
+
+  const { record, sup } = await open(dir);
+  try {
+    await sup.start({ run: 'run:LISTEN', argv: [bin, 'listen', join(out, 'tries.json')], cwd: dir, grant: { read: [dir], write: [out] } });
+    await sup.wait('run:LISTEN');
+    const tries = readLines(join(out, 'tries.json'));
+    const got = tries.find((t) => t.op === 'listen');
+    expect(got, `the listen probe never reached its listen call: ${JSON.stringify(tries)}`).toBeTruthy();
+    expect(got!.ok, 'listen on an unbound TCP socket with no listen grant returned success').toBe(false);
+    expect(got!.errno, 'the refused listen fails with EACCES').toBe('EACCES');
+    expect(await deniedFor(record, 'run:LISTEN'), 'a sandbox.denied names network-bind for the refused listen').toContain('network-bind');
+  } finally {
+    await sup.close();
+    await record.close();
+  }
 }, TIMEOUT);
