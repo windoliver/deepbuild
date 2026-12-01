@@ -236,6 +236,7 @@ interface Waiter {
   waits: Record<string, number>; last?: { reason: string; at: number };
   /** A process that holds the GPU lease itself while it draws (`lease.gpu`, #3219). */
   draws?: boolean;
+  outside?: boolean; passed?: number;
 }
 interface Held {
   ticket: string; secret: string; holder: string; session?: string; command: string; cwd: string; run: string; leases: Lease[]; granted: number; peer: { pid: number; start: string }; group?: number; leader?: number; started?: number; load?: number; waits: Record<string, number>;
@@ -301,6 +302,8 @@ const RUN_PREFIX = 'run:LEASE';
  * The queue `deep lease` waits in: a waiter is granted only when no waiter before it is held up by a kind it needs, or
  * by memory, so a freed slot goes to the first in line. A waiter whose process is gone loses its place at once.
  */
+const PASSES = 4;
+
 export class HeavyQueue {
   private readonly waiting: Waiter[] = [];
   private readonly held = new Map<string, Held>();
@@ -424,6 +427,7 @@ export class HeavyQueue {
     this.follow(pressure);
     if (pressure === 'critical' && this.o.plant !== 'ignores-memory-pressure' && !w.draws) {
       w.blockedOn = 'memory';
+      w.outside = false;
       return { kind: 'memory', line: `deep lease: waiting for memory: the system reports critical memory pressure, so \`${w.command}\` starts once it eases` };
     }
     // One disk floor per machine (#1017): no leased build starts while the volume it runs on is under it.
@@ -442,10 +446,12 @@ export class HeavyQueue {
     const fits = this.o.plant === 'serves-whichever-fits';
     const passes = fits || this.o.plant === 'serves-most-asks' || (this.o.plant === 'shared-passes-waiting-exclusive' && w.needs.some((n) => n.kind === 'gpu' && n.mode === 'shared'));
     const inOrder = gpu(w) && !passes ? before.find(gpu) : undefined;
-    const ahead = inOrder ?? (w.draws || fits ? undefined : before.find((x) => x.blockedOn === 'memory' || x.blockedOn === 'disk' || w.needs.some((n) => n.kind === x.blockedOn) || (x.blockedOn === 'jobs' && this.takes(w))));
+    const passed = before.filter((x) => x.blockedOn === 'memory' && x.outside && (x.passed ?? 0) < PASSES);
+    const ahead = inOrder ?? (w.draws || fits ? undefined : before.find((x) => !passed.includes(x) && (x.blockedOn === 'memory' || x.blockedOn === 'disk' || w.needs.some((n) => n.kind === x.blockedOn) || (x.blockedOn === 'jobs' && this.takes(w)))));
     if (ahead && (inOrder || ahead.blockedOn)) {
       const kind = inOrder ? 'gpu' : ahead.blockedOn!;
       w.blockedOn = kind;
+      w.outside = false;
       const holders = kind === 'memory' || kind === 'disk' ? [] : kind === 'jobs' ? [...this.held.values()].filter((h) => h.tokens > 0).map((h) => h.holder) : (await this.o.table.leases()).filter((v) => v.lease.resource.kind === kind).map((v) => v.lease.holder);
       const by = [...new Set(holders.map((h) => this.who(h)))].join(', ');
       return { kind: kind === 'cpu.slot' ? 'slot' : kind, line: await this.line(w, kind, `${by ? `held by ${by}; ` : ''}${this.who(ahead.holder)} is ahead of it in the queue`) };
@@ -456,6 +462,7 @@ export class HeavyQueue {
       const available = await this.o.memory.available();
       if (available !== undefined && available < w.memory.mb) {
         w.blockedOn = 'memory';
+        w.outside = true;
         return { kind: 'memory', line: `deep lease: waiting ${span(this.o.now() - w.queued)} for memory: \`${w.command}\` is admitted on ${w.memory.mb} MB and the kernel reads ${available} MB available on local, in use outside DeepBuild's runs` };
       }
     }
@@ -493,6 +500,7 @@ export class HeavyQueue {
     }
     const at = this.waiting.indexOf(w);
     if (at >= 0) this.waiting.splice(at, 1);
+    if (!w.draws) for (const x of passed) x.passed = (x.passed ?? 0) + 1;
     const now = this.o.now();
     const waits = { ...w.waits };
     if (w.last) waits[w.last.reason] = (waits[w.last.reason] ?? 0) + (now - w.last.at);

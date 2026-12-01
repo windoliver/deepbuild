@@ -51,7 +51,7 @@ impl Hub<'_> {
                     .map(|m| m.keys().cloned().collect())
                     .unwrap_or_default();
                 // A 3D document is one frame, its writers' layers together: the first one names it.
-                let three = current.filter(|r| deep_canvas_scene3d::scene::has_3d(&r.doc));
+                let three = current.filter(|r| self.draws_3d(&r.doc));
                 let first = three.is_some() && framed.insert(b.doc.clone());
                 let scene = three.filter(|_| first).and_then(|r| {
                     let form = self.expanded3d(&r.doc);

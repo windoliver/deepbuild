@@ -203,6 +203,7 @@ class DeepPlayer extends HTMLElement {
   #start = null;
   #socket = null;
   #waiting = null;
+  #lagging = null;
   // #2856: where a failure the player can't recover from stopped the play, `{step, message}`, or null.
   #stopped = null;
   #unmapped = new Set();
@@ -1108,6 +1109,7 @@ class DeepPlayer extends HTMLElement {
     ws.binaryType = 'arraybuffer';
     this.#socket = ws;
     let timer = 0;
+    let lagsDue = 0;
     // #277: relay@2's messages and the frames of other players' messages the copy forwards.
     const sends = () => {
       if (ws.readyState !== WebSocket.OPEN) return;
@@ -1121,9 +1123,10 @@ class DeepPlayer extends HTMLElement {
       if (frame.length && ws.readyState === WebSocket.OPEN) ws.send(frame);
       sends();
       this.#notify(this.#player.net_waiting(now));
+      if (now >= lagsDue && this.#player.net_overlay) { lagsDue = now + 1000; this.#lags(JSON.parse(this.#player.net_overlay(now))); }
       // #278: a room's match that finished leaves the connection open, and the first player's Start shows again.
       if (this.#start === null && this.#player.start_prompt && this.#player.start_prompt() !== 'null') this.#prompt();
-      if (this.#player.net_ended()) { clearInterval(timer); ws.close(); this.#notify(0); this.#prompt(); }
+      if (this.#player.net_ended()) { clearInterval(timer); ws.close(); this.#notify(0); this.#lags([]); this.#prompt(); }
     };
     // #277: a page about to be hidden says its copy is absent, at once; shown again, it catches up.
     const shown = () => {
@@ -1149,7 +1152,19 @@ class DeepPlayer extends HTMLElement {
     // them; a key a script dispatched is left alone.
     const keys = (e) => { if (e.isTrusted && this.#player.net_key(e.key)) e.preventDefault(); };
     ws.addEventListener('open', () => { timer = setInterval(tick, 8); window.addEventListener('keydown', keys); document.addEventListener('visibilitychange', shown); });
-    ws.addEventListener('close', () => { clearInterval(timer); window.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', shown); this.#player.net_disconnected(); this.#notify(0); this.#prompt(); });
+    ws.addEventListener('close', () => { clearInterval(timer); window.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', shown); this.#player.net_disconnected(); this.#notify(0); this.#lags([]); this.#prompt(); });
+  }
+
+  #lags(rows) {
+    if (!rows.length) { this.#lagging?.remove(); this.#lagging = null; return; }
+    if (!this.#lagging) {
+      this.#lagging = document.createElement('p');
+      this.#lagging.setAttribute('data-deep-overlay', '');
+      this.#lagging.setAttribute('role', 'status');
+      this.#lagging.setAttribute('style', 'position:fixed;right:12px;top:12px;margin:0;padding:6px 10px;white-space:pre;background:#1b1b20;color:#e8e8ec;border:1px solid #55555f;border-radius:6px');
+      this.appendChild(this.#lagging);
+    }
+    this.#lagging.textContent = rows.map((r) => `Player ${r.player}  ${Math.round(r.lag)} ms`).join('\n');
   }
 
   /** The waiting notice, the player's own: shown once this copy has waited 0.25 s for a player's message. */

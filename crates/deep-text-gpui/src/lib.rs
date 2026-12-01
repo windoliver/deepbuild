@@ -7,6 +7,8 @@
 //! contours cached by content key and zoom bucket, so large text never leaves the atlas a page
 //! of one glyph and never vanishes past the atlas's limit.
 
+#![cfg_attr(not(feature = "gpui"), allow(dead_code, unused_imports))]
+
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -19,6 +21,7 @@ use deep_canvas_marks::path::{self, Verb};
 use deep_text::outlines::{outline_of, Cmd};
 use deep_text::{Align, Atlas, Glyph, Placed, Shaper, Span, Spec, MAX_DEVICE_SIZE, PAGE, PHASES};
 pub use deep_text::{Role, Shaped};
+#[cfg(feature = "gpui")]
 use gpui_kit::*;
 
 /// The atlas number GPUI knows this atlas's pages under.
@@ -313,6 +316,7 @@ struct Text {
     frame: Option<HashSet<ShapeKey>>,
     /// Per window (each has its own sprite atlas), the generation of each page it holds, so a
     /// changed page is uploaded again, once, and the page it replaces is let go.
+    #[cfg(feature = "gpui")]
     uploaded: HashMap<WindowId, HashMap<u32, Held>>,
     /// The (w, h) of each glyph rasterized since [`take_new_glyphs`], while watched.
     new_glyphs: Option<Vec<(u32, u32)>>,
@@ -332,6 +336,7 @@ impl Text {
             held: [0; 2],
             from_largest: 0,
             frame: None,
+            #[cfg(feature = "gpui")]
             uploaded: HashMap::new(),
             new_glyphs: None,
             whole_page: false,
@@ -522,6 +527,7 @@ pub fn plant_ignores_opsz(on: bool) {
 }
 
 /// The size a label takes, for a layout that sizes to its text.
+#[cfg(feature = "gpui")]
 pub fn measure(label: &Label) -> Size<Pixels> {
     let shaped = shape(label);
     size(px(shaped.width.ceil()), px(shaped.height))
@@ -560,6 +566,7 @@ pub fn frame_runs() -> usize {
 
 /// Lets GPUI drop a page it holds at the next frame, never in this one: sprites already queued
 /// this frame, from an earlier label, may still draw from it.
+#[cfg(feature = "gpui")]
 fn retire(window: &mut Window, stale: RenderMaskParams) {
     window.on_next_frame(move |window, _| window.remove_mask_page(stale));
 }
@@ -568,12 +575,14 @@ fn retire(window: &mut Window, stale: RenderMaskParams) {
 /// call it from prepaint, so the frame's pages are final when its first paint uploads them, and
 /// each page goes to GPUI once a frame however many labels added glyphs to it. It places them
 /// for a label on a whole device pixel; [`prepare_at`] for one anywhere.
+#[cfg(feature = "gpui")]
 pub fn prepare(label: &Label, scale: f32) {
     prepare_at(point(px(0.), px(0.)), label, scale);
 }
 
 /// [`prepare`] for a label painted with its top-left corner at `origin`, whose glyphs' sub-pixel
 /// phases it places (#140).
+#[cfg(feature = "gpui")]
 pub fn prepare_at(origin: Point<Pixels>, label: &Label, scale: f32) {
     TEXT.with(|text| {
         let at = [f32::from(origin.x) * scale, f32::from(origin.y) * scale];
@@ -582,6 +591,7 @@ pub fn prepare_at(origin: Point<Pixels>, label: &Label, scale: f32) {
 }
 
 /// Paints `label` with its top-left corner at `origin`, in `color`, through the atlas.
+#[cfg(feature = "gpui")]
 pub fn paint_label(
     origin: Point<Pixels>,
     label: &Label,
@@ -593,6 +603,7 @@ pub fn paint_label(
 
 /// [`paint_label`], with the glyphs of each grapheme span of `runs` in that span's color
 /// (text@1 `runs`: spans of the one shaped run, so nothing moves).
+#[cfg(feature = "gpui")]
 pub fn paint_runs(
     origin: Point<Pixels>,
     label: &Label,
@@ -818,6 +829,7 @@ pub fn paint_runs(
     })
 }
 
+#[cfg(feature = "gpui")]
 fn device_rect(r: &deep_text::Rect) -> Bounds<DevicePixels> {
     Bounds {
         origin: point(DevicePixels(r.x as i32), DevicePixels(r.y as i32)),

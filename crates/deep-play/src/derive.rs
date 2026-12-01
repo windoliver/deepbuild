@@ -6,6 +6,7 @@
 //! stored: they follow from the track and the document, so a replay applies the same ones.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use deep_canvas::document::Issue;
 use deep_canvas::schedule::canonical;
@@ -13,6 +14,13 @@ use deep_canvas_physics::doc::{resolved, On, Refusal, World};
 use deep_canvas_physics::occurrence::step_flicks;
 use deep_canvas_physics::track;
 use serde_json::{json, Value};
+
+static FIRES_AFTER_SHARED_STEP: AtomicBool = AtomicBool::new(false);
+
+pub fn plant_registration_order(physics_first: bool) {
+    let planted = deep_canvas_physics::planted("logic_steps_in_registration_order");
+    FIRES_AFTER_SHARED_STEP.store(planted && physics_first, Ordering::Relaxed);
+}
 
 /// An entry a canvas module other than the input module writes on the core's input track: the
 /// item that fires it, the step it's for, its kind and its fields.
@@ -70,7 +78,7 @@ pub fn kept(
                "from": from, "written": n})
     };
     let mut out: Vec<Value> = Vec::new();
-    for (i, e) in track::from_controls(w, h, track) {
+    for (i, e) in track::from_controls(w, h, track, &track::Document::of(form)) {
         let control = track[i]["control"].as_str().unwrap_or_default();
         out.push(row(&e, format!("control:{control}"), place[&(0, i)]));
     }
@@ -137,10 +145,11 @@ fn logic_fired(form: &Value, world: &str, w: &World) -> Vec<Fired> {
         .filter_map(|f| {
             let input = f["input"].as_str()?;
             let t = f["t"].as_i64()?.max(0);
+            let after_shared_step = u64::from(FIRES_AFTER_SHARED_STEP.load(Ordering::Relaxed));
             Some(Fired {
                 module: "logic".into(),
                 item: f["item"].as_str()?.into(),
-                step: ((t + h - 1) / h) as u64,
+                step: ((t + h - 1) / h) as u64 + after_shared_step,
                 kind: w.inputs.get(input)?.kind.clone(),
                 data: f["data"].clone(),
                 input: Some(input.into()),

@@ -1,4 +1,4 @@
-# 0040: Step blocks
+# 0045: Step blocks
 
 Status: accepted (#212).
 

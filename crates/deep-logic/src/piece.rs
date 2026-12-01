@@ -274,6 +274,7 @@ pub enum Read {
     Count,
     /// #853: a mean place a canvas module published after its step, three f64, read as a count is.
     Centre,
+    Rows,
     /// Mirror j's range list (Logic: mirror reads).
     Mirror(usize),
     /// #552: `net.draws`, the draws the input track's reveals complete by the step.
