@@ -45,5 +45,4 @@ name = "acceptance_2142_dead_export"
 path = "../../tests/acceptance/2142/dead_export.rs"
 
 [dev-dependencies]
-# Issue #1821: the media fixture bell, which the emitter test reads.
 deep-canvas-media = { path = "../deep-canvas-media" }

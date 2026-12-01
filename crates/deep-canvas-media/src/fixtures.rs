@@ -21,7 +21,6 @@ pub fn reverb_board() -> Value {
     })
 }
 
-/// A bell on a box: a document with strips and an emitter (#427), its kit fixture; moved here from scene3d so media links no 3D code (#1821).
 pub fn bell() -> Value {
     json!({
         "format": 1, "profile": "scene", "title": "A bell",

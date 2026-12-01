@@ -2947,8 +2947,6 @@ impl Registry {
                     );
                 }
             }
-            // #1821: a fixture whose document requires a missing optional dependency of its
-            // module is left out, as that dependency's other readers are.
             let missing = missing_optional.get(name.as_str());
             let needs_missing = |f: &&Fixture| {
                 (f.document

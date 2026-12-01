@@ -37,8 +37,6 @@ fn manifest(implementation: &str) -> Manifest {
             patch: 0,
         },
         core: Range::parse("*").expect("a range"),
-        // Core plus optional motion (The media module); scene3d too is optional, read only by a
-        // document whose emitters sit on 3D items, so a 2D build holds media (#1821).
         depends_on: [
             ("motion".to_string(), dep("^1")),
             ("scene3d".to_string(), dep("^1")),
@@ -126,8 +124,7 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
         json!({"form": "spectrum.<name>", "types": ["f64"], "fixture": spectrum_fixture()}),
         "R6",
     );
-    // A bell on a box, so the kit checks a document with strips and an emitter (#427). It and the
-    // reverb board declare scene3d, so a build without scene3d leaves them out (#1821).
+    // A bell on a box, so the kit checks a document with strips and an emitter (#427).
     r.fixture("bell", crate::fixtures::bell(), None)
         .sidecar(json!({"codes": []}));
     r.fixture("reverb", crate::fixtures::reverb_board(), None)

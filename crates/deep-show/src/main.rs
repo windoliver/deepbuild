@@ -2054,7 +2054,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
     // the decode worker (or, planted, through media).
     #[cfg(feature = "test-leave-out-media")]
     out.retain(|m| m.manifest.name != "media");
-    // #1821: the core set with motion and media, a 2D film build without scene3d.
     #[cfg(feature = "test-core-motion-media")]
     out.extend([physics::motion(), deep_canvas_media::module::module()]);
     #[cfg(feature = "test-probe")]
@@ -2355,7 +2354,6 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
             }
         }
     }
-    // #1821: media's manifest with scene3d a required dependency, as it was before.
     if planted == Some(StartPlanted::MediaRequiresScene3d) {
         for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
             if let Some(d) = m.manifest.depends_on.get_mut("scene3d") {
@@ -2520,7 +2518,6 @@ enum StartPlanted {
     ControlKind(&'static str),
     /// #501: a run's wrong program given at startup, as the scenario's `planted` would give it.
     Run(Planted),
-    /// #1821: media's manifest requiring scene3d, which a build without scene3d refuses.
     MediaRequiresScene3d,
 }
 

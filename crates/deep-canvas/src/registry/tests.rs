@@ -128,8 +128,6 @@ fn a_missing_optional_dependency_leaves_its_readers_out() {
     assert_eq!(sealed.missing_for("a", "write_x").as_deref(), Some("a"));
 }
 
-/// #1821: a fixture whose document requires a missing optional dependency is left out with its
-/// readers; the module's other fixtures stay, and every one stays when the build holds it.
 #[test]
 fn a_missing_optional_dependency_leaves_its_fixtures_out() {
     fn with_fixtures(r: &mut Registrar) {

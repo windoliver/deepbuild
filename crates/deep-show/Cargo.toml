@@ -300,8 +300,6 @@ test-effects-audit-in-loop = []
 # decode worker, and its planted twin that calls through media; the planted media@1 whose reverb
 # checkpoint leaves out its tail.
 test-leave-out-media = []
-# Issue #1821: with `core` only, the core set (text, look) with the shipped motion and media
-# modules and nothing else, a 2D film build without scene3d (tests/acceptance/1821).
 test-core-motion-media = []
 test-probe = ["dep:deep-canvas-test-modules"]
 test-probe-via-media = ["dep:deep-canvas-test-modules"]

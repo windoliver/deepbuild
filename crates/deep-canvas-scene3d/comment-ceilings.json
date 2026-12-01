@@ -19,7 +19,7 @@
   "crates/deep-canvas-scene3d/src/distribute.rs": 113,
   "crates/deep-canvas-scene3d/src/distribute/tests.rs": 11,
   "crates/deep-canvas-scene3d/src/dof.rs": 29,
-  "crates/deep-canvas-scene3d/src/emitters.rs": 18,
+  "crates/deep-canvas-scene3d/src/emitters.rs": 17,
   "crates/deep-canvas-scene3d/src/faces.rs": 107,
   "crates/deep-canvas-scene3d/src/field.rs": 29,
   "crates/deep-canvas-scene3d/src/fixtures.rs": 30,
