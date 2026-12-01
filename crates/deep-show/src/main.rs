@@ -24,6 +24,7 @@ mod entries;
 mod evidence;
 mod export;
 mod extended;
+mod extruded;
 mod familiar;
 mod fields;
 mod film;
@@ -55,6 +56,7 @@ mod logic;
 mod maps;
 mod matched;
 mod math_twins;
+mod mech;
 mod media;
 mod mixdown;
 mod modes;
@@ -2739,7 +2741,7 @@ fn clock_ms() -> f64 {
 fn main() {
     // #225: the check times each vector field's integration by this host's clock.
     deep_canvas_marks::vector_field::time_with(Some(clock_ms));
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = logic::started(std::env::args().skip(1).collect());
     let command = args.first().cloned().unwrap_or_default();
     // #402: the terminal side on the wall clock, and a terminal's panel host; neither seals.
     match command.as_str() {

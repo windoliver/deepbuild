@@ -38,6 +38,7 @@ function interpreter(folder: string): { read: string[]; env: Record<string, stri
 interface Kept {
   wire?: (method: string, params: unknown) => Promise<unknown>;
   end?: () => Promise<void>;
+  ending?: Promise<void>;
   busy: number;
   last: number;
   stopped: boolean;
@@ -117,6 +118,7 @@ export class PackageProcesses {
   }
 
   private async wake(ext: Ext, kept: Kept): Promise<void> {
+    await kept.ending;
     ext.run = `run:${ulid(this.host.now())}`;
     kept.seen.clear();
     await this.connect(ext, kept);
@@ -167,7 +169,7 @@ export class PackageProcesses {
         delete kept.wire;
         delete kept.end;
         socket.end();
-        await cleanup();
+        await (kept.ending = cleanup());
       };
       if (process.platform === 'linux') await within(LOAD_MS, `${ext.entry.id}'s start`, supervisor.lives(run));
       if (!ext.ask) throw Error('it exited before it could load');

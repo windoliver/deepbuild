@@ -259,10 +259,9 @@ def running (k : Counter) (c : Check) : Bool :=
 def row (b : Bool) (r : Row) : List Row := if b then [r] else []
 
 /-- Rows known from the check's declaration alone. -/
-def staticRows (reqs : List Req) (s : Spec) : List Row :=
+def staticRows (s : Spec) : List Row :=
   row s.need.isNone .runs_needed_unreadable ++
-  row s.cantFail .cant_fail ++
-  row (isFix reqs s && !baseProves s.base) .fix_unproven_on_base
+  row s.cantFail .cant_fail
 
 /-- Rows any counted run, or its records, can raise, even while more runs come. -/
 def runRows (k : Counter) (s : Spec) : List Row :=
@@ -285,6 +284,7 @@ def endedRows (reqs : List Req) (k : Counter) (s : Spec) : List Row :=
   let inherited := !has k s (fun r => isFail r && !onBase s (isFix reqs s) r)
   let stopped := has k s (·.outcome == .stopped)
   let unwatched := has k s waivedRun && passes == 0 && !fails
+  row (isFix reqs s && !baseProves s.base && !(s.base == .none && stopped)) .fix_unproven_on_base ++
   row (fails && passes == 0 && inherited) .inherited ++
   row (fails && passes == 0 && !inherited) .failed ++
   row flaky .flaky ++
@@ -300,7 +300,7 @@ def endedRows (reqs : List Req) (k : Counter) (s : Spec) : List Row :=
 
 def checkRows (reqs : List Req) (k : Counter) (c : Check) : List Row :=
   if c.state = .neverStarted then [.never_started]
-  else staticRows reqs c.spec ++ runRows k c.spec ++
+  else staticRows c.spec ++ runRows k c.spec ++
     (if running k c then [.runs_to_come] else endedRows reqs k c.spec)
 
 def checkOutcome (reqs : List Req) (k : Counter) (c : Check) : Result :=

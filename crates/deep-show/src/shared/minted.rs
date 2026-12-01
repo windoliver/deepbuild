@@ -298,7 +298,8 @@ impl Hub<'_> {
     ) -> (Value, Vec<Issue>) {
         skipped.extend(hidden(doc, issues));
         let mut found = crate::frames::overflows(doc);
-        found.extend(self.sandbox.provide(&self.startup.sealed, id, doc));
+        let built = crate::packs::drawn(doc, expansions);
+        found.extend(self.sandbox.provide(&self.startup.sealed, id, &built));
         let form = self.checked_form(id, doc, expansions, &skipped, 0, None, &mut found);
         (form, found)
     }

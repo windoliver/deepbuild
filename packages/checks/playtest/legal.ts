@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { lower, refusal } from './bots.ts';
-import { legalPaths, listedAt, lockRefusal, type PlayIface } from './iface.ts';
+import { SIDE_REFUSES, legalPaths, listedAt, lockRefusal, type PlayIface } from './iface.ts';
 import { ended, failure, runSeed, said } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from './types.ts';
 
@@ -106,6 +106,7 @@ export async function runLegal(legal: LegalInput, input: PlaytestInput, play: Pl
   if (!iface) return stop(failure('rules.legal', 'refused before any run: rules.legal reads the play interface of the playtest it names, and its input gives none', false));
   const locked = lockRefusal(iface);
   if (locked) return stop(failure('play', `refused before any run: ${locked}`, false));
+  if (iface.side) return stop(failure('play', `refused before any run: rules.legal ${SIDE_REFUSES}`, false));
   const paths = legalPaths(iface);
   if (!paths) return stop(failure('play', 'play.missing: legal: rules.legal puts the rows the piece lists, and the interface declares no legal list', false));
   const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}) };
