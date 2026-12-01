@@ -1,0 +1,8 @@
+running 374 tests
+test changes::tests::a_removed_entry_is_outside_whatever_created_says_and_a_created_one_only_when_refused ... ok
+test changes::tests::an_entry_of_another_map_is_an_id_like_any_other_and_has_no_ops ... ok
+test changes::tests::only_entries_in_the_writers_layers_are_read ... ok
+test changes::tests::the_same_entry_written_another_way_is_unchanged ... ok
+test changes::tests::a_changed_entry_outside_the_bound_names_its_first_path_and_the_ops_that_put_it_back ... ok
+test changes::tests::a_collection_the_bound_names_brings_its_members_as_they_were_at_since ... ok
+test result: ok. 374 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.26s
