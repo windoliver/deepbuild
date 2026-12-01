@@ -180,6 +180,8 @@ pub(crate) fn worker_planted(p: Option<Planted>) -> Option<&'static str> {
         Planted::KeepsPriming => "keeps_priming",
         Planted::EncodesInDecodeWorker => "encodes_in_decode_worker",
         Planted::ProbeRoundsToFlicks => "probe_rounds_to_flicks",
+        Planted::WebmTimesFromFrameRate => "webm_times_from_frame_rate",
+        Planted::PlatformLacksVp9 => "platform_lacks_vp9",
         Planted::AssumesBt601 => "assumes_bt601",
         Planted::TimecodeTrackZero => "timecode_track_zero",
         Planted::PngPremultipliesStraight => "png_premultiplies_straight",

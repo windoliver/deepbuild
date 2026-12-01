@@ -387,6 +387,8 @@ pub enum Planted {
     EncodesInDecodeWorker,
     /// #498: the probe rounds each presentation time to the nearest flick.
     ProbeRoundsToFlicks,
+    WebmTimesFromFrameRate,
+    PlatformLacksVp9,
     /// #397: the table probe keeps each text cell NFC instead of its raw bytes.
     ProbeStoresNormalized,
     /// #498: untagged streams are assumed BT.601 at every height.

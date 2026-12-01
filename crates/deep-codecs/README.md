@@ -26,7 +26,12 @@ A binary that links the crate starts each helper as a copy of itself with the ar
   stream's 33-bit side channel is exact, and a score stem's loop points from its Vorbis comment (#154).
 - `src/chunks.rs`: AIFF, AIFF-C and CAF by their chunks; ASF only to name its codec. `src/ogg.rs`: Ogg's pages, a
   chain's links and the granules Vorbis and Opus end by. `src/mkv.rs`: Matroska and WebM's first audio track and its
-  DiscardPadding.
+  DiscardPadding; their first video track (#3464) as a movie of that one track, each frame at its block's own
+  timestamp and key by its block, VP9 alone decoded and any other video codec refused naming it, and an element whose
+  size runs past its parent's end refused `size_past_end`, naming it, before anything is sized from it.
+- `src/vp9.rs`: a VP9 key frame's uncompressed header, read for the `vpcC` box VideoToolbox opens a VP9 session with
+  (#3464), since a WebM's VP9 track needn't carry one. VP9, like AV1, decodes through the platform's supplemental
+  decoder where it has one; elsewhere a VP9 decode is refused `unsupported_codec`, naming `vp9`.
 - `src/mov.rs`: the header-first MP4 and QuickTime writer for exports: video, float PCM or AAC, timecode (#501); `head` before streamed samples, `moov` after a part's (#157).
 - `src/surface.rs`: an export's ring of GPU surface slots handed once to an encode tool's process: on macOS, IOSurfaces in one Mach message through a name the export checks in, then read or written in place (#518).
 - `src/export.rs`: the encode tool's export jobs: `export.part`, `export.join`, `export.png` (#501), their frames from files or over the pipe (#157).
@@ -50,6 +55,7 @@ format.
 
 ## Deviations
 
+- A Matroska or WebM file with a video track reads as that track alone (#3464): its sound, if any, isn't read.
 - HEVC's own colour description (its SPS VUI) isn't read; an HEVC stream's color comes from its `colr` box, else the untagged rule.
 - A proxy is raw I420 frames after a one-line header, every frame whole, so the worker makes one without an encoder.
 - Audio (#503): a file with video keeps an audio stream in an unlisted codec in its probe, marked `refused`, and

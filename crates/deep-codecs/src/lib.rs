@@ -30,6 +30,7 @@ mod stream;
 pub mod surface;
 pub mod table;
 mod turn;
+mod vp9;
 mod wav;
 
 use std::collections::BTreeSet;
@@ -176,6 +177,11 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
             return Ok(Format::Playlist(text));
         }
     }
+    if data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+        if let Some(movie) = mkv::movie(data) {
+            return movie.map(Format::Movie);
+        }
+    }
     if let Some(read) = audio::read(data) {
         return read.map(Format::Audio);
     }
@@ -314,9 +320,9 @@ fn over_caps(f: &Format, caps: &Caps) -> Option<Value> {
 /// The build's own codecs always; AV1 where the platform's decoder has it.
 pub fn decodes(codec: &str) -> bool {
     match codec {
-        "av1" => {
+        "av1" | "vp9" => {
             #[cfg(target_os = "macos")]
-            return apple::decodes_av1();
+            return apple::decodes_supplemental(if codec == "av1" { b"av01" } else { b"vp09" });
             #[cfg(not(target_os = "macos"))]
             return false;
         }
@@ -329,6 +335,7 @@ fn codec(fourcc: &[u8; 4]) -> String {
         b"avc1" | b"avc3" => "h264".into(),
         b"hvc1" | b"hev1" => "hevc".into(),
         b"av01" => "av1".into(),
+        b"vp09" => "vp9".into(),
         b"mp4v" => "mpeg4".into(),
         b"mp4a" => "aac".into(),
         other => String::from_utf8_lossy(other).trim().to_string(),
@@ -1081,10 +1088,15 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
         };
         return (reply, sha);
     }
-    let f = match format(&opened.data) {
+    let mut f = match format(&opened.data) {
         Ok(f) => f,
         Err(r) => return (r, sha),
     };
+    if let (true, Format::Movie(m)) = (planted.is("webm_times_from_frame_rate"), &mut f) {
+        if m.tracks.iter().any(|t| &t.entry.fourcc == b"vp09") {
+            mkv::times_from_frame_rate(m);
+        }
+    }
     if let Some(url) = points_at(&f) {
         if planted.is("follows_urls") {
             follow(&url);
@@ -1106,6 +1118,12 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
         }
     }
     let probed = probe(&f, &opened.data, &opened.sha, planted);
+    if let (true, Format::Movie(m)) = (op == "decode", &f) {
+        let vp9 = m.tracks.iter().any(|t| &t.entry.fourcc == b"vp09");
+        if vp9 && (planted.is("platform_lacks_vp9") || !decodes("vp9")) {
+            return (audio::unsupported("vp9"), sha);
+        }
+    }
     // #1488: a decode or conversion that fails on the file's own bytes is refused, naming why.
     let error = |e: String| json!({"error": e});
     let reply = match op {
