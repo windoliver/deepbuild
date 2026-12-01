@@ -1160,15 +1160,11 @@ export class GateRunner {
   private async slotTimes(now: number): Promise<number[]> {
     const going = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((e) => e.running && e.ends !== undefined).map((e) => Math.max(now, e.ends!));
     const free = [...Array.from({ length: Math.max(0, this.o.slots().free) }, () => now), ...going];
-    for (const [, e] of this.inStartOrder()) {
+    for (const [, e] of this.queue.inStartOrder()) {
       free.sort((a, b) => a - b);
       if (free.length) free[0]! += e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0;
     }
     return free;
-  }
-  private inStartOrder(): [string, Entry][] {
-    const first = (e: Entry): number => (e.personOpened ? 0 : 2) + (e.check.on_base === 'fails' ? 0 : 1);
-    return [...this.queue].sort(([, a], [, b]) => first(a) - first(b));
   }
   private *heldOf(session: string): Iterable<Held> {
     for (const [key, h] of this.holding) if (key.startsWith(`${session}\0`)) yield h;
@@ -1276,7 +1272,7 @@ export class GateRunner {
    * recorded once as held for a slot, the write added to `writes`. A run going is never stopped for a newer snapshot.
    */
   private pump(writes: Promise<void>[] = []): void {
-    for (const [key, e] of this.inStartOrder()) {
+    for (const [key, e] of this.queue.inStartOrder()) {
       const working = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((x) => x.lane === 'slow' && x.running);
       const { free, slow = Infinity } = this.o.slots();
       if (working.length >= slow || working.filter((x) => !x.runs.length && x.base === null).length >= free) break;
