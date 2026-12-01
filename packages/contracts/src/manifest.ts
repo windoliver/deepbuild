@@ -118,6 +118,21 @@ function checkJobs(jobs: unknown, tools: unknown): ContractIssue[] {
   }
   return found;
 }
+const MODEL_NAME = /^[a-z][a-z0-9-]*$/;
+function checkModels(models: unknown, secrets: unknown): ContractIssue[] {
+  if (!Array.isArray(models)) return [issue('type', '/models', models)];
+  const named = new Set(Array.isArray(secrets) ? secrets.map((s: unknown) => (s as { name?: unknown } | null)?.name) : []);
+  const seen = new Set<unknown>();
+  return models.flatMap((m, i): ContractIssue[] => {
+    const { name, secret, ...rest } = (typeof m === 'object' && m !== null ? m : {}) as Record<string, unknown>;
+    if (typeof m !== 'object' || m === null || Object.keys(rest).length) return [issue('type', `/models/${i}`, m)];
+    const twice = seen.has(name);
+    seen.add(name);
+    return [
+      ...(typeof name === 'string' && MODEL_NAME.test(name) ? [] : [issue('pattern', `/models/${i}/name`, name)]),
+      ...(twice ? [issue('enum', `/models/${i}/name`, name)] : []),
+      ...(secret === undefined || named.has(secret) ? [] : [issue('required', `/models/${i}/secret`, secret)]),
+    ];
 const DEVICE_CLASS = /^(ext\.[a-z0-9][a-z0-9_-]*\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$/;
 function checkDevices(devices: unknown, words: readonly string[]): ContractIssue[] {
   if (!Array.isArray(devices)) return [issue('type', '/devices', devices)];
@@ -157,7 +172,7 @@ export function checkManifest(value: unknown, release = false): Validation {
   // `replaces` are extension.compose@1's (#103). Each sits at the manifest's root, or in its row, so its issues' paths
   // are the manifest's. `jobs` and `job_tools` are the job kinds' and their tools' (#1922).
   const object = typeof value === 'object' && value !== null && !Array.isArray(value);
-  const { templates, environments, state_sources, secrets, sources, conflicts, kernel, signature, leases, host, stability, requires, calls, jobs, job_tools, devices, ...rest } = object ? value as Record<string, unknown> : {};
+  const { templates, environments, state_sources, secrets, sources, conflicts, kernel, signature, leases, host, stability, requires, calls, jobs, job_tools, models, devices, ...rest } = object ? value as Record<string, unknown> : {};
   const adapters: { at: number; adapter: unknown }[] = [];
   /** Each row's fields beside it, out of the row, by the row's position. */
   const besideRows = (rows: unknown, fields: string[]): unknown[] | undefined => {
@@ -199,6 +214,7 @@ export function checkManifest(value: unknown, release = false): Validation {
     ...(templates === undefined ? [] : checkTemplates(templates)),
     ...(environments === undefined ? [] : checkEnvironments(environments)),
     ...checkJobs(jobs, job_tools),
+    ...(models === undefined ? [] : checkModels(models, secrets)),
     ...(devices === undefined ? [] : checkDevices(devices, (value as Manifest).access?.words ?? [])),
     ...(state_sources === undefined ? [] : checkEnvironments(state_sources, 'state_sources')),
     ...(secrets === undefined ? [] : checkSecrets(secrets)),

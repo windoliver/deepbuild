@@ -81,6 +81,26 @@ fn key_of(key: &str) -> Option<([i64; 2], bool)> {
 }
 
 /// `p`'s rows among `all`, the rows a frame draws; a row keyed by a string isn't one a pick takes.
+fn rows_holding(
+    all: &[(String, [f64; 4], Option<Value>)],
+    at: [f64; 2],
+) -> Vec<(String, [f64; 4], Option<Value>)> {
+    let holds = |b: [f64; 4]| {
+        at[0] >= b[0] && at[1] >= b[1] && at[0] <= b[0] + b[2] && at[1] <= b[1] + b[3]
+    };
+    let outline = |hull: &Value| {
+        let side = |k: usize| hull["box"][k].as_f64();
+        Some([side(0)?, side(1)?, side(2)?, side(3)?])
+    };
+    let may_hold = |(_, b, hull): &&(String, [f64; 4], Option<Value>)| {
+        holds(*b)
+            || hull
+                .as_ref()
+                .is_some_and(|hull| outline(hull).is_none_or(holds))
+    };
+    all.iter().filter(may_hold).cloned().collect()
+}
+
 fn of(p: &Picker, all: &[(String, [f64; 4], Option<Value>)]) -> Vec<Drawn> {
     all.iter()
         .filter_map(|(id, b, hull)| {
@@ -540,11 +560,13 @@ impl Hub<'_> {
             _ => return Ok(Vec::new()),
         };
         let all = self.rows_now(panel, self.planted_is("hit_ignores_alive"));
-        let rows: Vec<Vec<Drawn>> = pickers.iter().map(|p| of(p, &all)).collect();
         let started = std::time::Instant::now();
-        let hits: Vec<Option<Drawn>> = rows
+        let at = self.scopes.get(panel).and_then(|s| s.scope.page_point(pos));
+        let under = at.map(|at| rows_holding(&all, at));
+        let rows = under.as_deref().unwrap_or(&all);
+        let hits: Vec<Option<Drawn>> = pickers
             .iter()
-            .map(|rows| self.hit(panel, doc, rows, pos))
+            .map(|p| self.hit(panel, doc, &of(p, rows), pos))
             .collect();
         self.timed(panel, "pick_ns", started);
         let hit = pickers

@@ -228,17 +228,6 @@ An extension's side of a piece's port: `entries` and `rows`, the entries and occ
 | `name` | string, `^[a-z][a-z0-9_.-]*$` | yes |
 | `port` | object | yes |
 
-### `deep.registerDevice`
-
-Arrives in R6 · preview · ``
-
-A device bridge: gear the input seam doesn't read, such as a phone used as a tilt controller, streamed into a piece's device controls. `class` is a registered device class or the extension's own `ext.<extension>.<name>@major`, whose `bridge` gives its integer fields, its `bytes` (at most 256), each field's `range`, `max_per_step` and `class`; it passes the class kit at install with a fixture recorded from the bridge, behind the access word `device:<class>`. The hub stamps each entry from its arrival as the extension's, from its connection and never with a gesture serial, checks its bytes against the layout and delivers it only to device controls whose `from` names the extension on the piece you focused; entries for any other piece are dropped and counted in `device.dropped`.
-
-| Parameter | Type | Required |
-|---|---|---|
-| `class` | string, `^(ext\.[a-z0-9][a-z0-9_-]*\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$` | yes |
-| `bridge` | object | yes |
-
 ### `deep.registerEnvironment`
 
 In R1 · preview · `d1:1e34ef8a97474d44b1cbff77e9b435e5e6b18ac4123956b0d29066f1a990dd5a`
@@ -420,9 +409,9 @@ Reads a source the job declared among its readings, for the run under way: a job
 
 ### `deep.runner.run`
 
-In R1 · preview · `d1:867ba9b60a91e097afdb8ecb28794259d5f1bfa59f66065c0ede01b825b56ea0`
+In R1 · preview · `d1:bce699b0e78cc181b10023b01558d31b7c709cfd707fe5fd9fb8d6601f62780d`
 
-A model job on your own agent, headless on your plan, with its inputs by handle, a budget in USD and a deadline in ms. Each handle is checked against the extension's grant before the job starts. The job answers one JSON object, `{ value, cites }`; the extension gets a reading, `{ handle, value, cites, as_of, stale_at }`, as old as the oldest reading it cites, citing only handles its grant reaches. A job that fails rejects with its stop cause, never with text.
+A model job on your own agent, headless on your plan, with its inputs by handle, a budget in USD and a deadline in ms. Each handle is checked against the extension's grant before the job starts. The job answers one JSON object, `{ value, cites }`; the extension gets a reading, `{ handle, value, cites, as_of, stale_at }`, as old as the oldest reading it cites, citing only handles its grant reaches. A job that fails rejects with its stop cause, never with text. With `model`, the name a loaded piece registered with `deep.registerModel`, the job runs on that model instead, under a GPU lease on the machine that serves it, and its `job.ended` records its cost in GPU-hours; the piece becomes a user of the piece that registered the model.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -430,6 +419,19 @@ A model job on your own agent, headless on your plan, with its inputs by handle,
 | `inputs` | array | yes |
 | `budget` | object | yes |
 | `deadline` | integer | yes |
+| `model` | string, `^[a-z][a-z0-9-]*$` | no |
+
+### `deep.registerModel`
+
+Arrives in R3 · preview · `d1:2a364534c66e7f31b4f6ce33c33e6b8c3ac9ae640677de215b40fe9ae97b6a2d`
+
+A model the runner can use: its name, one per name and one its manifest lists under `models`, the `http://127.0.0.1:<port>/v1` address its OpenAI-compatible API answers at on the machine that serves it, and that machine when it is one of your hosts, a name your SSH config gives. DeepBuild reaches a host's service only through its own SSH tunnel. A service that listens wider than localhost is used only once you approve its authority ask and an API key protects it, the secret the manifest names on the model's row. At install each model is held to `model@1`'s kit through its endpoint.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `name` | string, `^[a-z][a-z0-9-]*$` | yes |
+| `endpoint` | string, `^http://[^\s/]+(/[^\s]*)?$` | yes |
+| `host` | string | no |
 
 ### `deep.read`
 
@@ -577,4 +579,4 @@ Each kind of thing a package registers fills a slot: its interface with a frozen
 | `deep.registerChannel` | - | `channel@1` | many | `channel@1` | `delivered-without-ack`, `signed-without-signature` | R2 |
 | `deep.registerStateSource` | - | `state-source@1` | many | `state-source@1` | `undo-fails`, `first-read-kept`, `compare-sees-nothing` | R2 |
 | `deep.registerPort` | - | `port@1` | many, at most 8 on a document | `port@1` | `sends-on-seek` | R6 |
-| `deep.registerDevice` | - | `device.class@1` | many, one per class | `device.class@1` | `skips-range` | R6 |
+| `deep.registerModel` | - | `model@1` | one per name | `model@1` | `canned-on-timeout`, `answer-as-verdict` | R3 |

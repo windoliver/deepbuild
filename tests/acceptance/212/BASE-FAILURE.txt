@@ -1,0 +1,672 @@
+Each file of tests/acceptance/212/ run once at the base, 58c845f6b6e8a351b5094779ce45dbf4486e3ddd, on a Mac17,10 (18 cores), one at a time:
+
+  DEEP_BIN_DIR=<checkout>/target/debug NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/212 <file> --testTimeout=600000 --hookTimeout=600000
+
+with the base's deep-logic and deep-show built by
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-logic --bin deep-show.
+All 27 tests fail, each at an assertion of this suite. Each file's last line is its exit status, its time and the load.
+The checkout is written <checkout>, home folders ~ and temp folders <tmp>.
+
+================ ac1-form.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac1-form.test.ts (2 tests | 2 failed) 46ms
+   ❯ AC1 #212.2e74d234 a build's form is the verdict the spike recorded (2)
+     × AC1 #212.2e74d234 the build's form is the verdict spikes/245/record.json stores, in a file the local preflight's unit lane runs 36ms
+     × AC1 #212.2e74d234 a build whose form disagrees with the verdict fails, naming the verdict and the form 9ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-form.test.ts > AC1 #212.2e74d234 a build's form is the verdict the spike recorded > AC1 #212.2e74d234 the build's form is the verdict spikes/245/record.json stores, in a file the local preflight's unit lane runs
+AssertionError: the build against the spike's record: 2 problems
+  the verdict the spike recorded is one_instance and the build's form is none: about names no step_blocks.form
+  the verdict the spike recorded is one_instance and the build read none: about names no step_blocks.verdict
+: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the verdict the spike recorded is one_instance and the build's form is none: about names no step_blocks.form",
++   "the verdict the spike recorded is one_instance and the build read none: about names no step_blocks.verdict",
++ ]
+
+ ❯ expectNoProblems helpers.ts:23:144
+ ❯ ac1-form.test.ts:26:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-form.test.ts > AC1 #212.2e74d234 a build's form is the verdict the spike recorded > AC1 #212.2e74d234 a build whose form disagrees with the verdict fails, naming the verdict and the form
+AssertionError: deep-logic --planted form_disagrees_with_verdict exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ ac1-form.test.ts:38:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  04:08:57
+   Duration  187ms (tests 46%, transform 29%, import 22%, worker 3%)
+
+exit 1 after 2 s (load 33.52 42.00 49.17)
+
+================ ac2-fixture.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac2-fixture.test.ts (5 tests | 5 failed) 24ms
+   ❯ AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player (5)
+     × AC2 #212.8e179ad7 in one instance: the same step hashes and deep hashes over 600 steps on 1 thread, on 4, in reverse and in a seeded shuffled order, and the bytes Node's engine leaves block by block 11ms
+     × AC2 #212.8e179ad7 copy-on-write: the same step hashes and deep hashes over 600 steps on 1 thread, on 4, in reverse and in a seeded shuffled order, as one instance gives 3ms
+     × AC2 #212.8e179ad7 the web player: the same step hashes and deep hashes over 600 steps as the app gives 3ms
+     × AC2 #212.8e179ad7 a planted stepper that runs blocks in one instance without restoring S between them fails the shuffled comparison, naming the step and the first byte 3ms
+     × AC2 #212.8e179ad7 a planted copy-on-write form that shares one scratch page between two blocks fails, naming the block and the byte 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-fixture.test.ts > AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player > AC2 #212.8e179ad7 in one instance: the same step hashes and deep hashes over 600 steps on 1 thread, on 4, in reverse and in a seeded shuffled order, and the bytes Node's engine leaves block by block
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakesUnder ac2-fixture.test.ts:30:10
+ ❯ sixHundredStepsUnder ac2-fixture.test.ts:78:53
+ ❯ ac2-fixture.test.ts:85:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  ac2-fixture.test.ts > AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player > AC2 #212.8e179ad7 copy-on-write: the same step hashes and deep hashes over 600 steps on 1 thread, on 4, in reverse and in a seeded shuffled order, as one instance gives
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakesUnder ac2-fixture.test.ts:30:10
+ ❯ sixHundredStepsUnder ac2-fixture.test.ts:78:53
+ ❯ ac2-fixture.test.ts:92:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  ac2-fixture.test.ts > AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player > AC2 #212.8e179ad7 the web player: the same step hashes and deep hashes over 600 steps as the app gives
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakesUnder ac2-fixture.test.ts:30:10
+ ❯ sixHundredStepsUnder ac2-fixture.test.ts:78:53
+ ❯ ac2-fixture.test.ts:99:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  ac2-fixture.test.ts > AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player > AC2 #212.8e179ad7 a planted stepper that runs blocks in one instance without restoring S between them fails the shuffled comparison, naming the step and the first byte
+AssertionError: deep-logic --verdict one_instance --planted blocks_run_without_restore exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakesUnder ac2-fixture.test.ts:30:10
+ ❯ ac2-fixture.test.ts:106:35
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  ac2-fixture.test.ts > AC2 #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same bits on any threads, in any block order, in both forms and in the web player > AC2 #212.8e179ad7 a planted copy-on-write form that shares one scratch page between two blocks fails, naming the block and the byte
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakesUnder ac2-fixture.test.ts:30:10
+ ❯ ac2-fixture.test.ts:113:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  04:18:51
+   Duration  106ms (tests 55%, import 33%, transform 8%, worker 4%)
+
+exit 1 after 0 s (load 17.69 21.06 32.62)
+
+================ ac3-stray-writes.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac3-stray-writes.test.ts (3 tests | 3 failed) 14ms
+   ❯ AC3 #212.49e5a098 a block that writes outside its slices and scratch traps block_write, and the rest of the piece plays on (3)
+     × AC3 #212.49e5a098 a block that writes its neighbour's slice traps block_write, naming block 3 and the first offset, the item's arrays keep the last good step's and the other item plays on, in both forms 7ms
+     × AC3 #212.49e5a098 a block that allocates from the shared heap traps the same way, naming the allocator's page 3ms
+     × AC3 #212.49e5a098 with blocks 2 and 5 both writing outside their slices the trap names block 2 in both forms, whichever runs first 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-stray-writes.test.ts > AC3 #212.49e5a098 a block that writes outside its slices and scratch traps block_write, and the rest of the piece plays on > AC3 #212.49e5a098 a block that writes its neighbour's slice traps block_write, naming block 3 and the first offset, the item's arrays keep the last good step's and the other item plays on, in both forms
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakedUnder ac3-stray-writes.test.ts:19:19
+ ❯ ac3-stray-writes.test.ts:49:66
+ ❯ ac3-stray-writes.test.ts:49:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac3-stray-writes.test.ts > AC3 #212.49e5a098 a block that writes outside its slices and scratch traps block_write, and the rest of the piece plays on > AC3 #212.49e5a098 a block that allocates from the shared heap traps the same way, naming the allocator's page
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakedUnder ac3-stray-writes.test.ts:19:19
+ ❯ ac3-stray-writes.test.ts:53:44
+ ❯ ac3-stray-writes.test.ts:53:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac3-stray-writes.test.ts > AC3 #212.49e5a098 a block that writes outside its slices and scratch traps block_write, and the rest of the piece plays on > AC3 #212.49e5a098 with blocks 2 and 5 both writing outside their slices the trap names block 2 in both forms, whichever runs first
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakedUnder ac3-stray-writes.test.ts:19:19
+ ❯ ac3-stray-writes.test.ts:61:92
+ ❯ ac3-stray-writes.test.ts:61:59
+ ❯ ac3-stray-writes.test.ts:61:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  04:09:04
+   Duration  93ms (import 35%, tests 35%, transform 27%, worker 3%)
+
+exit 1 after 1 s (load 31.24 41.26 48.82)
+
+================ ac4-block-count.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac4-block-count.test.ts (2 tests | 2 failed) 11ms
+   ❯ AC4 #212.c9042d2e the block count is the document's, never the machine's (2)
+     × AC4 #212.c9042d2e the document's block count is what a run on 1 thread and a run on 4 both use, in both forms, with the bytes Node's engine leaves block by block 7ms
+     × AC4 #212.c9042d2e a planted stepper that takes its block count from the machine's cores gives a different deep hash on 1 thread and on 4 and fails, naming the step 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-block-count.test.ts > AC4 #212.c9042d2e the block count is the document's, never the machine's > AC4 #212.c9042d2e the document's block count is what a run on 1 thread and a run on 4 both use, in both forms, with the bytes Node's engine leaves block by block
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ onOneAndFourThreads ac4-block-count.test.ts:19:19
+ ❯ ac4-block-count.test.ts:31:20
+ ❯ ac4-block-count.test.ts:30:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac4-block-count.test.ts > AC4 #212.c9042d2e the block count is the document's, never the machine's > AC4 #212.c9042d2e a planted stepper that takes its block count from the machine's cores gives a different deep hash on 1 thread and on 4 and fails, naming the step
+AssertionError: deep-logic --verdict copy_on_write --planted block_count_from_threads exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ onOneAndFourThreads ac4-block-count.test.ts:19:19
+ ❯ ac4-block-count.test.ts:46:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  04:09:05
+   Duration  102ms (import 43%, transform 30%, tests 24%, worker 3%)
+
+exit 1 after 0 s (load 31.24 41.26 48.82)
+
+================ ac5-budget-threads.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac5-budget-threads.test.ts (3 tests | 3 failed) 75ms
+   ❯ AC5 #212.2d7c9aa4 logic.budget counts a step's critical path in the app and its whole fuel on the web, and deep_kinds publishes each class's logic threads (3)
+     × AC5 #212.2d7c9aa4 a step of 0.8M fuel, 8 blocks of 0.8M each and a join of 0.1M passes logic.budget in the showpiece class in the app on 4 threads and fails it on the web, naming the host web, the step and the ceiling 7ms
+     × AC5 #212.2d7c9aa4 deep_kinds returns 1, 2, 4 and 4 logic threads for figure, work product, showpiece and export under the copy-on-write verdict, or 1 for all under the other 53ms
+     × AC5 #212.2d7c9aa4 a planted table that publishes the machine's core count fails, naming the class 14ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-budget-threads.test.ts > AC5 #212.2d7c9aa4 logic.budget counts a step's critical path in the app and its whole fuel on the web, and deep_kinds publishes each class's logic threads > AC5 #212.2d7c9aa4 a step of 0.8M fuel, 8 blocks of 0.8M each and a join of 0.1M passes logic.budget in the showpiece class in the app on 4 threads and fails it on the web, naming the host web, the step and the ceiling
+AssertionError: deep-logic --verdict copy_on_write exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ ac5-budget-threads.test.ts:69:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac5-budget-threads.test.ts > AC5 #212.2d7c9aa4 logic.budget counts a step's critical path in the app and its whole fuel on the web, and deep_kinds publishes each class's logic threads > AC5 #212.2d7c9aa4 deep_kinds returns 1, 2, 4 and 4 logic threads for figure, work product, showpiece and export under the copy-on-write verdict, or 1 for all under the other
+AssertionError: deep-show run --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ showAnswers helpers.ts:127:19
+ ❯ threadsTable ac5-budget-threads.test.ts:65:56
+ ❯ ac5-budget-threads.test.ts:102:54
+ ❯ ac5-budget-threads.test.ts:102:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac5-budget-threads.test.ts > AC5 #212.2d7c9aa4 logic.budget counts a step's critical path in the app and its whole fuel on the web, and deep_kinds publishes each class's logic threads > AC5 #212.2d7c9aa4 a planted table that publishes the machine's core count fails, naming the class
+AssertionError: deep-show run --verdict one_instance --planted logic_threads_publish_core_count exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ showAnswers helpers.ts:127:19
+ ❯ threadsTable ac5-budget-threads.test.ts:65:56
+ ❯ ac5-budget-threads.test.ts:109:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  04:09:06
+   Duration  159ms (tests 71%, import 15%, transform 12%, worker 1%)
+
+exit 1 after 1 s (load 31.24 41.26 48.82)
+
+================ ac6-items.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac6-items.test.ts (2 tests | 2 failed) 55ms
+   ❯ AC6 #212.a2b12840 two logic items that each read the other's arrays give the same bits run concurrently and one after the other in either order (2)
+     × AC6 #212.a2b12840 two logic items at 60 Hz that each read the other's arrays give identical hashes and arrays run concurrently and run one after the other in either order 51ms
+     × AC6 #212.a2b12840 a planted scheduler that lets the second read the first's arrays from the same step fails, naming the array and the step 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-items.test.ts > AC6 #212.a2b12840 two logic items that each read the other's arrays give the same bits run concurrently and one after the other in either order > AC6 #212.a2b12840 two logic items at 60 Hz that each read the other's arrays give identical hashes and arrays run concurrently and run one after the other in either order
+AssertionError: the pair, each reading only what earlier steps left: 7 problems
+  the pair (the work; items forward): the bake says it ran under threads null, not 1
+  the pair (the work; items forward): the bake says it ran under item_order null, not "forward"
+  the pair (the work; items reverse): the bake says it ran under threads null, not 1
+  the pair (the work; items reverse): the bake says it ran under item_order null, not "reverse"
+  the pair (the work; items concurrent): the bake says it ran under threads null, not 2
+  the pair (the work; items concurrent): the bake says it ran under item_order null, not "concurrent"
+  the pair (the work; items concurrent), step 0: the items ran on the logic threads [null,null], not one each, 0 and 1
+: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the pair (the work; items forward): the bake says it ran under threads null, not 1",
++   "the pair (the work; items forward): the bake says it ran under item_order null, not \"forward\"",
++   "the pair (the work; items reverse): the bake says it ran under threads null, not 1",
++   "the pair (the work; items reverse): the bake says it ran under item_order null, not \"reverse\"",
++   "the pair (the work; items concurrent): the bake says it ran under threads null, not 2",
++   "the pair (the work; items concurrent): the bake says it ran under item_order null, not \"concurrent\"",
++   "the pair (the work; items concurrent), step 0: the items ran on the logic threads [null,null], not one each, 0 and 1",
++ ]
+
+ ❯ expectNoProblems helpers.ts:23:144
+ ❯ ac6-items.test.ts:48:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac6-items.test.ts > AC6 #212.a2b12840 two logic items that each read the other's arrays give the same bits run concurrently and one after the other in either order > AC6 #212.a2b12840 a planted scheduler that lets the second read the first's arrays from the same step fails, naming the array and the step
+AssertionError: deep-logic --planted second_item_reads_same_step exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ bakes ac6-items.test.ts:20:46
+ ❯ ac6-items.test.ts:52:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  04:09:06
+   Duration  134ms (tests 67%, import 18%, transform 14%, worker 2%)
+
+exit 1 after 0 s (load 31.24 41.26 48.82)
+
+================ ac7-operators.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac7-operators.test.ts (2 tests | 2 failed) 596ms
+   ❯ AC7 #212.7cd7099a a CPU operator declared fixed_blocks gives the same bits on one worker thread or several (2)
+     × AC7 #212.7cd7099a a first-party CPU operator declared fixed_blocks with 16 blocks gives the same output hash on 1 and 8 worker threads 371ms
+     × AC7 #212.7cd7099a a planted operator that sums its blocks' floats in the order they finish fails, naming the operator 223ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac7-operators.test.ts > AC7 #212.7cd7099a a CPU operator declared fixed_blocks gives the same bits on one worker thread or several > AC7 #212.7cd7099a a first-party CPU operator declared fixed_blocks with 16 blocks gives the same output hash on 1 and 8 worker threads
+AssertionError: the registry lists a first-party operator declared parallel: fixed_blocks with 16 blocks: expected 0 to be greater than 0
+ ❯ operatorsWithFixtures ac7-operators.test.ts:51:120
+ ❯ ac7-operators.test.ts:61:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac7-operators.test.ts > AC7 #212.7cd7099a a CPU operator declared fixed_blocks gives the same bits on one worker thread or several > AC7 #212.7cd7099a a planted operator that sums its blocks' floats in the order they finish fails, naming the operator
+AssertionError: the registry lists a first-party operator declared parallel: fixed_blocks with 16 blocks: expected 0 to be greater than 0
+ ❯ operatorsWithFixtures ac7-operators.test.ts:51:120
+ ❯ ac7-operators.test.ts:69:39
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  04:09:13
+   Duration  678ms (tests 96%, import 2%, transform 2%)
+
+exit 1 after 1 s (load 28.82 40.59 48.54)
+
+================ ac8-fuel-sum.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac8-fuel-sum.test.ts (2 tests | 2 failed) 16ms
+   ❯ AC8 #212.a2c4377c check holds a step and every block together to budget.fuel's 10,000,000 (2)
+     × AC8 #212.a2c4377c a logic item that declares 64 blocks of 500,000 fuel beside a step of 1,000,000 is refused at check, naming the item and the sum, 33,000,000, and 18 blocks, 10,000,000 together, are admitted 11ms
+     × AC8 #212.a2c4377c a planted check that caps each block alone admits it and fails, naming the item 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac8-fuel-sum.test.ts > AC8 #212.a2c4377c check holds a step and every block together to budget.fuel's 10,000,000 > AC8 #212.a2c4377c a logic item that declares 64 blocks of 500,000 fuel beside a step of 1,000,000 is refused at check, naming the item and the sum, 33,000,000, and 18 blocks, 10,000,000 together, are admitted
+AssertionError: check, summing budget.fuel and every block's parallel.fuel: 3 problems
+  the refusal of the item swarm, a step of 1000000 and 64 blocks of 500000, 33000000 together, names no sum 33000000 against 10000000: {"ok":false,"code":"logic_refused","item":"swarm","refusals":[{"rule":"field","what":"parallel isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)","field":"parallel"}]}
+  the refusal of the item swarm, a step of 1000000 and 19 blocks of 500000, 10500000 together, names no sum 10500000 against 10000000: {"ok":false,"code":"logic_refused","item":"swarm","refusals":[{"rule":"field","what":"parallel isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)","field":"parallel"}]}
+  check refuses the item swarm, a step of 1000000 and 18 blocks of 500000, 10000000 together, which stays within 10000000: {"ok":false,"code":"logic_refused","item":"swarm","refusals":[{"rule":"field","what":"parallel isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)","field":"parallel"}]}
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the refusal of the item swarm, a step of 1000000 and 64 blocks of 500000, 33000000 together, names no sum 33000000 against 10000000: {\"ok\":false,\"code\":\"logic_refused\",\"item\":\"swarm\",\"refusals\":[{\"rule\":\"field\",\"what\":\"parallel isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)\",\"field\":\"parallel\"}]}",
++   "the refusal of the item swarm, a step of 1000000 and 19 blocks of 500000, 10500000 together, names no sum 10500000 against 10000000: {\"ok\":false,\"code\":\"logic_refused\",\"item\":\"swarm\",\"refusals\":[{\"rule\":\"field\",\"what\":\"parallel isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)\",\"field\":\"parallel\"}]}",
++   "check refuses the item swarm, a step of 1000000 and 18 blocks of 500000, 10000000 together, which stays within 10000000: {\"ok\":false,\"code\":\"logic_refused\",\"item\":\"swarm\",\"refusals\":[{\"rule\":\"field\",\"what\":\"parallel isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)\",\"field\":\"parallel\"}]}",
++ ]
+
+ ❯ expectNoProblems helpers.ts:23:144
+ ❯ ac8-fuel-sum.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac8-fuel-sum.test.ts > AC8 #212.a2c4377c check holds a step and every block together to budget.fuel's 10,000,000 > AC8 #212.a2c4377c a planted check that caps each block alone admits it and fails, naming the item
+AssertionError: deep-logic --planted check_caps_each_block_alone exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ checked ac8-fuel-sum.test.ts:28:72
+ ❯ ac8-fuel-sum.test.ts:36:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  04:09:14
+   Duration  92ms (tests 38%, import 33%, transform 25%, worker 4%)
+
+exit 1 after 2 s (load 26.91 40.00 48.29)
+
+================ ac9-merge.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac9-merge.test.ts (1 test | 1 failed) 7ms
+   ❯ AC9 #212.bc3751ef merging slices within its budget, and no work for an item without parallel (1)
+     × AC9 #212.bc3751ef under either verdict merging slices costs under 0.1 ms for 1 MB of slices, and an item without parallel gains no work per step; judged on the reference Mac 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac9-merge.test.ts > AC9 #212.bc3751ef merging slices within its budget, and no work for an item without parallel > AC9 #212.bc3751ef under either verdict merging slices costs under 0.1 ms for 1 MB of slices, and an item without parallel gains no work per step; judged on the reference Mac
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ mergeOf ac9-merge.test.ts:24:82
+ ❯ ac9-merge.test.ts:41:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:09:15
+   Duration  83ms (import 42%, transform 32%, tests 21%, worker 4%)
+
+exit 1 after 0 s (load 26.91 40.00 48.29)
+
+================ ac9-copy-on-write.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac9-copy-on-write.test.ts (1 test | 1 failed) 183ms
+   ❯ AC9 #212.bc3751ef under the copy-on-write verdict, the fixture's step within its budget (1)
+     × AC9 #212.bc3751ef under the copy-on-write verdict a step of the 8,000-agent fixture takes at most half its one-instance wall time on 4 threads, with under 0.3 ms of mapping and faults; judged on the reference Mac 182ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac9-copy-on-write.test.ts > AC9 #212.bc3751ef under the copy-on-write verdict, the fixture's step within its budget > AC9 #212.bc3751ef under the copy-on-write verdict a step of the 8,000-agent fixture takes at most half its one-instance wall time on 4 threads, with under 0.3 ms of mapping and faults; judged on the reference Mac
+AssertionError: the task the budget window compares with the merge base: 2 problems
+  benchmarks/budgets.json has no task logic-step-blocks-copy-on-write, which the budget window compares with the merge base
+  node benchmarks/canvas-world.mjs doesn't name tests/acceptance/212/ac9-copy-on-write.test.ts among the files it runs
+: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "benchmarks/budgets.json has no task logic-step-blocks-copy-on-write, which the budget window compares with the merge base",
++   "node benchmarks/canvas-world.mjs doesn't name tests/acceptance/212/ac9-copy-on-write.test.ts among the files it runs",
++ ]
+
+ ❯ expectNoProblems helpers.ts:23:144
+ ❯ ac9-copy-on-write.test.ts:31:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:09:15
+   Duration  258ms (tests 88%, import 6%, transform 5%, worker 1%)
+
+exit 1 after 0 s (load 26.91 40.00 48.29)
+
+================ ac10-block-fuel.test.ts ================
+RUN  v5.0.5 <checkout>/tests/acceptance/212
+
+ ❯ ac10-block-fuel.test.ts (4 tests | 4 failed) 22ms
+   ❯ AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player (4)
+     × AC10 #212.1a73f422 2 blocks of parallel.fuel 500,000 that each burn 400,000 fuel a step run 600 steps with no trap in both forms 7ms
+     × AC10 #212.1a73f422 2 blocks that each burn 400,000 fuel a step run 600 steps with no trap in the web player 8ms
+     × AC10 #212.1a73f422 a block that burns 600,000 traps fuel at the same function and offset in both forms and on the web, naming the block 3ms
+     × AC10 #212.1a73f422 a planted one-instance stepper that counts every block on one counter traps fuel in block 1 at the first step and fails, naming the block 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac10-block-fuel.test.ts > AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player > AC10 #212.1a73f422 2 blocks of parallel.fuel 500,000 that each burn 400,000 fuel a step run 600 steps with no trap in both forms
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ inTheApp ac10-block-fuel.test.ts:24:11
+ ❯ ac10-block-fuel.test.ts:48:21
+ ❯ ac10-block-fuel.test.ts:47:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac10-block-fuel.test.ts > AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player > AC10 #212.1a73f422 2 blocks that each burn 400,000 fuel a step run 600 steps with no trap in the web player
+AssertionError: web_plan takes burn_400: {"ok":false,"code":"logic_refused","item":"burner","refusals":[{"rule":"field","what":"parallel isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)","field":"parallel"}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:321:77
+ ❯ bakedInTheWebPlayer helpers.ts:320:26
+ ❯ inTheWebPlayer ac10-block-fuel.test.ts:25:94
+ ❯ ac10-block-fuel.test.ts:55:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac10-block-fuel.test.ts > AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player > AC10 #212.1a73f422 a block that burns 600,000 traps fuel at the same function and offset in both forms and on the web, naming the block
+AssertionError: deep-logic --verdict one_instance exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ inTheApp ac10-block-fuel.test.ts:24:11
+ ❯ ac10-block-fuel.test.ts:60:48
+ ❯ ac10-block-fuel.test.ts:60:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac10-block-fuel.test.ts > AC10 #212.1a73f422 each block counts its own fuel from zero against parallel.fuel, in both forms and in the web player > AC10 #212.1a73f422 a planted one-instance stepper that counts every block on one counter traps fuel in block 1 at the first step and fails, naming the block
+AssertionError: deep-logic --verdict one_instance --planted blocks_share_fuel_counter exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf helpers.ts:99:156
+ ❯ logicAnswers helpers.ts:108:3
+ ❯ inTheApp ac10-block-fuel.test.ts:24:11
+ ❯ ac10-block-fuel.test.ts:68:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  04:09:16
+   Duration  101ms (tests 47%, import 28%, transform 22%, worker 3%)
+
+exit 1 after 1 s (load 26.91 40.00 48.29)

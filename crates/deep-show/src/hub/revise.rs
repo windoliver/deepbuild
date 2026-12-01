@@ -28,6 +28,7 @@ impl Hub<'_> {
             issues.push(unfit_issue(r.code, r.path));
         }
         issues.extend(self.inline_vectors(&mut form));
+        self.sandbox.inline_layouts(doc_id, &mut form);
         issues.extend(crate::picks::check(&form));
         // #466: an operator transition's pass, checked before any frame draws it.
         issues.extend(crate::film_operator::check(&form));
@@ -104,6 +105,7 @@ impl Hub<'_> {
         // #504: the session loads the played form: the drawn form with the document's input track
         // and the session's picks, shown at `t`.
         let again = self.forms.insert(doc.to_string(), form).is_some();
+        self.warm_plates(doc);
         if again && self.planted(Planted::ReloadRebuildsEveryPart) {
             // Planted (#504): a revision presented again rebuilds every part, kept or cached.
             let startup = self.startup;

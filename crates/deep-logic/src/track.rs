@@ -93,7 +93,7 @@ impl Given {
             _ => None,
         }
     }
-    fn action(v: &Value) -> Option<Given> {
+    pub(crate) fn action(v: &Value) -> Option<Given> {
         let int = |name: &str| i32::try_from(v.get(name)?.as_i64()?).ok();
         let side = |name: &str, sides: [&str; 2]| {
             let named = v.get(name)?.as_str()?;
@@ -102,6 +102,17 @@ impl Given {
         if let Some(of) = v.get("action").and_then(Value::as_u64) {
             let (tag, of, values) = (0, u32::try_from(of).ok()?, [int("repeat")?, 0]);
             return Some(Given::Action { tag, of, values });
+        }
+        if let Some(of) = v.get("release").and_then(Value::as_u64) {
+            let (tag, of, values) = (3, u32::try_from(of).ok()?, [0, 0]);
+            return Some(Given::Action { tag, of, values });
+        }
+        if v.get("lock_end").and_then(Value::as_str) == Some("esc") {
+            return Some(Given::Action {
+                tag: 4,
+                of: 0,
+                values: [0, 0],
+            });
         }
         if let Some(of) = side("stick", ["left", "right"]) {
             let (tag, values) = (1, [int("x")?, int("y")?]);
@@ -151,6 +162,8 @@ impl Given {
                 json!({"stick": stick, "x": values[0], "y": values[1]})
             }
             Given::Action { tag: 2, values, .. } => json!({"dx": values[0], "dy": values[1]}),
+            Given::Action { tag: 3, of, .. } => json!({"release": of}),
+            Given::Action { tag: 4, .. } => json!({"lock_end": "esc"}),
             Given::Action { of, values, .. } => {
                 let trigger = ["l2", "r2"][*of as usize % 2];
                 json!({"trigger": trigger, "value": values[0]})
@@ -427,7 +440,11 @@ mod tests {
             words(json!({"trigger": "r2", "value": 8192})),
             [5, 1, 8192, 0]
         );
+        assert_eq!(words(json!({"release": 7})), [3, 7, 0, 0]);
+        assert_eq!(words(json!({"lock_end": "esc"})), [4, 0, 0, 0]);
         for written in [
+            json!({"release": 7}),
+            json!({"lock_end": "esc"}),
             json!({"action": 3, "repeat": 2}),
             json!({"stick": "left", "x": -64, "y": 0}),
             json!({"trigger": "l2", "value": 0}),

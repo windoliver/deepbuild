@@ -32,6 +32,9 @@
 //! on its own keeps any palette.
 
 mod drawn;
+mod lit;
+
+pub use lit::{Lamp, Lit};
 
 use std::collections::BTreeMap;
 
@@ -363,6 +366,7 @@ pub enum Refusal {
     Bad(String),
     /// A drawn field's value outside its range, at its path (#1857).
     Range(String),
+    LitFixedRole(String),
 }
 
 impl Refusal {
@@ -414,6 +418,7 @@ impl Refusal {
             Refusal::Font(font) => json!({"ok": false, "code": "font_unshippable", "font": font}),
             Refusal::Bad(path) => json!({"ok": false, "code": "bad_look", "path": path}),
             Refusal::Range(path) => json!({"ok": false, "code": "out_of_range", "path": path}),
+            Refusal::LitFixedRole(role) => json!({"ok": false, "code": "lit_fixed_role", "role": role}),
         }
     }
 }
@@ -1079,6 +1084,10 @@ fn marks(def: &Map<String, Value>, stroke: Option<f64>) -> Result<Option<Marks>,
 
 /// Resolves a look@1 definition and holds it to the status guard, the status distance included,
 /// as the app's look, where status always shows; `bundled` lists the font files the build ships.
+pub fn lit_of(def: &Value) -> Result<Option<Lit>, Refusal> {
+    def.as_object().map_or(Ok(None), lit::lit)
+}
+
 pub fn resolve(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
     resolve_in(def, bundled, Distance::Everywhere)
 }
@@ -1101,6 +1110,7 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
         })?;
     }
     let status = status_map(def)?;
+    lit::lit(def)?;
     let fonts = fonts(def, bundled)?;
     let attention = object(def.get("attention_treatment"), "attention_treatment")?;
     let attention_glyph = attention

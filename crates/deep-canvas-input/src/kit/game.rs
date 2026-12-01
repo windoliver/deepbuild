@@ -63,12 +63,13 @@ fn kind(name: &str) -> Option<Kind> {
             classes: &["document"],
             sources: &["keys", "pad", "pointer"],
             edges: &["first", "last"],
-            value: json!({"tag": "u32", "action, stick or trigger": "u32", "repeat, x, dx or value": "i32",
+            value: json!({"tag": "u32", "action, stick, trigger or cause": "u32", "repeat, x, dx or value": "i32",
                 "y or dy": "i32"}),
-            fields: json!({"actions": {"go": {"keys": ["KeyW"], "key_repeat": {"delay": 0.1, "rate": 10}},
-                "stop": {"keys": ["KeyS"]}}}),
+            fields: json!({"actions": {"go": {"keys": ["KeyW"], "key_repeat": {"delay": 0.1, "rate": 10}, "release": true},
+                "stop": {"keys": ["KeyS"]}}, "look": {"lock_end": true}}),
             items: Vec::new(),
-            gesture: vec![held("KeyW", "down", 1.0123), held("KeyW", "up", 1.5003)],
+            gesture: vec![held("KeyW", "down", 1.0123), json!({"op": "lock", "t": fl(1.2)}),
+                held("Escape", "down", 1.3071), held("KeyW", "up", 1.5003)],
             keys: vec!["KeyS"],
             tool: Value::Null,
         },
@@ -152,7 +153,10 @@ fn play(
             shown += frame;
             session.op(&op(json!({"op": "advance", "t": shown}))).ok()?;
         }
-        session.op(&op(o.clone())).ok()?;
+        match o["op"] == "lock" {
+            true => _ = session.lock_look("primary"),
+            false => _ = session.op(&op(o.clone())).ok()?,
+        }
     }
     Some(session)
 }
@@ -192,9 +196,12 @@ fn fixture(name: &str, kind: &Kind, planted: Planted) -> Value {
         None => (Value::Null, Value::Null),
     };
     let stamp = |e: &crate::track::Entry| json!({"writer": e.writer.name(), "serial": e.serial});
+    let stamped = |e: &crate::track::Entry| json!({"writer": e.writer.name(), "serial": e.serial, "value": e.value});
     let input = match play(name, kind, planted, (60, 1), &kind.gesture) {
         Some(mut s) => {
-            let gesture = s.track.entries().first().map(stamp);
+            let entries = s.track.entries();
+            let unstamped = entries.iter().find(|e| e.serial.is_none());
+            let gesture = unstamped.or(entries.first()).map(stamped);
             let n = s.track.len();
             let _ = s.op(&op(
                 json!({"op": "tool", "control": "c", "value": kind.tool, "t": fl(3.0)}),

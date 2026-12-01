@@ -17,6 +17,11 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
+pub const PLANTED: [&str; 3] = [
+    "actions_writes_no_release",
+    "actions_releases_in_current_context",
+    "actions_repeat_for_holds",
+];
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,6 +41,7 @@ pub struct Action {
     pub name: String,
     pub chords: Vec<Bound>,
     pub repeat: Option<Repeat>,
+    pub release: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +54,7 @@ pub struct Spec {
     pub sticks: [Option<Stick>; 2],
     pub triggers: [Option<f64>; 2],
     pub look: Option<Vec<String>>,
+    pub lock_end: bool,
     pub step: Option<i64>,
 }
 
@@ -144,6 +151,7 @@ impl Spec {
                         rate: r.get("rate").and_then(Value::as_f64).unwrap_or(10.0),
                     })
                     .filter(|r| r.delay >= 0.0 && r.rate > 0.0),
+                release: a.get("release").and_then(Value::as_bool) == Some(true),
             })
             .collect();
         let index = |name: &str| actions.iter().position(|a| a.name == name);
@@ -182,6 +190,7 @@ impl Spec {
             sticks: STICKS.map(stick),
             triggers: TRIGGERS.map(trigger),
             look: crate::look::buttons(control),
+            lock_end: control.pointer("/look/lock_end").and_then(Value::as_bool) == Some(true),
             step: step_of(doc, id),
             actions,
         })
@@ -616,6 +625,14 @@ struct Held {
     pressed: i64,
     next: u32,
     serial: u32,
+    repeat: Repeat,
+}
+
+#[derive(Clone, Debug)]
+struct Down {
+    control: usize,
+    action: usize,
+    by: Bound,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -657,9 +674,7 @@ fn pull(trigger: usize, value: i32) -> Value {
 
 fn repeats(spec: &Spec, held: &mut Held, before: i64) -> Vec<Wrote> {
     let mut out = Vec::new();
-    let Some(repeat) = spec.actions[held.action].repeat else {
-        return out;
-    };
+    let repeat = held.repeat;
     while held.next <= MOST_REPEATS && repeat.time(held.pressed, held.next) < before {
         let time = repeat.time(held.pressed, held.next);
         let stamp = spec.step.map_or(time, |step| step_at_or_after(time, step));
@@ -679,14 +694,22 @@ pub struct Live {
     pub specs: Vec<Spec>,
     down: BTreeSet<String>,
     held: Vec<Held>,
+    downs: Vec<Down>,
+    away: Vec<String>,
     pending: Vec<Wrote>,
     sticks: Vec<[Axis<[i32; 2]>; 2]>,
     triggers: Vec<[Axis<i32>; 2]>,
     lock: Lock,
     looks: Sums,
+    planted: Option<&'static str>,
 }
 
 impl Live {
+    pub fn planted(self, name: Option<&str>) -> Live {
+        let planted = PLANTED.into_iter().find(|p| Some(*p) == name);
+        Live { planted, ..self }
+    }
+
     pub fn of(doc: &Value) -> Live {
         let specs = controls(doc);
         Live {
@@ -695,9 +718,12 @@ impl Live {
             specs,
             down: BTreeSet::new(),
             held: Vec::new(),
+            downs: Vec::new(),
+            away: Vec::new(),
             pending: Vec::new(),
             lock: Lock::default(),
             looks: Sums::default(),
+            planted: None,
         }
     }
 
@@ -722,6 +748,89 @@ impl Live {
         let closed = self.looks.all(&self.specs);
         self.pending.extend(closed);
         self.lock.end()
+    }
+
+    pub fn esc(&mut self, t: i64, serial: u32) -> Option<Vec<Wrote>> {
+        if !self.unlock() {
+            return None;
+        }
+        let mut out = self.due(t);
+        let ends = self.specs.iter().filter(|s| s.look.is_some() && s.lock_end);
+        out.extend(ends.map(|spec| Wrote {
+            t,
+            control: spec.id.clone(),
+            value: json!({"lock_end": "esc"}),
+            serial,
+        }));
+        Some(out)
+    }
+
+    fn releases(&mut self, gone: impl Fn(&Bound) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
+        let (out, kept): (Vec<Down>, Vec<Down>) = std::mem::take(&mut self.downs)
+            .into_iter()
+            .partition(|d| gone(&d.by));
+        self.downs = kept;
+        if self.planted == Some(PLANTED[0]) {
+            return Vec::new();
+        }
+        let specs = &self.specs;
+        out.into_iter()
+            .map(|down| Wrote {
+                t,
+                control: specs[down.control].id.clone(),
+                value: json!({"release": down.action}),
+                serial,
+            })
+            .collect()
+    }
+
+    fn let_go(&mut self, code: &str, t: i64, serial: u32) -> Vec<Wrote> {
+        self.down.remove(code);
+        self.held.retain(|held| !holds(&held.by, code));
+        let down = self.down.clone();
+        let gone = |by: &Bound| match by {
+            Bound::Key(chord) => holds(by, code) && chord.split('+').all(|k| !down.contains(k)),
+            Bound::Pad(_) => false,
+        };
+        self.releases(gone, t, serial)
+    }
+
+    fn resolved_again(&self, doc: &Value, code: &str, t: i64, released: Vec<Wrote>) -> Vec<Wrote> {
+        let now = |w: &Wrote| {
+            let spec = self.specs.iter().find(|s| s.id == w.control)?;
+            let held = spec.held_at(doc, t).into_iter();
+            held.filter(|(_, by)| holds(by, code))
+                .map(|(a, _)| a)
+                .next()
+        };
+        let again = |w: Wrote| match now(&w) {
+            Some(action) => Wrote {
+                value: json!({"release": action}),
+                ..w
+            },
+            None => w,
+        };
+        released.into_iter().map(again).collect()
+    }
+
+    pub fn let_go_elsewhere(&mut self, code: &str) -> bool {
+        if !self.down.contains(code) || self.away.iter().any(|c| c == code) {
+            return false;
+        }
+        self.held.retain(|held| !holds(&held.by, code));
+        self.away.push(code.to_string());
+        true
+    }
+
+    pub fn returned(&mut self, t: i64, serial: u32) -> Vec<Wrote> {
+        if self.away.is_empty() {
+            return Vec::new();
+        }
+        let mut out = self.due(t);
+        for code in std::mem::take(&mut self.away) {
+            out.extend(self.let_go(&code, t, serial));
+        }
+        out
     }
 
     pub fn motion(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
@@ -790,7 +899,23 @@ impl Live {
                 value: json!({"action": action, "repeat": 0}),
                 serial,
             });
-            if spec.actions[action].repeat.is_some() {
+            let held = spec.actions[action].release;
+            let each_step = (spec
+                .step
+                .filter(|_| held && self.planted == Some(PLANTED[2])))
+            .map(|step| Repeat {
+                delay: step as f64 / FLICKS,
+                rate: FLICKS / step as f64,
+            });
+            if held && each_step.is_none() {
+                let by = by.clone();
+                self.downs.push(Down {
+                    control,
+                    action,
+                    by,
+                });
+            }
+            if let Some(repeat) = each_step.or(spec.actions[action].repeat) {
                 self.held.push(Held {
                     control,
                     action,
@@ -798,6 +923,7 @@ impl Live {
                     pressed: t,
                     next: 1,
                     serial,
+                    repeat,
                 });
             }
         }
@@ -805,13 +931,18 @@ impl Live {
     }
 
     pub fn key(&mut self, doc: &Value, code: &str, down: bool, t: i64, serial: u32) -> Vec<Wrote> {
-        if down && code == RELEASE_KEY && self.unlock() {
-            return self.due(t);
+        if down && code == RELEASE_KEY {
+            if let Some(ended) = self.esc(t, serial) {
+                return ended;
+            }
         }
         let mut out = self.due(t);
         if !down {
-            self.down.remove(code);
-            self.held.retain(|held| !holds(&held.by, code));
+            let released = self.let_go(code, t, serial);
+            out.extend(match self.planted == Some(PLANTED[1]) {
+                true => self.resolved_again(doc, code, t, released),
+                false => released,
+            });
             return out;
         }
         if !self.down.insert(code.to_string()) {
@@ -848,8 +979,9 @@ impl Live {
                 button,
                 down: false,
             } => {
-                self.held
-                    .retain(|held| held.by != Bound::Pad(button.to_string()));
+                let by = Bound::Pad(button.to_string());
+                self.held.retain(|held| held.by != by);
+                out.extend(self.releases(|held| *held == by, t, serial));
             }
             Reading::Button { button, down: true } => {
                 let by = Bound::Pad(button.to_string());

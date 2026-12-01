@@ -38,7 +38,7 @@ import { HostLinks } from './host-link.js';
 import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refuse, refusal, Refused, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scope, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { writeSynced } from './vfs.js';
-import { restoreShippedEntries } from './guards.js';
+import { restoreShippedEntries, writeHookTables } from './guards.js';
 import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
@@ -91,6 +91,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   // `deep lease` (#1015): a heavy command's place in the queue, its process group once it starts, and its first process's exit.
   ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']],
+  ['hub.maintain', ['app', 'cli']],
   ['mcp.call', ['mcp']], ['mcp.cancel', ['mcp']], ['mcp.tools', ['mcp']], ['evidence.paste', ['app']], ['eval.report', ['cli']],
   // Setup reads your history into the wiki (#356), and records the steps it took (#1100).
   ['wiki.build', ['cli']], ['setup.report', ['cli']],
@@ -228,6 +229,7 @@ class Hub {
   private asking = new Set<string>();
   /** The sessions whose cut-off turn started a send with no recorded end (#85), as the core tells it: their shell and MCP calls are checked at the gate first. */
   private resend = new Set<string>();
+  private pathsLeased = false;
   /** The sessions with a message typed mid-turn to acknowledge (#340): the next tool call's hook is held for it. */
   private readonly acking = new Set<string>();
   /** Each session's last failed call as its tool.after read: a failure alike to it is held for the core's reply (#2019). */
@@ -306,7 +308,7 @@ class Hub {
       process.stderr.write(`deep hub: the core stopped: ${why}\n`);
       this.exit(1);
     };
-    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[]) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); };
+    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); this.pathsLeased = pathsLeased; };
     const acking = (session: string) => { this.acking.add(session); };
     const scrub = (values: string[]) => { this.parsers.scrub(values); };
     // A session that sends no more hooks, or whose next one is a resume's (#1866): nothing of it stays here.
@@ -322,6 +324,7 @@ class Hub {
     this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
     // Shipped entries back first (#3913), then read once before any hook, so a rules.json spoiled later is written again.
     try { if (existsSync(join(this.root.dir, 'setup-finished.json'))) restoreShippedEntries(this.root.dir); } catch (error) { process.stderr.write(`deep hub: the shipped guard entries couldn't be written back to rules.json: ${(error as Error).message}\n`); }
+    try { writeHookTables(this.root.dir); } catch (error) { process.stderr.write(`deep hub: deep-hook's tool and agent tables couldn't be written into rules.json: ${(error as Error).message}\n`); }
     this.rules();
     this.server.on('connection', (sock) => this.accept(sock));
     // Out of descriptors, the accept loop keeps going: libuv sheds the connections it can't take, and the next one is served.
@@ -702,7 +705,7 @@ class Hub {
     const authority = [...new Set(classes.filter((c) => AUTHORITY.has(c)))];
     const named = this.namedDefaults(meta, data, entries);
     const decided = [...new Set(meta.matched.filter((n) => DECIDED_MATCH.test(String(entries[n]?.match ?? ''))).map((n) => String(entries[n]!.match).slice('effect:'.length)))];
-    const mcp = data.kind === 'mcp' && typeof data.server === 'string' && typeof data.tool === 'string' ? { server: data.server, tool: data.tool } : undefined;
+    const mcp = data.kind === 'mcp' && typeof data.server === 'string' && typeof data.tool === 'string' ? { server: data.server, tool: data.tool, ...(typeof data.source === 'string' ? { source: data.source } : {}) } : undefined;
     // A destructive call is staged first (#347, #1294): what deep-hook read of its reach, or null when it couldn't
     // name it. The planted stager stages the working folder of every shell call.
     const reach = (match: string) => {
@@ -721,11 +724,13 @@ class Hub {
     // (#322), whatever else it needs.
     const pr = data.kind === 'shell' && typeof data.command === 'string' && prCommands(data.command).length > 0;
     const card = this.cardOf(meta);
-    if (!authority.length && !mcp && !decided.length && stage === undefined && !screen && !resend && !pr && !named.length && !card) return undefined;
+    const edited = (data.kind === 'edit' || data.kind === 'write') && Array.isArray(data.paths) && data.paths.length ? { writes: data.paths as string[], known: true } : undefined;
+    const writes = this.pathsLeased ? edited ?? (data.kind === 'shell' ? meta.reach : undefined) : undefined;
+    if (!authority.length && !mcp && !decided.length && stage === undefined && !screen && !resend && !pr && !named.length && !card && !writes) return undefined;
     const label = mcp ? `${mcp.server} ${mcp.tool}` : screen ? meta.call!.tool : typeof data.command === 'string' ? data.command : String(data.kind);
     const command = typeof data.command === 'string' ? { command: data.command } : {};
     return {
-      label, classes: authority, ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}),
+      label, classes: authority, ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}), ...(writes ? { writes } : {}),
     };
   }
   /** A question card's questions (#84): a tool the agent's facts name as a question to the person. */
@@ -1135,7 +1140,7 @@ class Hub {
       conn.name = value.hello;
       const peer = value.peer;
       const named = isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string' ? { pid: peer.pid as number, start: peer.start } : undefined;
-      conn.peer = await (this.core.request({ op: 'cli-peer', fd: (conn.sock as unknown as { _handle?: { fd?: number } })._handle?.fd, named }) as Promise<Conn['peer']>).catch(() => named);
+      conn.peer = await conn.lendSocket((fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Conn['peer']>).catch(() => named);
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'mcp') {
@@ -1143,7 +1148,7 @@ class Hub {
       const proved = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
       // One paseo's plugin added binds by its token (#55); any other by the socket's peer process, as the OS reports it (#2070).
       const paseo = typeof value.paseo === 'string' && value.paseo ? value.paseo : undefined;
-      const asked = this.core.request({ op: 'mcp-hello', fd: (conn.sock as unknown as { _handle?: { fd?: number } })._handle?.fd, parent: proved, ...(paseo ? { paseo } : {}) }).catch(() => undefined) as Promise<{ session: string | null; parent?: { pid: number; start: string } } | undefined>;
+      const asked = conn.lendSocket((fd) => this.core.request({ op: 'mcp-hello', fd, parent: proved, ...(paseo ? { paseo } : {}) })).catch(() => undefined) as Promise<{ session: string | null; parent?: { pid: number; start: string } } | undefined>;
       const bind = (hello: Awaited<typeof asked>) => { conn.session = hello?.session ?? null; conn.parent = hello?.parent; conn.name = conn.session ? `mcp:${conn.session}` : 'mcp'; };
       conn.role = 'mcp';
       if (typeof value.cwd === 'string') conn.cwd = value.cwd;

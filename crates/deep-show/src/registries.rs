@@ -145,9 +145,8 @@ impl Hub<'_> {
             .unwrap_or_default();
         pinned.iter().find_map(|id| {
             let p = self.packs.get(id)?;
-            let mut e = p
-                .entries
-                .iter()
+            let run = self.sandbox.layout_entries.iter().filter(|e| e.pack == *id);
+            let mut e = (p.entries.iter().chain(run))
                 .find(|e| e.registry == registry && e.name == name)?
                 .clone();
             e.origin = self.pack_origin(id);

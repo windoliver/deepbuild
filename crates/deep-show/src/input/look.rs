@@ -148,8 +148,15 @@ impl Hub<'_> {
             }
             Event::Key { .. } if g.action.code.as_deref() == Some(RELEASE_KEY) && !g.action.up => {
                 self.look_locked(panel).then_some(())?;
+                let wrote = self.live_with(panel, &doc, |live, _, t| {
+                    live.esc(t, serial as u32).unwrap_or_default()
+                });
+                let silent = self.planted_as(super::actions::PLANTED[0]);
+                let wrote = wrote
+                    .into_iter()
+                    .filter(|w| !silent || w.value.get("lock_end").is_none());
                 self.release_look(panel, "esc", now, Some(serial));
-                Vec::new()
+                self.action_entries(panel, &doc, wrote.collect(), None)
             }
             _ => return None,
         };

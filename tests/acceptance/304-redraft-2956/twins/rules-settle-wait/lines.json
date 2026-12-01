@@ -1,0 +1,15 @@
+{
+  "crates/deep-hook/src/main.rs": [
+    {
+      "find": [
+        "        .collect::<Result<Vec<Guard>, String>>()?;"
+      ],
+      "wrong": [
+        "        .collect::<Result<Vec<Guard>, String>>()?;",
+        "    if !guards.is_empty() {",
+        "        sleep_until(Instant::now(), STEP * 12);",
+        "    }"
+      ]
+    }
+  ]
+}

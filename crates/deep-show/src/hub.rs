@@ -26,8 +26,8 @@ use deep_canvas::schedule::{
     Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
 };
 use deep_canvas::show::{
-    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Diff, Scope,
-    Writer, WriterKind,
+    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
+    WriterKind,
 };
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -559,29 +559,6 @@ pub static SEAL_RUNS: AtomicU32 = AtomicU32::new(0);
 /// How many times this process ran the seal's interface checks (#185), counted as `SEAL_RUNS`.
 pub static INTERFACE_RUNS: AtomicU32 = AtomicU32::new(0);
 
-/// A revision's diff, its four lists, in the reply.
-pub(crate) fn diff_reply(diff: Diff, reply: &mut Map<String, Value>) {
-    reply.insert("changed".into(), json!(diff.changed));
-    reply.insert("unchanged".into(), json!(diff.unchanged));
-    reply.insert("created".into(), json!(diff.created));
-    reply.insert("removed".into(), json!(diff.removed));
-}
-
-/// A refused revision's reply. A check that needs a canvas module or a pack version the build
-/// lacks, or that an unknown item kind blocks (#403), is BLOCKED, never a FAIL (technical
-/// design: Canvas modules; #305; #306).
-pub(crate) fn refused_reply(mut reply: Map<String, Value>, issues: &[Issue], check: bool) -> Value {
-    reply.insert("outcome".into(), json!("refused"));
-    if check {
-        let blocked = crate::packs::blocked(issues) || reply.contains_key("blocked");
-        reply.insert(
-            "result".into(),
-            json!(if blocked { "BLOCKED" } else { "FAIL" }),
-        );
-    }
-    Value::Object(reply)
-}
-
 /// What keeps a frame from settling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hold {
@@ -718,14 +695,18 @@ pub enum Body {
 
 mod bands;
 mod call;
+mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
+mod reply;
 mod revise;
 pub use call::*;
+use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
+pub(crate) use reply::{diff_reply, refused_reply};
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
@@ -888,22 +869,6 @@ pub enum PressPhase {
     Repeat,
 }
 
-/// The planted check's coefficients for `machine` (the hub's, or this one's): the reference
-/// Mac's on a Mac of `reference-macs.json`, `scripts/benchmark.mjs`'s list, and scaled anywhere else.
-fn machine_factor(machine: Option<&Map<String, Value>>) -> f64 {
-    let model = match machine.and_then(|m| m.get("model")).and_then(Value::as_str) {
-        Some(m) => m.to_string(),
-        None => std::process::Command::new("sysctl")
-            .args(["-n", "hw.model"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default(),
-    };
-    let macs = include_str!("../reference-macs.json");
-    let macs: Vec<String> = serde_json::from_str(macs).expect("the reference Macs' list parses");
-    [1.6, 1.0][usize::from(macs.contains(&model))]
-}
-
 /// The look render-back draws in: the shipped clean look, light.
 pub fn shipped_look() -> Look {
     let def = look::shipped("clean").expect("the clean look ships");
@@ -936,7 +901,7 @@ fn schedule_options(scenario: &Scenario, startup: &Startup) -> Options {
         admits_frame_json: startup.admits_frame_json,
         runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
         forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
-        module: scenario.module_planted.clone(),
+        module: crate::logic::planted_module(scenario.module_planted.clone()),
     };
     Options {
         access_log: startup.test_build,
