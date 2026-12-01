@@ -519,7 +519,7 @@ export async function* copyLines(store: EvidenceStore, readers: readonly Transcr
     }
     return undefined;
   };
-  let at = 0, end = from, pending: Buffer = Buffer.alloc(0);
+  let at = 0, end = from, held: Buffer[] = [];
   for (const part of parts) {
     const partStart = at;
     at += part.size;
@@ -530,19 +530,22 @@ export async function* copyLines(store: EvidenceStore, readers: readonly Transcr
       chunkStart += chunk.length;
       if (skipped >= chunk.length) continue;
       const fresh = Buffer.from(chunk.buffer, chunk.byteOffset + skipped, chunk.length - skipped);
-      pending = pending.length ? Buffer.concat([pending, fresh]) : fresh;
       let lineStart = 0;
-      for (let newline = pending.indexOf(10); newline >= 0; newline = pending.indexOf(10, lineStart)) {
-        const turn = turnOf(pending.subarray(lineStart, newline));
-        end += newline + 1 - lineStart;
+      for (let newline = fresh.indexOf(10); newline >= 0; newline = fresh.indexOf(10, lineStart)) {
+        const tail = fresh.subarray(lineStart, newline);
+        const line = held.length ? Buffer.concat([...held, tail]) : tail;
+        held = [];
+        const turn = turnOf(line);
+        end += line.length + 1;
         lineStart = newline + 1;
         lines++;
         yield { ...(turn ? { turn } : {}), end, lines };
       }
-      pending = Buffer.from(pending.subarray(lineStart));
+      if (lineStart < fresh.length) held.push(fresh.subarray(lineStart));
     }
   }
-  const turn = pending.length ? turnOf(pending) : undefined;
+  const last = Buffer.concat(held);
+  const turn = last.length ? turnOf(last) : undefined;
   if (turn) yield { turn, end, lines };
 }
 /**

@@ -37,7 +37,7 @@ const WHOLE_DDL = `DROP TABLE IF EXISTS archive_text; DROP TABLE IF EXISTS archi
 const indexed = (db: Db): boolean => db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name IN ('archive_text', 'archive_messages', 'archive_sessions')").pluck().get() === 3
   && db.prepare("SELECT count(*) AS n FROM pragma_table_info('archive_sessions') WHERE name = 'bytes'").pluck().get() === 1;
 
-const COMMIT_TEXT_BYTES = 256 * 1024;
+const COMMIT_TEXT_BYTES = 64 * 1024;
 const DROPPED_ROWS = 500;
 
 export interface IndexSource {
@@ -119,7 +119,7 @@ function continues(held: { parts: string | null; bytes: number }, parts: readonl
   if (held.parts === null) return false;
   const before = JSON.parse(held.parts) as string[];
   let end = 0;
-  for (let n = 0; end < held.bytes; n++) {
+  for (let n = 0; n === 0 || end < held.bytes; n++) {
     if (parts[n] === undefined || parts[n]!.sha !== before[n]) return false;
     end += parts[n]!.size;
   }
