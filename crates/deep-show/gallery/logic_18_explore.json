@@ -9,6 +9,8 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Walk east and north into the far cell."}},
     "far": {"id": "far", "kind": "rect@1", "name": "Far cell", "order": "a1", "params": {"box": [235, 15, 75, 75], "paint": {"fill": {"role": "muted"}}}},
     "walker": {"id": "walker", "kind": "rect@1", "name": "Walker", "order": "a2", "at": {"pos": [0, 0, 0]}, "params": {"box": [-5, -5, 10, 10], "paint": {"fill": {"role": "accent"}}}},
     "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {

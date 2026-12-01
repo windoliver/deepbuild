@@ -6,6 +6,8 @@
   "controls": {"roll": {"kind": "press", "class": "document", "label": "Roll", "role": "button", "keys": {"r": 1}}},
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Roll to race the runner to the line."}},
     "finish": {"id": "finish", "kind": "path@1", "name": "Finish", "order": "a1", "params": {"d": "M 292 60 L 292 120", "paint": {"stroke": {"role": "ink", "width": 2}}}},
     "runner": {"id": "runner", "kind": "rect@1", "name": "Runner", "order": "a2", "params": {"box": [20, 80, 20, 20], "paint": {"fill": {"role": "accent"}}}},
     "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "78b265cae71dad1862dff82cf739cb30da90d36c755b8c4a5afd5ba40f3a3e27", "reads": ["roll"], "writes": {"die": {"type": "i32"}, "total": {"type": "i32"}, "won": {"type": "i32"}}}}

@@ -11,6 +11,8 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Turn the cards over to find the pairs."}},
     "card0": {"id": "card0", "kind": "group@1", "name": "Card 1", "order": "b0", "at": {"pos": [22, 60, 0]}, "params": {"flip": {"array": "game.up[0]", "map": {"0": "back0", "1": "face0"}}}},
     "back0": {"id": "back0", "kind": "rect@1", "name": "Back 1", "order": "a1", "parent": "card0", "params": {"box": [0, 0, 60, 60], "paint": {"fill": {"role": "muted"}}}},
     "face0": {"id": "face0", "kind": "star@1", "name": "Star 1", "order": "a2", "parent": "card0", "params": {"center": [30, 30], "points": 5, "outer_r": 22, "inner_r": 10, "paint": {"fill": {"role": "accent"}}}},

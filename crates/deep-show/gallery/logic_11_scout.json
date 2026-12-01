@@ -6,6 +6,8 @@
   "controls": {"move": {"kind": "press", "class": "document", "label": "Move nearer", "role": "button", "keys": {"m": 1}}},
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Walk the detector up to the cloaked unit."}},
     "unit": {"id": "unit", "kind": "rect@1", "name": "Cloaked unit", "order": "a1", "params": {"box": [120, 50, 80, 80], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
     "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
       "program": "16bf46033641456e5243748207a000cbefa57f51a613fbe097d7e574d89f14a1", "budget": {"fuel": 4000000, "memory": 4}, "links": [{"name": "sense.sight@1.0.0", "asset": "c3d3c48ce89f99bce6ee6e73c7b599529003baba401749492df1348c3586b723"}],

@@ -12,6 +12,8 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Toggle the lights until all are on."}},
     "lamp1": {"id": "lamp1", "kind": "rect@1", "name": "Lamp 1", "order": "a1", "params": {"box": [28, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
     "lamp2": {"id": "lamp2", "kind": "rect@1", "name": "Lamp 2", "order": "a2", "params": {"box": [80, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
     "lamp3": {"id": "lamp3", "kind": "rect@1", "name": "Lamp 3", "order": "a3", "params": {"box": [132, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},

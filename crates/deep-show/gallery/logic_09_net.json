@@ -6,6 +6,8 @@
   "controls": {"input": {"kind": "slider", "class": "document", "label": "First input", "role": "slider", "range": [-1, 1], "default": 0, "increment": 0.25}},
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Slide the input until the bar is full."}},
     "output": {"id": "output", "kind": "rect@1", "name": "First output", "order": "a1", "params": {"box": [40, 80, 8, 20], "paint": {"fill": {"role": "accent"}}}},
     "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
       "program": "ecee2f477b4418129f48bc740b383c16b6ae1adea292faa1a18933a2e9b2fa3b", "links": [{"name": "mlp_ref@1.0.0", "asset": "ad2235b379030a7d8c4c79e43dadabc2c48aa9ead0e984b3e99f30d27b55c8e3"}], "reads": ["input"],

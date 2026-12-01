@@ -6,6 +6,9 @@
   "controls": {"drop": {"kind": "press", "class": "document", "role": "button", "label": "Drop", "keys": {"d": 1}}},
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "ground": {"id": "ground", "kind": "rect@1", "name": "Ground", "order": "a02", "params": {"box": [0, 164, 320, 16], "paint": {"fill": {"role": "ink"}}}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 30, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Drop the box onto the target."}},
     "target": {"id": "target", "kind": "rect@1", "name": "Target", "order": "a1", "params": {"box": [140, 164, 40, 6], "paint": {"fill": {"role": "muted"}}}},
     "carrier": {"id": "carrier", "kind": "rect@1", "name": "Carrier", "order": "a2", "at": {"pos": [40, 14, 0]}, "params": {"box": [-14, -4, 28, 8], "paint": {"fill": {"role": "ink"}}}},
     "box": {"id": "box", "kind": "rect@1", "name": "Box", "order": "a3", "at": {"pos": [0, 160, 0]}, "params": {"box": [-10, -10, 20, 20], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0}},

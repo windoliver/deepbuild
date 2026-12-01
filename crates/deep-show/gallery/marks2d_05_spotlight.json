@@ -9,6 +9,8 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Aim the spotlight and mark the star."}},
     "prize": {"id": "prize", "kind": "star@1", "name": "Prize", "order": "a1", "at": {"pos": [0, 90, 0]}, "params": {"center": [0, 0], "points": 5, "outer_r": 18, "inner_r": 8, "paint": {"fill": {"role": "accent"}}}},
     "spot": {"id": "spot", "kind": "circle@1", "name": "Spot", "order": "a2", "visible": false, "at": {"pos": [0, 90, 0]}, "params": {"center": [0, 0], "r": 30, "paint": {"fill": {"role": "ink"}}}},
     "ring": {"id": "ring", "kind": "circle@1", "name": "Ring", "order": "a3", "at": {"pos": [0, 90, 0]}, "params": {"center": [0, 0], "r": 30, "paint": {"stroke": {"role": "ink", "width": 2}}}},

@@ -76,7 +76,7 @@
     },
     {
       "file": "logic_01_counter.json",
-      "hash": "1cc0a6f4fc99670159bb55fd923b43b78b27856c48bb8c1eae0d956e6e3c5d6c",
+      "hash": "9ec5accc1b47de34ac556d530974b1ad7a04fa88438da2e7043a8f212b2df518",
       "title": "Counter: five taps",
       "steps": 600,
       "words": [
@@ -94,7 +94,7 @@
         "deep_hash": {
           "game": "3cf5425ccbb41cfe"
         },
-        "frame": "48b638793fb93460e76037cdf77ce3b93b2eef6a23d2ae576b755ec78bebf792",
+        "frame": "9599ef0ad3ba900b9ceee3b24dbfad825bf85708571d799abd9faec3655b2bdf",
         "regression_only": true
       },
       "goal": {
@@ -132,7 +132,7 @@
     },
     {
       "file": "logic_02_dice.json",
-      "hash": "47718c68c73672c50f258d3e311e279c7e45451a8554f90c1aabe85c91e29d16",
+      "hash": "bf30f2183747886678bd84704ce80273db55e3050b447a8e34bc799667d42166",
       "title": "Dice: roll to twenty-one",
       "steps": 720,
       "words": [
@@ -150,7 +150,7 @@
         "deep_hash": {
           "game": "19e98bd73401f2be"
         },
-        "frame": "39962cd0c9eb66376ef533cb308bd9a21c215d49b7a38520e64c5163f711503f",
+        "frame": "8e4987bd5c10fdcf655557eb935e88798a79b554ed8ccdb5a4f0031be19c014f",
         "regression_only": true
       },
       "goal": {
@@ -196,7 +196,7 @@
     },
     {
       "file": "logic_03_reflex.json",
-      "hash": "546f5c7fe4392eb31ac77f320c8a3f4bc7ec6de5fc579fbe1b904b36d8b7b1cb",
+      "hash": "41ae3c83c8349ffddc1abce2535aa0628362dd900cb0b55025dd559862235313",
       "title": "Reflex: hit while the lamp is lit",
       "steps": 720,
       "words": [
@@ -214,7 +214,7 @@
         "deep_hash": {
           "game": "3db51489464869e8"
         },
-        "frame": "c3719631e1ccfeb3da1e8ee7217f181679b3d82b6de4d1324e2f02e203e8b41c",
+        "frame": "45a8618cad43d82f2b86b3dbc283e47aab117e1c38db8853fcdd110e71a29331",
         "regression_only": true
       },
       "goal": {
@@ -236,7 +236,7 @@
     },
     {
       "file": "logic_04_twentyone.json",
-      "hash": "ca152f523a9cb7803bbc072b76abd11960ecc9b9195982999c13cfb91fdc0790",
+      "hash": "d2bdf03b315c290ca7dd574cb771013e483dfbc5093ba1c700624bec2c8b25fb",
       "title": "Twenty-one: take turns to the last count",
       "steps": 720,
       "words": [
@@ -254,7 +254,7 @@
         "deep_hash": {
           "game": "d3e8e54afe838912"
         },
-        "frame": "03e00d7544e38967dffa8797e3dff3b7194d4405be846d485fd20459625cd534",
+        "frame": "1e87c2704db309713a1a289c81daa01aeef66e78b588c98e3b097f69ba671f92",
         "regression_only": true
       },
       "goal": {
@@ -298,7 +298,7 @@
     },
     {
       "file": "logic_05_lights.json",
-      "hash": "3d21800a7627c039aad078a9e910f0f828c2dd235659ba3b4836362cfbbd0d76",
+      "hash": "38408043d4985e501ff74032f2ed19d28ca47dbaacd6566a512b11037e4ec46b",
       "title": "Lights: turn all five on",
       "steps": 720,
       "words": [
@@ -316,7 +316,7 @@
         "deep_hash": {
           "game": "0099f87f926f0d22"
         },
-        "frame": "93266a5d503245a789e82bbdd425886dd794c4337b4974506ef740dc0faf58bb",
+        "frame": "860cccb328917284459d043dcd4a68ac0243cca2faa0cf0496e5c03d58845d41",
         "regression_only": true
       },
       "goal": {
@@ -344,7 +344,7 @@
     },
     {
       "file": "logic_06_simon.json",
-      "hash": "0c8f5322afe474b57b8c3d529425e8eb948ce32e996ee9a1e809d939697624aa",
+      "hash": "8a95cf19f8cd3ec93ab1ad23df848d53ebcd0f678521f4e40d49616809157faa",
       "title": "Simon: repeat the four lights",
       "steps": 720,
       "words": [
@@ -362,7 +362,7 @@
         "deep_hash": {
           "game": "d917de1e2c3a443d"
         },
-        "frame": "d4a413bb907231f774e1d00ba684cad6bd5a841798e1c871cc59d426172b2f95",
+        "frame": "91f34d517d0fb8c5b7dc9046eddc2f829d59d7d4bcbab4b89a1e2612d2eab30a",
         "regression_only": true
       },
       "goal": {
@@ -398,7 +398,7 @@
     },
     {
       "file": "logic_07_door.json",
-      "hash": "e86eb87af56735f00847c56bb9a340e6439dc7a47b9d620303f55f8df7df83fc",
+      "hash": "24e4e27744307698f15071258264e2475e8f362c0c2e904f7fb13cf653a417a3",
       "title": "Door: open it, then walk through",
       "steps": 720,
       "words": [
@@ -416,7 +416,7 @@
         "deep_hash": {
           "game": "360e4cdae5233703"
         },
-        "frame": "eb1cd85a9865ef442252d7f3cb4ee3e7bbfd326e1dd4563ef600108212ebb841",
+        "frame": "8b14936ceda635eceaf898b941e41cceac9e1b449449a56fd16553c58cf4826a",
         "regression_only": true
       },
       "goal": {
@@ -444,7 +444,7 @@
     },
     {
       "file": "logic_08_drop.json",
-      "hash": "bf55302fcb5ea67a985882d4f2015b6b2c784e2880eb9a45356167b4711dff4d",
+      "hash": "a61ed016e3968bd931fd72f287451b8382b26ab02871c95687e09ce7ef6d71ad",
       "title": "Drop: let the box go over the target",
       "steps": 720,
       "words": [
@@ -462,7 +462,7 @@
         "deep_hash": {
           "game": "46c5c1ce7a1686f0"
         },
-        "frame": "e03563d98ba1b1b9323060c11e7c40de9a78d2e14e92d986dbe83012837710ae",
+        "frame": "87df964ddad85124001dcebbbc3688c251f3e84ec216041ee204540038eeb5cb",
         "regression_only": true
       },
       "goal": {
@@ -484,7 +484,7 @@
     },
     {
       "file": "logic_09_net.json",
-      "hash": "01ff78df517f355c2c9807ae7cbb08fdf75ad15e214d4a4eb5d60cc1ce117f54",
+      "hash": "3acd6baea034e87fa5e667895fd0b3acabf41bdb4747d13de48e2017c72f3dc7",
       "title": "Net: slide an input until the first output passes 1.9",
       "steps": 720,
       "words": [
@@ -502,7 +502,7 @@
         "deep_hash": {
           "game": "d53b174dbf87c97f"
         },
-        "frame": "6b136a2b8b0359c5ad7b5cfc99758c536ee6e418d19ee1fc32ef8e2166ec1675",
+        "frame": "b8854daa12605e14a3abd0556ee42d81347b002d4ba3e39e949782331e9a47d1",
         "regression_only": true
       },
       "goal": {
@@ -524,7 +524,7 @@
     },
     {
       "file": "logic_10_orders.json",
-      "hash": "3e360421fc048c1d8edac10435d2206abe4233ecf2c96a6aed6462b8efcfaabb",
+      "hash": "b97b6300150bfffb31de0e6c0ab696d918bfdadc1c1040e0c768f4f48e54aff5",
       "title": "Orders: give the army its nine orders",
       "steps": 720,
       "words": [
@@ -542,7 +542,7 @@
         "deep_hash": {
           "game": "4946628dcdd81f62"
         },
-        "frame": "6ede594e517b258e26c9cb9756a584633dcc8f5b8a40be45a39276665f65760b",
+        "frame": "82392a85f29d7442eab83dcce9252bc9e0ee580f10c944376032891580d35f8c",
         "regression_only": true
       },
       "goal": {
@@ -596,7 +596,7 @@
     },
     {
       "file": "logic_11_scout.json",
-      "hash": "eda9c7fa723dd06801eeafacf3864d9c7b76dddea0115204632cbf65c34d84a4",
+      "hash": "9f513c46a51b58913898cf149c60de16c5ee4fcdf31fdfc8238ebc8987bf08b3",
       "title": "Scout: walk the detector up to the cloaked unit",
       "steps": 720,
       "words": [
@@ -614,7 +614,7 @@
         "deep_hash": {
           "game": "88168d79c4740216"
         },
-        "frame": "fde1ba0d965c0e77704b51f8ce9204b62e27b2268213715c73930cc08d9024b0",
+        "frame": "b0fb4acd869bf4f6c5dd3a582faf3dcecaa2cdf6fd105b7ecc9bbcc20aa8b4c1",
         "regression_only": true
       },
       "goal": {
@@ -648,7 +648,7 @@
     },
     {
       "file": "logic_12_gap.json",
-      "hash": "9657fef4244e175ad6f3eafe3fcdcca48be6cafc07b190e2dbbec69c8c80c2a8",
+      "hash": "b7aadc47b3a56c4e97d803d94ca810d496124eb025ba753fb661fc125ddaffa1",
       "title": "Gap: slow the follower down",
       "steps": 720,
       "words": [
@@ -666,7 +666,7 @@
         "deep_hash": {
           "game": "822b9b3466a63e6d"
         },
-        "frame": "4afdc3b1410cf630f002f180aa2c6b25c21a09de2f5450e0461ed66bc1d1e579",
+        "frame": "cf2fd3f2d383505ea46dc2e5759fbc37804c59cc8fd75d23f0e0d1bf2be378e0",
         "regression_only": true
       },
       "goal": {
@@ -688,7 +688,7 @@
     },
     {
       "file": "logic_13_line.json",
-      "hash": "7fa57f36bb0d97d846838700534509d0fe2543eabcfc21531fa5e10b80d3058e",
+      "hash": "dc8a28b3b05ec3bf0bbc7a1ec57add46d5e76c0ac0a5256e1933c322ef48d6bd",
       "title": "Line: release each part to the packer",
       "steps": 720,
       "words": [
@@ -706,7 +706,7 @@
         "deep_hash": {
           "game": "7fb61e6399fc486b"
         },
-        "frame": "2a49c550f220be9b702820e2f1f619845c957e0ad5ae4ee95f83a7adc1199ce4",
+        "frame": "7a65519089886e59861e8cdd3a39a4c7b638c992315e38abb4d78024d62dac2c",
         "regression_only": true
       },
       "goal": {
@@ -740,7 +740,7 @@
     },
     {
       "file": "logic_14_kettle.json",
-      "hash": "23842090570cdaeda7765bfe1a216ebfd3fd62e2a3d3d07010ab3bd9ab0991b4",
+      "hash": "89102ee96f141c6bed9aa5c4a508de137a307b61b552e2036d49ba8277e47cbc",
       "title": "Kettle: plug in, switch on, boil",
       "steps": 720,
       "words": [
@@ -758,7 +758,7 @@
         "deep_hash": {
           "game": "bf4ea1e6dd99b51d"
         },
-        "frame": "e9117f99ee333b96991da55586234c9e03fe6209a452f188b87a9eb6fd53ec8f",
+        "frame": "4309996bd8702b58b5c5f45fd39fed262e7a7e6f42ee8334c3c7b0e753d04405",
         "regression_only": true
       },
       "goal": {
@@ -786,7 +786,7 @@
     },
     {
       "file": "logic_15_board.json",
-      "hash": "bdcc0aad6415db94df9170b097839b9b75a94204c51c0ed20933a7fe09aa263d",
+      "hash": "529294ea82bf3f60798e704d1fdf2d7c83024af3e6150a4c2d93e4d3317a789c",
       "title": "Board: light the landing lamp",
       "steps": 720,
       "words": [
@@ -804,7 +804,7 @@
         "deep_hash": {
           "game": "2e0b28bed7121455"
         },
-        "frame": "c5640aaeb1cd03160274c3942b7dad26d589cc8f9c660ff96587ceadb694a35b",
+        "frame": "8aaf98311c8524963f08576e5b34ad2c802f112269616bdd8489e52b00916e48",
         "regression_only": true
       },
       "goal": {
@@ -826,7 +826,7 @@
     },
     {
       "file": "logic_16_forklift.json",
-      "hash": "835f77a3938d7804c956ae36b94e81ab83712a0d11159fb3759d12724eeecce1",
+      "hash": "f344c1c069e7b00cfd958bde71042ac5b69a39aaa1c658ffe601fbc44805dc8f",
       "title": "Forklift: send a load to the rack",
       "steps": 720,
       "words": [
@@ -844,7 +844,7 @@
         "deep_hash": {
           "game": "d8a673bf78c6ecdf"
         },
-        "frame": "54eb2bbf0e85ff4e224851d0cf1529ccb242213bcbb95de54a721c44acaccba1",
+        "frame": "20e9c1171cd77f1aa5741ce3164d82b11f96b3fe7c9ef578d68ae4d180b877ad",
         "regression_only": true
       },
       "goal": {
@@ -866,7 +866,7 @@
     },
     {
       "file": "logic_17_climb.json",
-      "hash": "6bdcc4ed6a0ee7a67a2f01fe6474e0ea1e7aaa5c17511a32f0b77fddfc8538bd",
+      "hash": "c37f789198450d525ef917c69c6fcb09797ccad43fba683a5809b2ceae153d84",
       "title": "Climb: run to the ladder, up onto the ledge",
       "steps": 720,
       "words": [
@@ -884,7 +884,7 @@
         "deep_hash": {
           "game": "35f8b3e317cd5bc7"
         },
-        "frame": "265dcae0139e795273e374663f9057b488dca4e84275fe08bbc072c89a70a08c",
+        "frame": "9f7852c5f886551d5b123205be68787102e6eae70d499ced07ad0074e9089246",
         "regression_only": true
       },
       "goal": {
@@ -928,7 +928,7 @@
     },
     {
       "file": "logic_18_explore.json",
-      "hash": "aaf00613f6e81c102c6c3d76cc631c7b94f5d2ab5702a8ae9a8d4933549fdef9",
+      "hash": "71bdbf2bc48cff592583cbbee75cf199ffd99d8f0ca1189a7dd6128e5639be3d",
       "title": "Explore: walk into the far cell",
       "steps": 720,
       "words": [
@@ -946,7 +946,7 @@
         "deep_hash": {
           "game": "0a5a93f70daa6dca"
         },
-        "frame": "9c57111485d86776b62f44a6433c4722677965ec653401c517b12eeade4bdc3e",
+        "frame": "07d4ba24728e4369c89267b43a04f6c0adc2dd3ee0f90d5a05732a346fdef5a0",
         "regression_only": true
       },
       "goal": {
@@ -974,7 +974,7 @@
     },
     {
       "file": "marks2d_01_paddle.json",
-      "hash": "d74eb4993cb4866b46a35bd64d81824c52a567b9c5d0b99bc8026575dc3aa714",
+      "hash": "4849135c33761cf250330581ba8ecd1b37f2f5753c9520fe2654a946077839ba",
       "title": "Paddle: catch three falling stars",
       "steps": 720,
       "words": [
@@ -992,7 +992,7 @@
         "deep_hash": {
           "game": "0bb5479bd6572966"
         },
-        "frame": "907bafa50423b56733abd55de2e1fb6539c56797f51a225301778176f9e1803d",
+        "frame": "d3cec29f1b7390ae8d14fdaecf5e691c67381fed99ac1ba3ae3d398fc6861151",
         "regression_only": true
       },
       "goal": {
@@ -1022,7 +1022,7 @@
     },
     {
       "file": "marks2d_02_maze.json",
-      "hash": "e79a0af2a397302c708b3e8195080fe60db58484c09f7f9f9588f167e6d612da",
+      "hash": "c1248e654d0ae29499e42d043cd6d49df9a0a64556690e23c07b4c5f71a2dcaf",
       "title": "Maze: walk the corridor to its end",
       "steps": 720,
       "words": [
@@ -1040,7 +1040,7 @@
         "deep_hash": {
           "game": "b74c75387eb7ee85"
         },
-        "frame": "1265ef1efc180a858bfe269ba0e089bfc310027b6982791260bccfff4decdfe8",
+        "frame": "f7e86e114f2a1d3412b74b799cd46fa5e93047c53b6b53b6bf0dafe4713e32aa",
         "regression_only": true
       },
       "goal": {
@@ -1106,7 +1106,7 @@
     },
     {
       "file": "marks2d_03_quiz.json",
-      "hash": "a8d7e10af510e513ec095fb44698f2dd400011d09850a4d38e2afdd1c557e73c",
+      "hash": "a576b1d1a6812ff0b6b1bd3f9e532d83e45383765a626350a4503b111221a2ff",
       "title": "Quiz: three statements, yes or no",
       "steps": 720,
       "words": [
@@ -1124,7 +1124,7 @@
         "deep_hash": {
           "game": "56375c5a78a34b6f"
         },
-        "frame": "59aae53c5ea64de5601789fdfd3e49fc2158ed002c597f006a6982d838affd10",
+        "frame": "001b45c8c00f7cfd951d7678c6fa078fa5c2fc2baefb81a2054afe09733e011e",
         "regression_only": true
       },
       "goal": {
@@ -1156,7 +1156,7 @@
     },
     {
       "file": "marks2d_04_pairs.json",
-      "hash": "1ed02968970167f14671a3d5efbc997e7305f4bad3ba459757f5eb034c4a3d46",
+      "hash": "a1cc3c134bdc26cd0cb703c696c056ed4ed658cecd0aa5d0021a0425e6ca0783",
       "title": "Pairs: find the two stars and the two crosses",
       "steps": 720,
       "words": [
@@ -1174,7 +1174,7 @@
         "deep_hash": {
           "game": "d621ce98ebcb4b67"
         },
-        "frame": "938a2b6bebb55d848af364ffd820569d571e0595295a2738f09154e6d852baca",
+        "frame": "18fdca1b45a3d0610aa06a70a20c52b829ca1b4257c05bcb0a85198b6188fd6f",
         "regression_only": true
       },
       "goal": {
@@ -1222,7 +1222,7 @@
     },
     {
       "file": "marks2d_05_spotlight.json",
-      "hash": "ae6ad22b067bebb72f04c51910edf2a242396b2b0a454733892fc161d36ad1ee",
+      "hash": "2511f39172e3d47ad8af6ffab58ca809933121aff9d56a872efb200caa00b2e6",
       "title": "Spotlight: find the hidden star",
       "steps": 720,
       "words": [
@@ -1240,7 +1240,7 @@
         "deep_hash": {
           "game": "7b5a82d4608663e2"
         },
-        "frame": "261f6dcd258eb13c243c932388aec8fbf139e9d3e17bfd82e0f701613a2d8f04",
+        "frame": "4ff53f3ae52074d76a85a27e8a10330a863899f4eafc2c00c2c88fb091d46fc8",
         "regression_only": true
       },
       "goal": {
@@ -1268,7 +1268,7 @@
     },
     {
       "file": "marks2d_06_shutter.json",
-      "hash": "0715f82318681f6d771c0fcafcb95e7dce24efc35a82e940154e6d5c7435ecda",
+      "hash": "5d2e2630ef9bed480e90e413efea5dba133384df3d8b5bb2cdab7eae0d0cc72e",
       "title": "Shutter: snap while the picture is whole",
       "steps": 720,
       "words": [
@@ -1286,7 +1286,7 @@
         "deep_hash": {
           "game": "3b24d684c53fc27f"
         },
-        "frame": "564a2729796c9d3ed13650f1eab34b7027f050203a0f29ca25ad0d70b19b4a87",
+        "frame": "1fefd56f6f267e3ec8523110a50b632c4bd1b6a418e0a54054381f7f8c097b11",
         "regression_only": true
       },
       "goal": {

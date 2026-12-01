@@ -9,6 +9,8 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **What an example uses is read from its bytes.** `uses`. Each distinct `kind` of its document's items, and each export its stored program imports from `lib:<interface>` that a first-party interface declares. The grade is 1 for at most 3, 2 for at most 6, 3 for at most 10 and 4 for more, and a grade written in the index is never served.
 - **An installed example's assets come with it.** `crates/deep-show/src/kinds/ladder_files.rs`, `keep`. A document shown names its assets by hash; one the evidence store lacks and the installed gallery holds is put in the store first, so an example read from `deep_kinds` shows as it is.
 
+- **Every example draws on a stage with a caption.** A light `stage` rect behind the marks and a `caption` text naming what to do, so each example reads on its own and exports as a film: the export's film.blank check refuses a film whose frames are one flat luma window, as small marks on a white page are.
+
 ## The library examples
 
 - **One example a first-party interface, its exports called from its own source.** `logic_07` to `logic_17`; `logic_18` uses world.cells@1, a kind of the logic module the first twelve don't use, its four cells documents of their own beside it. A library example's program imports its interface by name, `lib:<name>@<major>`, and its logic item links the library that implements it; the source is assembled into a relocatable object, kept beside it as the first examples' programs are. The mods.lib@1 and sense.lib@1 examples play their pack's own script of calls, one batch a press, since those interfaces take their tree and their plate from data assets.

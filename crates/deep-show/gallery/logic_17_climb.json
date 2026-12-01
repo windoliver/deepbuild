@@ -9,6 +9,8 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [164, 164, 0]}, "params": {"font": "body", "size": 10, "box": {"w": 150, "h": 12}, "text": "Run to the ladder, then climb."}},
     "ladder": {"id": "ladder", "kind": "rect@1", "name": "Ladder", "order": "a1", "params": {"box": [120, 20, 20, 140], "paint": {"fill": {"role": "muted"}}}},
     "ledge": {"id": "ledge", "kind": "rect@1", "name": "Ledge", "order": "a2", "params": {"box": [140, 20, 120, 8], "paint": {"fill": {"role": "ink"}}}},
     "climber": {"id": "climber", "kind": "rect@1", "name": "Climber", "order": "a3", "at": {"pos": [20, 160, 0]}, "params": {"box": [-10, -20, 20, 20], "paint": {"fill": {"role": "accent"}}}},

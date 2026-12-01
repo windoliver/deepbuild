@@ -6,6 +6,8 @@
   "controls": {"snap": {"kind": "press", "class": "document", "role": "button", "label": "Snap", "keys": {"s": 1}}},
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Snap while the picture is whole."}},
     "window": {"id": "window", "kind": "frame@1", "name": "Window", "order": "a1", "params": {"box": [100, 30, 120, 120], "radius": 6, "paint": {"fill": {"role": "muted"}}}},
     "photo": {"id": "photo", "kind": "image@1", "name": "Photo", "order": "a1", "parent": "window", "params": {"asset": "9570c5ea3f3a7902e5677662457db9a3230be14b539be127d88d3792762a96a5", "box": [110, 40, 100, 100], "fit": "contain", "alt": "A sun over a green hill"}},
     "shutter": {"id": "shutter", "kind": "mask@1", "name": "Shutter", "order": "a2", "parent": "window", "params": {"shape": "rect", "box": [100, 30, 120, 120]}},

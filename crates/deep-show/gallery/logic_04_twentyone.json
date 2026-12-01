@@ -10,6 +10,8 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Take turns to reach the line first."}},
     "track": {"id": "track", "kind": "path@1", "name": "Track", "order": "a1", "params": {"d": "M 24 100 L 296 100 M 286 80 L 286 120", "paint": {"stroke": {"role": "ink", "width": 2}}}},
     "count": {"id": "count", "kind": "rect@1", "name": "Count", "order": "a2", "params": {"box": [24, 84, 10, 12], "paint": {"fill": {"role": "accent"}}}},
     "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "3e28528429c761c5e00b56e68efdd1f048c68199add11eeb8f7d270b5e25f608", "reads": ["one", "two", "three"], "writes": {"total": {"type": "i32"}, "turn": {"type": "i32"}, "won": {"type": "i32"}, "lost": {"type": "i32"}}}}
