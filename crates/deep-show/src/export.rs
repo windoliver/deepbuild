@@ -844,7 +844,7 @@ pub(crate) fn no_software_adapter() -> Value {
 
 pub(crate) fn adapter_named(a: &wgpu::AdapterInfo) -> Value {
     json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
-        "software": a.device_type == wgpu::DeviceType::Cpu})
+        "software": deep_gpu::seam::software_adapter(a)})
 }
 
 pub(crate) fn bundled_adapter_removed() -> Option<Value> {

@@ -27,6 +27,12 @@ extern "C" {
         pool: CFTypeRef,
         out: *mut CFTypeRef,
     ) -> i32;
+    fn CVPixelBufferCreateWithIOSurface(
+        a: CFTypeRef,
+        surface: *mut c_void,
+        attributes: CFTypeRef,
+        out: *mut CFTypeRef,
+    ) -> i32;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -371,24 +377,51 @@ impl<'a> Encoder<'a> {
                 }
             }
             CVPixelBufferUnlockBaseAddress(pb.0, 0);
-            let t = CMTime {
-                value: pts,
-                timescale: self.timescale,
-                flags: VALID,
-                epoch: 0,
-            };
-            let props = if key { self.force.0 } else { null() };
-            let st = VTCompressionSessionEncodeFrame(
-                self.session.0,
-                pb.0,
-                t,
-                INVALID,
-                props,
-                null_mut(),
-                null_mut(),
-            );
+            self.encode(pb.0, pts, key)?;
+        }
+        self.drain()
+    }
+
+    unsafe fn encode(&mut self, image: CFTypeRef, pts: i64, key: bool) -> Result<CMTime, String> {
+        let t = CMTime {
+            value: pts,
+            timescale: self.timescale,
+            flags: VALID,
+            epoch: 0,
+        };
+        let props = if key { self.force.0 } else { null() };
+        let st = VTCompressionSessionEncodeFrame(
+            self.session.0,
+            image,
+            t,
+            INVALID,
+            props,
+            null_mut(),
+            null_mut(),
+        );
+        match st {
+            0 => Ok(t),
+            _ => Err(format!("VTCompressionSessionEncodeFrame: {st}")),
+        }
+    }
+
+    pub fn push_surface(
+        &mut self,
+        surface: *mut c_void,
+        pts: i64,
+        key: bool,
+    ) -> Result<(), String> {
+        unsafe {
+            let mut image: CFTypeRef = null();
+            let st = CVPixelBufferCreateWithIOSurface(null(), surface, null(), &mut image);
             if st != 0 {
-                return Err(format!("VTCompressionSessionEncodeFrame: {st}"));
+                return Err(format!("CVPixelBufferCreateWithIOSurface: {st}"));
+            }
+            let image = Cf(image);
+            let until = self.encode(image.0, pts, key)?;
+            let st = VTCompressionSessionCompleteFrames(self.session.0, until);
+            if st != 0 {
+                return Err(format!("VTCompressionSessionCompleteFrames: {st}"));
             }
         }
         self.drain()

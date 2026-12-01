@@ -372,6 +372,20 @@
       "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
       "redraft": "tests/acceptance/358-redraft-2956/"
+    },
+    {
+      "id": "tests/acceptance/312/contract.test.ts › adapter.facts@1 names the agent versions it covers, and each field names the core rule that reads it with a conformance case › the claude facts file is a valid adapter.facts@1 naming versions",
+      "note": "",
+      "reason": "retired by #312: the first draft holds the claude facts file to adapter.facts@1, where the facts files moved to later majors in #1330 (a42393300) and each names its own frozen version; tests/acceptance/312-redraft-facts/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#312, the owner's choice relayed by the merger session on 2026-12-01: \"New majors + redraft\"",
+      "redraft": "tests/acceptance/312-redraft-facts/"
+    },
+    {
+      "id": "tests/acceptance/312/contract.test.ts › adapter.facts@1 names the agent versions it covers, and each field names the core rule that reads it with a conformance case › the codex facts file is a valid adapter.facts@1 naming versions",
+      "note": "",
+      "reason": "retired by #312: the first draft holds the codex facts file to adapter.facts@1, where the facts files moved to later majors in #1330 (a42393300) and each names its own frozen version; tests/acceptance/312-redraft-facts/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#312, the owner's choice relayed by the merger session on 2026-12-01: \"New majors + redraft\"",
+      "redraft": "tests/acceptance/312-redraft-facts/"
     }
   ]
 }
