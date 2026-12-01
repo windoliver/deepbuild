@@ -240,49 +240,226 @@ pub fn entries(views: &[View]) -> Vec<Entry> {
     out
 }
 
-/// The entries matching `query`, in ⌘K's order: the exact name, then names that start with it, then names with a
-/// word that does, then names that hold it, case aside; within each, the most recently used first, then in the order
-/// they registered. A preference whose words hold one starting with the query ranks with the word matches (#1998), so
-/// "mute" finds Sounds. Nothing else is read, so the same query on the same state gives the same order.
+/// The entries matching `query`, in ⌘K's order (#1467): the exact name first, then the rest by how their words answer
+/// the query's: a word prefix, initials in order, or a few typos, a preference's words counting too (#1998). Nothing
+/// else is read, so the same query on the same state gives the same order.
 pub fn rank<'a>(query: &str, entries: &'a [Entry], recent: &[String]) -> Vec<&'a Entry> {
-    let query = query.trim().to_lowercase();
-    let class = |name: &str| -> Option<u8> {
-        let name = name.to_lowercase();
-        if query.is_empty() || name == query {
-            Some(0)
-        } else if name.starts_with(&query) {
-            Some(1)
-        } else if name
-            .split(|c: char| !c.is_alphanumeric())
-            .any(|word| word.starts_with(&query))
-        {
-            Some(2)
-        } else {
-            name.contains(&query).then_some(3)
-        }
+    let query = {
+        let mut folded = String::new();
+        fold(query.trim(), &mut folded);
+        folded
     };
-    let mut ranked: Vec<(u8, usize, usize, &Entry)> = entries
+    let short = query.chars().count() <= 1;
+    let mut asked = Vec::new();
+    word_ranges(&query, |from, to| {
+        let text = &query[from..to];
+        asked.push(Asked {
+            text,
+            chars: text.chars().collect(),
+            spaceless: text.chars().any(spaceless),
+        })
+    });
+    let (mut text, mut words, mut places) = (String::new(), Vec::new(), Vec::new());
+    let mut ranked: Vec<_> = entries
         .iter()
         .enumerate()
         .filter_map(|(at, entry)| {
-            let used = recent
-                .iter()
-                .position(|r| r == entry.name())
+            let used = short
+                .then(|| recent.iter().position(|r| r == entry.name()))
+                .flatten()
                 .unwrap_or(usize::MAX);
-            let by_words = || match entry {
-                Entry::Preference { words, .. } if !query.is_empty() => words
-                    .iter()
-                    .any(|word| word.starts_with(query.as_str()))
-                    .then_some(2),
-                _ => None,
-            };
-            class(entry.name())
-                .or_else(by_words)
-                .map(|class| (class, used, at, entry))
+            text.clear();
+            fold(entry.name(), &mut text);
+            if query.is_empty() || text == query {
+                return Some(((false, 0, used, 0, 0, at), entry));
+            }
+            let named = text.len();
+            let main = text.rfind(':').map_or(0, |colon| colon + 1);
+            if let Entry::Preference { words, .. } = entry {
+                for word in *words {
+                    text.push(' ');
+                    fold(word, &mut text);
+                }
+            }
+            words.clear();
+            word_ranges(&text, |from, to| {
+                words.push((from, to, from >= main && from < named))
+            });
+            let score = score(&asked, &text, &words, &mut places)?;
+            let main = text[main..named].trim().chars().count();
+            let name = text[..named].chars().count();
+            Some(((true, -score, used, main, name, at), entry))
         })
         .collect();
-    ranked.sort_by_key(|&(class, used, at, _)| (class, used, at));
-    ranked.into_iter().map(|(.., entry)| entry).collect()
+    ranked.sort_by_key(|&(key, _)| key);
+    ranked.into_iter().map(|(_, entry)| entry).collect()
+}
+
+struct Asked<'q> {
+    text: &'q str,
+    chars: Vec<char>,
+    spaceless: bool,
+}
+
+fn fold(text: &str, into: &mut String) {
+    if text.is_ascii() {
+        let from = into.len();
+        into.push_str(text);
+        into[from..].make_ascii_lowercase();
+    } else {
+        for c in text.chars() {
+            match c {
+                'ς' => into.push('σ'),
+                c => into.extend(c.to_lowercase()),
+            }
+        }
+    }
+}
+
+fn spaceless(c: char) -> bool {
+    matches!(c,
+        '\u{0E00}'..='\u{0E7F}'
+        | '\u{2E80}'..='\u{2FDF}'
+        | '\u{3005}'..='\u{3007}'
+        | '\u{3021}'..='\u{3029}'
+        | '\u{3040}'..='\u{30FF}'
+        | '\u{31F0}'..='\u{31FF}'
+        | '\u{3400}'..='\u{4DBF}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{FF66}'..='\u{FF9F}'
+        | '\u{20000}'..='\u{3134F}')
+}
+
+fn word_ranges(text: &str, mut each: impl FnMut(usize, usize)) {
+    let mut from = None;
+    let mut step = |at: usize, inside: bool| match (inside, from) {
+        (true, None) => from = Some(at),
+        (false, Some(start)) => {
+            each(start, at);
+            from = None;
+        }
+        _ => {}
+    };
+    if text.is_ascii() {
+        for (at, byte) in text.bytes().enumerate() {
+            step(at, byte.is_ascii_alphanumeric());
+        }
+    } else {
+        for (at, c) in text.char_indices() {
+            step(at, spaceless(c) || c.is_alphanumeric());
+        }
+    }
+    step(text.len(), false);
+}
+
+fn score(
+    asked: &[Asked],
+    text: &str,
+    ranges: &[(usize, usize, bool)],
+    places: &mut Vec<usize>,
+) -> Option<i32> {
+    let words = || {
+        ranges
+            .iter()
+            .map(|&(from, to, main)| (&text[from..to], main))
+    };
+    let mut total = 1000;
+    places.clear();
+    for wanted in asked {
+        let (points, place) = best(wanted, words)?;
+        total += points - places.iter().filter(|&&had| had > place).count() as i32;
+        places.push(place);
+    }
+    (!places.is_empty()).then_some(total)
+}
+
+fn best<'w, I: Iterator<Item = (&'w str, bool)>>(
+    wanted: &Asked,
+    words: impl Fn() -> I,
+) -> Option<(i32, usize)> {
+    let prefixed = words().enumerate().filter_map(|(place, (word, main))| {
+        let hit = if wanted.spaceless {
+            word.contains(wanted.text)
+        } else {
+            word.starts_with(wanted.text)
+        };
+        hit.then_some((if main { 10 } else { 9 }, place))
+    });
+    if let Some(found) = most(prefixed) {
+        return Some(found);
+    }
+    if wanted.spaceless {
+        return None;
+    }
+    let allowed = wanted.chars.len() / 8 + 1;
+    initials(&wanted.chars, words(), true)
+        .map(|place| (4, place))
+        .or_else(|| initials(&wanted.chars, words(), false).map(|place| (3, place)))
+        .or_else(|| {
+            most(words().enumerate().filter_map(|(place, (word, _))| {
+                typos(&wanted.chars, word, allowed).map(|errors| (3 - errors as i32, place))
+            }))
+        })
+}
+
+fn most(found: impl Iterator<Item = (i32, usize)>) -> Option<(i32, usize)> {
+    found.reduce(|had, next| if next.0 > had.0 { next } else { had })
+}
+
+fn initials<'w>(
+    wanted: &[char],
+    words: impl Iterator<Item = (&'w str, bool)>,
+    main_only: bool,
+) -> Option<usize> {
+    let mut first = None;
+    let mut left = wanted;
+    for (place, (word, main)) in words.enumerate() {
+        if let Some((&c, rest)) = left.split_first() {
+            if (main || !main_only) && word.starts_with(c) {
+                first.get_or_insert(place);
+                left = rest;
+            }
+        }
+    }
+    first.filter(|_| left.is_empty())
+}
+
+fn typos(wanted: &[char], word: &str, allowed: usize) -> Option<usize> {
+    let mut start = word.chars();
+    if wanted.len() < 2
+        || start.next() != Some(wanted[0]) && start.next() != Some(wanted[1])
+        || word.chars().any(spaceless)
+    {
+        return None;
+    }
+    let (mut stack, mut heap) = ([0; 32], Vec::new());
+    let column = if wanted.len() < stack.len() {
+        &mut stack[..=wanted.len()]
+    } else {
+        heap.resize(wanted.len() + 1, 0);
+        &mut heap[..]
+    };
+    for (errors, cell) in column.iter_mut().enumerate() {
+        *cell = errors;
+    }
+    let mut least = wanted.len();
+    for c in word.chars() {
+        let mut diagonal = column[0];
+        column[0] += 1;
+        for i in 1..=wanted.len() {
+            let left = column[i];
+            column[i] = (diagonal + usize::from(wanted[i - 1] != c))
+                .min(left + 1)
+                .min(column[i - 1] + 1);
+            diagonal = left;
+        }
+        least = least.min(column[wanted.len()]);
+        if column.iter().all(|&errors| errors > allowed) {
+            break;
+        }
+    }
+    (least <= allowed).then_some(least)
 }
 
 /// Where the app keeps the names you opened from ⌘K, newest first: `{ "recent": [...] }` under the hub's root.
