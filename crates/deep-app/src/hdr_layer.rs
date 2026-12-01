@@ -30,20 +30,51 @@ unsafe impl Sync for HdrLayer {}
 /// The HDR surface's format and color space (Fields: `surface`).
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
+fn hosts(gpui_view: &NSView) -> Result<(Retained<CALayer>, Retained<CALayer>), String> {
+    // SAFETY: AppKit calls on the UI thread, where the window's views live.
+    unsafe {
+        let content = gpui_view
+            .superview()
+            .ok_or("the GPUI view has no superview")?;
+        content.setWantsLayer(true);
+        let host = content.layer().ok_or("the content view has no layer")?;
+        let gpui = gpui_view.layer().ok_or("the GPUI view has no layer")?;
+        Ok((host, gpui))
+    }
+}
+
 impl HdrLayer {
     /// A layer beneath `gpui_view`'s layer, in its superview's, with a surface on `instance`.
     pub fn beneath(gpui_view: &NSView, instance: &wgpu::Instance) -> Result<HdrLayer, String> {
-        // SAFETY: AppKit calls on the UI thread, where the window's views live.
-        let (host, gpui) = unsafe {
-            let content = gpui_view
-                .superview()
-                .ok_or("the GPUI view has no superview")?;
-            content.setWantsLayer(true);
-            let host = content.layer().ok_or("the content view has no layer")?;
-            let gpui = gpui_view.layer().ok_or("the GPUI view has no layer")?;
-            (host, gpui)
-        };
+        let (host, gpui) = hosts(gpui_view)?;
         HdrLayer::in_layer(&host, Some(&gpui), gpui.contentsScale(), instance)
+    }
+
+    pub fn over(gpui_view: &NSView, instance: &wgpu::Instance) -> Result<HdrLayer, String> {
+        let (host, gpui) = hosts(gpui_view)?;
+        let made = HdrLayer::in_layer(&host, None, gpui.contentsScale(), instance)?;
+        made.layer.setOpaque(false);
+        made.layer.setWantsExtendedDynamicRangeContent(true);
+        made.layer.removeFromSuperlayer();
+        host.insertSublayer_above(&made.layer, Some(&gpui));
+        Ok(made)
+    }
+
+    pub fn configure_over(&self, device: &wgpu::Device, size: [u32; 2]) {
+        self.surface.configure(
+            device,
+            &wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+                format: FORMAT,
+                color_space: wgpu::SurfaceColorSpace::ExtendedSrgbLinear,
+                width: size[0].max(1),
+                height: size[1].max(1),
+                present_mode: wgpu::PresentMode::Immediate,
+                desired_maximum_frame_latency: 2,
+                alpha_mode: wgpu::CompositeAlphaMode::PreMultiplied,
+                view_formats: Vec::new(),
+            },
+        );
     }
 
     /// A layer in `host`, beneath `below` or on top of its sublayers, with a surface.
@@ -147,6 +178,27 @@ pub fn headroom(view: &NSView) -> (f32, f32) {
         screen.maximumPotentialExtendedDynamicRangeColorComponentValue() as f32,
         screen.maximumExtendedDynamicRangeColorComponentValue() as f32,
     )
+}
+
+pub fn display_headroom(display: u32) -> (f32, f32) {
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return (1.0, 1.0);
+    };
+    let number = objc2_foundation::NSString::from_str("NSScreenNumber");
+    for screen in objc2_app_kit::NSScreen::screens(mtm).iter() {
+        let id = screen
+            .deviceDescription()
+            .objectForKey(&number)
+            .and_then(|n| n.downcast::<objc2_foundation::NSNumber>().ok())
+            .map(|n| n.unsignedIntValue());
+        if id == Some(display) {
+            return (
+                screen.maximumPotentialExtendedDynamicRangeColorComponentValue() as f32,
+                screen.maximumExtendedDynamicRangeColorComponentValue() as f32,
+            );
+        }
+    }
+    (1.0, 1.0)
 }
 
 /// Calls `changed` on the UI thread whenever the app hears the displays changed, which AppKit

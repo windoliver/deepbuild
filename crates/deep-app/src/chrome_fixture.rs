@@ -21,8 +21,37 @@ pub fn planted(name: &str) -> bool {
     std::env::var("DEEP_CHROME_PLANT").is_ok_and(|p| p == name)
 }
 
+pub const PLANTS: [&str; 11] = [
+    "multiplies_per_element",
+    "effect_above_card",
+    "straight_alpha_slot",
+    "no_card_guard",
+    "redraws_settled_effects",
+    "drops_secondary_ink",
+    "flashes_4hz",
+    "blurred_bitmap_shadow",
+    "rebuilds_on_move",
+    "glaring_metal",
+    "gpu_load",
+];
+
+pub fn plant() -> Result<Option<String>, String> {
+    match std::env::var("DEEP_CHROME_PLANT") {
+        Err(_) => Ok(None),
+        Ok(p) if PLANTS.contains(&p.as_str()) || p.starts_with("twin:") => Ok(Some(p)),
+        Ok(p) => Err(format!(
+            "DEEP_CHROME_PLANT={p} names no plant this build has"
+        )),
+    }
+}
+
+const GPU_LOAD_PASSES: usize = 8;
+
+pub static RENDERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Plants the renderer's wrong programs `DEEP_CHROME_PLANT` names, before anything draws.
 pub fn apply_plants() {
+    crate::lit_chrome::set_glaring(planted("glaring_metal"));
     if planted("multiplies_per_element") {
         plant_multiplies_per_element();
     }
@@ -116,6 +145,7 @@ pub struct Fixture {
     pub readings: std::collections::BTreeMap<String, (f64, u64)>,
     /// The question card: its question, options and slot in points.
     pub card: Option<(String, Vec<String>, [f32; 4])>,
+    pub lit: Option<deep_canvas_marks::look::Lit>,
 }
 
 fn floats<const N: usize>(v: &Value, what: &str) -> Result<[f32; N], String> {
@@ -160,6 +190,8 @@ impl Fixture {
         for event in v["record"].as_array().into_iter().flatten() {
             table.apply(event);
         }
+        let lit = deep_canvas_marks::look::lit_of(&v["look"])
+            .map_err(|r| format!("{}: the look: {}", path.display(), r.to_json()))?;
         let nodes = v["nodes"].as_array().cloned().unwrap_or_default();
         let readings = handles(&nodes)
             .into_iter()
@@ -173,7 +205,28 @@ impl Fixture {
             view: v["view"].as_str().map(String::from),
             readings,
             card,
+            lit,
         })
+    }
+
+    pub fn surfaces(&self) -> Vec<deep_canvas_effects::lit::Surface> {
+        fn walk(nodes: &[Value], out: &mut Vec<deep_canvas_effects::lit::Surface>) {
+            for n in nodes {
+                if let Some(height) = n["height"].as_f64().filter(|h| *h > 0.0) {
+                    out.push(deep_canvas_effects::lit::Surface {
+                        rect: rect(n),
+                        radius: n["radius"].as_f64().unwrap_or(0.0) as f32,
+                        height: height as f32,
+                    });
+                }
+                walk(n["children"].as_array().map_or(&[][..], |c| c), out);
+            }
+        }
+        let mut out = Vec::new();
+        if self.lit.is_some() {
+            walk(&self.nodes, &mut out);
+        }
+        out
     }
 
     /// Every rect a particle stops on: each node that draws a fill, by id, and the card's slot.
@@ -268,6 +321,126 @@ thread_local! {
     static ROLES: std::cell::Cell<&'static crate::chrome::Chrome> = std::cell::Cell::new(crate::chrome::chrome(false));
     /// The fixture being built: its view and the rects its particles stop on.
     static BUILDING: RefCell<(Option<String>, Vec<Fill>)> = const { RefCell::new((None, Vec::new())) };
+    static LIT: RefCell<Option<(deep_canvas_marks::look::Lit, f32)>> = const { RefCell::new(None) };
+    static SCALE: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+fn lit_face(n: &Value) -> Option<chrome_fx::Effect> {
+    let height = n["height"].as_f64().filter(|h| *h > 0.0)? as f32;
+    let (look, scale) = LIT.with(|l| l.borrow().clone())?;
+    let fill = color(&n["fill"]).unwrap_or(Rgba {
+        r: 1.,
+        g: 1.,
+        b: 1.,
+        a: 1.,
+    });
+    let material = n["material"]
+        .as_str()
+        .or_else(|| n["fill"].as_str().and_then(|role| look.material(role)))
+        .and_then(crate::lit_chrome::material)
+        .unwrap_or(1);
+    let id = n["id"].as_str().unwrap_or("");
+    Some(crate::lit_chrome::face(crate::lit_chrome::Lighted {
+        name: id,
+        look: &look,
+        scale,
+        surface: deep_canvas_effects::lit::Surface {
+            rect: rect(n),
+            radius: n["radius"].as_f64().unwrap_or(0.0) as f32,
+            height,
+        },
+        fill,
+        material,
+        ink: ROLES.with(|r| r.get()).ink_secondary,
+        floor: chrome_fx::INK_FLOORS.0,
+    }))
+}
+
+thread_local! {
+    static SCENES: RefCell<std::collections::BTreeMap<(String, u32), std::sync::Arc<RenderImage>>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+#[cfg(target_os = "macos")]
+fn scene_image(n: &Value, scale: f32) -> Option<std::sync::Arc<RenderImage>> {
+    let doc = n["scene"]["doc"].as_str()?;
+    let [_, _, w, h] = rect(n);
+    let size = [(w * scale).round() as u32, (h * scale).round() as u32];
+    let key = (format!("{doc}#{}", n["scene"]["look"]), scale.to_bits());
+    if let Some(image) = SCENES.with(|s| s.borrow().get(&key).cloned()) {
+        return Some(image);
+    }
+    let mut rgba =
+        match crate::chrome_scene::render(std::path::Path::new(doc), &n["scene"]["look"], size) {
+            Ok(rgba) => rgba,
+            Err(why) => {
+                eprintln!("deep-app: chrome fixture: the scene in {}: {why}", n["id"]);
+                return None;
+            }
+        };
+    for p in rgba.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+    }
+    let image = std::sync::Arc::new(RenderImage::new([image::Frame::new(rgba)]));
+    SCENES.with(|s| s.borrow_mut().insert(key, image.clone()));
+    Some(image)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn scene_image(_: &Value, _: f32) -> Option<std::sync::Arc<RenderImage>> {
+    None
+}
+
+fn scene_slot(n: &Value) -> Option<AnyElement> {
+    let scale = SCALE.with(std::cell::Cell::get)?;
+    let image = scene_image(n, scale)?;
+    let radius = px(n["radius"].as_f64().unwrap_or(0.0) as f32);
+    Some(
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                if let Err(why) =
+                    window.paint_image(bounds, bounds, Corners::all(radius), image, 0, false)
+                {
+                    eprintln!("deep-app: chrome fixture: a scene slot didn't paint: {why}");
+                }
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element(),
+    )
+}
+
+fn bitmap_shadow(n: &Value) -> Vec<BoxShadow> {
+    let Some(height) = n["height"].as_f64().filter(|h| *h > 0.0) else {
+        return Vec::new();
+    };
+    let Some((look, _)) = LIT.with(|l| l.borrow().clone()) else {
+        return Vec::new();
+    };
+    let key = look.lamps.iter().find_map(|l| match l {
+        deep_canvas_marks::look::Lamp::Distant {
+            direction, spread, ..
+        } => Some((*direction, *spread)),
+        deep_canvas_marks::look::Lamp::Pointer { .. } => None,
+    });
+    let Some(([dx, dy, dz], spread)) = key else {
+        return Vec::new();
+    };
+    let shift = |d: f64| (-d * height / dz) as f32;
+    vec![BoxShadow {
+        color: Hsla {
+            h: 0.,
+            s: 0.,
+            l: 0.,
+            a: (1.0 - look.ambient) as f32,
+        },
+        offset: point(px(shift(dx)), px(shift(dy))),
+        blur_radius: px((height * spread.to_radians().tan()) as f32),
+        spread_radius: px(0.),
+        inset: false,
+    }]
 }
 
 fn effect(n: &Value, up: &[String]) -> Option<Effect> {
@@ -374,7 +547,14 @@ fn node(n: &Value, parent: [f32; 2], up: &[String]) -> AnyElement {
         } else {
             Vec::new()
         };
-    let (first, last) = match effect(n, up) {
+    let face = lit_face(n);
+    let lit = face.is_some();
+    let shadows = if lit && planted("blurred_bitmap_shadow") {
+        bitmap_shadow(n)
+    } else {
+        Vec::new()
+    };
+    let (first, last) = match face.or_else(|| effect(n, up)) {
         Some(effect) => {
             let (first, last) = chrome_fx::slots(effect);
             (Some(first), last)
@@ -382,6 +562,7 @@ fn node(n: &Value, parent: [f32; 2], up: &[String]) -> AnyElement {
         None => (None, None),
     };
     let fill = match &n["fill"] {
+        _ if lit => None,
         Value::Null => None,
         Value::Object(o) => o.get("gradient").and_then(|g| {
             let g = g.as_array()?;
@@ -445,10 +626,16 @@ fn node(n: &Value, parent: [f32; 2], up: &[String]) -> AnyElement {
         .h(px(h))
         .children(first)
         .children(fill)
+        .children(scene_slot(n))
         .children(text)
         .children(children)
         .children(last)
         .children(dropped);
+    let element = if shadows.is_empty() {
+        element
+    } else {
+        element.rounded(radius).shadow(shadows)
+    };
     let element = match n["layer"].as_object() {
         Some(l) => {
             let radii = floats::<4>(&n["layer"]["radii"], "radii")
@@ -480,7 +667,16 @@ fn node(n: &Value, parent: [f32; 2], up: &[String]) -> AnyElement {
 
 impl Render for ChromeView {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        RENDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ROLES.with(|r| r.set(crate::chrome::of(window)));
+        LIT.with(|l| {
+            *l.borrow_mut() = self
+                .fixture
+                .lit
+                .clone()
+                .map(|lit| (lit, window.scale_factor()))
+        });
+        SCALE.with(|s| s.set(Some(window.scale_factor())));
         BUILDING.with(|b| *b.borrow_mut() = (self.fixture.view.clone(), self.fixture.fills()));
         chrome_fx::set_readings(self.fixture.readings.clone());
         chrome_fx::begin_frame();
@@ -490,13 +686,115 @@ impl Render for ChromeView {
             b: 1.,
             a: 1.,
         });
+        let surfaces = self.fixture.surfaces();
+        let ground = self
+            .fixture
+            .lit
+            .as_ref()
+            .filter(|_| !surfaces.is_empty() && !planted("blurred_bitmap_shadow"))
+            .map(|look| {
+                let effect = crate::lit_chrome::ground(
+                    "lit-ground",
+                    look,
+                    window.scale_factor(),
+                    background,
+                    &surfaces,
+                );
+                div()
+                    .absolute()
+                    .size_full()
+                    .child(chrome_fx::slots(effect).0)
+            });
+        let scale = window.scale_factor();
+        let load = self
+            .fixture
+            .lit
+            .as_ref()
+            .filter(|_| planted("gpu_load"))
+            .map(|look| {
+                let busy: Vec<deep_canvas_effects::lit::Surface> = (0
+                    ..deep_canvas_effects::lit::SURFACES)
+                    .map(|i| deep_canvas_effects::lit::Surface {
+                        rect: [i as f32 * 4.0, 0.0, 2.0, 2.0],
+                        radius: 1.0,
+                        height: 64.0,
+                    })
+                    .collect();
+                (0..GPU_LOAD_PASSES).map(move |i| {
+                    let effect = crate::lit_chrome::ground(
+                        &format!("planted-load-{i}"),
+                        look,
+                        scale,
+                        background,
+                        &busy,
+                    );
+                    div()
+                        .absolute()
+                        .size_full()
+                        .child(chrome_fx::slots(effect).0)
+                })
+            })
+            .into_iter()
+            .flatten();
         div()
             .size_full()
             .relative()
             .bg(background)
             .child(chrome_fx::guards())
+            .children(load)
+            .children(ground)
             .children(self.fixture.nodes.iter().map(|n| node(n, [0., 0.], &[])))
             .child(chrome_fx::embers())
+    }
+}
+
+pub struct LitFrame {
+    pub chrome: Entity<ChromeView>,
+}
+
+impl LitFrame {
+    pub fn new(fixture: Fixture, cx: &mut App) -> Entity<LitFrame> {
+        let chrome = cx.new(|_| ChromeView { fixture });
+        cx.new(|_| LitFrame { chrome })
+    }
+}
+
+impl Render for LitFrame {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let me = cx.entity_id();
+        let chrome = self.chrome.entity_id();
+        let mut style = StyleRefinement::default();
+        style.size.width = Some(relative(1.).into());
+        style.size.height = Some(relative(1.).into());
+        let moved = move |at: Option<[f32; 2]>, cx: &mut App| {
+            crate::lit_chrome::set_pointer(at);
+            cx.notify(me);
+            if planted("rebuilds_on_move") {
+                cx.notify(chrome);
+            }
+        };
+        div()
+            .size_full()
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Bubble {
+                                moved(Some([f32::from(e.position.x), f32::from(e.position.y)]), cx);
+                            }
+                        });
+                        window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Bubble {
+                                moved(None, cx);
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_0(),
+            )
+            .child(self.chrome.clone().cached(style))
     }
 }
 
@@ -521,13 +819,17 @@ pub enum Live {
     Frames(u64),
     /// Counts the frames presented in that many seconds after the first once the window shows (#1436).
     AfterFirst(f64),
+    PointerLeaves(f64),
+    Sweep(u64),
+    Record(std::path::PathBuf),
+    ColorCheck(std::path::PathBuf, crate::lit_live::Display),
 }
 
 #[cfg(target_os = "macos")]
 pub use live::run;
 
 #[cfg(target_os = "macos")]
-mod live {
+pub(crate) mod live {
     use std::cell::Cell;
     use std::time::{Duration, Instant};
 
@@ -556,7 +858,7 @@ mod live {
     }
 
     /// This thread's CPU time, in ms.
-    fn thread_cpu_ms() -> f64 {
+    pub(crate) fn thread_cpu_ms() -> f64 {
         // SAFETY: a zeroed timespec for clock_gettime to fill.
         let mut t: libc::timespec = unsafe { std::mem::zeroed() };
         unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
@@ -574,6 +876,14 @@ mod live {
     pub fn run(fixture: Fixture, live: Live, cx: &mut App) {
         apply_plants();
         let [w, h] = fixture.window;
+        let lit_mode = matches!(
+            live,
+            Live::PointerLeaves(_) | Live::Sweep(_) | Live::Record(_) | Live::ColorCheck(..)
+        );
+        let display = match &live {
+            Live::ColorCheck(_, want) => crate::lit_live::display_for(cx, *want),
+            _ => None,
+        };
         // Above every other window, so the platform reports it visible and hands out drawables.
         let options = WindowOptions {
             // At a whole point, so the drawable is the window's size in device px exactly.
@@ -584,13 +894,14 @@ mod live {
             kind: WindowKind::PopUp,
             // The after-first count is of what the app draws by itself, so its window never takes the keyboard: on a
             // shared desktop, another app taking it back redraws the window (#1436). It's shown below, once it can't.
-            focus: !matches!(live, Live::AfterFirst(_)),
-            show: !matches!(live, Live::AfterFirst(_)),
+            focus: !matches!(live, Live::AfterFirst(_)) && !lit_mode,
+            show: !matches!(live, Live::AfterFirst(_)) && !lit_mode,
+            display_id: display,
             ..Default::default()
         };
         let counting = !options.focus;
-        let view = fixture.clone();
-        open_window(options, cx, move |window, cx| {
+        let lit = fixture.lit.is_some();
+        let setup = move |window: &mut Window, cx: &mut App| {
             if counting {
                 // Nor does it take the pointer: a click or a drag passing over it would redraw it too.
                 if let Some(native) = window_view(window).window() {
@@ -601,29 +912,51 @@ mod live {
                 }
             }
             fixture.present_card(window, cx);
+            let view = fixture.clone();
             visible(window, 0, move |window, cx| match live {
                 Live::AfterFirst(seconds) => {
                     after_first(window, cx, fixture, seconds, Instant::now())
                 }
                 live => settle(window, cx, 0, fixture, live),
             });
-            cx.new(|cx| {
-                if counting {
-                    // GPUI redraws the window when AppKit tells it its screen, which can land after the window shows;
-                    // the window can't move, resize or take the keyboard, so nothing else changes its bounds.
-                    cx.observe_window_bounds(window, |_, _, _| SCREENED.set(true))
-                        .detach();
-                }
-                ChromeView { fixture: view }
+            view
+        };
+        let opened = if lit {
+            open_window(options, cx, move |window, cx| {
+                let view = setup(window, cx);
+                cx.new(|cx| {
+                    screened(counting, window, cx);
+                    let chrome = cx.new(|_| ChromeView { fixture: view });
+                    super::LitFrame { chrome }
+                })
             })
-        })
-        .expect("open the window");
+            .map(|_| ())
+        } else {
+            open_window(options, cx, move |window, cx| {
+                let view = setup(window, cx);
+                cx.new(|cx| {
+                    screened(counting, window, cx);
+                    ChromeView { fixture: view }
+                })
+            })
+            .map(|_| ())
+        };
+        opened.expect("open the window");
         if !counting {
             cx.activate(true);
         }
     }
 
-    fn window_view(window: &Window) -> &NSView {
+    // GPUI redraws the window when AppKit tells it its screen, which can land after the window shows;
+    // the window can't move, resize or take the keyboard, so nothing else changes its bounds.
+    fn screened<V: 'static>(counting: bool, window: &mut Window, cx: &mut Context<V>) {
+        if counting {
+            cx.observe_window_bounds(window, |_, _, _| SCREENED.set(true))
+                .detach();
+        }
+    }
+
+    pub(crate) fn window_view(window: &Window) -> &NSView {
         let handle = HasWindowHandle::window_handle(window).expect("the window's handle");
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
             panic!("an AppKit window");
@@ -776,6 +1109,12 @@ mod live {
                 frame(window, 1, n, start, Vec::new(), scale);
             }
             Live::AfterFirst(seconds) => after_first(window, cx, fixture, seconds, Instant::now()),
+            Live::PointerLeaves(seconds) => {
+                crate::lit_live::pointer_leaves(window, cx, &fixture, seconds)
+            }
+            Live::Sweep(n) => crate::lit_live::sweep(window, cx, &fixture, n),
+            Live::Record(dir) => crate::lit_live::record(window, cx, &fixture, dir),
+            Live::ColorCheck(dir, _) => crate::lit_live::color_check(window, cx, dir),
         }
     }
 
@@ -812,7 +1151,7 @@ mod live {
         });
     }
 
-    fn read_back(
+    pub(crate) fn read_back(
         window: &mut Window,
         tries: u32,
         done: impl FnOnce(Option<image::RgbaImage>, &mut App) + 'static,

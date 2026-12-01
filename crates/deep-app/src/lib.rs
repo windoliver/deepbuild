@@ -29,6 +29,10 @@ pub mod chrome;
 pub mod chrome_fixture;
 pub mod chrome_fx;
 pub mod chrome_gallery;
+#[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
+pub mod chrome_record;
+#[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
+pub mod chrome_scene;
 pub mod codes;
 pub mod commands;
 pub mod confirm;
@@ -62,6 +66,9 @@ mod keystore;
 pub mod kinds;
 mod lines;
 pub mod list;
+pub mod lit_chrome;
+#[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
+pub mod lit_live;
 pub mod notice;
 pub mod notify;
 pub mod open;
