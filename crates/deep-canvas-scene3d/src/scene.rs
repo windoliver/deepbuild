@@ -911,9 +911,7 @@ pub struct Scene {
     pub fragments: [u64; 2],
     /// #149: each item's paint at t, under a drawing look: what its drawn fills and lines read.
     pub painted: BTreeMap<String, Value>,
-    /// The IES tables its lights read, each an atlas layer (#446).
     pub distributions: Vec<Arc<crate::ies::Distribution>>,
-    /// The light policy's shadow fields (#446).
     pub shadowing: crate::light::Shadowing,
     /// Under samples per frame, the angle this sample turns a soft shadow's disk by (#446).
     pub sample_turn: Option<f64>,
