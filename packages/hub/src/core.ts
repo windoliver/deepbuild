@@ -1412,7 +1412,7 @@ export class Core {
       this.hookCheckDue = 0;
     }
     // A session on a version its facts don't cover is recorded unverified, with one reading naming the version.
-    if (!meta.version && meta.transcript) {
+    if (!meta.version && meta.watchOnly !== false && meta.transcript) {
       const version = versionOf(meta.transcript);
       if (version) Object.assign(meta, { version, ...(coveredBy(meta.agent, version) ? {} : { watchOnly: true }) });
     }
