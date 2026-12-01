@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { openTrust, parseClaimLine, ulid, type ClaimLine, type Connection, type RecordStore } from '@deepbuild/record';
+import { openTrust, parseClaimLine, PERSONAL_READER, ulid, type ClaimLine, type Connection, type RecordStore } from '@deepbuild/record';
 
 /** How a claim was known, strongest first. */
 export type Known = 'you' | 'decision' | 'repo' | 'inferred' | 'outside';
@@ -112,6 +112,8 @@ type Kept = Source & { role?: string; hash?: string };
 interface Checked { known: Known; kept: Kept; evidence: { at: string; quote: string }[] }
 /** A claim in force (wiki_claims), with the change that holds it. */
 interface Row { id: string; target: string; page: string; scope: string; state: string; diff: string; handle: string; evidence: string }
+const PERSONAL = /^(you|person:.+)$/;
+const INFERRED = ' (inferred from your own sessions)';
 const closingOf = (n: number, inferred: number, outside: number): string =>
   `Of these ${n} claims, ${inferred} were inferred by an agent, ${outside} rest on outside content and 0 are drifted; none of it is a check result.`;
 const render = (text: string, record: Record<string, unknown>): string =>
@@ -166,7 +168,7 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
   async function apply(connection: Connection, change: { target: string; diff: string; evidence: { at: string; quote: string }[]; scope: string; applied_by: string; supersedes: string | null }): Promise<{ id: string; refused?: string }> {
     const ts = now();
     const id = ulid(ts);
-    await record.append(connection, { v: 1, id, kind: 'learn.applied', ts, data: { layer: 'learned', ...change, replay: null } });
+    await record.append(connection, { v: PERSONAL.test(change.scope) ? 2 : 1, id, kind: 'learn.applied', ts, data: { layer: 'learned', ...change, replay: null } });
     const [row] = (await record.raw(`SELECT state, reason FROM learned_layer WHERE id = ?`, [id])) as { state: string; reason: string | null }[];
     return row?.state === 'applied' ? { id } : { id, refused: row?.reason ?? `the record kept ${change.target} out of force` };
   }
@@ -188,6 +190,18 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
     return keys.length > 0 && ((await record.raw(`SELECT 1 FROM decisions WHERE state = 'active' AND key IN (${keys.map(() => '?').join(', ')})`, keys)) as unknown[]).length > 0;
   }
 
+  async function readersOf(checked: readonly Checked[]): Promise<string[]> {
+    const readers = new Set<string>();
+    for (const s of checked) {
+      const session = 'at' in s.kept ? /^session:([0-9A-Za-z]+)#/.exec(s.kept.at)?.[1] : undefined;
+      if (!session) return [];
+      const [row] = (await record.raw(PERSONAL_READER, [session, session, session])) as { scope: string }[];
+      if (!row) return [];
+      readers.add(row.scope);
+    }
+    return [...readers];
+  }
+
   async function learnOne(c: Candidate): Promise<string | undefined> {
     const claim = `wiki:${c.page}#${c.id}`;
     if (!PAGE.test(c.page) || !ID.test(c.id)) return `${claim} isn't a page and claim ID a handle can name`;
@@ -202,6 +216,8 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
       if (typeof held === 'string') return held;
       checked.push(held);
     }
+    const readers = c.scope.startsWith('repo:') ? await readersOf(checked) : [];
+    if (readers.length) c = { ...c, scope: readers[0]! };
     const text = withoutQueries(c.text.replace(/\s+/g, ' ').trim());
     let known = checked.map((s) => s.known).sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b))[0]!;
     // Each exact key the claim states is in one of its quotes, or the claim is inferred, whatever its sources.
@@ -217,8 +233,11 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
     if (made.refused) return made.refused;
     // The repo's page goes into its start slice, but never a claim resting only on outside content.
     const repo = /^repos\/([0-9A-Za-z]+)$/.exec(c.page)?.[1];
-    if (repo && known !== 'outside') {
-      const was = old?.target.startsWith(`wiki:${c.page}#`) ? parseClaimLine(old.diff.slice(2))?.text : undefined;
+    if (repo && known !== 'outside' && readers.length) {
+      for (const reader of readers) await apply(CORE, { target: `slice:${c.page}`, diff: `+ ${text}${INFERRED}`, evidence, scope: reader, applied_by, supersedes: null });
+    } else if (repo && known !== 'outside') {
+      const held = old?.target.startsWith(`wiki:${c.page}#`) ? parseClaimLine(old.diff.slice(2))?.text : undefined;
+      const was = held !== undefined && PERSONAL.test(old!.scope) ? `${held}${INFERRED}` : held;
       await apply(CORE, { target: `slice:${c.page}`, diff: [...(was ? [`- ${was}`] : []), `+ ${text}`].join('\n'), evidence, scope: c.scope === 'all' ? `repo:${repo}` : c.scope, applied_by, supersedes: null });
     }
     return undefined;
@@ -246,6 +265,7 @@ export async function openWiki(o: WikiOptions): Promise<Wiki> {
     for (const row of await inForce()) {
       const parsed = parseClaimLine(row.diff.slice(2));
       if (!parsed) continue;
+      if (PERSONAL.test(row.scope)) continue;
       // A contradicted claim stays on its page, marked superseded, rather than deleted, with what replaced it.
       const by = row.state === 'superseded' ? replaced.get(row.handle) : undefined;
       (pages.get(row.page) ?? pages.set(row.page, []).get(row.page)!).push(row.state === 'superseded' ? render(parsed.text, { ...parsed.record, state: 'superseded', ...(by && by.claim !== row.target ? { superseded_by: by } : {}) }) : row.diff.slice(2));

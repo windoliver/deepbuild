@@ -96,7 +96,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // Setup reads your history into the wiki (#356), and records the steps it took (#1100).
   ['wiki.build', ['cli']], ['setup.report', ['cli']],
   // Every agent's memory: the ranked list, and your keep or remove of a lesson (#111).
-  ['memory.list', ['cli']], ['memory.act', ['cli']],
+  ['memory.list', ['cli', 'person']], ['memory.act', ['cli']],
   // The rules page (#344): written from your rule files, a scope's reach before you save it, who a rule reached, a session's set.
   ['rules.sync', ['app', 'cli']], ['rules.reach', ['app', 'cli']], ['rules.credit', ['app', 'cli']], ['session.rules', ['app', 'cli']],
   // The blind acceptance job (#1328).

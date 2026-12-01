@@ -11225,6 +11225,52 @@ export interface LearnApplied {
   evidence?: Array<string>;
 }
 
+export type LearnAppliedV2Evidence = Array<{
+  at: string;
+  quote: string;
+}>;
+
+export type LearnAppliedV2Replay = {
+  tasks: number;
+  regressions: number;
+} | null;
+
+export type LearnAppliedV2Supersedes = string | null;
+
+/** learn.applied@2 */
+export interface LearnAppliedV2 {
+  v: 2;
+  id: string;
+  kind: "learn.applied";
+  subject?: string;
+  writer: "app" | "cli" | "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    layer: "learned";
+    target: string;
+    diff: string;
+    evidence: LearnAppliedV2Evidence;
+    scope: string;
+    replay: LearnAppliedV2Replay;
+    applied_by: string;
+    supersedes: LearnAppliedV2Supersedes;
+  } | {
+    layer: "base";
+    target: string;
+    diff: string;
+    evidence: LearnAppliedV2Evidence;
+    scope: string;
+    replay: LearnAppliedV2Replay;
+    applied_by: string;
+    supersedes: LearnAppliedV2Supersedes;
+  };
+  evidence?: Array<string>;
+}
+
 export type LearnProposedEvidence = Array<{
   at: string;
   quote: string;

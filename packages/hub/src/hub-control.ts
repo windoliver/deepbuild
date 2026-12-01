@@ -40,7 +40,7 @@ import { Staging } from './staging.js';
 import { creditOf, reachOf as ruleReach, reachSince } from './rules.js';
 
 import { type Root } from './paths.js';
-import { People, personOf } from './people.js';
+import { OWNER, People, personOf } from './people.js';
 
 import type { WikiBuild, KnowledgeProvider } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
@@ -328,7 +328,11 @@ export class HubControl {
         await syncRejected(this.options.services.raw, this.options.services.root.dir);
         return built;
       }
-      case 'memory.list': return { lessons: await this.options.memory().lessons(), rejected: await rejectedDirections(this.options.services.raw) };
+      case 'memory.list': {
+        const person = personOf(context.role) ?? OWNER;
+        const reads = (scope: string): boolean => (person === OWNER ? !scope.startsWith('person:') : scope === `person:${person}` || (scope.startsWith('repo:') && this.options.services.people.projects(person).has(scope.slice(5))));
+        return { lessons: (await this.options.memory().lessons()).filter((l) => reads(l.scope)), rejected: (await rejectedDirections(this.options.services.raw)).filter((r) => reads(r.scope)) };
+      }
       case 'memory.act': return this.options.memory().memoryAct(params, context);
       // The rules page (#344): written, a scope's reach over the last 30 days, the sessions a rule was given to, a session's set.
       // Behind every hook already received or spooled, so a session that just started is a repo the page reads.
