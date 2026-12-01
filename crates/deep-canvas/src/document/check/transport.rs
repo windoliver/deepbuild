@@ -30,7 +30,7 @@ const WORDS: &[(&str, &[&str])] = &[
 ];
 
 pub(super) fn check_transport(doc: &Value, issues: &mut Vec<Issue>) {
-    let Some(given) = member(doc, "transport") else {
+    let Some(given) = member(doc, "transport").filter(|t| !t.is_null()) else {
         return;
     };
     let Some(members) = given.as_object() else {

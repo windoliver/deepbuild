@@ -19,8 +19,18 @@ const LISTED: &[&str] = &[
     "rebuild_ms",
 ];
 
+const WHOLE: &[&str] = &[
+    "items",
+    "instances",
+    "vertices",
+    "insets",
+    "lights",
+    "puffs",
+    "voices",
+];
+
 pub(super) fn check_budget(doc: &Value, sealed: &Sealed, issues: &mut Vec<Issue>) {
-    let Some(given) = member(doc, "budget") else {
+    let Some(given) = member(doc, "budget").filter(|b| !b.is_null()) else {
         return;
     };
     let read: Vec<&str> = CORE
@@ -68,6 +78,15 @@ fn members(path: &str, inside: &str, given: &Value, read: &[&str], issues: &mut 
                     value.clone(),
                     "a cap is a number",
                 ));
+            } else if WHOLE.contains(&name.as_str())
+                && !value.as_u64().is_some_and(|n| n <= u64::from(u32::MAX))
+            {
+                issues.push(Issue::envelope(
+                    "out_of_range",
+                    at,
+                    value.clone(),
+                    "a count is a whole number from 0 to 2^32 - 1",
+                ));
             }
         } else if read.iter().any(|r| r.starts_with(&nested)) {
             members(&at, &nested, value, read, issues);
@@ -94,14 +113,6 @@ pub(super) fn lights_check(lowered: &Value, issues: &mut Vec<Issue>) {
         return;
     };
     let Some(cap) = given.as_u64() else {
-        if given.is_number() {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                "budget/lights".into(),
-                given.clone(),
-                "not a whole number at or above 0",
-            ));
-        }
         return;
     };
     let lights: Vec<String> = member(lowered, "items")
