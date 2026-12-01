@@ -583,7 +583,7 @@ fn update_of(reply: &Value) -> Option<Update> {
                 None => Update::Tree(tree),
                 Some(kind) => Update::Failed(refusal(&kind)),
             },
-            Err(error) => Update::Failed(unknown_kind(text).map_or(error, |kind| refusal(kind))),
+            Err(error) => Update::Failed(unknown_kind(text).map_or(error, refusal)),
         });
     }
     sent.get("error").map(|error| {
