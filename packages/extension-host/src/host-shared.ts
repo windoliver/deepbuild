@@ -64,6 +64,15 @@ export class Overran extends Error {}
 export async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
   return stretchable(ms, what, work).done;
 }
+export function withinClock<T>(now: () => number, ms: number, what: string, work: Promise<T>): Promise<T> {
+  const end = now() + ms;
+  let settled = false;
+  const late = new Promise<never>((_, reject) => {
+    const look = (): void => { if (!settled) { if (now() >= end) reject(new Overran(`${what} took longer than ${ms} ms`)); else after(Math.min(100, end - now()), look); } };
+    look();
+  });
+  return Promise.race([work, late]).finally(() => { settled = true; });
+}
 /** A running model job can extend its enclosing action's deadline. */
 export function stretchable<T>(ms: number, what: string, work: Promise<T>): { done: Promise<T>; until: (ms: number) => void } {
   let disarm = (): void => undefined;

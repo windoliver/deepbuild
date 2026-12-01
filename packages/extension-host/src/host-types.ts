@@ -104,6 +104,7 @@ export interface Ext {
   hubBound: boolean;
   /** The sources it registered, by name, as declared (#364); their functions stay with the package. */
   sources: Map<string, Declared>;
+  calling: number;
   /** Its views, each with the reading handles it binds (#262). */
   views: Map<string, string[]>;
   /** Each view's ⌘K commands (#67), as the app shows them while you're in its project. */
