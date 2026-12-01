@@ -818,7 +818,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_scrolled_region_moves_its_rows_in_the_app(cx: &mut TestAppContext) {
-        let rows: String = (0..10).map(|_| "    div .h[Number(50.0)]\n").collect();
+        let rows: String = (0..10).map(|_| "    div .h[Number(50.0)] .min_h[Number(50.0)]\n").collect();
         let tree = format!("v_flex .size_full\n  v_flex .h[Number(100.0)] :id[Str(\"rows\")] :overflow_y_scroll[]\n{rows}");
         let (window, _) = shown(cx, &tree);
         let laid = bounds(cx, window);
