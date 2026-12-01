@@ -13,3 +13,9 @@
   - `CAPTURING` is set once a capture starts, so the watch never ends a run that is writing its tree.
 - A window not yet at the reference size, as after a display change, is waited for too.
 - The tree is written whole or not at all: to a `.partial` file beside it, then renamed over it.
+
+## Mac rounds r4 and r5
+
+- `mac-r4-858be136d/`: r4 at 858be136d (2026-11-29 PST). Plain PASS; hide-show and kept-hidden INCONCLUSIVE, no try counted (the hide came after the file). See its `RESULT.txt` and `RULE.txt`.
+- `mac-r5-11b1ca39c/`: r5 at 11b1ca39c (2026-11-30 PST), rule fixed before the run (`RULE.txt`). Step VALID; hide-show and kept-hidden INCONCLUSIVE, no try counted in 3 each (a deep-live window was on screen for 0.07-0.16 s right after the first hide in every try). See its `RESULT.txt`.
+- Captures: every deep-live and replica capture of a round was byte-identical, so each folder keeps one and lists all of them in `captures.sha256` (the hashes of the files as the Mac wrote them).

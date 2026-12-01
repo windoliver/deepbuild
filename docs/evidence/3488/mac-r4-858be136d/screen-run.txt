@@ -1,0 +1,3 @@
+~/mac-runs/run-3488-r4-screen.sh: line 20: 97648 Terminated: 15          ( prev=$(idle); while kill -0 $ME 2> /dev/null; do
+    sleep 1; c=$(idle); echo "$(date +%T) $c" >> "$O/idle.txt"; [ -n "$c" ] && [ -n "$prev" ] && [ "$c" -lt "$prev" ] && [ ! -f "$O/idle-reset" ] && echo "HID idle reset at $(date +%T) ($prev ms to $c ms)" > "$O/idle-reset"; prev=$c;
+done )
