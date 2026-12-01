@@ -1,0 +1,311 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  begin, continuedOf, endAgents, events, freePort, hook, inbox, listen, MINUTE, networkStop, newSession, rpc, SECOND, sessionRows, sleep, stopOf, stoppedSession, tasks, typedTurn, until, waiter, wakeTurn,
+  withHub, writeClaudeEnv, type Ev, type Hub, type Listener, type Obj, type Session,
+} from '../85/hub/helpers.ts';
+
+const TAG = '#85.0fa0b6d4';
+const OFFLINE_TAG = '#1531.d143aa65';
+const RAISED = 15 * SECOND;
+const TRY_EVERY = 5 * SECOND;
+const NEXT_TRY = TRY_EVERY + 2 * SECOND;
+const RESUME = 30 * SECOND;
+const SETTLE = 7 * SECOND;
+const hostOf = (port: number) => `127.0.0.1:${port}`;
+const baseUrl = (port: number) => `http://${hostOf(port)}`;
+
+function asksRaisedFor(hub: Hub, sessions: Session[], host: string): Obj[] {
+  const names = (e: Ev) => {
+    const text = JSON.stringify(e.data);
+    return sessions.some((s) => e.session === s.id || text.includes(s.id) || text.includes(s.id.replaceAll('-', ''))) || text.includes(host) || /network|offline|reconnect/i.test(text);
+  };
+  return events(hub, 'ask.created').filter(names).map((e) => ({ ask: `ask:${e.id}`, kind: e.data.kind, question: e.data.question, owner: e.data.owner }));
+}
+
+async function rowWords(hub: Hub, s: Session): Promise<string> {
+  const listed = ((await rpc(hub, 'rows.read')).rows as Obj[]).filter((r) => r.session === s.id);
+  const own = (await sessionRows(hub)).filter((r) => r.id === s.id);
+  return JSON.stringify([...listed, ...own]);
+}
+
+async function expectRowOffline(hub: Hub, s: Session): Promise<void> {
+  const offline = await until(async () => /offline/i.test(await rowWords(hub, s)), RAISED);
+  expect(offline, `the session's row reads offline: ${await rowWords(hub, s)}`).toBe(true);
+}
+
+async function expectNoAsk(hub: Hub, sessions: Session[], host: string): Promise<void> {
+  expect(asksRaisedFor(hub, sessions, host), 'an offline Mac raises no ask').toEqual([]);
+  expect((await inbox(hub)).filter((r) => sessions.some((s) => JSON.stringify(r).includes(s.id)) || /network|offline|reconnect/i.test(JSON.stringify(r))), 'and nothing about it is in Needs you').toEqual([]);
+}
+
+const failedTurns = (hub: Hub, s: Session) => events(hub, 'agent.stop', s.id).filter((e) => e.data.outcome === 'failed').length;
+
+async function allContinuedOnce(hub: Hub, sessions: Session[], from: number): Promise<void> {
+  for (const s of sessions) {
+    const continued = await until(() => continuedOf(hub, s)[0], Math.max(1, from + RESUME - Date.now()));
+    expect(continued, 'the session carries on by itself once the network is back').toBeDefined();
+    expect(continued!.ts - from, 'within 30 s of the try that reached the host').toBeLessThanOrEqual(RESUME);
+  }
+}
+
+function standIn(hub: Hub, s: Session, online: () => boolean): { wakes: Obj[]; end: () => void } {
+  const wakes: Obj[] = [];
+  let ended = false;
+  let current: { end: () => void } | undefined;
+  const next = (): void => {
+    if (ended) return;
+    const wait = waiter(hub, s.id);
+    current = wait;
+    void wait.woken.then(async (woken) => {
+      if (ended || typeof woken?.text !== 'string') return;
+      wakes.push(woken);
+      const turn = await wakeTurn(hub, s, woken.text);
+      if (online()) await hook(hub, s, 'Stop', { prompt_id: turn, stop_hook_active: false, last_assistant_message: 'Done.' });
+      else await networkStop(hub, s, turn);
+      await sleep(300);
+      next();
+    }).catch(() => undefined);
+  };
+  next();
+  return { wakes, end: () => { ended = true; current?.end(); } };
+}
+
+interface Plant { spendWhileOffline?: boolean }
+
+async function offlineForTenMinutes(plant: Plant = {}): Promise<void> {
+  const port = await freePort();
+  let listener: Listener | undefined;
+  try {
+    await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(port) }), async (hub) => {
+      const at = Date.now() - 9 * MINUTE;
+      const s = newSession(hub, 'folder-a');
+      const first = await begin(hub, s, at - 10 * SECOND);
+      await hook(hub, s, 'Stop', { prompt_id: first, stop_hook_active: false, last_assistant_message: 'Done.' }, at - 8 * SECOND);
+      await sleep(300);
+      const agent = standIn(hub, s, () => listener !== undefined);
+      await sleep(300);
+      try {
+        await networkStop(hub, s, await typedTurn(hub, s, 'run them again', at - SECOND), at);
+        expect(await stopOf(hub, s), 'the stop is recorded').toBeDefined();
+        await sleep(SETTLE);
+        await expectNoAsk(hub, [s], hostOf(port));
+        await expectRowOffline(hub, s);
+        const atStop = failedTurns(hub, s);
+        expect(atStop, 'the stop is one turn that ended failed').toBe(1);
+        if (plant.spendWhileOffline) await networkStop(hub, s, await wakeTurn(hub, s, 'Continue from where you left off.'));
+        await sleep(Math.max(0, at + 10 * MINUTE + 5 * SECOND - Date.now()));
+        expect(Date.now() - at, 'the network has been off for over 10 minutes since the stop').toBeGreaterThan(10 * MINUTE);
+        await expectNoAsk(hub, [s], hostOf(port));
+        await expectRowOffline(hub, s);
+        expect(continuedOf(hub, s), 'no continue while the network is off').toEqual([]);
+        expect(agent.wakes, 'and nothing wakes the session').toEqual([]);
+        const returning = failedTurns(hub, s);
+        expect(returning, `the attempt count is unchanged when the network returns: ${returning} turns ended failed, against ${atStop} at the stop`).toBe(atStop);
+
+        listener = await listen(port);
+        const opened = listener;
+        const tried = await until(() => opened.connections[0], NEXT_TRY);
+        expect(tried, 'the hub tries the same host every 5 s').toBeDefined();
+        await allContinuedOnce(hub, [s], tried!);
+        const woken = await until(() => agent.wakes[0], 10 * SECOND);
+        expect(woken?.session, 'the waiter wakes its session with nothing typed').toBe(s.id);
+        await sleep(SETTLE);
+        expect(continuedOf(hub, s).length, 'it continues once').toBe(1);
+        expect(agent.wakes.length, 'and is woken once').toBe(1);
+        expect(failedTurns(hub, s), `the attempt count is unchanged after the network returns: ${failedTurns(hub, s)} turns ended failed, against ${atStop} at the stop`).toBe(atStop);
+        expect(opened.bytes(), 'the try carries nothing').toBe(0);
+        await expectNoAsk(hub, [s], hostOf(port));
+        expect(events(hub, 'ask.answered'), 'nothing typed').toEqual([]);
+      } finally {
+        agent.end();
+      }
+    });
+  } finally {
+    await listener?.close();
+  }
+}
+
+afterEach(() => endAgents());
+
+describe('an offline Mac waits with no ask, on the real hub', () => {
+  it(`${TAG} sessions in different folders stopped by an unreachable host wait with no ask, their rows reading offline, and each carries on once by itself when a real connection succeeds`, async () => {
+    const port = await freePort();
+    let listener: Listener | undefined;
+    try {
+      await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(port) }), async (hub) => {
+        const a = newSession(hub, 'folder-a');
+        const first = await begin(hub, a);
+        await hook(hub, a, 'Stop', { prompt_id: first, stop_hook_active: false, last_assistant_message: 'Done.' });
+        await sleep(300);
+        const wait = waiter(hub, a.id);
+        await sleep(300);
+        let wake: unknown;
+        void wait.woken.then((v) => { wake = v; });
+        await networkStop(hub, a, await typedTurn(hub, a, 'run them again'));
+        const sessions = [a, await stoppedSession(hub, 'folder-b'), await stoppedSession(hub, 'elsewhere/folder-c')];
+        try {
+          for (const s of sessions) expect(await stopOf(hub, s), 'each stop is recorded').toBeDefined();
+          await sleep(SETTLE);
+          await expectNoAsk(hub, sessions, hostOf(port));
+          for (const s of sessions) await expectRowOffline(hub, s);
+          for (const s of sessions) expect(continuedOf(hub, s), 'no continue while the network is down').toEqual([]);
+          expect(wake, 'and the waiter still waits').toBeUndefined();
+
+          listener = await listen(port);
+          const opened = listener;
+          const tried = await until(() => opened.connections[0], NEXT_TRY);
+          expect(tried, 'the hub tries the same host every 5 s').toBeDefined();
+          await allContinuedOnce(hub, sessions, tried!);
+          const woken = (await Promise.race([wait.woken, sleep(10 * SECOND)])) as { session?: string; text?: string } | undefined;
+          expect(woken?.session, 'the waiter wakes its session with nothing typed').toBe(a.id);
+          expect(woken?.text, 'with the continue').toEqual(expect.any(String));
+
+          const count = opened.connections.length;
+          await sleep(SETTLE);
+          expect(opened.connections.length, 'a host reached is not tried again').toBe(count);
+          expect(opened.bytes(), 'the try carries nothing').toBe(0);
+          for (const s of sessions) expect(continuedOf(hub, s).length, 'each session continues once').toBe(1);
+          expect(events(hub, 'ask.answered'), 'nothing typed').toEqual([]);
+          await expectNoAsk(hub, sessions, hostOf(port));
+          expect(await inbox(hub), 'Needs you is empty').toEqual([]);
+        } finally {
+          wait.end();
+        }
+      });
+    } finally {
+      await listener?.close();
+    }
+  }, 120_000);
+
+  it(`${TAG} with the port listening at the stop leaves it to the service: one automatic continue and no task`, async () => {
+    const listener = await listen();
+    try {
+      await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(listener.port) }), async (hub) => {
+        const s = await stoppedSession(hub, 'folder-a');
+        expect(await until(() => listener.connections[0], RAISED), 'the hub tried the host').toBeDefined();
+        expect((await stopOf(hub, s))?.data.owner, "a connection that succeeds leaves it the service's").toBe('service');
+        const continued = await until(() => continuedOf(hub, s)[0], RAISED);
+        expect(continued?.data.because, 'its one automatic continue').toBe('transient');
+        await sleep(SETTLE);
+        expect(continuedOf(hub, s).length, 'exactly one').toBe(1);
+        expect(tasks(hub), 'no task').toEqual([]);
+        expect(await inbox(hub), 'nothing in Needs you').toEqual([]);
+        expect(listener.connections.length, 'one try, for the one stop').toBe(1);
+        expect(listener.bytes(), 'the try carries nothing').toBe(0);
+      });
+    } finally {
+      await listener.close();
+    }
+  }, 120_000);
+
+  it(`${TAG} leaves a stop stamped over 10 minutes old on a closed port stopped with its cause and no continue, while a fresh stop on it waits offline with no ask`, async () => {
+    const port = await freePort();
+    await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(port) }), async (hub) => {
+      const old = await stoppedSession(hub, 'folder-old', Date.now() - 11 * MINUTE);
+      await sleep(SETTLE);
+      expect((await stopOf(hub, old))?.data.owner, "a stop past the 10 minutes isn't made yours").not.toBe('you');
+      expect(tasks(hub), 'it raises no task').toEqual([]);
+      expect(continuedOf(hub, old), 'and starts no continue').toEqual([]);
+      const row = (await sessionRows(hub)).find((r) => JSON.stringify(r).includes(old.id));
+      expect(row?.cause, 'it stays stopped with its cause on its row').toBe('timed_out');
+      const fresh = await stoppedSession(hub, 'folder-fresh');
+      expect(await stopOf(hub, fresh), 'the fresh stop is recorded').toBeDefined();
+      await sleep(SETTLE);
+      await expectNoAsk(hub, [old, fresh], hostOf(port));
+      await expectRowOffline(hub, fresh);
+      expect(continuedOf(hub, fresh), 'the fresh stop waits for the network').toEqual([]);
+      expect(continuedOf(hub, old), 'and the old stop never continues').toEqual([]);
+    });
+  }, 120_000);
+
+  it(`${TAG} doesn't try the host for a stop stamped over 10 minutes old, while a fresh stop does`, async () => {
+    const listener = await listen();
+    try {
+      await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(listener.port) }), async (hub) => {
+        await stoppedSession(hub, 'folder-old', Date.now() - 11 * MINUTE);
+        await sleep(SETTLE);
+        expect(listener.connections, 'no try for the old stop').toEqual([]);
+        await stoppedSession(hub, 'folder-fresh');
+        expect(await until(() => listener.connections[0], RAISED), 'a fresh stop on the same hub is tried').toBeDefined();
+      });
+    } finally {
+      await listener.close();
+    }
+  }, 120_000);
+
+  it(`${TAG} while the port stays closed through several tries, the row keeps reading offline, no ask is raised and nothing continues`, async () => {
+    const port = await freePort();
+    await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(port) }), async (hub) => {
+      const s = await stoppedSession(hub, 'folder-a');
+      expect(await stopOf(hub, s), 'the stop is recorded').toBeDefined();
+      await sleep(SETTLE);
+      await expectNoAsk(hub, [s], hostOf(port));
+      await expectRowOffline(hub, s);
+      await sleep(2 * TRY_EVERY + 1000);
+      await expectRowOffline(hub, s);
+      await expectNoAsk(hub, [s], hostOf(port));
+      expect(continuedOf(hub, s), 'no continue').toEqual([]);
+    });
+  }, 120_000);
+
+  it(`${TAG} sessions waiting offline still carry on once after a hub restart when the network is back`, async () => {
+    const port = await freePort();
+    let listener: Listener | undefined;
+    try {
+      await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(port) }), async (hub) => {
+        const sessions = [await stoppedSession(hub, 'folder-a'), await stoppedSession(hub, 'folder-b')];
+        for (const s of sessions) expect(await stopOf(hub, s), 'each stop is recorded').toBeDefined();
+        await sleep(SETTLE);
+        await expectNoAsk(hub, sessions, hostOf(port));
+        for (const s of sessions) await expectRowOffline(hub, s);
+        await hub.restart();
+        await sleep(TRY_EVERY + 1000);
+        for (const s of sessions) expect(continuedOf(hub, s), "a closed port doesn't continue them after the restart").toEqual([]);
+        await expectNoAsk(hub, sessions, hostOf(port));
+        listener = await listen(port);
+        const opened = listener;
+        const tried = await until(() => opened.connections[0], NEXT_TRY);
+        expect(tried, 'the hub rebuilt its tries from the record').toBeDefined();
+        await allContinuedOnce(hub, sessions, tried!);
+        await sleep(SETTLE);
+        for (const s of sessions) expect(continuedOf(hub, s).length, 'each continues once').toBe(1);
+      });
+    } finally {
+      await listener?.close();
+    }
+  }, 120_000);
+
+  it(`${TAG} tries HTTPS_PROXY over ANTHROPIC_BASE_URL`, async () => {
+    const proxyPort = await freePort();
+    const base = await listen();
+    let proxy: Listener | undefined;
+    try {
+      await withHub((home) => writeClaudeEnv(home, { HTTPS_PROXY: baseUrl(proxyPort), ANTHROPIC_BASE_URL: baseUrl(base.port) }), async (hub) => {
+        const s = await stoppedSession(hub, 'folder-a');
+        expect(await stopOf(hub, s), 'the stop is recorded').toBeDefined();
+        await sleep(SETTLE);
+        await expectNoAsk(hub, [s], hostOf(proxyPort));
+        await expectRowOffline(hub, s);
+        expect(continuedOf(hub, s), 'the base URL listens and the proxy does not: only trying the proxy keeps it waiting').toEqual([]);
+        expect(base.connections, 'the base URL is never tried').toEqual([]);
+        proxy = await listen(proxyPort);
+        const opened = proxy;
+        const tried = await until(() => opened.connections[0], NEXT_TRY);
+        expect(tried, 'the hub tries the proxy').toBeDefined();
+        await allContinuedOnce(hub, [s], tried!);
+        expect(base.connections, 'the base URL is still never tried').toEqual([]);
+      });
+    } finally {
+      await base.close();
+      await proxy?.close();
+    }
+  }, 120_000);
+
+  it(`${OFFLINE_TAG} with the network off for 10 minutes mid-run, the row reads offline, no ask is raised, and the attempt count is unchanged when the network returns`, async () => {
+    await offlineForTenMinutes();
+  }, 240_000);
+
+  it(`${OFFLINE_TAG} a planted flow that spends an attempt while offline fails, naming the count`, async () => {
+    await expect(offlineForTenMinutes({ spendWhileOffline: true })).rejects.toThrow(/the attempt count is unchanged when the network returns: 2 turns ended failed, against 1 at the stop/);
+  }, 240_000);
+});
