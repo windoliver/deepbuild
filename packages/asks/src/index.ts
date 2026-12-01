@@ -43,7 +43,7 @@ import { duration } from './duration.js';
 export { duration } from './duration.js';
 
 export { AskRefused, CANT_UNDO, cantUndo, HOLD_MS, HOLD_PLANTS } from './model.js';
-export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject } from './model.js';
+export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
 export { subjectKey } from './decision-keys.js';
 
 export type { CardTarget, Target } from './targets.js';
@@ -51,8 +51,8 @@ import type { Asks, AsksOptions, DecisionScope, InboxRow, Judgment, PlanInput, S
 export type { AskSource, PlanInput, StepCheck, Step, Delivery, Tally, Judgment, DecisionScope, ThreadMessage, AsksOptions, InboxRow, Asks } from './api.js';
 import { askSources, doneYamlAsks, over, readJson } from './settings.js';
 export { askSources, draftAskSettings } from './settings.js';
-import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, type Continued, type Stop } from './stops.js';
-export { signInAgentOf, signInSignature } from './stops.js';
+import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, windowHasRoomSince, type Continued, type Stop } from './stops.js';
+export { planWindowSignature, signInAgentOf, signInSignature, spentWindows } from './stops.js';
 import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, SHA256, TYPED_KINDS } from './answers.js';
 export { channelMayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';
@@ -1848,7 +1848,7 @@ class AsksCore implements Asks {
       if (!stop || this.wasContinued(stop) || this.typedAfter(stop)) continue;
       if (stop.owner === 'you' || stop.cause === 'plan_window_spent') {
         if (this.covered.has(stop.id)) continue;
-        if (await this.raiseBlock(stop, now)) acted = true;
+        if (await this.raiseBlock(stop, now)) { acted = true; if (this.options.plant === 'continues-before-reset' && stop.cause === 'plan_window_spent') await this.continueFrom(stop, 'transient', null, now); }
         else this.fresh.add(session); // BLOCKED on the settings: kept for the next tick the hub owes (a stop or verdict landing, an open ask).
       } else if ((TRANSIENT.has(stop.cause) || stop.cause === 'context_overflow') && (this.options.errorTurnHook ?? shippedErrorTurnHook)(this.sessions.get(session)?.agent ?? '')
         && now - stop.ts < CONTINUE_WINDOW && !this.continuedSince(stop)) {
@@ -1859,7 +1859,7 @@ class AsksCore implements Asks {
     // A spent window's task closes at its reset: the time is its check, and no check runs.
     for (const task of this.blockTasks.values()) {
       const resets = Math.max(...[...task.block!.stops.values()].map((id) => this.stopIds.get(id)?.resets ?? -Infinity));
-      if (Number.isFinite(resets) && now >= resets && !task.pending.moot) task.pending.moot = { because: 'window_reset', at: resets };
+      if (Number.isFinite(resets) && !task.pending.moot && (now >= resets || windowHasRoomSince(this.options.windows?.read(task.block!.signature), task.created, now))) task.pending.moot = { because: 'window_reset', at: Math.min(resets, now) };
     }
     // A task closed on its check: each session it unblocks resumes from the stop it covered, while that stop is still
     // the session's newest and nothing was typed since; a newer stop decides for itself. A session you stopped, one

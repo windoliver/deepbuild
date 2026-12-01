@@ -45,6 +45,7 @@ pub struct Match {
     out: Vec<String>,
     /// It told the relay its match finished.
     over: bool,
+    limits: wire::Limits,
 }
 
 /// #280: net.budget's web part (canvas primitives: Check input: net kinds): the match's stepping
@@ -146,6 +147,7 @@ impl Match {
             played: 0,
             out: Vec::new(),
             over: false,
+            limits: wire::SHIPPED,
         })
     }
 
@@ -218,20 +220,12 @@ impl Match {
         let host = self.cfg.host.clone();
         if let Some(hello) = m.get("hello") {
             // A relay that answers another protocol or digest is refused before anything is sent.
-            let limits = match wire::check_hello_as(&host, hello, self.protocol()) {
-                Ok(l) => l,
+            match prompt::carried_by(&self.cfg, hello, self.protocol()) {
+                Ok(limits) => self.limits = limits,
                 Err(why) => {
                     self.refuse(json!("relay"), why);
                     return json!({"close": true});
                 }
-            };
-            if (limits.frames_per_s as i64) < self.cfg.step_rate {
-                let why = format!(
-                    "refused the relay {host}: its hello allows {} frames a second, and this match needs {}, one a match step",
-                    limits.frames_per_s, self.cfg.step_rate
-                );
-                self.refuse(json!("relay"), why);
-                return json!({"close": true});
             }
             let Some(game) = self.game else {
                 return json!({"close": true});
@@ -311,6 +305,7 @@ impl Match {
                 // #552: a draw's bits come from the browser's secure random source.
                 #[cfg(target_arch = "wasm32")]
                 copy.draw_source(Box::new(secure_u64), Default::default());
+                copy.keep_to(self.limits);
                 if let Some(seats) = &seats {
                     copy.seat(seats);
                 }
@@ -407,8 +402,8 @@ impl Match {
                     self.out
                         .push(json!({"finished": {"match": game}}).to_string());
                 }
-            } else {
-                self.state = State::Ended(end.name().to_string());
+            } else if let Some(ended) = copy.ended() {
+                self.state = ended;
             }
         }
         frame
@@ -497,7 +492,7 @@ impl Match {
     pub fn disconnected(&mut self) {
         if let Some(copy) = self.copy.as_mut() {
             copy.leave();
-            self.state = State::Ended(copy.end().map_or("left", End::name).to_string());
+            self.state = copy.ended().unwrap_or(State::Ended("left".into()));
         } else if self.state == State::Joined {
             self.state = State::Ended("left".into());
         }
@@ -510,6 +505,11 @@ impl Match {
         shown
             .and_then(|c| c.shown(flicks(now_ms)).1)
             .map_or(0, |(player, _)| player)
+    }
+
+    pub fn overlay(&self, now_ms: f64) -> Value {
+        let playing = self.copy.as_ref().filter(|c| c.end().is_none());
+        playing.map_or(json!([]), |c| c.overlay(flicks(now_ms)))
     }
 
     /// Whether the match has ended, so the page closes its connection.

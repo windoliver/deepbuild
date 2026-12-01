@@ -273,6 +273,23 @@
       "behavior": "PASS"
     }
   },
+  "popup": {
+    "version": "1.0.0",
+    "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
+    "verdict": "PASS",
+    "parts": {
+      "fixtures": "PASS",
+      "clean_rebuild": "PASS",
+      "patch_fuzz": "PASS",
+      "read_set": "PASS",
+      "order": "PASS",
+      "schedule": "PASS",
+      "repair_loop": "PASS",
+      "time_order": "PASS",
+      "catalog": "PASS",
+      "references": "PASS"
+    }
+  },
   "record": {
     "version": "1.0.0",
     "digest": "bb898cbc9fb55e00fbb24481f1a3970e63ed3c3dfe26e249fce8168444c9ef34",
