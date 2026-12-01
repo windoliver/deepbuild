@@ -22,11 +22,9 @@ use serde_json::{Map, Value};
 
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
-use crate::light;
 pub use crate::light::{Light, Material};
-use crate::look::Look3;
 use crate::memo::Memo;
-use crate::trail::frame_interval;
+use crate::{light, look::Look3, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -283,7 +281,7 @@ impl Solid {
     /// unit shape's eight corners (#1162).
     pub fn points(&self) -> Vec<Vec3> {
         match &self.mesh {
-            Some(m) => m.positions.iter().map(|p| apply(&self.model, *p)).collect(),
+            Some(m) => crate::cycle::points(m, &self.model),
             None => corners(&self.model),
         }
     }
@@ -484,6 +482,7 @@ pub struct Layer3 {
     pub puffs: Vec<Puff>,
     /// #537: each batch of an instancer fed by logic, laid out by slot, with its slot count.
     pub fed: std::collections::BTreeMap<u32, u32>,
+    pub cycles: BTreeMap<u32, crate::cycle::Cycle>,
     /// #1636: what its solids draw, by item and shape: the item whose mesh it is (an element's
     /// prototype) and its material's ID ("" for none), as a draw's report names them.
     pub draw_names: BTreeMap<(String, Shape), (String, String)>,
@@ -1444,37 +1443,6 @@ fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], R
     paint(look, params, path)
 }
 
-/// The camera's evaluated pose on a frame of `size`, with near and far from the params or
-/// from `bounds` (each a world point the scene draws).
-pub(crate) type Placed = ([[f64; 4]; 3], Arc<crate::geom::Mesh>);
-pub(crate) type Reach<'a> = (&'a [Vec3], &'a [Placed]);
-
-pub(crate) fn camera(
-    params: &Map<String, Value>,
-    size: [f64; 2],
-    bounds: Reach<'_>,
-    path: &str,
-) -> Result<Camera, Refused> {
-    let spec = lensed(params, size, path)?;
-    let rig = spec.rig(path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
-    let mut cam = posed(&spec, &rig, &Offsets::default(), size);
-    near_far(
-        &mut cam,
-        num(params.get("near")),
-        num(params.get("far")),
-        bounds.0.iter().copied().chain(
-            bounds
-                .1
-                .iter()
-                .flat_map(|(model, mesh)| mesh.positions.iter().map(move |p| apply(model, *p))),
-        ),
-    );
-    Ok(cam)
-}
-
 /// Whether `params` sets `field` to something.
 pub(crate) fn has(params: &Map<String, Value>, field: &str) -> bool {
     params.get(field).is_some_and(|v| !v.is_null())
@@ -1648,6 +1616,8 @@ pub fn evaluate_with(
 
 mod clamp;
 pub use clamp::{bound, view_values, Edge};
+mod reach;
+pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
 
@@ -2452,7 +2422,7 @@ pub(crate) fn evaluate_compiled(
     }
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
-    let mut fed = std::collections::BTreeSet::new();
+    let mut fed = crate::cycle::rest(map, &items, (assets, outlines), &instancers, &mut protos)?;
     for (id, item) in doc_items {
         if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
             continue;
@@ -2600,6 +2570,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
+    crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
     layers.retain(|l| !l.items().is_empty());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {

@@ -1,4 +1,4 @@
-# 0037: What a canvas check takes from its host
+# 0039: What a canvas check takes from its host
 
 Status: accepted (#2381). The canvas lint refuses state a check could carry between runs, threads and the machine's core count, and files outside a crate. Each note below is a decision #2381's groups settled by moving a value to the host, with the file and the symbol it governs. Code that moved for size starts with no comments (0001), so what its comments said is here too.
 
