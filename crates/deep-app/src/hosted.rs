@@ -405,7 +405,7 @@ pub(crate) fn stale_mark() -> Div {
         .top_0()
         .left_0()
         .size_full()
-        .border_4()
+        .border(crate::chrome::sizes().space(0))
         .border_color(crate::chrome::chrome(false).accent)
 }
 
@@ -824,8 +824,8 @@ mod tests {
 
     fn center(laid: [f64; 4]) -> Point<Pixels> {
         point(
-            px((laid[0] + laid[2] / 2.) as f32),
-            px((laid[1] + laid[3] / 2.) as f32),
+            px((laid[0] + laid[2] / 2.) as f32), // size-literal-exception: a test's pointer, at the laid node's center, in no shipped build; review 2027-06-01
+            px((laid[1] + laid[3] / 2.) as f32), // size-literal-exception: a test's pointer, at the laid node's center, in no shipped build; review 2027-06-01
         )
     }
 
@@ -881,7 +881,7 @@ mod tests {
         visual.simulate_mouse_move(at, None::<gpui_kit::MouseButton>, Modifiers::none());
         visual.simulate_event(ScrollEvent {
             position: at,
-            delta: ScrollDelta::Pixels(point(px(0.), px(-60.))),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-60.))), // size-literal-exception: a test's scroll, in no shipped build; review 2027-06-01
             ..Default::default()
         });
         let after = bounds(cx, window)[2][1];
