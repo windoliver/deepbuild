@@ -55,7 +55,7 @@ describe('#1355 the runtime folder the app ships on Windows', () => {
     const settings = JSON.parse(readFileSync(join(w.home, '.claude', 'settings.json'), 'utf8')) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
     const servers = (JSON.parse(readFileSync(join(w.home, '.claude.json'), 'utf8')) as { mcpServers: Record<string, { command: string }> }).mcpServers;
     const definition = readFileSync(join(w.root, 'hub-task.xml'), 'utf16le');
-    expect([settings.hooks.PreToolUse?.[0]?.hooks[0]?.command, servers.deepbuild?.command], 'a tool call goes to the installed version\'s deep-hook, and the MCP server is its Node').toEqual([join(current, 'bin', 'deep-hook.exe'), join(current, 'runtime', 'node.exe')]);
+    expect([settings.hooks.PreToolUse?.[0]?.hooks[0]?.command, servers.deepbuild?.command], 'a tool call goes to the installed version\'s deep-hook, and the MCP server is the same program').toEqual([join(current, 'bin', 'deep-hook.exe'), join(current, 'bin', 'deep-hook.exe')]);
     expect([definition.includes(join(current, 'runtime', 'node.exe')), definition.includes(join(current, 'packages', 'hub', 'dist', 'service-windows.js')), definition.includes(runtime)], 'the logon task runs the installed version, and names nothing of the folder setup ran from').toEqual([true, true, false]);
     expect(hub, 'the hub the logon task started answers').toBeGreaterThan(0);
     rmSync(dirname(runtime), { recursive: true, force: true });
