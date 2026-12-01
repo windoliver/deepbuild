@@ -203,7 +203,16 @@ impl Hub<'_> {
             job,
         );
         let stale = self.media.encoder_stale.clone();
-        let mut part = Part::open(self.encode_tool()?, ask, path.clone(), 0, 1, !alpha, stale)?;
+        let mut part = Part::open(
+            self.encode_tool()?,
+            ask,
+            path.clone(),
+            0,
+            1,
+            !alpha,
+            stale,
+            None,
+        )?;
         // The probe's planes by the conversion's own formula, as a 4:2:0 delivery's frames are.
         let planes = (!alpha).then(|| deep_gpu::frame_checks::nv12(&bgra, px[0], px[1]));
         let frame = planes.as_deref().unwrap_or(&bgra);

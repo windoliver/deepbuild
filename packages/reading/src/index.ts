@@ -38,6 +38,7 @@ export interface ReadingSpec {
   /** What to find; an install has its own. */
   question?: string;
   agent?: Agent;
+  writes?: string[];
 }
 /** A citation kept: its handle, its quote, how its source knew it and, for a transcript, its message's role. */
 interface Cited { at: string; quote: string; known: Known; role?: string }
@@ -84,7 +85,7 @@ const nodeReads = (): string[] => {
   const loaded = (process.report.getReport() as { sharedObjects?: string[] }).sharedObjects ?? [];
   return (reads = [...new Set([process.execPath, ...loaded].filter((p) => p.startsWith('/') && own(p)).map((p) => realpathSync(p)).filter(own).map((p) => dirname(p)))]);
 };
-const INSTALL = 'What should DeepBuild remember about each project from these sessions: how it starts, builds and is set up, and what you said to remember? Quote what to remember.';
+const INSTALL = 'Read these sessions, the person\'s turns and the agent\'s alike, and say what DeepBuild\'s wiki should keep from them. The wiki holds what a later session working in the same project can\'t see from the repo and would otherwise have to find again: how the project starts, builds and is set up, what worked and what failed, and what the person said. Judge for yourself what is worth keeping. Quote the exact words each finding rests on.';
 
 /** Text as quotes are compared: NFC, each whitespace run one space (design: Reading by reference). */
 const norm = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ');
@@ -289,7 +290,7 @@ export async function openReading(o: ReadingOptions): Promise<Reading> {
               // The tools make no TLS call; a node built on a shared OpenSSL would otherwise read its config outside the grant.
               mcp: { reading: { command: process.execPath, args: ['--openssl-config=/dev/null', TOOLS, tools.socket] } },
               subagents: { reader: READER },
-              grant: { read: [...nodeReads(), dirname(TOOLS)], sockets: [tools.socket] },
+              grant: { read: [...nodeReads(), dirname(TOOLS)], sockets: [tools.socket], ...(spec.writes ? { write: spec.writes } : {}) },
             });
             at.job = submitted.job;
             const from = submitted.account ? before.get(submitted.account) : undefined;

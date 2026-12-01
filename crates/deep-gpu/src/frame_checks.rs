@@ -9,6 +9,7 @@
 
 use crate::blake3::Frames;
 use crate::counted::{Queue, Wgpu, Written};
+use crate::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("frame_checks.wgsl");
 /// Invocations a workgroup covers.
@@ -151,7 +152,7 @@ impl Pass {
 
     fn encode(&self, encoder: &mut wgpu::CommandEncoder) {
         let mut pass = encoder.begin_compute_pass(&Default::default());
-        pass.set_pipeline(&self.pipeline);
+        pass.uses(&self.pipeline);
         pass.set_bind_group(0, &self.group, &[]);
         pass.dispatch_workgroups(self.groups, 1, 1);
     }

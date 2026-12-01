@@ -37,23 +37,17 @@ use deep_scene3d_render::surface::{self, Surface, OUTLINE_PASS, SHARPEN_PASS, UP
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
 
-struct Window3 {
-    size: [u32; 2],
-    view: [u32; 2],
-    page: [u8; 3],
-    /// The shell's question card over the view (#177).
-    card: Option<crate::window::Card>,
-}
-
 mod captured;
 mod in_look;
 mod parse;
 mod reports;
+mod window3;
 pub(crate) use parse::*;
 
 use captured::captured;
 use in_look::in_look_status;
 use reports::{fill_lights, ground_reports, light_reports};
+use window3::Window3;
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     match run(app, out, call) {
@@ -251,7 +245,7 @@ fn run_view(
         p.pairs_newest = app.planted == Some(Planted::PairsNewestSlot);
         p.ui = Some(ui.clone());
     }
-    let mut labels = Labels::new();
+    let mut labels = Labels::sharing(app.memo.clone());
     // #226: what the axes' deform mapped, kept between frames; the planted host keeps nothing.
     let memo = std::cell::RefCell::new(deep_canvas_scene3d::contributed::Memo::default());
     let mut axes_mapped: Vec<String> = Vec::new();
@@ -472,7 +466,7 @@ fn run_view(
                 composed = without_layers(&composed, &args.hidden);
             }
             deep_canvas_physics::written::write(&mut composed, t);
-            baked.settle(&mut composed, t);
+            baked.settle(&mut composed, t, &memo);
             let mut frame_extra = Map::new();
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {
                 *memo.borrow_mut() = Default::default();
@@ -498,7 +492,7 @@ fn run_view(
                 let held = evaluate_sourced(&stored, t, &args.look, &mut labels, &read, outlines)?;
                 crate::trails::take_trails(&mut scene, &held);
             }
-            axes_mapped = memo.borrow_mut().take_mapped();
+            axes_mapped = crate::fed::mapped(&memo, (args.counts, args.timings), &mut frame_extra);
             if args.axes {
                 let axes = crate::axes::report(&scene, &composed, t, plant)?;
                 frame_extra.insert("axes".into(), axes);
@@ -572,18 +566,18 @@ fn run_view(
                 scene.set_cutaway(Some(cut));
             }
             if n == args.from {
-                receipt = crate::textures::listed(made, &scene, app.planted);
+                receipt = crate::textures::listed(made, &scene, &import_report, app.planted);
             }
             // #420 AC6's wrong programs: mesh edges unwelded, or drawn over their faces.
             scene.plant_edges(
                 app.planted == Some(Planted::EdgesUnwelded),
                 app.planted == Some(Planted::EdgesSkipDepth),
-                edge_plant,
+                (edge_plant, &app.memo),
             );
             // #268's wrong field: the shore measured from each item's centre.
             if app.planted == Some(Planted::ShoreFieldFromCentre) {
                 scene
-                    .plant_shore_from_centre(&composed, &crate::particles::clock_ms)
+                    .plant_shore_from_centre(&composed, &app.memo, &crate::particles::clock_ms)
                     .map_err(|r| refused(r.code, r.path))?;
             }
             // #2017's planted plate: each tile shades from its level's own vertex normals.
@@ -618,7 +612,7 @@ fn run_view(
             // #506's planted core: a view overlay shaded with the main view's light cut.
             if let (Some(s), Some(Planted::OneLightCutPerFrame)) = (sub.as_ref(), app.planted) {
                 let main =
-                    evaluate_sourced(&s.main, t, &args.look, &mut Labels::new(), &read, outlines)?;
+                    evaluate_sourced(&s.main, t, &args.look, &mut labels.twin(), &read, outlines)?;
                 scene.light_cut = Some(deep_canvas_scene3d::light::policy(
                     &scene.lights,
                     &main.camera,
@@ -804,7 +798,9 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(frame)])),
+                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
+                            frame,
+                        )])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -820,9 +816,9 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
-                                    image,
-                                )])),
+                                image: Arc::new(crate::window::RenderImage::new([
+                                    image::Frame::new(image),
+                                ])),
                             })
                         }),
                     );
@@ -926,7 +922,7 @@ fn run_view(
                 sc.texels.clone_from(&scene.texels);
                 sc.ground = scene.ground;
                 sc.set_cutaway(scene.cutaway.clone());
-                sc.plant_edges(edges.0, edges.1, edges.2);
+                sc.plant_edges(edges.0, edges.1, (edges.2, labels.memo()));
                 if let Some(status) = status.as_ref().filter(|_| bound) {
                     status::strokes(&mut sc, status, &bindings, &args.states)?;
                 }
@@ -1222,7 +1218,7 @@ fn run_view(
                 let mut main = s.main.clone();
                 main["size"] = json!(size);
                 let mut first =
-                    evaluate_sourced(&main, t, &args.look, &mut Labels::new(), &read, outlines)?;
+                    evaluate_sourced(&main, t, &args.look, &mut labels.twin(), &read, outlines)?;
                 first.texels.clone_from(&scene.texels);
                 session3::draw(
                     app,
@@ -1654,7 +1650,7 @@ fn run_view(
             if args.timings {
                 frame.insert("wall_ms".into(), json!(wall_ms));
                 // #538: each fed instancer's and overlaid plate's upload time this frame.
-                frame.insert("upload_ms".into(), json!(drawn.counts.upload_ms));
+                crate::fed::timed(&mut frame, &drawn.counts);
             }
             frame.insert("samples".into(), samples_report);
             if args.overlays {
@@ -1847,7 +1843,7 @@ fn run_view(
                 frame.insert("replayed".into(), json!(c.replayed));
                 frame.insert("instances_written".into(), json!(c.instances_written));
                 frame.insert("element_uploads".into(), json!(c.element_uploads));
-                frame.insert("row_uploads".into(), crate::fed::rows(&composed, c));
+                crate::fed::uploads(&mut frame, &composed, c);
                 frame.insert("cpu_culled".into(), json!(c.cpu_culled));
                 frame.insert("counts_read_back".into(), json!(c.counts_read_back));
                 let draws: Vec<Value> = c

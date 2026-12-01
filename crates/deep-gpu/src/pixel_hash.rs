@@ -3,6 +3,7 @@
 //! bytes read back. `cpu` is the same function on the CPU, bit for bit. The WGSL is
 //! `pixel_hash.wgsl`.
 
+use crate::degradations::Pipelined as _;
 use deep_canvas::steps::hash1;
 
 const SOURCE: &str = include_str!("pixel_hash.wgsl");
@@ -264,7 +265,7 @@ impl PixelHash {
         );
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &group, &[]);
             pass.dispatch_workgroups(groups, 1, 1);
         }

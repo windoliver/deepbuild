@@ -40,9 +40,11 @@ pub mod label;
 pub mod lens;
 pub mod light;
 pub mod lod;
+pub mod logic_mesh;
 pub mod look;
 pub mod measure;
 pub mod measures;
+pub mod memo;
 pub mod mirror;
 pub mod modifiers;
 pub mod module;
@@ -82,7 +84,12 @@ pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
 /// module's operators, each reachable only through a proof surface's `planted`.
-pub const PLANTED: [&str; 67] = [
+pub const PLANTED: [&str; 72] = [
+    logic_mesh::REGISTERS_COLLIDER,
+    logic_mesh::PLANTED[0],
+    logic_mesh::PLANTED[1],
+    logic_mesh::PLANTED[2],
+    logic_mesh::PLANTED[3],
     "torus_genus_0",
     "vertex_count_off_by_one",
     "cap_left_open",

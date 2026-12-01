@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::counted::Wgpu;
+use crate::degradations::Pipelined as _;
 use crate::device::Device;
 
 /// The spans a frame can time apart.
@@ -200,7 +201,7 @@ impl Query {
                     end_of_pass_write_index: (!start).then_some(index),
                 }),
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
         }

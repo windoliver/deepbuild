@@ -981,7 +981,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         Ok(a) => a,
         Err(e) => return e,
     };
-    let plants = Plants::of(app.planted);
+    let plants = (Plants::of(app.planted), app.memo.clone());
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
     app.worker.run(move |state| {
@@ -1062,7 +1062,7 @@ impl Live {
         gpu: Arc<Gpu>,
         device: Arc<Device>,
         args: Args,
-        plants: Plants,
+        (plants, memo): (Plants, Arc<deep_canvas_scene3d::memo::Memo>),
         path: Path,
         noop: bool,
     ) -> Live {
@@ -1087,7 +1087,7 @@ impl Live {
             kit,
             compile,
             warming,
-            labels: Labels::new(),
+            labels: Labels::sharing(memo),
             results: Cache::new(plants.cache),
             retired: Vec::new(),
             last_bound: BTreeMap::new(),

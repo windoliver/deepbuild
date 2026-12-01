@@ -28,7 +28,8 @@ function world(): { wa: string; wb: string } {
 }
 const options = (extra: Partial<SiblingOptions> = {}): SiblingOptions => ({
   raw: async () => [], append: async () => undefined, ask: async () => 'ask:01', wake: async () => false,
-  acking: () => undefined, queue: (work) => void work(), now: () => Date.now(), over: () => false, ...extra,
+  acking: () => undefined, queue: (work) => void work(), now: () => Date.now(), over: () => false,
+  leases: async () => [], background: () => false, leased: async () => undefined, ...extra,
 });
 let seq = 0;
 /** A Claude Code hook as deep-hook sends it, through the hub's own mapping. */

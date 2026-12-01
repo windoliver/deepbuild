@@ -101,7 +101,7 @@ fn blank(img: &image::RgbaImage) -> bool {
 
 /// `decide`: your blessing records the PNG as the fixture's golden under this run's fingerprint;
 /// an agent's is refused.
-pub fn decide(app: &mut App, call: &Value) -> Value {
+pub fn decide(app: &mut App, out: &str, call: &Value) -> Value {
     if call["via"] != "you" {
         return json!({"outcome": "refused", "code": "not_your_decision", "reason": "only your decision blesses a golden"});
     }
@@ -115,8 +115,19 @@ pub fn decide(app: &mut App, call: &Value) -> Value {
     }
     // A bless names a PNG, or an operator output's bytes (`state`, #252).
     let bless = &call["decision"]["bless"];
-    let snapshot = bless["png"]
-        .as_str()
+    let listed = crate::waiver::listed(app);
+    if let Some(refusal) = crate::waiver::refusal(&listed, &bless["waiver"], &call["today"]) {
+        return refusal;
+    }
+    let frame = match bless["view3d"].is_object() {
+        true => Some(drawn(app, out, &bless["view3d"])),
+        false => None,
+    };
+    if frame == Some(None) {
+        return json!({"outcome": "refused", "code": "no_snapshot", "reason": "the view3d's frame didn't draw"});
+    }
+    let frame = frame.flatten();
+    let snapshot = (bless["png"].as_str().or(frame.as_deref()))
         .map(|p| (p, false))
         .or(bless["state"].as_str().map(|p| (p, true)));
     let (Some(store), Some(fixture), Some((png, state))) =
@@ -124,7 +135,7 @@ pub fn decide(app: &mut App, call: &Value) -> Value {
     else {
         return refused(
             "bad_input",
-            "decide takes a store and a bless {fixture, png | state}",
+            "decide takes a store and a bless {fixture, png | state | view3d}",
         );
     };
     let Ok(bytes) = std::fs::read(png) else {
@@ -136,8 +147,12 @@ pub fn decide(app: &mut App, call: &Value) -> Value {
     } else {
         image
     };
-    let record =
+    let mut record =
         json!({"fixture": fixture, "fingerprint": fingerprint(app), "digest": hex(&bytes)});
+    if !listed.is_empty() {
+        record["waiver"] = bless["waiver"].clone();
+        record["degradations"] = crate::waiver::rows(&listed);
+    }
     let written = std::fs::create_dir_all(store)
         .and_then(|()| std::fs::write(&image, &bytes))
         .and_then(|()| {
@@ -147,9 +162,25 @@ pub fn decide(app: &mut App, call: &Value) -> Value {
             )
         });
     match written {
-        Ok(()) => json!({"outcome": "decided"}),
+        Ok(()) => json!({"outcome": "decided", "degradations": crate::waiver::rows(&listed)}),
         Err(e) => refused("not_written", e.to_string()),
     }
+}
+
+fn drawn(app: &mut App, out: &str, view3d: &Value) -> Option<String> {
+    let mut v = view3d.clone();
+    v["targets"] = json!(["final"]);
+    v["capture"] = json!([0]);
+    v["frames"] = json!(1);
+    canonical(&mut v);
+    let reply = view3d::call(app, out, &v);
+    let hash = reply["frames"][0]["final"].as_str()?;
+    Some(
+        Path::new(out)
+            .join(format!("{hash}.png"))
+            .to_string_lossy()
+            .into_owned(),
+    )
 }
 
 /// #149's `pixel_hash` oracle: a snapshot's RGBA8 rows by hash against `<store>/<fixture>.golden.json`,
@@ -305,15 +336,7 @@ pub fn golden(app: &mut App, out: &str, call: &Value) -> Value {
     let snapshot = if let Some(png) = call["png"].as_str() {
         std::fs::read(png).ok()
     } else if call["view3d"].is_object() {
-        let mut v = call["view3d"].clone();
-        v["targets"] = json!(["final"]);
-        v["capture"] = json!([0]);
-        v["frames"] = json!(1);
-        canonical(&mut v);
-        let reply = view3d::call(app, out, &v);
-        reply["frames"][0]["final"]
-            .as_str()
-            .and_then(|h| std::fs::read(Path::new(out).join(format!("{h}.png"))).ok())
+        drawn(app, out, &call["view3d"]).and_then(|png| std::fs::read(png).ok())
     } else {
         None
     };
@@ -331,6 +354,11 @@ pub fn golden(app: &mut App, out: &str, call: &Value) -> Value {
         );
     };
     let golden = json!({"fingerprint": record["fingerprint"], "digest": record["digest"]});
+    if let Some(mut ended) = crate::waiver::ended(&record, &call["today"]) {
+        ended["fingerprint"] = fp.clone();
+        ended["golden"] = golden;
+        return ended;
+    }
     if record["fingerprint"] != fp && !any_environment {
         let changed: Vec<Value> = ["os", "gpu", "driver", "wgpu"]
             .iter()

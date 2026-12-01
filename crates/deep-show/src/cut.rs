@@ -84,7 +84,6 @@ impl Reads for HostReader {
 /// decode caps.
 pub(crate) fn begin(hub: &mut Hub<'_>) {
     let scenario = hub.scenario;
-    deep_canvas_media::plant(scenario.module_planted.as_deref());
     hub.packs.reads = Some(Reader(Arc::new(HostReader {
         evidence: scenario.evidence.clone(),
         caps: scenario.decode_caps,
@@ -129,7 +128,8 @@ impl Hub<'_> {
         j: &mut Judged,
     ) {
         let reads = self.packs.reads.clone();
-        let plan = match cut::plan(d, id, item, reads.as_ref().map(|r| r.0.as_ref())) {
+        let module = self.scenario.module_planted.as_deref();
+        let plan = match cut::plan(d, id, item, reads.as_ref().map(|r| r.0.as_ref()), module) {
             Ok(p) => p,
             Err(refusals) => {
                 for r in refusals {
@@ -162,7 +162,7 @@ impl Hub<'_> {
             }
         };
         let end = plan.flicks(plan.runs.last().map_or(0, cut::Run::end));
-        let mut player = Player::new(mix, planted_of(self.scenario.planted, false));
+        let mut player = Player::new(mix, planted_of(self.scenario, false));
         let mut pcm = vec![0f32; 2 * sample_at(end, rate).max(0) as usize];
         for chunk in pcm.chunks_mut(2 * 4096) {
             player.read(chunk);
@@ -174,7 +174,7 @@ impl Hub<'_> {
                 && r["analyzer"] == cut::TRANSCRIBER
                 && r["pcm_sha256"] == sha.as_str()
         });
-        let planted = deep_canvas_media::planted("cut_heard_passes_empty");
+        let planted = module == Some("cut_heard_passes_empty");
         let said = match record {
             Some(r) => r["text"].as_str().unwrap_or_default().to_string(),
             None if planted => String::new(),

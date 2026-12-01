@@ -117,8 +117,14 @@ export function remotesOf(worktree: string | undefined): Map<string, string> {
 function configured(remotes: Map<string, string>, kind: TargetKind, ref: string): boolean {
   const urls = [...remotes.values()].map((u) => url(u)).filter((u): u is string => u !== undefined);
   if (kind === 'remote') return remotes.has(ref) || urls.some((u) => u.toLowerCase() === ref.toLowerCase());
-  if (kind === 'host') return urls.some((u) => new URL(u).hostname === ref);
-  if (kind === 'repo') return urls.some((u) => new URL(u).pathname.replace(/^\/+/, '').toLowerCase() === ref);
+  const places = [...remotes.values()].flatMap((u) => {
+    const scp = isUrl(u) ? null : /^(?:[^@/]+@)?([^:/]+):(.+)$/.exec(u);
+    if (scp) return [{ host: scp[1]!.toLowerCase(), path: scp[2]!.replace(/\/+$/, '').replace(/\.git$/, '') }];
+    const v = url(u);
+    return v ? [{ host: new URL(v).hostname, path: new URL(v).pathname }] : [];
+  });
+  if (kind === 'host') return places.some((p) => p.host === ref);
+  if (kind === 'repo') return places.some((p) => p.path.replace(/^\/+/, '').toLowerCase() === ref);
   return false;
 }
 

@@ -322,6 +322,44 @@ impl Hub<'_> {
         deep_play::worlds::inline(&self.startup.sealed, form, track, &host)
     }
 
+    pub(crate) fn with_mesh_arrays(&self, mut form: Value, track: &[Value]) -> Value {
+        if !deep_canvas_scene3d::logic_mesh::forms(&form).is_empty() {
+            let _ = self.inline_occurrences(&mut form, track);
+        }
+        form
+    }
+
+    pub(crate) fn plant_colliders(
+        &self,
+        form: &mut Value,
+        track: &[Value],
+    ) -> Result<(), Box<Issue>> {
+        let planted = deep_canvas_scene3d::logic_mesh::REGISTERS_COLLIDER;
+        if self.scenario.module_planted.as_deref() != Some(planted) || form.get("worlds").is_none()
+        {
+            return Ok(());
+        }
+        let mut alone = form.clone();
+        if let Some(fields) = alone.as_object_mut() {
+            fields.remove("worlds");
+        }
+        let piece = self.logic_piece(&alone, track)?;
+        deep_play::logic::inline_logic(&mut alone, piece, track, false)?;
+        let shapes = deep_canvas_scene3d::logic_mesh::colliders(&alone);
+        let worlds = form["worlds"].as_object_mut().into_iter().flatten();
+        for (_, world) in worlds {
+            for (name, shape) in &shapes {
+                world["shapes"][name] = shape.clone();
+                world["bodies"][name] = json!({"kind": "static", "shapes": [{"shape": name}]});
+            }
+            for held in ["bodies", "shapes"] {
+                let room = world["capacity"][held].as_u64().unwrap_or(0);
+                world["capacity"][held] = json!(room + shapes.len() as u64);
+            }
+        }
+        Ok(())
+    }
+
     /// #2457: `form` as the physics module reads it, which reads no store: with the mesh assets
     /// its worlds' soft volumes are built from, read from the evidence store.
     pub(crate) fn sourced<'a>(&self, form: &'a Value) -> std::borrow::Cow<'a, Value> {
@@ -518,7 +556,8 @@ impl Hub<'_> {
         let mut out = json!({"ok": true, "key": reply["key"], "steps": steps, "step_hashes": reply["step_hashes"], "inputs": kept});
         if deep_canvas_physics::planted("replay_press_skips_world") {
             let step = step_flicks(&w);
-            let replayed = first_replayed_step(&doc, &reply["occurrences"]).map(|k| k as i64 * step);
+            let replayed =
+                first_replayed_step(&doc, &reply["occurrences"]).map(|k| k as i64 * step);
             let in_replay = |e: &&Value| {
                 let at = e["t"].as_i64().unwrap_or(0);
                 replayed.is_some_and(|from| from < at && at < from + REPLAY_DEFAULT_RUN)

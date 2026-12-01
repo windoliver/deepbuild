@@ -86,7 +86,7 @@ impl Hub<'_> {
     /// Render-back of a 3D revision `shown` at `t` for `session`: drawn on the GPU through
     /// `probes.camera` or its own camera, its snapshot kept by hash, and with probes, `hits`: one
     /// list a probe, nearest first.
-    pub(crate) fn render_back_3d(
+    pub(super) fn drawn_back_3d(
         &mut self,
         session: &str,
         rev: u64,

@@ -106,6 +106,7 @@ impl Hub<'_> {
                 shown: false,
                 carried: false,
                 tour_pointer: false,
+                rows: Default::default(),
             };
             let r = self.eval(&e);
             if r["outcome"] != "evaluated" {

@@ -300,6 +300,23 @@ impl Part {
         Ok(())
     }
 
+    fn push_surface(
+        &mut self,
+        k: u64,
+        surface: crate::surface::Surface,
+        key: bool,
+    ) -> Result<(), Value> {
+        if !self.planted.0.is_empty() {
+            let frame = unsafe { crate::surface::planes(surface) };
+            return self.push(k, &frame, key);
+        }
+        let pts = (k - self.first) as i64 * self.ticks as i64;
+        let encoder = self.encoder.as_mut().ok_or_else(|| error("no encoder"))?;
+        encoder.push_surface(surface, pts, key).map_err(error)?;
+        self.pushed += 1;
+        Ok(())
+    }
+
     /// The planted feeds' pixels: NV12 stretched to full range under limited-range tags, or
     /// ProRes fed full-range colour, or colour multiplied by alpha for a session told it is
     /// straight.
@@ -578,6 +595,9 @@ pub(crate) fn stream<R: BufRead, W: Write>(
     pipe.reply(&reply, sha.as_deref());
 }
 
+#[cfg(target_os = "macos")]
+const RING_MS: u32 = 2_000;
+
 /// The piped job's last reply; `Err(None)` when stdin closed first.
 fn streamed<R: BufRead, W: Write>(
     op: &str,
@@ -607,11 +627,20 @@ fn streamed<R: BufRead, W: Write>(
     if job.s("format") != Some(format) {
         return Err(Some(error(format!("this export takes {format} frames"))));
     }
+    #[cfg(target_os = "macos")]
+    let ring = job
+        .s("ring")
+        .map(|name| crate::surface::Ring::take(name, RING_MS).ok());
+    #[cfg(target_os = "macos")]
+    let mut held = None;
+    #[cfg(not(target_os = "macos"))]
+    let (ring, held): (Option<Option<()>>, Option<()>) = (None, None);
     let open = asked.elapsed().as_secs_f64();
-    pipe.reply(
-        &json!({"ready": {"format": format, "bytes": bytes, "open_seconds": open}}),
-        None,
-    );
+    let mut ready = json!({"format": format, "bytes": bytes, "open_seconds": open});
+    if let Some(taken) = &ring {
+        ready["handoff"] = json!(if taken.is_some() { "surface" } else { "copy" });
+    }
+    pipe.reply(&json!({"ready": ready}), None);
     // #231: the frame last taken, which a repeat (a frame with no bytes) is taken as again; each
     // answer says how long the frame took here.
     let (mut buf, mut last) = (Vec::new(), Vec::new());
@@ -624,10 +653,17 @@ fn streamed<R: BufRead, W: Write>(
                 head["frame"]
             ))));
         }
-        if head["repeat"].as_bool() == Some(true) {
+        let again = head["repeat"].as_bool() == Some(true);
+        #[cfg(target_os = "macos")]
+        {
+            let slot = head["slot"].as_u64().map(|i| i as usize);
+            let taken = slot.and_then(|i| ring.as_ref()?.as_ref()?.slot(i));
+            held = taken.or(held.filter(|_| again));
+        }
+        if again {
             std::mem::swap(&mut buf, &mut last);
         }
-        if buf.len() != bytes {
+        if held.is_none() && buf.len() != bytes {
             return Err(Some(error(format!(
                 "frame {k} holds {} bytes, not {bytes}",
                 buf.len()
@@ -635,7 +671,10 @@ fn streamed<R: BufRead, W: Write>(
         }
         match &mut sink {
             #[cfg(target_os = "macos")]
-            Sink::Part(p) => p.push(k, &buf, head["key"].as_bool() == Some(true)),
+            Sink::Part(p) => match held {
+                Some(surface) => p.push_surface(k, surface, head["key"].as_bool() == Some(true)),
+                None => p.push(k, &buf, head["key"].as_bool() == Some(true)),
+            },
             Sink::Pngs(p) => p.push(k, &buf),
         }
         .map_err(Some)?;
@@ -1127,6 +1166,59 @@ mod tests {
             part("a.mp4") == part("b.mp4"),
             "two encodes of the same frames differ"
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #2172: sessions encoding the same frames at once, beside sessions encoding other frames,
+    /// give the part the same frames give alone, byte for byte, even with more sessions open
+    /// than the machine's hardware encoder holds.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_same_frames_give_the_same_h264_part_beside_other_encodes() {
+        let dir = folder("beside");
+        let write = |name: String, frame: Vec<u8>| {
+            std::fs::write(dir.join(&name), frame).unwrap();
+            path(&dir, &name)
+        };
+        let same: Vec<String> = (0..4u8)
+            .map(|k| write(format!("{k}.bgra"), drawn(k)))
+            .collect();
+        let other: Vec<String> = (0..4u8)
+            .map(|k| write(format!("other-{k}.bgra"), drawn(k + 5)))
+            .collect();
+        let part = |name: &str, frames: &[String]| {
+            let out = path(&dir, name);
+            let job = json!({"op": "export.part", "codec": "h264", "frames": frames,
+                "size": [64, 64], "rate": [24, 1], "out": out});
+            let reply = ask(job, "none");
+            assert_eq!(reply["frames"], 4, "{name}: {reply}");
+            std::fs::read(&out).unwrap()
+        };
+        let alone = part("alone.mp4", &same);
+        // 48 sessions at once is more than an M3's hardware encoder holds.
+        let sessions = 48;
+        for round in 0..2 {
+            let gate = std::sync::Barrier::new(sessions);
+            let parts: Vec<Vec<u8>> = std::thread::scope(|s| {
+                let runs: Vec<_> = (0..sessions)
+                    .map(|k| {
+                        let (gate, part) = (&gate, &part);
+                        let frames = if k % 2 == 0 { &same } else { &other };
+                        s.spawn(move || {
+                            gate.wait();
+                            part(&format!("{round}-{k}.mp4"), frames)
+                        })
+                    })
+                    .collect();
+                runs.into_iter().map(|run| run.join().unwrap()).collect()
+            });
+            for (k, bytes) in parts.iter().enumerate().step_by(2) {
+                assert!(
+                    *bytes == alone,
+                    "round {round}: session {k}'s encode of the same frames differs from theirs alone"
+                );
+            }
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

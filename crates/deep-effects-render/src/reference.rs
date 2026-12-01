@@ -11,6 +11,7 @@ use deep_gpu::device::Device;
 
 use crate::compile::Compiled;
 use crate::runner::{Frame, Runner, LINEAR};
+use deep_gpu::degradations::Pipelined as _;
 
 /// A column-major 4 × 4 matrix's inverse, by Gauss–Jordan with partial pivoting.
 pub fn inverse(m: &[f64; 16]) -> [f64; 16] {
@@ -265,7 +266,7 @@ pub fn depth_texture(device: &Device, img: &Image) -> wgpu::Texture {
             }),
             ..Default::default()
         });
-        pass.set_pipeline(&pipeline);
+        pass.uses(&pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
     }

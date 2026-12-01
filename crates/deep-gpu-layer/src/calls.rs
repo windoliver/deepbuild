@@ -72,7 +72,7 @@ impl App {
             Some("steps_reference") => steps_ref::steps_reference(self, out),
             Some("interp_suite") => interp_suite::call(self, call),
             Some("golden") => golden::golden(self, out, call),
-            Some("decide") => golden::decide(self, call),
+            Some("decide") => golden::decide(self, out, call),
             Some("live") => live::call(self, out, call),
             #[cfg(feature = "test-faults")]
             Some("raise_errors") => self.raise_errors(call),

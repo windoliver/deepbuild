@@ -1,0 +1,11 @@
+{
+  "crates/deep-text/src/atlas.rs": 75,
+  "crates/deep-text/src/cache.rs": 64,
+  "crates/deep-text/src/fonts.rs": 40,
+  "crates/deep-text/src/lib.rs": 9,
+  "crates/deep-text/src/outlines.rs": 14,
+  "crates/deep-text/src/shape.rs": 180,
+  "crates/deep-text/src/unicode.rs": 43,
+  "crates/deep-text/src/vertical.rs": 81,
+  "crates/deep-text/tests/shape.rs": 5
+}

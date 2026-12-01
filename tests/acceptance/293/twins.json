@@ -1,0 +1,40 @@
+{
+  "#293.3db8fc48": [
+    "occurrences_drop_offset"
+  ],
+  "#293.c3cc1835": [
+    "occurrence_offset_clamped"
+  ],
+  "#293.964b035c": [
+    "spawn_offsets_from_live_clock"
+  ],
+  "#293.cf41e198": [
+    "spawn_starts_at_occurrence",
+    "quantize_adds_rounded_lengths"
+  ],
+  "#293.f220fe81": [
+    "air_cutoff_linear_in_hz"
+  ],
+  "#293.2352ec03": [
+    "air_dulls_voice_behind"
+  ],
+  "#293.ed1cc52b": [
+    "air_filter_restarts_at_seek"
+  ],
+  "#293.bf4f3590": [
+    "spawn_requantizes_each_block"
+  ],
+  "#293.4a293bee": [
+    "ends_never_ends",
+    "ends_fade_from_occurrence"
+  ],
+  "#293.86d52532": [
+    "enter_same_position_at_zero"
+  ],
+  "#293.b2999da4": [
+    "ends_starts_both"
+  ],
+  "#293.4d752e8b": [
+    "seek_restores_only_new_voice"
+  ]
+}

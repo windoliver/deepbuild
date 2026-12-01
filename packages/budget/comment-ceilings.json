@@ -1,0 +1,6 @@
+{
+  "packages/budget/src/index.ts": 107,
+  "packages/budget/test/approval-restart.test.ts": 1,
+  "packages/budget/test/budget.test.ts": 6,
+  "packages/budget/test/reserve-covering.test.ts": 4
+}

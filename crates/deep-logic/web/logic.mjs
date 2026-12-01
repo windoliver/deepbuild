@@ -193,6 +193,65 @@ function call(live, exp, args, fuel = live.item.fuel) {
   }
 }
 
+const used = (fuel, left) => { const n = BigInt(Math.max(0, fuel)) - left; return Number(n < 0n ? 0n : n > BigInt(Math.max(0, fuel)) ? BigInt(Math.max(0, fuel)) : n); };
+function writtenPages(l) {
+  const pages = [];
+  l.item.pages.forEach((n, w) => { const bits = BigInt.asUintN(64, l.ex[n].value); for (let b = 0; b < 64; b++) if ((bits >> BigInt(b)) & 1n) pages.push(w * 64 + b); });
+  return pages;
+}
+const ownOf = (p, b) => [...p.out.map(([at, stride]) => [at + b * stride, at + (b + 1) * stride]), ...p.scratch.map(([at, bytes]) => [at, at + bytes])].sort((x, y) => x[0] - y[0]);
+function firstStray(own, m, before, pages) {
+  for (const page of pages) {
+    const from = page * PAGE;
+    const to = Math.min(from + PAGE, m.length);
+    let at = from;
+    const differs = (end) => { for (let i = at; i < end; i++) if (m[i] !== before[i]) return i; return null; };
+    for (const [start, end] of own) {
+      if (start >= to || end <= from) continue;
+      const hit = differs(Math.max(start, at));
+      if (hit !== null) return hit;
+      at = Math.max(at, Math.min(end, to));
+    }
+    const hit = differs(to);
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+function runBlocks(l, k, joinFuel) {
+  const p = l.item.parallel;
+  const m = memoryOf(l);
+  const before = m.slice();
+  const globals = l.item.globals.map(([n]) => l.ex[n].value);
+  const ran = { blocks: Array.from({ length: p.blocks }, () => 0), order: [], join: 0, pages: [], trap: null };
+  const kept = [];
+  for (let b = 0; b < p.blocks; b++) {
+    ran.order.push(b);
+    for (const [at, bytes] of p.scratch) m.fill(0, at, at + bytes);
+    l.item.pages.forEach((n) => { l.ex[n].value = 0n; });
+    const trap = call(l, 'block', [BigInt(k), b], p.fuel);
+    ran.blocks[b] = used(p.fuel, l.ex['sandbox.fuel'].value);
+    const pages = writtenPages(l);
+    const own = ownOf(p, b);
+    const stray = trap ? null : firstStray(own, m, before, pages);
+    const stop = trap ? { ...trap, block: b } : stray === null ? null : { kind: 'block_write', function: null, offset: stray, block: b };
+    if (!stop) kept.push(p.out.map(([at, stride]) => m.slice(at + b * stride, at + (b + 1) * stride)));
+    const wrote = stop ? [...pages.map((page) => [page * PAGE, Math.min((page + 1) * PAGE, m.length)]), ...p.scratch.map(([at, bytes]) => [at, at + bytes])] : own;
+    for (const [start, end] of wrote) m.set(before.subarray(start, end), start);
+    l.item.globals.forEach(([n], i) => { l.ex[n].value = globals[i]; });
+    if (stop) { ran.trap = stop; return ran; }
+  }
+  kept.forEach((slices, b) => slices.forEach((bytes, r) => m.set(bytes, p.out[r][0] + b * p.out[r][1])));
+  for (const [at, stride] of p.out) for (let page = Math.floor(at / PAGE); page <= Math.floor((at + p.blocks * stride - 1) / PAGE); page++) ran.pages.push(page);
+  if (p.join) {
+    l.item.pages.forEach((n) => { l.ex[n].value = 0n; });
+    const trap = call(l, 'join', [BigInt(k)], joinFuel);
+    ran.join = used(joinFuel, l.ex['sandbox.fuel'].value);
+    ran.pages.push(...writtenPages(l));
+    if (trap) ran.trap = { ...trap, block: null };
+  }
+  return ran;
+}
+
 function value(type, b) {
   const d = new DataView(b.buffer, b.byteOffset, b.length);
   const f = (i) => d.getFloat64(8 * i, true);
@@ -207,9 +266,11 @@ const SIZE = { bool: 4, i32: 4, f64: 8, vec2: 16, vec3: 24, quat: 32 };
 function rowValue(e, r) {
   const d = new DataView(r.buffer, r.byteOffset, r.length);
   const fields = {};
-  let at = 8;
+  let at = e.offset ? 16 : 8;
   for (const [name, type] of e.fields) { fields[name] = value(type, r.subarray(at, at + SIZE[type])); at += SIZE[type]; }
-  return { kind: e.kind, a: d.getUint32(0, true), b: d.getUint32(4, true), fields };
+  const row = { kind: e.kind, a: d.getUint32(0, true), b: d.getUint32(4, true), fields };
+  if (e.offset) row.offset = d.getUint32(8, true);
+  return row;
 }
 
 // The rows a step wrote to the emit region, each kind's sorted by (a, b) with ties in write order,
@@ -222,6 +283,8 @@ function emitted(item, m) {
     const count = d.getUint32(at, true);
     if (count > e.max) return { over: { occurrence: e.kind, count } };
     const kind = Array.from({ length: count }, (_, r) => m.slice(at + 4 + r * e.row, at + 4 + (r + 1) * e.row));
+    const late = e.offset ? kind.map((r) => new DataView(r.buffer).getUint32(8, true)).find((offset) => offset >= item.step) : undefined;
+    if (late !== undefined) return { over: { occurrence: e.kind, row_offset: late } };
     const pair = (r) => { const v = new DataView(r.buffer); return [v.getUint32(0, true), v.getUint32(4, true)]; };
     kind.sort((x, y) => { const [a, b] = pair(x); const [c, e2] = pair(y); return a - c || b - e2; });
     for (const r of kind) rows.push([j, r]);
@@ -293,7 +356,7 @@ class Record {
   json(len) { return [...this.steps.entries()].sort((a, b) => a[0] - b[0]).map(([k, s]) => ({ step: k, t: k * len, items: s.items, arrays: s.arrays })); }
   report(live, k, hash, fuel, pages, rows = []) {
     const s = this.at(k);
-    s.items[live.item.id] = { hash, fuel, failed: live.failed, pages };
+    s.items[live.item.id] = { hash, fuel, failed: live.failed, pages, ...(live.ran ? { blocks: live.ran.blocks, order: live.ran.order } : {}) };
     for (const w of live.item.writes) {
       const size = SIZE[w.type];
       s.arrays[`${live.item.id}.${w.name}`] = Array.from({ length: w.count }, (_, j) => value(w.type, live.arrays.subarray(w.offset + j * size, w.offset + (j + 1) * size)));
@@ -419,6 +482,7 @@ class World {
     }
     const inputs = [...[...taken.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).flatMap(([, v]) => v)];
     l.next = k + 1;
+    l.ran = null;
     if (l.failed) { rec.report(l, k, null, 0, []); return; }
     // #211: the moves queued for this step, ahead of the read region fill: the module's own writes.
     if (l.paged) for (const p of await movesBefore(l, k)) l.dirty.add(p);
@@ -481,13 +545,19 @@ class World {
     item.pages.forEach((n, i) => { l.ex[n].value = BigInt.asIntN(64, words[i]); });
     const trap = call(l, 'step', [BigInt(k)], item.fuel - (l.paged ? l.paged.moved * MOVE_FUEL : 0));
     const left = l.ex['sandbox.fuel'].value;
-    const fuel = Number(BigInt(item.fuel) - left < 0n ? 0n : BigInt(item.fuel) - left > BigInt(item.fuel) ? BigInt(item.fuel) : BigInt(item.fuel) - left);
-    const pages = [];
-    item.pages.forEach((n, w) => { const bits = BigInt.asUintN(64, l.ex[n].value); for (let b = 0; b < 64; b++) if ((bits >> BigInt(b)) & 1n) pages.push(w * 64 + b); });
+    let fuel = Number(BigInt(item.fuel) - left < 0n ? 0n : BigInt(item.fuel) - left > BigInt(item.fuel) ? BigInt(item.fuel) : BigInt(item.fuel) - left);
+    let pages = writtenPages(l);
+    let stopped = trap && item.parallel ? { ...trap, block: null } : trap;
+    if (!trap && item.parallel) {
+      l.ran = runBlocks(l, k, Number(left));
+      fuel += l.ran.blocks.reduce((sum, n) => sum + n, 0) + l.ran.join;
+      pages = [...new Set([...pages, ...l.ran.pages])].sort((a, b) => a - b);
+      stopped = l.ran.trap;
+    }
     for (const p of pages) l.dirty.add(p);
-    if (trap) {
+    if (stopped) {
       l.failed = true;
-      rec.traps.push({ item: item.id, step: k, t, ...trap, inputs });
+      rec.traps.push({ item: item.id, step: k, t, ...stopped, inputs });
       rec.report(l, k, null, fuel, pages);
       return;
     }

@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-input/src/kit.rs": 31,
+  "crates/deep-canvas-input/src/lib.rs": 6,
+  "crates/deep-canvas-input/src/module.rs": 11,
+  "crates/deep-canvas-input/src/point.rs": 29,
+  "crates/deep-canvas-input/src/rows.rs": 29,
+  "crates/deep-canvas-input/src/scroll.rs": 39,
+  "crates/deep-canvas-input/src/session.rs": 101,
+  "crates/deep-canvas-input/src/session/control.rs": 2,
+  "crates/deep-canvas-input/src/session/scrolls.rs": 14,
+  "crates/deep-canvas-input/src/text.rs": 42,
+  "crates/deep-canvas-input/src/tour.rs": 53,
+  "crates/deep-canvas-input/src/track.rs": 48
+}
