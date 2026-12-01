@@ -80,7 +80,7 @@ Each is a commit of its own that changes `scripts/canvas-lint.mjs` and its test 
 
 ## What the accepted list holds
 
-28 lines, each right as the design has it, where no rule of the lint can tell:
+31 lines: 25 right as the design has it, where no rule of the lint can tell, and 6 where the lint is right and an open issue moves them out:
 
 - **The web player's faces (#172).** `crates/deep-text/src/fonts.rs` and `lib.rs`: on wasm32 a face's bytes come from the bundle through `provide`, and on native they are compiled in. That is eight target predicates, `face_bytes!` once for each target, the `PROVIDED` static, and `face_of`'s match by address before it compares bytes. Both sides shape from the same eleven files.
 - **A thread's shaper.** `crates/deep-canvas-marks/src/check.rs`, `SHAPER`, and `scene.rs`, `LAYOUT_SHAPER`. A shaper holds the bundled faces and layout scratch, so any shaper shapes a spec to the same glyphs. One the host owns needs a fourth argument to `check::check`, which #2660's blind file calls with three.
@@ -88,6 +88,7 @@ Each is a commit of its own that changes `scripts/canvas-lint.mjs` and its test 
 - **A host's timing reading.** `vector_field.rs`, `CLOCK`; `warp.rs`, `CLOCK` and `MAPPED`. A binary that times its frames hands the clock in and takes the tally; no frame draws from either and no check reads them.
 - **The gauges' registry (#1431).** `crates/deep-canvas/src/gauge.rs`, `LISTED`: one entry for each `Gauge` static, read only by the footprint reading.
 - **Two planted switches, where the lint is right.** `crates/deep-text/src/cache.rs`, `SCOPE`, #856's planted scope, and `vertical.rs`, `PLANTED`, #1215's planted vertical shaper. Each is a switch a proof binary sets, and a run could carry it on. #4131 moves them to values; until then the list accepts them and says so.
+- **#164's three statics, where the lint is right.** `crates/deep-canvas-motion/src/rows.rs`, `LATEST_SHOWN`; `crates/deep-canvas-physics/src/lib.rs`, `PLANTED_NOW`; `plot.rs`, `FRAMES_DRAWN`. Main's #164 change added them while the lint was blocked on main, so no run showed them. #4132 moves them out; until then the list holds them, so the lint can pass on #2381's settled lines.
 
 ## A blind suite's Rust file outside the scope
 
