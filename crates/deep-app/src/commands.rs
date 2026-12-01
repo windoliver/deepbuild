@@ -426,9 +426,8 @@ fn initials<'w>(
 }
 
 fn typos(wanted: &[char], word: &str, allowed: usize) -> Option<usize> {
-    let mut start = word.chars();
     if wanted.len() < 2
-        || start.next() != Some(wanted[0]) && start.next() != Some(wanted[1])
+        || !word.chars().take(2).any(|c| c == wanted[0])
         || word.chars().any(spaceless)
     {
         return None;
