@@ -34,6 +34,7 @@ let now: number;
 let record: RecordStore;
 let asks: Asks;
 let readingsHeld: WindowReadings | undefined;
+let shareHeld = 95;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-asks-window-room-'));
@@ -44,8 +45,9 @@ beforeEach(async () => {
   } }));
   now = T0;
   readingsHeld = undefined;
+  shareHeld = 95;
   record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
-  asks = await openAsks({ record, now: () => now, deliver: () => undefined, home: dir, windows: { read: (signature) => (signature === BLOCK ? readingsHeld : undefined) } });
+  asks = await openAsks({ record, now: () => now, deliver: () => undefined, home: dir, windows: { read: (signature) => (signature === BLOCK && readingsHeld ? { readings: readingsHeld, share: shareHeld } : undefined) } });
   await record.append(hook, { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: seq(now), data: { agent: 'claude-code', worktree: join(dir, 'w'), branch: 'main', thread: SESSION } });
 });
 afterEach(async () => {
@@ -82,4 +84,12 @@ it('a reading newer than the task that shows room closes it before its reset, at
   expect(await outcomeAMinuteOn(task, [['five_hour', { used: 30, resets: RESETS + 5 * HOUR, at: arrives }]])).toBe('moot');
   const moot = (await record.read({ after: 0, limit: 1000 })).find((event) => event.kind === 'ask.moot' && event.subject === task);
   expect(moot?.data).toEqual({ because: 'window_reset', at: arrives });
+});
+
+it('a newer reading has room only under the share the task is held to: 92% used waits under a 90% share and closes the task under 95%', async () => {
+  const task = await spentWindowTaskOpens();
+  shareHeld = 90;
+  expect(await outcomeAMinuteOn(task, [['five_hour', { used: 92, resets: RESETS, at: now + MINUTE }]]), 'under a 90% share').toBe('unanswered');
+  shareHeld = 95;
+  expect(await outcomeAMinuteOn(task, [['five_hour', { used: 92, resets: RESETS, at: now + MINUTE }]]), 'under a 95% share').toBe('moot');
 });

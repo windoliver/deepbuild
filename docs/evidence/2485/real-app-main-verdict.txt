@@ -1,0 +1,3 @@
+verdict: clean
+rule (#3581, fixed by the Mac coordinator 2026-11-28): sampled every 10 s while the shots run; a side is INVALID if any sample has a front app other than deep-app or Finder, or a Claude window on screen; a lock (front app loginwindow) aborts it as BLOCKED, and a lock or a Claude window at the start stops it BLOCKED before it runs.
+why Finder is allowed: deep-app --canvas opens its window unfocused by design (crates/deep-app/src/canvas_fixture.rs: not focused), so with nothing else open the front app stays Finder, the empty desktop; any other app in front could cover the window.

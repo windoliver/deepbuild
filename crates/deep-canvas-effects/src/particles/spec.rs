@@ -191,11 +191,67 @@ impl Default for Bounce {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    Down,
+    Up,
+    PlusX,
+    MinusX,
+    PlusZ,
+    MinusZ,
+}
+
+pub const MAX_LAYERS: u64 = 4;
+
+impl Axis {
+    pub const NAMED: [(&'static str, Axis); 6] = [
+        ("down", Axis::Down),
+        ("up", Axis::Up),
+        ("+x", Axis::PlusX),
+        ("-x", Axis::MinusX),
+        ("+z", Axis::PlusZ),
+        ("-z", Axis::MinusZ),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Self::NAMED
+            .iter()
+            .find(|(_, a)| *a == self)
+            .map_or("", |(n, _)| n)
+    }
+
+    pub fn depth_sign_u_v(self) -> (usize, f64, usize, usize) {
+        match self {
+            Axis::Down => (1, -1.0, 0, 2),
+            Axis::Up => (1, 1.0, 0, 2),
+            Axis::PlusX => (0, 1.0, 2, 1),
+            Axis::MinusX => (0, -1.0, 2, 1),
+            Axis::PlusZ => (2, 1.0, 0, 1),
+            Axis::MinusZ => (2, -1.0, 0, 1),
+        }
+    }
+
+    pub fn look(self) -> V3 {
+        let (k, sign, _, _) = self.depth_sign_u_v();
+        let mut d = [0.0; 3];
+        d[k] = sign;
+        d
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Land {
     pub on: String,
     pub cell: f64,
+    pub maps: Vec<Axis>,
+    pub layers: u8,
     pub then: Then,
+}
+
+impl Land {
+    pub fn one_map_looking_down(&self) -> bool {
+        self.maps == [Axis::Down] && self.layers == 1
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -759,19 +815,40 @@ fn land_of(id: &str, l: &Value, num: &Num<'_>) -> Result<Land, Refusal> {
             format!("{id}: land.cell must be above 0 m"),
         ));
     }
-    // One map looking down, one layer: the design's other maps and layers aren't in this build.
-    let down_only = l["maps"].is_null()
-        || l["maps"]
-            .as_array()
-            .is_some_and(|m| m.len() == 1 && m[0] == "down");
-    if !down_only || !(l["layers"].is_null() || l["layers"].as_u64() == Some(1)) {
-        let f = if down_only { "layers" } else { "maps" };
-        return Err(Refusal::new(
-            "out_of_range",
-            at(f),
-            format!("{id}: land reads one map looking down, one layer deep"),
-        ));
+    let maps = match &l["maps"] {
+        Value::Null => Some(vec![Axis::Down]),
+        Value::Array(named) => named
+            .iter()
+            .map(|n| {
+                Axis::NAMED
+                    .iter()
+                    .find(|(name, _)| n.as_str() == Some(name))
+                    .map(|(_, a)| *a)
+            })
+            .collect::<Option<Vec<Axis>>>()
+            .filter(|m| !m.is_empty() && m.iter().enumerate().all(|(k, a)| !m[..k].contains(a))),
+        _ => None,
     }
+    .ok_or_else(|| {
+        Refusal::new(
+            "out_of_range",
+            at("maps"),
+            format!("{id}: land.maps names each of down, up, +x, -x, +z and -z at most once"),
+        )
+        .with(l["maps"].clone())
+    })?;
+    let layers = match &l["layers"] {
+        Value::Null => Some(1),
+        n => n.as_u64().filter(|n| (1..=MAX_LAYERS).contains(n)),
+    }
+    .ok_or_else(|| {
+        Refusal::new(
+            "out_of_range",
+            at("layers"),
+            format!("{id}: land.layers is 1 to {MAX_LAYERS} surfaces deep"),
+        )
+        .with(l["layers"].clone())
+    })? as u8;
     let then = then_of(
         &l["then"],
         &[
@@ -791,6 +868,8 @@ fn land_of(id: &str, l: &Value, num: &Num<'_>) -> Result<Land, Refusal> {
     Ok(Land {
         on: on.to_string(),
         cell,
+        maps,
+        layers,
         then,
     })
 }

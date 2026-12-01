@@ -10,6 +10,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFacts } from '@deepbuild/adapters';
+import { adapterOf } from './adapter-facts.js';
 import { tomlTables } from './codex-settings.js';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts/runtime';
 
@@ -130,14 +131,15 @@ const tomlRaw = (raw: string): unknown => {
   try { return JSON.parse(raw); } catch { return undefined; }
 };
 function configsOf(agent: string, cwd: string): { server: string; scope: Listed['scope']; config: Obj }[] {
-  if (agent === 'codex' || agent === 'pi') {
-    const entries = readFacts<Obj>(`${agent}.facts.json`).entries;
-    const mcp = isObj(entries) && isObj(entries.mcp) ? entries.mcp : {};
+  const entries = (adapterOf(agent)?.facts as Obj | undefined)?.entries;
+  const mcp = isObj(entries) && isObj(entries.mcp) ? entries.mcp : {};
+  if (Array.isArray(mcp.list) && mcp.perProject === undefined) {
+    const scope = agent as Listed['scope'];
     const file = String(mcp.file).replace(/^~(?=\/)/, homedir());
     const key = String(mcp.key);
     if (mcp.format === 'json') {
       const servers = json(file)?.[key];
-      return isObj(servers) ? Object.entries(servers).flatMap(([server, config]) => (isObj(config) ? [{ server, scope: agent, config }] : [])) : [];
+      return isObj(servers) ? Object.entries(servers).flatMap(([server, config]) => (isObj(config) ? [{ server, scope, config }] : [])) : [];
     }
     let read: ReturnType<typeof tomlTables>;
     try { read = tomlTables(readFileSync(file, 'utf8')); } catch { return []; }
@@ -145,7 +147,7 @@ function configsOf(agent: string, cwd: string): { server: string; scope: Listed[
     const { tables } = read;
     const table = (name: string): Obj => Object.fromEntries([...tables.get(name) ?? []].map(([k, v]) => [k, tomlRaw(v)]));
     return [...tables.keys()].filter((t) => t.startsWith(`${key}.`) && t.split('.').length === 2)
-      .map((t) => ({ server: t.slice(key.length + 1), scope: agent, config: { ...table(t), env: table(`${t}.env`), headers: table(`${t}.http_headers`) } }));
+      .map((t) => ({ server: t.slice(key.length + 1), scope, config: { ...table(t), env: table(`${t}.env`), headers: table(`${t}.http_headers`) } }));
   }
   const user = json(join(homedir(), '.claude.json'));
   const project = user && isObj(user.projects) && isObj(user.projects[cwd]) ? user.projects[cwd] : {};

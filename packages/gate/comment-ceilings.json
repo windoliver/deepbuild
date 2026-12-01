@@ -1,0 +1,19 @@
+{
+  "packages/gate/src/checkouts.ts": 31,
+  "packages/gate/src/claim.ts": 29,
+  "packages/gate/src/env.ts": 2,
+  "packages/gate/src/exec.ts": 18,
+  "packages/gate/src/floor.ts": 14,
+  "packages/gate/src/glob.ts": 1,
+  "packages/gate/src/head.ts": 2,
+  "packages/gate/src/mask.ts": 11,
+  "packages/gate/src/open.ts": 20,
+  "packages/gate/src/own.ts": 15,
+  "packages/gate/src/price.ts": 3,
+  "packages/gate/src/scheduler.ts": 16,
+  "packages/gate/src/size.ts": 27,
+  "packages/gate/src/stack.ts": 7,
+  "packages/gate/src/stalls.ts": 5,
+  "packages/gate/test/slot.test.ts": 1,
+  "packages/gate/test/snapshot-reuse.test.ts": 1
+}

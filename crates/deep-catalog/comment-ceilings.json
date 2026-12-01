@@ -1,0 +1,7 @@
+{
+  "crates/deep-catalog/src/cells.rs": 13,
+  "crates/deep-catalog/src/lib.rs": 43,
+  "crates/deep-catalog/src/main.rs": 7,
+  "crates/deep-catalog/src/read.rs": 9,
+  "crates/deep-catalog/src/tests.rs": 3
+}

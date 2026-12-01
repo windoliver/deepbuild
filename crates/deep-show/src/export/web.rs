@@ -1,6 +1,6 @@
 //! #172: `video.codec: web`, the web player's bundle (canvas primitives: Export: web player), the
 //! export module's own writer outside export.target@1. A folder: an index page, the player (the
-//! canvas core built for wasm32, committed under crates/deep-player/web/dist and embedded here, so
+//! canvas core built for wasm32, laid under crates/deep-player/web/dist and embedded here, so
 //! nothing compiles per export), the document and everything it names by hash, each logic item's
 //! program as the app rewrote it, the recorded input track and the bundled faces with their
 //! licenses. Every file but the index page is stored under a name made from its SHA-256 and the

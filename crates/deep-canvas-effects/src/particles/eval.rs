@@ -9,7 +9,9 @@ use super::births::Births;
 use super::regions::{self, Draws};
 use super::solve::{self, Arc, Ground};
 use super::spec::{Launch, Motion, Shape, Spec, Then};
-use super::{add, bursts, dot, heightmap, len, scale, sub, surface, turbulence, Planted, V3};
+use super::{
+    add, bursts, dot, heightmap, landmaps, len, scale, sub, surface, turbulence, Planted, V3,
+};
 use crate::interp::{hash, hash1};
 
 /// Instance floats per particle, as the draw reads them: its position, its age over its life
@@ -37,6 +39,8 @@ pub struct Baked {
     pub lanes: Vec<Lane>,
     /// The landing map, when the item lands.
     pub map: Option<heightmap::Map>,
+    pub maps: Option<landmaps::Maps>,
+    pub lengths: Vec<f64>,
     /// The bursts, when the item bursts rather than emitting at its rate.
     pub bursts: Option<bursts::Table>,
     /// The turbulence table, when the item has turbulence.
@@ -63,6 +67,8 @@ impl Baked {
             anchors: None,
             lanes: Vec::new(),
             map: None,
+            maps: None,
+            lengths: Vec::new(),
             bursts: None,
             turbulence: None,
             births: None,
@@ -70,6 +76,19 @@ impl Baked {
             drawn: Vec::new(),
             planted: Planted::default(),
         }
+    }
+
+    pub fn map_bytes(&self) -> u64 {
+        let looking_down = self.map.as_ref().map_or(0, |m| m.heights.len() as u64);
+        self.maps.as_ref().map_or(0, landmaps::Maps::bytes)
+            + looking_down * super::rule::MAP_BYTES_PER_CELL
+    }
+
+    fn ground(&self) -> Option<(&dyn Ground, Then)> {
+        let then = self.spec.land.as_ref().map_or(Then::Rest, |l| l.then);
+        let layered = self.maps.as_ref().map(|m| m as &dyn Ground);
+        let looking_down = self.map.as_ref().map(|m| m as &dyn Ground);
+        layered.or(looking_down).map(|g| (g, then))
     }
 }
 
@@ -380,10 +399,7 @@ pub(crate) fn particle(
                 g: *gravity,
                 drag: *drag,
             };
-            let ground = b.map.as_ref().map(|g| {
-                let then = spec.land.as_ref().map_or(Then::Rest, |l| l.then);
-                (g as &dyn Ground, then)
-            });
+            let ground = b.ground();
             let (bounce, kill) = (spec.bounce.as_ref(), spec.kill.as_ref());
             if age >= life {
                 // Where it ends: its death, its rest, or its life's end.
@@ -641,10 +657,7 @@ pub fn records(b: &Baked, until: f64) -> Vec<Record> {
             };
             rec.velocity = arc.v0;
             rec.from = arc.x0;
-            let ground = b.map.as_ref().map(|g| {
-                let then = spec.land.as_ref().map_or(Then::Rest, |l| l.then);
-                (g as &dyn Ground, then)
-            });
+            let ground = b.ground();
             let track = solve::track(
                 arc,
                 life,
