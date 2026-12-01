@@ -16,4 +16,6 @@ export type Plant = 'hub-unless-agent-built' | 'grants-only-in-record-query' | '
   | 'churn-keeps-every-answer' | 'churn-keeps-every-result' | 'churn-keeps-every-name-set' | 'forgets-request-runs-again'
   | 'failures-never-cleared'
   | 'hands-one-writable-event'
-  | 'reads-files-at-start-only';
+  | 'reads-files-at-start-only'
+  | 'keeps-schedule-timer' | 'binds-chord-each-load' | 'delivers-held-answer' | 'leaves-new-chord-bound' | 'rollback-keeps-registered'
+  | 'restores-chords-then-loads' | 'first-failed-unload-ends-close' | 'stop-without-deadline' | 'keeps-failed-leases';
