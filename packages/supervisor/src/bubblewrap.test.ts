@@ -282,7 +282,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     }
   }, 60_000);
 
-  test('a folder named with a trailing slash is made and renamed onto, and a thread\'s own /proc/self file is written (#2127)', async () => {
+  test('a folder named with a trailing slash is made and renamed onto, and a file is changed through the program\'s own /proc/self/fd (#2127)', async () => {
     const dir = tempDir();
     const out = join(dir, 'out');
     mkdirSync(out);
@@ -290,12 +290,12 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
     const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
     try {
-      const script = 'mkdir made/; mkdir -p deep/er/; mkdir first; mv first moved/; echo renamed > /proc/self/task/$$/comm; read name < /proc/$$/comm; echo "$name" > name.txt';
+      const script = 'mkdir made/; mkdir -p deep/er/; mkdir first; mv first moved/; umask 077; exec 9> held.txt; chmod 644 /proc/self/fd/9';
       const started = await sup.start({ run: 'run:SLASH', argv: ['/bin/sh', '-c', script], cwd: out, grant: { write: [out] } });
       expect(started.status).toBe('started');
       await sup.wait('run:SLASH');
       const folders = ['made', 'deep/er', 'moved', 'first'].filter((name) => existsSync(join(out, name)));
-      expect({ folders, name: existsSync(join(out, 'name.txt')) ? readFileSync(join(out, 'name.txt'), 'utf8') : 'missing' }).toEqual({ folders: ['made', 'deep/er', 'moved'], name: 'renamed\n' });
+      expect({ folders, held: statSync(join(out, 'held.txt')).mode & 0o777 }).toEqual({ folders: ['made', 'deep/er', 'moved'], held: 0o644 });
       const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => e.data as { operation: string; target: string });
       expect(denied).toEqual([]);
     } finally {
