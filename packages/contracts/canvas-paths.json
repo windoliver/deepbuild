@@ -2,6 +2,7 @@
   "checks": [
     "camera.framing",
     "document.budget",
+    "document.changes",
     "document.determinism",
     "document.frame_time",
     "document.layout",

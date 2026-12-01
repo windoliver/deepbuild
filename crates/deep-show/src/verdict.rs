@@ -18,6 +18,8 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
+mod changes;
+
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
     pub(crate) rev: u64,
@@ -272,6 +274,7 @@ impl<'a> Hub<'a> {
         // #1781: each attribute table read back.
         shapes.extend(self.geometry_attributes_runs(c));
         shapes.extend(self.scene_relations_runs(c));
+        shapes.extend(self.document_changes_runs(c));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
         // #407: the film audit and the flicker check on every deliverable, the brief's own checks,
