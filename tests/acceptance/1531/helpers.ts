@@ -19,7 +19,6 @@ export const CLI = join(REPO, 'packages/cli/dist/main.js');
 export const NODE = process.execPath;
 export const SECOND = 1000;
 export const MINUTE = 60_000;
-export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 export const blocked = (why: string): never => { throw Error(`BLOCKED: ${why}`); };
 export const inconclusive = (why: string): never => expect.fail(`INCONCLUSIVE: ${why}; this is not a pass`);
 export const said = (v: unknown, n = 400): string => (JSON.stringify(v) ?? String(v)).slice(0, n);
@@ -98,8 +97,7 @@ function alive(pid: number): boolean {
 }
 async function stopPids(pids: readonly number[]): Promise<void> {
   for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch {}
-  const by = Date.now() + 5000;
-  while (pids.some(alive) && Date.now() < by) await sleep(50);
+  await waitFor(() => !pids.some(alive), 5000, 50);
   for (const pid of pids) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch {}
 }
 export function tempDir(): string {
@@ -125,6 +123,7 @@ export function run(command: string, args: readonly string[], o: { env: NodeJS.P
     let timedOut = false;
     child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
     child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+    // deadline: a command that never ends is killed by its process group, so its caller gets an answer
     const timer = setTimeout(() => { timedOut = true; try { process.kill(-child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }, o.timeoutMs ?? 2 * MINUTE);
     child.on('error', (error) => { stderr += `\n[spawn failed: ${error.message}]`; });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr, timedOut }); });
@@ -140,8 +139,13 @@ export async function waitFor<T>(probe: () => Promise<T | undefined | false> | T
     const got = await probe();
     if (got !== undefined && got !== false) return got;
     if (Date.now() > by) return undefined;
-    await sleep(everyMs);
+    // deadline: the pause between two reads of a poll, which its own bound ends
+    await new Promise((resolve) => setTimeout(resolve, everyMs));
   }
+}
+export async function settled(read: () => Promise<unknown> | unknown, ms: number, everyMs = 1000): Promise<void> {
+  let last = JSON.stringify(await read());
+  await waitFor(async () => { const now = JSON.stringify(await read()); const same = now === last; last = now; return same; }, ms, everyMs);
 }
 
 const TARGET = process.env.CARGO_TARGET_DIR ?? join(REPO, 'target');
@@ -250,6 +254,7 @@ export async function openWorld(o: { plant?: string; brew?: boolean } = {}): Pro
 export function answers(socket: string): Promise<boolean> {
   return new Promise((done) => {
     const sock = net.connect(socket);
+    // deadline: a socket that never greets reads as no hub answering, so the caller's poll goes on
     const timer = setTimeout(() => { sock.destroy(); done(false); }, 2000);
     sock.once('data', () => { clearTimeout(timer); sock.destroy(); done(true); });
     sock.once('error', () => { clearTimeout(timer); done(false); });
@@ -309,6 +314,11 @@ export async function openTaskFor(w: World, item: string, ms = 3 * MINUTE): Prom
 }
 
 export interface Item { item: string; agent: string; code: string; level: string; evidence?: string; fix?: string }
+export async function hubItems(w: World): Promise<Item[] | undefined> {
+  const reply = await hubCall(w, SURFACE.hubItems.method, {});
+  const list = (reply.result as Line | undefined)?.[SURFACE.hubItems.field];
+  return Array.isArray(list) ? (list as Item[]) : undefined;
+}
 export async function doctor(w: World): Promise<Item[]> {
   const r = await run(NODE, [CLI, 'doctor', '--json'], { env: w.env, cwd: w.work, timeoutMs: 5 * MINUTE });
   const items = r.stdout.split('\n').filter((l) => l.trim().startsWith('{')).map((l) => JSON.parse(l) as Item);
@@ -490,6 +500,7 @@ export class Replica {
   private next(ms: number): Promise<Line> {
     if (this.exited) return Promise.resolve({ exited: true });
     return new Promise((resolve) => {
+      // deadline: a replica that never replies gives its caller a timed-out line to stop on
       const timer = setTimeout(() => resolve({ timedOut: ms }), ms);
       this.waiting.push((line) => { clearTimeout(timer); resolve(line); });
     });
@@ -539,8 +550,7 @@ export class Replica {
   }
   async stop(): Promise<void> {
     try { this.child.stdin!.end(); } catch { this.exited = true; }
-    const by = Date.now() + 5000;
-    while (!this.exited && Date.now() < by) await sleep(20);
+    await waitFor(() => this.exited, 5000, 20);
     if (!this.exited) try { process.kill(this.child.pid!, 'SIGKILL'); } catch { this.exited = true; }
   }
 }
@@ -620,6 +630,7 @@ export class AgentProcess {
   send(command: Line, ms = MINUTE): Promise<Line> {
     const n = ++this.n;
     return new Promise((resolve, reject) => {
+      // deadline: an agent stand-in that never answers fails the command instead of hanging the test
       const timer = setTimeout(() => { this.pending.delete(n); reject(Error(`the agent stand-in gave no answer to ${String(command.op)}`)); }, ms);
       this.pending.set(n, (line) => { clearTimeout(timer); this.pending.delete(n); if (line.failed) reject(Error(String(line.failed))); else resolve(line); });
       this.child.stdin!.write(`${JSON.stringify({ n, ...command })}\n`);

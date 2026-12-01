@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  askText, blocked, bytesUnder, cleanup, events, filesUnder, fixesOf, handleOf, hook, hubCall, ID, isRecordFile, MINUTE, openAsks, openWorld, PLANT, pressFixInApp,
-  quoteAll, rebuildable, said, SECOND, sessionOf, setDiskRoom, sizesIn, sleep, SURFACE, textsOf, waitFor, type Ev, type HookRequest, type World,
+  askText, blocked, bytesUnder, cleanup, events, filesUnder, fixesOf, handleOf, hook, hubCall, hubItems, ID, isRecordFile, MINUTE, openAsks, openWorld, PLANT, pressFixInApp,
+  quoteAll, rebuildable, said, sessionOf, setDiskRoom, settled, sizesIn, SURFACE, textsOf, waitFor, type Ev, type HookRequest, type World,
 } from './helpers.ts';
 
 afterAll(cleanup, 5 * MINUTE);
@@ -21,7 +21,7 @@ async function diskFills(w: World): Promise<string[]> {
   setDiskRoom(w, NEARLY_FULL);
   const failures: string[] = [];
   if (!(await waitFor(async () => diskRows(await events(w)).length > 0, 3 * MINUTE, 1000))) failures.push('no row in Needs you names the disk within 3 minutes of the volume filling');
-  await sleep(10 * SECOND);
+  await settled(async () => [diskRows(await events(w)).map(handleOf), (await hubItems(w))?.map((i) => `${i.agent} ${i.item} ${i.code} ${i.level}`)], MINUTE);
   const rows = diskRows(await events(w));
   if (rows.length > 1) failures.push(`${rows.length} rows in Needs you name the disk, not one: ${rows.map((a) => `${handleOf(a)} "${askText(a)}"`).join('; ')}`);
   const start = await hubCall(w, 'start.session', { repo: w.work, issue: 1, agent: 'claude-code', prompt: 'Carry on with the cart totals.' });
@@ -33,7 +33,7 @@ async function diskFills(w: World): Promise<string[]> {
     const sent = await hook(w, s, event);
     if (sent.acked) acked.push(sent.request);
   }
-  await sleep(5 * SECOND);
+  await waitFor(async () => { const all = await events(w); return acked.every((r) => all.some((e) => e.id === r.id)); }, MINUTE, 250);
   const all = await events(w);
   for (const r of acked) if (!all.some((e) => e.id === r.id)) failures.push(`the hub took ${r.event} ${r.id} of session ${s.id} and lost its event: the record holds no ${r.id}`);
   return failures;
@@ -49,7 +49,7 @@ async function clearsRebuildable(w: World, plant?: string): Promise<string[]> {
   if (!sizesIn(words).some((b) => Math.abs(b - clearable) <= clearable * 0.1)) failures.push(`the disk's row doesn't name the ${clearable} bytes DeepBuild can clear: it reads ${quoteAll([...pressed.row, ...pressed.shown])}`);
   if (pressed.reply?.error) failures.push(`the hub refused the app's ${SURFACE.fix.method} for ${handleOf(task)}: ${said(pressed.reply.error)}`);
   if (pressed.sent) await waitFor(async () => fixesOf(await events(w), handleOf(task)).length > 0, 2 * MINUTE, 1000);
-  await sleep(5 * SECOND);
+  if (pressed.sent) await settled(() => [...filesUnder(w.root)], MINUTE);
   await pressed.r.stop();
   const after = filesUnder(w.root);
   const removed = [...before.keys()].filter((p) => !after.has(p));

@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  answers, askText, blocked, byId, canaries, card, cleanup, closingOf, copyRecord, disableAllHooks, doctor, events, failing, feedPastHold, feedSince, fixesOf, handleOf, ID, itemNamed,
+  answers, askText, blocked, byId, canaries, card, cleanup, closingOf, copyRecord, disableAllHooks, doctor, events, failing, feedPastHold, feedSince, fixesOf, handleOf, hubItems, ID, itemNamed,
   launched, listRows, loginService, MINUTE, nodePathFailures, openAsks, openTaskFor, openWorld, own, pageOf, PLANT, plantSecrets, pressedInApp, pressFixInApp, quoteAll,
-  Replica, said, SECOND, secretsIn, shows, sleep, stopHub, SURFACE, takeOutOurHooks, upgradeNode, waitFor, type Ev, type World,
+  Replica, said, SECOND, secretsIn, settled, shows, stopHub, SURFACE, takeOutOurHooks, upgradeNode, waitFor, type Ev, type World,
 } from './helpers.ts';
 
 afterAll(cleanup, 5 * MINUTE);
@@ -13,7 +13,7 @@ async function newRow(w: World, before: Set<string>, what: string): Promise<{ ta
   const fresh = (all: Ev[]): Ev[] => openAsks(all).filter((a) => !before.has(handleOf(a)));
   const seen = await waitFor(async () => { const got = fresh(await events(w)); return got.length ? got : undefined; }, 4 * MINUTE, 1000);
   if (!seen) return { task: undefined, failures: [`${what}: no row came to Needs you within 4 minutes`] };
-  await sleep(10 * SECOND);
+  await settled(async () => [fresh(await events(w)).map(handleOf), (await hubItems(w))?.map((i) => `${i.agent} ${i.item} ${i.code} ${i.level}`)], MINUTE);
   const rows = fresh(await events(w));
   const failures = rows.length === 1 ? [] : [`${what}: ${rows.length} new rows in Needs you, not one: ${rows.map((a) => `${handleOf(a)} "${askText(a)}"`).join('; ')}`];
   return { task: rows[0], failures };
@@ -93,7 +93,7 @@ async function fixThatLeavesItFailing(plant: string): Promise<string[]> {
   if (!pressed.sent) { await pressed.r.stop(); return failures; }
   if (pressed.reply?.error) failures.push(`${item}: the hub refused the app's ${SURFACE.fix.method} for ${handle}: ${said(pressed.reply.error)}`);
   await waitFor(async () => fixesOf(await events(w), handle).length > 0 || closingOf(await events(w), handle), 2 * MINUTE, 1000);
-  await sleep(10 * SECOND);
+  await settled(async () => { const all = await events(w); return [fixesOf(all, handle).map((f) => f.data?.result), closingOf(all, handle)?.id]; }, MINUTE);
   const still = itemNamed(await doctor(w), item);
   if (still?.level !== 'fail') blocked(`the planted fix (${plant}) cleared ${item} after all: deep doctor reads ${said(still)}`);
   const all = await events(w);

@@ -165,8 +165,8 @@ wire (#16's `sendHook`), `notifications.report`, `signin.open`, the sign-in task
 - **AC1**: one world, set up under a Homebrew-laid-out copy of this Node whose `opt` link names another version, so
   Set up writes the version folder's path (#1359). Then, in turn: DeepBuild's hook entries are taken out of
   `~/.claude/settings.json` (an agent update that rewrote it); `brew upgrade` is played by renaming the version folder
-  and moving the `opt` link to it. Each must add exactly one row (10 s after the first, counted against the open asks
-  before), whose card's `card-fix`, pressed in the app, closes the task by itself within 3 minutes, is recorded
+  and moving the `opt` link to it. Each must add exactly one row (once the open asks and the hub's items read the same twice after the first,
+  counted against the open asks before), whose card's `card-fix`, pressed in the app, closes the task by itself within 3 minutes, is recorded
   `doctor.fixed` `cleared`, leaves Needs you, and leaves `deep doctor` with no failing item beyond the world's first
   reading; for the Node path, the login service and the MCP entry then name programs that exist. Last the hub is
   stopped by PID: the app, launched with the hub stopped, shows the hub-not-answering page with `hub-down-fix`, whose
@@ -175,8 +175,8 @@ wire (#16's `sendHook`), `notifications.report`, `signin.open`, the sign-in task
 - **AC2**: the planted recipe (`fix-leaves-item-failing`); after the press `deep doctor` still reads `claude.hooks`
   failing (else BLOCKED: the plant fixed it), the task stays open, no `doctor.fixed` says `cleared`, and the card says
   the fix didn't work.
-- **AC3**: in the world of AC4 and AC6, `claude.statusline` reads `warn` in `deep doctor`, and a minute after
-  `claude.hooks`'s task came no ask names it or the status line.
+- **AC3**: in the world of AC4 and AC6, `claude.statusline` reads `warn` in `deep doctor`, and once the hub's items read it
+  `warn` and the asks read the same twice, no ask names it or the status line.
 - **AC4**: an agent's process and its MCP connection each call `doctor.fix` for the open task; each is refused, the
   refusal names the session, the MCP one says MCP, and no fix runs or closes the task.
 - **AC5**: `disableAllHooks: true`, which Set up never flips, so it has no recipe. Before, a credential-shaped API key
@@ -255,6 +255,25 @@ the mid-turn hook's event in the record, then for the stop's event and the hub's
 an attempt or an ask), then after each acknowledged clock step for two reads of the row, the asks and the attempt count
 that agree, and at the end for the hub's try to reach the reopened listener; the sign-in run waits for two more probe
 readings of signed out after the row came. The criteria, values, titles and plants are unchanged.
+
+A second pass cleared the ratchet's other findings in the suite, one change each:
+
+- `fix.test.ts` one row per break: the 10 s wait became reads of the new open asks and the hub's items until two agree.
+- `fix.test.ts` AC2: the 10 s wait after the fix's record became reads of its `doctor.fixed` results and any closing
+  event until two agree.
+- `items.test.ts` AC3: the 60 s wait became a wait for the hub's items to read `claude.statusline` `warn`, then reads
+  of the asks until two agree.
+- `items.test.ts` AC4: the 10 s wait after the refused calls became reads of the task's fixes and closing event until
+  two agree.
+- `disk.test.ts` one disk row: the 10 s wait became reads of the disk rows and the hub's items until two agree.
+- `disk.test.ts` AC9: the 5 s wait became a wait for every acknowledged hook's ID to be an event in the record.
+- `disk.test.ts` AC13: the 5 s wait after the fix's record became reads of the files under `~/.deepbuild` until two
+  agree.
+- `helpers.ts`: `sleep` is gone; stopping processes and the replica poll through `waitFor` for the exit; `waitFor`'s
+  pause between reads, the command, hub-greeting, replica-reply and agent-answer timers each bound a wait and carry a
+  `// deadline:` marker; `settled` (reads until two agree) and `hubItems` are shared.
+- `fixtures/call.mjs`: its 30 s timer bounds the call and carries a `// deadline:` marker.
+- `lane.json`: its `why` no longer says the offline file pauses in real time.
 
 ## Files
 

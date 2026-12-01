@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  apiBaseUrl, askText, asks, blocked, cleanup, events, handleOf, hook, hubCall, ID, lastPos, listener, MINUTE, openWorld, PLANT, said, SECOND, sessionHandle, sessionOf,
+  apiBaseUrl, askText, asks, blocked, cleanup, events, handleOf, hook, hubCall, ID, lastPos, listener, MINUTE, openWorld, PLANT, said, SECOND, sessionHandle, sessionOf, settled,
   stepClock, SURFACE, waitFor, type Ev, type Line, type Session, type World,
 } from './helpers.ts';
 
@@ -20,10 +20,6 @@ const reading = async (w: World, s: Session, after: number): Promise<string> => 
   const row = rowFor(await rowsOf(w), s);
   return `${attempts(all, s)} · ${asks(all).filter((a) => a.log_pos > after).length} · ${row ? rowText(row) : ''}`;
 };
-async function settled(w: World, s: Session, after: number): Promise<void> {
-  let last = await reading(w, s, after);
-  await waitFor(async () => { const now = await reading(w, s, after); const same = now === last; last = now; return same; }, MINUTE, 250);
-}
 
 async function offlineTenMinutes(plant?: string): Promise<string[]> {
   const w = await openWorld(plant ? { plant } : {});
@@ -43,13 +39,13 @@ async function offlineTenMinutes(plant?: string): Promise<string[]> {
     const row = rowFor(await rowsOf(w), s);
     return (row !== undefined && SURFACE.words.offline.test(rowText(row))) || attempts(all, s) !== atStop || asks(all).some((a) => a.log_pos > lastPos(before));
   }, 2 * MINUTE, 250);
-  await settled(w, s, lastPos(before));
+  await settled(() => reading(w, s, lastPos(before)), MINUTE, 250);
   let clock = await stepClock(w, 0);
   for (let i = 0; i < STEPS; i++) {
     const stepped = await stepClock(w, STEP_MS);
     if (stepped < clock + STEP_MS) blocked(`the hub's test clock read ${clock} and then ${stepped} after a step of ${STEP_MS} ms`);
     clock = stepped;
-    await settled(w, s, lastPos(before));
+    await settled(() => reading(w, s, lastPos(before)), MINUTE, 250);
   }
   const all = await events(w);
   const failures: string[] = [];

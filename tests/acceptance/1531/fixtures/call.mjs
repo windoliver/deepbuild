@@ -11,6 +11,7 @@ const lines = [];
 const sock = net.connect(socket);
 let buffer = '';
 const finish = (end) => { process.stdout.write(`${JSON.stringify({ end, lines })}\n`); sock.destroy(); process.exit(0); };
+// deadline: a hub that never replies ends the call as a timeout, so the agent stand-in answers its test
 setTimeout(() => finish('timeout'), 30_000);
 sock.on('error', (error) => finish(`error:${error.code}`));
 sock.on('close', () => finish('close'));

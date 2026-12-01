@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  AgentProcess, askText, asks, blocked, cleanup, closingOf, copyRecord, doctor, events, fixesOf, handleOf, hubCall, ID, itemNamed, itemOf, listRows, MINUTE, openAsks,
-  openTaskFor, openWorld, ownStatusLine, PLANT, Replica, said, SECOND, sessionHandle, sessionOf, sleep, SURFACE, takeOutOurHooks, tasksFor, waitFor, type Ev, type Item,
+  AgentProcess, askText, asks, blocked, cleanup, closingOf, copyRecord, doctor, events, fixesOf, handleOf, hubItems, ID, itemNamed, itemOf, listRows, MINUTE, openAsks,
+  openTaskFor, openWorld, ownStatusLine, PLANT, Replica, said, sessionHandle, sessionOf, settled, SURFACE, takeOutOurHooks, tasksFor, waitFor, type Ev, type Item,
   type Line, type World,
 } from './helpers.ts';
 
@@ -22,11 +22,6 @@ async function withTask(): Promise<{ w: World; task: Ev }> {
 }
 
 const key = (i: Item): string => `${i.agent} ${i.item} ${i.code} ${i.level}`;
-async function hubItems(w: World): Promise<Item[] | undefined> {
-  const reply = await hubCall(w, SURFACE.hubItems.method, {});
-  const list = (reply.result as Line | undefined)?.[SURFACE.hubItems.field];
-  return Array.isArray(list) ? (list as Item[]) : undefined;
-}
 async function sameItems(b: Broken, plant?: string): Promise<{ failures: string[]; names: string[] }> {
   const { w } = b;
   const failures: string[] = [];
@@ -69,7 +64,8 @@ describe(`#1531 AC3 ${ID.stopsNothing}`, () => {
     const { w, task } = await withTask();
     const status = itemNamed(await doctor(w), 'claude.statusline');
     if (status?.level !== 'warn') blocked(`deep doctor doesn't read claude.statusline as a warning in this world: ${said(status)}`);
-    await sleep(60 * SECOND);
+    await waitFor(async () => (await hubItems(w))?.some((i) => i.item === 'claude.statusline' && i.level === 'warn'), MINUTE, 1000);
+    await settled(async () => asks(await events(w)).map(handleOf), MINUTE);
     const all = await events(w);
     const raised = [...tasksFor(all, 'claude.statusline'), ...asks(all).filter((a) => a.id !== task.id && /status ?line/i.test(askText(a)))];
     expect(raised.map((a) => `${handleOf(a)} "${askText(a)}"`), `claude.statusline stops nothing, yet a task was raised for it beside ${handleOf(task)}`).toEqual([]);
@@ -88,7 +84,7 @@ describe(`#1531 AC4 ${ID.caller}`, () => {
       ...refusedFor(`an MCP call (session ${s.id})`, await agent.call(w, 'mcp', SURFACE.fix.method, params), names, /mcp/i),
     ];
     await agent.stop();
-    await sleep(10 * SECOND);
+    await settled(async () => { const all = await events(w); return [fixesOf(all, handleOf(task)).map((f) => f.id), closingOf(all, handleOf(task))?.id]; }, MINUTE);
     const all = await events(w);
     if (fixesOf(all, handleOf(task)).length) failures.push(`a fix ran for ${handleOf(task)}: ${said(fixesOf(all, handleOf(task)).map((f) => f.data))}`);
     if (closingOf(all, handleOf(task))) failures.push(`${handleOf(task)} closed after the refused calls`);
