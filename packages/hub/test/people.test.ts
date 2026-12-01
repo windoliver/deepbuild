@@ -14,7 +14,7 @@ describe('#1337 what a person\'s credential can do', () => {
     const bob = await joinBob(w);
     const conn = await connectAs(w, bob.token);
     try {
-      for (const [method, params] of [['hub.stop', {}], ['ask.answer', { ask: 'ask:0', option: 'x' }], ['stream.subscribe', {}], ['person.add', { person: 'eve', repo: w.repos.shop }], ['inbox.read', {}]] as const) {
+      for (const [method, params] of [['hub.stop', {}], ['decision.overrule', { decision: 'decision:0' }], ['stream.subscribe', {}], ['person.add', { person: 'eve', repo: w.repos.shop }], ['changes.read', {}]] as const) {
         const reply = await conn.call(method, params, 30_000);
         expect((reply as { error?: { code?: string } }).error?.code, `${method} from bob's connection: ${JSON.stringify(reply)}`).toBe('role');
       }

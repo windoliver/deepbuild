@@ -83,6 +83,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0041](0041-a-carried-release-is-the-listed-package.md): the canvas lint reads a listed release carried under `vendor/` as the package its listing audits, not as source in scope
 - [0042](0042-a-reading-lens-on-text-in-an-inset.md): a reading lens on text in an inset: its blocks, the block under the pointer, the live form's `lens` member, the lens pass and the card
 - [0043](0043-measured-physics-labs.md): what a measured physics lab's change decides: a press re-bakes the session's worlds, a launch from an anchor is a cut, a spring's half kicks, a logic item's rows of a world's list, balances, and a hit's sound by its contact material's tag.
+- [0044](0044-mech-1-pack.md): the mech@1 pack: its provider's meshes, what a pack kind hands to drivers and rules, the cam's rules, and how the audit reads a built mesh and a pair that moves uniformly
 
 ## Open
 

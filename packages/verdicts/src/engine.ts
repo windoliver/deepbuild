@@ -23,9 +23,9 @@ const highest = (results: Iterable<Result>): Result => {
 const unique = <T>(items: Iterable<T>): T[] => [...new Set(items)];
 const sorted = (items: Iterable<string>): string[] => unique(items).sort();
 
-/** Unicode NFC, case folded, white space collapsed and trailing punctuation dropped. */
+/** Case folded, Unicode NFC, white space collapsed and trailing punctuation dropped. */
 const normalize = (text: string): string =>
-  text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '').trim();
+  text.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '').trim();
 const canonical = stableText;
 const sha256 =(text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -258,7 +258,7 @@ function waivedFailure(claim: ClaimInput, check: string, f: Failure): boolean {
 const waived = (claim: ClaimInput, r: Run): boolean =>
   r.outcome === 'failed' && r.failures.length > 0 && r.failures.every((f) => waivedFailure(claim, r.check, f));
 const isFix = (claim: ClaimInput, c: ClaimCheck): boolean =>
-  c.covers.some((req) => claim.requirements.find((q) => q.req === req)?.on_base === 'fails');
+  c.covers.some((req) => claim.requirements.some((q) => q.req === req && q.on_base === 'fails'));
 /** The tests the merge base fails, for a check that isn't a fix check; null when none can be inherited. */
 const baseFailed = (claim: ClaimInput, c: ClaimCheck): Set<string> | null =>
   !isFix(claim, c) && c.base?.outcome === 'failed' ? new Set(c.base.failed_tests) : null;
