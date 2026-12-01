@@ -1412,7 +1412,7 @@ export class Core {
       this.hookCheckDue = 0;
     }
     // A session on a version its facts don't cover is recorded unverified, with one reading naming the version.
-    if (!meta.version && meta.transcript) {
+    if (!meta.version && meta.watchOnly !== false && meta.transcript) {
       const version = versionOf(meta.transcript);
       if (version) Object.assign(meta, { version, ...(coveredBy(meta.agent, version) ? {} : { watchOnly: true }) });
     }
@@ -2598,8 +2598,8 @@ export class Core {
   async paseoAppAnswer(meta: HookMeta): Promise<Obj> { return this.delivery.paseoAppAnswer(meta); }
 
   waiterGone(key: number): void { return this.delivery.waiterGone(key); }
-
   mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> { return this.state.mcpHello(fd, claimed, paseo); }
+  cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> { return this.state.cliPeer(fd, named); }
   waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> { return this.state.waiterHello(fd, session, at); }
   async notifierGone(): Promise<void> { return this.control.notifierGone(); }
 

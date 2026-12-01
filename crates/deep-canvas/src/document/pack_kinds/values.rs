@@ -54,7 +54,25 @@ fn inputs_of(at: &Instance<'_>, overrides: &[(&str, f64)]) -> Vec<(String, Value
         };
         env.push((name.clone(), value));
     }
+    env.extend(super::super::packs::named(at.recipe, at.params, at.items));
     env
+}
+
+pub(in crate::document) fn named(at: &Instance<'_>, rule: &KindRule) -> Map<String, Value> {
+    if rule.names.is_empty() {
+        return Map::new();
+    }
+    let mut env = inputs_of(at, &[]);
+    for (name, t) in at.recipe.lets.iter().chain(&at.recipe.values) {
+        if let Ok(v) = t.eval(&env) {
+            env.push((name.clone(), v));
+        }
+    }
+    let said = |what: &super::super::packs::Template| what.eval(&env).ok();
+    rule.names
+        .iter()
+        .filter_map(|(name, what)| Some((name.clone(), said(what)?)))
+        .collect()
 }
 
 fn with_outputs(

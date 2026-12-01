@@ -928,6 +928,8 @@ Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, '
 byHand.push(...redrafted3289);
 Object.assign(redrafted, { 'tests/acceptance/3289/lane.test.ts': 'tests/acceptance/3289-redraft-bound/' });
 byHand.push('tests/acceptance/3289/lane.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/902/ac10-taste.test.ts': 'tests/acceptance/902-redraft-ac10/' });
+byHand.push('tests/acceptance/902/ac10-taste.test.ts');
 
 timed.push('tests/acceptance/3257/ac7-budget.test.ts');
 
@@ -1089,3 +1091,7 @@ Object.assign(redrafted, { 'tests/acceptance/541/ac08-outer.test.ts': 'tests/acc
 byHand.push('tests/acceptance/541/ac08-outer.test.ts');
 byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
+Object.assign(redrafted, { 'tests/acceptance/2854/ac5-facts.test.ts': 'tests/acceptance/2854-redraft-3160/' });
+byHand.push('tests/acceptance/2854/ac5-facts.test.ts');
+redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
+byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');

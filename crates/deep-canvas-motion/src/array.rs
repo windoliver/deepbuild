@@ -89,9 +89,13 @@ impl Read {
 
     /// Every value it takes: the hull of 0 and what it wrote.
     pub(crate) fn bound(&self) -> Iv {
-        self.steps
-            .iter()
-            .fold(Iv::point(0.0), |b, s| Iv::new(b.lo.min(s.1), b.hi.max(s.1)))
+        let unwritten = match self.steps.first() {
+            Some(&(deep_canvas::columns::HELD_ALWAYS, held)) => held,
+            _ => 0.0,
+        };
+        self.steps.iter().fold(Iv::point(unwritten), |b, s| {
+            Iv::new(b.lo.min(s.1), b.hi.max(s.1))
+        })
     }
 }
 
