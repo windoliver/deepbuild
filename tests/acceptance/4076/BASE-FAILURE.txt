@@ -1,0 +1,63 @@
+Acceptance tests for #4076 on the base a45003342 (origin/main, "Merge pull request #4080"; no player-sets check, and
+sets.json names no commit), run on 2026-11-30 with Node v24.22.2 in this checkout, with the suite uncommitted, on a
+Mac with 18 cores at a 1-minute load of 43 to 48 from other sessions, one file at a time:
+
+  node --test tests/acceptance/4076/<file>.test.mjs
+
+Trimmed to each test's result and its failure's message; stack frames are left out. The system's temporary folder is
+written as <tmp>. All six tests fail at an assertion. The three that build fail before any build: the base's sets.json
+names no commit beside a set's SHA-256, so no cargo or wasm build ran here.
+
+== lint.test.mjs (0.6 s)
+
+✖ #4076.3c4ce569 main's checkout tracks no player_bg.wasm under crates/deep-player/web/dist, and a change that adds one fails the lint lane's repo rules with a player-sets line naming the file, its size in bytes and its SHA-256
+  AssertionError [ERR_ASSERTION]: the checkout tracks no player_bg.wasm under crates/deep-player/web/dist
+  + actual - expected
+  + [
+  +   'crates/deep-player/web/dist/figure/player_bg.wasm',
+  +   'crates/deep-player/web/dist/full/player_bg.wasm',
+  +   'crates/deep-player/web/dist/game2d/player_bg.wasm'
+  + ]
+  - []
+
+== shaders.test.mjs (24.9 s, most of it bringing the kept copy <tmp>/deep-4076/trees/shaders to the checkout)
+
+✖ #4076.dff9ce12 in a copy of the checkout whose sets are laid from git, player-shaders passes, and with one shader the full set was built from edited it fails each set built from that shader, naming the set and the shader
+  AssertionError [ERR_ASSERTION]: the planted copy of the checkout: player-shaders exits 0
+  node scripts/player-shaders.mjs --root <tmp>/deep-4076/trees/shaders: exit 2
+  stdout:
+  BLOCKED player-shaders: ENOENT: no such file or directory, open '<tmp>/deep-4076/trees/shaders/crates/deep-player/web/dist/figure/player_bg.wasm'
+    Fix: build the web player again with node scripts/player-wasm.mjs, which writes crates/deep-player/web/dist/shaders.json.
+
+== design.test.mjs (0.1 s)
+
+✖ #4076.5e5e46c7 a row under a Decided heading of the design states where the web player's built sets are kept, out of main's tree and history on refs/player/<set> and named in sets.json, with the two routes not taken
+  AssertionError [ERR_ASSERTION]: a row under a Decided heading in docs/ states the ruling, naming the ref the bytes are kept on, the record that names them by hash, the routes not taken, the route of building them on each machine, the route of keeping them committed; rows that name the player:
+  technical-design.md: missing the ref the bytes are kept on, the record that names them by hash, the routes not taken, the route of building them on each machine, the route of keeping them committed: | A minimal sound gate in R1 | ...
+  technical-design.md: missing ...: | Platform seams for the canvas | ...
+  technical-design.md: missing ...: | A live piece in a browser | The web player, in R6: ...
+  technical-design.md: missing ...: | Shared play over a relay | ...
+
+== build.test.mjs (0.1 s)
+
+✖ #4076.987a34d5 a build of deep-show fails planted bytes naming both hashes, fails git's bytes of another SHA-256 naming both hashes, reads BLOCKED naming the set and the fetch when the set's commit can't be read, and lays and embeds each set's bytes as sets.json names them
+  AssertionError [ERR_ASSERTION]: crates/deep-player/web/dist/sets.json names, beside the figure set's SHA-256, the commit that holds its bytes
+  actual: 'undefined'
+
+✖ #4076.c0b11656 the web export of one document per set, from a deep-show whose build laid the sets from git, writes the base's player.hash: figure, game2d and full
+  AssertionError [ERR_ASSERTION]: crates/deep-player/web/dist/sets.json names, beside the figure set's SHA-256, the commit that holds its bytes
+  actual: 'undefined'
+
+== history.test.mjs (0.1 s)
+
+✖ #4076.5e2b3ef3 a change to a crate the player links, with all three sets built again by scripts/player-wasm.mjs and committed, adds under 100,000 bytes of objects under crates/deep-player/web/dist to main's history, and each set's new bytes sit on refs/player/<set> under the commit sets.json names
+  AssertionError [ERR_ASSERTION]: crates/deep-player/web/dist/sets.json names, beside the figure set's SHA-256, the commit that holds its bytes
+  actual: 'undefined'
+
+== Not run
+
+No build ran at the base. Two probes asked the machine's throttle, through scripts/lease, for a build grant: one to
+build the base's deep-show and export the three documents, one to run scripts/player-wasm.mjs with the planted change
+to the player. Each waited 30 minutes behind about 20 other sessions' build requests (load 35 to 48) and ended
+"INCONCLUSIVE no grant: no build grant came within 30 min"; a second try of each was stopped by its PID after a few
+minutes. README.md, Readings, says what each would have read.
