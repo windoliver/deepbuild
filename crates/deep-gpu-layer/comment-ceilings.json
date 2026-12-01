@@ -81,7 +81,7 @@
   "crates/deep-gpu-layer/src/trails.rs": 34,
   "crates/deep-gpu-layer/src/validation.rs": 30,
   "crates/deep-gpu-layer/src/video.rs": 44,
-  "crates/deep-gpu-layer/src/view3d.rs": 193,
+  "crates/deep-gpu-layer/src/view3d.rs": 192,
   "crates/deep-gpu-layer/src/view3d/captured.rs": 21,
   "crates/deep-gpu-layer/src/view3d/history.rs": 47,
   "crates/deep-gpu-layer/src/view3d/parse.rs": 111,
