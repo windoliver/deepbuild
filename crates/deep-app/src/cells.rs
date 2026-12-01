@@ -120,19 +120,11 @@ impl Screen {
                     fills: Vec::new(),
                     pieces: Vec::new(),
                 };
-                let placed: Vec<(usize, String)> = match reply["glyphs"][y].as_array() {
-                    Some(placed) => placed
-                        .iter()
-                        .map(|g| Some((g["col"].as_u64()? as usize, g["g"].as_str()?.to_owned())))
-                        .collect::<Option<_>>()?,
-                    None => row
-                        .text
-                        .chars()
-                        .enumerate()
-                        .filter(|(_, c)| *c != ' ')
-                        .map(|(col, c)| (col, c.to_string()))
-                        .collect(),
-                };
+                let placed: Vec<(usize, String)> = reply["glyphs"][y]
+                    .as_array()?
+                    .iter()
+                    .map(|g| Some((g["col"].as_u64()? as usize, g["g"].as_str()?.to_owned())))
+                    .collect::<Option<_>>()?;
                 row.pieces = pieces(&placed);
                 for run in runs.as_array()? {
                     let (from, to) = (run[0].as_u64()? as usize, run[1].as_u64()? as usize);
@@ -440,7 +432,7 @@ mod tests {
         assert_ne!(fill, bg, "the fixture has one non-background fill");
         let hex = |c: [u8; 3]| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
         let reply = json!({"revision": 2, "cols": 4, "bg": hex(bg), "fg": hex(fg), "cursor": {"x": 2, "y": 0}, "text": ["ab"],
-            "runs": [[[0, 2, hex(fg), hex(bg)], [2, 3, hex(fg), hex(fill)], [3, 4, hex(fg), hex(bg)]]]});
+            "glyphs": [[{"col": 0, "g": "a"}, {"col": 1, "g": "b"}]], "runs": [[[0, 2, hex(fg), hex(bg)], [2, 3, hex(fg), hex(fill)], [3, 4, hex(fg), hex(bg)]]]});
         let screen = Screen::from_reply(&reply).expect("a cells reply");
         assert_eq!((screen.revision, screen.cols), (2, 4));
         assert_eq!(screen.rows[0].text, "ab");
