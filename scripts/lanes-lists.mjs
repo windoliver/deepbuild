@@ -1102,3 +1102,5 @@ redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3396/shared.test.ts': 'tests/acceptance/3396-redraft-shared/' });
 byHand.push('tests/acceptance/3396/shared.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/3396/one-person.test.ts': 'tests/acceptance/3396-redraft-one-person/' });
+byHand.push('tests/acceptance/3396/one-person.test.ts');
