@@ -1058,7 +1058,7 @@
   "crates/deep-logic/src/world/rewind.rs": 45,
   "crates/deep-logic/src/world/rollback.rs": 35,
   "crates/deep-logic/src/world/seats.rs": 10,
-  "crates/deep-logic/src/world/world_impl.rs": 136,
+  "crates/deep-logic/src/world/world_impl.rs": 134,
   "crates/deep-logic/src/world/world_impl/loads.rs": 13,
   "crates/deep-logic/tests/control_refs_3379.rs": 5,
   "crates/deep-logic/tests/controls_542.rs": 8,
