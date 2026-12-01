@@ -24,6 +24,7 @@ mod entries;
 mod evidence;
 mod export;
 mod extended;
+mod extruded;
 mod familiar;
 mod fields;
 mod film;
@@ -55,6 +56,7 @@ mod logic;
 mod maps;
 mod matched;
 mod math_twins;
+mod mech;
 mod media;
 mod mixdown;
 mod modes;
@@ -1261,7 +1263,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #542's in the text field and the scroll control's router.
                 || deep_canvas_input::text::PLANTED.contains(p)
                 || deep_canvas_input::scroll::PLANTED.contains(p)
-                || deep_canvas_scene3d::pointer::PLANTED.contains(p)
+                || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
                 || deep_canvas_marks::copy::PLANTED.contains(p)
@@ -2406,7 +2408,7 @@ pub fn shipped_manifests() -> Vec<deep_canvas::registry::Manifest> {
 fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, Box<SealError>> {
     let started = Instant::now();
     hub::SEAL_RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut held = modules(build_set());
+    let mut held = physics::ordered(modules(build_set()));
     // #221: marks2d with a planted relation solve, whose entries the constraint kit refuses.
     if let Some(StartPlanted::Relations(p)) = planted {
         for m in held.iter_mut().filter(|m| m.manifest.name == "marks2d") {
@@ -2784,7 +2786,7 @@ fn main() {
         let _ = out.flush();
         std::process::exit(code);
     }
-    let Ok((fault, costs, cache)) = start_args(&args) else {
+    let Ok((fault, costs, cache)) = start_args(&physics::register_first(&args)) else {
         let _ = writeln!(out, "{}", bad_input());
         std::process::exit(2);
     };

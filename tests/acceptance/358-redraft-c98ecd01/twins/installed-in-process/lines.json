@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/installed.rs": [
+    {
+      "find": [
+        "            if view[\"origin\"] == \"shipped\" {"
+      ],
+      "wrong": [
+        "            if !view.is_null() {"
+      ]
+    }
+  ]
+}
