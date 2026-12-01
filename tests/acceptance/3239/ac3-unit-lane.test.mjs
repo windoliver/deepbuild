@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CHECKOUT, ended, launch } from './helpers.mjs';
+import { knownTextAt } from '../../../scripts/known-lists.mjs';
 
 const ID = '#3239.cb760c49';
 const NAMED = /^(?:perf|budget-window|benchmark|preflight)(?:[.-][\w.-]*)?\.test\.mjs$/;
@@ -35,7 +36,7 @@ test(`${ID} AC3 the unit lane's own tests of the four scripts fail on this check
   } catch (error) {
     assert.fail(`BLOCKED: no merge base with origin/main to read main's known failures from: ${error.message.split('\n')[0]}`);
   }
-  const known = Object.keys(JSON.parse(git('show', `${base}:scripts/known-failures.json`)).failures ?? {});
+  const known = Object.keys(JSON.parse(knownTextAt(CHECKOUT, base)).failures ?? {});
   const before = known.filter((id) => files.some((file) => id.startsWith(`${file} › `))).sort();
 
   // After: the files run as the unit lane runs them, in this checkout. Each node process reads a pinned load, as on a

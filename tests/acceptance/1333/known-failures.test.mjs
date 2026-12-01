@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CHECKOUT, LONG, assert, copyScripts, ended, fileIssue, launch, sandbox } from './helpers.mjs';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const CHECK = 'scripts/known-failures-check.mjs';
 const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
@@ -53,7 +54,7 @@ test('every known-failures.json entry names an issue and the date it was added, 
   assert.ok(run.status !== 0 && /^FAIL lint\b/m.test(run.stdout) && run.stdout.includes(old), `the lint lane didn't fail the entry added 20 days ago, naming it\n${show(run)}`);
   // This checkout's own file: each entry names its issue and the date it was added (whether the issue is open is the
   // lane's to read from GitHub).
-  const { failures } = JSON.parse(readFileSync(join(CHECKOUT, 'scripts', 'known-failures.json'), 'utf8'));
+  const { failures } = JSON.parse(knownText(join(CHECKOUT, 'scripts', 'known-failures.json')));
   const unnamed = Object.entries(failures).filter(([, note]) => !/\(#\d+, added \d{4}-\d{2}-\d{2}\)$/.test(note)).map(([id]) => id);
   assert.deepEqual(unnamed, [], `these entries of scripts/known-failures.json don't end "(#<issue>, added <YYYY-MM-DD>)"`);
 });

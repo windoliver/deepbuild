@@ -1,7 +1,7 @@
 // Regressions the acceptance suite (tests/acceptance/28) doesn't reach: exact run counts at the edges of a
 // decimal rate, claims with no requirements, waived runs, open item IDs, where a FAIL points, and `**/` globs.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fc from 'fast-check';
