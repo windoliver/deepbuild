@@ -376,7 +376,8 @@ export type Plant =
   | 'loop-holds-receiver-alone' | 'names-other-session-for-unreported-address' | 'channel-without-count'
   | 'drops-job-failure'
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
-  | 'claims-nothing-on-work' | 'counts-run-under-load';
+  | 'claims-nothing-on-work' | 'counts-run-under-load'
+  | 'fix-record-without-proving-check';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -520,6 +521,7 @@ const PLANTS: readonly string[] = [
   'unseen-reads-as-card', 'folds-seen-unseen', 'one-median-per-run',
   'drops-job-failure',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
+  'fix-record-without-proving-check',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

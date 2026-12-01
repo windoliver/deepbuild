@@ -8932,6 +8932,30 @@ export interface CheckHeld {
   evidence?: Array<string>;
 }
 
+/** check.suggested@1 */
+export interface CheckSuggested {
+  v: 1;
+  id: string;
+  kind: "check.suggested";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    task_ref: string;
+    record: string;
+    repo?: string;
+    check: string;
+    mechanism: string;
+    condition: string;
+    keywords: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
 /** check@1 */
 export interface Check {
   kind: "validity" | "command" | "journey" | "review" | "numbers" | "docs" | "draft" | "narrowing" | "document" | "physics_golden" | "media";
@@ -10491,6 +10515,46 @@ export interface ExtensionManifest {
   actions?: Array<string>;
 }
 
+/** fix.recorded@1 */
+export interface FixRecorded {
+  v: 1;
+  id: string;
+  kind: "fix.recorded";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    task_ref: string;
+    repo?: string;
+    problem: {
+      text: string;
+      cites: Array<string>;
+    };
+    failure_class: {
+      text: string;
+      cites: Array<string>;
+    };
+    class_new: boolean;
+    definition_gap: {
+      text: string;
+      cites: Array<string>;
+    };
+    mechanism: {
+      text: string;
+      cites: Array<string>;
+    };
+    proving_check: {
+      text: string;
+      cites: Array<string>;
+    };
+  };
+  evidence?: Array<string>;
+}
+
 /** forge.refused@1 */
 export interface ForgeRefused {
   v: 1;
@@ -10723,6 +10787,10 @@ export interface HookRequestV3 {
   billing?: { [key: string]: boolean };
   route?: { [key: string]: boolean };
   inbox?: string;
+  head?: {
+    sha: string;
+    branch: string | null;
+  };
 }
 
 /** hook.template@1 */
