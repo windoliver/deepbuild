@@ -68,6 +68,7 @@ function sourceSlice(file, source, requested) {
 // command such as `node packages/cli/dist/main.js hub run` names it too, and so does a test or helper inside either
 // package, which reaches the hub through ../src.
 const HUB_BINARIES = ['deep-hook', 'deep-show'];
+const COMPANIONS = { 'deep-app': 'deep-panel-host' };
 const HUB_ENTRY = /(?<![\w.@-])packages\/(?:hub|cli)(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/(?:hub|cli)(?![\w-]|\.\w)/;
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
@@ -230,6 +231,13 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     const filled = slot < 0 ? [args] : packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin') && mentions(target.name, source)).map((target) => target.name)).map((name) => args.map((arg, at) => at === slot ? name : arg));
     for (const each of filled) if (known(each)) builds.set(JSON.stringify([each, profile]), { args: each, profile, outputs: outputs(each) });
   }
+  for (const { profile, outputs: made } of [...builds.values()]) for (const path of made) {
+    const name = COMPANIONS[basename(path)];
+    if (!name || !workspace.has(name)) continue;
+    const args = ['--locked', '--bin', name, ...(path.startsWith('release') ? ['--release'] : [])];
+    builds.set(JSON.stringify([args, profile]), { args, profile, outputs: [join(dirname(path), name)] });
+  }
+  for (const name of [...target]) if (COMPANIONS[name] && workspace.has(COMPANIONS[name]) && !target.includes(COMPANIONS[name])) target.push(COMPANIONS[name]);
   return { bin: [...new Set(bins)], target, hub: [...new Set([...(hubTarget.length ? hubRoots : []), ...read.map(({ root }) => root)])], builds: [...builds.values()] };
 }
 
@@ -270,7 +278,7 @@ export function buildInPlace(cwd, builds, { compile = true } = {}) {
     const result = compile ? spawnSync(lease, ['cargo', 'build', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 })
       : spawnSync('cargo', ['build', ...args], { cwd, env: refusing(env), encoding: 'utf8', maxBuffer: 1 << 28 });
     if (!compile && result.status !== 0) return false;
-    if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build ${args.join(' ')} failed in ${cwd}: ${result.error?.message ?? (result.signal ? `stopped by ${result.signal}` : result.stderr?.trim().split('\n').slice(-20).join('\n'))}`);
+    if (result.status !== 0) throw Error(`BLOCKED test binaries: cargo build failed for ${args.flatMap((arg, i) => (args[i - 1] === '--bin' ? [arg] : [])).join(', ') || 'a build a test starts'}: \`cargo build ${args.join(' ')}\` in ${cwd}:${result.error?.message ?? (result.signal ? `stopped by ${result.signal}` : result.stderr?.trim().split('\n').slice(-20).join('\n'))}`);
   }
   return true;
 }

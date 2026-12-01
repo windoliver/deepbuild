@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use super::{command_of, glob_path, Call, Hit};
-use crate::shell::{lexical, real, same_name};
+use super::{command_of, git_cwd, git_rest, Call, Hit};
+use crate::shell::{glob as glob_path, lexical, reach::found, real, same_name, Run};
 
 impl Call {
     /// A hit when a path this call writes (`kind` is `write`) or reads matches one of `rest`'s globs and none of its
@@ -106,4 +106,27 @@ impl Call {
             .map(|form| same_name(&form.to_string_lossy()))
             .collect()
     }
+}
+
+pub(super) fn reached(run: &Run) -> Vec<String> {
+    let words = run.words();
+    if run.program == "find" {
+        return match words.contains(&"-delete") {
+            true => found(&words),
+            false => Vec::new(),
+        };
+    }
+    let rest = git_rest(run);
+    if rest.first().map(String::as_str) != Some("mv") {
+        return Vec::new();
+    }
+    let at = git_cwd(run);
+    rest[1..]
+        .iter()
+        .filter(|w| !w.starts_with('-'))
+        .map(|w| match &at {
+            Some(c) => c.join(w).to_string_lossy().into_owned(),
+            None => w.clone(),
+        })
+        .collect()
 }

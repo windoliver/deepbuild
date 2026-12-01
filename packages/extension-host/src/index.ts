@@ -7,8 +7,9 @@ export { type SetAside } from './aside.js';
 export { installedIds } from './host-shared.js';
 export {
   openExtensionHost, type ActionCall, type ActionListing, type ActionResult, type Conformance, type Delivered, type InstalledView, type ExtensionHost, type ExtensionHostOptions, type ProjectView, type RuntimeEnvironment, type RunningEnvironment, type HookReply, type HookRequest,
-  type HostGrant, type IndexFill, type Installed, type InstallFrom, type KitRun, type Load, type Loaded, type NoticeRow, type PackageTests, type Plant, type Refused, type ReleaseEntry, type Route, type ViewShown,
+  type HostGrant, type IndexFill, type Installed, type InstallFrom, type KitRun, type Load, type Loaded, type NoticeRow, type PackageTests, type Refused, type ReleaseEntry, type Route, type ViewShown,
 } from './host.js';
+export type { Plant } from './plants.js';
 export { type ScheduleRow, type ScheduleRun, type Verdict } from './schedules.js';
 export { type SendRow, type SendRule } from './sends.js';
 export { type DeliveryRow, type WorkEvent, type WorkItem, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';

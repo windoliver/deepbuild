@@ -397,7 +397,7 @@ export class Acceptance {
     const unchanged = NO_CHANGE.test(this.criteria(e).find((c) => c.tag === d.criterion)!.text);
     return { job, on_work, misses: unchanged || proof.on_assertion ? null : proof.why, why: work.failures[0]?.message.slice(0, 300) ?? work.outcome };
   }
-  /** Draft by draft to an outcome: a redraft that fails on the work sides with the test; two that pass decide against it. */
+  /** Draft by draft to an outcome: two redrafts that pass decide against the test; any other end goes to you. */
   private async settle(e: Entry, d: Dispute): Promise<void> {
     const file = d.test.split(' › ')[0]!;
     if (!d.jobs.length || (d.jobs.length === 1 && d.drafts.length === 1 && d.drafts[0]!.on_work === 'passes')) await this.redraft(e, d);
@@ -409,7 +409,7 @@ export class Acceptance {
       if (d.drafts.length === 1 && draft.on_work === 'passes') await this.redraft(e, d);
     }
     const passing = d.drafts.filter((x) => x.on_work === 'passes');
-    if (passing.length < 2) return this.settled(e, d, 'stands');
+    if (passing.length < 2) return this.ask(e, d, passing.length ? 'its redrafts disagree on the work' : 'its redraft also fails on the work');
     d.refused = passing.filter((x) => x.misses).map((x) => ({ job: x.job, test: d.test, why: x.misses! }));
     const kept = passing.find((x) => !x.misses);
     if (!kept) return this.ask(e, d, `no draft of ${file} meets the base rule`);
@@ -434,7 +434,7 @@ export class Acceptance {
   /** The one ask a dispute can raise, carrying every draft. The issue gives up its slot while it waits, and the next ready issue runs in it. */
   private async ask(e: Entry, d: Dispute, why: string): Promise<void> {
     const drafts = d.drafts.map((x) => `${x.job} ${x.on_work} on the work${x.misses ? `, ${x.misses}` : ''}`).join('; ');
-    const question = `The dispute on ${d.test} in ${e.issue} can't settle by itself: ${why}. The first draft is ${e.jobs[0]!}. Redrafts: ${drafts}. Keep the test as it stands?`.slice(0, 8000);
+    const question = `The dispute on ${d.test} (${d.criterion}) in ${e.issue} can't settle by itself: ${why}. The first draft is ${e.jobs[0]!}. Redrafts: ${drafts}. Keep the test as it stands?`.slice(0, 8000);
     const takeable = d.drafts.filter((x) => x.on_work === 'passes' && !x.misses);
     const options = [
       { id: 'keep', label: 'Keep the test as it stands', decision: 'none' },

@@ -46,7 +46,7 @@ import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleThrough, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
 import { botOf, canonical, lackOf, playInput, runSeed, startedAt, unpaired, type PlayInput, type Played } from './plays.js';
-import type { BuildPlant, HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
+import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
 export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
@@ -59,7 +59,8 @@ import { actionRules, unchecked, rejected, declaredPath, type Action } from './a
 import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts, message, trustedPath } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { tally, type Tally } from './tally.js';
-import { checkReply, join as joinReplies, type JoinPlant } from './replies.js';
+import type { Plant } from './plants.js';
+import { checkReply, join as joinReplies } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
 import { Schedules, HostSchedules, type Ended, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
 import { SeriesStore, type BoundValue, type Rollup, type Span } from './series.js';
@@ -76,39 +77,6 @@ export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance
 
 /** A package inside DeepBuild's signed release, as the release's signed manifest lists it. */
 export interface ReleaseEntry { id: string; version: string; digest: string }
-/** The planted wrong programs the criteria name, selected per host; tests only. */
-export type Plant = 'hub-unless-agent-built' | 'grants-only-in-record-query' | 'first-party-appends-every-kind'
-  | 'context-as-text' | 'writer-from-arguments' | JoinPlant | 'stop-provider-first'
-  | 'both-adapters-deliver' | 'first-to-bind-owns' | 'refuses-only-the-ring' | 'trusts-envelope-digest'
-  | 'skips-kind-declare' | 'drops-mode' | 'holder-from-arguments' | 'declares-kind-on-first-lease'
-  | 'close-stops-every-host' | 'narrower-grant-implies-run-as-you' | 'revoke-keeps-running' | 'revoke-stops-programs-only'
-  | 'input-from-any-writer' | 'piece-writes-input' | 'unwired-method' | BuildPlant
-  // #139's: a host that lets a stable package call a preview method, and an installer that wires a use to the newest
-  // interface its provider has.
-  | 'stable-may-call-preview' | 'rewires-to-newest'
-  // #363's: a record read filtered by the grant's words alone, and an action.reported that takes `changed` or a
-  // malformed `verified` from the handler's report.
-  | 'record-by-grant-words' | 'copies-report-changed' | 'keeps-malformed-verified'
-  // #103's: a hub that wires a use by its interface's name alone, serves a use the provider's newest shape, keeps a use
-  // wired to the piece it prefers once that piece is gone, removes a required use's provider with no ask, reads an
-  // optional use with no provider as empty, and runs a call through an edge under the provider's own grant.
-  | 'compares-names-alone' | 'serves-newest-minor' | 'wires-by-name' | 'detaches-silently' | 'optional-reads-empty' | 'call-under-provider-grant'
-  // #989's hosted terminals: hosts that keep the start size, drop the bottom rows, keep every byte, read a FIFO or
-  // block their output on input; hubs that leave a closed terminal's files, throw once input is full, or stop or
-  // read as ended a host of another protocol version.
-  | TerminalPlant
-  // #184's: a host that plays any seed a check runner passes to deep.canvas.play.
-  | 'plays-any-seed'
-  // #2650's: a host that keeps every source call's answer, one that keeps every action call's result, a series store
-  // that keeps every set of names, and a host that forgets a request ID and runs its call again.
-  | 'churn-keeps-every-answer' | 'churn-keeps-every-result' | 'churn-keeps-every-name-set' | 'forgets-request-runs-again'
-  // #2402's: a host that counts a handler's failures and never clears them.
-  | 'failures-never-cleared'
-  // #2651's: a host that hands every package one value of an event, which any of them can write.
-  | 'hands-one-writable-event'
-  // #2648's: a host that reads notices.json once, at its start.
-  | 'reads-files-at-start-only';
-
 export interface ExtensionHostOptions {
   record: RecordStore;
   /** Every out-of-process package starts through it, in the platform sandbox. */
@@ -1040,7 +1008,7 @@ class Host implements ExtensionHost {
     return [...this.exts.values()].filter((e) => e.live && e.project === null).flatMap((e) => [...e.panels].map(([name, panel]) => {
       const run = e.entry.kits?.find((k) => k.slot === PANEL_KIT && k.fill === name);
       return {
-        name, extension: e.entry.id, version: e.entry.version, ...panel, commands: e.commands.get(name) ?? [], kit: run?.verdict ?? null,
+        name, extension: e.entry.id, version: e.entry.version, ...panel, commands: e.commands.get(name) ?? [], kit: run?.verdict ?? null, origin: e.entry.builtBy !== null ? 'agent_built' as const : this.options.release.some((r) => r.id === e.entry.id && r.version === e.entry.version && r.digest === e.digest) ? 'shipped' as const : 'plugin' as const,
         ...(run?.revision !== undefined ? { revision: run.revision } : {}), ...(run?.reading ? { reading: run.reading } : {}),
       };
     }));
@@ -1546,6 +1514,7 @@ class Host implements ExtensionHost {
     await this.turnOff(ext.entry.id, ext);
     if (drain) await Promise.all([...ext.reads].map((r) => r.catch(() => undefined)));
     else for (const refuse of ext.refuseReads) refuse(Error(`${ext.entry.version} was replaced while the read ran, so its answer isn't delivered`));
+    await Promise.all(this.terminals.of(ext.entry.id).filter((t) => !t.kept).map((t) => this.terminals.stop(t).catch(() => undefined)));
     try {
       await this.stopHandlers(ext);
     } finally {
@@ -3075,8 +3044,7 @@ class Host implements ExtensionHost {
     // A call that was under way finishes, or finds its package unloaded, before close returns.
     await Promise.all(this.calls);
     // A terminal that lives past the app runs on, its run kept by the supervisor; AC1's wrong program stops them all.
-    const stopping = this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host');
-    await Promise.all(stopping.map((t) => this.terminals.stop(t).catch(() => undefined)));
+    await Promise.all(this.terminals.all().filter((t) => !t.kept || this.options.plant === 'close-stops-every-host').map((t) => this.terminals.stop(t).catch(() => undefined)));
     this.terminals.close();
     if (failed.length) throw new AggregateError(failed, 'not every package stopped as the host closed');
   }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times exclusive port grants on the lease table in five runs of 100, judged at 50 ms with each run's load, and runs the perf lane's lease-grant task", "timed": ["budgets.test.ts"] }
