@@ -1,0 +1,10 @@
+{
+ "fixture": "print.silver_gelatin.2d",
+ "fingerprint": {
+  "os": "27.2 (26B8119)",
+  "gpu": "Apple M5 Max",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "f805a1fc01f53945b7c182751f70789848a62f962b817e00bd1f7b8509fe2e35"
+}

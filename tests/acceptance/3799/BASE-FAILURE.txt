@@ -1,0 +1,248 @@
+Base runs for #3799's acceptance tests, written blind.
+
+The base is 8140d62c8 ("Merge pull request #3768 ...", main as this worktree had it). It doesn't hold the values
+stage (#1397, PR #3772): crates/deep-canvas-effects/src/values.rs isn't there. So the three files that call
+`deep_canvas_effects::values` don't build on it, and the pixel test passes on it. To see the criteria fail for the
+reason the issue gives (42 of 70 graphs unproven), the same files then ran once more over the base with #1397's
+source laid over the crate (crates/deep-canvas-effects/src from ac9bd890e, the last commit that touches values.rs;
+interp, fx.rs and packs/fx-1.0.0 are byte-identical between the two), and the overlay was then removed.
+
+Commands (PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 nice -n 10):
+  cargo run --locked -q -p deep-canvas-effects --example acceptance_3799_base_pixels
+  cargo test --locked -p deep-canvas-effects --test acceptance_3799_pixels -- --nocapture
+  cargo test --locked -p deep-canvas-effects --no-fail-fast --test acceptance_3799_release --test acceptance_3799_ablation --test acceptance_3799_ledger_rows
+
+== 1. The generator at the base: wrote 70 operators to tests/acceptance/3799/base-pixels.json
+   (1190 sets; every one of the 304,640 pixels finite at the base)
+
+== 2. acceptance_3799_pixels at the base: PASS
+Compiling deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/jolly-hawking-4b6be1/agent-ae63144d437c01861/crates/deep-canvas-effects)
+    Finished `test` profile [unoptimized] target(s) in 16.78s
+     Running ../../tests/acceptance/3799/pixels.rs (target/debug/deps/acceptance_3799_pixels-fa5c36e48f743cf7)
+
+running 1 test
+PROOF #3799.302154ad: 70 operators, 1190 param sets equal to the base bit for bit over 304640 finite pixels; 0 sets outside today's declared ranges not compared
+test ac3_302154ad_every_fx_operator_gives_the_base_pixels_bit_for_bit_where_finite_at_its_defaults_and_16_seeded_sets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+
+== 3. acceptance_3799_pixels with a planted change to one graph's output: FAIL, naming only that graph
+   The plant: in packs/fx-1.0.0/pack.json, fx.posterize@1's s5_max guard max(alpha, 1e-06) became max(alpha, 0.01),
+   a guard that moves in-range pixels (alpha below 0.01). Reverted after the run.
+Compiling deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/jolly-hawking-4b6be1/agent-ae63144d437c01861/crates/deep-canvas-effects)
+    Finished `test` profile [unoptimized] target(s) in 36.06s
+     Running ../../tests/acceptance/3799/pixels.rs (target/debug/deps/acceptance_3799_pixels-fa5c36e48f743cf7)
+
+running 1 test
+PROOF #3799.302154ad: 70 operators, 1173 param sets equal to the base bit for bit over 300288 finite pixels; 0 sets outside today's declared ranges not compared
+
+thread 'ac3_302154ad_every_fx_operator_gives_the_base_pixels_bit_for_bit_where_finite_at_its_defaults_and_16_seeded_sets' (455281) panicked at crates/deep-canvas-effects/../../tests/acceptance/3799/common.rs:62:5:
+#3799.302154ad: 17 failures
+  fx.posterize@1 set 0 ({"levels":6.0}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 1 ({"levels":57.34898376464844}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 2 ({"levels":43.62352752685547}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 3 ({"levels":24.128618240356445}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 4 ({"levels":34.62895965576172}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 5 ({"levels":10.048510551452637}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 6 ({"levels":37.94776153564453}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 7 ({"levels":4.055366039276123}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 8 ({"levels":63.25031661987305}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 9 ({"levels":7.457294940948486}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 10 ({"levels":52.75994110107422}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 11 ({"levels":37.34336853027344}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 12 ({"levels":23.65589714050293}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 13 ({"levels":57.84132766723633}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 14 ({"levels":26.602092742919922}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 15 ({"levels":25.29224967956543}) differs from the base's pixels over the 256 pixels the base gave finite
+  fx.posterize@1 set 16 ({"levels":50.43654251098633}) differs from the base's pixels over the 256 pixels the base gave finite
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test ac3_302154ad_every_fx_operator_gives_the_base_pixels_bit_for_bit_where_finite_at_its_defaults_and_16_seeded_sets ... FAILED
+
+failures:
+
+failures:
+    ac3_302154ad_every_fx_operator_gives_the_base_pixels_bit_for_bit_where_finite_at_its_defaults_and_16_seeded_sets
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+
+error: test failed, to rerun pass `-p deep-canvas-effects --test acceptance_3799_pixels`
+
+== 4. release, ablation and ledger_rows at the base: they don't build (no values stage)
+Compiling deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/jolly-hawking-4b6be1/agent-ae63144d437c01861/crates/deep-canvas-effects)
+error[E0432]: unresolved import `deep_canvas_effects::values`
+ --> crates/deep-canvas-effects/../../tests/acceptance/3799/release.rs:4:26
+  |
+4 | use deep_canvas_effects::values::{ledger, release_run, verdict, Verdict};
+  |                          ^^^^^^ could not find `values` in `deep_canvas_effects`
+
+error[E0432]: unresolved import `deep_canvas_effects::values`
+ --> crates/deep-canvas-effects/../../tests/acceptance/3799/ablation.rs:6:26
+  |
+6 | use deep_canvas_effects::values::{ledger, release_run, verdict, Verdict};
+  |                          ^^^^^^ could not find `values` in `deep_canvas_effects`
+
+error[E0432]: unresolved import `deep_canvas_effects::values`
+ --> crates/deep-canvas-effects/../../tests/acceptance/3799/ledger_rows.rs:4:26
+  |
+4 | use deep_canvas_effects::values::{ledger, verdict, Verdict};
+  |                          ^^^^^^ could not find `values` in `deep_canvas_effects`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `deep-canvas-effects` (test "acceptance_3799_ledger_rows") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `deep-canvas-effects` (test "acceptance_3799_release") due to 1 previous error
+error: could not compile `deep-canvas-effects` (test "acceptance_3799_ablation") due to 1 previous error
+
+== 5. release, ledger_rows and pixels over the base with #1397's values stage laid over the crate
+   release FAILs on its first clause only (fx@1's unproven graphs are on no ledger row; both plants are caught);
+   ledger_rows FAILs: 42 unproven fx@1 operators and no fx@1 row; pixels PASSes; ablation is in section 6.
+Compiling deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/jolly-hawking-4b6be1/agent-ae63144d437c01861/crates/deep-canvas-effects)
+    Finished `test` profile [unoptimized] target(s) in 25.99s
+     Running ../../tests/acceptance/3799/ledger_rows.rs (target/debug/deps/acceptance_3799_ledger_rows-46ada382c4da5fb4)
+
+running 1 test
+PROOF #3799.8fefbfa1: 0 fx@1 ledger rows
+
+thread 'ac4_8fefbfa1_each_fx_ledger_row_names_its_operator_a_reason_an_owner_and_an_end_no_later_than_2027_05_31' (461851) panicked at crates/deep-canvas-effects/../../tests/acceptance/3799/common.rs:62:5:
+#3799.8fefbfa1: 42 failures
+  fx.bend@1 is unproven and no ledger row names it
+  fx.bilateral_blur@1 is unproven and no ledger row names it
+  fx.block_dissolve@1 is unproven and no ledger row names it
+  fx.bulge@1 is unproven and no ledger row names it
+  fx.cell_pattern@1 is unproven and no ledger row names it
+  fx.checkerboard@1 is unproven and no ledger row names it
+  fx.choker@1 is unproven and no ledger row names it
+  fx.color_difference_key@1 is unproven and no ledger row names it
+  fx.corner_pin@1 is unproven and no ledger row names it
+  fx.directional_blur@1 is unproven and no ledger row names it
+  fx.four_color_gradient@1 is unproven and no ledger row names it
+  fx.gamma_pedestal_gain@1 is unproven and no ledger row names it
+  fx.gradient_wipe@1 is unproven and no ledger row names it
+  fx.kaleida@1 is unproven and no ledger row names it
+  fx.leave_color@1 is unproven and no ledger row names it
+  fx.lens_distort@1 is unproven and no ledger row names it
+  fx.light_burst@1 is unproven and no ledger row names it
+  fx.light_rays@1 is unproven and no ledger row names it
+  fx.light_sweep@1 is unproven and no ledger row names it
+  fx.light_wipe@1 is unproven and no ledger row names it
+  fx.linear_color_key@1 is unproven and no ledger row names it
+  fx.luma_key@1 is unproven and no ledger row names it
+  fx.magnify@1 is unproven and no ledger row names it
+  fx.mirror@1 is unproven and no ledger row names it
+  fx.mosaic@1 is unproven and no ledger row names it
+  fx.motion_tile@1 is unproven and no ledger row names it
+  fx.noise@1 is unproven and no ledger row names it
+  fx.offset@1 is unproven and no ledger row names it
+  fx.page_turn@1 is unproven and no ledger row names it
+  fx.polar@1 is unproven and no ledger row names it
+  fx.radial_blur@1 is unproven and no ledger row names it
+  fx.radial_wipe@1 is unproven and no ledger row names it
+  fx.ripple@1 is unproven and no ledger row names it
+  fx.roughen_edges@1 is unproven and no ledger row names it
+  fx.scatter@1 is unproven and no ledger row names it
+  fx.selective_color@1 is unproven and no ledger row names it
+  fx.slice_shift@1 is unproven and no ledger row names it
+  fx.spherize@1 is unproven and no ledger row names it
+  fx.turbulent_displace@1 is unproven and no ledger row names it
+  fx.twirl@1 is unproven and no ledger row names it
+  fx.venetian_blinds@1 is unproven and no ledger row names it
+  fx.wave_warp@1 is unproven and no ledger row names it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test ac4_8fefbfa1_each_fx_ledger_row_names_its_operator_a_reason_an_owner_and_an_end_no_later_than_2027_05_31 ... FAILED
+
+failures:
+
+failures:
+    ac4_8fefbfa1_each_fx_ledger_row_names_its_operator_a_reason_an_owner_and_an_end_no_later_than_2027_05_31
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p deep-canvas-effects --test acceptance_3799_ledger_rows`
+     Running ../../tests/acceptance/3799/pixels.rs (target/debug/deps/acceptance_3799_pixels-fa5c36e48f743cf7)
+
+running 1 test
+PROOF #3799.302154ad: 70 operators, 1190 param sets equal to the base bit for bit over 304640 finite pixels; 0 sets outside today's declared ranges not compared
+test ac3_302154ad_every_fx_operator_gives_the_base_pixels_bit_for_bit_where_finite_at_its_defaults_and_16_seeded_sets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running ../../tests/acceptance/3799/release.rs (target/debug/deps/acceptance_3799_release-4f1304997195c448)
+
+running 1 test
+
+thread 'ac1_901a3699_the_release_run_over_fx_operators_raises_no_issue_and_an_unlisted_one_or_a_proven_ones_row_fails' (462001) panicked at crates/deep-canvas-effects/../../tests/acceptance/3799/common.rs:62:5:
+#3799.901a3699: 1 failures
+  the release run on 2026-11-28 over the shipped and fx@1 operators and the ledger as it stands raises issues: [{"code":"values.unledgered","severity":"error","operator":"fx.bend@1","what":"fx.bend@1 is unproven (steps s6_div, s10_sub, s14_mul, s11_dot, s12_mul, s19_mul, s20_sub, s21_mul, s23_add, s24_div, s25_add) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.bilateral_blur@1","what":"fx.bilateral_blur@1 is unproven (steps s7_repeat_b1_repeat_b14_exp, s7_repeat_b1_repeat_b15_mul, s8_div) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.block_dissolve@1","what":"fx.block_dissolve@1 is unproven (steps s6_div, s9_mul, s10_div, s11_add, s22_smoothstep) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.bulge@1","what":"fx.bulge@1 is unproven (steps s6_div, s9_mul, s10_sub, s11_length, s12_div, s18_mul, s19_add, s20_div, s21_add) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.cell_pattern@1","what":"fx.cell_pattern@1 is unproven (steps s6_div, s8_mul, s9_div) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.checkerboard@1","what":"fx.checkerboard@1 is unproven (steps s6_div, s8_mul, s11_div, s12_add, s16_add) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.choker@1","what":"fx.choker@1 is unproven (steps s15_smoothstep) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.color_difference_key@1","what":"fx.color_difference_key@1 is unproven (steps s24_smoothstep) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.corner_pin@1","what":"fx.corner_pin@1 is unproven (steps s29_div, s30_sub, s6_div, s7_homography, s11_mul, s13_mul, s15_cross, s16_dot, s9_mul, s17_cross, s18_dot, s19_cross, s20_dot, s24_div, s25_sub, s28_mul, s32_mul, s33_add, s36_add, s39_add) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.directional_blur@1","what":"fx.directional_blur@1 is unproven (steps s6_div) and on no ledger row"},{"code":"values.unledgered","severity":"error","operator":"fx.four_color_gradient@1","what":"fx.four_color_gradient@1 is unproven (steps s6_div, s15_sub, s24_sub, s33_sub, s7_sub, s16_mul, s17_length, s18_pow, s19_add, s20_div, s21_mul, s25_mul, s26_length, s27_pow, s28_add, s29_div, s30_mul, s34_mul, s35_length, s36_pow, s37_add, s38_div, s39_mul, s9_mul, s10_length, s11_pow, s12_add, s13_div, s14_mul, s22_add, s23_add, s31_add, s32_add, s40_add, s41_add,
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test ac1_901a3699_the_release_run_over_fx_operators_raises_no_issue_and_an_unlisted_one_or_a_proven_ones_row_fails ... FAILED
+
+failures:
+
+failures:
+    ac1_901a3699_the_release_run_over_fx_operators_raises_no_issue_and_an_unlisted_one_or_a_proven_ones_row_fails
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+error: test failed, to rerun pass `-p deep-canvas-effects --test acceptance_3799_release`
+error: 3 targets failed:
+    `-p deep-canvas-effects --test acceptance_3799_ablation`
+    `-p deep-canvas-effects --test acceptance_3799_ledger_rows`
+    `-p deep-canvas-effects --test acceptance_3799_release`
+
+== 6. acceptance_3799_ablation over the base with #1397's values stage: PASS
+   The 28 graphs proven there list their ablations already (#1397's release run lists any proven operator's).
+Compiling deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/jolly-hawking-4b6be1/agent-ae63144d437c01861/crates/deep-canvas-effects)
+    Finished `test` profile [unoptimized] target(s) in 4.64s
+     Running ../../tests/acceptance/3799/ablation.rs (target/debug/deps/acceptance_3799_ablation-cbe430073042234a)
+
+running 1 test
+PROOF #3799.99554aac: 22 proven fx@1 operators with a guard step; 23 fx@1 ablations listed
+test ac2_99554aac_each_proven_fx_operator_with_a_guard_turns_unproven_without_it_and_the_release_run_lists_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+== 7. acceptance_3799_ablation with a planted release run that lists no fx@1 ablation: FAIL
+   The plant: #1397's release_run with `ablations(op)` filtered to operators whose origin isn't "pack". Reverted.
+Compiling deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/jolly-hawking-4b6be1/agent-ae63144d437c01861/crates/deep-canvas-effects)
+    Finished `test` profile [unoptimized] target(s) in 19.84s
+     Running ../../tests/acceptance/3799/ablation.rs (target/debug/deps/acceptance_3799_ablation-cbe430073042234a)
+
+running 1 test
+PROOF #3799.99554aac: 22 proven fx@1 operators with a guard step; 0 fx@1 ablations listed
+
+thread 'ac2_99554aac_each_proven_fx_operator_with_a_guard_turns_unproven_without_it_and_the_release_run_lists_it' (473326) panicked at crates/deep-canvas-effects/../../tests/acceptance/3799/common.rs:62:5:
+#3799.99554aac: 23 failures
+  fx.arithmetic@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.black_white@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.brightness_contrast@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.cartoon@1 is proven, and unproven with its "max@1" step s39_max taken out, but the release run's ablations don't list it
+  fx.channel_mixer@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.curves@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.exposure@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.gradient_map@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.gradient_map@1 is proven, and unproven with its "clamp@1" step s8_clamp taken out, but the release run's ablations don't list it
+  fx.invert@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.key_light@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.key_light@1 is proven, and unproven with its "max@1" step s17_max taken out, but the release run's ablations don't list it
+  fx.key_light@1 is proven, and unproven with its "max@1" step s19_max taken out, but the release run's ablations don't list it
+  fx.key_light@1 is proven, and unproven with its "max@1" step s28_max taken out, but the release run's ablations don't list it
+  fx.key_light@1 is proven, and unproven with its "clamp@1" step s33_clamp taken out, but the release run's ablations don't list it
+  fx.levels@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.posterize@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.set_channels@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.spill_suppressor@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.threshold@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.tint@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.tritone@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+  fx.vibrance@1 is proven, and unproven with its "max@1" step s5_max taken out, but the release run's ablations don't list it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test ac2_99554aac_each_proven_fx_operator_with_a_guard_turns_unproven_without_it_and_the_release_run_lists_it ... FAILED
+
+failures:
+
+failures:
+    ac2_99554aac_each_proven_fx_operator_with_a_guard_turns_unproven_without_it_and_the_release_run_lists_it
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `-p deep-canvas-effects --test acceptance_3799_ablation`

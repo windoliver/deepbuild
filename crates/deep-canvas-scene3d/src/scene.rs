@@ -8,7 +8,7 @@
 //! Box, cylinder and sphere are unit meshes, 1 m across and centred on the item's origin, scaled
 //! by `size`; a cylinder's axis is +Y.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::ops::Index;
 use std::sync::Arc;
 
@@ -22,10 +22,8 @@ use serde_json::{Map, Value};
 
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
-use crate::light;
 pub use crate::light::{Light, Material};
-use crate::look::Look3;
-use crate::trail::frame_interval;
+use crate::{light, look::Look3, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -282,7 +280,7 @@ impl Solid {
     /// unit shape's eight corners (#1162).
     pub fn points(&self) -> Vec<Vec3> {
         match &self.mesh {
-            Some(m) => m.positions.iter().map(|p| apply(&self.model, *p)).collect(),
+            Some(m) => crate::cycle::points(m, &self.model),
             None => corners(&self.model),
         }
     }
@@ -483,6 +481,7 @@ pub struct Layer3 {
     pub puffs: Vec<Puff>,
     /// #537: each batch of an instancer fed by logic, laid out by slot, with its slot count.
     pub fed: std::collections::BTreeMap<u32, u32>,
+    pub cycles: BTreeMap<u32, crate::cycle::Cycle>,
     /// #1636: what its solids draw, by item and shape: the item whose mesh it is (an element's
     /// prototype) and its material's ID ("" for none), as a draw's report names them.
     pub draw_names: BTreeMap<(String, Shape), (String, String)>,
@@ -945,6 +944,7 @@ pub struct Scene {
     pub probes: Vec<crate::probe::Probe>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
+    pub covers: Vec<crate::cover::Cover>,
     /// #462: each box, cylinder and sphere item's shape and world matrix (its size applied) at t,
     /// drawn or not, by ID: the world-space volumes a look region's mask names.
     pub volumes: BTreeMap<String, (Shape, [[f64; 4]; 3])>,
@@ -994,28 +994,6 @@ impl Scene {
         for m in solids.filter_map(|s| s.material.as_mut()) {
             m.lobes.dispersion = 0.0;
         }
-    }
-
-    /// #268's wrong field, reachable only through `deep-gpu --planted`: the water's shore baked
-    /// with each item's centre standing for where it meets the water.
-    pub fn plant_shore_from_centre(&mut self, doc: &Value) -> Result<(), Refused> {
-        let (Some(map), Some(water)) = (doc.as_object(), self.water.as_mut()) else {
-            return Ok(());
-        };
-        let w = Arc::make_mut(water);
-        let plates: Vec<[f64; 4]> = w.plates.iter().map(|(_, p)| *p).collect();
-        if let Some(shore) = &mut w.shore {
-            shore.field = Some(crate::shore::field(
-                map,
-                &w.material,
-                shore,
-                &self.layers,
-                &plates,
-                w.level,
-                crate::shore::Planted::FromCentre,
-            )?);
-        }
-        Ok(())
     }
 
     /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
@@ -1226,33 +1204,32 @@ pub(crate) struct Items<'a> {
     written: &'a Map<String, Value>,
     /// Each item as evaluated, and for an object nothing writes, its index in the program: its
     /// transform is its `TRANSFORM` slots from there.
-    entries: HashMap<&'a str, (&'a Value, Option<usize>)>,
+    entries: BTreeMap<&'a str, (&'a Value, Option<usize>)>,
     slots: &'a [f64],
     /// #2013: each item a `rest_on` rested on true shapes, with its own position and rotation
     /// as solved.
     rested: BTreeMap<String, (Vec3, Vec3)>,
     /// #504: each assembly's world transform at this state, by ID.
-    assemblies: HashMap<String, Affine3>,
+    assemblies: BTreeMap<String, Affine3>,
 }
 
 impl<'a> Items<'a> {
-    /// `doc`'s items, with `written` from [`eval::written`] of its program at `state`. The
-    /// program's items are the document's in its order, so item `i`'s transform is its
-    /// `TRANSFORM` slots from `i * TRANSFORM`.
+    /// `doc`'s items, with `written` from [`eval::written`] of its program at `state`. Item `id`'s
+    /// `TRANSFORM` slots start at `i * TRANSFORM`, `i` its place in the program's items, which a
+    /// canonical-form program lists in ID order whatever order `doc` lists them in (#2396).
     fn new(
         doc: &'a Map<String, Value>,
         written: &'a Map<String, Value>,
         state: &'a State,
         program: &Program,
     ) -> Self {
-        let mut entries = HashMap::with_capacity(doc.len());
+        let slot: BTreeMap<_, _> = program.items.iter().map(String::as_str).zip(0..).collect();
+        let mut entries = BTreeMap::new();
         let mut copies = written.iter().peekable();
-        for (i, (id, item)) in doc.iter().enumerate() {
-            let entry = match copies.next_if(|(w, _)| *w == id) {
-                Some((_, evaluated)) => (evaluated, None),
-                None => (item, item.is_object().then_some(i)),
-            };
-            entries.insert(id.as_str(), entry);
+        for (id, item) in doc {
+            let at = slot.get(id.as_str()).copied().filter(|_| item.is_object());
+            let entry = copies.next_if(|(w, _)| *w == id).map(|(_, e)| (e, None));
+            entries.insert(id.as_str(), entry.unwrap_or((item, at)));
         }
         let assemblies = program
             .assemblies
@@ -1508,29 +1485,6 @@ fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], R
     paint(look, params, path)
 }
 
-/// The camera's evaluated pose on a frame of `size`, with near and far from the params or
-/// from `bounds` (each a world point the scene draws).
-pub(crate) fn camera(
-    params: &Map<String, Value>,
-    size: [f64; 2],
-    bounds: &[Vec3],
-    path: &str,
-) -> Result<Camera, Refused> {
-    let spec = lensed(params, size, path)?;
-    let rig = spec.rig(path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
-    let mut cam = posed(&spec, &rig, &Offsets::default(), size);
-    near_far(
-        &mut cam,
-        num(params.get("near")),
-        num(params.get("far")),
-        bounds.iter().copied(),
-    );
-    Ok(cam)
-}
-
 /// Whether `params` sets `field` to something.
 pub(crate) fn has(params: &Map<String, Value>, field: &str) -> bool {
     params.get(field).is_some_and(|v| !v.is_null())
@@ -1704,6 +1658,8 @@ pub fn evaluate_with(
 
 mod clamp;
 pub use clamp::{bound, view_values, Edge};
+mod reach;
+pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
 
@@ -1816,6 +1772,7 @@ pub(crate) fn evaluate_compiled(
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut bounds: Vec<Vec3> = Vec::new();
+    let mut placed: Vec<Placed> = Vec::new();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -1851,7 +1808,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
-    let mut protos: HashMap<String, Vec<Solid>> = HashMap::new();
+    let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
     let mut instancers: Vec<(usize, String)> = Vec::new();
@@ -1861,6 +1818,7 @@ pub(crate) fn evaluate_compiled(
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
+    let mut covers = Vec::new();
     for layer_id in &order {
         let Some(list) = by_layer.get_mut(layer_id) else {
             continue;
@@ -2233,16 +2191,13 @@ pub(crate) fn evaluate_compiled(
                     if layer.solids.len() == before {
                         continue;
                     }
+                    let last = layer.solids.last().expect("just pushed");
+                    covers.extend(last.cover(k, params, &whole, &items, look)?);
                     // #224: a surface's grid lines, along its mesh's edges.
                     if k == "surface@1" {
-                        let solid = layer.solids.last().expect("just pushed");
-                        let built = whole.clone().or_else(|| solid.mesh.clone());
-                        let built = built.expect("a built mesh");
-                        if let Some(l) =
-                            crate::surface::grid_line(id, &built, params, look, solid.model)?
-                        {
-                            layer.lines.push(l);
-                        }
+                        let built = whole.as_ref().or(last.mesh.as_ref()).expect("a built mesh");
+                        let line = crate::surface::grid_line(id, built, params, look, last.model);
+                        layer.lines.extend(line?);
                     }
                     // #2017: a plate with levels draws as its tiles, each at the level its error
                     // projected at the view chooses; one split by material draws whole.
@@ -2506,7 +2461,7 @@ pub(crate) fn evaluate_compiled(
     }
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
-    let mut fed = std::collections::BTreeSet::new();
+    let mut fed = crate::cycle::rest(map, &items, (assets, outlines), &instancers, &mut protos)?;
     for (id, item) in doc_items {
         if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
             continue;
@@ -2565,7 +2520,7 @@ pub(crate) fn evaluate_compiled(
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
         if crate::slots::fed(params) {
-            let sink = (&mut batches, &mut layers[*l], &mut bounds);
+            let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
             crate::slots::place(map, id, params, t, (&at, &of, &from, assets), &protos, sink)?;
             continue;
         }
@@ -2579,8 +2534,18 @@ pub(crate) fn evaluate_compiled(
         }
         // #2017: a prototype whose sway weighs each vertex by its height, batched on the GPU,
         // sways as a shear of each element's place, so every element keeps the one rest mesh.
-        type Sheared = HashMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
-        let mut sheared: Sheared = HashMap::new();
+        type Sheared = BTreeMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
+        let mut sheared: Sheared = BTreeMap::new();
+        layers[*l].solids.reserve(
+            elements
+                .iter()
+                .map(|e| {
+                    of.get(e.proto)
+                        .and_then(|p| protos.get(p))
+                        .map_or(0, Vec::len)
+                })
+                .sum(),
+        );
         for e in elements {
             let Some(solids) = protos.get(&of[e.proto]) else {
                 return refused("ref_unresolved", format!("{path}/of"));
@@ -2630,7 +2595,10 @@ pub(crate) fn evaluate_compiled(
                 s.id = own;
                 s.model = matmul(&place, &s.model);
                 s.op = None;
-                bounds.extend(s.points());
+                match &s.mesh {
+                    Some(mesh) => placed.push((s.model, mesh.clone())),
+                    None => bounds.extend(s.points()),
+                }
                 // #1636: an element draws its prototype's mesh in its prototype's material.
                 if named.insert(s.shape) {
                     let p = &of[e.proto];
@@ -2641,6 +2609,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
+    crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
     layers.retain(|l| !l.items().is_empty());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
@@ -2692,7 +2661,7 @@ pub(crate) fn evaluate_compiled(
     let camera = camera(
         cam_params,
         [f64::from(size[0]), f64::from(size[1])],
-        &bounds,
+        (&bounds, &placed),
         &cam_path,
     )?;
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
@@ -2723,7 +2692,7 @@ pub(crate) fn evaluate_compiled(
             doc: map,
             get: &get,
             world: &world_of,
-            bounds: &bounds,
+            bounds: (&bounds, &placed),
             camera: &camera,
             planted: outlines.planted,
         },
@@ -2882,6 +2851,7 @@ pub(crate) fn evaluate_compiled(
         read_normal: false,
         probes,
         tints: crate::tints::tints(map, look, t)?,
+        covers,
         volumes,
         stroked: BTreeMap::new(),
         pictures: insets.pictures,
@@ -2922,6 +2892,7 @@ pub(crate) fn evaluate_compiled(
                 &plates,
                 w.level,
                 crate::shore::Planted::None,
+                outlines.clock_ms,
             )?);
         }
         // #968: the flow sampled over the plates.

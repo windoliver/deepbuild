@@ -31,8 +31,12 @@ use crate::rows::{
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
 use crate::{bound, brand, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
+mod cached_panels;
 mod layout;
+mod read;
+use cached_panels::CachedPanels;
 pub use layout::Layout;
+use read::read;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -44,6 +48,7 @@ pub const WELCOME: &str = "deepbuild/welcome";
 pub const AGENTS: &str = "deepbuild/agents";
 /// The rules page (#344): every rule you wrote, with its file, scope, size and what enforces it.
 pub const RULES: &str = "deepbuild/rules";
+pub const DECIDED: &str = "deepbuild/decided";
 
 /// The shipped views a replica snapshots, by the ids the record uses.
 pub const SHIPPED_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
@@ -105,10 +110,11 @@ pub enum Kind {
     Welcome,
     Agents,
     Rules,
+    Decided,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Sidebar,
         Kind::Home,
         Kind::NeedsYou,
@@ -117,6 +123,7 @@ impl Kind {
         Kind::Welcome,
         Kind::Agents,
         Kind::Rules,
+        Kind::Decided,
     ];
 
     pub fn name(self) -> &'static str {
@@ -129,6 +136,7 @@ impl Kind {
             Kind::Welcome => WELCOME,
             Kind::Agents => AGENTS,
             Kind::Rules => RULES,
+            Kind::Decided => DECIDED,
         }
     }
 }
@@ -264,6 +272,7 @@ pub struct Shipped {
     /// The Agents page's model, as the hub last gave it (`agents.read`), and the sync whose diff it shows.
     pub(crate) agents: Option<serde_json::Value>,
     pub(crate) reviewing: Option<String>,
+    pub(crate) diff_open: std::collections::BTreeSet<usize>,
     /// Whether the Agents page's model is polled now: only while the page is shown (#2661).
     agents_polled: bool,
     _agents_poll: Option<Task<()>>,
@@ -510,6 +519,7 @@ impl Shipped {
             popped: false,
             agents: None,
             reviewing: None,
+            diff_open: Default::default(),
             agents_polled: false,
             _agents_poll: None,
             age_tick: None,
@@ -1305,7 +1315,7 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
         .flex()
         .flex_col()
         .children(notice)
-        .children(claim)
+        .children(crate::open::at_labels(claim, page.message))
         .child(div().flex_1().min_h_0().w_full().child(drawn));
     match page.address {
         Some(address) => observed(ElementId::Name(address.into()))
@@ -1862,6 +1872,37 @@ pub(crate) fn control(
     }
 }
 
+fn decided_page(now: u64, chrome: &chrome::Chrome) -> Div {
+    let settled = crate::decided::read(&crate::record::history());
+    let content = div().flex().flex_col().gap(sizes().space(0));
+    if settled.is_empty() {
+        return content.child(
+            label("decided-empty", copy::text("views.decided_empty"))
+                .text_color(chrome.ink_secondary),
+        );
+    }
+    content.children(settled.into_iter().map(|settled| {
+        let outcome = crate::codes::outcome(settled.outcome, settled.outcome);
+        let when = settled
+            .at
+            .map(|at| states::moment(at, now))
+            .unwrap_or_default();
+        let said = copy::fill("views.decided_row", &[&settled.question, &outcome, &when]);
+        let address = Address::ask(&settled.handle);
+        control(
+            ElementId::Name(
+                format!("decided-row:{}", settled.handle.trim_start_matches("ask:")).into(),
+            ),
+            Control::Plain,
+            said,
+            chrome,
+        )
+        .on_click(move |_, window, cx| {
+            crate::open::open(&address, window, cx).ok();
+        })
+    }))
+}
+
 /// What a view draws from the one record reader, read in its borrow so no event is copied to draw a frame, and only
 /// what that view shows: its open asks, its sessions with their task's title and state, and the deadlines of the
 /// first session's asks.
@@ -1903,177 +1944,6 @@ fn count_of(view: &crate::record::View) -> usize {
 fn record(kind: Kind, opened: Option<&str>) -> Record {
     crate::record::with_view(|view| read(view, kind, opened))
         .unwrap_or_else(|| read(&crate::record::View::default(), kind, opened))
-}
-
-/// What the view `kind` draws of `view`, with the session `opened` open.
-fn read(view: &crate::record::View, kind: Kind, opened: Option<&str>) -> Record {
-    let table = view.table();
-    // When each open ask's default applies, which its row's right edge shows (#1458).
-    let applies: HashMap<String, u64> = table
-        .open_asks(None)
-        .into_iter()
-        .filter_map(|ask| Some((states::handle(ask), table.deadline(ask)?)))
-        .collect();
-    let text = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
-    // A record that holds the list's rows (#1463) is drawn from them: the asks and the sessions the hub built, in the
-    // list's order, with its titles and words, so the window, deep and deep status hold one list.
-    let listed: Vec<&Value> = if table.listed() {
-        table.list()
-    } else {
-        Vec::new()
-    };
-    let is_ask = |row: &Value| text(row, "id").starts_with("ask:");
-    let open: Vec<(String, String, String, String, Option<u64>)> = if table.listed() {
-        listed
-            .iter()
-            .filter(|row| is_ask(row))
-            .map(|row| {
-                let id = text(row, "id");
-                // How the ask waits (folded, later, held) is the inbox's.
-                let status = view
-                    .inbox
-                    .iter()
-                    .find(|ask| ask["ask"] == id.as_str())
-                    .and_then(|ask| ask["status"].as_str())
-                    .unwrap_or("open")
-                    .to_owned();
-                let question = crate::question::visible(&text(row, "title"));
-                let at = applies.get(&id).copied();
-                (id, text(row, "session"), question, status, at)
-            })
-            .collect()
-    } else {
-        // Each open ask the core has shown: one waiting for its batch isn't drawn (#22).
-        view.needs_you()
-            .into_iter()
-            .map(|row| {
-                // The row draws the question as the card does, its controls and direction marks shown (#1510).
-                (
-                    text(row, "ask"),
-                    text(row, "session"),
-                    crate::question::visible(&text(row, "question")),
-                    text(row, "status"),
-                    applies.get(&text(row, "ask")).copied(),
-                )
-            })
-            .collect()
-    };
-    // Put off with Later, an ask goes below the open ones until it comes back, an hour before its default applies
-    // (#1462): the list reads when by its clock.
-    let clock = now();
-    let until = |handle: &str| {
-        view.inbox
-            .iter()
-            .find(|row| row["ask"] == handle)
-            .and_then(|row| row["until"].as_u64())
-    };
-    let mut open = open;
-    for (handle, _, _, status, _) in &mut open {
-        match until(handle) {
-            Some(until) if status == "later" && until <= clock => *status = "shown".to_owned(),
-            // The view draws again when it comes back.
-            Some(until) if status == "later" => states::changes_after(until - clock),
-            _ => {}
-        }
-    }
-    open.sort_by_key(|(_, _, _, status, _)| status == "later");
-    // A session's page and its line draw the first session, or the one named "" when the record has none.
-    let sessions: Vec<(String, String, states::State)> = match kind {
-        Kind::Sidebar if table.listed() => listed
-            .iter()
-            .filter(|row| !is_ask(row))
-            .map(|row| {
-                let session = text(row, "session");
-                let state = table.state(&session);
-                (
-                    session,
-                    crate::question::visible(&text(row, "title")),
-                    state,
-                )
-            })
-            .collect(),
-        Kind::Sidebar => table.every_session(),
-        Kind::Session | Kind::Line => {
-            let session = opened
-                .map(str::to_owned)
-                .filter(|session| table.sessions().contains(session))
-                .or_else(|| table.sessions().first().cloned())
-                .unwrap_or_default();
-            vec![(
-                session.clone(),
-                table.title(&session),
-                table.state(&session),
-            )]
-        }
-        Kind::Home | Kind::NeedsYou | Kind::Welcome | Kind::Agents | Kind::Rules => Vec::new(),
-    };
-    let deadlines = match (kind, sessions.first()) {
-        (Kind::Session, Some((first, ..))) => {
-            let mine: Vec<&String> = open
-                .iter()
-                .filter(|(_, of, ..)| of == first)
-                .map(|(handle, ..)| handle)
-                .collect();
-            table
-                .open_asks(None)
-                .into_iter()
-                .filter(|ask| mine.contains(&&states::handle(ask)))
-                .filter_map(|ask| table.deadline(ask))
-                .collect()
-        }
-        _ => Vec::new(),
-    };
-    let details = match (kind, sessions.first()) {
-        (Kind::Session, Some((session, ..))) => {
-            let mut details = table.names(session);
-            details.extend(
-                table
-                    .failure(session)
-                    .into_iter()
-                    .flat_map(str::lines)
-                    .map(str::to_owned),
-            );
-            // Why its turn ended failed and the reasons the core gave its verdict, in words (#2029).
-            let stopped = table.stopped(session);
-            details.extend(stopped.map(|(cause, core)| crate::codes::stopped(&cause, &core)));
-            let why = table.why(session).iter();
-            details.extend(why.map(|(code, text)| crate::codes::reason(code, text)));
-            if crate::plain::planted("session-page-line-pr") {
-                details.push(crate::plain::PLANTED_PR_LINE.to_owned());
-            }
-            details
-        }
-        _ => Vec::new(),
-    }
-    .into();
-    // Each running job's row (#1925), as the hub built it: a job whose tool reports no counter says how long it has
-    // run, which reads differently as the clock moves on.
-    let jobs = match kind {
-        Kind::Sidebar => listed
-            .iter()
-            .filter(|row| text(row, "id").starts_with("job:"))
-            .map(|row| {
-                if row["progress"].is_null() {
-                    let since = row["since"].as_u64().unwrap_or(now());
-                    states::changes_after(states::changes_in(now().saturating_sub(since)));
-                }
-                (
-                    text(row, "id"),
-                    states::job_words(row, now()),
-                    text(row, "why"),
-                    states::entry_of(row["entry"].as_str().unwrap_or("running")),
-                )
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    Record {
-        open,
-        sessions,
-        deadlines,
-        details,
-        jobs,
-    }
 }
 
 /// The session a session's page and its line draw, with its task's title and state.
@@ -2419,8 +2289,8 @@ impl Render for Shipped {
                                     .min_h_0()
                                     .w_full()
                                     .overflow_hidden()
-                                    .on_scroll_wheel(cx.listener(
-                                        |this, event: &ScrollWheelEvent, window, cx| {
+                                    .on_scroll(cx.listener(
+                                        |this, event: &ScrollEvent, window, cx| {
                                             let delta =
                                                 event.delta.pixel_delta(window.line_height());
                                             if delta.y != px(0.) {
@@ -2494,8 +2364,9 @@ impl Render for Shipped {
                     }
                 }
                 let line = match empty {
-                    crate::empties::Empty::Nothing if !asks.is_empty() => {
-                        label("home-needs-you", asks_need_you(asks.len())).into_any_element()
+                    crate::empties::Empty::Nothing if crate::list::waiting(asks) > 0 => {
+                        label("home-needs-you", asks_need_you(crate::list::waiting(asks)))
+                            .into_any_element()
                     }
                     _ => {
                         let nothing = asks_need_you(0);
@@ -2554,7 +2425,7 @@ impl Render for Shipped {
                 page.p(s.space(1))
                     .overflow_y_scroll()
                     .child(needs_you_heading(
-                        asks.len(),
+                        crate::list::waiting(&asks),
                         empty,
                         now,
                         self.popped,
@@ -3056,6 +2927,17 @@ impl Render for Shipped {
                     true,
                 ))
             }
+            Kind::Decided => {
+                let heading =
+                    page_title(title("decided-title", copy::text("views.decided")), chrome)
+                        .aria_label(copy::text("views.decided"));
+                page.child(in_lane(
+                    Some("decided".into()),
+                    Some(crate::find::titled(heading, chrome, window, cx)),
+                    decided_page(now, chrome),
+                    true,
+                ))
+            }
             Kind::Line => {
                 // The session's line: from its task to where it stands now.
                 let (_, task, state) = first(&record);
@@ -3139,48 +3021,6 @@ pub(crate) fn words_box() -> Option<Entity<crate::words::WordsBox>> {
 }
 
 /// The window's root (#1461): the list and the page, ⌘K over them once views give it entries (#366).
-/// The dock draws each group's displayed panel as a cached view (#1482): a panel draws again only when it's notified or
-/// the window refreshes, so a pointer over the list draws nothing on the page beside it.
-struct CachedPanels;
-
-impl gpui_kit::base::dock::DockAreaRenderer for CachedPanels {
-    fn tab_group_renderer(&self) -> std::rc::Rc<dyn gpui_kit::base::dock::TabGroupRenderer> {
-        std::rc::Rc::new(CachedPanels)
-    }
-}
-
-impl gpui_kit::base::dock::TabGroupRenderer for CachedPanels {
-    fn render_tab_bar(
-        &self,
-        _: &gpui_kit::base::dock::TabGroupContext,
-        _: &mut Window,
-        _: &mut App,
-    ) -> AnyElement {
-        Empty.into_any_element()
-    }
-
-    fn render_active_panel(
-        &self,
-        panel: AnyView,
-        _: &gpui_kit::base::dock::TabGroupContext,
-        _: &mut Window,
-        cx: &mut App,
-    ) -> AnyElement {
-        // The list draws each of its rows as a cached view, and GPUI draws a cached view's own cached views again
-        // whenever it draws that view, so the list itself is not cached: it draws when a row does, and reuses the rest.
-        let list = panel
-            .clone()
-            .downcast::<Shipped>()
-            .is_ok_and(|panel| panel.read(cx).kind == Kind::Sidebar);
-        if list {
-            return div().size_full().child(panel).into_any_element();
-        }
-        panel
-            .cached(StyleRefinement::default().size_full())
-            .into_any_element()
-    }
-}
-
 pub struct Shell {
     pub dock: Entity<DockArea>,
     commands: Option<Entity<crate::commands::Palette>>,

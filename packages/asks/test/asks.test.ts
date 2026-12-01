@@ -270,6 +270,7 @@ describe('#349 resolvers are consulted outside the core\'s lock', () => {
     let read: unknown;
     asks.registerResolver('reader', async (a) => { read = await asks.refusals(a.ask); return undefined; });
     const raised = asks.raise(agent('S1'), 'deep_ask.taste', taste('header'));
+    // deadline: a raise the resolver deadlocks never returns
     const timer = new Promise<'stuck'>((resolve) => setTimeout(() => resolve('stuck'), 3_000));
     const handle = await Promise.race([raised, timer]);
     expect(handle, 'raise returned while the resolver read the core').toMatch(/^ask:/);
@@ -383,6 +384,27 @@ describe('the resolver gate reads every decision the record holds, however it wa
     expect((await asks.inbox()).map((row) => row.ask)).toEqual([back]);
     await expect(asks.card(gone)).rejects.toThrow('is no ask');
     expect(await outcome(gone), "the record's answer stands").toBe('answered');
+  });
+
+  it('opened on a record, reads no step of a session that ended with nothing open past the 64 newest, and holds the same asks (#3545)', async () => {
+    await start('SOPEN', 'TOPEN');
+    const open = await asks.raise(agent('SOPEN'), 'deep_ask.taste', taste('open'));
+    await append(hook('SOPEN'), 'session.end', { reason: 'other' });
+    await start('SLIVE', 'TLIVE');
+    const live = await asks.raise(agent('SLIVE'), 'deep_ask.choice', choice('store', { provisional: true }));
+    for (let i = 0; i < 70; i++) {
+      await start(`E${i}`, `E${i}`);
+      await append(hook(`E${i}`), 'tool.before', { kind: 'edit', paths: ['src/a.ts'], command: null });
+      await append(hook(`E${i}`), 'session.end', { reason: 'other' });
+    }
+    await append(hook('SLIVE'), 'tool.after', { kind: 'edit', paths: ['src/b.ts'], command: null });
+    const held = await asks.inbox();
+    const read: Event[] = [];
+    const counted: RecordStore = new Proxy(record, { get: (target, key) => (key === 'read' ? async (q: Parameters<RecordStore['read']>[0]) => { const page = await target.read(q); read.push(...page); return page; } : (target as unknown as Record<string | symbol, unknown>)[key as string]) }) as RecordStore;
+    const reopened = await openAsks({ record: counted, now: () => now, deliver: () => undefined });
+    expect(await reopened.inbox()).toEqual(held);
+    expect(held.map((row) => row.ask).sort()).toEqual([open, live].sort());
+    expect(read.filter((e) => e.kind === 'tool.before').map((e) => e.session)).toEqual(Array.from({ length: 64 }, (_, i) => `E${i + 6}`));
   });
 
   it('keeps a session\'s decision past 64 newer ended sessions: resumed, it is never asked the same question again (#824)', async () => {
@@ -505,12 +527,14 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     const handle = await asks.raise(agent('S1'), 'deep_ask.taste', taste('header'));
     let letGo!: () => void;
     const held = new Promise<void>((done) => { letGo = done; });
+    let reached!: () => void;
+    const asked = new Promise<void>((done) => { reached = done; });
     const real = record;
     // The record refuses the answer at once and takes the decision only when let go.
     const refusing = new Proxy(real, {
       get(target, key) {
         if (key === 'append') {
-          return (c: Parameters<typeof real.append>[0], e: Parameters<typeof real.append>[1]) => e.kind === 'ask.answered' ? Promise.reject(Error('refused')) : e.kind === 'decision.created' ? held.then(() => real.append(c, e)) : real.append(c, e);
+          return (c: Parameters<typeof real.append>[0], e: Parameters<typeof real.append>[1]) => e.kind === 'ask.answered' ? Promise.reject(Error('refused')) : e.kind === 'decision.created' ? (reached(), held.then(() => real.append(c, e))) : real.append(c, e);
         }
         const value = Reflect.get(target, key) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
@@ -520,7 +544,8 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     let settled = false;
     const answering = asks.answer(card, handle, { option: 'green' }).finally(() => { settled = true; });
     answering.catch(() => undefined);
-    await new Promise((done) => setTimeout(done, 50));
+    await asked;
+    await new Promise((done) => setImmediate(done));
     expect(settled, 'the answer holds the asks until the decision it saves is through').toBe(false);
     letGo();
     await expect(answering).rejects.toThrow('refused');
@@ -541,12 +566,14 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     }
     let letGo!: () => void;
     const held = new Promise<void>((done) => { letGo = done; });
+    let reached!: () => void;
+    const asked = new Promise<void>((done) => { reached = done; });
     const real = record;
     // The record refuses the new decision at once and takes the overruling only when let go.
     const refusing = new Proxy(real, {
       get(target, key) {
         if (key === 'append') {
-          return (c: Parameters<typeof real.append>[0], e: Parameters<typeof real.append>[1]) => e.kind === 'decision.created' ? Promise.reject(Error('refused')) : e.kind === 'decision.overruled' ? held.then(() => real.append(c, e)) : real.append(c, e);
+          return (c: Parameters<typeof real.append>[0], e: Parameters<typeof real.append>[1]) => e.kind === 'decision.created' ? Promise.reject(Error('refused')) : e.kind === 'decision.overruled' ? (reached(), held.then(() => real.append(c, e))) : real.append(c, e);
         }
         const value = Reflect.get(target, key) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
@@ -556,7 +583,8 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     let settled = false;
     const overruling = asks.overrule(card, handle, { option: 'blue' }).finally(() => { settled = true; });
     overruling.catch(() => undefined);
-    await new Promise((done) => setTimeout(done, 50));
+    await asked;
+    await new Promise((done) => setImmediate(done));
     expect(settled, 'the overrule holds the asks until the overruling it writes is through').toBe(false);
     letGo();
     await expect(overruling).rejects.toThrow('refused');

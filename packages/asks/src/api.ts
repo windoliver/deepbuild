@@ -1,7 +1,7 @@
 // The asks core's interface (#318): what it answers, what it is opened with, and what it hands an agent's adapter.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Connection, RecordStore } from '@deepbuild/record';
-import type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, RuleState } from './model.js';
+import type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, RuleState, WindowReadings } from './model.js';
 
 /** One row of ask.sources@2: a place that raises asks, the one kind it raises, and its fixture, an ask as the place raises it. */
 export interface AskSource {
@@ -73,6 +73,7 @@ export interface AsksOptions {
    * couldn't run; `account` is the account the agent records then. Left out, a sign-in task closes as any block's.
    */
   signIn?: { read(agent: string): { signedIn: boolean | null; account: string | null; at: number } | null };
+  windows?: { read(signature: string): WindowReadings | undefined };
   /**
    * Whether an agent's adapter has a hook for a turn that ends in an error (its `errorTurnHook` cap): without one no
    * automatic continue could reach the session, so none starts. The hub passes its own adapter registry's answer;
@@ -84,6 +85,7 @@ export interface AsksOptions {
    * pinned to; undefined when the evidence lists none. Left out, no answer records its pictures unless the card sent them.
    */
   pictures?: (evidence: string) => string[] | undefined;
+  labels?: (session: string) => Promise<string[]>;
 }
 /** One row of the inbox projection that `deep inbox` and the app read. */
 export interface InboxRow {
@@ -96,6 +98,9 @@ export interface InboxRow {
   /** When it closed, in ms, by the event that closed it; null while open. */
   closed_at: number | null;
   owner: string;
+  routes: string[];
+  next: { to: string; at: number } | null;
+  answered_by: string | null;
   /** How long since it was raised, in ms. */
   age: number;
   /** On a drafted request: the owner it's for, and the block it asks them to clear. null on every other row. */
@@ -137,6 +142,7 @@ export interface Asks {
   notifications(off: boolean): Promise<void>;
   /** Whether one of your batch times has come since the asks were last shown, by your settings as they are now: the hub's beat ticks then, with nothing else due. */
   batchDue(): Promise<boolean>;
+  routeDue(): Promise<boolean>;
   card(ask: string): Promise<Card>;
   needsYou(): Promise<Card[]>;
   holds(session: string, step: Step): Promise<string[]>;

@@ -229,7 +229,7 @@ impl Call {
                     None => {}
                 }
             }
-            writes.extend(run.writes.iter().cloned());
+            writes.extend(run.writes.iter().flat_map(|w| shell::reach::spread(w)));
             by.0.resize(writes.len(), Some((k, true)));
             writes.extend(written(run).iter().filter_map(|p| match &run.cwd {
                 _ if Path::new(p).is_absolute() => Some(PathBuf::from(p)),
@@ -1461,11 +1461,6 @@ fn starts_service(run: &Run) -> bool {
         || (run.is("pm2") && op(0) == "start")
 }
 
-/// `*` matching any run, slashes included, as path globs here read.
-fn glob_path(pattern: &[u8], text: &[u8]) -> bool {
-    glob(pattern, text)
-}
-
 fn quote(word: &str) -> String {
     if !word.is_empty()
         && word
@@ -1555,6 +1550,7 @@ fn written(run: &Run) -> Vec<String> {
             }
             out
         }
+        "git" | "find" => paths::reached(run),
         // A database client writes the database it opens.
         "sqlite3" | "sqlite" | "litecli" | "sqlite-utils" | "duckdb" => {
             plain(&["-cmd", "-init", "-separator", "-newline", "-nullvalue"])

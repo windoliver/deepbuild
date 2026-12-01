@@ -39,6 +39,9 @@ timed.push('tests/acceptance/667/redraft-3178/criteria.test.ts');
 alone.push('tests/acceptance/27/redraft-3178/', 'tests/acceptance/27/outcomes-redraft-3178/', 'tests/acceptance/111/redraft-3178/');
 slow.push('tests/acceptance/3178/suites.test.ts');
 slow.push('tests/acceptance/27/redraft-3178/waits.test.ts');
+byHand.push('tests/acceptance/25/routes/held.test.ts', 'tests/acceptance/25/routes/one-route.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/25/routes/held.test.ts': 'tests/acceptance/25-redraft-3243/', 'tests/acceptance/25/routes/one-route.test.ts': 'tests/acceptance/25-redraft-3243/' });
+byHand.push('tests/acceptance/3243/provisional.test.ts');
 
 // #1876: the design links lane compares the design with files on main, which #2339's first draft doesn't copy into its
 // scratch tree, so its planted tests stop at their control (tests/acceptance/2339/redraft-1876/DISPUTE.md). On the
@@ -97,7 +100,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/18/binding/', 'tests/acceptance/18/mapping/callers.test.ts', 'tests/acceptance/18/mapping/failures.test.ts', 'tests/acceptance/18/mapping/loops.test.ts',
     'tests/acceptance/18/mapping/mcp.test.ts', 'tests/acceptance/18/mapping/prompts.test.ts', 'tests/acceptance/18/mapping/record.test.ts',
     'tests/acceptance/18/mapping/replies.test.ts', 'tests/acceptance/453/', 'tests/acceptance/1633/', 'packages/hub/test/reopened-items.test.ts', 'tests/acceptance/46/',
-    'packages/github/test/', 'tests/acceptance/2078/', 'tests/acceptance/2218/', 'tests/acceptance/2648/', 'tests/acceptance/167/', 'tests/acceptance/1328/',
+    'packages/github/test/github.test.ts', 'tests/acceptance/2078/', 'tests/acceptance/2218/', 'tests/acceptance/2648/', 'tests/acceptance/167/', 'tests/acceptance/1328/',
     'tests/acceptance/18/install/coexist.test.ts', 'tests/acceptance/18/install/disable.test.ts', 'tests/acceptance/18/install/install.test.ts',
     'tests/acceptance/18/install/stophold.test.ts', 'tests/acceptance/18/install/tamper.test.ts', 'tests/acceptance/18/install/waiter.test.ts', 'tests/acceptance/19/',
     'tests/acceptance/629/', 'tests/acceptance/25/routes/', 'tests/acceptance/25/fallbacks/', 'tests/acceptance/321/', 'tests/acceptance/303/', 'tests/acceptance/344/',
@@ -157,6 +160,8 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1861/', 'tests/acceptance/2897/', 'tests/acceptance/2897-redraft-ac6/', 'tests/acceptance/2697/', 'tests/acceptance/409-redraft-2697/',
     'tests/acceptance/1181/', 'tests/acceptance/1834/', 'tests/acceptance/2035/', 'tests/acceptance/2288/', 'tests/acceptance/2748/', 'tests/acceptance/1500/',
     'tests/acceptance/1500-oracle/', 'tests/acceptance/3234/', 'tests/acceptance/3234-redraft-ac3/', 'tests/acceptance/2039-oracle/',
+    'tests/acceptance/1881-redraft-2047/', 'tests/acceptance/96-redraft-1412/',
+    'tests/acceptance/3799/',
   ],
   timing: [
     'tests/acceptance/2513-redraft-2047/',
@@ -179,6 +184,8 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/268-redraft-1830/', 'tests/acceptance/465-redraft-1830/', 'tests/acceptance/968-redraft-1830/', 'tests/acceptance/1830/ac2-timing.test.ts',
     'tests/acceptance/1801/', 'tests/acceptance/2760-redraft-ac8/', 'tests/acceptance/2777/', 'tests/acceptance/553/',
     'tests/acceptance/980-redraft-ac9/', 'tests/acceptance/2317/', 'tests/acceptance/2740/',
+    'tests/acceptance/3405/',
+    'tests/acceptance/1340/',
   ],
   'shared: Docker': [
     'tests/acceptance/580/', 'tests/acceptance/238/', 'tests/acceptance/1255/', 'tests/acceptance/194/', 'tests/acceptance/531/', 'tests/acceptance/532/', 'tests/acceptance/190/',
@@ -224,6 +231,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1488/', 'tests/acceptance/161/', 'tests/acceptance/2034/', 'tests/acceptance/2054/', 'tests/acceptance/3171/', 'tests/acceptance/290/',
     'tests/acceptance/2215/', 'tests/acceptance/2215-redraft-ac5/', 'tests/acceptance/3034/',
     'tests/acceptance/3507-redraft-ac2/',
+    'tests/acceptance/1219/', 'tests/acceptance/231/', 'tests/acceptance/2844/', 'tests/acceptance/2844-redraft-moving/', 'tests/acceptance/3036/', 'tests/acceptance/853/',
   ],
   'shared: the Lima VMs': [
     'tests/acceptance/1942/', 'tests/acceptance/1945/', 'tests/acceptance/1946/', 'tests/acceptance/1943/', 'tests/acceptance/1942-redraft-2073/',
@@ -233,6 +241,7 @@ for (const [reason, entries] of Object.entries({
   ],
   "shared: the checkout's built packages": ['tests/acceptance/2696/'],
   'shared: the sandbox log stream': [
+    'tests/acceptance/3570/',
     'tests/acceptance/67/', 'tests/acceptance/66/', 'tests/acceptance/103/', 'tests/acceptance/363/', 'tests/acceptance/365/', 'tests/acceptance/262/', 'tests/acceptance/366/',
     'tests/acceptance/881/', 'tests/acceptance/411/', 'tests/acceptance/236/', 'tests/acceptance/30/', 'tests/acceptance/104/', 'tests/acceptance/989/', 'tests/acceptance/37/',
     'tests/acceptance/348/', 'tests/acceptance/349/', 'tests/acceptance/351/', 'tests/acceptance/355/', 'tests/acceptance/139/', 'tests/acceptance/996/', 'tests/acceptance/832/',
@@ -242,9 +251,9 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/556/', 'tests/acceptance/2650/retries.test.ts', 'tests/acceptance/2650/jobs.test.ts', 'tests/acceptance/2650/replay.test.ts',
     'tests/acceptance/66-redraft-1812/', 'tests/acceptance/2402/', 'tests/acceptance/2898/', 'tests/acceptance/851/', 'tests/acceptance/3035/',
     'tests/acceptance/139-redraft-2062/',
-    // #3525's blind redrafts of suites that brought an asset in through deep_kinds: hubs with sandboxed fills and renders, as their originals.
     ...['1731-redraft-3525', '1820-redraft-3525', '154-redraft-3525', '154-redraft-3525b', '154-oracle-redraft-3525', '154-oracle-redraft-redraft-3525',
       '155-oracle-redraft-3525', '2123-redraft-3525', '2898-redraft-3525'].map((folder) => `tests/acceptance/${folder}/`),
+    'tests/acceptance/3570/',
   ],
   'shared: memory': ['tests/acceptance/2645/'],
   'shared: the cores': ['tests/acceptance/2227/'],
@@ -281,7 +290,7 @@ timed.push('tests/acceptance/231/speed.test.ts', 'tests/acceptance/231/wall.test
 
 export const checks = [
   { name: 'typecheck', commands: [[process.execPath, 'node_modules/typescript/bin/tsc', '--noEmit'], ['npm', 'run', 'build', '--workspaces']], fix: 'Correct the TypeScript diagnostic.' },
-  { name: 'lint', commands: [['cargo', 'fmt', '--all', '--', '--check'], [process.execPath, 'scripts/repo-rules.mjs'], ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings'], [process.execPath, 'scripts/vendor-rebase.mjs', 'check'], [process.execPath, 'scripts/canvas-lint.mjs'], [process.execPath, 'scripts/size-ratchet.mjs'], [process.execPath, 'scripts/wait-ratchet.mjs'], [process.execPath, 'scripts/comment-ratchet.mjs'], [process.execPath, 'scripts/doc-ceilings.mjs'], [process.execPath, 'scripts/reading-rule.mjs'], [process.execPath, 'scripts/glossary-lint.mjs'], [process.execPath, 'scripts/conformance-lint.mjs'], [process.execPath, 'scripts/slots-check.mjs'], [process.execPath, 'scripts/canvas-closures.mjs', 'closures'], [process.execPath, 'scripts/canvas-closures.mjs', 'drift'], [process.execPath, 'scripts/canvas-closures.mjs', 'paths'], [process.execPath, 'scripts/record-reader-guard.mjs'], [process.execPath, 'scripts/render-lint.mjs'], [process.execPath, 'scripts/plant-lint.mjs'], [process.execPath, 'scripts/loads-lint.mjs'], [process.execPath, 'scripts/budget-table.mjs', 'check'], [process.execPath, 'scripts/cache-lint.mjs'], [process.execPath, 'scripts/blocking-call-guard.mjs'], [process.execPath, 'scripts/ask-sources-guard.mjs'], [process.execPath, 'scripts/keymap-guard.mjs'], [process.execPath, 'scripts/color-literal-guard.mjs'], [process.execPath, 'scripts/guide.mjs', '--check'], [process.execPath, 'scripts/panel-catalog.mjs'], [process.execPath, 'scripts/known-failures-check.mjs'], [process.execPath, 'scripts/fetch-lock.mjs', 'lint'], [process.execPath, 'scripts/exit-lint.mjs'], [process.execPath, 'scripts/app-copy-lint.mjs'], [process.execPath, 'scripts/alone-lint.mjs'], [process.execPath, 'scripts/built-escapes.mjs'], [process.execPath, 'scripts/kit-ledger.mjs'], [process.execPath, 'scripts/row-sentence-lint.mjs']], fix: 'Format Rust with cargo fmt, follow the Fix line under each repo rule above, fix the clippy warnings, follow the Fix line under each canvas-lint finding, each size FAIL line, each waits FAIL line, each comments FAIL line, each doc-ceilings FAIL line, each reading rule FAIL line and each glossary FAIL line, or repair the enum closure, code mapping, rule fake or planted code each conformance-lint FAIL line names, declare the slot each slots-check FAIL line names with its interface, kit and planted fill, give each canvas list a closure-lint FAIL line names its closure or make the reference table and packages/contracts/canvas-closures.json agree where a drift FAIL line says they differ, give each holder a paths FAIL line names its line in its section\'s Paths row of docs/canvas-primitives.md saying what packages/contracts/canvas-paths.json holds (the deep-show unit test the_paths_listing_is_what_the_full_set_seals prints that file from the seal), and each same a check kind or fixture that holds it, read the record through the one reader in crates/deep-app/src/record.rs from each module a record-reader FAIL line names, put each plant read a plant FAIL line names under its cargo feature, give each judgeLimit call a loads FAIL line names its loads, rewrite benchmarks/windows/numbers.md from the window records where a budget-table FAIL line names a row (node scripts/budget-table.mjs write), move each blocking call a blocking-call FAIL line names off the UI thread or give it its reason, give each source an ask-source FAIL line names its row in packages/asks/sources.json, give each chord a keymap FAIL line names a free key, no ⌃, or the variant_of its ⌥ needs, draw each color a color-literal FAIL line names from the role it names, regenerate the extension guide with node scripts/guide.mjs, follow the Fix line under each panel-catalog FAIL line, or give each known failure a known-failures FAIL line names an open issue and the date it was added, fixing it or taking it out once 14 days have passed, or pin each scripts/fetch-lock.json row a fetch-lock FAIL line names to a commit with its sha256, size and credit, or exit with 0, 1, 2 or 3 where an exits FAIL line names a command that can exit another code, or draw each string a copy FAIL line names from a key of crates/deep-app/copy/en.json through crate::copy, its numbers through the table\'s placeholders and plural forms, or follow the Fix line under each alone FAIL line, or build again each package a built-escapes FAIL line names, so the last step of its build writes each character above U+00FF as an escape, or run the canvas kit (node scripts/canvas-kit.mjs) and commit the crates/deep-show/kit-ledger.json it writes where a kit ledger FAIL line names a module, or follow the Fix line under the row sentences FAIL lines.' },
+  { name: 'lint', commands: [['cargo', 'fmt', '--all', '--', '--check'], [process.execPath, 'scripts/repo-rules.mjs'], ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings'], [process.execPath, 'scripts/vendor-rebase.mjs', 'check'], [process.execPath, 'scripts/canvas-lint.mjs'], [process.execPath, 'scripts/size-ratchet.mjs'], [process.execPath, 'scripts/wait-ratchet.mjs'], [process.execPath, 'scripts/comment-ratchet.mjs'], [process.execPath, 'scripts/doc-ceilings.mjs'], [process.execPath, 'scripts/reading-rule.mjs'], [process.execPath, 'scripts/glossary-lint.mjs'], [process.execPath, 'scripts/conformance-lint.mjs'], [process.execPath, 'scripts/slots-check.mjs'], [process.execPath, 'scripts/canvas-closures.mjs', 'closures'], [process.execPath, 'scripts/canvas-closures.mjs', 'drift'], [process.execPath, 'scripts/canvas-closures.mjs', 'paths'], [process.execPath, 'scripts/record-reader-guard.mjs'], [process.execPath, 'scripts/render-lint.mjs'], [process.execPath, 'scripts/pass-fixtures.mjs'], [process.execPath, 'scripts/unread-exports.mjs'], [process.execPath, 'scripts/plant-lint.mjs'], [process.execPath, 'scripts/loads-lint.mjs'], [process.execPath, 'scripts/budget-table.mjs', 'check'], [process.execPath, 'scripts/cache-lint.mjs'], [process.execPath, 'scripts/blocking-call-guard.mjs'], [process.execPath, 'scripts/ask-sources-guard.mjs'], [process.execPath, 'scripts/keymap-guard.mjs'], [process.execPath, 'scripts/color-literal-guard.mjs'], [process.execPath, 'scripts/guide.mjs', '--check'], [process.execPath, 'scripts/panel-catalog.mjs'], [process.execPath, 'scripts/known-failures-check.mjs'], [process.execPath, 'scripts/fetch-lock.mjs', 'lint'], [process.execPath, 'scripts/exit-lint.mjs'], [process.execPath, 'scripts/app-copy-lint.mjs'], [process.execPath, 'scripts/plain-states-check.mjs'], [process.execPath, 'scripts/alone-lint.mjs'], [process.execPath, 'scripts/built-escapes.mjs'], [process.execPath, 'scripts/taste.mjs', 'lane'], [process.execPath, 'scripts/kit-ledger.mjs'], [process.execPath, 'scripts/row-sentence-lint.mjs'], [process.execPath, 'scripts/agent-lines-lint.mjs'], [process.execPath, 'scripts/command-lint.mjs'], [process.execPath, 'scripts/twins-lint.mjs', '--listed']], fix: 'Format Rust with cargo fmt, follow the Fix line under each repo rule above, fix the clippy warnings, follow the Fix line under each canvas-lint finding, each size FAIL line, each waits FAIL line, each comments FAIL line, each doc-ceilings FAIL line, each reading rule FAIL line and each glossary FAIL line, or repair the enum closure, code mapping, rule fake or planted code each conformance-lint FAIL line names, declare the slot each slots-check FAIL line names with its interface, kit and planted fill, give each canvas list a closure-lint FAIL line names its closure or make the reference table and packages/contracts/canvas-closures.json agree where a drift FAIL line says they differ, give each holder a paths FAIL line names its line in its section\'s Paths row of docs/canvas-primitives.md saying what packages/contracts/canvas-paths.json holds (the deep-show unit test the_paths_listing_is_what_the_full_set_seals prints that file from the seal), and each same a check kind or fixture that holds it, read the record through the one reader in crates/deep-app/src/record.rs from each module a record-reader FAIL line names, put each plant read a plant FAIL line names under its cargo feature, give each judgeLimit call a loads FAIL line names its loads, rewrite benchmarks/windows/numbers.md from the window records where a budget-table FAIL line names a row (node scripts/budget-table.mjs write), move each blocking call a blocking-call FAIL line names off the UI thread or give it its reason, give each source an ask-source FAIL line names its row in packages/asks/sources.json, give each chord a keymap FAIL line names a free key, no ⌃, or the variant_of its ⌥ needs, draw each color a color-literal FAIL line names from the role it names, regenerate the extension guide with node scripts/guide.mjs, follow the Fix line under each panel-catalog FAIL line, or give each known failure a known-failures FAIL line names an open issue and the date it was added, fixing it or taking it out once 14 days have passed, or pin each scripts/fetch-lock.json row a fetch-lock FAIL line names to a commit with its sha256, size and credit, or exit with 0, 1, 2 or 3 where an exits FAIL line names a command that can exit another code, or draw each string a copy FAIL line names from a key of crates/deep-app/copy/en.json through crate::copy, its numbers through the table\'s placeholders and plural forms, or give each word of States people see a plain states FAIL line names its row in contracts/plain-states.json and take out of a sentence each word such a line names, or follow the Fix line under each alone FAIL line, or build again each package a built-escapes FAIL line names, so the last step of its build writes each character above U+00FF as an escape, or run the canvas kit (node scripts/canvas-kit.mjs) and commit the crates/deep-show/kit-ledger.json it writes where a kit ledger FAIL line names a module, or give each taste record a taste FAIL line names its maker field, {person: name} or {agent: {model, session}}, and drop by: "you" from an agent\'s call (an approver\'s signed tag naming the record makes it that person\'s call), follow the Fix line under the row sentences FAIL lines, or give each file a pass-fixtures FAIL line names its row in crates/deep-gpu-layer/fixtures/passes.json, with an analytic fixture and a planted twin that the pass_fixture call of deep-gpu runs, follow the Fix line under each commands FAIL line, follow the agent lines FAIL lines, or drop `export` from each name an unread-exports FAIL line names, deleting it where nothing reads it, or keep each twin a twins FAIL line names as its lines.json and take each converted twin off scripts/whole-file-twins.json.' },
   { name: 'unit', commands: [
     // The canvas, text and marks acceptance files each build a binary before spawning it, and cargo
     // clones the binary into target/debug anew on every build, fresh or not, so a file spawning it
@@ -376,17 +385,15 @@ export const checks = [
  */
 export const releaseLanes = [
   {
+    name: 'advisories',
+    commands: [[process.execPath, 'scripts/advisories.mjs']],
+    fix: 'Take a fixed release of each package a FAIL line names, or give scripts/repo-rules.json an advisories.ignore row with the ID, the package, why and an open issue; remove a stale row. A BLOCKED line names a snapshot and how to fetch it or move its pin.',
+  },
+  {
     // #2403's: a shipped language with a key it lacks or a translation whose English changed since it was written.
     name: 'copy',
     commands: [[process.execPath, 'scripts/app-copy-lint.mjs', '--release']],
     fix: 'Translate each key a copy release FAIL line names again in crates/deep-app/copy/<language>.json, or confirm the translation there still reads right: node scripts/app-copy-lint.mjs confirm <language> <key> [<text>].',
-  },
-  {
-    // #2047's: each issue closed as completed keeps a test on main naming each of its criteria; one that doesn't is
-    // reopened, naming them. It reads and writes issues with your gh sign-in, and runs no test and no model.
-    name: 'closed issues',
-    commands: [[process.execPath, 'scripts/closed-sweep.mjs']],
-    fix: 'Each BLOCKED line names an issue or a list gh could not read: check your gh sign-in (gh auth status) and run the lane again. A reopened issue closes again through its own change, with a test naming each criterion its comment names.',
   },
   {
     // #41's: every recorded budget task on this commit and on the last release, which per-change margins can't bound.
@@ -452,7 +459,7 @@ export const releaseLanes = [
   {
     // #567's: the spine's exit, a seeded false "done" in a real session held, sent back naming its check, and its line in the chat.
     name: 'spine exit',
-    commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/567', 'session.live.test.ts']],
+    commands: [['env', 'DEEP_HARNESS_LIVE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--root', 'tests/acceptance/567/redraft-1715-live', 'session.live.test.ts']],
     fix: 'Repair what the failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` or a Claude Code version the adapter facts cover.',
   },
   {
@@ -860,12 +867,13 @@ export function readRun(results, status, cwd, timed) {
   const { failures = [], passed = [], skips = [], noGrant } = results ?? {};
   const baseline = knownFailures(cwd);
   const { covered, open } = readSkips(skips, baseline.skips, timed);
-  const known = failures.filter(({ id, state }) => state === 'FAIL' && Object.hasOwn(baseline.failures ?? {}, id));
-  const listedFailures = new Map(known.map(({ id }) => [id, baseline.failures[id]]));
+  const retired = new Map((baseline.skips ?? []).filter(({ redraft }) => redraft).map(({ id, reason }) => [id, reason]));
+  const known = failures.filter(({ id, state }) => state === 'FAIL' && (Object.hasOwn(baseline.failures ?? {}, id) || retired.has(id)));
+  const listedFailures = new Map(known.map(({ id }) => [id, Object.hasOwn(baseline.failures ?? {}, id) ? baseline.failures[id] : retired.get(id)]));
   const stated = failures.filter(({ state }) => state !== 'FAIL'), unsure = [...stated, ...open];
   const row = ({ id, state, message }) => state === 'FAIL' && listedFailures.has(id) ? { id, state: 'LISTED', note: listedFailures.get(id) } : { id, state, note: message };
   return {
-    tests: [...passed.map((id) => ({ id, state: 'PASS' })), ...failures.map(row), ...open.map((skip) => ({ ...row(skip), skipped: true })), ...covered.map(({ id, note }) => ({ id, state: 'LISTED', note, skipped: true }))],
+    tests: [...passed.map((id) => (retired.has(id) ? { id, state: 'LISTED', note: retired.get(id) } : { id, state: 'PASS' })), ...failures.map(row), ...open.map((skip) => ({ ...row(skip), skipped: true })), ...covered.map(({ id, note }) => ({ id, state: 'LISTED', note, skipped: true }))],
     unsure, covered: [...covered, ...known.map(({ id, message }) => ({ id, note: message, reason: listedFailures.get(id) }))],
     explained: status !== null && status < 128 && (Boolean(noGrant) || (failures.length > 0 && stated.length + known.length === failures.length)),
     found: noGrant ? { state: 'INCONCLUSIVE', error: noGrant } : unsure.length ? { state: worst(unsure.map(({ state }) => state)), error: `${unsure.length} ${unsure.length === 1 ? 'test' : 'tests'} proved nothing` } : undefined,

@@ -478,38 +478,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 agent: acting(c)?.is_some(),
             })
         }
-        "activate" => {
-            return Some(Call::Activate {
-                window: match c.get("window")? {
-                    Value::Null => None,
-                    w => Some(w.as_str()?.to_string()),
-                },
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "thermal" => {
-            return Some(Call::Thermal {
-                hot: match c.get("state")?.as_str()? {
-                    "nominal" | "fair" => false,
-                    "serious" | "critical" => true,
-                    _ => return None,
-                },
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "hide_window" => {
-            return Some(Call::HideWindow {
-                window: c.get("window")?.as_str()?.to_string(),
-                hidden: c.get("hidden")?.as_bool()?,
-                agent: acting(c)?.is_some(),
-            })
-        }
-        "frontmost" => {
-            return Some(Call::Frontmost {
-                window: c.get("window")?.as_str()?.to_string(),
-                front: c.get("frontmost")?.as_bool()?,
-                agent: acting(c)?.is_some(),
-            })
+        "activate" | "thermal" | "hide_window" | "frontmost" | "tick" => {
+            let report = placement::parse_report(name, c)?;
+            return Some(Call::Report(report, acting(c)?.is_some()));
         }
         "test_window" => {
             c.get("id")?.as_str()?;
@@ -587,6 +558,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
+        "export_plan" => return Some(Call::ExportPlan),
         "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
@@ -1141,11 +1113,10 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             list
         }
     };
-    let layout = match input.get("layout") {
-        None => None,
-        Some(_) if displays.is_empty() => return None,
-        Some(l) => Some(placement::Layout::parse(l)?),
-    };
+    let placed = input.get("layout").filter(|l| !l.is_string());
+    let layout = optional(placed, |l| {
+        placement::Layout::parse(l).filter(|_| !displays.is_empty())
+    })?;
     let clock = match input.get("clock") {
         None => None,
         Some(c) => {
@@ -1313,8 +1284,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p)
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1446,6 +1417,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "loader_draws_missing_with_installed" => Planted::LoaderDrawsMissingWithInstalled,
                 "counts_agent_rule_as_cover" => Planted::OwnRuleCountsAsCover,
                 "recipe_rules_twice" => Planted::RulesEvaluatedTwice,
+                "kind_rules_reads_authored" => Planted::KindRulesReadsAuthored,
                 "kit_tests_defaults_only" => Planted::KitDefaultsOnly,
                 "expander_hash_map_order" => Planted::ExpandsInHashOrder,
                 "expansion_drops_stroke" => Planted::ExpansionDropsStroke,
@@ -1544,13 +1516,12 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
                 "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
-                // #499: the mix's wrong programs.
+                // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
                 "mixer_holds_gain_per_block" => Planted::MixerHoldsGainPerBlock,
                 "emitter_always_inverse" => Planted::EmitterAlwaysInverse,
                 "cone_sign_reversed" => Planted::ConeSignReversed,
-                // #499: the clock's and the audio backend's.
                 "clock_follows_display" => Planted::ClockFollowsDisplay,
                 "backend_keeps_removed_device" => Planted::BackendKeepsRemovedDevice,
                 "clock_restarts_from_sample_0" => Planted::ClockRestartsFromSample0,
@@ -1750,6 +1721,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         card,
         displays,
         layout,
+        keys: input::actions::given(input)?,
         placement_planted,
         fault,
         planted,
@@ -2046,7 +2018,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_input::module::module(),
             deep_canvas_export::module::module(),
         ]);
-        out.extend(physics::module().into_iter().chain(net::module()));
+        out.extend(geometry::with_popup(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest
@@ -2120,6 +2092,18 @@ fn modules(set: BuildSet) -> Vec<Module> {
             gone.extend(more);
         }
         out.retain(|m| !gone.contains(&m.manifest.name));
+    }
+    #[cfg(feature = "test-export-needs-scene3d")]
+    for m in &mut out {
+        if m.manifest.name == "export" {
+            m.manifest.depends_on.insert(
+                "scene3d".into(),
+                deep_canvas::registry::Dependency {
+                    range: deep_canvas::registry::Range::parse("*").expect("a range"),
+                    optional: false,
+                },
+            );
+        }
     }
     // #485's planted layout: effects declares gpu.output@1, which the core then leaves to it.
     #[cfg(feature = "test-gpu-output-in-effects")]

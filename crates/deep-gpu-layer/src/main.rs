@@ -56,6 +56,7 @@ mod op_transition;
 mod opframe;
 mod parity;
 mod particles;
+mod passes;
 mod physics;
 mod plugin;
 mod print2d;
@@ -64,6 +65,7 @@ mod reference;
 mod regions;
 mod relation;
 mod reseed;
+mod saved_frame;
 mod scene;
 mod sea;
 mod seam;
@@ -85,6 +87,7 @@ mod validation;
 mod video;
 mod view3d;
 mod warm;
+#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -95,7 +98,6 @@ use deep_gpu::device::{Backend, Gpu};
 use deep_gpu::guard::Declarations;
 use deep_gpu::seam::Startup;
 use deep_gpu::surface::Path;
-use gpui_kit::HeadlessAppContext;
 use serde_json::{json, Value};
 
 // #1561: the 2D compositor and the drawn passes are a render crate's, which deep-show draws
@@ -104,7 +106,7 @@ pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
 use crate::scene::Scene;
 use crate::serve::serve;
-use crate::window::Win;
+use crate::window::{HeadlessAppContext, Win};
 use crate::worker::Worker;
 
 /// The wrong programs, each reachable only through `--planted` (README: Planted programs).
@@ -530,6 +532,8 @@ pub enum Planted {
     ClusterArrivalOrder,
     ClusterCapByListOrder,
     AutoRangeFixedCut,
+    CoverKeepsPlanarUv,
+    TriplanarByShadedNormal,
     // #483: the structural steps' wrong programs.
     IterateFeedsFirst,
     SortTiesDecreasing,
@@ -994,6 +998,8 @@ impl Planted {
             "cluster_arrival_order" => Planted::ClusterArrivalOrder,
             "cluster_cap_by_list_order" => Planted::ClusterCapByListOrder,
             "auto_range_fixed_cut" => Planted::AutoRangeFixedCut,
+            "cover_keeps_planar_uv" => Planted::CoverKeepsPlanarUv,
+            "triplanar_by_shaded_normal" => Planted::TriplanarByShadedNormal,
             "iterate_feeds_first" => Planted::IterateFeedsFirst,
             "sort_ties_decreasing" => Planted::SortTiesDecreasing,
             "compact_by_atomic" => Planted::CompactByAtomic,
@@ -1050,6 +1056,9 @@ impl Planted {
                     named
                         .chain(particles::PLANTED)
                         .chain(frames::PLANTED)
+                        .chain(passes::planted_names())
+                        .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1414,7 +1423,7 @@ fn main() {
         Path::Copy
     };
     let mut app = App {
-        cx: deep_replica::headless_context(),
+        cx: window::headless_context(),
         worker,
         backend,
         planted,

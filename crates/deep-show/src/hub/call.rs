@@ -175,6 +175,7 @@ pub enum Call {
     },
     /// #518: the encode job kind's qualification run on one tool, by name@version.
     EncodeQualify(String),
+    ExportPlan,
     /// #501: the cross-machine audio check on two float WAVs.
     CrossMachine([String; 2]),
     /// #1897: the GPU pixel hash on frames from the evidence store, beside its CPU twin.
@@ -269,33 +270,12 @@ pub enum Call {
         rect: [f64; 4],
         agent: bool,
     },
-    /// The window server's report of the key window, `None` for another app's (#400).
-    Activate {
-        window: Option<String>,
-        agent: bool,
-    },
-    /// The platform's report that a window is, or is no longer, frontmost (#140).
-    Frontmost {
-        window: String,
-        front: bool,
-        agent: bool,
-    },
+    Report(placement::Report, bool),
     /// A window of another app the test window backend stacks above the app's (#140); with no
     /// occlusion report the backend never tells the card about it.
     TestWindow,
     /// The window and input backends' capability table (#140).
     WindowCaps,
-    /// The OS's report of the thermal state: whether the Mac is hot (#400).
-    Thermal {
-        hot: bool,
-        agent: bool,
-    },
-    /// The window server's report that you hid a window or showed it again (#400).
-    HideWindow {
-        window: String,
-        hidden: bool,
-        agent: bool,
-    },
     /// Every open window (#400).
     Windows,
     /// The layout as the app would save it now (#400).
@@ -474,6 +454,7 @@ pub struct Scenario {
     pub displays: Vec<placement::Display>,
     /// A layout an earlier run saved, which the app reopens from (#400).
     pub layout: Option<placement::Layout>,
+    pub keys: crate::input::actions::Given,
     /// #400's wrong programs.
     pub placement_planted: placement::Planted,
     pub fault: Option<Fault>,

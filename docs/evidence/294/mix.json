@@ -1,0 +1,90 @@
+{
+  "wav-effect": {
+    "reading": "the piece with a 2 s WAV effect: the player's mix of its first 2.75 s against the app's: the largest per-sample difference is no difference (equal sample for sample)"
+  },
+  "flac-fixture": {
+    "reading": "the ten-stem piece: the player's mix against the app's over 20 sampled 1 s spans: the largest per-sample difference is no difference (equal sample for sample)",
+    "spans": [
+      {
+        "from_s": 1,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 2,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 2.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 4.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 5.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 6,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 10,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 11.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 13,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 14,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 15,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 17,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 18.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 19,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 19.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 23.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 25,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 25.5,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 26,
+        "peak": "no difference (equal sample for sample)"
+      },
+      {
+        "from_s": 28,
+        "peak": "no difference (equal sample for sample)"
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "scripts/known-failures.json": [
+    {
+      "find": [
+        "  \"lint\": {"
+      ],
+      "wrong": [
+        "  \"lint\": {",
+        "    \"clippy: tests/acceptance/3016/fixture.rs manual_is_multiple_of\": 1,"
+      ]
+    }
+  ]
+}

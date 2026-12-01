@@ -110,6 +110,7 @@ pub enum Event {
     /// marked text, `""` once it ends); the scope itself takes neither.
     Paste(String),
     Ime(String),
+    Pad,
     /// An entry on one of the canvas's view controls (Scope and input classes: view class), the
     /// value `null` to clear it: `filter` `{kinds, writers}`, `isolate` an item ID, `lens`
     /// `writer` or `changed`, `time` the flicks the view shows the record as of, `compare` the
@@ -1386,7 +1387,7 @@ impl Scope {
                     query.push_str(text);
                 }
             }
-            Event::Paste(_) | Event::Ime(_) => {}
+            Event::Paste(_) | Event::Ime(_) | Event::Pad => {}
             Event::Control { control, value } => {
                 if self.control(control, value) {
                     commit(&mut done);
@@ -1434,6 +1435,15 @@ impl Scope {
             json!({"by": by, "key": key})
         });
         let view = &self.view;
+        let mut camera = self.pose().to_json();
+        let Offsets {
+            azimuth,
+            elevation,
+            zoom,
+            pan,
+        } = self.offsets;
+        camera["user"] =
+            json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan});
         json!({
             "view": {
                 "filter": (!view.kinds.is_empty() || !view.writers.is_empty())
@@ -1447,7 +1457,7 @@ impl Scope {
             "changed": changed,
             "lens": lens,
             "stale_if_changed": self.stale_if_changed(doc, verdicts),
-            "camera": self.pose().to_json(),
+            "camera": camera,
             "rect": self.rect(),
             "full_screen": self.full_screen,
             "buttons": self

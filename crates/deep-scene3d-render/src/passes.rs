@@ -2,6 +2,65 @@
 
 use super::*;
 
+pub(super) fn resolve_pipelines(
+    d: &deep_gpu::counted::Wgpu,
+    samples: u32,
+    first_sample: bool,
+    accumulates: bool,
+) -> (
+    wgpu::RenderPipeline,
+    Option<wgpu::RenderPipeline>,
+    Option<wgpu::RenderPipeline>,
+) {
+    let one_sample = RESOLVE.replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1");
+    let source = match (samples, first_sample) {
+        (1, _) => one_sample.replace("multisampled_2d", "2d"),
+        (_, true) => one_sample,
+        _ => RESOLVE.to_string(),
+    };
+    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(RESOLVE_PASS),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    let full_screen = |entry: &str,
+                       color: Option<wgpu::ColorTargetState>,
+                       depth: Option<wgpu::DepthStencilState>| {
+        pipeline(
+            d,
+            RESOLVE_PASS,
+            None,
+            &module,
+            ("resolve_vs", &[]),
+            Some((entry, &[color])),
+            depth,
+        )
+    };
+    let half = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Constant,
+        dst_factor: wgpu::BlendFactor::OneMinusConstant,
+        operation: wgpu::BlendOperation::Add,
+    };
+    let blend = wgpu::BlendState {
+        color: half,
+        alpha: half,
+    };
+    let accumulate =
+        accumulates.then(|| full_screen("previous_fs", target(LINEAR, Some(blend)), None));
+    let first = first_sample.then(|| full_screen("first_sample_fs", target(LINEAR, None), None));
+    let resolve = full_screen(
+        "resolve_fs",
+        target(IDS, None),
+        Some(wgpu::DepthStencilState {
+            format: DEPTH,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+    );
+    (resolve, accumulate, first)
+}
+
 /// The geometry pass into `drawn`'s multisampled targets, then the pass resolving their object
 /// IDs and depth (#1173); `timestamps` time the first, since Metal fails a pass's timestamps split
 /// over two passes.
@@ -64,7 +123,12 @@ pub(super) fn geometry_pass<'a>(
     timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     crop: Option<[u32; 4]>,
 ) {
-    let (color, resolve_target) = &drawn.color;
+    let color = &drawn.color.0;
+    let resolve_target = drawn
+        .color
+        .1
+        .as_ref()
+        .filter(|_| drawn.first_sample.is_none());
     // A resolved color is all that's kept of the multisampled one.
     let color_store = match resolve_target {
         Some(_) => wgpu::StoreOp::Discard,
@@ -76,7 +140,7 @@ pub(super) fn geometry_pass<'a>(
             color_attachments: &[
                 Some(wgpu::RenderPassColorAttachment {
                     view: color,
-                    resolve_target: resolve_target.as_ref(),
+                    resolve_target,
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
@@ -126,6 +190,24 @@ pub(super) fn geometry_pass<'a>(
             pass.draw(0..6, 0..*count);
         }
         drop(pass);
+        if let (Some((pipeline, bind)), Some(linear)) = (&drawn.first_sample, &drawn.color.1) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(RESOLVE_PASS),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: linear,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
         resolve_ids(encoder, drawn, clear_depth, None, None);
         if let Some((pipeline, bind, previous, drew)) = &drawn.accumulates {
             let linear = drawn.color.1.as_ref().unwrap_or(&drawn.color.0);

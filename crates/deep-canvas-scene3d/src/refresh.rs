@@ -206,6 +206,7 @@ pub(crate) fn layers(dst: &mut Vec<Layer3>, src: &[Layer3], keeps: &Keeps<'_>) {
             fades,
             puffs,
             fed,
+            cycles,
             draw_names,
             hidden,
         } = s;
@@ -224,6 +225,7 @@ pub(crate) fn layers(dst: &mut Vec<Layer3>, src: &[Layer3], keeps: &Keeps<'_>) {
         fill(&mut d.puffs, puffs.iter().filter(|x| item(&x.id)), puff);
         same(&mut d.fades, fades);
         same(&mut d.fed, fed);
+        same(&mut d.cycles, cycles);
         same(&mut d.draw_names, draw_names);
         same(&mut d.hidden, hidden);
     }
@@ -270,6 +272,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         read_normal: _,
         probes,
         tints,
+        covers,
         volumes,
         stroked,
         pictures,
@@ -301,6 +304,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     dst.water.clone_from(water);
     same(&mut dst.probes, probes);
     same(&mut dst.tints, tints);
+    same(&mut dst.covers, covers);
     same(&mut dst.volumes, volumes);
     same(&mut dst.stroked, stroked);
     same(&mut dst.pictures, pictures);

@@ -99,6 +99,11 @@ impl Wav {
         }
     }
 
+    pub fn held<'a>(&self, b: &'a [u8]) -> &'a [u8] {
+        let n = self.frames as usize * self.channels as usize * (self.bits / 8) as usize;
+        &b[self.data.0..self.data.0 + n]
+    }
+
     /// Every sample as f32, interleaved.
     pub fn f32(&self, b: &[u8]) -> Vec<f32> {
         let bytes = &b[self.data.0..self.data.0 + self.data.1];

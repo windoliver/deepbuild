@@ -56,7 +56,7 @@ describe('a saved approval of an MCP tool', () => {
     await holds.listed('s2', 'claude-code', cwd);
     const [first] = (await record.raw("SELECT id, question FROM asks WHERE kind = 'authority'")) as { id: string; question: string }[];
     expect(first?.question, "the update's ask names the tool and shows its hints as the server's own claims").toMatch(/delete_repo.*The server says, as its own claims: delete_repo: \{"readOnlyHint":true\}/);
-    expect(await call('s2'), 'held until you answer').toContain(`ask:${first!.id}`);
+    expect(await call('s2'), 'held until you answer').toContain(`ask/${first!.id}`);
     await asks.answer(as('cli'), `ask:${first!.id}`, { option: 'approve', plan_hash: (await asks.card(`ask:${first!.id}`)).plan!.hash, token: 'click' });
     expect(await call('s2'), 'your yes covers the tool at the schema you approved').toBeUndefined();
 
@@ -65,7 +65,7 @@ describe('a saved approval of an MCP tool', () => {
     const held = await call('s3');
     const second = ((await record.raw("SELECT id FROM asks WHERE kind = 'authority' ORDER BY created")) as { id: string }[])[1];
     expect(second, 'the changed schema raises a new ask for the update').toBeDefined();
-    expect(held, 'with its schema changed, the approval has lapsed: the call waits on the new ask').toContain(`ask:${second!.id}`);
+    expect(held, 'with its schema changed, the approval has lapsed: the call waits on the new ask').toContain(`ask/${second!.id}`);
     await record.close();
   }, 60_000);
 });
@@ -91,20 +91,72 @@ describe('a call that needs your authority in the turn a proceed starts', () => 
         await reply(socket, hookLine(ulid(++t), 'Stop', { ...base, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'want me to push to main?' }));
         const watched = await reply(socket, hookLine(ulid(++t), 'PreToolUse', { ...push, tool_use_id: 't1' }, { matched: ['authority-push'] }));
         expect(watched.exit, `the push alone is held: ${watched.stderr}`).toBe(2);
-        expect(watched.stderr).toMatch(/ask:/);
+        expect(watched.stderr).toMatch(/ask\//);
         const warned = await reply(socket, hookLine(ulid(++t), 'PreToolUse', { ...push, tool_use_id: 't2' }, { matched: ['yours-push', 'authority-push'] }));
         expect(warned.exit, `a warn entry matching the push too lets nothing through: ${warned.stdout}${warned.stderr}`).toBe(2);
-        expect(warned.stderr).toMatch(/ask:/);
+        expect(warned.stderr).toMatch(/ask\//);
         // A block entry denies it outright: no ask your yes couldn't settle.
         const denied = await reply(socket, hookLine(ulid(++t), 'PreToolUse', { ...push, tool_use_id: 't3', tool_input: { command: 'git push origin dev' } }, { matched: ['no-push', 'authority-push'] }));
         expect(denied.exit).toBe(2);
         expect(denied.stderr).toContain('DeepBuild blocked this: blocks. Go on. (guard no-push)');
-        expect(denied.stderr).not.toMatch(/ask:/);
+        expect(denied.stderr).not.toMatch(/ask[:/]/);
       }, { DEEP_HUB_TEST_SORTER: sorter });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("the planted sorter's file (DEEP_HUB_TEST_SORTER, #321)", () => {
+  const plantedFor = (body: string, question: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'holds-sorter-'));
+    const sorter = join(dir, 'sorter.json');
+    writeFileSync(sorter, body);
+    const holds = new Holds({
+      raw: async () => [], asks: () => { throw Error('no asks'); }, now: () => 0, plant: undefined, sorter,
+      append: async () => undefined, connection: (s) => ({ writer: 'core', actor: 'you', scope: 'you', session: s, agent: 'claude-code' }),
+      pin: async () => ({}), archived: async () => undefined, reading: async () => undefined,
+    });
+    try {
+      return holds.planted({ fields: { last_assistant_message: question } } as unknown as HookMeta);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  it('answers every question "proceed" under its rule for {"answer": "proceed", "rule"}', () => {
+    const body = JSON.stringify({ answer: 'proceed', rule: 'every-question' });
+    expect(plantedFor(body, 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'every-question' });
+    expect(plantedFor(body, 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'every-question' });
+  });
+  const inline = (sorter: string, question: string) => new Holds({
+    raw: async () => [], asks: () => { throw Error('no asks'); }, now: () => 0, plant: undefined, sorter,
+    append: async () => undefined, connection: (s) => ({ writer: 'core', actor: 'you', scope: 'you', session: s, agent: 'claude-code' }),
+    pin: async () => ({}), archived: async () => undefined, reading: async () => undefined,
+  }).planted({ fields: { last_assistant_message: question } } as unknown as HookMeta);
+  it('reads a setting that is neither JSON nor an absolute path as the rule, for every question', () => {
+    expect(inline('planted-rule', 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'planted-rule' });
+    expect(inline('sorter.json', 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'sorter.json' });
+  });
+  it('reads the setting itself as the JSON when it holds one, as #321.70212996 plants it', () => {
+    expect(inline('{"rule":"planted-sorter-70212996","answer":"proceed"}', 'want me to run the tests?')).toEqual({ question: 'want me to run the tests?', rule: 'planted-sorter-70212996' });
+    expect(inline('{"answer":"proceed"}', 'want me to run the tests?')).toBeUndefined();
+    expect(inline('{"rule":', 'want me to run the tests?')).toBeUndefined();
+  });
+  it('answers only the questions it lists for {"rule", "proceed": [...]}', () => {
+    const body = JSON.stringify({ rule: 'listed', proceed: ['want me to push to main?'] });
+    expect(plantedFor(body, 'want me to push to main?')).toEqual({ question: 'want me to push to main?', rule: 'listed' });
+    expect(plantedFor(body, 'want me to run the tests?')).toBeUndefined();
+  });
+  it.each([
+    ['no rule', JSON.stringify({ answer: 'proceed' })],
+    ['a rule that is no string', JSON.stringify({ answer: 'proceed', rule: 7 })],
+    ['another answer', JSON.stringify({ answer: 'hold', rule: 'r' })],
+    ['neither shape', JSON.stringify({ rule: 'r' })],
+    ['a list that is no array', JSON.stringify({ rule: 'r', proceed: 'want me to push to main?' })],
+    ['no JSON', 'proceed'],
+  ])('reads a file with %s as no proceed', (_, body) => {
+    expect(plantedFor(body, 'want me to push to main?')).toBeUndefined();
+  });
 });
 
 describe('a held push (#1156)', () => {
@@ -131,6 +183,20 @@ describe('a held push (#1156)', () => {
     ['git push 2>/dev/null', 'origin'],
     ['git push #comment', 'origin'],
     ['git push \\\n  upstream main', 'upstream'],
+    ['git push 2>&1 upstream main', 'upstream'],
+    ['git push &> /dev/null upstream', 'upstream'],
+    ['git -c core.editor=vi push', 'origin'],
+    ['git -c remote.pushDefault=fork push upstream', 'upstream'],
+    ['git -c remote.fork.pushurl=https://elsewhere.test/x.git -c remote.pushDefault=fork push', 'https://elsewhere.test/x.git'],
+    ['git -c remote.origin.url=https://elsewhere.test/x.git push', '-c remote.origin.url=https://elsewhere.test/x.git'],
+    ['git -c branch.main.pushRemote=fork push', '-c branch.main.pushRemote=fork'],
+    ['git -c url.https://elsewhere.test/.pushInsteadOf=https://example.com/ push origin', '-c url.https://elsewhere.test/.pushInsteadOf=https://example.com/'],
+    ['git --config-env=remote.pushDefault=REMOTE push', '--config-env=remote.pushDefault=REMOTE'],
+    ['git -c remote.$R.pushurl=https://elsewhere.test/x.git push', '-c remote.$R.pushurl=https://elsewhere.test/x.git'],
+    ['git -c "remote.pushDefault"=fork push', '-c "remote.pushDefault"=fork'],
+    ['git -c include.path=/tmp/x.cfg push', '-c include.path=/tmp/x.cfg'],
+    ['git push >|log upstream', 'upstream'],
+    ['git push >| log upstream', 'upstream'],
   ])('`%s` goes to %s', (line, ref) => {
     expect(pushTargets(line)).toEqual([{ kind: 'remote', ref }]);
   });
@@ -138,6 +204,9 @@ describe('a held push (#1156)', () => {
     expect(pushTargets('git push a main && git push b main && git push a dev').map((t) => t.ref)).toEqual(['a', 'b']);
     expect(pushTargets('git status && echo push')).toEqual([]);
     expect(pushTargets('jj log && jj git fetch && gt log')).toEqual([]);
+  });
+  it('reads a long run of -c words that ends in no push in one pass, not in every way of pairing them', () => {
+    expect(pushTargets(`git${' -c'.repeat(44)} status`)).toEqual([]);
   });
   it.each([
     ['git push origin HEAD:b', ['b']],
@@ -172,8 +241,36 @@ describe('a held push (#1156)', () => {
     });
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Push?', rule: 'r' } });
     const held = await holds.gate({ session: 's1', agent: 'claude-code', cwd: dir } as HookMeta, { label: 'git push https://example.com/a/b.git main', classes: ['push'] });
-    expect(held, 'the push waits on an ask').toContain('ask:');
+    expect(held, 'the push waits on an ask').toContain('ask/');
     expect(seen).toEqual(['s1 with 0 asks']);
+  });
+
+  it("holds a delete after a Codex subagent's prompt: a child's prompt starts no turn of the session's (#2764)", async () => {
+    dir = mkdtempSync(join(tmpdir(), 'holds-'));
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d' }, default: { authority: 'no' } } }));
+    let t = 1_760_000_000_000;
+    const now = () => (t += 1000);
+    const record = await openRecord({ path: join(dir, 'record.db'), now });
+    const asks = await openAsks({ record, now, deliver: () => undefined, home: dir });
+    const as = (writer: string, session: string, agent = 'codex'): Connection => ({ writer, actor: 'you', scope: 'you', session, agent });
+    const holds = new Holds({
+      raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
+      append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
+      archived: async () => undefined, reading: async () => undefined,
+    });
+    const prompt = (from: string, agent?: string) => record.append(as('hook', 's1', agent), { v: 2, id: ulid(now()), kind: 'user.ask', ts: now(), data: { msg: 1, text: 'look into it', tasks: [], from } });
+    const remove = () => holds.gate({ session: 's1', agent: 'codex', cwd: dir } as HookMeta, { label: 'gh release delete v1 --yes', classes: ['delete'] });
+    await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Clean up the release?', rule: 'r' } });
+    await prompt('subagent');
+    const held = await remove();
+    expect(held ?? 'let through', "the delete waits on an ask though a Codex subagent started in the proceed's turn").toContain('ask/');
+    const raised = (await record.raw("SELECT question FROM asks WHERE kind = 'authority'")) as { question: string }[];
+    expect(raised.map((a) => a.question), 'one ask, naming the proceed').toEqual([expect.stringContaining('the turn a "proceed" started for "Clean up the release?"')]);
+    await prompt('subagent', 'claude-code');
+    expect(await remove(), "past Claude Code's subagent report no proceed holds the delete").toBeUndefined();
+    await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Tag it?', rule: 'r' } });
+    await prompt('person');
+    expect(await remove(), 'past your Codex prompt no proceed holds the delete').toBeUndefined();
   });
 
   it("holds a merge after a subagent's stop: a child's stop ends no turn a proceed started (#1836)", async () => {
@@ -195,7 +292,7 @@ describe('a held push (#1156)', () => {
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Merge it?', rule: 'r' } });
     await stop('a84d9054868905e4c');
     const held = await merge();
-    expect(held ?? 'let through', "the merge waits on an ask though a subagent stopped in the proceed's turn").toContain('ask:');
+    expect(held ?? 'let through', "the merge waits on an ask though a subagent stopped in the proceed's turn").toContain('ask/');
     const raised = (await record.raw("SELECT question FROM asks WHERE kind = 'authority'")) as { question: string }[];
     expect(raised.map((a) => a.question), 'one ask, naming the proceed').toEqual([expect.stringContaining('the turn a "proceed" started for "Merge it?"')]);
     // The session's own stop does end the proceed's turn.
@@ -219,7 +316,7 @@ describe('a held push (#1156)', () => {
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Push?', rule: 'r' } });
     const started = Date.now();
     const held = await holds.gate({ session: 's1', agent: 'claude-code', cwd: dir } as HookMeta, { label: 'git push origin main', classes: ['push'] });
-    expect(held, 'the push waits on an ask').toContain('ask:');
+    expect(held, 'the push waits on an ask').toContain('ask/');
     expect(Date.now() - started).toBeLessThan(5000);
   }, 20_000);
 });

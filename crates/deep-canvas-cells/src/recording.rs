@@ -96,15 +96,22 @@ pub fn color_of(v: &Value) -> Color {
     }
 }
 
-/// One cell as a recording keeps it: its grapheme, and its colors, attribute bits and link
-/// where they aren't the defaults.
+/// One cell as a recording keeps it: null for a blank one, its grapheme alone where its colors,
+/// attribute bits and link are the defaults, and else an object naming those that aren't.
 fn cell_value(c: &Cell) -> Value {
+    let (fg, bg) = (color_value(c.fg), color_value(c.bg));
+    if fg.is_none() && bg.is_none() && c.attrs == 0 && c.link == 0 {
+        return match &c.g {
+            G::Empty => Value::Null,
+            g => json!(g.text()),
+        };
+    }
     let mut m = Map::new();
     m.insert("g".into(), json!(c.g.text()));
-    if let Some(fg) = color_value(c.fg) {
+    if let Some(fg) = fg {
         m.insert("fg".into(), fg);
     }
-    if let Some(bg) = color_value(c.bg) {
+    if let Some(bg) = bg {
         m.insert("bg".into(), bg);
     }
     if c.attrs != 0 {
@@ -116,9 +123,13 @@ fn cell_value(c: &Cell) -> Value {
     Value::Object(m)
 }
 
+fn grapheme(v: &Value) -> Option<&str> {
+    v.as_str().or_else(|| v["g"].as_str())
+}
+
 /// A kept cell read back.
 pub fn cell_of(v: &Value) -> Cell {
-    let g = match v["g"].as_str().unwrap_or("") {
+    let g = match grapheme(v).unwrap_or("") {
         "" => G::Empty,
         s => {
             let mut chars = s.chars();
@@ -287,10 +298,7 @@ pub fn digits(converted: &Value) -> Vec<Value> {
         let row = cells.get(y * cols..(y + 1) * cols).unwrap_or_default();
         let mut out: Vec<(usize, String)> = Vec::new();
         for (x, c) in row.iter().enumerate() {
-            match c["g"]
-                .as_str()
-                .filter(|g| g.len() == 1 && g.as_bytes()[0].is_ascii_digit())
-            {
+            match grapheme(c).filter(|g| g.len() == 1 && g.as_bytes()[0].is_ascii_digit()) {
                 Some(d) if out.last().is_some_and(|(at, run)| at + run.len() == x) => {
                     out.last_mut().expect("a run").1.push_str(d);
                 }
@@ -400,7 +408,7 @@ mod tests {
             .map(|row| {
                 let s: String = row
                     .iter()
-                    .map(|c| c["g"].as_str().filter(|g| !g.is_empty()).unwrap_or(" "))
+                    .map(|c| grapheme(c).filter(|g| !g.is_empty()).unwrap_or(" "))
                     .collect();
                 s.trim_end().to_string()
             })
@@ -427,6 +435,49 @@ mod tests {
         }
     }
 
+    const UPSTREAM_RECORDINGS: [(&str, &[u8], &str); 8] = [
+        (
+            "history",
+            include_bytes!("../tests/oracle/history/recording"),
+            include_str!("../tests/oracle/history/size.json"),
+        ),
+        (
+            "hyperlinks",
+            include_bytes!("../tests/oracle/hyperlinks/recording"),
+            include_str!("../tests/oracle/hyperlinks/size.json"),
+        ),
+        (
+            "scroll_in_region_up_preserves_history",
+            include_bytes!("../tests/oracle/scroll_in_region_up_preserves_history/recording"),
+            include_str!("../tests/oracle/scroll_in_region_up_preserves_history/size.json"),
+        ),
+        (
+            "sgr",
+            include_bytes!("../tests/oracle/sgr/recording"),
+            include_str!("../tests/oracle/sgr/size.json"),
+        ),
+        (
+            "tmux_htop",
+            include_bytes!("../tests/oracle/tmux_htop/recording"),
+            include_str!("../tests/oracle/tmux_htop/size.json"),
+        ),
+        (
+            "vim_simple_edit",
+            include_bytes!("../tests/oracle/vim_simple_edit/recording"),
+            include_str!("../tests/oracle/vim_simple_edit/size.json"),
+        ),
+        (
+            "vttest_scroll",
+            include_bytes!("../tests/oracle/vttest_scroll/recording"),
+            include_str!("../tests/oracle/vttest_scroll/size.json"),
+        ),
+        (
+            "wrapline_alt_toggle",
+            include_bytes!("../tests/oracle/wrapline_alt_toggle/recording"),
+            include_str!("../tests/oracle/wrapline_alt_toggle/size.json"),
+        ),
+    ];
+
     /// The oracle lane (#136), run on our output: an upstream terminal's ref recordings (byte
     /// streams of real programs: an editor, a process viewer in a multiplexer, a scroll test,
     /// hyperlinks, colors, wrapped lines on the alternate screen), each cut into 97-byte chunks
@@ -435,22 +486,9 @@ mod tests {
     /// bytes up to that time (tests/oracle/README.md).
     #[test]
     fn upstream_recordings_play_as_a_live_grid_fed_the_same_bytes_shows_them() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle");
-        let mut names: Vec<_> = std::fs::read_dir(&dir)
-            .expect("the oracle recordings")
-            .flatten()
-            .filter(|e| e.path().is_dir())
-            .map(|e| e.file_name())
-            .collect();
-        names.sort();
-        assert_eq!(names.len(), 8, "every recording the README lists");
         let quarter = KEYFRAME_EVERY / 4;
-        for name in names {
-            let at = dir.join(&name);
-            let bytes = std::fs::read(at.join("recording")).expect("a recording");
-            let size: Value =
-                serde_json::from_slice(&std::fs::read(at.join("size.json")).expect("a size"))
-                    .expect("a size");
+        for (name, bytes, size) in UPSTREAM_RECORDINGS {
+            let size: Value = serde_json::from_str(size).expect("a size");
             let dim =
                 |k: &str| u16::try_from(size[k].as_u64().expect("a dimension")).expect("a u16");
             let r = Recording {
@@ -527,8 +565,7 @@ mod tests {
         );
         assert_eq!(
             c["patches"][1]["rows"],
-            json!([{"y": 1, "x": 0, "cells": [
-            {"g": "s"}, {"g": "t"}, {"g": "e"}, {"g": "p"}, {"g": " "}, {"g": "2"}]}])
+            json!([{"y": 1, "x": 0, "cells": ["s", "t", "e", "p", " ", "2"]}])
         );
     }
 

@@ -77,7 +77,7 @@ export interface AnswerDeliveryPort {
   forget(session: string): void;
   appNotes(drafts: Draft[], session: string): void;
   noteText(notes: Note[]): string;
-  note(params: Obj): Promise<Obj>;
+  note(params: Obj, person?: string): Promise<Obj>;
   routesOf(session: string, cwd?: string): Routes;
   track(meta: HookMeta): void;
   cap(): number;
@@ -246,6 +246,8 @@ export interface SessionStatePort {
   head(session: string, cwd: string): Promise<{ sha: string; branch: string | null } | undefined>;
   verify(meta: HookMeta): Promise<boolean>;
   forgetEnded(): void;
+  waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }>;
+  waiterUnbound(session: string, parent: { pid: number; start: string } | undefined): { why: string; ended?: true } | undefined;
   mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }>;
   sessionRows(seen?: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
   rowsSeen(role: string, detail: boolean): Promise<Obj>;
@@ -267,7 +269,7 @@ export interface McpOperationsPort {
   agentConnection(session: string): Connection;
   checksOf(worktree: string): Map<string, { run: string; deadline?: unknown; type?: string; host?: string; runs?: unknown; accept?: unknown; min_tests?: unknown; memory_mb?: unknown }>;
   pinOf(worktree: string, question: string): Promise<Obj>;
-  propose(session: string, args: Obj): Promise<Obj>;
+  proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj>;
 }
 
 /** The control capabilities consumed by another hub domain. */

@@ -28,7 +28,7 @@ type Obj = Record<string, unknown>;
 const bare = (handle: string): string => handle.replace(/^[a-z_]+:/, '');
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
-export interface HubCanvasOptions {
+interface HubCanvasOptions {
   doneSpec(cwd: string): unknown;
   root: Root; now: () => number; plant: Plant | undefined;
   record: () => RecordStore; store: () => EvidenceStore; libraries: () => Libraries | undefined;
@@ -62,6 +62,8 @@ export class HubCanvas {
   /** Every revision presented since an open app last asked: what its next `canvas.drawn` takes. Nothing while none is open. */
   private untaken: Obj[] = [];
   private untakenFrom = 0;
+
+  private readonly refusedLayers = new Set<string>();
 
   /** The documents deep_show has named, each on the app's canvas panel. */
   private readonly shownDocs = new Set<string>();
@@ -184,7 +186,14 @@ export class HubCanvas {
   }
 
   private canvas(): Canvas {
-    return (this.canvasCore ??= new Canvas(this.options.root.evidence));
+    return (this.canvasCore ??= new Canvas(this.options.root.evidence, (replyId) => void this.recordCoreEnded(replyId)));
+  }
+
+  private async recordCoreEnded(replyId: string): Promise<void> {
+    const ts = this.options.now();
+    const id = ulid(ts);
+    const source = `canvas core ended: reply ID ${replyId} is not its oldest pending call's`;
+    await this.options.events.append(this.options.events.connection('core'), { v: 1, id, kind: 'reading.recorded', ts, data: { reading: `reading:${id}`, value: 1, unit: 'count', as_of: ts, source, n: 1, outside: false } }).catch(() => undefined);
   }
 
   /** The documents the hub minted for a claim or an ask (`handle`), as the world file names them (`on`, or `for`). */
@@ -546,7 +555,8 @@ export class HubCanvas {
    * What the app has yet to draw: every revision presented since it last asked; or, as it connects or once it fell
    * behind, the newest of each document it hasn't taken, never the history (#1866).
    */
-  drawnBy(context: CallContext): Obj {
+  async drawnBy(params: Obj, context: CallContext): Promise<Obj> {
+    await this.recordRefused(params.refused);
     this.appSeen = Date.now();
     const app = context.conn ?? 0;
     const from = this.drawnUpTo.get(app) ?? -1;
@@ -558,6 +568,23 @@ export class HubCanvas {
     this.untaken = [];
     this.untakenFrom = this.presentations;
     return { presented };
+  }
+  private async recordRefused(refused: unknown): Promise<void> {
+    if (refused === undefined) return;
+    if (!Array.isArray(refused)) throw refuse('type', '/params/refused', 'Give refused as a list of {doc, rev, layer, reason}.', refused);
+    for (const [i, r] of refused.entries()) {
+      if (!isObj(r) || typeof r.doc !== 'string' || !/^[0-9A-Za-z]+$/.test(r.doc) || !Number.isSafeInteger(r.rev) || typeof r.layer !== 'string' || typeof r.reason !== 'string' || !r.reason) {
+        throw refuse('type', `/params/refused/${i}`, 'Give each refused layer as {doc, rev, layer, reason}.', r);
+      }
+      const key = `${r.doc}@${String(r.rev)}/${r.layer}: ${r.reason}`;
+      if (this.refusedLayers.has(key)) continue;
+      const ts = this.options.now();
+      await this.options.events.append(this.options.events.connection('core'), {
+        v: 1, id: ulid(ts), kind: 'layer.refused', ts, subject: `doc:${r.doc}`,
+        data: { doc: `doc:${r.doc}`, rev: Number(r.rev), layer: r.layer, reason: r.reason } as JsonValue,
+      });
+      this.refusedLayers.add(key);
+    }
   }
   close(): void { this.canvasCore?.close(); }
 }

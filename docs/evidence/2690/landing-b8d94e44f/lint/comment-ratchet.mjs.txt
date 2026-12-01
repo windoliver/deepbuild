@@ -1,0 +1,14 @@
+FAIL comments: packages/hub/src/backup.ts: 38 comment lines, over its ceiling of 17
+  Fix: Remove the comment: say it in the code's names, or record a decision in docs/adr/ (docs/adr/0001). A ceiling never rises.
+FAIL comments: packages/hub/src/disk.ts: 5 comment lines, over its ceiling of 4
+  Fix: Remove the comment: say it in the code's names, or record a decision in docs/adr/ (docs/adr/0001). A ceiling never rises.
+FAIL comments: packages/hub/src/doctor.ts: 77 comment lines, over its ceiling of 76
+  Fix: Remove the comment: say it in the code's names, or record a decision in docs/adr/ (docs/adr/0001). A ceiling never rises.
+FAIL comments: packages/hub/src/paths.ts: 65 comment lines, over its ceiling of 63
+  Fix: Remove the comment: say it in the code's names, or record a decision in docs/adr/ (docs/adr/0001). A ceiling never rises.
+FAIL comments: packages/hub/src/products.ts: 108 comment lines, under its ceiling of 109; lower it to 108
+  Fix: Run node scripts/comment-ratchet.mjs --write, which sets its ceiling in scripts/comment-ceilings.json to 108.
+FAIL comments: packages/hub/src/vfs.ts: 37 comment lines, over its ceiling of 36
+  Fix: Remove the comment: say it in the code's names, or record a decision in docs/adr/ (docs/adr/0001). A ceiling never rises.
+FAIL comments: packages/record/src/index.ts: 286 comment lines, over its ceiling of 271
+  Fix: Remove the comment: say it in the code's names, or record a decision in docs/adr/ (docs/adr/0001). A ceiling never rises.

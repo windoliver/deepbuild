@@ -87,6 +87,24 @@ function lint(t, lib, options) {
   return { status: run.status, output: `${run.stdout}\n${run.stderr}` };
 }
 
+test('two crates with findings are both reported, on one build job and again once the first run has built (#3723)', (t) => {
+  const cast = 'fn same(x: f64) -> f64 {\n    x\n}\n\npub fn code() -> usize {\n    let f: fn(f64) -> f64 = same;\n    f as usize // plant: fn pointer cast\n}\n';
+  const root = workspace(`${TWIN}\n${cast}`);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'deep-canvas-second', 'src'), { recursive: true });
+  writeFileSync(join(root, 'deep-canvas-second', 'Cargo.toml'), '[package]\nname = "deep-canvas-second"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n');
+  writeFileSync(join(root, 'deep-canvas-second', 'src', 'lib.rs'), cast);
+  writeFileSync(join(root, 'Cargo.toml'), '[workspace]\nmembers = ["deep-canvas-planted", "deep-canvas-second"]\nexclude = ["stubs/libm"]\nresolver = "2"\n');
+  const findings = () => {
+    const run = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_BUILD_JOBS: '1' } });
+    assert.equal(run.status, 1, `${run.stdout}\n${run.stderr}`);
+    return run.stdout.split('\n').filter((line) => line.startsWith('FAIL canvas-lint: '));
+  };
+  const unbuilt = findings();
+  for (const crate of ['deep-canvas-planted', 'deep-canvas-second']) assert.ok(unbuilt.some((line) => new RegExp(`^FAIL canvas-lint: ${crate}/src/lib\\.rs:\\d+:\\d+ .*fn_to_numeric_cast_any`).test(line)), `${crate}:\n${unbuilt.join('\n')}`);
+  assert.deepEqual(findings(), unbuilt);
+});
+
 test('a direct libm call outside src/ops.rs fails the canvas lint naming the file and line', (t) => {
   const line = PLANTED.split('\n').findIndex((text) => text.includes('// plant: direct libm')) + 1;
   const { status, output } = lint(t, PLANTED);
@@ -212,6 +230,43 @@ test('a third-party crate is listed at the exact version resolved, or the lint f
   const stale = lint(t, `${TWIN}\n`, { listing: { tick: { ...entry, version: '0.1.0' } } });
   assert.equal(stale.status, 1, stale.output);
   assert.match(stale.output, /^FAIL canvas-lint: lint\/canvas\/crates\.json lists tick, which no crate in scope depends on/m, stale.output);
+});
+
+test('a release kept at vendor/<name> is the package its listing audits, at the version listed, and what it depends on is listed too; unlisted, or listed and kept elsewhere, it is scanned as the path crate it is', (t) => {
+  const held = 'pub fn held(x: f64) -> f64 {\n    debug_assert!(x >= 0.0);\n    x + tick::tick() as f64\n}\n';
+  const tick = { name: 'tick', version: '0.1.0', via: 'nothing', source: 'pub fn tick() -> u8 {\n    1\n}\n' };
+  const lib = `${TWIN}\npub fn through() -> f64 {\n    held::held(1.0)\n}\n`;
+  const entry = { class: 'no float math', why: 'A test stand-in.' };
+  const run = (listing, at = 'vendor/held') => {
+    const root = workspace(lib, { manifest: `held = { path = "../${at}" }\n`, listing, registry: [tick] });
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, at, 'src'), { recursive: true });
+    writeFileSync(join(root, at, 'Cargo.toml'), '[package]\nname = "held"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\ntick = "=0.1.0"\n');
+    writeFileSync(join(root, at, 'src', 'lib.rs'), held);
+    writeFileSync(join(root, at, '.cargo-checksum.json'), '{"files":{}}\n');
+    writeFileSync(join(root, 'Cargo.toml'), `[workspace]\nmembers = ["deep-canvas-planted"]\nexclude = ["stubs/libm", "${at}"]\nresolver = "2"\n`);
+    const result = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+  };
+  const both = { held: { ...entry, version: '0.1.0' }, tick: { ...entry, version: '0.1.0' } };
+  const listed = run(both);
+  assert.equal(listed.status, 0, listed.output);
+  assert.match(listed.output, /^PASS canvas-lint: .*2 third-party crates listed$/m, listed.output);
+  const bumped = run({ ...both, held: { ...entry, version: '0.0.9' } });
+  assert.equal(bumped.status, 1, bumped.output);
+  assert.match(bumped.output, /^FAIL canvas-lint: held is listed at 0\.0\.9, but 0\.1\.0 is resolved/m, bumped.output);
+  const under = run({ held: both.held });
+  assert.equal(under.status, 1, under.output);
+  assert.match(under.output, /^FAIL canvas-lint: held depends on tick 0\.1\.0, which lint\/canvas\/crates\.json doesn't list/m, under.output);
+  const unlisted = run({ tick: both.tick });
+  assert.equal(unlisted.status, 1, unlisted.output);
+  assert.match(unlisted.output, /^FAIL canvas-lint: vendor\/held\/src\/lib\.rs:2:\d+ debug_assert!/m, unlisted.output);
+  const elsewhere = run(both, 'stubs/held');
+  assert.equal(elsewhere.status, 1, elsewhere.output);
+  assert.match(elsewhere.output, /^FAIL canvas-lint: stubs\/held\/src\/lib\.rs:2:\d+ debug_assert!/m, elsewhere.output);
+  const deeper = run(both, 'vendor/kept/held');
+  assert.equal(deeper.status, 1, deeper.output);
+  assert.match(deeper.output, /^FAIL canvas-lint: vendor\/kept\/held\/src\/lib\.rs:2:\d+ debug_assert!/m, deeper.output);
 });
 
 test('a transitive third-party crate is listed at its exact version too, or the lint fails naming what pulls it', (t) => {

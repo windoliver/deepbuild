@@ -1,0 +1,22 @@
+{
+  "vendor/glamx/src/eigen3.rs": [
+    {
+      "find": [
+        "                        <$Real as ComplexField>::acos(r) / 3.0"
+      ],
+      "wrong": [
+        "                        r.acos() / 3.0"
+      ]
+    },
+    {
+      "find": [
+        "                    let eigen1 = q + 2.0 * p * <$Real as ComplexField>::cos(phi);",
+        "                    let eigen3 = q + 2.0 * p * <$Real as ComplexField>::cos(phi + 2.0 * pi / 3.0);"
+      ],
+      "wrong": [
+        "                    let eigen1 = q + 2.0 * p * phi.cos();",
+        "                    let eigen3 = q + 2.0 * p * (phi + 2.0 * pi / 3.0).cos();"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac1-refused and ac2-registry build deep-show with cargo and run it from this checkout's target/ when no DEEP_BIN_DIR is given; no file is timed or slow, each ending within a second on a supplied binary" }

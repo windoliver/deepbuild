@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { call, clock, notAnswering, notAnsweringSince, Unanswered, type Reply } from './client.js';
 import { StaleHub } from './generations.js';
 import { controlToken, hubAddress, installedRoot, rootOf } from './paths.js';
+import { sentenceOf } from './plain-states.js';
 import { activePlant } from './plant.js';
 import { elapsed } from './promises.js';
 import { rebuilding, replayingOf, type Replaying } from './replay.js';
@@ -15,7 +16,7 @@ import { SECTION } from './sections.js';
 import { visible } from './visible.js';
 
 /** What deep status shows under a session's row (status.ts: StatusRow, less what the row holds). */
-export interface Detail { note?: string; verdict?: string; readings?: string[]; calls?: string[]; commits?: string[]; turn?: { calls: number; failed: number } }
+interface Detail { note?: string; verdict?: string; readings?: string[]; calls?: string[]; commits?: string[]; turn?: { calls: number; failed: number } }
 /** A read of the list: its rows at a log_pos, each session's detail when asked, and when the hub stopped answering if it did. */
 interface Read { log_pos: number; rows: Row[]; detail?: Record<string, Detail>; down?: number; explained?: Why; /** A drain holding session starts (#2974), in the hub's words. */ paused?: string }
 
@@ -46,6 +47,7 @@ function planted(rows: Row[]): Row[] {
   if (plant === 'status-unread-flipped') return rows.map((r) => ({ ...r, unread: !r.unread }));
   // #2018's: a BLOCKED row that names neither whom it waits for nor the evidence it leaves open.
   if (plant === 'blocked-bare') return rows.map((r) => (r.word === 'BLOCKED' ? { ...r, why: '', waits_on: null } : r));
+  if (plant === 'word-holds-sentence') return rows.map((r) => (r.word === 'BLOCKED' ? { ...r, word: `${sentenceOf(r.word)} · ${r.word}` } : r));
   return rows;
 }
 
@@ -78,7 +80,9 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
     // read the same as, and a verdict that isn't PASS or FAIL says whom it waits for and its evidence after its word.
     // Its one flag beside its word (#2019), with the fix where one clears it.
     const flag = r.flag ? `${r.flag.code}: ${r.flag.text}${r.flag.fix ? `. ${r.flag.fix}` : ''}` : '';
-    out.push(`  ${r.title}  ${r.agent ?? 'agent'}  ${[r.word, flag, r.why].filter(Boolean).join(' · ')}${age(r)}`);
+    const plant = activePlant();
+    const sentence = o.detail || plant === 'print-word-alone' ? undefined : plant === 'working-has-sentence' && r.word === 'working' ? 'the agent is at work' : sentenceOf(r.word);
+    out.push(`  ${r.title}  ${r.agent ?? 'agent'}  ${[sentence, r.word, flag, r.why].filter(Boolean).join(' · ')}${age(r)}`);
     const d = o.detail?.[r.id];
     if (!d) continue;
     for (const line of [d.note, ...(d.readings ?? [])]) if (line) out.push(`      ${line}`);
@@ -114,7 +118,7 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
  * Why a session reads as it does (#2018), as text: its name, the one sentence, the row of the state table that
  * matched, each record fact that row read (event kind, time and log_pos), and each row above it with the fact it lacked.
  */
-export function whyText(w: Why, now = Date.now()): string {
+function whyText(w: Why, now = Date.now()): string {
   const out = [`${w.title}${w.project ? ` · ${w.project}` : ''}`, `${w.word}: ${w.why}`, `The state table's row that matched: ${w.rule}, which reads ${w.word}.`, w.facts.length ? 'Each record fact it read:' : 'It read no record fact.'];
   for (const f of w.facts) out.push(`  ${f.kind}  ${when(f.ts, now)}  log_pos ${f.log_pos}`);
   if (w.lacked.length) out.push('Each row above it, and the fact it lacked:');
@@ -175,9 +179,9 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
   const db = new Database(ledger, { readonly: true, fileMustExist: true });
   try {
     const query = async (sql: string) => db.prepare(sql).all();
-    const { listRows, whyOf } = await import('./rows.js');
+    const { listRows, listedSessions, whyOf } = await import('./rows.js');
     const rows = (await listRows(query)).map((p) => p.row);
-    const [last] = (await query('SELECT MAX(ts) AS ts, MAX(log_pos) AS log_pos FROM events')) as { ts: number | null; log_pos: number | null }[];
+    const [last] = (await query('SELECT (SELECT MAX(ts) FROM events) AS ts, (SELECT MAX(log_pos) FROM events) AS log_pos')) as { ts: number | null; log_pos: number | null }[];
     if (why !== undefined) {
       const found = await whyOf(query, Date.now(), why, rows);
       return 'refused' in found ? found : { log_pos: last?.log_pos ?? 0, rows, explained: found, down: last?.ts ?? Date.now() };
@@ -185,7 +189,7 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
     let details: Record<string, Detail> | undefined;
     if (detail) {
       const { statusRows } = await import('./status.js');
-      details = Object.fromEntries((await statusRows(query, Date.now())).map((r) => [`session:${r.id}`, r]));
+      details = Object.fromEntries((await statusRows(query, Date.now(), listedSessions(rows))).map((r) => [`session:${r.id}`, r]));
     }
     return { log_pos: last?.log_pos ?? 0, rows, ...(details ? { detail: details } : {}), down: last?.ts ?? Date.now() };
   } finally {
@@ -249,7 +253,7 @@ export async function listCommand(args: readonly string[], detail: boolean, setU
     }
     const rows = planted(read.rows);
     if (json) process.stdout.write(`${JSON.stringify({ log_pos: read.log_pos, rows, ...(read.paused ? { paused: read.paused } : {}) })}\n`);
-    else process.stdout.write(listText(rows, { ...(read.detail ? { detail: read.detail } : {}), ...(read.paused ? { paused: read.paused } : {}), ...(read.down !== undefined ? { down: hubDown(read.down) } : {}) }));
+    else process.stdout.write(listText(rows, { ...(detail ? { detail: read.detail ?? {} } : {}), ...(read.paused ? { paused: read.paused } : {}), ...(read.down !== undefined ? { down: hubDown(read.down) } : {}) }));
   };
   // A clone of a project this machine joined reads that project's hub over the network (#1338), as its person.
   const { joinedFor, remoteCall } = await import('./remote.js');

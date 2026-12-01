@@ -208,6 +208,7 @@ fn same_layer_but_solids(a: &Layer3, b: &Layer3) -> bool {
         fades,
         puffs,
         fed,
+        cycles,
         draw_names,
         hidden,
     } = a;
@@ -219,6 +220,7 @@ fn same_layer_but_solids(a: &Layer3, b: &Layer3) -> bool {
         && *fades == b.fades
         && *puffs == b.puffs
         && *fed == b.fed
+        && *cycles == b.cycles
         && *draw_names == b.draw_names
         && *hidden == b.hidden
 }
@@ -263,6 +265,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         read_normal,
         probes,
         tints,
+        covers,
         volumes,
         stroked,
         pictures,
@@ -307,6 +310,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *read_normal == b.read_normal
         && *probes == b.probes
         && *tints == b.tints
+        && *covers == b.covers
         && *volumes == b.volumes
         && *stroked == b.stroked
         && *pictures == b.pictures

@@ -1,0 +1,21 @@
+{
+  "issue": 1184,
+  "criterion": "#1184.f85491e7",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Fable 5.2), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-11-30T23:21:56Z",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  },
+  "screenshots": {
+    "lens-over-paragraph.png": "7109f1780203ae05d788101767cfbea03c18df7112b4cd6f0f24c1d3f34cb8b2",
+    "lens-over-equation.png": "ec616b8e3bde82f7841e9af1187be8c9ef6dfac0e3a6e9c134042c5067b8f531",
+    "lens-over-question.png": "acb9ba9f62d66138e38efef2be6f6255d925b6795c4d71f251f99d4e09bb7f3e",
+    "card-reached-by-tab.png": "ea4bc61d3429fd55996446bc1f7876b3a77e9d45fcf7604eca3298a5d16e2d68",
+    "pointer-down-the-page.apng": "2ef766a0958c3d2f9ade04774e3f1feb66e70ca50284033a288a8b198991a5dd"
+  },
+  "note": "Viewed the four stills at the window's own pixels, each cropped to the page. In each the lens is a disc with a dark rim over the block the pointer or the focus is on (the lesson, the formula, the question, and the heading reached by Tab), and inside it the page's text shows at twice its size, soft as a magnified frame is. The card stands right of the lens, clear of it: a ground-colored plate with an ink border holding that block's own text, sharp at the look's smallest size, the lesson wrapped to three lines. The rest of the frame is unchanged. The recording's twelve frames are the same window with the pointer at twelve points down the line across the page; they were taken by the same run and not opened one by one."
+}

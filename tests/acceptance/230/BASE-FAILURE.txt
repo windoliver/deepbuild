@@ -1,0 +1,253 @@
+#230: the suite at the base d63e9cdf0 (d63e9cdf01dc5716af68fbeda51c899cec2d5427). Phase 2, November 30, 2026.
+
+Run on the Mac17,10 the brief names (Apple M5 Max, arm64; its container runtime a linux/arm64 VM with 4 CPUs and 6 GB),
+with the base's workspace packages and `deep-show` built once by the caller. Each file was asked for under the
+machine's test grant, one at a time, from the checkout's root:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/230 --no-file-parallelism <file> --testTimeout=600000
+
+Every grant came, the first after about ten minutes and the rest at once. All 9 files ran: 55 tests, 55 failed, none passed.
+No test built an image, started cargo or ran a container: the base has no recipe, and each container test stops at
+the assertion that says so before it asks the container runtime anything.
+
+WHAT RAN, AND EACH TEST'S RESULT AT THE BASE
+
+image.test.ts (ran, 220ms): 8 tests, 8 failed, none passed.
+- AC6 #230.920589e5 linux/amd64: the image holds no hub secret: no control token, confirm key, record or socket of a
+  hub, and no token, secret or key in its environment: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC6 #230.920589e5 linux/amd64: the image holds no GPL encoder: no x264, x265 or Xvid, no GPL-only FFmpeg library,
+  and no FFmpeg configured with a GPL or non-free option: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC6 #230.920589e5 linux/amd64: nothing in the image fetches one: no file of it names a GPL encoder's download or
+  installs one: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the
+  headless Linux image these tests run in (README: The container recipe)"
+- AC6 #230.920589e5 linux/amd64: the image read is the one the recipe builds from this tree, which asked again builds
+  nothing, and with no hub secret it runs deep headless: deep export draws a still: FAIL "the container recipe's entry
+  point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README:
+  The container recipe)"
+- AC6 #230.920589e5 linux/arm64: the image holds no hub secret: no control token, confirm key, record or socket of a
+  hub, and no token, secret or key in its environment: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC6 #230.920589e5 linux/arm64: the image holds no GPL encoder: no x264, x265 or Xvid, no GPL-only FFmpeg library,
+  and no FFmpeg configured with a GPL or non-free option: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC6 #230.920589e5 linux/arm64: nothing in the image fetches one: no file of it names a GPL encoder's download or
+  installs one: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the
+  headless Linux image these tests run in (README: The container recipe)"
+- AC6 #230.920589e5 linux/arm64: the image read is the one the recipe builds from this tree, which asked again builds
+  nothing, and with no hub secret it runs deep headless: deep export draws a still: FAIL "the container recipe's entry
+  point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README:
+  The container recipe)"
+
+export.test.ts (ran, 196ms): 14 tests, 14 failed, none passed.
+- AC1 #230.cada17cc linux/amd64: in a container with no /dev/dri and no GPU driver, the 12 s fixture film is delivered
+  as an MP4 of 288 H.264 frames with an AAC sound track: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC1 #230.cada17cc linux/amd64: its receipt reads adapter.software true, encoder.hardware false and handoff copy,
+  with H.264 from OpenH264: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing
+  builds the headless Linux image these tests run in (README: The container recipe)"
+- AC1 #230.cada17cc linux/amd64: export.fidelity and film.blank pass on the delivery, and film.blank still fails four
+  black frames drawn on the software adapter: FAIL "the container recipe's entry point scripts/headless-image.mjs is
+  missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC1 #230.cada17cc linux/amd64: deep doctor in the container names the adapter and the encoder this export used: FAIL
+  "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux
+  image these tests run in (README: The container recipe)"
+- AC1 #230.cada17cc linux/amd64: with no AAC tool qualified, the export is BLOCKED with one unblock ask naming the
+  missing tool, and nothing is left: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing,
+  so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/amd64: the delivery's export.fidelity ran, and a decode worker in the container reads the
+  same file to the frames and samples it reports: FAIL "the container recipe's entry point scripts/headless-image.mjs
+  is missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC9 #230.b4425f65 linux/amd64: the check run takes frames 0, 12 and 24 of the container's delivery and of the
+  reference Mac's from the exported files, and the delivery as the recording: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC1 #230.cada17cc linux/arm64: in a container with no /dev/dri and no GPU driver, the 12 s fixture film is delivered
+  as an MP4 of 288 H.264 frames with an AAC sound track: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC1 #230.cada17cc linux/arm64: its receipt reads adapter.software true, encoder.hardware false and handoff copy,
+  with H.264 from OpenH264: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing
+  builds the headless Linux image these tests run in (README: The container recipe)"
+- AC1 #230.cada17cc linux/arm64: export.fidelity and film.blank pass on the delivery, and film.blank still fails four
+  black frames drawn on the software adapter: FAIL "the container recipe's entry point scripts/headless-image.mjs is
+  missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC1 #230.cada17cc linux/arm64: deep doctor in the container names the adapter and the encoder this export used: FAIL
+  "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux
+  image these tests run in (README: The container recipe)"
+- AC1 #230.cada17cc linux/arm64: with no AAC tool qualified, the export is BLOCKED with one unblock ask naming the
+  missing tool, and nothing is left: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing,
+  so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/arm64: the delivery's export.fidelity ran, and a decode worker in the container reads the
+  same file to the frames and samples it reports: FAIL "the container recipe's entry point scripts/headless-image.mjs
+  is missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC9 #230.b4425f65 linux/arm64: the check run takes frames 0, 12 and 24 of the container's delivery and of the
+  reference Mac's from the exported files, and the delivery as the recording: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+
+openh264.test.ts (ran, 143ms): 4 tests, 4 failed, none passed.
+- AC3 #230.7b97295f linux/amd64: without OpenH264 fetched, the H.264 export is BLOCKED before a frame is drawn, with
+  one unblock ask naming the download and its size, which the download then has: FAIL "the container recipe's entry
+  point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README:
+  The container recipe)"
+- AC3 #230.7b97295f linux/amd64: in the same container a png_seq export of the same film delivers through our PNG
+  sequence writer, each frame handed over by a copy and hashed by the GPU pass on the software adapter: FAIL "the
+  container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image
+  these tests run in (README: The container recipe)"
+- AC3 #230.7b97295f linux/arm64: without OpenH264 fetched, the H.264 export is BLOCKED before a frame is drawn, with
+  one unblock ask naming the download and its size, which the download then has: FAIL "the container recipe's entry
+  point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README:
+  The container recipe)"
+- AC3 #230.7b97295f linux/arm64: in the same container a png_seq export of the same film delivers through our PNG
+  sequence writer, each frame handed over by a copy and hashed by the GPU pass on the software adapter: FAIL "the
+  container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image
+  these tests run in (README: The container recipe)"
+
+adapter.test.ts (ran, 138ms): 2 tests, 2 failed, none passed.
+- AC4 #230.c8a1d807 linux/amd64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no
+  file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed
+  at: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless
+  Linux image these tests run in (README: The container recipe)"
+- AC4 #230.c8a1d807 linux/arm64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no
+  file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed
+  at: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless
+  Linux image these tests run in (README: The container recipe)"
+
+scene3d.test.ts (ran, 259ms): 8 tests, 8 failed, none passed.
+- AC5 #230.d83951c8 linux/amd64: in the container a build with scene3d left out seals the export module, as the full
+  build seals both: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds
+  the headless Linux image these tests run in (README: The container recipe)"
+- AC5 #230.d83951c8 linux/amd64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the
+  full build gives in the same container: FAIL "the container recipe's entry point scripts/headless-image.mjs is
+  missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC5 #230.d83951c8 linux/amd64: that build refuses a glTF export with module_missing, naming scene3d, and writes
+  nothing, where the full build's refusal of the same 2D film is another: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC5 #230.d83951c8 linux/amd64: a planted export module that declares scene3d among its dependencies is refused at
+  that build's seal, naming scene3d: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing,
+  so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC5 #230.d83951c8 linux/arm64: in the container a build with scene3d left out seals the export module, as the full
+  build seals both: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds
+  the headless Linux image these tests run in (README: The container recipe)"
+- AC5 #230.d83951c8 linux/arm64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the
+  full build gives in the same container: FAIL "the container recipe's entry point scripts/headless-image.mjs is
+  missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC5 #230.d83951c8 linux/arm64: that build refuses a glTF export with module_missing, naming scene3d, and writes
+  nothing, where the full build's refusal of the same 2D film is another: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC5 #230.d83951c8 linux/arm64: a planted export module that declares scene3d among its dependencies is refused at
+  that build's seal, naming scene3d: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing,
+  so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+
+budgets.test.ts (ran, 297ms): 2 tests, 2 failed, none passed.
+- AC7 #230.3434e1a6 the perf lane's task for #230.3434e1a6 holds the issue's 120 s, or the reason its first
+  measurement moved it once: FAIL "benchmarks/budgets.json has one task whose criteria name #230.3434e1a6: expected +0
+  to be 1"
+- AC7 #230.3434e1a6 one export of the 12 s fixture film at 1920 × 1080 and 30 fps as H.264 with AAC, in a container
+  held to 4 CPUs and 8 GB, is delivered whole and takes less than the budget from the command to the file: FAIL "the
+  container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image
+  these tests run in (README: The container recipe)"
+
+seams.test.ts (ran, 196ms): 10 tests, 10 failed, none passed.
+- AC8 #230.a0caa65b linux/amd64: the GPU seam opens lavapipe through Vulkan, and each feature-gated path's fixtures
+  pass with the feature granted and with it absent, on the fallback its table names: FAIL "the container recipe's
+  entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in
+  (README: The container recipe)"
+- AC8 #230.a0caa65b linux/amd64: the exact-class fixtures give the same bits twice on lavapipe, and the bits the
+  reference Mac's GPU, of another family, gives: FAIL "the container recipe's entry point scripts/headless-image.mjs
+  is missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/amd64: with a compile job held open and the device lost on lavapipe, nothing from the lost
+  device is drawn and the next settled frame equals a clean start's: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC8 #230.a0caa65b linux/amd64: the headless snapshot suite's three cases draw with no window, the GPU layer on
+  lavapipe and not blank, and a second container gives the same evaluated data, item table, GPU layer and writer
+  layers: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the
+  headless Linux image these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/amd64: a document that needs capture, a figure whose control reads the camera's hands, is
+  refused with module_missing, naming the capture seam, and the same figure with its key control alone is presented:
+  FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux
+  image these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/arm64: the GPU seam opens lavapipe through Vulkan, and each feature-gated path's fixtures
+  pass with the feature granted and with it absent, on the fallback its table names: FAIL "the container recipe's
+  entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in
+  (README: The container recipe)"
+- AC8 #230.a0caa65b linux/arm64: the exact-class fixtures give the same bits twice on lavapipe, and the bits the
+  reference Mac's GPU, of another family, gives: FAIL "the container recipe's entry point scripts/headless-image.mjs
+  is missing, so nothing builds the headless Linux image these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/arm64: with a compile job held open and the device lost on lavapipe, nothing from the lost
+  device is drawn and the next settled frame equals a clean start's: FAIL "the container recipe's entry point
+  scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README: The
+  container recipe)"
+- AC8 #230.a0caa65b linux/arm64: the headless snapshot suite's three cases draw with no window, the GPU layer on
+  lavapipe and not blank, and a second container gives the same evaluated data, item table, GPU layer and writer
+  layers: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the
+  headless Linux image these tests run in (README: The container recipe)"
+- AC8 #230.a0caa65b linux/arm64: a document that needs capture, a figure whose control reads the camera's hands, is
+  refused with module_missing, naming the capture seam, and the same figure with its key control alone is presented:
+  FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux
+  image these tests run in (README: The container recipe)"
+
+films.test.ts (ran, 159ms): 6 tests, 6 failed, none passed.
+- AC2 #230.8a47990d linux/amd64: each fixture film's first 2 s render twice, in two containers, with equal pixel
+  hashes, of frames that are there, hold a picture and differ from film to film: FAIL "the container recipe's entry
+  point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README:
+  The container recipe)"
+- AC2 #230.8a47990d linux/amd64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's
+  byte for byte: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the
+  headless Linux image these tests run in (README: The container recipe)"
+- AC2 #230.8a47990d linux/amd64: the comparison of the container's frames with the reference Mac's is recorded as a
+  reading for each film, with its unit, its sources and its time, and is no verdict: FAIL "the container recipe's
+  entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in
+  (README: The container recipe)"
+- AC2 #230.8a47990d linux/arm64: each fixture film's first 2 s render twice, in two containers, with equal pixel
+  hashes, of frames that are there, hold a picture and differ from film to film: FAIL "the container recipe's entry
+  point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in (README:
+  The container recipe)"
+- AC2 #230.8a47990d linux/arm64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's
+  byte for byte: FAIL "the container recipe's entry point scripts/headless-image.mjs is missing, so nothing builds the
+  headless Linux image these tests run in (README: The container recipe)"
+- AC2 #230.8a47990d linux/arm64: the comparison of the container's frames with the reference Mac's is recorded as a
+  reading for each film, with its unit, its sources and its time, and is no verdict: FAIL "the container recipe's
+  entry point scripts/headless-image.mjs is missing, so nothing builds the headless Linux image these tests run in
+  (README: The container recipe)"
+
+taste.test.ts (ran, 158ms): 1 tests, 1 failed, none passed.
+- AC9 #230.b4425f65 the recorded call on exactly the check run's six screenshots and its recording, taken in an x86_64
+  container that isn't emulated, says they look right; without them or the call the run is INCONCLUSIVE, never PASS:
+  FAIL "INCONCLUSIVE: the check run's screenshots and recording are not in docs/evidence/230/: container-frame-0.png,
+  mac-frame-0.png, container-frame-12.png, mac-frame-12.png, container-frame-24.png, mac-frame-24.png,
+  container-film.mp4, shown-container.json, shown-mac.json (README: The taste call); this is not a pass"
+
+WHAT THE BASE'S OWN BUILD SHOWED OF THE FIXTURES
+
+The container tests can't reach their fixtures at the base, so each fixture and call the suite sends was sent once to
+the base's `deep-show` on this Mac by a plain node script, outside the checkout and since deleted (no vitest, no
+cargo, no container):
+
+- The 12 s fixture film with the synth's recordings is presented with no issue and delivered as H.264 with AAC: 288
+  frames, fidelity {frames: 288, samples: 576000, psnr_y 48.7 against the floor 40}, encoder videotoolbox@1.0.0,
+  hardware true, handoff copy, adapter {name: "Apple M5 Max", backend: "Metal", software: false}, nonfinite [].
+  `media_decode` of the delivery gives the sound stream (48,000 Hz, 2 channels, 576,000 samples) and BGRA frames.
+- The same film as a PNG sequence: 288 PNGs by png-sequence@1.0.0, handoff copy, work {hashes: 288,
+  digests_read_back: 288, digest_bytes_read_back: 9216}.
+- The same film with size [1920, 1080] and frame_rate [30, 1]: delivered, 360 frames, timing.wall 39.2 s here.
+- strokes-and-paper: its first 2 s as a PNG sequence are 60 frames (54 distinct hashes); its cross-machine record
+  holds 60 times of 49 nodes each, machine {os: "macos", arch: "aarch64"}, the evaluated data of frames 0 and 59
+  differing; a glTF export of it is refused `not_3d`; the full build seals `export` and `scene3d`.
+- The figure with the key control alone, and with the control that reads the camera, are both presented on the Mac.
+  (The control's first form, without `role` and `fallback`, was refused `out_of_range` at controls/wave/role and
+  was corrected to #172's redraft's form before this run.)
+- `deep export --document tests/fixtures/films/release-still/film.json --still 0` writes its PNG with no hub.
+- Not probed: `deep-gpu`, which the caller didn't build at the base; the #140 calls the suite sends are as #140's
+  own suites send them.
