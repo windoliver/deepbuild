@@ -74,7 +74,6 @@ pub const NEEDS: &[&str] = &[
     "session.rename",
     "signin.open",
     "box.say",
-    "evidence.paste",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";

@@ -11,7 +11,7 @@ export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
   'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
   'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'views.installed', 'command.run', 'agents.read',
-  'session.pause', 'session.rename', 'signin.open', 'box.say', 'evidence.paste',
+  'session.pause', 'session.rename', 'signin.open', 'box.say',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
 ];

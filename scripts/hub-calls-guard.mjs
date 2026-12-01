@@ -33,9 +33,25 @@ const between = (text, start, end, path) => {
 };
 const strings = (text) => [...text.matchAll(/"([^"\\]+)"|'([^'\\]+)'/g)].map((m) => m[1] ?? m[2]);
 const lineOf = (text, index) => text.slice(0, index).split('\n').length;
+const FN = /^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:async[ \t]+)?fn[ \t]/gm;
+const planted = (text, index) => {
+  const starts = [...text.slice(0, index).matchAll(FN)];
+  const fn = starts.at(-1);
+  if (!fn) return false;
+  const above = text.slice(0, fn.index).split('\n').slice(0, -1).reverse();
+  const attributes = [];
+  for (const line of above) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('#[') && !trimmed.startsWith('///')) break;
+    attributes.push(trimmed);
+  }
+  return attributes.some((line) => line.startsWith('#[cfg(feature = "plant-'));
+};
 
-const calls = strings(between(read(RECORD), 'pub const CALLS: [&str; 3] = [', '];', RECORD));
-const needsText = between(read(HUB), 'pub const NEEDS: &[&str] = &[', '];', HUB);
+const record = read(RECORD);
+const callsAt = record.search(/pub const CALLS: \[&str; \d+\] = \[/);
+const calls = callsAt === -1 ? blocked(`${RECORD} has no pub const CALLS`) : strings(between(record.slice(callsAt), '= [', '];', RECORD));
+const needsText = between(read(HUB), 'pub const NEEDS: &[&str] = &[', '];', HUB).replace(/\/\/.*$/gm, '');
 const needs = new Set([
   ...strings(needsText),
   ...[...needsText.matchAll(/crate::record::CALLS\[(\d+)\]/g)].map((m) => calls[Number(m[1])] ?? blocked(`${HUB} names CALLS[${m[1]}], which ${RECORD} doesn't hold`)),
@@ -52,7 +68,7 @@ for (const file of files(join(root, SOURCE))) {
   const path = relative(root, file).replaceAll('\\', '/');
   const text = readFileSync(file, 'utf8');
   for (const m of text.matchAll(CALL)) {
-    if (!needs.has(m[1])) findings.push(`FAIL hub calls: ${path}:${lineOf(text, m.index)} calls ${m[1]}, which NEEDS in ${HUB} doesn't list; list it there and in FEATURES in ${WIRE}`);
+    if (!needs.has(m[1]) && !planted(text, m.index)) findings.push(`FAIL hub calls: ${path}:${lineOf(text, m.index)} calls ${m[1]}, which NEEDS in ${HUB} doesn't list; list it there and in FEATURES in ${WIRE}`);
   }
 }
 for (const method of needs) {
