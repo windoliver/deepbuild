@@ -87328,6 +87328,435 @@ impl Contract for McpToolsListedV4 {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5V;
+
+impl Contract for McpToolsListedV5V {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "5").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("5").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5Kind;
+
+impl Contract for McpToolsListedV5Kind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"mcp.tools_listed\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"mcp.tools_listed\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5Writer;
+
+impl Contract for McpToolsListedV5Writer {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpToolsListedV5DataScope {
+    User,
+    Local,
+    Project,
+    Codex,
+    Pi,
+    Plugin,
+}
+
+impl McpToolsListedV5DataScope {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::User, Self::Local, Self::Project, Self::Codex, Self::Pi, Self::Plugin];
+}
+
+impl Contract for McpToolsListedV5DataScope {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "user" => Ok(Self::User),
+            "local" => Ok(Self::Local),
+            "project" => Ok(Self::Project),
+            "codex" => Ok(Self::Codex),
+            "pi" => Ok(Self::Pi),
+            "plugin" => Ok(Self::Plugin),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::User => "user",
+            Self::Local => "local",
+            Self::Project => "project",
+            Self::Codex => "codex",
+            Self::Pi => "pi",
+            Self::Plugin => "plugin",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5DataToolsItem {
+    pub name: String,
+    pub digest: String,
+    pub hints: deep_contracts::Value,
+    pub tool: String,
+}
+
+impl Contract for McpToolsListedV5DataToolsItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["name", "digest", "hints", "tool"])?;
+        deep_contracts::check_member(members, at, "name", &RULE_6)?;
+        deep_contracts::check_member(members, at, "digest", &RULE_95)?;
+        deep_contracts::check_member(members, at, "tool", &RULE_95)?;
+        Ok(Self {
+            name: deep_contracts::required(members, at, "name")?,
+            digest: deep_contracts::required(members, at, "digest")?,
+            hints: deep_contracts::required(members, at, "hints")?,
+            tool: deep_contracts::required(members, at, "tool")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("name".to_string(), self.name.to_json()));
+        members.push(("digest".to_string(), self.digest.to_json()));
+        members.push(("hints".to_string(), self.hints.to_json()));
+        members.push(("tool".to_string(), self.tool.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5DataHeld {
+    pub ask: String,
+    pub tools: Vec<String>,
+}
+
+impl Contract for McpToolsListedV5DataHeld {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["ask", "tools"])?;
+        deep_contracts::check_member(members, at, "ask", &RULE_111)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_116)?;
+        Ok(Self {
+            ask: deep_contracts::required(members, at, "ask")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("ask".to_string(), self.ask.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5DataLimitResult {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV5DataLimitResult {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5DataLimitError {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV5DataLimitError {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5DataLimitCap {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV5DataLimitCap {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5DataLimitErrorCap {
+    pub chars: Option<i64>,
+    pub tokens: Option<i64>,
+    pub bytes: Option<i64>,
+}
+
+impl Contract for McpToolsListedV5DataLimitErrorCap {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["chars", "tokens", "bytes"])?;
+        deep_contracts::check_member(members, at, "chars", &RULE_5)?;
+        deep_contracts::check_member(members, at, "tokens", &RULE_5)?;
+        deep_contracts::check_member(members, at, "bytes", &RULE_5)?;
+        Ok(Self {
+            chars: deep_contracts::optional(members, at, "chars")?,
+            tokens: deep_contracts::optional(members, at, "tokens")?,
+            bytes: deep_contracts::optional(members, at, "bytes")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        if let Some(value) = &self.chars {
+            members.push(("chars".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.tokens {
+            members.push(("tokens".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.bytes {
+            members.push(("bytes".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5DataLimit {
+    pub client: Option<String>,
+    pub client_version: Option<String>,
+    pub from: String,
+    pub result: McpToolsListedV5DataLimitResult,
+    pub error: McpToolsListedV5DataLimitError,
+    pub cap: McpToolsListedV5DataLimitCap,
+    pub error_cap: McpToolsListedV5DataLimitErrorCap,
+}
+
+impl Contract for McpToolsListedV5DataLimit {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["client", "client_version", "from", "result", "error", "cap", "error_cap"])?;
+        deep_contracts::check_member(members, at, "client", &RULE_16)?;
+        deep_contracts::check_member(members, at, "client_version", &RULE_16)?;
+        deep_contracts::check_member(members, at, "from", &RULE_6)?;
+        Ok(Self {
+            client: deep_contracts::required(members, at, "client")?,
+            client_version: deep_contracts::required(members, at, "client_version")?,
+            from: deep_contracts::required(members, at, "from")?,
+            result: deep_contracts::required(members, at, "result")?,
+            error: deep_contracts::required(members, at, "error")?,
+            cap: deep_contracts::required(members, at, "cap")?,
+            error_cap: deep_contracts::required(members, at, "error_cap")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("client".to_string(), self.client.to_json()));
+        members.push(("client_version".to_string(), self.client_version.to_json()));
+        members.push(("from".to_string(), self.from.to_json()));
+        members.push(("result".to_string(), self.result.to_json()));
+        members.push(("error".to_string(), self.error.to_json()));
+        members.push(("cap".to_string(), self.cap.to_json()));
+        members.push(("error_cap".to_string(), self.error_cap.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5Data {
+    pub server: String,
+    pub scope: McpToolsListedV5DataScope,
+    pub version: Option<String>,
+    pub tools: Vec<McpToolsListedV5DataToolsItem>,
+    pub instructions: Option<String>,
+    pub unread: Option<String>,
+    pub held: Option<McpToolsListedV5DataHeld>,
+    pub limit: Option<McpToolsListedV5DataLimit>,
+    pub handshake: Option<bool>,
+}
+
+impl Contract for McpToolsListedV5Data {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["server", "scope", "version", "tools", "instructions", "unread", "held", "limit", "handshake"])?;
+        deep_contracts::check_member(members, at, "server", &RULE_6)?;
+        deep_contracts::check_member(members, at, "version", &RULE_14)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_97)?;
+        deep_contracts::check_member(members, at, "instructions", &RULE_105)?;
+        deep_contracts::check_member(members, at, "unread", &RULE_6)?;
+        Ok(Self {
+            server: deep_contracts::required(members, at, "server")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            version: deep_contracts::required(members, at, "version")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+            instructions: deep_contracts::required(members, at, "instructions")?,
+            unread: deep_contracts::optional(members, at, "unread")?,
+            held: deep_contracts::optional(members, at, "held")?,
+            limit: deep_contracts::optional(members, at, "limit")?,
+            handshake: deep_contracts::optional(members, at, "handshake")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("server".to_string(), self.server.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("version".to_string(), self.version.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        members.push(("instructions".to_string(), self.instructions.to_json()));
+        if let Some(value) = &self.unread {
+            members.push(("unread".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.held {
+            members.push(("held".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.limit {
+            members.push(("limit".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.handshake {
+            members.push(("handshake".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpToolsListedV5 {
+    pub v: McpToolsListedV5V,
+    pub id: String,
+    pub kind: McpToolsListedV5Kind,
+    pub subject: Option<String>,
+    pub writer: McpToolsListedV5Writer,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: McpToolsListedV5Data,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for McpToolsListedV5 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_2)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::optional(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.subject {
+            members.push(("subject".to_string(), value.to_json()));
+        }
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct MergeDryRunV;
 
 impl Contract for MergeDryRunV {
@@ -121760,6 +122189,694 @@ impl Contract for ToolBeforeV4 {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5V;
+
+impl Contract for ToolBeforeV5V {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "5").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("5").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5Kind;
+
+impl Contract for ToolBeforeV5Kind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"tool.before\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"tool.before\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5Writer;
+
+impl Contract for ToolBeforeV5Writer {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"hook\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"hook\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataShellKind;
+
+impl Contract for ToolBeforeV5DataShellKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"shell\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"shell\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataShell {
+    pub kind: ToolBeforeV5DataShellKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+}
+
+impl Contract for ToolBeforeV5DataShell {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "late", "matched", "call"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataReadKind;
+
+impl Contract for ToolBeforeV5DataReadKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"read\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"read\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataRead {
+    pub kind: ToolBeforeV5DataReadKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+}
+
+impl Contract for ToolBeforeV5DataRead {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "late", "matched", "call"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataEditKind;
+
+impl Contract for ToolBeforeV5DataEditKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"edit\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"edit\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataEdit {
+    pub kind: ToolBeforeV5DataEditKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+}
+
+impl Contract for ToolBeforeV5DataEdit {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "late", "matched", "call"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataWriteKind;
+
+impl Contract for ToolBeforeV5DataWriteKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"write\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"write\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataWrite {
+    pub kind: ToolBeforeV5DataWriteKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+}
+
+impl Contract for ToolBeforeV5DataWrite {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "late", "matched", "call"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataSearchKind;
+
+impl Contract for ToolBeforeV5DataSearchKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"search\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"search\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataSearch {
+    pub kind: ToolBeforeV5DataSearchKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+}
+
+impl Contract for ToolBeforeV5DataSearch {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "late", "matched", "call"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataFetchKind;
+
+impl Contract for ToolBeforeV5DataFetchKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"fetch\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"fetch\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataFetch {
+    pub kind: ToolBeforeV5DataFetchKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub host: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+}
+
+impl Contract for ToolBeforeV5DataFetch {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "host", "late", "matched", "call"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "host", &RULE_6)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            host: deep_contracts::optional(members, at, "host")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        if let Some(value) = &self.host {
+            members.push(("host".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataMcpKind;
+
+impl Contract for ToolBeforeV5DataMcpKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"mcp\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"mcp\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolBeforeV5DataMcpCounts {
+    Read,
+    Change,
+    Send,
+    Destructive,
+}
+
+impl ToolBeforeV5DataMcpCounts {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Read, Self::Change, Self::Send, Self::Destructive];
+}
+
+impl Contract for ToolBeforeV5DataMcpCounts {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "read" => Ok(Self::Read),
+            "change" => Ok(Self::Change),
+            "send" => Ok(Self::Send),
+            "destructive" => Ok(Self::Destructive),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Read => "read",
+            Self::Change => "change",
+            Self::Send => "send",
+            Self::Destructive => "destructive",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolBeforeV5DataMcpEffect {
+    Push,
+    Merge,
+    Dispatch,
+    Send,
+    Delete,
+}
+
+impl ToolBeforeV5DataMcpEffect {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Push, Self::Merge, Self::Dispatch, Self::Send, Self::Delete];
+}
+
+impl Contract for ToolBeforeV5DataMcpEffect {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "push" => Ok(Self::Push),
+            "merge" => Ok(Self::Merge),
+            "dispatch" => Ok(Self::Dispatch),
+            "send" => Ok(Self::Send),
+            "delete" => Ok(Self::Delete),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Push => "push",
+            Self::Merge => "merge",
+            Self::Dispatch => "dispatch",
+            Self::Send => "send",
+            Self::Delete => "delete",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataMcp {
+    pub kind: ToolBeforeV5DataMcpKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub server: String,
+    pub tool: String,
+    pub source: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+    pub counts: ToolBeforeV5DataMcpCounts,
+    pub effect: Option<ToolBeforeV5DataMcpEffect>,
+}
+
+impl Contract for ToolBeforeV5DataMcp {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "server", "tool", "source", "late", "matched", "call", "counts", "effect"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "server", &RULE_6)?;
+        deep_contracts::check_member(members, at, "tool", &RULE_6)?;
+        deep_contracts::check_member(members, at, "source", &RULE_6)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            server: deep_contracts::required(members, at, "server")?,
+            tool: deep_contracts::required(members, at, "tool")?,
+            source: deep_contracts::optional(members, at, "source")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+            counts: deep_contracts::required(members, at, "counts")?,
+            effect: deep_contracts::optional(members, at, "effect")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        members.push(("server".to_string(), self.server.to_json()));
+        members.push(("tool".to_string(), self.tool.to_json()));
+        if let Some(value) = &self.source {
+            members.push(("source".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        members.push(("counts".to_string(), self.counts.to_json()));
+        if let Some(value) = &self.effect {
+            members.push(("effect".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataUnknownKind;
+
+impl Contract for ToolBeforeV5DataUnknownKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"unknown\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"unknown\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5DataUnknown {
+    pub kind: ToolBeforeV5DataUnknownKind,
+    pub paths: Vec<String>,
+    pub command: Option<String>,
+    pub late: Option<bool>,
+    pub matched: Option<Vec<String>>,
+    pub call: Option<String>,
+}
+
+impl Contract for ToolBeforeV5DataUnknown {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["kind", "paths", "command", "late", "matched", "call"])?;
+        deep_contracts::check_member(members, at, "paths", &RULE_13)?;
+        deep_contracts::check_member(members, at, "command", &RULE_16)?;
+        deep_contracts::check_member(members, at, "matched", &RULE_13)?;
+        deep_contracts::check_member(members, at, "call", &RULE_6)?;
+        Ok(Self {
+            kind: deep_contracts::required(members, at, "kind")?,
+            paths: deep_contracts::required(members, at, "paths")?,
+            command: deep_contracts::required(members, at, "command")?,
+            late: deep_contracts::optional(members, at, "late")?,
+            matched: deep_contracts::optional(members, at, "matched")?,
+            call: deep_contracts::optional(members, at, "call")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("paths".to_string(), self.paths.to_json()));
+        members.push(("command".to_string(), self.command.to_json()));
+        if let Some(value) = &self.late {
+            members.push(("late".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.matched {
+            members.push(("matched".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.call {
+            members.push(("call".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToolBeforeV5Data {
+    Shell(ToolBeforeV5DataShell),
+    Read(ToolBeforeV5DataRead),
+    Edit(ToolBeforeV5DataEdit),
+    Write(ToolBeforeV5DataWrite),
+    Search(ToolBeforeV5DataSearch),
+    Fetch(ToolBeforeV5DataFetch),
+    Mcp(ToolBeforeV5DataMcp),
+    Unknown(ToolBeforeV5DataUnknown),
+}
+
+impl Contract for ToolBeforeV5Data {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::tag(value, at, "kind")?.as_str() {
+            "\"shell\"" => Ok(Self::Shell(<ToolBeforeV5DataShell as Contract>::from_json(value, at)?)),
+            "\"read\"" => Ok(Self::Read(<ToolBeforeV5DataRead as Contract>::from_json(value, at)?)),
+            "\"edit\"" => Ok(Self::Edit(<ToolBeforeV5DataEdit as Contract>::from_json(value, at)?)),
+            "\"write\"" => Ok(Self::Write(<ToolBeforeV5DataWrite as Contract>::from_json(value, at)?)),
+            "\"search\"" => Ok(Self::Search(<ToolBeforeV5DataSearch as Contract>::from_json(value, at)?)),
+            "\"fetch\"" => Ok(Self::Fetch(<ToolBeforeV5DataFetch as Contract>::from_json(value, at)?)),
+            "\"mcp\"" => Ok(Self::Mcp(<ToolBeforeV5DataMcp as Contract>::from_json(value, at)?)),
+            "\"unknown\"" => Ok(Self::Unknown(<ToolBeforeV5DataUnknown as Contract>::from_json(value, at)?)),
+            other => Err(format!("{at}{}: {other} is not a listed tag", "/kind")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        match self {
+            Self::Shell(inner) => inner.to_json(),
+            Self::Read(inner) => inner.to_json(),
+            Self::Edit(inner) => inner.to_json(),
+            Self::Write(inner) => inner.to_json(),
+            Self::Search(inner) => inner.to_json(),
+            Self::Fetch(inner) => inner.to_json(),
+            Self::Mcp(inner) => inner.to_json(),
+            Self::Unknown(inner) => inner.to_json(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBeforeV5 {
+    pub v: ToolBeforeV5V,
+    pub id: String,
+    pub kind: ToolBeforeV5Kind,
+    pub subject: Option<String>,
+    pub writer: ToolBeforeV5Writer,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: ToolBeforeV5Data,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for ToolBeforeV5 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_2)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::optional(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.subject {
+            members.push(("subject".to_string(), value.to_json()));
+        }
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct ToolSpanV;
 
 impl Contract for ToolSpanV {
@@ -129985,6 +131102,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "mcp.tools_listed@2" => <McpToolsListedV2 as Contract>::from_json(&value, "")?.to_json(),
         "mcp.tools_listed@3" => <McpToolsListedV3 as Contract>::from_json(&value, "")?.to_json(),
         "mcp.tools_listed@4" => <McpToolsListedV4 as Contract>::from_json(&value, "")?.to_json(),
+        "mcp.tools_listed@5" => <McpToolsListedV5 as Contract>::from_json(&value, "")?.to_json(),
         "merge.dry_run@1" => <MergeDryRun as Contract>::from_json(&value, "")?.to_json(),
         "model.call@1" => <ModelCall as Contract>::from_json(&value, "")?.to_json(),
         "move.refused@1" => <MoveRefused as Contract>::from_json(&value, "")?.to_json(),
@@ -130123,6 +131241,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "tool.before@2" => <ToolBeforeV2 as Contract>::from_json(&value, "")?.to_json(),
         "tool.before@3" => <ToolBeforeV3 as Contract>::from_json(&value, "")?.to_json(),
         "tool.before@4" => <ToolBeforeV4 as Contract>::from_json(&value, "")?.to_json(),
+        "tool.before@5" => <ToolBeforeV5 as Contract>::from_json(&value, "")?.to_json(),
         "tool.span@1" => <ToolSpan as Contract>::from_json(&value, "")?.to_json(),
         "transcript.archived@1" => <TranscriptArchived as Contract>::from_json(&value, "")?.to_json(),
         "transcript.archived@2" => <TranscriptArchivedV2 as Contract>::from_json(&value, "")?.to_json(),

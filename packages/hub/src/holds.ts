@@ -28,6 +28,7 @@ import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const key = (v: unknown) => sha256Hex(canonicalize(v as JsonValue));
+const LISTED_FROM_FILES = ['local', 'project', 'user', 'plugin'];
 const UNLISTABLE: Record<string, string> = {
   claudeai: 'a connector from your Claude account',
   managed: 'a server your organization manages',
@@ -522,7 +523,7 @@ export class Holds {
         }
       }
       const ts = this.o.now();
-      await this.o.append(this.o.connection(session, agent), { v: 4, id: ulid(ts), kind: 'mcp.tools_listed', ts, data: { ...list, ...(held ? { held } : {}) } as unknown as JsonValue });
+      await this.o.append(this.o.connection(session, agent), { v: list.scope === 'plugin' ? 5 : 4, id: ulid(ts), kind: 'mcp.tools_listed', ts, data: { ...list, ...(held ? { held } : {}) } as unknown as JsonValue });
     }
   }
   /**
@@ -535,7 +536,7 @@ export class Holds {
     if (OWN_SERVERS.includes(server)) return undefined;
     const lists = await this.lists(server);
     const latest = lists.at(-1);
-    if (!latest) return source === undefined ? undefined : this.unlisted(meta, server, tool, source);
+    if (!latest) return source === undefined || LISTED_FROM_FILES.includes(source) ? undefined : this.unlisted(meta, server, tool, source);
     const listed = latest.tools.find((t) => t.name === tool);
     if (listed && await this.trusted(lists, listed, latest)) return undefined;
     if (this.o.plant === 'holds-synced-only' && latest.scope !== 'user') return undefined;
