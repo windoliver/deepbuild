@@ -59892,10 +59892,10 @@ pub struct AskRoutedV2V;
 
 impl Contract for AskRoutedV2V {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        deep_contracts::constant(value, at, "1").map(|()| Self)
+        deep_contracts::constant(value, at, "2").map(|()| Self)
     }
     fn to_json(&self) -> Value {
-        deep_contracts::parse("1").expect("a constant is JSON")
+        deep_contracts::parse("2").expect("a constant is JSON")
     }
 }
 

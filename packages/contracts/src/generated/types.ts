@@ -8172,7 +8172,7 @@ export interface AskRouted {
 
 /** ask.routed@2 */
 export interface AskRoutedV2 {
-  v: 1;
+  v: 2;
   id: string;
   kind: "ask.routed";
   subject: string;
