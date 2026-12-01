@@ -1,13 +1,12 @@
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseYaml } from './yaml.js';
 
 import { UsageTail } from '@deepbuild/readings';
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
-import { basename, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, join, resolve } from 'node:path';
 import { HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
 import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -60,7 +59,7 @@ import { GateRunner, type KeptRow } from './gate-runner.js';
 import { loopHoldFor, resolvePeerSender } from './peer-sender.js';
 import { Siblings } from './siblings.js';
 import { groupUnder } from './children.js';
-import { deepHook, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
+import { deepHook, installedRoot, real, repoOf, rootOf, runGuards, type Root } from './paths.js';
 import { OWNER, People, scopeOf } from './people.js';
 
 import type { WikiBuild } from './knowledge-port.js';
@@ -849,17 +848,7 @@ export class Core {
         || this.options.plant === 'scan-keeps-first-sample' ? { plant: this.options.plant } : {}),
       ...(this.options.leaseMs ? { lease_ms: this.options.leaseMs } : {}),
       ...(this.options.crash ? { crash: this.options.crash } : {}),
-      // No run, run-as-you included, writes the record, the agents' config folders or the Node the hub runs on;
-      // the sandbox profile itself keeps every project's agent hook and MCP files. The runner's jobs/ is left to
-      // each run's own grant: a job's checkout writes only its own folder.
-      guarded: [
-        { path: this.root.dir, except: [join(this.root.dir, 'jobs'), join(this.root.dir, 'checkouts'), join(this.root.dir, 'products', '.building'), join(this.root.dir, 'jobserver')] }, join(homedir(), '.claude'), join(homedir(), '.codex'), realpathSync(resolve(fileURLToPath(import.meta.url), '../../..')),
-        join(homedir(), 'Library', 'LaunchAgents'),
-        process.execPath, resolve(process.execPath, '../../lib/node_modules'),
-        ...[process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((p): p is string => !!p && isAbsolute(p)),
-        ...compose.guarded,
-      ],
-      unread: [join(this.root.dir, 'app', 'hub.token')],
+      ...runGuards(this.root, compose.guarded),
     });
     // The base-commit service (#31), its checkouts under the hub's root: opening removes what a crash left, whose
     // processes the supervisor has just reaped; no run writes the store, each only its own checkout.

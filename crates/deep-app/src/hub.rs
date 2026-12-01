@@ -43,8 +43,11 @@ pub fn token(socket: &Path) -> PathBuf {
     beside_or_installed(socket, &Path::new("app").join("hub.token"))
 }
 
-pub fn control_token(socket: &Path) -> PathBuf {
-    beside_or_installed(socket, Path::new("control.token"))
+pub fn control_token(socket: &Path) -> String {
+    std::fs::read_to_string(beside_or_installed(socket, Path::new("control.token")))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
 }
 
 fn beside_or_installed(socket: &Path, file: &Path) -> PathBuf {

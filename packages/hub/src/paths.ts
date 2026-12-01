@@ -142,6 +142,18 @@ export interface Root {
   kept: string;
   keeping: string;
 }
+export function runGuards(root: Root, composed: readonly string[]): { guarded: (string | { path: string; except: string[] })[]; unread: string[] } {
+  return {
+    guarded: [
+      { path: root.dir, except: [join(root.dir, 'jobs'), join(root.dir, 'checkouts'), join(root.dir, 'products', '.building'), join(root.dir, 'jobserver')] }, join(homedir(), '.claude'), join(homedir(), '.codex'), realpathSync(resolve(fileURLToPath(import.meta.url), '../../..')),
+      join(homedir(), 'Library', 'LaunchAgents'),
+      process.execPath, resolve(process.execPath, '../../lib/node_modules'),
+      ...[process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((p): p is string => !!p && isAbsolute(p)),
+      ...composed,
+    ],
+    unread: [root.appToken],
+  };
+}
 export function rootOf(dir: string): Root {
   const at = resolve(dir);
   return {
