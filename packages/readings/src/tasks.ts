@@ -5,14 +5,14 @@ import { countTexts } from './usage.js';
 type Channel = 'plan' | 'API key' | 'Bedrock' | 'Vertex' | 'not recorded';
 interface Tokens { input: number; output: number; cache_write: number; cache_read: number }
 interface Message { at: number; model: string; tokens: number }
-export interface UsageSession {
+interface UsageSession {
   session: string;
   agent: string;
   account: string | null;
   start: { route: Record<string, boolean>; billing: Record<string, boolean> } | null;
   transcripts: readonly string[];
 }
-export interface WindowReading { account: string; window: 'five_hour' | 'seven_day'; used_percent: number; resets_at: number; at: number }
+interface WindowReading { account: string; window: 'five_hour' | 'seven_day'; used_percent: number; resets_at: number; at: number }
 interface Counted { tokens: Tokens; turns: { turn: string; tokens: Tokens | 'not captured' }[]; cost: Cost; messages: Message[] }
 
 const FIVE_HOURS = 5 * 3_600_000;
