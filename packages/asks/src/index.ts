@@ -43,7 +43,7 @@ import { duration } from './duration.js';
 export { duration } from './duration.js';
 
 export { AskRefused, CANT_UNDO, cantUndo, HOLD_MS, HOLD_PLANTS } from './model.js';
-export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
+export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, HeldWindows, WindowReadings } from './model.js';
 export { subjectKey } from './decision-keys.js';
 
 export type { CardTarget, Target } from './targets.js';

@@ -141,6 +141,23 @@ function retriesFactsCase(claude) {
   return missing.length ? [[`the Claude Code facts' retries entry (claude-code.facts.json) lacks ${missing.join(', ')}`, fix]] : [];
 }
 
+function spentWindowFactsCase(claude) {
+  if (!claude) return [];
+  const entry = claude.stop?.cause?.spentWindow;
+  const fix = "Give adapters/claude-code.facts.json's stop cause its spentWindow entry: readBy, conformance, the errors at which the hub reads the account's windows, each one the payload maps to rate_limited, and the share, a whole percent from 1 to 100.";
+  if (!entry || typeof entry !== 'object') return [["the Claude Code facts (claude-code.facts.json) have no stop.cause.spentWindow, so no rate_limit stop reads as a spent plan window", fix]];
+  const missing = ['readBy', 'conformance', 'errors', 'share'].filter((field) => entry[field] === undefined).map((field) => `stop.cause.spentWindow.${field}`);
+  if (missing.length) return [[`the Claude Code facts' spentWindow entry (claude-code.facts.json) lacks ${missing.join(', ')}`, fix]];
+  const failures = [];
+  if (!Array.isArray(entry.errors) || !entry.errors.length) failures.push(["the Claude Code facts' spentWindow entry (claude-code.facts.json) names no error that reads the account's windows", fix]);
+  for (const error of Array.isArray(entry.errors) ? entry.errors : []) {
+    const cause = claude.stop.cause.payload?.values?.[error];
+    if (cause !== 'rate_limited') failures.push([`the Claude Code facts' spentWindow entry (claude-code.facts.json) reads the windows at ${error}, which the stop's payload maps to ${cause ?? 'nothing'}, not rate_limited`, fix]);
+  }
+  if (!Number.isInteger(entry.share) || entry.share < 1 || entry.share > 100) failures.push([`the Claude Code facts' spentWindow share (claude-code.facts.json) is ${JSON.stringify(entry.share)}, not a whole percent from 1 to 100`, fix]);
+  return failures;
+}
+
 /**
  * The adapter-facts case for an agent's rule-load entry (#1514): per version, the files it reads, which wins when two sit
  * together, its caps and how they are spent, its memory index's limits (lines and bytes), what stops a load and the
@@ -260,6 +277,7 @@ async function checkCommand(options) {
   failures.push(...modsFactsCase(facts['claude-code']?.facts));
   failures.push(...contextOutputFactsCase(facts['claude-code']?.facts));
   failures.push(...retriesFactsCase(facts['claude-code']?.facts));
+  failures.push(...spentWindowFactsCase(facts['claude-code']?.facts));
   failures.push(...ruleLoadFactsCase('claude-code.facts.json', 'Claude Code', facts['claude-code']?.facts), ...ruleLoadFactsCase('codex.facts.json', 'Codex', facts.codex?.facts));
   failures.push(...toolResultFactsCase('claude-code.facts.json', 'Claude Code', facts['claude-code']?.facts), ...toolResultFactsCase('codex.facts.json', 'Codex', facts.codex?.facts));
   failures.push(...handshakeFactsCase('claude-code.facts.json', facts['claude-code']?.facts), ...handshakeFactsCase('codex.facts.json', facts.codex?.facts));

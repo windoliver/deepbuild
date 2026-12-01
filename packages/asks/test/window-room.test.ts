@@ -45,7 +45,7 @@ beforeEach(async () => {
   now = T0;
   readingsHeld = undefined;
   record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
-  asks = await openAsks({ record, now: () => now, deliver: () => undefined, home: dir, windows: { read: (signature) => (signature === BLOCK ? readingsHeld : undefined) } });
+  asks = await openAsks({ record, now: () => now, deliver: () => undefined, home: dir, windows: { read: (signature) => (signature === BLOCK && readingsHeld ? { readings: readingsHeld, share: 95 } : undefined) } });
   await record.append(hook, { v: 1, id: ulid(now), kind: 'session.start', ts: now, seq: seq(now), data: { agent: 'claude-code', worktree: join(dir, 'w'), branch: 'main', thread: SESSION } });
 });
 afterEach(async () => {
