@@ -1,0 +1,180 @@
+Base: e6d581869963626899eac99735d2af216df3ab21
+Command: node scripts/throttle.mjs test -- npx vitest run tests/acceptance/3398/<file>, one file per call, for each .test.ts file
+Node: v24.22.0
+Date: 2026-12-01T14:16:36Z
+Load: { 19.12 26.79 24.17 }
+
+===== tests/acceptance/3398/habit.test.ts
+
+ RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-3398-habit-person
+
+ ❯ tests/acceptance/3398/habit.test.ts (1 test | 1 failed) 1092ms
+   ❯ #3398.fa6c9c2b a habit seen only in the first person's unshared sessions stays with that person (1)
+     × #3398.fa6c9c2b the habit from three of maya's unshared sessions is in her SessionStart marked inferred, not in bob's, and not on the project's page 987ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3398/habit.test.ts > #3398.fa6c9c2b a habit seen only in the first person's unshared sessions stays with that person > #3398.fa6c9c2b the habit from three of maya's unshared sessions is in her SessionStart marked inferred, not in bob's, and not on the project's page
+AssertionError: the claim "runs the unit tests before each commit", learned only from maya's unshared sessions, is in the second person's start slice (bob's SessionStart reply):
+SessionStart
+Your rules, which DeepBuild gives every agent (from your rule files, the rules you typed and your decisions):
+- runs the unit tests before each commit
+
+DeepBuild is watching this session. No checks are active in this repo yet. When you finish a piece of work, declare it with the deep_claim tool (say what you claim is done); the checks' results decide its verdict, never your own words about it.
+<tmp>/m/.deepbuild/tickers/a75e868bc8e547b296359b548065be59
+: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/3398/habit.test.ts:23:191
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  06:16:36
+   Duration  1.19s (tests 95%, import 3%, transform 2%)
+
+===== tests/acceptance/3398/sources.test.ts
+
+ RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-3398-habit-person
+
+ ❯ tests/acceptance/3398/sources.test.ts (3 tests | 1 failed) 3478ms
+   ❯ #3398.451493a5 a check result in the project's record makes a claim the project's; an agent's message in an unshared session does not (1)
+     × #3398.451493a5 the claim citing only an agent's message in bob's unshared session is off the project's page and out of maya's slice; citing a check result it is on the page 956ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3398/sources.test.ts > #3398.451493a5 a check result in the project's record makes a claim the project's; an agent's message in an unshared session does not > #3398.451493a5 the claim citing only an agent's message in bob's unshared session is off the project's page and out of maya's slice; citing a check result it is on the page
+AssertionError: the project's page <tmp>/m/.deepbuild/wiki/repos/shopc566806a.md took the claim "the migrations run before the api starts", whose only source is session:01M8RZDZG9BCRM32A9GAZ0TJBY#a1, an agent's message in bob's unshared session:
+# repos/shopc566806a
+
+- the migrations run before the api starts <!-- deep:claim {"id":"migrations-first","known":"inferred","proof":1,"sources":[{"at":"session:01M8RZDZG9BCRM32A9GAZ0TJBY#a1","quote":"the migrations run before the api starts","role":"assistant"}],"seen":"2026-12-01T14:16:40.204Z"} -->
+
+Of these 1 claims, 1 were inferred by an agent, 0 rest on outside content and 0 are drifted; none of it is a check result.
+: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/3398/sources.test.ts:42:207
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  06:16:38
+   Duration  3.58s (tests 98%, import 1%, transform 1%)
+
+===== tests/acceptance/3398/search.test.ts
+
+ RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-3398-habit-person
+
+ ❯ tests/acceptance/3398/search.test.ts (1 test | 1 failed) 1661ms
+   ❯ #3398.cf4aa563 the second person's search and list of claims hold nothing of the first person's claim (1)
+     × #3398.cf4aa563 from bob's session deep_search for the words of maya's claim returns nothing of it, and bob's list of claims doesn't hold it 1547ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3398/search.test.ts > #3398.cf4aa563 the second person's search and list of claims hold nothing of the first person's claim > #3398.cf4aa563 from bob's session deep_search for the words of maya's claim returns nothing of it, and bob's list of claims doesn't hold it
+AssertionError: bob's deep_search for the words of maya's claim "runs the unit tests before each commit" (wiki:repos/shopc566806a#unit-tests-first) returned it: expected [ { …(6) } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "known": "inferred",
++     "outside": false,
++     "proof": 1,
++     "quote": "runs the unit tests before each commit",
++     "source": "wiki:repos/shopc566806a#unit-tests-first",
++     "sources": [
++       {
++         "at": "session:01M8RZE2RQ1AA0ZBYSJG0517MT#r1",
++         "quote": "runs the unit tests before each commit",
++         "role": "user",
++       },
++     ],
++   },
++ ]
+
+ ❯ tests/acceptance/3398/search.test.ts:24:104
+     22|     const found = await bobSearch(w, 'unit tests before each commit');
+     23|     const hers = found.hits.filter((h) => JSON.stringify(h).includes(H…
+     24|     expect(hers, `bob's deep_search for the words of maya's claim "${H…
+       |                                                                                                        ^
+     25|     const control = await bobSearch(w, 'api PORT 4100');
+     26|     expect(control.raw.includes('PORT=4100'), `bob's deep_search finds…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  06:16:42
+   Duration  1.81s (tests 95%, import 3%, transform 2%)
+
+===== tests/acceptance/3398/moves.test.ts
+
+ RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-3398-habit-person
+
+ ❯ tests/acceptance/3398/moves.test.ts (1 test | 1 failed) 1400ms
+   ❯ #3398.a41a318b a claim of one person's becomes the project's by a learned change citing a check result, never by a count (1)
+     × #3398.a41a318b "the staging stack takes 20 minutes to warm" stays off the project's page while two people's unshared sessions hold it, and one learned change citing a check result puts it on the page and in both start slices 1287ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3398/moves.test.ts > #3398.a41a318b a claim of one person's becomes the project's by a learned change citing a check result, never by a count > #3398.a41a318b "the staging stack takes 20 minutes to warm" stays off the project's page while two people's unshared sessions hold it, and one learned change citing a check result puts it on the page and in both start slices
+AssertionError: the claim "the staging stack takes 20 minutes to warm" moved to the project's page <tmp>/m/.deepbuild/wiki/repos/shopc566806a.md once two people's unshared sessions (01M8RZE5461AA0ZBYSJG0517MT, 01M8RZE549BCRM32A9GAZ0TJBY) held it:
+# repos/shopc566806a
+
+- the staging stack takes 20 minutes to warm <!-- deep:claim {"id":"staging-warm","known":"you","proof":2,"sources":[{"at":"session:01M8RZE5461AA0ZBYSJG0517MT#m1","quote":"the staging stack takes 20 minutes to warm","role":"user"},{"at":"session:01M8RZE549BCRM32A9GAZ0TJBY#m1","quote":"the staging stack takes 20 minutes to warm","role":"user"}],"seen":"2026-12-01T14:16:45.964Z"} -->
+
+Of these 1 claims, 0 were inferred by an agent, 0 rest on outside content and 0 are drifted; none of it is a check result.
+: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/3398/moves.test.ts:17:187
+     15|       await s.learn({ id: 'staging-warm', text: WARM, sources: session…
+     16|     });
+     17|     expect(pageText(w).includes(WARM), `the claim "${WARM}" moved to t…
+       |                                                                                                                                                                                           ^
+     18|
+     19|     let check = '';
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  06:16:44
+   Duration  1.54s (tests 95%, import 3%, transform 2%)
+
+===== tests/acceptance/3398/one-person.test.ts
+
+ RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-3398-habit-person
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  06:16:47
+   Duration  785ms (tests 98%, setup 1%)
+
