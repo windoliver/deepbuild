@@ -175,10 +175,7 @@ export class HubControl {
       case 'session.note': return this.options.delivery().note(params, personOf(context.role));
       case 'test.send_back': return this.options.delivery().sendBack(params);
       case 'test.verdict': return this.options.judging().testVerdict(params);
-      case 'telemetry.start': {
-        if (context.role === 'network') throw refuse('role', '/method', "Only this machine's CLI asks the hub for its OTLP receiver.", method);
-        return this.options.telemetry();
-      }
+      case 'telemetry.start': return this.options.telemetry();
       case 'test.clock': return this.options.schedule.testClock(params);
       case 'events.read': return this.options.services.log.read(params, this.options.state().seenBy(context.role));
       // A session's page reads a window of it, older ones by page (#1576).
