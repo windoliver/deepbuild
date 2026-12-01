@@ -121,10 +121,23 @@ pub struct RowsRequest<'a> {
 /// end, class, targets, …}`, its times in seconds from the list's start.
 pub type CueRows = fn(&RowsRequest<'_>) -> Result<Vec<Map<String, Value>>, Refusal>;
 
+pub type ParamAt = fn(&Value, &str, &str, &[i64]) -> Result<Vec<f64>, String>;
+
+#[derive(Clone, Debug, Default)]
+pub struct RuleReads {
+    pub cue_rows: Vec<CueRows>,
+    pub param_at: Vec<ParamAt>,
+}
+
 impl Registrar {
     /// Reads a cue list's times for the core's rules over it (#142).
     pub fn cue_rows(&mut self, rows: CueRows) -> &mut Self {
-        self.cue_rows.push(rows);
+        self.rule_reads.cue_rows.push(rows);
+        self
+    }
+
+    pub fn param_at(&mut self, read: ParamAt) -> &mut Self {
+        self.rule_reads.param_at.push(read);
         self
     }
 
@@ -299,7 +312,17 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
     if let Some(Value::Object(items)) = out.get_mut("items") {
         for e in expansions {
-            items.shift_remove(&e.instance);
+            let hangs = |d: &Value| d.get("parent").and_then(Value::as_str) == Some(&e.instance);
+            let carries = e.derived.values().any(hangs);
+            match items.get_mut(&e.instance).and_then(Value::as_object_mut) {
+                Some(instance) if carries => {
+                    instance.insert("kind".into(), json!("group@1"));
+                    instance.shift_remove("params");
+                }
+                _ => {
+                    items.shift_remove(&e.instance);
+                }
+            }
             for (id, item) in &e.derived {
                 items.insert(id.clone(), item.clone());
             }

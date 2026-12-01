@@ -43,15 +43,22 @@ fn tour_of(form: &Value) -> Option<Tour> {
 /// `form` with its tour's entries as its track, when it carries no track of its own: the
 /// entries the tour writes where no one gives input, to the end of the document's span.
 pub(crate) fn inline(form: &mut Value) {
-    let span = form.pointer("/transport/span");
-    let span = span.and_then(|s| deep_canvas_media::doc::time(form, Some(s)));
-    let (Some(tour), Some(span), None) = (tour_of(form), span, form.get("track")) else {
+    if form.get("track").is_some() {
         return;
-    };
-    let entries: Vec<Value> = tour.entries(span).iter().map(Entry::to_json).collect();
+    }
+    let entries = entries(form);
     if !entries.is_empty() {
         form["track"] = Value::Array(entries);
     }
+}
+
+pub(crate) fn entries(form: &Value) -> Vec<Value> {
+    let span = form.pointer("/transport/span");
+    let span = span.and_then(|s| deep_canvas_media::doc::time(form, Some(s)));
+    let (Some(tour), Some(span)) = (tour_of(form), span) else {
+        return Vec::new();
+    };
+    tour.entries(span).iter().map(Entry::to_json).collect()
 }
 
 /// What the pointer reads of a played form's layout: each control's hit box where the frame

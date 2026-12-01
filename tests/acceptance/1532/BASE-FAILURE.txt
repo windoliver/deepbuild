@@ -1,0 +1,97 @@
+Base commit: 0f0029f3a776505c26dc7d245954f28e52e0d499 (Merge pull request #3785 from windoliver/claude/issue-1813-agent-lines)
+Built first: npm ci; npm run build --workspaces; cargo build --locked -p deep-hook (the hub starts only with a built deep-hook under target/)
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1532 --no-file-parallelism
+Date: 2026-11-29  Machine: Linux aarch64 (Ubuntu under WSL2), 20 cores, 1-minute load about 1
+Node: v24.22.0  vitest 5.0.5
+Result: Test Files 6 failed (6); Tests 13 failed | 3 passed (16). Duration 31.37s.
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/1532/tsconfig.json reports no error at the base: the suite adds no name to a public entry.
+
+Every failure is an assertion of this suite (AssertionError), none a typo, an import error or a timeout.
+Before each failing assertion the hub started, every hook line was acknowledged and answered, and every status line
+reading was taken (windows.report answered reported). The stops AC3 and AC4 read back were recorded as verified.
+
+Passed at the base (3), as their criterion says they may ("as today"); README, Base result:
+  PASS  AC3 #1532.c680810b a rate_limit stop with the reading at 40% gets its one automatic continue, as today
+  PASS  AC3 #1532.c680810b an overloaded stop with the reading at 100% gets its one automatic continue, as today
+  PASS  AC3 #1532.c680810b a rate_limit stop with the reading at 94%, a point under the share as drafted, gets its one automatic continue
+
+Failed at the base (13), each with its first failing assertion:
+
+  FAIL  again.test.ts > AC8 #1532.a68458db a session that hits rate_limit again on its resume opens a new wait and gets no second resume for the same reset
+    AssertionError: a Claude Code session stopped with error rate_limit while its 5-hour reading is 100% used and
+    resets in 2 h: one task opens, but there is no open task in your inbox: expected [] to have a length of 1 but
+    got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  again.test.ts > AC8 #1532.a68458db a session that hits rate_limit again on its resume, with no reading newer than the one whose reset has passed, gets no second resume for that reset
+    AssertionError: a Claude Code session stopped with error rate_limit while its 5-hour reading is 100% used and
+    resets in 2 h: one task opens, but there is no open task in your inbox: expected [] to have a length of 1 but
+    got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  continues.test.ts > AC3 #1532.c680810b a hub that reads every limit stop with a reading as a spent window (DEEP_HUB_PLANT=every-limit-spent) fails at 40% and on overloaded, each for its missing continue
+    AssertionError: the hub plants no wrong program every-limit-spent (DEEP_HUB_PLANT, listed in
+    packages/hub/src/plant.ts): Error: DEEP_HUB_PLANT=every-limit-spent names no planted program
+    at tests/acceptance/1532/world.ts:77:12
+
+  FAIL  continues.test.ts > AC4 #1532.f5312a0a a rate_limit stop on an account with no reading stays rate_limited, and its page says the window is unknown, never spent
+    AssertionError: session 823abb8b-e45d-41c6-81b8-b3afcc0d07ef's page says the window is unknown; of its stop, the
+    page says ["page.5.data.cause: rate_limited","page.6.data.because: transient","page.7.data.cause:
+    stuck","row.why: blocked on something only you or a service can clear (rate limited or
+    overloaded)","row.flag.text: a usage limit stopped it; the limit names no time it resets","row.flag.since:
+    1796024769380","row.flag.fix: Prompt it again once the limit resets.","row.flag.code:
+    interrupted","row.detail.why: blocked on something only you or a service can clear (rate limited or
+    overloaded)"]: expected [] to not deeply equal []
+    at tests/acceptance/1532/continues.test.ts:46:155
+
+  FAIL  early.test.ts > AC7 #1532.ff762e0a a reading at 30% used, with a later reset time, that arrives an hour before the recorded reset closes the task and resumes the sessions within 60 s
+    AssertionError: 2 Claude Code sessions on one account stopped with error rate_limit while its 5-hour reading is
+    100% used and resets in 2 h: one task opens, but there is no open task in your inbox: expected [] to have a
+    length of 1 but got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  held.test.ts > AC6 #1532.b318ffbe a slow-lane FAIL that lands during the wait stays on the session's page and goes with the resume, and no turn starts before the reset
+    AssertionError: a Claude Code session with a claim stopped with error rate_limit while its 5-hour reading is
+    100% used and resets in 2 h: one task opens, but there is no open task in your inbox: expected [] to have a
+    length of 1 but got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  waits.test.ts > AC1 #1532.c4b26fde five Claude Code sessions on one account stop with error rate_limit while its 5-hour reading is 100% used and resets in 2 h: one task opens, no continue is recorded, and all five resume within 60 s of the reset
+    AssertionError: 5 Claude Code sessions on one account stopped with error rate_limit while the account's 5-hour
+    reading is 100% used and resets in 2 h: one task opens, but there is no open task in your inbox: expected [] to
+    have a length of 1 but got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  waits.test.ts > AC1 #1532.c4b26fde a hub that continues one of the five before the reset (DEEP_HUB_PLANT=continues-before-reset) fails, naming the session
+    AssertionError: the hub plants no wrong program continues-before-reset (DEEP_HUB_PLANT, listed in
+    packages/hub/src/plant.ts): Error: DEEP_HUB_PLANT=continues-before-reset names no planted program
+    at tests/acceptance/1532/world.ts:77:12
+
+  FAIL  waits.test.ts > AC2 #1532.36eaa405 the same stop with the last reading at 97%, since the request that crossed the limit never reported, also waits for the reset
+    AssertionError: a Claude Code session stopped with error rate_limit while the account's 5-hour reading is 97%
+    used and resets in 2 h: one task opens, but there is no open task in your inbox: expected [] to have a length of
+    1 but got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  waits.test.ts > AC2 #1532.36eaa405 the same stop with the last reading at 95%, the share as drafted, also waits for the reset
+    AssertionError: a Claude Code session stopped with error rate_limit while the account's 5-hour reading is 95%
+    used and resets in 2 h: one task opens, but there is no open task in your inbox: expected [] to have a length of
+    1 but got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  weekly.test.ts > AC5 #1532.7fe3432c with the weekly window at 100% and the 5-hour window at 20%, the sessions resume at the weekly reset
+    AssertionError: 2 Claude Code sessions stopped with error rate_limit with the weekly window at 100% and the
+    5-hour window at 20%: one task opens, but there is no open task in your inbox: expected [] to have a length of 1
+    but got +0
+    at tests/acceptance/1532/judge.ts:47:108
+
+  FAIL  weekly.test.ts > AC5 #1532.7fe3432c a hub that resumes at the 5-hour reset (DEEP_HUB_PLANT=resumes-at-five-hour-reset) fails, naming the window
+    AssertionError: the hub plants no wrong program resumes-at-five-hour-reset (DEEP_HUB_PLANT, listed in
+    packages/hub/src/plant.ts): Error: DEEP_HUB_PLANT=resumes-at-five-hour-reset names no planted program
+    at tests/acceptance/1532/world.ts:77:12
+
+  FAIL  weekly.test.ts > AC5 #1532.7fe3432c with the 5-hour window at 100% and the weekly window at 96%, two windows past the share, the later reset wins
+    AssertionError: 1 Claude Code session stopped with error rate_limit with the weekly window at 96% and the 5-hour
+    window at 100%: one task opens, but there is no open task in your inbox: expected [] to have a length of 1 but
+    got +0
+    at tests/acceptance/1532/judge.ts:47:108

@@ -192,6 +192,9 @@ pub fn install(
                         Ok(pack) => {
                             let (rows, mut issues) = host.vet(&manifest, &pack, sealed);
                             issues.extend(kind_meshes(&pack, sealed, evidence));
+                            if issues.is_empty() {
+                                issues.extend(host.kit_builds(&manifest, &pack, sealed, packs));
+                            }
                             layouts = rows;
                             let ours = pack.id.text();
                             if issues.is_empty() {
@@ -551,6 +554,7 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
         orphan_drops: scenario.planted == Some(Planted::OrphanLoadDropsBrokenOut),
         orphan_hands_id: scenario.planted == Some(Planted::OrphanLoadHandsIdToExpansion),
         rules_twice: scenario.planted == Some(Planted::RulesEvaluatedTwice),
+        reads_authored: scenario.planted == Some(Planted::KindRulesReadsAuthored),
         kit_defaults_only: scenario.planted == Some(Planted::KitDefaultsOnly),
         migration_first_fault: scenario.planted == Some(Planted::MigrationFirstFault),
         migrate_one_major: scenario.planted == Some(Planted::MigrationOneMajor),

@@ -1,0 +1,13 @@
+{
+  "vendor/symphonia-codec-vorbis/src/lib.rs": [
+    {
+      "find": [
+        "// Symphonia"
+      ],
+      "wrong": [
+        "// Symphonia",
+        "// unmarked 3673"
+      ]
+    }
+  ]
+}

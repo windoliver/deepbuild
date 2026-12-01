@@ -23,6 +23,7 @@ use crate::interval::Iv;
 use crate::registry::Sealed;
 
 pub(super) mod migrate;
+mod values;
 pub use migrate::{at_load, loaded, store_migrations};
 
 /// A pack kind as its pack declares it, with its kit's result once the pack check ran it.
@@ -66,15 +67,28 @@ pub struct PackKind {
 const ENVELOPE: [&str; 4] = ["tempo_map", "transport", "profile", "size"];
 
 /// An example document's envelope fields, as [`ENVELOPE`] lists them.
-fn envelope_of(assets: &[Value], sha: &str) -> Map<String, Value> {
+fn envelope_of(assets: &[Value], sha: &str, kind: &str) -> Map<String, Value> {
     let Some((doc, _)) = asset_doc(assets, sha) else {
         return Map::new();
     };
-    ENVELOPE
+    let mut held: Map<String, Value> = ENVELOPE
         .iter()
         .filter_map(|k| member(&doc, k).map(|v| (k.to_string(), v.clone())))
-        .collect()
+        .collect();
+    let beside: Map<String, Value> = member(&doc, "items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, item)| super::kind_text(item) != Some(kind))
+        .map(|(id, item)| (id.clone(), item.clone()))
+        .collect();
+    if !beside.is_empty() {
+        held.insert(BESIDE.into(), Value::Object(beside));
+    }
+    held
 }
+
+const BESIDE: &str = "items";
 
 /// `feature.response {ablate, measure, band}` (#1399): removing the recipe's step `ablate` must
 /// move `measure`, the items an instance expands into, by an amount within `band`, inclusive.
@@ -232,7 +246,7 @@ pub(super) fn check_kinds(
             Some(list) => super::packs::read_rule_list(
                 &id.name,
                 list,
-                &recipe.inputs,
+                (&recipe.inputs, Some(recipe)),
                 sealed,
                 &format!("{path}/rules"),
                 true,
@@ -259,7 +273,7 @@ pub(super) fn check_kinds(
             match read(sha, format!("{path}/examples/{i}")) {
                 Some((p, text)) => {
                     texts.insert(sha.to_string(), text);
-                    envelopes.push((p.clone(), envelope_of(assets, sha)));
+                    envelopes.push((p.clone(), envelope_of(assets, sha, name)));
                     examples.push((sha.to_string(), p));
                 }
                 None => ok = false,
@@ -277,7 +291,7 @@ pub(super) fn check_kinds(
                 .unwrap_or_default();
             match read(sha, format!("{path}/twins/{i}")) {
                 Some((p, _)) => {
-                    envelopes.push((p.clone(), envelope_of(assets, sha)));
+                    envelopes.push((p.clone(), envelope_of(assets, sha, name)));
                     twins.push((sha.to_string(), p, expect.to_string()));
                 }
                 None => ok = false,
@@ -379,8 +393,11 @@ fn asset_doc(assets: &[Value], sha: &str) -> Option<(Value, Vec<u8>)> {
 /// whose `params` are the example's.
 fn example_params(assets: &[Value], sha: &str, kind: &str) -> Option<(Map<String, Value>, String)> {
     let (doc, bytes) = asset_doc(assets, sha)?;
-    let mut items = member(&doc, "items")?.as_object()?.values();
-    let item = items.next().filter(|i| super::kind_text(i) == Some(kind))?;
+    let mut items = member(&doc, "items")?
+        .as_object()?
+        .values()
+        .filter(|i| super::kind_text(i) == Some(kind));
+    let item = items.next()?;
     if items.next().is_some() {
         return None;
     }
@@ -413,32 +430,15 @@ pub fn kind_rules(
     if expansions.is_empty() {
         return run;
     }
-    // The instance params a channel or a driver moves: only those are read at a time.
-    let mut driven: BTreeSet<String> = BTreeSet::new();
-    for section in ["channels", "drivers"] {
-        for c in member(doc, section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flat_map(|m| m.values())
-        {
-            if let Some(rest) = member(c, "target")
-                .and_then(Value::as_str)
-                .and_then(|t| t.strip_prefix("items/"))
-            {
-                if let Some((id, _)) = rest.split_once("/params") {
-                    driven.insert(id.to_string());
-                }
-            }
-        }
-    }
-    // Each expanded instance, with the instances its recipe nests, their params filled.
+    let driven = values::moved(doc);
     let instances = expansions.iter().flat_map(|e| {
         items
             .get_key_value(&e.instance)
             .into_iter()
             .chain(e.derived.iter())
+            .map(move |(id, item)| (e, id, item))
     });
-    for (id, item) in instances {
+    for (e, id, item) in instances {
         let Some(kind) = super::kind_text(item) else {
             continue;
         };
@@ -478,17 +478,31 @@ pub fn kind_rules(
                 );
                 continue;
             }
-            let moved = driven.contains(id);
-            let failed: Result<Option<Option<i64>>, &'static str> = match &rule.at {
-                At::Rest => Ok((!rule.holds(params)).then_some(None)),
-                // Params nothing moves read the same at every time: one evaluation decides them.
-                At::Times(times) if !moved => {
-                    Ok((!rule.holds(params)).then(|| times.first().copied()))
+            let at = values::Instance {
+                id,
+                recipe,
+                params,
+                derived: &e.derived,
+                broken: &e.broken_out,
+                items,
+                frame: resolved.frame,
+            };
+            let moved = driven.get(id.as_str()).filter(|_| !planted.reads_authored);
+            let above = *id != e.instance && driven.contains_key(&e.instance);
+            let below = values::reads_derived(rule) && values::below(&driven, id, &e.channels);
+            let unread = above || below || (moved.is_some() && values::reads_derived(rule));
+            let failed: Result<Option<(Option<i64>, values::Broke)>, &'static str> = match &rule.at
+            {
+                At::Rest => values::first_break(&at, rule, &[]).map(|b| b.map(|n| (None, n))),
+                At::Times(_) if unread => Err("not_run"),
+                At::Times(times) if moved.is_none() => values::first_break(&at, rule, &[])
+                    .map(|b| b.map(|n| (times.first().copied(), n))),
+                At::Times(times) => {
+                    let params = moved.into_iter().flatten().cloned().collect();
+                    values::first_time(doc, (&at, rule), (&params, times), sealed)
+                        .map(|t| t.map(|t| (Some(t), None)))
                 }
-                // A param a channel or a driver moves has its value at a time only in a frame,
-                // which this check doesn't evaluate: it is never passed.
-                At::Times(_) => Err("not_run"),
-                At::Sweep if moved => Err("sweep_unbounded"),
+                At::Sweep if moved.is_some() || unread => Err("sweep_unbounded"),
                 At::Sweep => {
                     let vars: Vec<Iv> = rule
                         .expr
@@ -500,7 +514,7 @@ pub fn kind_rules(
                     if b.lo > 0.0 || b.hi < 0.0 {
                         Ok(None)
                     } else if b.lo == 0.0 && b.hi == 0.0 {
-                        Ok(Some(None))
+                        Ok(Some((None, None)))
                     } else {
                         Err("sweep_unbounded")
                     }
@@ -509,20 +523,33 @@ pub fn kind_rules(
             let path = format!("items/{id}/params");
             match failed {
                 Ok(None) => {}
-                Ok(Some(t)) => {
+                Ok(Some((t, broke))) => {
                     let mut actual =
                         json!({"rule": rule.code, "expr": rule.expr.text, "pack": pack_id});
                     if let Some(t) = t {
                         actual["t"] = json!(t);
                     }
+                    for (name, what) in values::named(&at, rule) {
+                        actual[name.as_str()] = what;
+                    }
+                    let (path, by) = match &broke {
+                        Some((d, field)) => (format!("items/{d}/params/{field}"), d.as_str()),
+                        None => (path, id.as_str()),
+                    };
                     let mut issue = Issue::error(
                         super::packs::KIND_RULE,
-                        id,
+                        by,
                         path,
                         actual,
                         &format!("the instance breaks {}'s rule `{}`", recipe.id, rule.code),
                     );
-                    issue.severity = "warning";
+                    if let Some((d, _)) = broke {
+                        issue.actual["item"] = json!(d);
+                        issue.ids.push(id.clone());
+                    }
+                    if !rule.refuses {
+                        issue.severity = "warning";
+                    }
                     issue.fix = rule.fix.clone();
                     run.issues.push(issue);
                 }
@@ -574,7 +601,7 @@ fn over_rule(
         .sealed
         .modules
         .iter()
-        .flat_map(|m| m.shapes.cue_rows.iter());
+        .flat_map(|m| m.shapes.rule_reads.cue_rows.iter());
     let Some(read) = hooks.into_iter().next() else {
         run.issues.push(refuse(
             "not_run",
@@ -785,6 +812,7 @@ type KitResult = (Value, Value, BTreeSet<String>);
 struct Run {
     errors: Vec<Value>,
     rules: Vec<String>,
+    unread: Vec<String>,
     over: Option<Value>,
     bytes: Vec<u8>,
     /// The evaluated frame: the items the instance expands into (#1399).
@@ -819,8 +847,15 @@ fn kit_doc(
     });
     // An example's own envelope: its tempo map and clock, as it was written (#142).
     if let Some((_, env)) = kind.envelopes.iter().find(|(p, _)| p == params) {
-        for (k, v) in env {
+        for (k, v) in env.iter().filter(|(k, _)| k.as_str() != BESIDE) {
             doc[k.as_str()] = v.clone();
+        }
+        let beside = env.get(BESIDE).and_then(Value::as_object);
+        for (id, item) in beside.into_iter().flatten() {
+            let mut item = item.clone();
+            item["id"] = json!(id);
+            item["layer"] = json!("main");
+            doc["items"][id.as_str()] = item;
         }
     }
     doc
@@ -836,13 +871,24 @@ fn kit_check(
 ) -> Run {
     let checked = super::check_packed(&kit_doc(pack, kind, Some(instance), params), sealed, packs);
     let e = crate::cost::estimate(&checked.lowered, sealed, &sealed.costs);
+    let stands_beside = kind
+        .envelopes
+        .iter()
+        .any(|(p, env)| p == params && env.contains_key(BESIDE));
+    let around = stands_beside
+        .then(|| super::check_packed(&kit_doc(pack, kind, None, params), sealed, packs).lowered);
+    let beside_cost = around
+        .as_ref()
+        .map(|a| crate::cost::estimate(a, sealed, &sealed.costs));
+    let base = beside_cost.as_ref().unwrap_or(base);
+    let beside = around.as_ref().and_then(|a| a.get("items")?.as_object());
     let derived: Vec<&Value> = checked
         .lowered
         .get("items")
         .and_then(Value::as_object)
         .into_iter()
         .flat_map(|m| m.iter())
-        .filter(|(k, _)| k.as_str() != instance)
+        .filter(|(k, _)| k.as_str() != instance && !beside.is_some_and(|b| b.contains_key(*k)))
         .map(|(_, v)| v)
         .collect();
     Run {
@@ -861,6 +907,17 @@ fn kit_check(
             .issues
             .iter()
             .filter(|i| i.code == super::packs::KIND_RULE)
+            .filter_map(|i| {
+                i.actual
+                    .get("rule")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+            .collect(),
+        unread: checked
+            .issues
+            .iter()
+            .filter(|i| matches!(i.code, "not_run" | "sweep_unbounded"))
             .filter_map(|i| {
                 i.actual
                     .get("rule")
@@ -906,7 +963,10 @@ fn kit_one(
         kit_check((pack, kind), instance, params, (sealed, packs), &base)
     };
     // defaults: the kind at its defaults, each example and each twin, valid.
-    let defaults = check("kit", &Map::new());
+    let required = recipe.inputs.values().any(|i| i.default.is_null());
+    let first = kind.examples.first().filter(|_| required);
+    let at_defaults = first.map_or_else(Map::new, |(_, p)| p.clone());
+    let defaults = check("kit", &at_defaults);
     let cases = std::iter::once(("defaults".to_string(), Map::new(), defaults.errors.clone()))
         .chain(
             kind.examples
@@ -1030,7 +1090,17 @@ fn kit_one(
     // A recipe-level rule's twin is the recipe's own, which its pack check already ran (#490).
     let mut clean = Vec::new();
     for (sha, p) in &kind.examples {
-        let raised = check("kit", p).rules;
+        let run = check("kit", p);
+        if let Some(rule) = run.unread.first() {
+            return Err(kit_fail(
+                name,
+                "rules",
+                "not_run",
+                json!({"example": sha, "rule": rule}),
+                &format!("clean example `{sha}` leaves rule `{rule}` unread"),
+            ));
+        }
+        let raised = run.rules;
         if let Some(rule) = raised.first() {
             return Err(kit_fail(
                 name,

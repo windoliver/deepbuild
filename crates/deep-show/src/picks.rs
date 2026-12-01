@@ -164,13 +164,14 @@ pub struct LogicCall {
     pub open: Option<i64>,
     /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
     pub web: Option<Option<Value>>,
+    pub prompts: Map<String, Value>,
 }
 
 pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
     let check = match c.get("check") {
         None => None,
         Some(v) => Some(
-            ["logic.determinism", "logic.tuning"]
+            ["logic.determinism", "logic.tuning", "prompt.agree"]
                 .into_iter()
                 .find(|k| v.as_str() == Some(*k))?,
         ),
@@ -219,6 +220,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
             _ => None,
         },
         web,
+        prompts: crate::optional(c.get("prompts"), |p| p.as_object().cloned())?.unwrap_or_default(),
     })
 }
 
@@ -398,7 +400,7 @@ pub(crate) fn arrays_of(world: &World, piece: &Piece) -> Map<String, Value> {
 }
 
 /// Whether a logic item of `form` reads control `c`.
-fn read_by_logic(form: &Value, c: &str) -> bool {
+pub(crate) fn read_by_logic(form: &Value, c: &str) -> bool {
     let items = form.get("items").and_then(Value::as_object);
     items.into_iter().flatten().any(|(_, i)| {
         i.pointer("/params/reads")
@@ -599,16 +601,18 @@ impl Hub<'_> {
 
     /// The document's logic baked again on its track, as an export bakes it, so the live
     /// session draws what its rules make of the track; then shown at `t`.
-    pub(crate) fn rebake(&mut self, doc: &str, t: i64) {
+    pub(crate) fn rebake(&mut self, doc: &str, t: i64) -> bool {
         let Some(mut form) = self.forms.get(doc).cloned() else {
-            return;
+            return false;
         };
         let track = self.track_json(doc);
-        if self.inline_occurrences(&mut form, &track).is_ok() {
+        let baked = self.inline_occurrences(&mut form, &track).is_ok();
+        if baked {
             let _ = self.column_view(&mut form, 0);
             self.forms.insert(doc.to_string(), form);
             self.replay(doc, t);
         }
+        baked
     }
 
     /// The roving focus on the stop the scope holds: a pick control with `focus` enters at its
@@ -832,6 +836,7 @@ impl Hub<'_> {
         let mut form = self.played_form(doc)?;
         let before = form.clone();
         self.viewer_into(panel, &mut form);
+        self.lens_into(panel, &mut form, t);
         // #548: the live frame's logic previews, of the state at `t`.
         self.preview_into(doc, panel, t, &mut form);
         if form == before {
@@ -892,6 +897,11 @@ impl Hub<'_> {
         };
         let held = l.track.clone().unwrap_or_else(|| self.track_json(&l.doc));
         let read = l.track.clone().unwrap_or_else(|| self.track_read(&l.doc));
+        let derives = l.track.is_some() && crate::physics::derives_inputs(&form);
+        let form = match derives.then(|| self.baked_on(&form, &read)).flatten() {
+            Some(baked) => baked,
+            None => form,
+        };
         let piece = match self.logic_piece(&form, &read) {
             Ok(Some(p)) => Rc::new(p),
             Ok(None) => return json!({"code": "no_logic"}),
@@ -904,6 +914,8 @@ impl Hub<'_> {
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         };
         entries.extend(readings.iter().filter_map(Entry::parse));
+        let rows = deep_play::worlds::rows_read_by_logic(&form);
+        entries.extend(rows.iter().filter_map(Entry::parse));
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
                 crate::physics::Planted::ResultsAfterCheckpoint,
@@ -949,6 +961,10 @@ impl Hub<'_> {
         if let Some(dir) = &l.saves_dir {
             let kept = world.held.take().unwrap_or_default();
             out["saves"] = self.write_saves(dir, &l.doc, &piece, kept, &baked, &readings, &read);
+            out["profiles"] = crate::input::actions::profiles(dir, &mut world);
+        }
+        if l.check == Some("prompt.agree") {
+            out["check"] = self.prompts_agree(&l.doc, &form, &held, &l.prompts, (l.steps, len));
         }
         if !l.seeks.is_empty() {
             let mut seeks = Vec::new();

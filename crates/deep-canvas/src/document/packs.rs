@@ -25,7 +25,7 @@ use crate::expr::MAX_NEST;
 use crate::ops;
 use crate::registry::{self, Range, Sealed, Semver};
 use crate::schedule::{canonical, Hasher};
-pub(super) use inputs::input_fault;
+pub(super) use inputs::{input_fault, named};
 pub(super) use moved::{moved_notice, moved_to, removals, removed};
 use parser::Parser;
 
@@ -41,7 +41,9 @@ mod parts;
 mod place;
 mod refused;
 pub mod retired;
+mod rules;
 mod tokens;
+pub(super) use rules::read_rule_list;
 
 /// The most derived items one repeat makes (Recipe: cost).
 pub const MAX_REPEAT: u64 = 1024;
@@ -92,6 +94,7 @@ pub struct Planted {
     pub counts_after_expanding: bool,
     /// #1857: a nested recipe step copies the document's items for each nested instance.
     pub copies_items_per_nested: bool,
+    pub reads_authored: bool,
 }
 
 /// A planted expander's walk over an instance's inputs (#202).
@@ -151,6 +154,7 @@ pub struct Input {
     pub default: Value,
     pub min: Option<f64>,
     pub max: Option<f64>,
+    pub soft: (Option<f64>, Option<f64>),
     pub options: Vec<String>,
 }
 
@@ -206,6 +210,7 @@ pub struct Recipe {
     pub minor: u64,
     pub inputs: BTreeMap<String, Input>,
     pub lets: Vec<(String, Template)>,
+    pub values: Vec<(String, Template)>,
     pub steps: Vec<Step>,
     /// Its channels, each targeting a step (`step:<id>/<field>…`), written into the document
     /// with derived targets when it expands (#420).
@@ -229,6 +234,8 @@ pub struct KindRule {
     /// expression read once per cue (`cue`), or once per pair (`cue` and an earlier `other`)
     /// when it reads `other`, after the list's times resolve.
     pub over: Option<(String, Template)>,
+    pub refuses: bool,
+    pub names: Vec<(String, Template)>,
 }
 
 /// When a kind rule reads its instance (Pack: kind rules): at rest, at each of its times in
@@ -956,8 +963,10 @@ fn check_recipe(
                     default: spec.get("default").cloned().unwrap_or(Value::Null),
                     min: num("min"),
                     max: num("max"),
+                    soft: (num("soft_min"), num("soft_max")),
                     options,
                 };
+                issues.extend(inputs::soft_faults(&input, &format!("{path}/{at}")));
                 if let Some(what) = input_fault(&input, &input.default) {
                     if !input.default.is_null() {
                         issues.push(bad(&format!("{at}/default"), input.default.clone(), &what));
@@ -1260,6 +1269,7 @@ fn check_recipe(
         }
         Some(other) => issues.push(bad("channels", other.clone(), "not an object")),
     }
+    let values = inputs::values(fields, (&inputs, &lets), path, &mut issues);
     let rules = read_rules(pack, fields, &inputs, sealed, path, &mut issues);
     let refuses = refused::read(fields, &inputs, path, &mut issues);
     if !issues.is_empty() {
@@ -1271,6 +1281,7 @@ fn check_recipe(
         minor,
         inputs,
         lets,
+        values,
         steps,
         channels,
         rules,
@@ -1297,7 +1308,7 @@ fn read_rules(
         Some(list) => read_rule_list(
             pack,
             list,
-            inputs,
+            (inputs, None),
             sealed,
             &format!("{path}/rules"),
             false,
@@ -1345,171 +1356,6 @@ fn read_rules(
         }
     }
     rules
-}
-
-/// A list of kind rules at `path`, each `{code: "<pack>.<rule>", expr, at, fix}` over `inputs`.
-/// A recipe's rules read their instance at rest (#490); a pack kind's also at `[time]` (each a
-/// count of flicks or a time literal in seconds) or over a `sweep` (#202).
-pub(super) fn read_rule_list(
-    pack: &str,
-    list: &Value,
-    inputs: &BTreeMap<String, Input>,
-    sealed: &Sealed,
-    path: &str,
-    timed: bool,
-    issues: &mut Vec<Issue>,
-) -> Vec<KindRule> {
-    let bad = |at: &str, actual: Value, what: &str| {
-        Issue::envelope("out_of_range", format!("{path}/{at}"), actual, what)
-    };
-    let mut rules = Vec::new();
-    let Some(list) = list.as_array() else {
-        issues.push(Issue::envelope(
-            "out_of_range",
-            path.to_string(),
-            list.clone(),
-            "not a list of rules",
-        ));
-        return rules;
-    };
-    for (i, r) in list.iter().enumerate() {
-        let at = format!("{i}");
-        let code = r.get("code").and_then(Value::as_str).unwrap_or_default();
-        if !code
-            .strip_prefix(&format!("{pack}."))
-            .is_some_and(well_named)
-        {
-            issues.push(bad(
-                &format!("{at}/code"),
-                json!(code),
-                &format!("a kind rule's code is `{pack}.<rule>`"),
-            ));
-            continue;
-        }
-        let when = match r.get("at") {
-            Some(Value::String(s)) if s == "rest" => At::Rest,
-            Some(Value::String(s)) if timed && s == "sweep" => At::Sweep,
-            Some(Value::Array(times)) if timed && !times.is_empty() => {
-                match times.iter().map(rule_time).collect::<Option<Vec<i64>>>() {
-                    Some(t) => At::Times(t),
-                    None => {
-                        issues.push(bad(
-                            &format!("{at}/at"),
-                            json!(times),
-                            "a time is a count of flicks or seconds such as `1.5s`",
-                        ));
-                        continue;
-                    }
-                }
-            }
-            other => {
-                issues.push(bad(
-                    &format!("{at}/at"),
-                    other.cloned().unwrap_or(Value::Null),
-                    if timed {
-                        "a kind rule reads its instance at rest, at a list of times or over a sweep"
-                    } else {
-                        "a kind rule reads its instance at rest"
-                    },
-                ));
-                continue;
-            }
-        };
-        let Some(text) = r.get("expr").and_then(Value::as_str) else {
-            issues.push(bad(
-                &format!("{at}/expr"),
-                r.get("expr").cloned().unwrap_or(Value::Null),
-                "a kind rule's expr is text",
-            ));
-            continue;
-        };
-        // A rule over a cue list (#142): a recipe expression over its cues' rows.
-        if let Some(over) = r.get("over") {
-            let list = over
-                .as_str()
-                .filter(|n| inputs.get(*n).is_some_and(|i| i.ty == "records"));
-            let Some(list) = list else {
-                issues.push(bad(
-                    &format!("{at}/over"),
-                    over.clone(),
-                    &format!("rule `{code}` runs over a records input of the recipe, its cue list"),
-                ));
-                continue;
-            };
-            if !matches!(when, At::Rest) || Expr::parse(text).is_err() {
-                issues.push(bad(
-                    &format!("{at}/expr"),
-                    json!(text),
-                    &format!("rule `{code}` over a cue list reads it at rest, by an expression"),
-                ));
-                continue;
-            }
-            let Ok(mut expr) = crate::expr::Expr::compile("1", &RuleScope(sealed), 256) else {
-                continue;
-            };
-            expr.text = text.to_string();
-            rules.push(KindRule {
-                code: code.to_string(),
-                expr,
-                at: when,
-                fix: r
-                    .get("fix")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-                over: Some((list.to_string(), Template::of(&json!(text)))),
-            });
-            continue;
-        }
-        let expr = match crate::expr::Expr::compile(text, &RuleScope(sealed), 256) {
-            Ok(e) => e,
-            Err(e) => {
-                let actual = json!({"rule": code, "call": e.call, "module": e.missing});
-                issues.push(match &e.missing {
-                    Some(module) => Issue::envelope(
-                        "module_missing",
-                        format!("{path}/{at}/expr"),
-                        actual,
-                        &format!("rule `{code}` reads `{}`, and ease@1 is the `{module}` module's, which this build lacks", e.call),
-                    ),
-                    None => bad(&format!("{at}/expr"), actual, &e.why),
-                });
-                continue;
-            }
-        };
-        if let Some(n) = expr.vars.iter().find(|n| !inputs.contains_key(*n)) {
-            issues.push(bad(
-                &format!("{at}/expr"),
-                json!(text),
-                &format!("rule `{code}` reads `{n}`, which is no input of the recipe"),
-            ));
-            continue;
-        }
-        rules.push(KindRule {
-            code: code.to_string(),
-            expr,
-            at: when,
-            fix: r
-                .get("fix")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            over: None,
-        });
-    }
-    rules
-}
-
-/// A pack kind's rule time: a count of flicks, or a time literal in seconds.
-fn rule_time(value: &Value) -> Option<i64> {
-    match value {
-        Value::Number(n) => n.as_i64(),
-        Value::String(s) => crate::grammar::Time::parse(s)
-            .ok()?
-            .resolve(&crate::grammar::TimeContext::default())
-            .ok(),
-        _ => None,
-    }
 }
 
 fn read_lets(
@@ -2516,6 +2362,8 @@ pub fn postfix(text: &str) -> Result<Vec<ExprStep>, String> {
                     name.as_str(),
                     "len"
                         | "sum"
+                        | "least"
+                        | "most"
                         | "unmapped"
                         | "has"
                         | "id"
@@ -2639,7 +2487,9 @@ impl Expr {
                     word(a, bound, out, words);
                 }
             }
-            Expr::Call(name, args) if name == "sum" && args.len() == 4 => {
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
                 args[1].free(bound, out, words);
                 args[2].free(bound, out, words);
                 if let Expr::Name(k) = &args[0] {
@@ -2661,6 +2511,14 @@ impl Expr {
         }
     }
 
+    fn held<'a>(&self, scope: &'a [(String, Value)]) -> Option<&'a Value> {
+        match self {
+            Expr::Name(name) => scope.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v),
+            Expr::Member(a, name) => a.held(scope)?.get(name),
+            _ => None,
+        }
+    }
+
     /// Its value: a number, or what a name, index or member reads.
     fn value(&self, scope: &[(String, Value)]) -> Result<Value, String> {
         let n = |x: f64| -> Result<Value, String> {
@@ -2679,21 +2537,35 @@ impl Expr {
                 .map(|(_, v)| v.clone())
                 .ok_or_else(|| format!("`{name}` is not in scope")),
             Expr::Index(a, i) => {
-                let list = a.value(scope)?;
+                let owned;
+                let list = match a.held(scope) {
+                    Some(held) => held,
+                    None => {
+                        owned = a.value(scope)?;
+                        &owned
+                    }
+                };
                 let k = i.eval(scope)?;
                 let item = list
                     .as_array()
                     .filter(|_| k >= 0.0 && k.fract() == 0.0)
                     .and_then(|l| l.get(k as usize));
                 item.cloned()
-                    .ok_or_else(|| format!("no element {k} of `{}`", shown(&list)))
+                    .ok_or_else(|| format!("no element {k} of `{}`", shown(list)))
             }
             Expr::Member(a, name) => {
-                let record = a.value(scope)?;
+                let owned;
+                let record = match a.held(scope) {
+                    Some(held) => held,
+                    None => {
+                        owned = a.value(scope)?;
+                        &owned
+                    }
+                };
                 record
                     .get(name)
                     .cloned()
-                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(&record)))
+                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(record)))
             }
             Expr::Neg(e) => n(-e.eval(scope)?),
             Expr::Not(e) => n(f64::from(u8::from(e.eval(scope)? == 0.0))),
@@ -2876,21 +2748,32 @@ impl Expr {
                     other => Err(format!("`{}` is not a list", shown(&other))),
                 }
             }
-            Expr::Call(name, args) if name == "sum" && args.len() == 4 => {
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
                 let Expr::Name(k) = &args[0] else {
-                    return Err("sum(k, a, b, term) binds a name k".into());
+                    return Err(format!("{name}(k, a, b, term) binds a name k"));
                 };
                 let (a, b) = (args[1].eval(scope)?, args[2].eval(scope)?);
                 if a.fract() != 0.0 || b.fract() != 0.0 || b - a + 1.0 > MAX_SUM {
-                    return Err(format!("a sum runs over at most {MAX_SUM} whole k"));
+                    return Err(format!("a {name} runs over at most {MAX_SUM} whole k"));
                 }
                 let mut inner = scope.to_vec();
-                let mut total = 0.0;
+                let mut total = match name.as_str() {
+                    "least" => f64::INFINITY,
+                    "most" => f64::NEG_INFINITY,
+                    _ => 0.0,
+                };
                 // Counted, not stepped: past 2^53 `i + 1.0` is `i`, and a stepped loop never ends.
                 let terms = (b - a + 1.0).max(0.0) as u64;
                 for j in 0..terms {
                     inner.push((k.clone(), number(a + j as f64)));
-                    total += args[3].eval(&inner)?;
+                    let term = args[3].eval(&inner)?;
+                    total = match name.as_str() {
+                        "least" => total.min(term),
+                        "most" => total.max(term),
+                        _ => total + term,
+                    };
                     inner.pop();
                 }
                 n(total)

@@ -14,6 +14,7 @@ pub mod clouds;
 mod cover;
 pub mod created;
 pub mod cull;
+mod cycle;
 mod diag;
 pub mod dof;
 pub mod env;
@@ -71,11 +72,7 @@ use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
 use deep_canvas_scene3d::sky::{Curve, Fog};
 use deep_canvas_scene3d::{clusters, cut};
-use deep_gpu::counted::Written;
-use deep_gpu::device::Device;
-use deep_gpu::encode::Job;
-use deep_gpu::render::Pass;
-use deep_gpu::surface::FORMAT;
+use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surface::FORMAT};
 
 use deep_canvas::gauge::Kept;
 
@@ -114,6 +111,7 @@ pub const FORWARD_FAR: f64 = 10_000.0;
 
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("cycle.wgsl"),
     include_str!("scene3d_labels_sky.wgsl"),
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
@@ -1331,6 +1329,7 @@ struct Drawn {
         wgpu::Texture,
         Arc<AtomicBool>,
     )>,
+    first_sample: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
 }
 
 /// The key light's shadow map and what draws it.
@@ -2028,6 +2027,8 @@ impl Renderer {
     /// A renderer whose geometry pass draws `samples` samples a pixel: one under frame
     /// history's temporal upscale, whose window rebuilds the pixels a box filter would blur (#173).
     pub fn sampled(device: &Device, planted: Planted, samples: u32) -> Renderer {
+        let first_sample = samples == 1 && !planted.single_sample;
+        let samples = if first_sample { MSAA } else { samples };
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d"),
@@ -2379,54 +2380,8 @@ impl Renderer {
         };
         let output_pipeline = output_into(FORMAT);
         let output_f32 = output_into(status::FINISHED);
-        // The object IDs and depth from their first covered sample, which reads its targets as
-        // plain textures at one sample (#1173).
-        let resolve_source = if samples == 1 {
-            RESOLVE
-                .replace("multisampled_2d", "2d")
-                .replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1")
-        } else {
-            RESOLVE.to_string()
-        };
-        let resolve_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(RESOLVE_PASS),
-            source: wgpu::ShaderSource::Wgsl(resolve_source.into()),
-        });
-        let accumulate = planted.resolve_accumulates.then(|| {
-            let half = wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Constant,
-                dst_factor: wgpu::BlendFactor::OneMinusConstant,
-                operation: wgpu::BlendOperation::Add,
-            };
-            let blend = wgpu::BlendState {
-                color: half,
-                alpha: half,
-            };
-            pipeline(
-                d,
-                RESOLVE_PASS,
-                None,
-                &resolve_module,
-                ("resolve_vs", &[]),
-                Some(("previous_fs", &[target(LINEAR, Some(blend))])),
-                None,
-            )
-        });
-        let resolve = pipeline(
-            d,
-            RESOLVE_PASS,
-            None,
-            &resolve_module,
-            ("resolve_vs", &[]),
-            Some(("resolve_fs", &[target(IDS, None)])),
-            Some(wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-        );
+        let (resolve, accumulate, first_sample) =
+            passes::resolve_pipelines(d, samples, first_sample, planted.resolve_accumulates);
         // Thin lines and outlines at full size: output.wgsl's `finish` for their color, the
         // core's depth target to test against (#386).
         let outline_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -2666,7 +2621,8 @@ impl Renderer {
             normal: None,
             resolve,
             accumulate,
-            compiled: 2,
+            compiled: 2 + u32::from(first_sample.is_some()),
+            first_sample,
             log: created::Log::default(),
             logged: 0,
             made_for: BTreeMap::new(),
@@ -2791,11 +2747,27 @@ impl Renderer {
         let color = if samples > 1 {
             let transient =
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
-            let ms = ms("scene3d linear ms", LINEAR, transient);
+            let usage = if self.first_sample.is_some() {
+                read
+            } else {
+                transient
+            };
+            let ms = ms("scene3d linear ms", LINEAR, usage);
             (ms, Some(linear_view.clone()))
         } else {
             (linear_view.clone(), None)
         };
+        let first_sample = self.first_sample.clone().map(|p| {
+            let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(RESOLVE_PASS),
+                layout: &p.get_bind_group_layout(0),
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&color.0),
+                }],
+            });
+            (p, bind)
+        });
         let ids_ms = ms("scene3d ids ms", IDS_MS, read);
         let depth_ms = ms("scene3d depth ms", DEPTH, read);
         let resolve_bind = bind_group(
@@ -2836,6 +2808,7 @@ impl Renderer {
             depth: depth_view.clone(),
             resolve: (self.resolve.clone(), resolve_bind),
             accumulates,
+            first_sample,
         };
         let o = &self.outlines;
         self.outlines.binds = Some([&o.display, &o.internal].map(|buffer| {
@@ -3095,6 +3068,7 @@ impl Renderer {
                 local::hash_caster(s, &mut h);
                 local::hash_time(s, self.planted.local, &mut h);
             }
+            cycle::hash_turns(scene, &mut h);
             for (s, corners) in shadow::sun_casters(scene, casters) {
                 let drawn = sun_caster == 0 || s.caster_sets & sun_caster != 0;
                 if !drawn || !shadow::inside(&cascade.clip, corners) {
@@ -6107,7 +6081,7 @@ impl Renderer {
             if by_position {
                 record.pick = slot.1 + 1;
             }
-            set.push(&s.id, bytemuck::bytes_of(&record));
+            set.push(&s.id, bytemuck::bytes_of(&cycle::stamped(layer, s, record)));
         }
         see_through.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
         batch.clear.begin();
@@ -6178,7 +6152,7 @@ impl Renderer {
                         let mut c = cull::Culled::new(
                             &device.device,
                             &rows.kernels,
-                            records,
+                            (records, mesh.cycle.as_ref()),
                             made_for,
                             mesh.count,
                             self.planted.cull.reversed,
@@ -6191,6 +6165,7 @@ impl Renderer {
                 }
                 _ => {}
             }
+            cycle::turn(device, layer, key.3, set.cull.as_ref());
         }
         for (item, slots) in fed_uploads {
             self.counts

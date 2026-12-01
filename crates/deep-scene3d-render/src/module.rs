@@ -174,6 +174,28 @@ pub struct Shared {
     pub samples: u32,
     /// The next frame's HDR surface, when the view presents one (#177).
     pub hdr: Option<HdrFrame>,
+    setup: Vec<Setup>,
+}
+
+type Setup = Box<dyn FnOnce(&mut Renderer, &Device) + Send>;
+
+impl Shared {
+    pub fn setup(
+        &mut self,
+        device: &Device,
+        f: impl FnOnce(&mut Renderer, &Device) + Send + 'static,
+    ) {
+        if self.renderer.is_none() && self.planted.builds_on_first_frame {
+            self.setup.push(Box::new(f));
+            return;
+        }
+        let planted = self.planted;
+        f(
+            self.renderer
+                .get_or_insert_with(|| Renderer::new(device, planted)),
+            device,
+        );
+    }
 }
 
 /// A live frame's HDR surface (#177): the texture it writes and the display's headroom then.
@@ -199,6 +221,7 @@ impl Module3 {
             clouds: Default::default(),
             samples: if planted.single_sample { 1 } else { MSAA },
             hdr: None,
+            setup: Vec::new(),
         }));
         (
             Module3 {
@@ -297,6 +320,14 @@ impl RenderModule for Module3 {
             0.01,
             Determinism::SameMachine,
         ));
+        passes.push(pass(
+            crate::targets::lens::LENS_PASS,
+            4,
+            vec!["slot"],
+            vec!["slot"],
+            0.05,
+            Determinism::LiveOnly,
+        ));
         if let Some(after) = s.after.as_ref() {
             passes.extend(after.passes());
         }
@@ -337,7 +368,11 @@ impl RenderModule for Module3 {
         };
         // The planted renderer compiles everything it draws with here, in the frame.
         if s.renderer.is_none() && s.planted.builds_on_first_frame {
-            s.renderer = Some(Renderer::sampled(device, s.planted, s.samples));
+            let mut built = Renderer::sampled(device, s.planted, s.samples);
+            for f in std::mem::take(&mut s.setup) {
+                f(&mut built, device);
+            }
+            s.renderer = Some(built);
         }
         let Shared {
             renderer,
@@ -358,9 +393,12 @@ impl RenderModule for Module3 {
         }
         renderer.prepare(device, &scene, &look);
         renderer.stage_window(device, &scene);
-        renderer.jobs(
+        renderer.core.lens.open.clone_from(&look.lens);
+        crate::targets::lens::jobs(
+            renderer,
             device,
             &target.view,
+            target.size,
             post.as_deref_mut().map(|p| p as &mut dyn Post),
             after.as_deref_mut().map(|a| a as &mut dyn After),
         )
@@ -579,12 +617,9 @@ pub fn draw_offscreen_texture(
     renderer.feed(post.as_mut().map_or(Vec::new(), |p| p.sources(device)));
     renderer.prepare(device, scene, look);
     let mut encoder = device.device.create_command_encoder(&Default::default());
-    for (_, job) in renderer.jobs(
-        device,
-        &texture.create_view(&Default::default()),
-        post,
-        None,
-    ) {
+    renderer.core.lens.open.clone_from(&look.lens);
+    let slot = texture.create_view(&Default::default());
+    for (_, job) in crate::targets::lens::jobs(renderer, device, &slot, size, post, None) {
         job(&mut encoder);
     }
     device.queue.submit([encoder.finish()]);

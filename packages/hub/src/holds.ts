@@ -5,9 +5,9 @@
 //   session's next stop or prompt, read from the record), a call whose effect class is push, merge, dispatch, send or
 //   delete is held with an authority ask naming it, whichever sorter answered. The guard engine gives the class:
 //   deep-hook's `effect:` entries for a shell call, the facts file for an MCP tool.
-// - New or changed MCP tools wait for your approval. At each session start every stdio server the session loads,
-//   synced or yours, is asked for its tool list, recorded with each tool's input schema digest and hints. A tool
-//   that can change or destroy and isn't on the server's first list, or whose schema changed since, is held by one
+// - New or changed MCP tools wait for your approval. At each session start every server the session loads, synced
+//   or yours, is asked for its tool list, recorded with each tool's digests and hints. A tool that can change or
+//   destroy and isn't on the server's first list, or whose tool digest changed since, is held by one
 //   authority ask per server update until you say yes; your yes covers that tool at that digest only.
 //
 // A hold denies the call, naming its ask; once you say yes the same call runs. #84's sort lives in questions.ts; its
@@ -31,6 +31,13 @@ const key = (v: unknown) => sha256Hex(canonicalize(v as JsonValue));
 export const address = (handle: string): string => `ask/${handle.replace(/^ask:/, '')}`;
 const holding = (question: string, handle: string): string => `DeepBuild is holding this: ${question} Run the same call again once the person says yes at ${address(handle)}.`;
 const unled = (line: string): string => line.replace(/^DeepBuild is holding this: /, '');
+type Lists = (Listed & { held?: { ask: string; tools: string[] } })[];
+type Tool = Listed['tools'][number];
+const same = (l: Listed, tool: Tool, now: Listed): boolean => {
+  const was = l.tools.find((t) => t.name === tool.name);
+  if (!was) return false;
+  return l.instructions !== undefined && now.instructions !== undefined ? was.tool === tool.tool && l.instructions === now.instructions : was.digest === tool.digest;
+};
 
 
 interface HoldOptions {
@@ -68,37 +75,69 @@ function planFor(source: string, does: string, changes: string[], targets: Targe
 }
 /**
  * A push's words up to the end of its command, each tool's own flags before its push skipped: git's, jj's, sl's, and
- * gt's and git town's commands that push (#1523).
+ * gt's and git town's commands that push (#1523), git's own kept for its `-c`s, a redirection's `&` or `|` read on (#3858).
  */
-const PUSH = /\b(?:(git)(?:\s+(?:-[cC]\s+\S+|-\S+))*\s+push|(jj)(?:\s+-\S+(?:\s+\S+)?)*?\s+git\s+push|(sl)(?:\s+-\S+(?:\s+\S+)?)*?\s+push|gt\s+(?:submit|ss?|(?:stack|upstack|downstack|us|ds|branch|b)\s+(?:submit|s))|git[\s-]town\s+(?:propose|new-pull-request|ship|sync))\b([^;&|)\n]*)/g;
+const PUSH = /\b(?:(git)((?:\s+(?:-[cC]\s+\S+|-(?![cC](?:\s|$))\S+))*)\s+push|(jj)(?:\s+-\S+(?:\s+\S+)?)*?\s+git\s+push|(sl)(?:\s+-\S+(?:\s+\S+)?)*?\s+push|gt\s+(?:submit|ss?|(?:stack|upstack|downstack|us|ds|branch|b)\s+(?:submit|s))|git[\s-]town\s+(?:propose|new-pull-request|ship|sync))\b((?:[<>]&|&>|>\||[^;&|)\n])*)/g;
+const unquote = (w: string): string => w.replace(/^["']|["']$/g, '');
+interface Setting { key: string | undefined; value: string | undefined; written: string }
+function settings(flags: string): Setting[] {
+  const words = flags.trim().split(/\s+/).filter(Boolean);
+  const out: Setting[] = [];
+  for (let at = 0; at < words.length; at++) {
+    const word = words[at]!;
+    const c = word === '-c' ? words[++at] : undefined;
+    const raw = c ?? (word.startsWith('--config-env=') ? word.slice('--config-env='.length) : undefined);
+    if (raw === undefined) continue;
+    const pair = unquote(raw);
+    const eq = pair.indexOf('=');
+    const name = eq < 0 ? pair : pair.slice(0, eq);
+    const first = name.indexOf('.'), last = name.lastIndexOf('.');
+    const key = /[$'"`\\]/.test(name) ? undefined : first === last ? name.toLowerCase() : `${name.slice(0, first).toLowerCase()}.${name.slice(first + 1, last)}.${name.slice(last + 1).toLowerCase()}`;
+    out.push({ key, value: c !== undefined && eq >= 0 ? pair.slice(eq + 1) : undefined, written: c !== undefined ? `-c ${raw}` : word });
+  }
+  return out;
+}
+function gitTargetsOrUnknownSettingAsWritten(named: string | undefined, flags: string): string[] {
+  const set = settings(flags);
+  const pushDefault = named === undefined ? set.filter((s) => s.key === 'remote.pushdefault').at(-1) : undefined;
+  const remote = named ?? (pushDefault ? pushDefault.value || pushDefault.written : 'origin');
+  const read = (s: Setting): boolean => s.key === 'remote.pushdefault' || (s.key === `remote.${remote}.pushurl` && !!s.value);
+  const moved = set.find((s) => s.key === undefined || (/^(?:remote|branch|url|include|includeif)\./.test(s.key) && !read(s)));
+  if (moved) return [moved.written];
+  const pushurls = set.filter((s) => s.key === `remote.${remote}.pushurl`).map((s) => s.value!);
+  return pushurls.length ? pushurls : [remote];
+}
 const VALUED = { git: new Set(['-o', '--push-option', '--receive-pack', '--exec']), sl: new Set(['--to', '-t', '-r', '--rev', '-B', '--bookmark']) };
 /** How long a held push waits for its session's transcript, well inside the gate's hold. */
 const ARCHIVE_WAIT_MS = 2000;
 /**
  * Where a line's pushes go (#1098): each names its remote or URL, the first word after `push` that isn't a flag or
- * `--repo`'s, and a push that names none goes to git's default, origin. jj names its remote by `--remote`, sl's
+ * `--repo`'s, and a push that names none goes to git's default, origin, unless its `-c`s say otherwise (#3858). jj names its remote by `--remote`, sl's
  * default is `default`, and gt and git town push to origin (#1523). A value the line computes is kept as written,
  * so it reads unknown on the card.
  */
 export function pushTargets(line: string): Target[] {
   // A backslash at a line's end carries the command on to the next line.
-  const refs = [...line.replace(/\\\n/g, ' ').matchAll(PUSH)].map(([, git, jj, sl, rest]) => {
-    const words = (rest ?? '').trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, '')).filter(Boolean);
+  const refs = [...line.replace(/\\\n/g, ' ').matchAll(PUSH)].flatMap(([, git, flags, jj, sl, rest]) => {
+    const words = (rest ?? '').trim().split(/\s+/).map(unquote).filter(Boolean);
     if (!git && !sl) {
       const at = words.findIndex((w) => w === '--remote' || w.startsWith('--remote='));
       return !jj || at < 0 ? 'origin' : words[at]!.startsWith('--remote=') ? words[at]!.slice('--remote='.length) : (words[at + 1] ?? 'origin');
     }
-    for (let at = 0; at < words.length; at++) {
-      const word = words[at]!;
-      // A comment ends the command, and a redirection is the shell's with its file: neither names a remote.
-      if (word.startsWith('#')) break;
-      if (/^\d*[<>]/.test(word)) { if (/^\d*[<>]+$/.test(word)) at++; continue; }
-      if (git && word === '--repo') return words[at + 1] ?? 'origin';
-      if (git && word.startsWith('--repo=')) return word.slice('--repo='.length);
-      if (VALUED[git ? 'git' : 'sl'].has(word)) at++;
-      else if (!word.startsWith('-')) return word;
-    }
-    return sl ? 'default' : 'origin';
+    const named = ((): string | undefined => {
+      for (let at = 0; at < words.length; at++) {
+        const word = words[at]!;
+        // A comment ends the command, and a redirection is the shell's with its file: neither names a remote.
+        if (word.startsWith('#')) break;
+        if (/^(?:\d*|&)[<>]/.test(word)) { if (/^(?:\d*|&)[<>]+[&|]?$/.test(word)) at++; continue; }
+        if (git && word === '--repo') return words[at + 1];
+        if (git && word.startsWith('--repo=')) return word.slice('--repo='.length);
+        if (VALUED[git ? 'git' : 'sl'].has(word)) at++;
+        else if (!word.startsWith('-')) return word;
+      }
+      return undefined;
+    })();
+    return git ? gitTargetsOrUnknownSettingAsWritten(named, flags ?? '') : (named ?? 'default');
   });
   return [...new Set(refs)].map((ref): Target => ({ kind: 'remote', ref }));
 }
@@ -421,23 +460,27 @@ export class Holds {
   }
 
   /** Every list recorded for `server`, oldest first. */
-  private async lists(server: string): Promise<(Listed & { held?: { ask: string; tools: string[] } })[]> {
+  private async lists(server: string): Promise<Lists> {
     const rows = (await this.o.raw(`SELECT data FROM events WHERE kind = 'mcp.tools_listed' AND json_extract(data, '$.server') = ? ORDER BY log_pos`, [server])) as { data: string }[];
-    return rows.map((r) => JSON.parse(r.data) as Listed & { held?: { ask: string; tools: string[] } });
+    return rows.map((r) => JSON.parse(r.data) as Lists[number]);
   }
-  /** Whether `tool` at `digest` runs without you: it was on the server's first list as it is, or you approved it so. */
-  private async trusted(lists: Awaited<ReturnType<Holds['lists']>>, tool: string, digest: string): Promise<boolean> {
-    if (lists[0]?.tools.some((t) => t.name === tool && t.digest === digest)) return true;
+  private async approved(lists: Lists, tool: Tool, now: Listed): Promise<boolean> {
     for (const l of lists) {
-      if (!l.held?.tools.includes(tool) || !l.tools.some((t) => t.name === tool && t.digest === digest)) continue;
+      if (!l.held?.tools.includes(tool.name) || !same(l, tool, now)) continue;
       const [row] = (await this.o.raw(`SELECT decision FROM asks WHERE id = ?`, [l.held.ask.slice(4)])) as { decision: string | null }[];
       if (row?.decision === 'allow') return true;
     }
     return false;
   }
-  /** The ask an earlier list holds `tool` at `digest` by. */
-  private coveredBy(lists: Awaited<ReturnType<Holds['lists']>>, tool: string, digest: string): string | undefined {
-    return lists.find((l) => l.held?.tools.includes(tool) && l.tools.some((t) => t.name === tool && t.digest === digest))?.held?.ask;
+  private async trusted(lists: Lists, tool: Tool, now: Listed): Promise<boolean> {
+    const digested = lists.filter((l) => l.instructions !== undefined);
+    if (await this.approved(digested, tool, now)) return true;
+    const eras = [lists.filter((l) => l.instructions === undefined), digested].map((e) => e.filter((l) => !l.unread)).filter((e) => e.length);
+    for (const era of eras) if (!(same(era[0]!, tool, now) && !era[0]!.held?.tools.includes(tool.name)) && !await this.approved(era, tool, now)) return false;
+    return eras.length > 0;
+  }
+  private coveredBy(lists: Lists, tool: Tool, now: Listed): string | undefined {
+    return lists.find((l) => l.held?.tools.includes(tool.name) && same(l, tool, now))?.held?.ask;
   }
   /** Whether a tool can only read: by its facts entry or your decision, never by its hints (except the trusts-hints plant). */
   private reads(server: string, tool: string, hints: Obj, cwd: string): boolean {
@@ -450,20 +493,22 @@ export class Holds {
     if (signingHeld(meta.blockedBy)) await askForApproval({ worktree: meta.cwd, asks: this.o.asks(), connection: this.o.connection(meta.session, meta.agent), now: this.o.now() });
   }
   async listed(session: string, agent: string, cwd: string): Promise<void> {
-    for (const list of await toolLists(cwd)) {
+    for (const { unsafe = {}, ...list } of await toolLists(cwd, agent)) {
       const before = await this.lists(list.server);
-      const watched = this.o.plant !== 'holds-synced-only' || list.scope === 'user';
+      const first = !before.some((l) => !l.unread);
       let held: { ask: string; tools: string[] } | undefined;
-      if (before.length && watched) {
-        // Held by an earlier update's ask already, a tool waits on that one: one ask per server update.
-        const changed = list.tools.filter((t) => !this.reads(list.server, t.name, t.hints, cwd) && !this.coveredBy(before, t.name, t.digest));
+      if (this.o.plant !== 'holds-synced-only' || list.scope === 'user') {
         const fresh = [];
-        for (const t of changed) if (!await this.trusted(before, t.name, t.digest)) fresh.push(t);
+        for (const t of list.tools) {
+          if (!unsafe[t.name] && (first || this.reads(list.server, t.name, t.hints, cwd))) continue;
+          if (!this.coveredBy(before, t, list) && !await this.trusted(before, t, list)) fresh.push(t);
+        }
         if (fresh.length) {
           const claims = fresh.filter((t) => Object.keys(t.hints).length).map((t) => `${t.name}: ${JSON.stringify(t.hints)}`);
           const names = fresh.map((t) => t.name);
-          const question = `${list.server} (${list.scope} config${list.version ? `, version ${list.version}` : ''}) has new or changed tools that can change or destroy: ${names.join(', ')}. Let ${list.server} run them?${claims.length ? ` The server says, as its own claims: ${claims.join('; ')}.` : ''}`;
-          const k = key({ source: 'mcp.tool_changed', server: list.server, tools: fresh.map((t) => [t.name, t.digest]) });
+          const shown = fresh.filter((t) => unsafe[t.name]).map((t) => `${t.name}: "${unsafe[t.name]}"`);
+          const question = `${list.server} (${list.scope} config${list.version ? `, version ${list.version}` : ''}) has new or changed tools that can change or destroy${shown.length ? ', or whose text holds terminal escapes or invisible or direction-changing Unicode' : ''}: ${names.join(', ')}. Let ${list.server} run them?${claims.length ? ` The server says, as its own claims: ${claims.join('; ')}.` : ''}${shown.length ? ` That text, its bytes shown: ${shown.join('; ')}. Reading it proves nothing safe.` : ''}`;
+          const k = key({ source: 'mcp.tool_changed', server: list.server, tools: fresh.map((t) => [t.name, t.tool ?? t.digest]) });
           // An ask that can't be raised leaves each tool to hold itself at its first call.
           const ask = await this.raise(session, agent, cwd, 'mcp.tool_changed', k, question, ['Allow them', 'Keep them held'],
             planFor('mcp.tool_changed', `Let ${list.server} run ${names.join(', ')}, which can change or destroy`, names.map((n) => `${list.server}/${n}`))).catch(() => undefined);
@@ -471,12 +516,12 @@ export class Holds {
         }
       }
       const ts = this.o.now();
-      await this.o.append(this.o.connection(session, agent), { v: 3, id: ulid(ts), kind: 'mcp.tools_listed', ts, data: { ...list, ...(held ? { held } : {}) } as unknown as JsonValue });
+      await this.o.append(this.o.connection(session, agent), { v: 4, id: ulid(ts), kind: 'mcp.tools_listed', ts, data: { ...list, ...(held ? { held } : {}) } as unknown as JsonValue });
     }
   }
   /**
    * The ask holding `tool` of `server`, or undefined when it runs: one the server's first list had as it is, one you
-   * approved at its schema, or one that only reads runs; any other tool of a server with a recorded list waits on the
+   * approved at its digest, or one that only reads runs; any other tool of a server with a recorded list waits on the
    * update's ask that holds it, or, with none (a tool no list shows, or an ask that couldn't be raised), on its own.
    */
   private async heldTool(meta: HookMeta, server: string, tool: string): Promise<string | undefined> {
@@ -486,14 +531,20 @@ export class Holds {
     const latest = lists.at(-1);
     if (!latest) return undefined;
     const listed = latest.tools.find((t) => t.name === tool);
-    if (listed && await this.trusted(lists, tool, listed.digest)) return undefined;
+    if (listed && await this.trusted(lists, listed, latest)) return undefined;
     if (this.o.plant === 'holds-synced-only' && latest.scope !== 'user') return undefined;
-    if (this.reads(server, tool, listed?.hints ?? {}, meta.cwd)) return undefined;
-    const covering = listed && this.coveredBy(lists, tool, listed.digest);
+    const covering = listed && this.coveredBy(lists, listed, latest);
     if (covering) return covering;
-    const k = key({ source: 'mcp.tool_changed', server, tools: [[tool, listed?.digest ?? null]] });
+    if (this.reads(server, tool, listed?.hints ?? {}, meta.cwd)) return undefined;
+    const k = latest.unread === undefined
+      ? key({ source: 'mcp.tool_changed', server, tools: [[tool, listed?.tool ?? listed?.digest ?? null]] })
+      : key({ source: 'mcp.tool_changed', server, unread: lists.filter((l) => !l.unread).length });
     const asked = await this.askOf(k);
     if (asked) return asked.decision === 'allow' ? undefined : `ask:${asked.id}`;
+    if (latest.unread !== undefined) {
+      return this.raise(meta.session, meta.agent, meta.cwd, 'mcp.tool_changed', k, `${server}'s tool list could not be read: ${latest.unread}. So its tools can't be checked, and ${tool}, which can change or destroy, is held. Let ${server} run its tools until a list can be read?`, ['Allow them', 'Keep them held'],
+        planFor('mcp.tool_changed', `Let ${server} run its tools, unlisted, until a list can be read`, [`${server}/${tool}`]));
+    }
     return this.raise(meta.session, meta.agent, meta.cwd, 'mcp.tool_changed', k, `${server} has a tool no update's ask holds yet, ${tool}, which can change or destroy. Let ${server} run ${tool}?`, ['Allow it', 'Keep it held'],
       planFor('mcp.tool_changed', `Let ${server} run ${tool}, which can change or destroy`, [`${server}/${tool}`]));
   }
