@@ -71,7 +71,7 @@ impl HdrLayer {
                 height: size[1].max(1),
                 present_mode: wgpu::PresentMode::Immediate,
                 desired_maximum_frame_latency: 2,
-                alpha_mode: wgpu::CompositeAlphaMode::PreMultiplied,
+                alpha_mode: wgpu::CompositeAlphaMode::PostMultiplied,
                 view_formats: Vec::new(),
             },
         );

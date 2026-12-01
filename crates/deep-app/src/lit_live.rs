@@ -45,15 +45,26 @@ fn move_to(window: &mut Window, cx: &mut App, at: Option<[f32; 2]>) {
             modifiers: Modifiers::default(),
         }),
     };
+    lit_chrome::delivering(true);
     window.dispatch_event(event, cx);
+    lit_chrome::delivering(false);
 }
 
 pub fn pointer_leaves(window: &mut Window, cx: &mut App, fixture: &Fixture, seconds: f64) {
     let handle = window.window_handle();
     let scale = window.scale_factor();
     let [w, h] = fixture.window;
-    let first = renders();
     cx.spawn(async move |cx| {
+        let shown = Instant::now();
+        while !chrome_fixture::live::screen_known() && shown.elapsed() < Duration::from_secs(1) {
+            cx.background_executor()
+                .timer(Duration::from_millis(20))
+                .await;
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(100))
+            .await;
+        let first = renders();
         let start = gpu_ledger::read().committed;
         let step = Duration::from_secs_f64(1.0 / 60.0);
         for k in 0..60 {
@@ -211,7 +222,7 @@ fn record_frame(
     move_to(window, cx, Some([size[0] * k, size[1] / 2.0]));
     layer_colorspace::read_next_frame();
     window.refresh();
-    chrome_fixture::live::read_back(window, 0, move |frame, cx| {
+    chrome_fixture::live::read_back(window, 0, move |frame, window, cx| {
         let Some(frame) = frame else {
             eprintln!("deep-app --chrome --record: no frame was read back");
             std::process::exit(2);
@@ -233,10 +244,7 @@ fn record_frame(
                 eprintln!("deep-app --chrome --record: {why}");
                 std::process::exit(2);
             });
-            let _ = cx.update_window(
-                cx.active_window().unwrap_or_else(|| cx.windows()[0]),
-                |_, window, cx| move_to(window, cx, None),
-            );
+            move_to(window, cx, None);
             report(
                 "record",
                 scale,
@@ -245,20 +253,17 @@ fn record_frame(
             cx.quit();
             return;
         }
-        let handle = cx.windows()[0];
-        let _ = cx.update_window(handle, |_, window, cx| {
-            record_frame(
-                window,
-                cx,
-                at + 1,
-                frames,
-                size,
-                (recorder, stills),
-                dir,
-                recording,
-                scale,
-            )
-        });
+        record_frame(
+            window,
+            cx,
+            at + 1,
+            frames,
+            size,
+            (recorder, stills),
+            dir,
+            recording,
+            scale,
+        );
     });
 }
 
@@ -374,7 +379,7 @@ pub fn color_check(window: &mut Window, _: &mut App, dir: PathBuf) {
     let (potential, _) = crate::hdr_layer::headroom(view);
     layer_colorspace::read_next_frame();
     window.refresh();
-    chrome_fixture::live::read_back(window, 0, move |frame, cx| {
+    chrome_fixture::live::read_back(window, 0, move |frame, window, cx| {
         let Some(sdr) = frame else {
             eprintln!("deep-app --chrome --color-check: no frame was read back");
             std::process::exit(2);
@@ -391,17 +396,14 @@ pub fn color_check(window: &mut Window, _: &mut App, dir: PathBuf) {
         let snapshot = write("snapshot.png", &sdr);
         let export = write_export(&dir, &sdr);
         let hdr = potential > 1.0;
-        let handle = cx.windows()[0];
         let mut layer = None;
         let (frame, format) = if hdr {
             let over = excess([w, h], scale);
             let flat: Vec<f32> = over.iter().flat_map(|p| [p[0], p[1], p[2], 0.0]).collect();
-            let _ = cx.update_window(handle, |_, window, _| {
-                match present_over(window, &flat, [w, h]) {
-                    Ok(l) => layer = Some(l),
-                    Err(why) => eprintln!("deep-app --chrome --color-check: {why}"),
-                }
-            });
+            match present_over(window, &flat, [w, h]) {
+                Ok(l) => layer = Some(l),
+                Err(why) => eprintln!("deep-app --chrome --color-check: {why}"),
+            }
             let mut bytes = Vec::with_capacity((w * h * 8) as usize);
             for (i, p) in sdr.pixels().enumerate() {
                 for c in 0..3 {
@@ -422,10 +424,7 @@ pub fn color_check(window: &mut Window, _: &mut App, dir: PathBuf) {
             eprintln!("deep-app --chrome --color-check: {why}");
             std::process::exit(2);
         }
-        let mut current = 1.0;
-        let _ = cx.update_window(handle, |_, window, _| {
-            current = crate::hdr_layer::headroom(chrome_fixture::live::window_view(window)).1;
-        });
+        let current = crate::hdr_layer::headroom(chrome_fixture::live::window_view(window)).1;
         report(
             "color_check",
             scale,

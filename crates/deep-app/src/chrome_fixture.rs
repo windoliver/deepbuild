@@ -45,7 +45,7 @@ pub fn plant() -> Result<Option<String>, String> {
     }
 }
 
-const GPU_LOAD_PASSES: usize = 8;
+const GPU_LOAD_PASSES: usize = 3;
 
 pub static RENDERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -687,24 +687,33 @@ impl Render for ChromeView {
             a: 1.,
         });
         let surfaces = self.fixture.surfaces();
-        let ground = self
-            .fixture
-            .lit
-            .as_ref()
-            .filter(|_| !surfaces.is_empty() && !planted("blurred_bitmap_shadow"))
-            .map(|look| {
-                let effect = crate::lit_chrome::ground(
-                    "lit-ground",
-                    look,
-                    window.scale_factor(),
-                    background,
-                    &surfaces,
-                );
-                div()
-                    .absolute()
-                    .size_full()
-                    .child(chrome_fx::slots(effect).0)
-            });
+        let ground: Vec<AnyElement> = match self.fixture.lit.as_ref() {
+            Some(look) if !planted("blurred_bitmap_shadow") => {
+                crate::lit_chrome::tiles(look, self.fixture.window, &surfaces)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, ([x, y, w, h], near))| {
+                        let effect = crate::lit_chrome::ground(
+                            &format!("lit-ground-{i}"),
+                            look,
+                            window.scale_factor(),
+                            [x, y],
+                            background,
+                            &near,
+                        );
+                        div()
+                            .absolute()
+                            .left(px(x))
+                            .top(px(y))
+                            .w(px(w))
+                            .h(px(h))
+                            .child(chrome_fx::slots(effect).0)
+                            .into_any_element()
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         let scale = window.scale_factor();
         let load = self
             .fixture
@@ -725,6 +734,7 @@ impl Render for ChromeView {
                         &format!("planted-load-{i}"),
                         look,
                         scale,
+                        [0.0, 0.0],
                         background,
                         &busy,
                     );
@@ -767,7 +777,7 @@ impl Render for LitFrame {
         style.size.width = Some(relative(1.).into());
         style.size.height = Some(relative(1.).into());
         let moved = move |at: Option<[f32; 2]>, cx: &mut App| {
-            if cx.reduce_motion() {
+            if cx.reduce_motion() || !crate::lit_chrome::pointer_heard() {
                 return;
             }
             crate::lit_chrome::set_pointer(at);
@@ -883,6 +893,9 @@ pub(crate) mod live {
             live,
             Live::PointerLeaves(_) | Live::Sweep(_) | Live::Record(_) | Live::ColorCheck(..)
         );
+        if lit_mode {
+            crate::lit_chrome::hear_delivered_only();
+        }
         let display = match &live {
             Live::ColorCheck(_, want) => crate::lit_live::display_for(cx, *want),
             _ => None,
@@ -992,6 +1005,10 @@ pub(crate) mod live {
         static SCREENED: Cell<bool> = const { Cell::new(false) };
     }
 
+    pub(crate) fn screen_known() -> bool {
+        SCREENED.get()
+    }
+
     /// From the window's first frame once shown, counts the frames it presents in `seconds` of the real clock, that
     /// frame not counted, and whether each effect painted in it. Shown means AppKit has told GPUI the window's screen,
     /// which redraws it, or a second has passed since it became visible: on a Mac17,10 the news came within 0.4 s of
@@ -1061,7 +1078,7 @@ pub(crate) mod live {
             Live::Snapshot(path) => {
                 layer_colorspace::read_next_frame();
                 window.refresh();
-                read_back(window, 0, move |frame, cx| {
+                read_back(window, 0, move |frame, _, cx| {
                     let written = frame.map(|f| f.save(&path).map_err(|e| e.to_string()));
                     let written = match written {
                         Some(Ok(())) => json!(path.display().to_string()),
@@ -1157,15 +1174,15 @@ pub(crate) mod live {
     pub(crate) fn read_back(
         window: &mut Window,
         tries: u32,
-        done: impl FnOnce(Option<image::RgbaImage>, &mut App) + 'static,
+        done: impl FnOnce(Option<image::RgbaImage>, &mut Window, &mut App) + 'static,
     ) {
         window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
-            Some(frame) => done(Some(frame), cx),
+            Some(frame) => done(Some(frame), window, cx),
             None if tries < 120 => {
                 window.refresh();
                 read_back(window, tries + 1, done);
             }
-            None => done(None, cx),
+            None => done(None, window, cx),
         });
     }
 }

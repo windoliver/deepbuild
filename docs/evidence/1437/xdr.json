@@ -1,0 +1,9 @@
+{
+  "criterion": "#1437.8f525c2c",
+  "display": {
+    "potential_headroom": 16,
+    "headroom": 1.2000000476837158
+  },
+  "hdr": "on",
+  "metal_peak": 2.419921875
+}

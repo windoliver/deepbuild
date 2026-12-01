@@ -15,9 +15,9 @@ const HALF: usize = SURFACES / 2;
 
 pub const MATERIALS: [&str; 4] = ["metal", "plastic", "glass", "paper"];
 
-const KD: [f64; 4] = [0.3, 0.92, 0.55, 1.0];
-const KS: [f64; 4] = [0.85, 0.3, 0.5, 0.03];
-const SHINE: [f64; 4] = [90.0, 40.0, 120.0, 6.0];
+const KD: [f64; 4] = [0.8, 0.92, 0.95, 1.0];
+const KS: [f64; 4] = [0.6, 0.3, 0.5, 0.03];
+const SHINE: [f64; 4] = [40.0, 40.0, 120.0, 6.0];
 const REFRACT_PT: f64 = 6.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -183,6 +183,7 @@ pub fn named(operator: &str, p: &[f32]) -> BTreeMap<String, Value> {
         ("scale".to_string(), json!(at(p, 3))),
         ("origin".into(), json!([at(p, 4), at(p, 5)])),
         ("ambient".into(), json!(at(p, 6))),
+        ("lamps".into(), json!(at(p, 7))),
         ("lamp_a".into(), lamp_a),
         ("lamp_b".into(), lamp_b),
     ]);
@@ -190,6 +191,7 @@ pub fn named(operator: &str, p: &[f32]) -> BTreeMap<String, Value> {
     if operator == GROUND {
         out.insert("ground".into(), v4(COMMON));
         let count = at(p, COMMON + 4) as usize;
+        out.insert("count".into(), json!(count.min(SURFACES)));
         let (mut rects, mut shapes) = (Vec::new(), Vec::new());
         for i in 0..SURFACES {
             let s = COMMON + 5 + i * 6;
@@ -260,6 +262,35 @@ fn sdf(g: &mut G, p: &str, rect: &str, r: &str) -> String {
     let m = ab(g, "min@1", &m, "z0");
     let s = g.add(&len, &m);
     g.sub(&s, r)
+}
+
+fn gradient(g: &mut G, p: &str, rect: &str, r: &str) -> (String, String) {
+    let xy = g.split(rect, "xy");
+    let wh = g.split(rect, "zw");
+    let half = g.mulk(&wh, 0.5);
+    let c = g.add(&xy, &half);
+    let d = g.sub(p, &c);
+    let side = f(g, "sign@1", &d);
+    let ad = f(g, "abs@1", &d);
+    let inner = g.sub(&half, r);
+    let q = g.sub(&ad, &inner);
+    let zero = g.c(json!([0.0, 0.0]));
+    let out = ab(g, "max@1", &q, &zero);
+    let len = f(g, "length@1", &out);
+    let safe = ab(g, "max@1", &len, "tiny");
+    let round = g.div(&out, &safe);
+    let round = g.mul(&round, &side);
+    let qx = g.split(&q, "x");
+    let qy = g.split(&q, "y");
+    let wide = g.s("gt@1", json!({"a": qx, "b": qy}));
+    let sx = g.split(&side, "x");
+    let sy = g.split(&side, "y");
+    let along_x = compose(g, &[&sx, "z0"]);
+    let along_y = compose(g, &["z0", &sy]);
+    let flat = g.select(&along_y, &along_x, &wide);
+    let corner = g.s("gt@1", json!({"a": len, "b": 0.0}));
+    let n = g.select(&flat, &round, &corner);
+    (g.split(&n, "x"), g.split(&n, "y"))
 }
 
 fn decode(g: &mut G, x: &str) -> String {
@@ -352,6 +383,10 @@ fn common_inputs() -> serde_json::Map<String, Value> {
         param("ambient", "f32", json!(0.0), [0.0, 1.0]),
     );
     m.insert("lamp_a".into(), arr("lamp_a", LAMPS));
+    m.insert(
+        "lamps".into(),
+        param("lamps", "f32", json!(0.0), [0.0, LAMPS as f64]),
+    );
     m.insert("lamp_b".into(), arr("lamp_b", LAMPS));
     m
 }
@@ -391,7 +426,7 @@ pub fn ground() -> Value {
     let cov = c.sub(&ac, &tr);
     let cov = c.mulk(&cov, 1.0 / std::f64::consts::PI);
     let v = c.s("sub@1", json!({"a": 1.0, "b": cov}));
-    let v = mix(&mut c, "z1", &v, "bon");
+    let v = mix(&mut c, "z1", &v, "beff");
     let lf = c.convert("l", "f32");
     let hot = onehot(&mut c, &lf);
     let vv = compose(&mut c, &[&v, &v, &v, &v]);
@@ -415,6 +450,12 @@ pub fn ground() -> Value {
     b.named_step("bh", "split@1", json!({"x": shape, "pick": "y"}));
     b.named_step("bon", "split@1", json!({"x": shape, "pick": "z"}));
     let s = sdf(&mut b, &p, "brect", "br");
+    let inside = b.s("lt@1", json!({"a": s, "b": 0.0}));
+    b.named_step(
+        "beff",
+        "select@1",
+        json!({"f": "bon", "t": "z0", "cond": inside}),
+    );
     let ss = b.mul(&s, &s);
     let hh = b.mul("bh", "bh");
     let den = b.add(&ss, &hh);
@@ -423,12 +464,12 @@ pub fn ground() -> Value {
     let ratio = b.div(&s, &den);
     let fcontact = b.s("sub@1", json!({"a": 1.0, "b": ratio}));
     let fcontact = b.mulk(&fcontact, 0.5);
-    let fcontact = b.mul(&fcontact, "bon");
+    let fcontact = b.mul(&fcontact, "beff");
     let open = b.s("sub@1", json!({"a": 1.0, "b": fcontact}));
     b.named_step("sky", "mul@1", json!({"a": "sky", "b": open}));
     let inner = b.s(
         "repeat@1",
-        json!({"count": LAMPS, "index": "l", "accumulate": {
+        json!({"count": "lamps", "index": "l", "accumulate": {
             "v4": {"type": "vec4<f32>", "init": [1.0, 1.0, 1.0, 1.0]},
         }, "body": c.done()}),
     );
@@ -436,7 +477,7 @@ pub fn ground() -> Value {
     b.named_step("vis", "mul@1", json!({"a": "vis", "b": got}));
     let rep = g.s(
         "repeat@1",
-        json!({"count": SURFACES, "index": "i", "accumulate": {
+        json!({"count": "count", "index": "i", "accumulate": {
             "sky": {"type": "f32", "init": 1.0},
             "vis": {"type": "vec4<f32>", "init": [1.0, 1.0, 1.0, 1.0]},
         }, "body": b.done()}),
@@ -463,6 +504,10 @@ pub fn ground() -> Value {
             json!([1.0, 1.0, 1.0, 1.0]),
             [0.0, 1.0],
         ),
+    );
+    inputs.insert(
+        "count".into(),
+        param("count", "f32", json!(0.0), [0.0, SURFACES as f64]),
     );
     for (name, len) in [
         ("rects_a", HALF),
@@ -513,6 +558,7 @@ fn keep(g: &mut G, v: &str) -> String {
         g.s("ge@1", json!({"a": r, "b": need}))
     };
     let toward = g.sub(&target, v);
+    let fine = ok(g, v);
     let mut b = G::named("k");
     let mid = b.add("lo", "hi");
     let mid = b.mulk(&mid, 0.5);
@@ -526,12 +572,11 @@ fn keep(g: &mut G, v: &str) -> String {
         json!({"count": 8, "index": "j", "accumulate": {
             "lo": {"type": "f32", "init": 0.0},
             "hi": {"type": "f32", "init": 1.0},
-        }, "body": b.done()}),
+        }, "body": b.done(), "stop_if": fine}),
     );
     let hi = format!("{rep}.hi");
     let step = g.mul(&toward, &hi);
     let moved = g.add(v, &step);
-    let fine = ok(g, v);
     g.select(&moved, v, &fine)
 }
 
@@ -547,15 +592,7 @@ pub fn face(glass: bool) -> Value {
     let edge = g.mul(&s, "scale");
     let alpha = g.s("sub@1", json!({"a": 0.5, "b": edge}));
     let alpha = clamp(&mut g, &alpha, 0.0, 1.0);
-    let e = g.c(json!(0.25));
-    let ex = g.s("add@1", json!({"a": p, "b": [0.25, 0.0]}));
-    let ey = g.s("add@1", json!({"a": p, "b": [0.0, 0.25]}));
-    let sx = sdf(&mut g, &ex, "rect", &r);
-    let sy = sdf(&mut g, &ey, "rect", &r);
-    let gx = g.sub(&sx, &s);
-    let gy = g.sub(&sy, &s);
-    let gx = g.div(&gx, &e);
-    let gy = g.div(&gy, &e);
+    let (gx, gy) = gradient(&mut g, &p, "rect", &r);
     let twice = g.mulk(&h, 2.0);
     let bevel = ab(&mut g, "min@1", &r, &twice);
     let bevel = g.s("max@1", json!({"a": bevel, "b": 1.0}));
@@ -611,7 +648,7 @@ pub fn face(glass: bool) -> Value {
     b.named_step("ssum", "add@1", json!({"a": "ssum", "b": ws}));
     let rep = g.s(
         "repeat@1",
-        json!({"count": LAMPS, "index": "l", "accumulate": {
+        json!({"count": "lamps", "index": "l", "accumulate": {
             "dsum": {"type": "f32", "init": 0.0},
             "wsum": {"type": "f32", "init": 0.0},
             "ssum": {"type": "f32", "init": 0.0},
@@ -644,13 +681,22 @@ pub fn face(glass: bool) -> Value {
         let seen = g.sample("src", &uv);
         let seen = g.split(&seen, "xyz");
         let seen = decode(&mut g, &seen);
-        let tint = g.c(json!(0.3));
+        let tint = g.c(json!(0.15));
         mix(&mut g, &seen, &albedo, &tint)
     } else {
         albedo.clone()
     };
     let diffuse = g.mul(&base, &kd);
     let diffuse = g.mul(&diffuse, &light);
+    let top = g.split("rect", "y");
+    let tall = g.split("rect", "w");
+    let py = g.split(&p, "y");
+    let down = g.sub(&py, &top);
+    let down = g.div(&down, &tall);
+    let down = clamp(&mut g, &down, 0.0, 1.0);
+    let sheen = g.s("mix@1", json!({"a": 1.1, "b": 0.75, "t": down}));
+    let sheen = mix(&mut g, "z1", &sheen, &metal);
+    let diffuse = g.mul(&diffuse, &sheen);
     let white = g.c(json!([1.0, 1.0, 1.0]));
     let spec_color = mix(&mut g, &white, &albedo, &metal);
     let spec = g.mul(&spec_color, &ks);
