@@ -1,6 +1,6 @@
 # #2390: saved proof
 
-The issue's Proof line asks for the replies' `drawn` lists, the box pixels beside each cell's color, the two-page run, the refusals, each planted mode's failure and the timing beside the merge base's. They are what `tests/acceptance/2390/` judges, run unchanged on both trees. Merge base: main at `eebfcf019`. The change's runs below are on its merge with main at `940c84dc8`.
+The issue's Proof line asks for the replies' `drawn` lists, the box pixels beside each cell's color, the two-page run, the refusals, each planted mode's failure and the timing beside the merge base's. They are what `tests/acceptance/2390/` judges, run unchanged on both trees. Merge base: main at `eebfcf019`. The change's suite, unit and hub runs are on its merge with main at `5522cf282`; the budget and clippy runs on the earlier merge at `940c84dc8`.
 
 - [blind-brief.md](blind-brief.md): what the job that wrote the suite was given, both messages. It saw the issue, the design and the base checkout, and no work.
 - [acceptance.sha256](acceptance.sha256): the suite's fourteen files as that job delivered them. `shasum -a 256 -c ../../../reports/2390/acceptance.sha256` from `tests/acceptance/2390/` shows they are unchanged. `TASTE.json` beside them is the taste call, not the job's.
