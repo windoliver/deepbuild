@@ -88,7 +88,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0047](0047-leases-on-paths.md): leases on paths: a star inside a name, what a call writes and when that is known, when the leased files are read and compared, and the one ask and the holder's notice
 - [0045](0045-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
 - [0048](0048-held-actions-and-lock-end.md): a release's value and the chord's last key, the lock end on Esc alone, a key let go in another panel held until your next input in the piece, and the kit's release and lock end
-- [0049](0049-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
+- [0049](0049-canvas-check-boundary.md): what a canvas check takes from its host: the pool, a module's planted program, read-only tables and scene3d's memo
+- [0050](0050-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
 
 ## Open
 

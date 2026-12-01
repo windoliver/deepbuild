@@ -103,6 +103,7 @@ pub struct Planted {
     pub item_compiles_own_program: bool,
     pub items_share_instance: bool,
     pub step_blocks: crate::world::step_blocks::Plants,
+    pub jumper: crate::jumper::Plants,
 }
 
 impl Planted {
@@ -187,6 +188,8 @@ impl Planted {
             "second_item_reads_same_step" => p.step_blocks.second_item_reads_same_step = true,
             "check_caps_each_block_alone" => p.step_blocks.check_caps_each_block_alone = true,
             "blocks_share_fuel_counter" => p.step_blocks.share_fuel_counter = true,
+            "jumper_counts_rise" => p.jumper.counts_rise = true,
+            "jumper_assumes_run_speed" => p.jumper.assumes_run_speed = true,
             _ => return None,
         }
         Some(self)

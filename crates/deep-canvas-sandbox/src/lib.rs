@@ -11,6 +11,7 @@ pub mod kit;
 pub mod layouts;
 pub mod link;
 pub mod module;
+mod operators;
 pub mod rewrite;
 pub mod trap;
 
