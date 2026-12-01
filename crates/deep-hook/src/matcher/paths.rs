@@ -29,8 +29,16 @@ impl Call {
         let globs: Vec<Vec<String>> = globs.iter().map(|g| self.glob_spellings(g)).collect();
         let excepted: Vec<Vec<String>> = but.iter().map(|g| self.glob_spellings(&g[1..])).collect();
         let widen = !cfg!(feature = "plant-paths-as-written");
-        let dotted = self.command.as_deref().is_some_and(|line| {
-            ["dotglob", "GLOBIGNORE", "globdots", "GLOB_DOTS", "(D", "(N"]
+        let dotted = self.runs.iter().any(|r| {
+            matches!(
+                r.program.as_str(),
+                "shopt" | "setopt" | "unsetopt" | "emulate"
+            ) || r.env.iter().any(|(name, _)| name == "GLOBIGNORE")
+        }) || self.command.as_deref().is_some_and(|line| {
+            let line = line
+                .replace(['"', '\'', '\\', '_'], "")
+                .to_ascii_uppercase();
+            ["GLOBIGNORE", "DOTGLOB", "GLOBDOTS"]
                 .iter()
                 .any(|w| line.contains(w))
         });
@@ -48,10 +56,12 @@ impl Call {
             let forms = self.path_spellings(w);
             (kind == "write" && widen && hard_link_of(w, &globs, self.cwd.as_deref()))
                 || (any(&globs, &forms, &|p, t| may_meet(p, t, dotted))
-                    && !any(&excepted, &forms, &each_expansion_within))
+                    && !forms
+                        .iter()
+                        .all(|f| any(&excepted, std::slice::from_ref(f), &each_expansion_within)))
         };
         let k = paths.iter().position(|w| match widen {
-            true => braces(&w.to_string_lossy()).iter().any(|v| {
+            true => variants(&w.to_string_lossy(), dotted).iter().any(|v| {
                 let v = Path::new(v);
                 named(v)
                     || (expands(v.as_os_str().as_encoded_bytes())
@@ -130,30 +140,55 @@ fn expands(text: &[u8]) -> bool {
     text.iter().any(|c| matches!(c, b'*' | b'?' | b'['))
 }
 
-fn braces(text: &str) -> Vec<String> {
-    let mut out = vec![text.to_string()];
-    while out.len() < MOST_BRACED {
-        let Some((k, (open, close))) = out.iter().enumerate().find_map(|(k, t)| {
-            let open = t.find('{')?;
-            let close = open + t[open..].find('}')?;
-            t[open..close].contains(',').then_some((k, (open, close)))
-        }) else {
-            break;
-        };
-        let t = out.remove(k);
-        let alternatives = t[open + 1..close].split(',');
-        out.extend(alternatives.map(|a| format!("{}{a}{}", &t[..open], &t[close + 1..])));
+fn variants(text: &str, dotted: bool) -> Vec<String> {
+    let mut unbraced = String::new();
+    let (mut depth, mut group) = (0, String::new());
+    for c in text.chars() {
+        match (c, depth) {
+            ('{', _) => {
+                depth += 1;
+                group.push(c);
+            }
+            ('}', 1..) => {
+                depth -= 1;
+                group.push(c);
+                if depth == 0 {
+                    let alternates = group.contains(',') || group.contains("..");
+                    unbraced.push_str(if alternates { "**" } else { &group });
+                    group.clear();
+                }
+            }
+            (_, 1..) => group.push(c),
+            _ => unbraced.push(c),
+        }
+    }
+    unbraced.push_str(&group);
+    let parent = |seg: &str| {
+        (seg.starts_with('.') || dotted)
+            && expands(seg.as_bytes())
+            && glob_path(seg.as_bytes(), b"..")
+    };
+    let mut out = vec![unbraced.clone()];
+    if unbraced.split('/').any(parent) {
+        let up: Vec<&str> = unbraced
+            .split('/')
+            .map(|seg| if parent(seg) { ".." } else { seg })
+            .collect();
+        out.push(
+            lexical(Path::new(&up.join("/")))
+                .to_string_lossy()
+                .into_owned(),
+        );
     }
     out
 }
-
-const MOST_BRACED: usize = 64;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Item {
     One(usize),
     Star(usize),
     Any,
+    Folders,
 }
 
 fn items(p: &[u8]) -> Vec<Item> {
@@ -162,8 +197,12 @@ fn items(p: &[u8]) -> Vec<Item> {
     while at < p.len() {
         if p[at] == b'*' {
             let run = p[at..].iter().take_while(|c| **c == b'*').count();
-            out.push(if run > 1 { Item::Any } else { Item::Star(at) });
             at += run;
+            out.push(match (run, p.get(at)) {
+                (1, _) => Item::Star(at - 1),
+                (_, Some(b'/')) => Item::Folders,
+                _ => Item::Any,
+            });
         } else {
             out.push(Item::One(at));
             at = one(p, at, 0).1;
@@ -172,21 +211,23 @@ fn items(p: &[u8]) -> Vec<Item> {
     out
 }
 
+const MOST_PATH_BYTES: usize = 4096;
+
 fn may_meet(rule: &[u8], path: &[u8], dotted: bool) -> bool {
-    let meet = |path: &[u8]| {
-        let (a, b) = (items(rule), items(path));
-        let mut dead_ends = HashSet::new();
-        Meet {
-            rule,
-            a: &a,
-            path,
-            b: &b,
-            dotted,
-        }
-        .from((0, 0, true), &mut dead_ends)
-    };
-    let text = String::from_utf8_lossy(path);
-    meet(path) || (text.contains("**/") && meet(text.replace("**/", "").as_bytes()))
+    if path.len() > MOST_PATH_BYTES {
+        return true;
+    }
+    let (a, b) = (items(rule), items(path));
+    let dotted = dotted || path.contains(&b'(');
+    let mut dead_ends = HashSet::new();
+    Meet {
+        rule,
+        a: &a,
+        path,
+        b: &b,
+        dotted,
+    }
+    .from((0, 0, true), &mut dead_ends)
 }
 
 struct Meet<'a> {
@@ -221,9 +262,14 @@ impl Meet<'_> {
             return false;
         }
         let found = match (a.get(i), b.get(j)) {
-            (Some(Item::Star(_) | Item::Any), _) => {
+            (Some(Item::Star(_) | Item::Any | Item::Folders), _) => {
                 self.from((i + 1, j, fresh), dead_ends)
                     || (j < b.len() && self.from((i, j + 1, true), dead_ends))
+            }
+            (_, Some(Item::Folders)) => {
+                self.from((i, j + 2, true), dead_ends)
+                    || self.from((i, j + 1, true), dead_ends)
+                    || (i < a.len() && self.from((i + 1, j, true), dead_ends))
             }
             (_, Some(Item::Any)) => {
                 self.from((i, j + 1, true), dead_ends)

@@ -151,6 +151,11 @@ fn a_shell_pattern_meets_a_guard_only_where_one_of_its_expansions_can() {
         "gln ~/.claude/settings.json /tmp/s",
         "ln -S -s ~/.claude/settings.json /tmp/s",
         "cp --lin ~/.claude/settings.json /tmp/s",
+        "echo x | tee -a ~/.claude/settings.{json,{x,y}}",
+        "echo x | tee -a ~/.claude/settings.js{o..o}n",
+        "echo x | tee -a ~/.claude/projects/.?/settings.json",
+        "shopt -s dot\"\"glob; echo x | tee -a ~/?claude/settings.json",
+        "echo x | tee -a /h/**/.claude/**/settings.json",
     ] {
         assert!(bash(line).matches(config).is_some(), "{line}");
     }

@@ -65,14 +65,14 @@ pub(super) fn written(run: &Run) -> Vec<String> {
             }
             let has = |c: char, name: &str| {
                 let mut value = false;
-                words.iter().any(|w| {
+                words.iter().take_while(|w| **w != "--").any(|w| {
                     let after_value = std::mem::replace(
                         &mut value,
                         matches!(*w, "-S" | "-t" | "--suffix" | "--target-directory"),
                     );
                     let cluster = w.strip_prefix('-').filter(|w| !w.starts_with('-'));
                     !after_value
-                        && ((w.len() > 3 && long(w, name))
+                        && (long(w, name)
                             || cluster.is_some_and(|w| {
                                 w.chars().take_while(|l| !"St".contains(*l)).any(|l| l == c)
                             }))
