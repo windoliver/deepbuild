@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  begin, continuedOf, endAgents, events, freePort, hook, inbox, listen, MINUTE, networkStop, newSession, rpc, SECOND, sessionRows, stopOf, stoppedSession, tasks, typedTurn, until, waiter, wakeTurn,
+  begin, continuedOf, endAgents, events, freePort, hook, inbox, listen, MINUTE, networkStop, newSession, rows, rpc, SECOND, sessionRows, stopOf, stoppedSession, tasks, typedTurn, until, waiter, wakeTurn,
   withHub, writeClaudeEnv, type Ev, type Hub, type Listener, type Obj, type Session,
 } from '../85/hub/helpers.ts';
 
@@ -101,6 +102,35 @@ function standIn(hub: Hub, s: Session, online: () => boolean): { wakes: Obj[]; e
   return { wakes, end: () => { ended = true; current?.end(); } };
 }
 
+const turnEndedAfterContinue = (hub: Hub, s: Session) => rows(hub,
+  `SELECT 1 FROM events e WHERE e.session_id = ? AND e.kind = 'agent.stop' AND e.log_pos > (SELECT max(log_pos) FROM events WHERE session_id = ? AND kind = 'session.continued') LIMIT 1`, s.id, s.id).length > 0;
+
+function hubProcesses(): number[] {
+  const table = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' }).trim().split('\n').map((line) => {
+    const [pid, ppid, ...command] = line.trim().split(/\s+/);
+    return { pid: Number(pid), ppid: Number(ppid), command: command.join(' ') };
+  });
+  const found = table.filter((p) => p.ppid === process.pid && / hub run$/.test(p.command)).map((p) => p.pid);
+  for (let at = 0; at < found.length; at++) for (const p of table) if (p.ppid === found[at]) found.push(p.pid);
+  return found;
+}
+
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+async function quietBeforeEnd(hub: Hub, sessions: Session[]): Promise<void> {
+  const continued = sessions.filter((s) => continuedOf(hub, s).length > 0);
+  // deadline: a turn a continue started ends with a stop that lands within the 15 s a stop takes; none started leaves it to the processes below
+  await until(() => continued.every((s) => turnEndedAfterContinue(hub, s)), RAISED);
+  const started = hubProcesses();
+  await hub.stop();
+  endAgents();
+  // deadline: the hub and every process it started exit once the hub has stopped
+  if (await until(() => started.every((pid) => !alive(pid)), RAISED)) return;
+  for (const pid of started.filter(alive)) process.kill(pid, 'SIGTERM');
+  // deadline: a process stopped by its PID exits before the home folder is removed
+  await until(() => started.every((pid) => !alive(pid)), RAISED);
+}
+
 interface Plant { spendWhileOffline?: boolean }
 
 async function offlineForTenMinutes(plant: Plant = {}): Promise<void> {
@@ -145,6 +175,7 @@ async function offlineForTenMinutes(plant: Plant = {}): Promise<void> {
         expect(opened.bytes(), 'the try carries nothing').toBe(0);
         await expectNoAsk(hub, [s], hostOf(port));
         expect(events(hub, 'ask.answered'), 'nothing typed').toEqual([]);
+        await quietBeforeEnd(hub, [s]);
       } finally {
         agent.end();
       }
@@ -198,6 +229,7 @@ describe('an offline Mac waits with no ask, on the real hub', () => {
           expect(events(hub, 'ask.answered'), 'nothing typed').toEqual([]);
           await expectNoAsk(hub, sessions, hostOf(port));
           expect(await inbox(hub), 'Needs you is empty').toEqual([]);
+          await quietBeforeEnd(hub, sessions);
         } finally {
           wait.end();
         }
@@ -224,6 +256,7 @@ describe('an offline Mac waits with no ask, on the real hub', () => {
         expect(await inbox(hub), 'nothing in Needs you').toEqual([]);
         expect(listener.connections.length, 'one try, for the one stop').toBe(1);
         expect(listener.bytes(), 'the try carries nothing').toBe(0);
+        await quietBeforeEnd(hub, [s]);
       });
     } finally {
       await listener.close();
@@ -253,11 +286,12 @@ describe('an offline Mac waits with no ask, on the real hub', () => {
     const listener = await listen();
     try {
       await withHub((home) => writeClaudeEnv(home, { ANTHROPIC_BASE_URL: baseUrl(listener.port) }), async (hub) => {
-        await stoppedSession(hub, 'folder-old', minutesAgo(11));
+        const old = await stoppedSession(hub, 'folder-old', minutesAgo(11));
         const fresh = await stoppedSession(hub, 'folder-fresh');
         expect(await until(() => listener.connections[0], RAISED), 'a fresh stop on the same hub is tried').toBeDefined();
         expect(await until(() => continuedOf(hub, fresh)[0], RAISED), "the fresh stop's one continue lands after both stops were taken in").toBeDefined();
         expect(listener.connections.length, 'no try for the old stop').toBe(1);
+        await quietBeforeEnd(hub, [old, fresh]);
       });
     } finally {
       await listener.close();
@@ -303,6 +337,7 @@ describe('an offline Mac waits with no ask, on the real hub', () => {
         const second = await until(() => sessions.some((s) => continuedOf(hub, s).length > 1), NEXT_TRY);
         expect(second, 'nothing follows the one continue').toBeUndefined();
         for (const s of sessions) expect(continuedOf(hub, s).length, 'each continues once').toBe(1);
+        await quietBeforeEnd(hub, sessions);
       });
     } finally {
       await listener?.close();
@@ -325,6 +360,7 @@ describe('an offline Mac waits with no ask, on the real hub', () => {
         const tried = await firstTry(opened);
         await allContinuedOnce(hub, [s], tried);
         expect(base.connections, 'the base URL is still never tried').toEqual([]);
+        await quietBeforeEnd(hub, [s]);
       });
     } finally {
       await base.close();

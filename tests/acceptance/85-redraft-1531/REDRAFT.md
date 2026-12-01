@@ -88,6 +88,11 @@ through `../85/hub/helpers.ts`'s `until`, which returns nothing at its bound, an
   - The 10-minute test: until the stop is over 10 minutes old by its stamp, since the hub records no reading of a
     stop's age.
 
+- **Before the home is removed** (`quietBeforeEnd`, marked `// deadline:`): each test where a session continues waits
+  for a stop after its last continue (bounded at 15 s, since no turn may start). It then stops the hub, ends the
+  stand-ins and waits for the hub and every process it started to exit, stopping any left by its PID. This stops a turn
+  the continue started from writing into the home while `withHub` removes it.
+
 ## Files
 
 - `network.test.ts`: `#85.0fa0b6d4`, 7 tests; `#1531.d143aa65`, 2 tests.
