@@ -340,6 +340,7 @@ impl crate::Renderer {
                 ),
                 count: 0,
                 chunk: None,
+                cycle: None,
             }
         });
         let v = vertices(m);
