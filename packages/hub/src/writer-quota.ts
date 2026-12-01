@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 
-export const DEFAULT_PATCHES_PER_S = 30;
+export const DEFAULT_PATCHES_PER_S = 10;
 
 const SECOND_MS = 1000;
 
