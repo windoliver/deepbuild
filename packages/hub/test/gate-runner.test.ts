@@ -220,3 +220,27 @@ describe('a check pinned to a commit of its own (#325)', () => {
     expect(gate.verdictOf('claim:A')?.checks.find((c) => c.check === 'pinned-timing')?.counted).toEqual(['run4']);
   }, 30_000);
 });
+
+describe("the hub's timing rerun sets a run aside by the gate package's rule, setAsideUnderLoad (#1982)", () => {
+  it('a planted rule that counts a run under load (counts-run-under-load) makes the hub count the failed run under load: nothing set aside, no run alone', async () => {
+    const dir = repo();
+    const appended: EventInput[] = [];
+    const ends = new Map<string, (outcome: string) => void>();
+    const gate = runner(dir, appended, ends, { load: () => ({ load: 9, cores: 4 }), plant: 'counts-run-under-load' });
+    const timing = { ...check, check: 'timing-check', timing: true };
+    await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [timing], stopAt: Date.now() });
+    gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    gate.recorded('run1', {
+      run: 'run1', outcome: 'failed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: 1,
+      output: { stdout: 'under load', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
+    } as unknown as RecordedRun);
+    ends.get('run1')!('failed');
+    const timed = () => gate.verdictOf('claim:A')?.checks.find((c) => c.check === 'timing-check');
+    await until(() => timed()?.outcome !== 'pending' || appended.some((e) => e.kind === 'run.under_load'));
+    expect(appended.filter((e) => e.kind === 'run.under_load'), 'the planted rule sets no run aside under load').toEqual([]);
+    expect(timed()?.counted, 'the failed run under load counts').toEqual(['run1']);
+    expect(timed()?.outcome, 'and decides the check with no run alone').toBe('FAIL');
+    expect(ends.has('run2')).toBe(false);
+  }, 30_000);
+});

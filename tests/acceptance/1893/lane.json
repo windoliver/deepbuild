@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files build deep-hook with cargo into target/ and run it hundreds of times; facts-only.test.ts starts a real hub from a copy of packages/ and adapters/ under /tmp on a home of its own and stops it by PID" }

@@ -144,7 +144,7 @@ const holds = (entry, match) => Object.entries(match ?? {}).every(([path, value]
 // fallback, unknown.
 function cause(rule, payload, entries) {
   const at = (...keys) => pointer('stop', 'cause', ...keys);
-  const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value);
+  const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value) && values[value] !== rule.otherwise;
   const error = rule.payload && payload[rule.payload.field];
   if (rule.payload && named(rule.payload.values, error)) return { cause: rule.payload.values[error], rule: at('payload', 'values', error) };
   for (const entry of rule.errors ? entries.filter((one) => holds(one, rule.errors.match)) : []) {

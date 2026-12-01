@@ -10,6 +10,8 @@ use serde_json::{json, Value};
 
 use crate::geom::{add, cross, sub, unit, Mesh, V2, V3};
 
+mod topology;
+
 /// The largest asset read, bytes.
 pub const MAX_BYTES: usize = 64 << 20;
 
@@ -129,6 +131,15 @@ fn accessor_in(
         .collect())
 }
 
+fn component_bytes(component: u64) -> Result<usize, Fault> {
+    match component {
+        5120 | 5121 => Ok(1),
+        5122 | 5123 => Ok(2),
+        5125 | 5126 => Ok(4),
+        _ => Err(bad("a component type")),
+    }
+}
+
 /// Accessor `i`'s numbers, row after row of `width`.
 fn numbers(doc: &Value, bin: &[u8], i: usize, width: usize) -> Result<Vec<f64>, Fault> {
     numbers_in(doc, bin, &[], i, width)
@@ -152,32 +163,69 @@ fn numbers_in(
         .get("componentType")
         .and_then(Value::as_u64)
         .ok_or_else(|| bad("a component type"))?;
-    let size = match component {
-        5120 | 5121 => 1,
-        5122 | 5123 => 2,
-        5125 | 5126 => 4,
-        _ => return Err(bad("a component type")),
-    };
     // A normalized integer reads as a fraction of its type's largest value (glTF 3.11).
     let normalized = a.get("normalized").and_then(Value::as_bool) == Some(true);
-    let view_i = a
-        .get("bufferView")
+    let rows = |at: &Value,
+                count: usize,
+                width: usize,
+                component: u64,
+                normalized: bool|
+     -> Result<Vec<f64>, Fault> {
+        let size = component_bytes(component)?;
+        let view_i = at
+            .get("bufferView")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| bad("a missing buffer view"))? as usize;
+        let view = doc
+            .pointer(&format!("/bufferViews/{view_i}"))
+            .ok_or_else(|| bad("a missing buffer view"))?;
+        let data = buffer(
+            doc,
+            bin,
+            ext,
+            view.get("buffer").and_then(Value::as_u64).unwrap_or(0) as usize,
+        )?;
+        accessor_rows(at, view, &data, count, width, component, size, normalized).map_err(|fault| {
+            let stride = view.get("byteStride").unwrap_or(&Value::Null);
+            let element = size * width;
+            format!("{fault}, in accessor {i} (byteStride {stride}, element {element} bytes)")
+        })
+    };
+    let mut out = if a.get("bufferView").is_some() {
+        rows(a, count, width, component, normalized)?
+    } else {
+        let zeros = count.checked_mul(component_bytes(component)? * width);
+        if zeros.is_none_or(|bytes| bytes > MAX_BYTES) {
+            return Err(bad(&format!(
+                "{count} rows with no buffer view, past the {MAX_BYTES} bytes an asset holds, in accessor {i}"
+            )));
+        }
+        vec![0.0; count * width]
+    };
+    let Some(sparse) = a.get("sparse") else {
+        return Ok(out);
+    };
+    let replaced = sparse
+        .get("count")
         .and_then(Value::as_u64)
-        .ok_or_else(|| bad("a sparse accessor"))? as usize;
-    let view = doc
-        .pointer(&format!("/bufferViews/{view_i}"))
-        .ok_or_else(|| bad("a missing buffer view"))?;
-    let data = buffer(
-        doc,
-        bin,
-        ext,
-        view.get("buffer").and_then(Value::as_u64).unwrap_or(0) as usize,
-    )?;
-    accessor_rows(a, view, &data, count, width, component, size, normalized).map_err(|fault| {
-        let stride = view.get("byteStride").unwrap_or(&Value::Null);
-        let element = size * width;
-        format!("{fault}, in accessor {i} (byteStride {stride}, element {element} bytes)")
-    })
+        .ok_or_else(|| bad("an accessor's count"))? as usize;
+    let index_type = sparse
+        .pointer("/indices/componentType")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| bad("a component type"))?;
+    let indices = rows(&sparse["indices"], replaced, 1, index_type, false)?;
+    let values = rows(&sparse["values"], replaced, width, component, normalized)?;
+    for (index, value) in indices.iter().zip(values.chunks(width)) {
+        let row = *index as usize;
+        out.get_mut(row * width..(row + 1) * width)
+            .ok_or_else(|| {
+                bad(&format!(
+                    "a sparse index of {row} past {count} rows, in accessor {i}"
+                ))
+            })?
+            .copy_from_slice(value);
+    }
+    Ok(out)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -277,10 +325,14 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     let mut m = Mesh::default();
     let (mut uv, mut tangents): (Vec<V2>, Vec<[f64; 4]>) = (Vec::new(), Vec::new());
     let mut first_seen = false;
+    let mut left_out = None;
     for (face, prim) in prims.iter().enumerate() {
-        if prim.get("mode").and_then(Value::as_u64).unwrap_or(4) != 4 {
+        let name = format!("{mesh_i}/{face}");
+        if let Some(input) = topology::left_out(prim)? {
+            left_out.get_or_insert((name, input));
             continue;
         }
+        topology::read_by_import(&doc, prim, &name)?;
         let pos_i = prim
             .pointer("/attributes/POSITION")
             .and_then(Value::as_u64)
@@ -299,6 +351,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         if indices.iter().any(|i| *i as usize >= positions.len()) {
             return Err(bad("an index past its positions"));
         }
+        let indices = topology::triangles(prim, indices);
         let normals: Vec<V3> = match prim.pointer("/attributes/NORMAL").and_then(Value::as_u64) {
             Some(i) => accessor(&doc, &bin, i as usize, 3)?
                 .into_iter()
@@ -385,6 +438,9 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
             _ => tangents.clear(),
         }
         first_seen = true;
+    }
+    if let (false, Some((name, input))) = (first_seen, left_out) {
+        return Err(topology::mode_unread(&name, input));
     }
     if first_seen {
         if uv.len() == m.positions.len() {
@@ -681,6 +737,7 @@ pub struct Imported {
     pub materials: Vec<ImportedMaterial>,
     pub images: Vec<(String, Vec<u8>)>,
     pub dropped: Vec<(usize, String)>,
+    pub dropped_primitives: Vec<(String, &'static str)>,
 }
 
 pub struct Node {
@@ -874,6 +931,13 @@ pub fn node_materials(bytes: &[u8], node: &Value) -> bool {
         .is_some_and(|ps| ps.iter().any(|p| p.get("material").is_some()))
 }
 
+pub fn code(fault: &str) -> &'static str {
+    ["mode_unread", "node_two_parents"]
+        .into_iter()
+        .find(|code| fault.contains(&format!(": {code}: ")))
+        .unwrap_or("out_of_range")
+}
+
 fn listed(list: Option<&Value>, reached: &mut BTreeSet<u64>) -> Result<Vec<usize>, Fault> {
     list.and_then(Value::as_array)
         .into_iter()
@@ -1018,11 +1082,14 @@ pub fn import(
             wrap_name(sampler.and_then(|s| s.get("wrapS"))),
             wrap_name(sampler.and_then(|s| s.get("wrapT"))),
         );
+        let magnified = sampler.and_then(|s| s.get("magFilter"));
+        let nearest = magnified.and_then(Value::as_u64) == Some(9728);
         Some(json!({
             "sha256": sha,
             "uv": if tex_coord == 1 { "uv1" } else { "uv0" },
             "transform": {"offset": pair("offset", [0.0, 0.0]), "scale": pair("scale", [1.0, 1.0]), "rotation": rotation},
             "wrap": if ws == wt { json!(ws) } else { json!([ws, wt]) },
+            "filter": if nearest { "nearest" } else { "linear" },
         }))
     };
     let mut materials = Vec::new();
@@ -1106,6 +1173,7 @@ pub fn import(
         roots.iter().rev().map(|r| (*r, identity, 0)).collect();
     let mut nodes = Vec::new();
     let mut lights = Vec::new();
+    let mut left_out = BTreeSet::new();
     while let Some((i, parent, depth)) = stack.pop() {
         let n = nodes_json.get(i).ok_or_else(|| bad("a missing node"))?;
         if depth > 64 {
@@ -1127,15 +1195,18 @@ pub fn import(
             continue;
         };
         let mut primitives = Vec::new();
-        for prim in doc
+        for (p, prim) in doc
             .pointer(&format!("/meshes/{mesh_i}/primitives"))
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
+            .enumerate()
         {
-            if prim.get("mode").and_then(Value::as_u64).unwrap_or(4) != 4 {
+            if let Some(input) = topology::left_out(prim)? {
+                left_out.insert((mesh_i, p, input));
                 continue;
             }
+            topology::read_by_import(&doc, prim, &format!("{mesh_i}/{p}"))?;
             primitives.push(Primitive {
                 mesh: primitive(&doc, &bin, &ext, prim)?,
                 material: prim
@@ -1143,6 +1214,10 @@ pub fn import(
                     .and_then(Value::as_u64)
                     .map(|m| m as usize),
             });
+        }
+        let only = left_out.iter().find(|(mesh, ..)| *mesh == mesh_i);
+        if let (true, Some((mesh, p, input))) = (primitives.is_empty(), only) {
+            return Err(topology::mode_unread(&format!("{mesh}/{p}"), input));
         }
         nodes.push(Node {
             index: i,
@@ -1160,6 +1235,10 @@ pub fn import(
         materials,
         images,
         dropped,
+        dropped_primitives: left_out
+            .into_iter()
+            .map(|(mesh, p, input)| (format!("{mesh}/{p}"), input))
+            .collect(),
     })
 }
 
@@ -1190,6 +1269,7 @@ fn primitive(
     if indices.iter().any(|i| *i as usize >= positions.len()) {
         return Err(bad("an index past its positions"));
     }
+    let indices = topology::triangles(prim, indices);
     let normals: Vec<V3> = match attr("NORMAL") {
         Some(i) => accessor_in(doc, bin, ext, i as usize, 3)?
             .into_iter()
@@ -1341,6 +1421,16 @@ mod tests {
         let view = json!({"byteOffset": u64::MAX, "byteLength": 12});
         let rows = accessor_rows(&json!({}), &view, &[0; 24], 1, 3, 5126, 4, false);
         assert!(rows.is_err());
+    }
+
+    #[test]
+    fn an_accessor_with_no_buffer_view_reads_as_zeros_up_to_the_largest_asset() {
+        let doc = |count: usize| json!({"accessors": [{"componentType": 5126, "count": count}]});
+        assert_eq!(numbers(&doc(2), &[], 0, 3).unwrap(), [0.0; 6]);
+        let fault = numbers(&doc(MAX_BYTES / 12 + 1), &[], 0, 3).unwrap_err();
+        for named in ["5592406 rows", "67108864 bytes", "accessor 0"] {
+            assert!(fault.contains(named), "{fault}");
+        }
     }
 
     fn tree(children: &[&[u64]]) -> Vec<u8> {
