@@ -45,7 +45,7 @@ import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Use
 import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleThrough, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
-import { botOf, canonical, lackOf, playInput, runSeed, startedAt, unpaired, type PlayInput, type Played } from './plays.js';
+import { botOf, canonical, holdToInput, lackOf, playInput, runSeed, startedAt, unpaired, type PlayInput, type Played } from './plays.js';
 import type { BuildPlant, HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
 export type { JobListing } from './jobs.js';
@@ -530,9 +530,9 @@ class Host implements ExtensionHost {
     try {
       cpSync(from.from, folder, { recursive: true });
       const hosts = from.grant?.hosts?.map((h) => ({ host: h.host, quota: { calls: h.quota.calls, per_ms: h.quota.per_ms } }));
-      const digest = this.options.plant === 'trusts-envelope-digest' ? manifest.digest! : packageDigest(folder);
+      if (from.digest !== undefined && packageDigest(folder) !== from.digest) throw Error(`${id} changed since you confirmed it: its copy's digest isn't ${from.digest}`);
       entry = {
-        id, version, folder, digest, builtBy: from.builtBy, project, kits: [],
+        id, version, folder, digest: this.options.plant === 'trusts-envelope-digest' ? manifest.digest! : packageDigest(folder), builtBy: from.builtBy, project, kits: [],
         grant: {
           record: [...(from.grant?.record ?? [])], ...(from.grant?.text === true ? { text: true } : {}),
           ...(from.grant?.projects ? { projects: [...from.grant.projects] } : {}), ...(hosts ? { hosts } : {}),
@@ -1731,8 +1731,8 @@ class Host implements ExtensionHost {
         if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
         if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot)))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
-        // #555: the play interface a run reads is the one the input's brief locked, never one the runner passes.
-        if (r.play !== undefined && canonical(r.play) !== canonical(input.play)) throw Error(`deep.canvas.play: the play interface isn't the one ${id}'s check input gives`);
+        // #555, #1046: the play interface and the subject a run reads are the check input's, never ones the runner passes.
+        holdToInput(id, r, input);
         // #851: a shell's journey, device, size, level policy, pause and budget are the shell.journeys input's.
         if (r.shell !== undefined) {
           const why = running.shell ? shellRefusal(input as ShellInput, r.shell) : 'the check input gives no shell journeys';

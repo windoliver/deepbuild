@@ -75,6 +75,7 @@ export interface InstallFrom {
   from: string;
   /** The agent session that built or changed it, or null when no agent wrote it. */
   builtBy: string | null;
+  digest?: string;
   /** A project's extension: the repo folder it comes with. */
   project?: string;
   /**

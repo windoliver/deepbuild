@@ -75,8 +75,8 @@ struct Lines {
 
 /// #1430: a paragraph's lines as one layout of the whole text draws them, except that graphemes
 /// count from the paragraph's first and no gap moves them down yet (#1966): its glyphs and
-/// decorations, and each line's height, advance with the indent, `\n`s before it in the paragraph,
-/// and the glyphs and decorations up to its end.
+/// decorations, and each line's height, advance with the indent and without the white space hanging
+/// past its end, `\n`s before it in the paragraph, and the glyphs and decorations up to its end.
 struct Piece {
     glyphs: Vec<Glyph>,
     decorations: Vec<Decoration>,
@@ -799,6 +799,11 @@ impl Shaper {
             lines: Vec::with_capacity(layout.len()),
         };
         let count = layout.len();
+        let hanging = if cache::planted() == Some(Planted::CutsWrappedLabel) {
+            0.
+        } else {
+            1.
+        };
         for (index, line) in layout.lines().enumerate() {
             if !last && index > 0 && index + 1 == count && line.text_range().is_empty() {
                 break;
@@ -869,7 +874,7 @@ impl Shaper {
             let ends = paragraph.ends.partition_point(|&i| i < start);
             out.lines.push((
                 metrics.line_height,
-                metrics.advance + spec.indent,
+                metrics.advance - hanging * metrics.hanging_advance + spec.indent,
                 ends,
                 out.glyphs.len(),
                 out.decorations.len(),
