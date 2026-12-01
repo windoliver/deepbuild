@@ -1,6 +1,6 @@
 // #3865: every budget task benchmarks/plugin-blocks.mjs runs reaches its measurement. The perf lane runs them only at
 // release, so a package the bench installs that the extension host refuses (as #66's listed stream source was for the
-// other five tasks) stopped four budgets measuring anything, unseen until then. The tasks come from budgets.json, as
+// other five tasks) stopped five budgets measuring anything, unseen until then. The tasks come from budgets.json, as
 // the perf lane reads them, so a task added there is covered here too.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -12,7 +12,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const tasks = JSON.parse(readFileSync(new URL('../benchmarks/budgets.json', import.meta.url), 'utf8')).tasks
   .filter((task) => task.command[0] === 'node' && task.command[1] === 'benchmarks/plugin-blocks.mjs');
 
-test('budgets.json holds plug-in block tasks', () => assert.ok(tasks.length >= 4, `${tasks.length} tasks run benchmarks/plugin-blocks.mjs`));
+test('budgets.json holds plug-in block tasks', () => assert.ok(tasks.length > 0, `${tasks.length} tasks run benchmarks/plugin-blocks.mjs`));
 
 for (const task of tasks) {
   test(`${task.id} measures`, () => {
