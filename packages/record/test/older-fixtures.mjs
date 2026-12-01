@@ -12,6 +12,7 @@ const OLDER_FOLD = join(FIXTURES, 'older-fold');
 const PACKAGES = ['contracts', 'evidence', 'record'];
 const T0 = 1_760_013_451_000;
 const FOLD_EVENTS = 1000;
+const OPENED = 1_764_000_000_000;
 const BUILDS = [
   ['01-554bebb6c', '554bebb6c'],
   ['02-5592207bc', '5592207bc'],
@@ -275,17 +276,39 @@ function olderFold(source) {
   }
 }
 
+async function reproject() {
+  const { openRecord } = await import(pathToFileURL(join(REPO, 'packages/record/dist/index.js')).href);
+  const head = git('rev-parse', 'HEAD').trim();
+  for (const name of readdirSync(OLDER).sort()) {
+    const dir = scratch(name);
+    try {
+      const copy = join(dir, 'record.db');
+      copyFileSync(join(OLDER, name, 'record.db'), copy);
+      const record = await openRecord({ path: copy, now: () => OPENED });
+      await record.close();
+      const was = JSON.parse(readFileSync(join(OLDER, name, 'projection.json'), 'utf8'));
+      writeFileSync(join(OLDER, name, 'projection.json'), `${JSON.stringify({ commit: was.commit, replayedBy: head, events: was.events, tables: dumpOf(copy) })}\n`);
+      process.stdout.write(`${name}: projection of build ${was.commit} replayed by ${head}\n`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [what, name, source] = process.argv.slice(2);
   if (what === 'all') {
     for (const [n, c] of BUILDS) older(n, c);
     olderFold(FOLD_BUILD);
+    await reproject();
   } else if (what === 'older' && name && source) {
     older(name, source);
+  } else if (what === 'reproject') {
+    await reproject();
   } else if (what === 'fold') {
     olderFold(name ?? FOLD_BUILD);
   } else {
-    process.stderr.write('usage: node packages/record/test/older-fixtures.mjs all | older <NN-name> <commit|worktree> | fold [commit]\n');
+    process.stderr.write('usage: node packages/record/test/older-fixtures.mjs all | older <NN-name> <commit|worktree> | fold [commit] | reproject\n');
     process.exit(2);
   }
 }
