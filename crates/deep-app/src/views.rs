@@ -2183,6 +2183,9 @@ impl Render for Shipped {
                         }
                     }
                 }
+                if items.is_empty() && matches!(empty, crate::empties::Empty::Unreachable { .. }) {
+                    drawn.extend(crate::hub_down::section(chrome));
+                }
                 let mut rows_drawn = drawn.split_off(heading_ends.unwrap_or(drawn.len()));
                 // Each running job's row (#1925), after the sessions as the list orders it: its mark, its kind and
                 // its count from its tool's own counter, its time at the right edge, and why under it, quieter. A job
