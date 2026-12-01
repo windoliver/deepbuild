@@ -1,10 +1,13 @@
 //! How a `write:` or `read:` entry reads the paths a call writes or reads: by a file tool, a patch, the shell or an MCP
 //! call's arguments (#1848), each path and each glob as written and as its links and `..` resolve.
 
+use std::collections::HashSet;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use super::{command_of, git_cwd, git_rest, Call, Hit};
-use crate::shell::{glob as glob_path, lexical, reach::found, real, same_name, Run};
+use crate::shell::{glob as glob_path, lexical, one, reach::found, real, same_name, Run};
 
 impl Call {
     /// A hit when a path this call writes (`kind` is `write`) or reads matches one of `rest`'s globs and none of its
@@ -24,21 +27,26 @@ impl Call {
         // of them; the exceptions only once some glob matches.
         let globs: Vec<Vec<String>> = globs.iter().map(|g| self.glob_spellings(g)).collect();
         let mut excepted: Option<Vec<Vec<String>>> = None;
-        let any = |globs: &[Vec<String>], forms: &[String]| {
+        let widen = !cfg!(feature = "plant-paths-as-written");
+        let any = |globs: &[Vec<String>], forms: &[String], test: fn(&[u8], &[u8]) -> bool| {
             globs.iter().any(|g| {
-                forms
-                    .iter()
-                    .any(|text| g.iter().any(|p| glob_path(p.as_bytes(), text.as_bytes())))
+                forms.iter().any(|text| {
+                    g.iter().any(|p| match widen && expands(text.as_bytes()) {
+                        true => test(p.as_bytes(), text.as_bytes()),
+                        false => glob_path(p.as_bytes(), text.as_bytes()),
+                    })
+                })
             })
         };
         let k = paths.iter().position(|w| {
             let forms = self.path_spellings(w);
-            any(&globs, &forms)
+            (any(&globs, &forms, may_meet) || (widen && hard_link_of(w, &globs)))
                 && !any(
                     excepted.get_or_insert_with(|| {
                         but.iter().map(|g| self.glob_spellings(&g[1..])).collect()
                     }),
                     &forms,
+                    each_expansion_within,
                 )
         })?;
         // A redirection isn't one of its run's words, so the call's own line names it.
@@ -107,6 +115,119 @@ impl Call {
             .collect()
     }
 }
+
+fn expands(text: &[u8]) -> bool {
+    text.iter().any(|c| matches!(c, b'*' | b'?' | b'['))
+}
+
+type Item = (usize, bool);
+
+fn items(p: &[u8]) -> Vec<Item> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < p.len() {
+        out.push((at, p[at] == b'*'));
+        at = if p[at] == b'*' {
+            at + 1
+        } else {
+            one(p, at, 0).1
+        };
+    }
+    out
+}
+
+fn may_meet(rule: &[u8], path: &[u8]) -> bool {
+    let (a, b) = (items(rule), items(path));
+    let mut dead_ends = HashSet::new();
+    may_meet_from(rule, &a, path, &b, (0, 0, true), &mut dead_ends)
+}
+
+fn may_meet_from(
+    rule: &[u8],
+    a: &[Item],
+    path: &[u8],
+    b: &[Item],
+    (i, j, fresh): (usize, usize, bool),
+    dead_ends: &mut HashSet<(usize, usize, bool)>,
+) -> bool {
+    if i == a.len() && j == b.len() {
+        return true;
+    }
+    if dead_ends.contains(&(i, j, fresh)) {
+        return false;
+    }
+    let leads = |j: usize| b[j].0 == 0 || path[b[j].0 - 1] == b'/';
+    let path_item_can_be = |j: usize, c: u8, first: bool| {
+        let literal = !matches!(path[b[j].0], b'*' | b'?' | b'[');
+        literal || (c != b'/' && !(first && leads(j) && c == b'.'))
+    };
+    let found = if i < a.len() && a[i].1 {
+        may_meet_from(rule, a, path, b, (i + 1, j, fresh), dead_ends)
+            || (j < b.len() && may_meet_from(rule, a, path, b, (i, j + 1, true), dead_ends))
+    } else if j < b.len() && b[j].1 {
+        may_meet_from(rule, a, path, b, (i, j + 1, true), dead_ends)
+            || (i < a.len()
+                && (0..=u8::MAX).any(|c| one(rule, a[i].0, c).0 && path_item_can_be(j, c, fresh))
+                && may_meet_from(rule, a, path, b, (i + 1, j, false), dead_ends))
+    } else {
+        i < a.len()
+            && j < b.len()
+            && (0..=u8::MAX).any(|c| {
+                one(rule, a[i].0, c).0 && one(path, b[j].0, c).0 && path_item_can_be(j, c, true)
+            })
+            && may_meet_from(rule, a, path, b, (i + 1, j + 1, true), dead_ends)
+    };
+    if !found {
+        dead_ends.insert((i, j, fresh));
+    }
+    found
+}
+
+fn each_expansion_within(exception: &[u8], path: &[u8]) -> bool {
+    let fixed = |p: &[u8]| {
+        p.iter()
+            .position(|c| matches!(c, b'*' | b'?' | b'[' | b'\\'))
+    };
+    match (exception.split_last(), fixed(path)) {
+        (Some((b'*', literal)), Some(cut)) if fixed(literal).is_none() => {
+            path[..cut].starts_with(literal)
+        }
+        _ => false,
+    }
+}
+
+fn hard_link_of(written: &Path, globs: &[Vec<String>]) -> bool {
+    let Ok(meta) = fs::metadata(written) else {
+        return false;
+    };
+    if !meta.is_file() || meta.nlink() < 2 {
+        return false;
+    }
+    let same =
+        |p: &Path| fs::metadata(p).is_ok_and(|m| (m.dev(), m.ino()) == (meta.dev(), meta.ino()));
+    globs
+        .iter()
+        .flatten()
+        .filter(|g| g.starts_with('/'))
+        .any(|g| {
+            if !expands(g.as_bytes()) {
+                return same(Path::new(g));
+            }
+            let cut = g.find(['*', '?', '[']).unwrap_or(g.len());
+            let folder = &g[..g[..cut].rfind('/').unwrap_or(0).max(1)];
+            fs::read_dir(folder)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .take(MOST_NAMES_READ)
+                .map(|e| e.path())
+                .any(|e| {
+                    glob_path(g.as_bytes(), same_name(&e.to_string_lossy()).as_bytes()) && same(&e)
+                })
+        })
+}
+
+const MOST_NAMES_READ: usize = 4096;
 
 pub(super) fn reached(run: &Run) -> Vec<String> {
     let words = run.words();

@@ -199,7 +199,7 @@ pub fn glob(pattern: &[u8], text: &[u8]) -> bool {
 }
 
 /// Whether the pattern item at `p` matches `c`, and where the next item starts.
-fn one(pattern: &[u8], p: usize, c: u8) -> (bool, usize) {
+pub(crate) fn one(pattern: &[u8], p: usize, c: u8) -> (bool, usize) {
     match pattern[p] {
         b'?' => (true, p + 1),
         b'[' => {
@@ -678,7 +678,7 @@ impl Lexer {
                     let sub = self.backtick();
                     parts.push(Part::Sub(sub));
                 }
-                '~' if self.i == start
+                '~' if (self.i == start || self.assigns(start))
                     && self.peek(1).is_none_or(|n| n == '/' || Self::ends_word(n)) =>
                 {
                     self.i += 1;
@@ -691,6 +691,17 @@ impl Lexer {
             }
         }
         parts
+    }
+
+    fn assigns(&self, start: usize) -> bool {
+        match self.s[start..self.i].split_last() {
+            Some(('=', name)) => {
+                name.first()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_')
+                    && name.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_')
+            }
+            _ => false,
+        }
     }
 
     fn until(&mut self, end: char) -> String {

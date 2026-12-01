@@ -1539,14 +1539,26 @@ fn written(run: &Run) -> Vec<String> {
                 .and_then(|k| words.get(k + 1))
                 .map(|t| t.to_string());
             let mut out: Vec<String> = Vec::new();
+            let mut sources = all.len().saturating_sub(1);
             if let Some(t) = target {
                 out.push(t);
+                sources = all.len();
             } else if let Some(last) = all.last() {
                 out.push(last.clone());
             }
-            // A move takes its sources away too.
-            if p == "mv" {
-                out.extend(all.iter().take(all.len().saturating_sub(1)).cloned());
+            // A move takes its sources away too; a hard link (`ln`, `cp -l`) is another name to write them by (#3913).
+            let has = |short: char, long: &str| {
+                words.iter().any(|w| {
+                    *w == long || (w.starts_with('-') && !w.starts_with("--") && w.contains(short))
+                })
+            };
+            let links = match p {
+                "ln" => !has('s', "--symbolic"),
+                "cp" => has('l', "--link"),
+                _ => false,
+            };
+            if p == "mv" || links {
+                out.extend(all.iter().take(sources).cloned());
             }
             out
         }
