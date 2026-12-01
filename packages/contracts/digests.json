@@ -300,6 +300,7 @@
   "session.state@2": "d1:a29edb73d7bf401a0b040941f2bc9e8f6e609d390fec23519a1c50924b702f1a",
   "session.state@3": "d1:b11011205a70eeeab13c29d5041f14921ed1cb7d53ff5b395e7ee76c6fc71efc",
   "session_binding.machine@1": "d1:ce953d197806e48e6771fe1f770cba8f8d2b36ba0c98f9c185df7804d6acabd4",
+  "session_binding.machine@2": "d1:bfc71ce4783e79fd1296bf4b792d67f57b961cf2108995fd31cbff7fb0849c5e",
   "setup.step@1": "d1:c0981a7599f71ef738d12e16f2b24cf6eb4dd32f0b3390504a4885b8fd490446",
   "source.called@1": "d1:ddf3393742fb6502806bd1db99797eb48e1853196eee99c663b00b03f1df05d6",
   "source@1": "d1:ea5f6252ff3d4f86689faa64745cbc74aa95c81c2c8519252c9abe374858afa5",
