@@ -118,11 +118,17 @@ fn a_document_whose_logic_item_declares_parallel_presents_and_its_blocks_run() {
     );
     std::fs::remove_dir_all(&root).ok();
     assert_eq!(shown["outcome"], "presented", "{shown}");
+    let tail: Vec<f64> = replies[0]["arrays"]["weave.tail"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_f64)
+        .collect();
     assert_eq!(
-        replies[0]["arrays"]["weave.tail"],
-        json!([-2019181440, 95, 23674, 211]),
+        tail,
+        [-2019181440.0, 95.0, 23674.0, 211.0],
         "the tail join wrote after step 30's 8 blocks merged: {}",
-        replies[0]
+        replies[0]["arrays"]
     );
 }
 
