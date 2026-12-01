@@ -34,6 +34,8 @@ Status: accepted (#939). The design states the side form under Play interface `g
 - **One failure a measure.** `runFeel`. A count more than a step off is said first; a second jump is said only for a window whose count holds.
 - **The host lets a side.feel run play its probes, and holds its pass to them.** `packages/extension-host/src/plays.ts`, `feelProbe`, `unprobed`. A probe is a policy of keys alone on the controls the input's interface gives `move` and `jump`. A pass must count every probe the host saw read values and carry each one's track as evidence; the input's own bots' runs aren't asked of it.
 
-## The recording
+## The pictures
+
+- **A play that carries a side interface is drawn as a side view.** `crates/deep-replica/src/drive/play.rs`, `SideView`. The frame holds the level's rows by class (solid, one-way, ladder with its rungs, hazard hatched), each region's outline and each unit's box at its `units.pos`, scaled to fit with 1.5 m of headroom; a play with no side interface, or one whose level can't be read, keeps the bands of bytes (#184). The two interface fixtures carry no interface, so their frames are bands.
 
 - **A play's recording is its kept frames at 2 a second.** `crates/deep-replica/src/drive/play.rs`, `recording`, `RECORDING_FPS`. The frames a play keeps are a few steps of a run, so each is shown for half a second. A play that keeps no frame and asks for a recording is refused.

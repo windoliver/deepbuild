@@ -2,15 +2,15 @@
   "issue": 939,
   "criterion": "#939.6c301ddf",
   "verdict": "looks_wrong",
-  "who": "The agent that built this change, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated); the owner has not seen these pictures and overrules by reopening",
-  "when": "2026-12-01T03:49:01Z",
+  "who": "The agent that built this change, on the owner's word in the session (\"show me video or screenshot and validate for me\") and the delegation in AGENTS.md; the owner overrules by reopening",
+  "when": "2026-12-01T04:53:09Z",
   "files": {
     "one-way-mid-run.png": "b9f2a95e39c62553bc33a62e55263e2e253234774cf6066036b9eabb3f069999",
     "ladder-mid-run.png": "6e3df4c5b21a14e8f9070b59748113e6c666c89d026a772c638829bce29d3f63",
-    "side-level.png": "c3d3eadfdcc3f23544bbe1a2cf27bb3bf85a979d03e654767efe5a94621b597f",
-    "side-level-run.apng": "80f659dc30f62f18212549332e7b8330d6143cbae075fd992fcb76e9ff233f35"
+    "side-level.png": "c4309c3ea3275415d38d6b17809171f74275ed43a20fcc3922a264847aab3a8c",
+    "side-level-run.apng": "bf1ef7c8e5f7ee4aa8db4a0568257e5540152f5c978f8e4dba216db4e16807f9"
   },
-  "note": "Looked at the three stills whole; the recording's five frames were compared by their decoded bytes, and each differs from the others. Each still is a black 640 x 360 frame with one short band of grey squares at its top left: the replica's play frame, one square a byte of the logic item's arrays (#184's render). So each picture is of a run under way, but no ledge, ladder, level, box or unit can be seen in any of them, and they can't be read as the one-way ledge and ladder fixtures mid-run or as a side level being played, which is what the criterion puts to a person. They don't look right for that. What would: the replica drawing a side view (the level's rows by class, the regions and each unit's box at its position) for a play that carries a side interface, and fixture stills taken from pieces that publish their shapes, which the two interface fixtures don't.",
+  "note": "Looked at side-level.png whole and at three of the recording's five frames (steps 150, 230 and 269). They look right: the replica now draws a play that carries a side interface as a side view, and the level reads as one: the floor, the start ledge 2 m up, the ladder with its rungs, the ledge at its top, the higher ledge with the exit's dashed outline, the hazard hatched at the left. The unit is a white box: on the ladder mid-climb at step 150, in the air between the ladder's ledge and the higher one at step 230, and standing on the higher ledge inside the exit at step 269, having come up through it. The two fixture stills, one-way-mid-run.png and ladder-mid-run.png, do not look right: each is still one short band of grey squares on black, a square a byte of the fixture item's arrays, since a fixture's piece carries no interface and publishes no shapes. So two of the four files can't be read as what the criterion names, and the call on the four together stays looks_wrong. Either the owner takes the level's run as showing the ledge and the ladder, or the two fixture stills are redrafted.",
   "maker": {
     "agent": {
       "model": null,

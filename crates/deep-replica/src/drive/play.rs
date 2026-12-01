@@ -110,6 +110,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     }
     let s = Stored::of(call)?;
     let (piece, stored) = (&s.piece, |sha: &str| s.get(sha));
+    let side = SideView::of(call, &s);
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).
     if call.get("probe").is_some_and(|p| !p.is_null()) {
@@ -145,7 +146,10 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         if !keep && !cfg!(feature = "test-renders-unkept-frames") {
             return None;
         }
-        let png = render(world);
+        let png = side
+            .as_ref()
+            .and_then(|view| view.render(world))
+            .unwrap_or_else(|| render(world));
         if !keep {
             return None;
         }
@@ -207,10 +211,139 @@ fn render(world: &World) -> Vec<u8> {
         }
         row += band.len().div_ceil(ROW).max(1);
     }
+    encoded(&img)
+}
+
+fn encoded(img: &GrayImage) -> Vec<u8> {
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
         .expect("a PNG encodes in memory");
     png
+}
+
+struct SideView {
+    rows: Vec<([f64; 4], u32)>,
+    regions: Vec<[f64; 4]>,
+    pos: (String, String),
+    half: [f64; 2],
+}
+
+const SIDE_MARGIN: f64 = 12.0;
+const SIDE_HEADROOM: f64 = 1.5;
+
+impl SideView {
+    fn of(call: &Value, stored: &Stored) -> Option<SideView> {
+        let side = call.pointer("/play/side")?;
+        let pos = side.pointer("/units/pos")?;
+        let path = pos
+            .as_str()
+            .or_else(|| pos.get("name").and_then(Value::as_str))?;
+        let (item, array) = path.split_once('.')?;
+        let level = stored.get(side.get("level")?.as_str()?)?;
+        let count = u32::from_le_bytes(level.get(4..8)?.try_into().ok()?) as usize;
+        if level.get(..4)? != b"SLV1" || level.len() != 8 + 40 * count {
+            return None;
+        }
+        let number = |at: usize| f64::from_le_bytes(level[at..at + 8].try_into().expect("8 bytes"));
+        let rows = (0..count)
+            .map(|i| {
+                let r = 8 + 40 * i;
+                let class = u32::from_le_bytes(level[r + 32..r + 36].try_into().expect("4 bytes"));
+                (
+                    [number(r), number(r + 8), number(r + 16), number(r + 24)],
+                    class,
+                )
+            })
+            .collect();
+        let boxed = |b: &Value| {
+            let n = |k: &str| b.get(k).and_then(Value::as_f64);
+            Some([n("x0")?, n("y0")?, n("x1")?, n("y1")?])
+        };
+        let regions = side
+            .get("regions")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(_, b)| boxed(b))
+            .collect();
+        let half = |k: &str| Some(side.pointer(k)?.as_f64()? / 2.0);
+        Some(SideView {
+            rows,
+            regions,
+            pos: (item.to_string(), array.to_string()),
+            half: [half("/body/w")?, half("/body/h")?],
+        })
+    }
+
+    fn render(&self, world: &World) -> Option<Vec<u8>> {
+        let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for b in self
+            .rows
+            .iter()
+            .map(|r| r.0)
+            .chain(self.regions.iter().copied())
+        {
+            lo = [lo[0].min(b[0]), lo[1].min(b[1])];
+            hi = [hi[0].max(b[2]), hi[1].max(b[3] + SIDE_HEADROOM)];
+        }
+        let (wide, tall) = (hi[0] - lo[0], hi[1] - lo[1]);
+        if !(wide > 0.0 && tall > 0.0 && wide.is_finite() && tall.is_finite()) {
+            return None;
+        }
+        let (w, h) = (f64::from(SIZE.0), f64::from(SIZE.1));
+        let scale = ((w - 2.0 * SIDE_MARGIN) / wide).min((h - 2.0 * SIDE_MARGIN) / tall);
+        let (left, bottom) = ((w - wide * scale) / 2.0, (h + tall * scale) / 2.0);
+        let mut img = GrayImage::from_pixel(SIZE.0, SIZE.1, Luma([0]));
+        let mut fill = |b: [f64; 4], shade: &dyn Fn(u32, u32) -> u8| {
+            let x = |v: f64| (left + (v - lo[0]) * scale).round().clamp(0.0, w) as u32;
+            let y = |v: f64| (bottom - (v - lo[1]) * scale).round().clamp(0.0, h) as u32;
+            let (x0, y0) = (x(b[0]), y(b[3]));
+            let (x1, y1) = (x(b[2]).max(x0 + 1), y(b[1]).max(y0 + 1));
+            for py in y0..y1.min(SIZE.1) {
+                for px in x0..x1.min(SIZE.0) {
+                    img.put_pixel(px, py, Luma([shade(px, py)]));
+                }
+            }
+        };
+        for (b, class) in &self.rows {
+            match class {
+                0 => fill(*b, &|_, _| 96),
+                1 => fill(*b, &|_, _| 176),
+                2 => fill(*b, &|x, y| if y % 6 == 0 || x % 12 < 2 { 128 } else { 40 }),
+                _ => fill(*b, &|x, y| if (x + y) % 4 < 2 { 224 } else { 48 }),
+            }
+        }
+        let line = 1.5 / scale;
+        for r in &self.regions {
+            for edge in [
+                [r[0], r[1], r[2], r[1] + line],
+                [r[0], r[3] - line, r[2], r[3]],
+                [r[0], r[1], r[0] + line, r[3]],
+                [r[2] - line, r[1], r[2], r[3]],
+            ] {
+                fill(edge, &|x, y| if (x + y) % 6 < 3 { 144 } else { 0 });
+            }
+        }
+        let item = world.piece.items.iter().position(|i| i.id == self.pos.0)?;
+        for unit in world.array(item, &self.pos.1)? {
+            let (Some(x), Some(y)) = (
+                unit.get(0).and_then(Value::as_f64),
+                unit.get(1).and_then(Value::as_f64),
+            ) else {
+                continue;
+            };
+            fill(
+                [
+                    x - self.half[0],
+                    y - self.half[1],
+                    x + self.half[0],
+                    y + self.half[1],
+                ],
+                &|_, _| 255,
+            );
+        }
+        Some(encoded(&img))
+    }
 }
 
 /// The process at background priority, as the checks process runs (#184 criterion 14).
