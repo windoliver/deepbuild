@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times three sessions' hooks against 10 ms at p95 while a fourth session's PreToolUse is held; every file but table.test.ts starts real hubs, which run deep-hook from this checkout's target/, with scripted sessions in two worktrees of a scratch repository", "timed": ["budget.test.ts"], "slow": ["scripts.test.ts"] }

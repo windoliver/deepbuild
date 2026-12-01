@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/pages/cells.rs": [
+    {
+      "find": [
+        "        if self.unload_radius <= self.load_radius {"
+      ],
+      "wrong": [
+        "        if self.unload_radius < self.load_radius {"
+      ]
+    }
+  ]
+}

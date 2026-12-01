@@ -18,6 +18,7 @@ pub fn run() -> i32 {
     let mut args = std::env::args().skip(2);
     let (mut out, mut omit, mut omit_text, mut times) = (None, Vec::new(), Vec::new(), Vec::new());
     let (mut dark, mut reduce_motion) = (false, false);
+    let mut pointers: Vec<Option<[f32; 2]>> = Vec::new();
     let path = args.next().map(PathBuf::from);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -26,6 +27,13 @@ pub fn run() -> i32 {
             "--omit-text" => omit_text.extend(args.next()),
             "--appearance" => dark = args.next().as_deref() == Some("dark"),
             "--reduce-motion" => reduce_motion = true,
+            "--pointer" => match args.next().as_deref().map(pointer) {
+                Some(Some(p)) => pointers.push(p),
+                _ => {
+                    eprintln!("deep-replica --chrome: --pointer takes <x>,<y> or out");
+                    return 2;
+                }
+            },
             "--at" => match args.next().and_then(|t| t.parse::<f64>().ok()) {
                 Some(t) => times.push(t),
                 None => {
@@ -50,6 +58,13 @@ pub fn run() -> i32 {
             return 2;
         }
     };
+    let planted = match chrome_fixture::plant() {
+        Ok(p) => p,
+        Err(why) => {
+            eprintln!("deep-replica --chrome: {why}");
+            return 2;
+        }
+    };
     deep_app::chrome::force_dark(Some(dark));
     chrome_fixture::apply_plants();
     chrome_fixture::omit(omit);
@@ -59,12 +74,21 @@ pub fn run() -> i32 {
     let [w, h] = fixture.window;
     let scale = fixture.scale;
     let view = fixture.clone();
-    let handle = open(&mut cx, [w, h], scale, move |cx| {
-        cx.new(|_| ChromeView { fixture: view })
-    });
+    let handle = if fixture.lit.is_some() {
+        open(&mut cx, [w, h], scale, move |cx| {
+            chrome_fixture::LitFrame::new(view, cx)
+        })
+    } else {
+        open(&mut cx, [w, h], scale, move |cx| {
+            cx.new(|_| ChromeView { fixture: view })
+        })
+    };
     cx.update_window(handle, |_, window, cx| fixture.present_card(window, cx))
         .expect("the card is presented");
     std::fs::create_dir_all(out.join("screens")).expect("the output directory");
+    if !pointers.is_empty() {
+        return pointed(&mut cx, handle, &pointers, &out, scale, planted);
+    }
     let frames: Vec<(f64, String)> = if times.is_empty() {
         vec![(0.0, "chrome.png".into())]
     } else {
@@ -86,6 +110,64 @@ pub fn run() -> i32 {
     let report = json!({
         "chrome": 1436, "refusals": refusals, "scale": scale,
         "bound": deep_app::chrome_fx::bound(), "particles": deep_app::chrome_fx::particles(),
+        "rebuilds": 0, "planted": planted,
+    });
+    std::fs::write(out.join("chrome.json"), report.to_string()).expect("chrome.json is written");
+    0
+}
+
+fn pointer(arg: &str) -> Option<Option<[f32; 2]>> {
+    if arg == "out" {
+        return Some(None);
+    }
+    let (x, y) = arg.split_once(',')?;
+    Some(Some([x.trim().parse().ok()?, y.trim().parse().ok()?]))
+}
+
+fn pointed(
+    cx: &mut HeadlessAppContext,
+    handle: AnyWindowHandle,
+    pointers: &[Option<[f32; 2]>],
+    out: &Path,
+    scale: f32,
+    planted: Option<String>,
+) -> i32 {
+    use std::sync::atomic::Ordering;
+    draw(cx, handle);
+    let first = chrome_fixture::RENDERS.load(Ordering::Relaxed);
+    let mut refusals = Value::Array(Vec::new());
+    for (i, at) in pointers.iter().enumerate() {
+        let event = match at {
+            Some([x, y]) => PlatformInput::MouseMove(MouseMoveEvent {
+                position: point(px(*x), px(*y)),
+                pressed_button: None,
+                modifiers: Modifiers::default(),
+            }),
+            None => PlatformInput::MouseExited(MouseExitEvent {
+                position: point(px(-1.), px(-1.)),
+                pressed_button: None,
+                modifiers: Modifiers::default(),
+            }),
+        };
+        cx.update_window(handle, |_, window, cx| {
+            window.dispatch_event(event, cx);
+            window.draw(cx).clear(cx);
+        })
+        .expect("the window draws");
+        cx.run_until_parked();
+        refusals = chrome_fixture::refusals_json();
+        let image = cx
+            .capture_screenshot(handle)
+            .expect("offscreen rendering is available");
+        image
+            .save(out.join("screens").join(format!("chrome-{i}.png")))
+            .expect("the screenshot is written");
+    }
+    let rebuilds = chrome_fixture::RENDERS.load(Ordering::Relaxed) - first;
+    let report = json!({
+        "chrome": 1437, "refusals": refusals, "scale": scale,
+        "bound": deep_app::chrome_fx::bound(), "particles": deep_app::chrome_fx::particles(),
+        "rebuilds": rebuilds, "planted": planted,
     });
     std::fs::write(out.join("chrome.json"), report.to_string()).expect("chrome.json is written");
     0

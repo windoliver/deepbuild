@@ -10714,6 +10714,10 @@ export interface HookRequestV3 {
     kinds: Array<string>;
     form: string;
   };
+  reach?: {
+    writes: Array<string>;
+    known: boolean;
+  };
   payload: unknown;
   late?: boolean;
   billing?: { [key: string]: boolean };
