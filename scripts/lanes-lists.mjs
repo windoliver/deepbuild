@@ -1101,3 +1101,5 @@ byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
 byHand.push('tests/acceptance/669-redraft-1716/', 'tests/acceptance/1156-redraft-1716/', 'tests/acceptance/1716-redraft-ea8fdc65/');
 redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359-redraft-3504/';
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
+Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name) => [`tests/acceptance/486/${name}.test.ts`, 'tests/acceptance/486-redraft-2142/'])));
+byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');
