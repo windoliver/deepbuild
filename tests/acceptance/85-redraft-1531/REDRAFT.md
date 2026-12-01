@@ -23,9 +23,11 @@ implementation of #1531.
 | still closes an open task and resumes its sessions after a hub restart | `#85.0fa0b6d4` | it requires the task open after the restart, then its `ask.moot` and resumes because it closed |
 | tries HTTPS_PROXY over ANTHROPIC_BASE_URL | `#85.0fa0b6d4` | it proves the proxy was tried by the task it raises, and closes that task |
 
-Two tests still hold as they are, and the redraft carries them over unchanged, since a swap is by file: "with the port
-listening at the stop leaves it to the service: one automatic continue and no task", and "doesn't try the host for a stop
-stamped over 10 minutes old, while a fresh stop does".
+Two tests still hold as they are, and the redraft carries them over, since a swap is by file: "with the port listening at
+the stop leaves it to the service: one automatic continue and no task", and "doesn't try the host for a stop stamped over
+10 minutes old, while a fresh stop does". Their assertions and values are the original's; only their waits changed (How
+the tests wait). The second now reads "no try for the old stop" as one connection in all once the fresh stop's continue
+lands, where the original read no connection after a fixed 7 s.
 
 ## What changed, and what didn't
 
@@ -61,6 +63,30 @@ stamped over 10 minutes old, while a fresh stop does".
   turn fails on it. No product code is needed; the original suite has no plant of its own to keep.
 - **The 5 s cadence and the 30 s resume** are #85's values, which #1531 doesn't change: the try every 5 s is now what the
   wait reads, and "resume within 30 s of its check passing" is read as within 30 s of the first try that reaches the host.
+
+## How the tests wait
+
+The test waits for events, not for time to pass (the wait ratchet, `scripts/wait-ratchet.mjs`). Each wait is a poll
+through `../85/hub/helpers.ts`'s `until`, which returns nothing at its bound, and the test then fails.
+
+- **Ended on an event.** A turn's end waits for its `agent.stop` in the record, before a waiter starts or a stand-in's
+  turn moves on. A stop's settling waits until each stopped session's row reads offline or an ask about it is raised,
+  whichever comes first (`settledOffline`). The old stop's try waits until the fresh stop's continue lands: a hub that
+  tried the old stop would have connected first, so one connection means no try for it. "It continues once" in the
+  10-minute test waits until the continue's turn has ended normally, then reads the count twice around a `rows.read`,
+  which waits behind every hook and the state pass, and requires the two reads to agree.
+- **#85's values as bounds** (marked `// deadline:`): the first try within 7 s of the port opening (`firstTry`, and the
+  restart test's own wait), and each session's continue within 30 s of the first accepted connection
+  (`allContinuedOnce`). A wait that reaches its bound fails the test. No assertion reads a clock difference.
+- **Ended by real time** (marked `// deadline:`), because nothing marks their end. A refused try on a closed port leaves
+  no trace to count, and a host reached, or a continue given, is never followed by an event to count. Each window ends
+  early on the thing it guards against: a continue, an ask, a wake or a further connection.
+  - Test 1: one try's span (7 s) with the port closed, and one more after the host is reached.
+  - The listening-port test: 7 s after its one continue.
+  - The closed-port test: two tries and a second (11 s).
+  - The restart test: one try and a second after the restart, and 7 s after the continues.
+  - The 10-minute test: until the stop is over 10 minutes old by its stamp, since the hub records no reading of a
+    stop's age.
 
 ## Files
 

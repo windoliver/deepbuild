@@ -7,15 +7,15 @@ attempt count is read. The two tests carried over unchanged pass.
 
  RUN  v5.0.5 <tmp>/blind85
 
- ❯ tests/acceptance/85-redraft-1531/network.test.ts (9 tests | 7 failed) 78500ms
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts (9 tests | 7 failed) 13756ms
    ❯ an offline Mac waits with no ask, on the real hub (9)
-     × #85.0fa0b6d4 sessions in different folders stopped by an unreachable host wait with no ask, their rows reading offline, and each carries on once by itself when a real connection succeeds 8541ms
-     × #85.0fa0b6d4 leaves a stop stamped over 10 minutes old on a closed port stopped with its cause and no continue, while a fresh stop on it waits offline with no ask 14689ms
-     × #85.0fa0b6d4 while the port stays closed through several tries, the row keeps reading offline, no ask is raised and nothing continues 7738ms
-     × #85.0fa0b6d4 sessions waiting offline still carry on once after a hub restart when the network is back 7774ms
-     × #85.0fa0b6d4 tries HTTPS_PROXY over ANTHROPIC_BASE_URL 7800ms
-     × #1531.d143aa65 with the network off for 10 minutes mid-run, the row reads offline, no ask is raised, and the attempt count is unchanged when the network returns 8284ms
-     × #1531.d143aa65 a planted flow that spends an attempt while offline fails, naming the count 8339ms
+     × #85.0fa0b6d4 sessions in different folders stopped by an unreachable host wait with no ask, their rows reading offline, and each carries on once by itself when a real connection succeeds 979ms
+     × #85.0fa0b6d4 leaves a stop stamped over 10 minutes old on a closed port stopped with its cause and no continue, while a fresh stop on it waits offline with no ask 750ms
+     × #85.0fa0b6d4 while the port stays closed through several tries, the row keeps reading offline, no ask is raised and nothing continues 644ms
+     × #85.0fa0b6d4 sessions waiting offline still carry on once after a hub restart when the network is back 660ms
+     × #85.0fa0b6d4 tries HTTPS_PROXY over ANTHROPIC_BASE_URL 642ms
+     × #1531.d143aa65 with the network off for 10 minutes mid-run, the row reads offline, no ask is raised, and the attempt count is unchanged when the network returns 763ms
+     × #1531.d143aa65 a planted flow that spends an attempt while offline fails, naming the count 777ms
 
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
 
@@ -28,19 +28,19 @@ AssertionError: an offline Mac raises no ask: expected [ { …(4) }, { …(4) },
 - []
 + [
 +   {
-+     "ask": "ask:01M8SYM8HDS2RCKN97GY13EAH5",
++     "ask": "ask:01M8SZ459EKRD849SDMEGTVJTW",
 +     "kind": "unblock",
 +     "owner": "you",
 +     "question": "Reconnect the network the sessions reach the service through?",
 +   },
 +   {
-+     "ask": "ask:01M8SYM8KR25JZTT03YRA2YEM9",
++     "ask": "ask:01M8SZ45A3PC9SV16KH59TXVSW",
 +     "kind": "unblock",
 +     "owner": "you",
 +     "question": "Reconnect the network the sessions reach the service through?",
 +   },
 +   {
-+     "ask": "ask:01M8SYM8MMJASQVH1E7ACZFXBF",
++     "ask": "ask:01M8SZ45BW2CBDRM8GCD6DDXN6",
 +     "kind": "unblock",
 +     "owner": "you",
 +     "question": "Reconnect the network the sessions reach the service through?",
@@ -49,9 +49,10 @@ AssertionError: an offline Mac raises no ask: expected [ { …(4) }, { …(4) },
 
  ❯ expectNoAsk tests/acceptance/85-redraft-1531/network.test.ts:37:78
 
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:149:17
+ ❯ settledOffline tests/acceptance/85-redraft-1531/network.test.ts:44:9
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:176:11
  ❯ withHub tests/acceptance/85/hub/helpers.ts:96:5
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:135:7
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:164:7
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
 
@@ -64,7 +65,7 @@ AssertionError: an offline Mac raises no ask: expected [ { …(4) } ] to deeply 
 - []
 + [
 +   {
-+     "ask": "ask:01M8SYMYGN3YYA89NR3B9NZC84",
++     "ask": "ask:01M8SZ4DKRQR0SEPG8DGMEGPFX",
 +     "kind": "unblock",
 +     "owner": "you",
 +     "question": "Reconnect the network the sessions reach the service through?",
@@ -73,87 +74,49 @@ AssertionError: an offline Mac raises no ask: expected [ { …(4) } ] to deeply 
 
  ❯ expectNoAsk tests/acceptance/85-redraft-1531/network.test.ts:37:78
 
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:214:13
+ ❯ settledOffline tests/acceptance/85-redraft-1531/network.test.ts:44:9
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:240:7
  ❯ withHub tests/acceptance/85/hub/helpers.ts:96:5
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:203:5
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:235:5
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
 
  FAIL  tests/acceptance/85-redraft-1531/network.test.ts > an offline Mac waits with no ask, on the real hub > #85.0fa0b6d4 while the port stays closed through several tries, the row keeps reading offline, no ask is raised and nothing continues
-AssertionError: an offline Mac raises no ask: expected [ { …(4) } ] to deeply equal []
-
-- Expected
-+ Received
-
-- []
-+ [
-+   {
-+     "ask": "ask:01M8SYNDG7G5DG3ZZACHVN8NXS",
-+     "kind": "unblock",
-+     "owner": "you",
-+     "question": "Reconnect the network the sessions reach the service through?",
-+   },
-+ ]
-
- ❯ expectNoAsk tests/acceptance/85-redraft-1531/network.test.ts:37:78
-
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:242:13
- ❯ withHub tests/acceptance/85/hub/helpers.ts:96:5
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:238:5
+Error: ENOTEMPTY, Directory not empty: '<tmp>/hub-85-<home>'
+ ❯ withHub tests/acceptance/85/hub/helpers.ts:99:5
+     97|   } finally {
+     98|     await stop();
+     99|     rmSync(home, { recursive: true, force: true });
+       |     ^
+    100|   }
+    101| }
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:269:5
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
 
  FAIL  tests/acceptance/85-redraft-1531/network.test.ts > an offline Mac waits with no ask, on the real hub > #85.0fa0b6d4 sessions waiting offline still carry on once after a hub restart when the network is back
-AssertionError: an offline Mac raises no ask: expected [ { …(4) }, { …(4) } ] to deeply equal []
-
-- Expected
-+ Received
-
-- []
-+ [
-+   {
-+     "ask": "ask:01M8SYNN2VG5B283PZGJS3K913",
-+     "kind": "unblock",
-+     "owner": "you",
-+     "question": "Reconnect the network the sessions reach the service through?",
-+   },
-+   {
-+     "ask": "ask:01M8SYNN45BZGA11WPWS6F3WFK",
-+     "kind": "unblock",
-+     "owner": "you",
-+     "question": "Reconnect the network the sessions reach the service through?",
-+   },
-+ ]
-
- ❯ expectNoAsk tests/acceptance/85-redraft-1531/network.test.ts:37:78
-
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:259:15
- ❯ withHub tests/acceptance/85/hub/helpers.ts:96:5
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:255:7
+Error: ENOTEMPTY, Directory not empty: '<tmp>/hub-85-<home>'
+ ❯ withHub tests/acceptance/85/hub/helpers.ts:99:5
+     97|   } finally {
+     98|     await stop();
+     99|     rmSync(home, { recursive: true, force: true });
+       |     ^
+    100|   }
+    101| }
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:286:7
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
 
  FAIL  tests/acceptance/85-redraft-1531/network.test.ts > an offline Mac waits with no ask, on the real hub > #85.0fa0b6d4 tries HTTPS_PROXY over ANTHROPIC_BASE_URL
-AssertionError: an offline Mac raises no ask: expected [ { …(4) } ] to deeply equal []
-
-- Expected
-+ Received
-
-- []
-+ [
-+   {
-+     "ask": "ask:01M8SYNWNGXNVMAE6TBFFFYJEZ",
-+     "kind": "unblock",
-+     "owner": "you",
-+     "question": "Reconnect the network the sessions reach the service through?",
-+   },
-+ ]
-
- ❯ expectNoAsk tests/acceptance/85-redraft-1531/network.test.ts:37:78
-
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:287:15
- ❯ withHub tests/acceptance/85/hub/helpers.ts:96:5
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:283:7
+Error: ENOTEMPTY, Directory not empty: '<tmp>/hub-85-<home>'
+ ❯ withHub tests/acceptance/85/hub/helpers.ts:99:5
+     97|   } finally {
+     98|     await stop();
+     99|     rmSync(home, { recursive: true, force: true });
+       |     ^
+    100|   }
+    101| }
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:317:7
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
 
@@ -166,7 +129,7 @@ AssertionError: an offline Mac raises no ask: expected [ { …(4) } ] to deeply 
 - []
 + [
 +   {
-+     "ask": "ask:01M8SYP4VRASZ22FD30FGS28N9",
++     "ask": "ask:01M8SZ4GZS4PWJNRC52MB578MX",
 +     "kind": "unblock",
 +     "owner": "you",
 +     "question": "Reconnect the network the sessions reach the service through?",
@@ -175,10 +138,11 @@ AssertionError: an offline Mac raises no ask: expected [ { …(4) } ] to deeply 
 
  ❯ expectNoAsk tests/acceptance/85-redraft-1531/network.test.ts:37:78
 
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:91:15
+ ❯ settledOffline tests/acceptance/85-redraft-1531/network.test.ts:44:9
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:121:9
  ❯ withHub tests/acceptance/85/hub/helpers.ts:96:5
- ❯ offlineForTenMinutes tests/acceptance/85-redraft-1531/network.test.ts:79:5
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:305:5
+ ❯ offlineForTenMinutes tests/acceptance/85-redraft-1531/network.test.ts:110:5
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:336:5
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
 
@@ -191,19 +155,19 @@ AssertionError: expected [Function] to throw error matching /the attempt count i
 + Received:
 "an offline Mac raises no ask: expected [ { …(4) } ] to deeply equal []"
 
- ❯ tests/acceptance/85-redraft-1531/network.test.ts:309:68
-    307|
-    308|   it(`${OFFLINE_TAG} a planted flow that spends an attempt while offli…
-    309|     await expect(offlineForTenMinutes({ spendWhileOffline: true })).re…
+ ❯ tests/acceptance/85-redraft-1531/network.test.ts:340:68
+    338|
+    339|   it(`${OFFLINE_TAG} a planted flow that spends an attempt while offli…
+    340|     await expect(offlineForTenMinutes({ spendWhileOffline: true })).re…
        |                                                                    ^
-    310|   }, 240_000);
-    311| });
+    341|   }, 240_000);
+    342| });
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
 
 
  Test Files  1 failed (1)
       Tests  7 failed | 2 passed (9)
-   Start at  15:21:50
-   Duration  78.68s (tests 100%)
+   Start at  15:30:31
+   Duration  13.90s (tests 100%)
 
