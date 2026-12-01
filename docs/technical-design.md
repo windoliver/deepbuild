@@ -404,25 +404,22 @@ export default function (deep: Deep) {
                                      // under an empty gpui-shell policy plus DeepBuild's modules, or an export
                                      // area: sidebar · home · a tab in any panel · the line, or replace a shipped view
   deep.readNow(view)                   // re-read every source a view binds, each through its quota
-  deep.registerLayer(name, layer)      // a map layer: rows(project) → rows and links, each row with its anchor and what supports it (R2)
-                                     // children(id, level) → rows, called only when that level is reached; every answer is recorded
+  deep.registerLayer(name, layer)      // a map layer: rows(project) → rows and links, each row with its anchor and what supports it (R2) · children(id, level) → rows, called only when that level is reached; every answer is recorded
   deep.registerFacts(name, reader)     // what parts hold, read from the repo's files with no model: reader(repo, paths) → facts with file and line (R2)
   deep.registerAdapter(name, adapter)  // install(), mapHook(), deliver(answer, session), start(task), doctor(), facts
                                      // facts: adapter.facts@1 data that names the agent versions it covers, each field naming the core rule that reads it
                                      // optional, each only with its conformance test: readUsage() · classifyStop() · skills()
-                                     // adapter.caps: { holdStop, wakeIdle, steer, followUp, answerPermission, nativeTools, mcp, rewrite, editInput, errorTurnHook, startTurn }
-                                     // rewrite: the adapter can rewrite a command before it runs · editInput: a permission reply may carry edited input
-                                     // errorTurnHook: a turn that ends in an error runs a hook · startTurn: a hook can start a turn
-                                     // adapter.unsupported: the operations it names as missing, per surface
-                                     // each returns { outcome: "unsupported", operation, surface }, never a no-op success
+                                     // adapter.caps: { holdStop, wakeIdle, steer, followUp, answerPermission, nativeTools, mcp, rewrite, editInput, errorTurnHook, startTurn, versionFromProcess, replyUnseen }
+                                     // rewrite: a command can be rewritten before it runs · editInput: a permission reply may carry edited input · errorTurnHook: a turn that ends in an error runs a hook
+                                     // startTurn: a hook can start a turn · versionFromProcess: its version is read from its process · replyUnseen: no transcript shows a hook's reply
+                                     // adapter.unsupported: the operations it names as missing, per surface; each returns { outcome: "unsupported", operation, surface }, never a no-op success
                                      // start(task) → a driven session: startTurn · steer(turn) · followUp · interrupt · respond(permission) · history() · handle
   deep.startSession(task)              // { agent, repo, worktree, home, mode, prompt } through that agent's adapter, on your own sign-in, in the home picked (R2)
                                      // only your Send starts one: a plug-in's call waits as a draft in the box until you send it
   deep.registerScheduler(scheduler)    // scheduler(task, plans) → { agent, model, when, why } (R6)
   deep.registerIndex(name, index)      // over the wiki: upsert(claims) · search(q) → hits with sources · dropSource(uri) · rebuild(pages)
                                      // neighbors() and vectors() only when the backend can
-                                     // the hub re-attaches each hit's provenance (outside or inside, and its sources) from the claim records, never from the index
-                                     // and drops a hit whose claim is outside the calling session's scope, superseded, rolled back or drifted out of the slice, reading each from the claim records
+                                     // the hub re-attaches each hit's provenance (outside or inside, and its sources) from the claim records, never from the index, and drops a hit whose claim is outside the calling session's scope, superseded, rolled back or drifted out of the slice
   deep.store(kind, schema)             // the plug-in's own data, kept in the record; its schema only moves forward
   deep.store.put(kind, key, value)     // one item of that store under its key, checked against the store's schema and held to its quota
   deep.store.get(kind, key) · deep.store.list(kind) // the latest item under a key, or nothing; the latest item under every key

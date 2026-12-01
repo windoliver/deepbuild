@@ -83,6 +83,23 @@ export interface AdapterCaps {
   startTurn: boolean;
 }
 
+/** adapter.caps@2 */
+export interface AdapterCapsV2 {
+  holdStop: boolean;
+  wakeIdle: boolean;
+  steer: boolean;
+  followUp: boolean;
+  answerPermission: boolean;
+  nativeTools: boolean;
+  mcp: boolean;
+  rewrite: boolean;
+  editInput: boolean;
+  errorTurnHook: boolean;
+  startTurn: boolean;
+  versionFromProcess: boolean;
+  replyUnseen: boolean;
+}
+
 /** adapter.event@1 */
 export interface AdapterEvent {
   agent: string;
