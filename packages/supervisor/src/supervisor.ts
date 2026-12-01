@@ -195,13 +195,13 @@ class LocalSupervisor implements Supervisor {
     // Each folder above one is kept from moving, or a run could move it aside and put its own in its place.
     const above = (p: string): string[] => (dirname(p) === p ? [] : [...above(dirname(p)), p]);
     this.sandbox = process.platform === 'linux'
-      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)))
+      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), {}, options.unread)
       : seatbeltWith('seatbelt', [...guarded.flatMap((g) => [
         typeof g === 'string'
           ? `(deny file-write* (subpath ${quote(real(g))}))`
           : `(deny file-write* (require-all (subpath ${quote(real(g.path))}) ${g.except.map((e) => `(require-not (subpath ${quote(real(e))}))`).join(' ')}))`,
         ...above(dirname(real(typeof g === 'string' ? g : g.path))).map((a) => `(deny file-write-unlink (literal ${quote(a)}))`),
-      ]), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])]);
+      ]), ...(options.unread ?? []).map((p) => `(deny file-read* (literal ${quote(real(p))}))`), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])]);
     for (const kind of options.resources ?? []) {
       this.kinds.set(kind.kind, kind);
       for (const key of kind.keys) this.keys.set(`${kind.kind}:${key}`, {});

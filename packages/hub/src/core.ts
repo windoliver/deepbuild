@@ -855,6 +855,7 @@ export class Core {
         ...[process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((p): p is string => !!p && isAbsolute(p)),
         ...compose.guarded,
       ],
+      unread: [join(this.root.dir, 'app', 'hub.token')],
     });
     // The base-commit service (#31), its checkouts under the hub's root: opening removes what a crash left, whose
     // processes the supervisor has just reaped; no run writes the store, each only its own checkout.
