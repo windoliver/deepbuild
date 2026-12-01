@@ -1329,7 +1329,10 @@ mod tests {
             .and_then(|r| r.remove("open_seconds"));
         assert!(open.and_then(|s| s.as_f64()).is_some_and(|s| s >= 0.0));
         let ready = json!({"ready": {"format": "nv12", "bytes": 64 * 64 * 3 / 2}});
-        assert_eq!([&said, &replies[1].0], [&ready, &json!({"frame": 0})]);
+        let mut framed = replies[1].0.clone();
+        let took = framed.as_object_mut().and_then(|r| r.remove("seconds"));
+        assert!(took.and_then(|s| s.as_f64()).is_some_and(|s| s >= 0.0));
+        assert_eq!([&said, &framed], [&ready, &json!({"frame": 0})]);
         assert!(std::fs::read(&out).unwrap() == std::fs::read(&fed).unwrap());
         // Stdin closes after two frames of four: nothing more is said, and no file is left.
         let cut = path(&dir, "cut.mp4");

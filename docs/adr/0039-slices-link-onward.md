@@ -1,4 +1,4 @@
-# 0038: Slices link onward
+# 0039: Slices link onward
 
 Status: accepted (#1030). The design says what a slice links and how links count toward the cap under Reading by reference (Slices link onward); the decisions below are the ones written nowhere else.
 

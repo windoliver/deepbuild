@@ -2690,6 +2690,23 @@
       "criteria": [
         "#294.c08e4074"
       ]
+    },
+    {
+      "id": "canvas-cycled-walkers",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/307/ac2-budget.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "frame_gpu_ms": 10
+      },
+      "initialReason": "Issue #307 first measurement (#307.3fbf67ca): the merge base draws every element of an instancer at its prototype's own frame and has no such task. 100,000 slots fed by a logic item, each a 48-vertex walker of a 16-frame mesh sequence played at its own phase and rate from logic columns, lit on a ground with an impostor band on the prototype, a showpiece at 1920 x 1080; the vitest file runs the blind acceptance test itself, which draws 24 frames from 2 s at 60 frames a second with timings, takes the median gpu_ms of the last 20 as one reading printed with the load, and on a reference Mac at rest judges five such runs against 10 ms by scripts/benchmark.mjs's judgeLimit; the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#307.3fbf67ca"
+      ]
     }
   ]
 }

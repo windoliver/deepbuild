@@ -6,7 +6,7 @@ Reading by reference (#63): when DeepBuild needs free text read, your own agent 
 
 ## Where new code goes
 
-- `src/index.ts`: the reading job and its checks; `src/slices.ts`: slices of what a handle names, the one reader of handles; `src/links.ts`: what the record refers to from a session, an ask, a run or a decision, and an ask's and a run's own text ([0038](../../docs/adr/0038-slices-link-onward.md)).
+- `src/index.ts`: the reading job and its checks; `src/slices.ts`: slices of what a handle names, the one reader of handles; `src/links.ts`: what the record refers to from a session, an ask, a run or a decision, and an ask's and a run's own text ([0039](../../docs/adr/0039-slices-link-onward.md)).
 - `src/claims.ts`: claim IDs; `src/plan.ts`: plan usage between window readings; `src/tools.mts`: the job's MCP reading tools.
 - `src/lookup.ts`: ⌘K's and `deep open`'s lookup; `src/lookups.ts`: that lookup run beside a replica, over a copy of the record ([0028](../../docs/adr/0028-commandk-lookup.md)).
 - Regression tests go in `test/`; acceptance tests live in `tests/acceptance/63` and `tests/acceptance/1030` and are never edited.
