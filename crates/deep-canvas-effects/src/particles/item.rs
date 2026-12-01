@@ -33,7 +33,9 @@ pub fn resampled(points: &[V3]) -> (Vec<V3>, f64) {
     let n = shipped::CURVE_POINTS as usize;
     let seg = |a: V3, b: V3| {
         deep_canvas::ops::sqrt(
-            (b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2),
+            deep_canvas::ops::powi(b[0] - a[0], 2)
+                + deep_canvas::ops::powi(b[1] - a[1], 2)
+                + deep_canvas::ops::powi(b[2] - a[2], 2),
         )
     };
     let total: f64 = points.windows(2).map(|w| seg(w[0], w[1])).sum();

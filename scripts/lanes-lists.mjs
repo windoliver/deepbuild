@@ -1088,6 +1088,7 @@ Object.assign(redrafted, { 'tests/acceptance/2854/ac5-facts.test.ts': 'tests/acc
 byHand.push('tests/acceptance/2854/ac5-facts.test.ts');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
+byHand.push('tests/acceptance/1437/ac2-leave.live.test.ts', 'tests/acceptance/1437/ac4-xdr.live.test.ts', 'tests/acceptance/1437/ac7-budgets.live.test.ts', 'tests/acceptance/1437/ac8-recording.live.test.ts');
 byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
 Object.assign(redrafted, {
   'tests/acceptance/184/ac01-clean-maze.test.ts': 'tests/acceptance/184-redraft-3442-maze/',
@@ -1096,3 +1097,5 @@ Object.assign(redrafted, {
   'tests/acceptance/953/ac05-planted-budget.test.ts': 'tests/acceptance/953-redraft-3442/',
 });
 byHand.push('tests/acceptance/184/ac01-clean-maze.test.ts', 'tests/acceptance/184/ac05-over-budget.test.ts', 'tests/acceptance/959/ac4-budget.test.ts', 'tests/acceptance/953/ac05-planted-budget.test.ts');
+redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359-redraft-3504/';
+byHand.push('tests/acceptance/1359/lasting-node.test.ts');

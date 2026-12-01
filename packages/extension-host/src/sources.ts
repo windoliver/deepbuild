@@ -30,7 +30,7 @@ interface HostSourcesOptions {
   exts: ReadonlyMap<string, Ext>;
   ask(ext: Ext, ms: number, what: string, method: string, params: unknown): Promise<unknown>;
   /** #2648's planted host, which reads notices.json once, at its start. */
-  plant?: 'reads-files-at-start-only';
+  plant?: 'reads-files-at-start-only' | 'delivers-held-answer';
 }
 /** Loaded source calls, cursor and visibility state belong to this host's source service. */
 export class HostSources {
@@ -47,7 +47,7 @@ export class HostSources {
   /** The notices #2648's planted host read at its start, which it reads no more. */
   private readonly noticesAtStart: Readonly<Record<string, SavedNotice>> | undefined;
   constructor(private readonly options: HostSourcesOptions, private readonly sources: Sources, private readonly series: SeriesStore | undefined) {
-    if (options.plant) this.noticesAtStart = options.files.read<SavedNotice>('notices.json');
+    if (options.plant === 'reads-files-at-start-only') this.noticesAtStart = options.files.read<SavedNotice>('notices.json');
   }
   workExt(source: string): Ext | undefined {
     return [...this.options.exts.values()].find((e) => e.live && e.ask && e.mode === 'loaded' && (e.sources.get(source) as { work?: unknown } | undefined)?.work);
@@ -151,7 +151,8 @@ export class HostSources {
 
   /** One read of a loaded plug-in's polled source, through the hub, keeping when the quota refused it (#262). */
   async readPolled(owner: Ext, name: string): Promise<{ read: SourceRead; handle: string | null; held: boolean }> {
-    const got = await this.sources.readOne(owner.entry.id, owner.sources.get(name) as Polled, (answer) => this.options.ask(owner, CALL_MS, `${name}'s parser`, 'source.parse', { name, answer }));
+    owner.calling++;
+    const got = await this.sources.readOne(owner.entry.id, owner.sources.get(name) as Polled, async (answer) => (!owner.live && this.options.plant === 'delivers-held-answer' ? { value: answer.body.length, unit: 'bytes' } : this.options.ask(owner, CALL_MS, `${name}'s parser`, 'source.parse', { name, answer }))).finally(() => { owner.calling--; });
     if (got.read.status === 'reading' || got.read.status === 'batch') this.quotaUntil.delete(name);
     else if (got.read.until !== undefined) this.quotaUntil.set(name, got.read.until);
     return got;
@@ -666,6 +667,11 @@ export class Sources {
     return { v: 1, calls };
   }
 
+  async secret(owner: string, name: string): Promise<string | undefined> {
+    const value = await this.options.secrets.get(secretKey(owner, name));
+    if (value !== undefined) this.held.add(value);
+    return value;
+  }
   /** Whether the secret store holds a package's secret now. */
   async holds(owner: string, name: string): Promise<boolean> {
     return this.options.replay !== undefined || (await this.options.secrets.get(secretKey(owner, name))) !== undefined;
