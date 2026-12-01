@@ -442,10 +442,7 @@ pub(crate) mod macos {
                 },
             );
             let sent = device.queue.submit([encoder.finish()]);
-            let _ = device.device.poll(wgpu::PollType::Wait {
-                submission_index: Some(sent),
-                timeout: None,
-            });
+            let _ = crate::wait::poll_until(&device.device, sent, "slot copy");
         }
 
         /// Writes a frame's BGRA8 rows into the slot on the GPU and waits for that work, and so
@@ -467,10 +464,7 @@ pub(crate) mod macos {
                 },
             );
             let sent = device.queue.submit(std::iter::empty());
-            let _ = device.device.poll(wgpu::PollType::Wait {
-                submission_index: Some(sent),
-                timeout: None,
-            });
+            let _ = crate::wait::poll_until(&device.device, sent, "slot fill");
         }
     }
 

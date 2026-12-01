@@ -74,6 +74,22 @@ pub fn expire(wait: &str, limit: Duration) -> Expired {
 }
 
 pub fn poll(device: &wgpu::Device, wait: &str) -> Result<(), Expired> {
+    poll_for(device, None, wait)
+}
+
+pub fn poll_until(
+    device: &wgpu::Device,
+    sent: wgpu::SubmissionIndex,
+    wait: &str,
+) -> Result<(), Expired> {
+    poll_for(device, Some(sent), wait)
+}
+
+fn poll_for(
+    device: &wgpu::Device,
+    submission_index: Option<wgpu::SubmissionIndex>,
+    wait: &str,
+) -> Result<(), Expired> {
     if let Some(first) = first_expired() {
         return Err(first);
     }
@@ -82,7 +98,7 @@ pub fn poll(device: &wgpu::Device, wait: &str) -> Result<(), Expired> {
         return Err(expire(wait, POLL_LIMIT));
     }
     let bounded = wgpu::PollType::Wait {
-        submission_index: None,
+        submission_index,
         timeout: Some(POLL_LIMIT),
     };
     match device.poll(bounded) {
@@ -95,7 +111,7 @@ type Work<S> = Box<dyn FnOnce(&mut S) + Send>;
 
 pub struct Render<S> {
     work: mpsc::Sender<Work<S>>,
-    pub thread: String,
+    thread: String,
     dead: Arc<Mutex<Option<String>>>,
 }
 

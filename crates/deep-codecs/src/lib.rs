@@ -1177,10 +1177,10 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
 }
 
 /// The roles a helper process runs as.
-pub const REPLY_CUT: &str = "reply_cut";
-pub const NEVER_REPLIES: &str = "never_replies";
 pub const DECODE_WORKER: &str = "decode_worker";
 pub const ENCODE_TOOL: &str = "encode_tool";
+pub const REPLY_CUT: &str = "reply_cut";
+pub const NEVER_REPLIES: &str = "never_replies";
 
 /// A helper process's whole life: `args` are what follows its role on its command line
 /// (`--caps <json>`, `--planted <name>`). A decode worker enters its sandbox first, unless it is

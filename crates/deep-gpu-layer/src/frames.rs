@@ -539,7 +539,7 @@ pub fn drive(
             if let Some(rx) = submitted_rx {
                 // The planted UI thread presents as soon as the frame is submitted, and its paint
                 // waits on the frame's fence.
-                let _ = rx.recv();
+                let _ = rx.recv_timeout(deep_gpu::wait::CALL_LIMIT);
                 let w = app.window.as_ref().expect("opened");
                 w.paint.borrow_mut().size = size;
                 w.present(&mut app.cx);
