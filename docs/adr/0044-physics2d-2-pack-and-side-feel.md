@@ -1,4 +1,4 @@
-# 0040: physics2d.lib@2's pack, the side form's gate and side.feel's probes
+# 0044: physics2d.lib@2's pack, the side form's gate and side.feel's probes
 
 Status: accepted (#939). The design states the side form under Play interface `game.play@1`, `side.feel` under Check input: playtest and the interface under Logic: library interfaces (`docs/canvas-primitives.md`, As built #939); the decisions below are the ones written nowhere else.
 
