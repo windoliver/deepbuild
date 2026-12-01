@@ -5,7 +5,8 @@
 //! f64 form does.
 
 use super::eval::Baked;
-use super::spec::{KillRegion, Launch, Motion, Shape, Then};
+use super::landmaps::Maps;
+use super::spec::{Axis, KillRegion, Launch, Motion, Shape, Then};
 use super::V3;
 
 /// The uniform block's four-word slots.
@@ -42,6 +43,35 @@ pub struct Tables {
     /// its length and its pick's running weight), then each curve's points with their length so
     /// far, four words a point.
     pub flows: u32,
+    pub maps: u32,
+}
+
+pub const SHEET_WORDS: usize = 8;
+
+fn maps_words(maps: &Maps, starts: u32) -> Vec<u32> {
+    let layers = maps.sheets.first().map_or(0, |s| s.layers);
+    let cell = maps.sheets.first().map_or(0.0, |s| s.grid.cell);
+    let mut w = vec![maps.sheets.len() as u32, layers as u32, f(cell), 0];
+    let mut depths = starts + (4 + SHEET_WORDS * maps.sheets.len()) as u32;
+    for s in &maps.sheets {
+        let axis = Axis::NAMED
+            .iter()
+            .position(|(_, a)| *a == s.grid.axis)
+            .unwrap_or(0);
+        w.extend([
+            axis as u32,
+            s.grid.nu as u32,
+            s.grid.nv as u32,
+            depths,
+            f(s.grid.u0),
+            f(s.grid.v0),
+            f(s.near),
+            f(s.far),
+        ]);
+        depths += s.depths.len() as u32;
+    }
+    w.extend(maps.sheets.iter().flat_map(|s| &s.depths).map(|d| f(*d)));
+    w
 }
 
 /// The bake's tables, as words.
@@ -138,6 +168,10 @@ pub fn tables(b: &Baked) -> Tables {
     out.anchors = w.len() as u32;
     for p in b.anchors.iter().flat_map(|a| &a.at) {
         w.extend(p.iter().map(|x| f(*x)));
+    }
+    if let Some(maps) = &b.maps {
+        out.maps = w.len() as u32;
+        w.extend(maps_words(maps, out.maps));
     }
     out.words = std::sync::Arc::new(w);
     out
@@ -307,7 +341,7 @@ pub fn uniform(b: &Baked, t: f64, tables: &Tables, flags: u32) -> Vec<u32> {
         [f(amplitude), f(frequency), flags, b.curve.len() as u32],
     );
     let pieces = b.births.as_ref().map_or(0, |bt| bt.pieces.len() as u32);
-    put(25, [tables.births, pieces, 0, 0]);
+    put(25, [tables.births, pieces, tables.maps, 0]);
     if let Some(sf) = &b.surface {
         let nv = sf.poses.first().map_or(0, |p| p.1.len()) as u32;
         put(

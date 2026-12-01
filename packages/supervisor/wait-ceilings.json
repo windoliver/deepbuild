@@ -1,0 +1,5 @@
+{
+  "packages/supervisor/src/check-host.test.ts": 2,
+  "packages/supervisor/src/leases.test.ts": 2,
+  "packages/supervisor/src/supervisor.test.ts": 4
+}

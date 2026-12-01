@@ -1,0 +1,9 @@
+{
+  "crates/deep-canvas-graph/src/labels.rs": 29,
+  "crates/deep-canvas-graph/src/lib.rs": 107,
+  "crates/deep-canvas-graph/src/module.rs": 32,
+  "crates/deep-canvas-graph/src/route.rs": 22,
+  "crates/deep-canvas-graph/src/view.rs": 18,
+  "crates/deep-canvas-graph/tests/memory.rs": 5,
+  "crates/deep-canvas-graph/tests/own.rs": 7
+}

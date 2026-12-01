@@ -288,7 +288,10 @@ fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> Any
         return el.into_any_element();
     }
     let mut el = el.id(ElementId::Name(
-        named.clone().unwrap_or_else(|| format!("hosted-{index}")).into(),
+        named
+            .clone()
+            .unwrap_or_else(|| format!("hosted-{index}"))
+            .into(),
     ));
     match scroll {
         Some((true, true)) => el = el.overflow_scroll(),
@@ -367,7 +370,19 @@ pub(crate) fn unknown_element(node: &Node) -> Option<String> {
         "font_bold",
     ];
     const SIZES: [&str; 13] = [
-        "left", "top", "w", "h", "p", "px", "py", "gap", "rounded", "text_size", "min_h", "border", "opacity",
+        "left",
+        "top",
+        "w",
+        "h",
+        "p",
+        "px",
+        "py",
+        "gap",
+        "rounded",
+        "text_size",
+        "min_h",
+        "border",
+        "opacity",
     ];
     const COLORS: [&str; 3] = ["bg", "text_color", "border_color"];
     if !KINDS.contains(&node.kind.as_str()) {
@@ -530,7 +545,9 @@ impl Render for Hosted {
             drop(slots);
             let shown = cx.entity().downgrade();
             let press: Press = Rc::new(move |id, cx| {
-                let _ = shown.update(cx, |view, _| view.input(json!({ "cmd": "press", "id": id })));
+                let _ = shown.update(cx, |view, _| {
+                    view.input(json!({ "cmd": "press", "id": id }))
+                });
             });
             panel = panel.child(element(tree, &self.bounds, &mut 0, Some(&press)));
         }
@@ -568,7 +585,11 @@ fn update_of(reply: &Value) -> Option<Update> {
         });
     }
     sent.get("error").map(|error| {
-        Update::Failed(error.as_str().map_or_else(|| error.to_string(), str::to_owned))
+        Update::Failed(
+            error
+                .as_str()
+                .map_or_else(|| error.to_string(), str::to_owned),
+        )
     })
 }
 
@@ -607,7 +628,10 @@ impl Drop for PageCopy {
 
 fn page_copy(dir: &Path) -> Result<PageCopy, String> {
     static PAGES: AtomicU64 = AtomicU64::new(0);
-    let name = dir.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+    let name = dir
+        .file_name()
+        .map(|name| name.to_string_lossy())
+        .unwrap_or_default();
     let n = PAGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let copy = PageCopy(dir.with_file_name(format!("{name}.page-{n}")));
     crate::installed::copy_folder(dir, &copy.0).map_err(|error| error.to_string())?;
@@ -667,7 +691,10 @@ fn mount_with(
         let to_host: ToHost = Rc::new(move |command| {
             let _ = write(&stdin, &command);
         });
-        if weak.update(cx, |view, _| view.connect(to_host.clone())).is_err() {
+        if weak
+            .update(cx, |view, _| view.connect(to_host.clone()))
+            .is_err()
+        {
             return;
         }
         loop {
@@ -743,15 +770,16 @@ mod tests {
     use std::{cell::RefCell, rc::Rc};
 
     use gpui_kit::{
-        point, px, test::TestWindowExt as _, AppContext as _, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent,
-        TestAppContext, VisualTestContext, WindowHandle,
+        point, px, test::TestWindowExt as _, AppContext as _, Modifiers, Pixels, Point,
+        ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, WindowHandle,
     };
     use serde_json::{json, Value};
 
     use super::{mount_with, unknown_element, update_of, Hosted, Taken, Update};
     use crate::panel_tree::{parse, Node};
 
-    const BUTTON: &str = "v_flex .size_full\n  Button \"go\" .w[Number(100.0)] .h[Number(40.0)] :on_click(fn)\n";
+    const BUTTON: &str =
+        "v_flex .size_full\n  Button \"go\" .w[Number(100.0)] .h[Number(40.0)] :on_click(fn)\n";
 
     fn passes(_: &Node) -> Result<(), String> {
         Ok(())
@@ -761,7 +789,10 @@ mod tests {
         Err("held".to_owned())
     }
 
-    fn shown(cx: &mut TestAppContext, tree: &str) -> (WindowHandle<Hosted>, Rc<RefCell<Vec<Value>>>) {
+    fn shown(
+        cx: &mut TestAppContext,
+        tree: &str,
+    ) -> (WindowHandle<Hosted>, Rc<RefCell<Vec<Value>>>) {
         let tree = parse(tree).unwrap();
         assert_eq!(unknown_element(&tree), None);
         let sent = Rc::new(RefCell::new(Vec::new()));
@@ -769,22 +800,36 @@ mod tests {
         let window = cx.add_window(move |_, cx| {
             let mut view = Hosted::new(passes, cx);
             view.connect(Rc::new(move |command| sink.borrow_mut().push(command)));
-            assert!(matches!(view.take(Update::Tree(tree)), Taken::Shown { first: true }));
+            assert!(matches!(
+                view.take(Update::Tree(tree)),
+                Taken::Shown { first: true }
+            ));
             view
         });
-        cx.update_window(window.into(), |_, window, cx| window.render_frame(cx)).unwrap();
+        cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
+            .unwrap();
         (window, sent)
     }
 
     fn bounds(cx: &mut TestAppContext, window: WindowHandle<Hosted>) -> Vec<[f64; 4]> {
-        cx.update_window(window.into(), |_, window, cx| window.render_frame(cx)).unwrap();
+        cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
+            .unwrap();
         window
-            .update(cx, |view, _, _| view.bounds.borrow().iter().map(|slot| slot.unwrap()).collect())
+            .update(cx, |view, _, _| {
+                view.bounds
+                    .borrow()
+                    .iter()
+                    .map(|slot| slot.unwrap())
+                    .collect()
+            })
             .unwrap()
     }
 
     fn center(laid: [f64; 4]) -> Point<Pixels> {
-        point(px((laid[0] + laid[2] / 2.) as f32), px((laid[1] + laid[3] / 2.) as f32))
+        point(
+            px((laid[0] + laid[2] / 2.) as f32),
+            px((laid[1] + laid[3] / 2.) as f32),
+        )
     }
 
     fn click_go(cx: &mut TestAppContext, window: WindowHandle<Hosted>) -> VisualTestContext {
@@ -810,19 +855,27 @@ mod tests {
     fn a_click_on_a_panel_button_reaches_its_host_as_a_press(cx: &mut TestAppContext) {
         let (window, sent) = shown(cx, BUTTON);
         click_go(cx, window);
-        assert_eq!(*sent.borrow(), vec![json!({ "cmd": "press", "id": "go", "serial": 1 })]);
+        assert_eq!(
+            *sent.borrow(),
+            vec![json!({ "cmd": "press", "id": "go", "serial": 1 })]
+        );
     }
 
     #[gpui_kit::test]
     fn a_key_typed_while_the_panel_has_focus_reaches_its_host(cx: &mut TestAppContext) {
         let (window, sent) = shown(cx, BUTTON);
         click_go(cx, window).simulate_keystrokes("x");
-        assert_eq!(sent.borrow().last(), Some(&json!({ "cmd": "key", "key": "x", "serial": 2 })));
+        assert_eq!(
+            sent.borrow().last(),
+            Some(&json!({ "cmd": "key", "key": "x", "serial": 2 }))
+        );
     }
 
     #[gpui_kit::test]
     fn a_scrolled_region_moves_its_rows_in_the_app(cx: &mut TestAppContext) {
-        let rows: String = (0..10).map(|_| "    div .h[Number(50.0)] .min_h[Number(50.0)]\n").collect();
+        let rows: String = (0..10)
+            .map(|_| "    div .h[Number(50.0)] .min_h[Number(50.0)]\n")
+            .collect();
         let tree = format!("v_flex .size_full\n  v_flex .h[Number(100.0)] :id[Str(\"rows\")] :overflow_y_scroll[]\n{rows}");
         let (window, _) = shown(cx, &tree);
         let laid = bounds(cx, window);
@@ -835,7 +888,10 @@ mod tests {
             ..Default::default()
         });
         let after = bounds(cx, window)[2][1];
-        assert!(after < before, "the first row stayed at {before} after a scroll");
+        assert!(
+            after < before,
+            "the first row stayed at {before} after a scroll"
+        );
     }
 
     #[gpui_kit::test]
@@ -873,7 +929,12 @@ mod tests {
         cx.update(crate::refresh_panels);
         let last = sent.borrow().last().cloned().unwrap();
         assert_eq!(last["cmd"], "invalidate");
-        assert!(["needs_you", "sessions"].iter().all(|name| last["record"].get(name).is_some()), "{last}");
+        assert!(
+            ["needs_you", "sessions"]
+                .iter()
+                .all(|name| last["record"].get(name).is_some()),
+            "{last}"
+        );
     }
 
     #[gpui_kit::test]
@@ -889,11 +950,19 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn a_panel_using_a_component_outside_the_hosted_set_is_refused_by_name(cx: &mut TestAppContext) {
+    fn a_panel_using_a_component_outside_the_hosted_set_is_refused_by_name(
+        cx: &mut TestAppContext,
+    ) {
         for (tree, named) in [
             ("v_flex .size_full\n  Input #3\n", "Input"),
-            ("v_flex .size_full\n  VirtualList \"rows\" \u{d7}12\n", "VirtualList"),
-            ("v_flex .size_full :id[Str(\"rows\")] :track_scroll(registered)\n", ".track_scroll"),
+            (
+                "v_flex .size_full\n  VirtualList \"rows\" \u{d7}12\n",
+                "VirtualList",
+            ),
+            (
+                "v_flex .size_full :id[Str(\"rows\")] :track_scroll(registered)\n",
+                ".track_scroll",
+            ),
         ] {
             let update = update_of(&json!({ "tree": tree })).unwrap();
             let window = cx.add_window(|_, cx| Hosted::new(passes, cx));
@@ -912,7 +981,10 @@ mod tests {
         let window = cx.add_window(|_, cx| Hosted::new(passes, cx));
         window
             .update(cx, |view, _, _| {
-                assert!(matches!(view.take(Update::Failed("thrown".to_owned())), Taken::Refused(_)));
+                assert!(matches!(
+                    view.take(Update::Failed("thrown".to_owned())),
+                    Taken::Refused(_)
+                ));
                 assert!(view.tree.is_none());
             })
             .unwrap();
@@ -923,9 +995,19 @@ mod tests {
         let tree = "v_flex .size_full\n  div .border[Number(6.0)] .border_color[Str(\"#336699\")] .min_h[Number(70.0)]\n    div .w[Number(10.0)] .h[Number(10.0)]\n  text \"x\" .flex_1 .text_right .opacity[Number(0.5)] .font_semibold .font_bold .text_size[Number(20.0)]\n";
         let (window, _) = shown(cx, tree);
         let laid = bounds(cx, window);
-        assert_eq!(laid[2][0] - laid[0][0], 6.0, "the border moved nothing: {laid:?}");
-        assert!(laid[1][3] >= 58.0, "the box ignored its minimum height: {laid:?}");
-        assert!(laid[3][3] > laid[1][3], "the text didn't grow into the space left: {laid:?}");
+        assert_eq!(
+            laid[2][0] - laid[0][0],
+            6.0,
+            "the border moved nothing: {laid:?}"
+        );
+        assert!(
+            laid[1][3] >= 58.0,
+            "the box ignored its minimum height: {laid:?}"
+        );
+        assert!(
+            laid[3][3] > laid[1][3],
+            "the text didn't grow into the space left: {laid:?}"
+        );
     }
 
     fn fake_host(name: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
@@ -946,12 +1028,22 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn an_installed_view_whose_first_tree_passes_is_placed_though_no_one_holds_it(cx: &mut TestAppContext) {
+    fn an_installed_view_whose_first_tree_passes_is_placed_though_no_one_holds_it(
+        cx: &mut TestAppContext,
+    ) {
         let (host, panel, _) = fake_host("placed");
         let placed = Rc::new(RefCell::new(Vec::new()));
         let sink = placed.clone();
         cx.update(|cx| {
-            drop(mount_with(host, "board", &panel, None, passes, Box::new(move |shown, _| sink.borrow_mut().push(shown.is_ok())), cx));
+            drop(mount_with(
+                host,
+                "board",
+                &panel,
+                None,
+                passes,
+                Box::new(move |shown, _| sink.borrow_mut().push(shown.is_ok())),
+                cx,
+            ));
         });
         cx.run_until_parked();
         assert_eq!(*placed.borrow(), vec![true]);
@@ -963,7 +1055,15 @@ mod tests {
         let placed = Rc::new(RefCell::new(Vec::new()));
         let sink = placed.clone();
         cx.update(|cx| {
-            drop(mount_with(host, "board", &panel, None, held, Box::new(move |shown, _| sink.borrow_mut().push(shown.err())), cx));
+            drop(mount_with(
+                host,
+                "board",
+                &panel,
+                None,
+                held,
+                Box::new(move |shown, _| sink.borrow_mut().push(shown.err())),
+                cx,
+            ));
         });
         cx.run_until_parked();
         assert_eq!(*placed.borrow(), vec![Some("held".to_owned())]);
@@ -975,7 +1075,15 @@ mod tests {
         let page = json!({ "name": "board", "params": { "id": "a" } });
         cx.update(|cx| {
             for _ in 0..2 {
-                drop(mount_with(host.clone(), "board", &panel, Some(&page), passes, Box::new(|_, _| {}), cx));
+                drop(mount_with(
+                    host.clone(),
+                    "board",
+                    &panel,
+                    Some(&page),
+                    passes,
+                    Box::new(|_, _| {}),
+                    cx,
+                ));
             }
         });
         cx.run_until_parked();
@@ -983,7 +1091,17 @@ mod tests {
         let folders: Vec<&str> = started.lines().collect();
         assert_eq!(folders.len(), 2, "{started}");
         assert_ne!(folders[0], folders[1]);
-        assert!(folders.iter().all(|folder| std::path::Path::new(folder) != panel), "{started}");
-        assert!(folders.iter().all(|folder| !std::path::Path::new(folder).exists()), "{started}");
+        assert!(
+            folders
+                .iter()
+                .all(|folder| std::path::Path::new(folder) != panel),
+            "{started}"
+        );
+        assert!(
+            folders
+                .iter()
+                .all(|folder| !std::path::Path::new(folder).exists()),
+            "{started}"
+        );
     }
 }

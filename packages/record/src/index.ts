@@ -12,7 +12,7 @@ import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
+import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
@@ -223,6 +223,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 
 /** The evidence store's own events: only the core, which runs the store, appends them; they stream. */
 const STORE_ONLY = new Set(['evidence.stored', 'evidence.removed']);
+const CORE_MOVES = new Set(['open_item.closed', 'lease.acquired', 'lease.released']);
 /** The core's check of a learned change: only the core appends it, in the change's own batch. */
 const LEARN_CHECK = 'learn_check.made';
 /** A plug-in's own kind, ext.<plugin>.<name> (#363): an item of its store, held to store.item@1, written only by that plug-in. */
@@ -542,7 +543,7 @@ class SqliteRecord implements RecordStore {
     }
     const kind = typeof input.kind === 'string' ? input.kind : '';
     if (kind === 'ask.created' && isObj(input.data) && 'action' in input.data && connection.writer !== 'core') throw new RecordError('writer', 'only the core records what a done-gate ask does', { kind });
-    if ((CORE_ONLY.has(kind) || STORE_ONLY.has(kind) || kind === LEARN_CHECK) && connection.writer !== 'core') throw new RecordError('writer', `${kind} is appended only by the core, not by ${connection.writer}`, { kind });
+    if ((CORE_ONLY.has(kind) || STORE_ONLY.has(kind) || CORE_MOVES.has(kind) || kind === LEARN_CHECK) && connection.writer !== 'core') throw new RecordError('writer', `${kind} is appended only by the core, not by ${connection.writer}`, { kind });
     const plugin = this.versions.has(kind) ? undefined : PLUGIN_KIND.exec(kind)?.[1];
     if (plugin !== undefined && /^ext:[^/]+\/(.+)$/.exec(connection.writer)?.[1] !== plugin) throw new RecordError('writer', `${kind} is appended only by the plug-in ${plugin}, not by ${connection.writer}`, { kind });
     const versions = plugin === undefined ? this.versions.get(kind) : [1];
@@ -1075,8 +1076,7 @@ class SqliteRecord implements RecordStore {
   }
 
   indexTranscripts(): Promise<void> {
-    // One refresh at a time; each commits a session's rows on its own, so appends go between them.
-    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, this.options.readers ?? [], sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
+    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, { parts: (sha) => copyParts(this.options.evidence, sha), lines: (parts, from, lines) => copyLines(this.options.evidence!, this.options.readers ?? [], parts, from, lines) }, (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
     return this.indexing;
   }
 

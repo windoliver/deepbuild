@@ -29,7 +29,7 @@ import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { removeService, startHub } from './service.js';
 import { changes, doing, installers, key, lands, onPath, planned as plannedRows, saying, setUpLine, type Row } from './setup-steps.js';
-import { restoreShipped, shippedRules } from './guards.js';
+import { restoreShipped, restoreShippedEntries, shippedRules } from './guards.js';
 import { Devices } from './trusted.js';
 import { shellQuote as q } from './shell.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -385,8 +385,7 @@ function installRules(root: string): number {
   if (!isObj(current) || !isObj(current.entries)) return blocking;
   // Every shipped entry gets its proof back where none is held (#2695), as after proofs.json was removed.
   restoreShipped(root, current, writeJson);
-  const missing = Object.keys(shipped.entries).filter((name) => !(name in (current.entries as Obj)));
-  if (missing.length) writeJson(file, { ...current, entries: { ...current.entries, ...Object.fromEntries(missing.map((n) => [n, shipped.entries[n]])) } });
+  restoreShippedEntries(root);
   return blocking;
 }
 

@@ -1,0 +1,6 @@
+{
+  "crates/deep-typeset/src/lib.rs": 25,
+  "crates/deep-typeset/src/parts.rs": 23,
+  "crates/deep-typeset/src/svg.rs": 15,
+  "crates/deep-typeset/src/world.rs": 7
+}

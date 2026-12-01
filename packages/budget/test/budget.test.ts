@@ -157,6 +157,20 @@ it('a yes to re-run failed inputs covers one run, and a run that overran counts 
   }
 });
 
+it('a paid check whose re-run passed is not asked about again on the same inputs (#2129)', async () => {
+  await approve(100);
+  const first = run('a');
+  expect((await ledger.request(core, first)).status).toBe('started');
+  await finished(first, 'failed');
+  await yes(askOf(await ledger.request(core, run('a'))));
+  const again = run('a');
+  expect((await ledger.request(agent, again)).status).toBe('started');
+  await finished(again, 'passed');
+  const asked = (await record.read({ after: 0, limit: 1000 })).filter((e) => e.kind === 'ask.created').length;
+  expect((await ledger.request(agent, run('a'))).status).toBe('started');
+  expect((await record.read({ after: 0, limit: 1000 })).filter((e) => e.kind === 'ask.created')).toHaveLength(asked);
+});
+
 it('a yes to re-run failed inputs is for its issue and resource: the same inputs elsewhere still ask, and use no yes', async () => {
   await approve(100);
   const other = 'windoliver/deepbuild#77';

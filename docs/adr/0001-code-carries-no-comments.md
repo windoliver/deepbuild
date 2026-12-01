@@ -6,7 +6,7 @@ Status: accepted (#3454). One question is open, under Open below.
 
 Hand-written code says what it does through its names, and a decision about it is recorded here, in `docs/adr/`, where it is reviewed. A comment is neither: nothing checks it against the code beside it, and nobody reviews a decision kept in one.
 
-The lint lane holds the rule with a ratchet, `scripts/comment-ratchet.mjs`. `scripts/comment-ceilings.json` lists each hand-written `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.rs` and `.wgsl` file that still holds comments, with its count of comment lines. A line counts when any part of a comment is on it.
+The lint lane holds the rule with a ratchet, `scripts/comment-ratchet.mjs`. `scripts/comment-ceilings.json` lists each hand-written `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.rs` and `.wgsl` file that still holds comments, with its count of comment lines. A line counts when any part of a comment is on it. A file of a package, crate, extension, app or spike has its entry in that folder's own `comment-ceilings.json` instead (#3937); the ratchet reads them all as one list.
 
 - A count may drop, and its ceiling drops with it in the same change: `node scripts/comment-ratchet.mjs --write` lowers the ceilings and drops the entry of a file with none left.
 - A count never rises above its ceiling, and a ceiling never rises above the merge base's with `origin/main`, by hand or by `--write`. Until the merge base holds a ceilings file, as on the change that lands the ratchet, there is nothing to compare with and `--write` writes the counts as they are.
@@ -83,6 +83,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0042](0042-a-reading-lens-on-text-in-an-inset.md): a reading lens on text in an inset: its blocks, the block under the pointer, the live form's `lens` member, the lens pass and the card
 - [0043](0043-measured-physics-labs.md): what a measured physics lab's change decides: a press re-bakes the session's worlds, a launch from an anchor is a cut, a spring's half kicks, a logic item's rows of a world's list, balances, and a hit's sound by its contact material's tag.
 - [0044](0044-mech-1-pack.md): the mech@1 pack: its provider's meshes, what a pack kind hands to drivers and rules, the cam's rules, and how the audit reads a built mesh and a pair that moves uniformly
+- [0045](0045-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
+- [0046](0046-a-packs-graph-layouts.md): where a pack's graph layout runs, how its kit is judged, the form every view reads it in, and the list a bare name is matched against
 
 ## Open
 

@@ -13,6 +13,11 @@ fn main() {
     for pair in args.chunks(2) {
         planted = match pair {
             [flag, name] if flag == "--planted" => planted.and(name).unwrap_or_else(|| refuse()),
+            [flag, name] if flag == "--verdict" => {
+                let verdict = deep_logic::world::step_blocks::Form::named(name);
+                deep_logic::world::step_blocks::answer_as(verdict.unwrap_or_else(|| refuse()));
+                planted
+            }
             _ => refuse(),
         };
     }

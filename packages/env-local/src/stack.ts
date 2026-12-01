@@ -396,18 +396,21 @@ const dockerTools = () => {
 };
 const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 type Daemon = { socket: string[]; env: Record<string, string> } | { why: string };
-const daemons = new Map<string, Daemon>();
+const daemons = new Map<string, { found: Daemon; until: number }>();
+const FAILURE_KEPT_MS = 30_000;
 /**
- * The daemon the Docker CLI's current context names, resolved once per hub: its socket, links followed, for a compose
+ * The daemon the Docker CLI's current context names, resolved once per hub (a failure kept 30 s): its socket, links followed, for a compose
  * stack's grant, and all the CLI is given, from the hub's own environment (its PATH, home and config) with DOCKER_HOST
  * pinned to that socket, so each call the hub and its stacks make reaches the socket they were granted. Compose reads
  * its file's `${...}` from this, the ports and the folder's own `.env` when it resolves the file, once; what runs is
  * that resolution. A context reached otherwise (tcp, ssh) can't be granted to a sandbox, so no stack runs on it.
  */
 export const daemon = (docker: string): Daemon => {
-  if (daemons.has(docker)) return daemons.get(docker)!;
+  const kept = daemons.get(docker);
+  if (kept && Date.now() < kept.until) return kept.found;
   const base = Object.fromEntries(['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONFIG', 'DOCKER_CONTEXT'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : [])));
   let found: Daemon;
+  let until = Infinity;
   try {
     const host = execFileSync(docker, ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], { env: base, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const path = host.startsWith('unix:///') ? host.slice('unix://'.length) : undefined;
@@ -416,8 +419,9 @@ export const daemon = (docker: string): Daemon => {
       : { why: `Docker's context reaches its daemon at ${host || 'no endpoint'}, not a socket on this machine a sandbox can be granted` };
   } catch {
     found = { why: 'docker context inspect failed, so the socket Docker reaches its daemon at is unknown' };
+    until = Date.now() + FAILURE_KEPT_MS;
   }
-  daemons.set(docker, found);
+  daemons.set(docker, { found, until });
   return found;
 };
 /**

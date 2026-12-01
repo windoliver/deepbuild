@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "  return isObj(entry) && entry.steer === true;"
+      ],
+      "wrong": [
+        "  return isObj(entry) && entry.steer !== false;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+import { readFileSync } from 'node:fs';
+
+interface Probe { name: string; host: string; chord: string; second?: boolean; extraChord?: string; throws?: boolean }
+interface Answer { status: number; headers: Record<string, string>; body: string }
+const probe: Probe = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+
+export default async function (deep: any): Promise<void> {
+  const p = probe.name;
+  const source = `ext.${p}.level`;
+  const ping = `ext.${p}.ping`;
+  const seen = { heard: 0, pressed: 0 };
+  deep.on('session.start', () => { seen.heard++; });
+  await deep.registerSource(source, {
+    variant: 'polled', host: probe.host, path: `/level/${p}`,
+    quota: { per_minute: 600, per_day: 1_000_000 }, timeout: 120_000, freshFor: 1_000,
+    parse(answer: Answer): { value: number; unit: string } {
+      if (answer.status !== 200) throw Error(`no level in a ${answer.status} answer`);
+      return { value: Number(JSON.parse(answer.body).value), unit: 'n' };
+    },
+  });
+  const job = async (ctx: { read(name: string): Promise<any> }) => {
+    const r = await ctx.read(source);
+    if (r?.status !== 'reading') throw Error(`no ${source} reading: ${r?.cause}`);
+  };
+  const declares = { readings: [source], notices: [], stores: [], sends: [], noop: false };
+  await deep.schedule(`ext.${p}.poll`, { every: 60_000, deadline: 30_000, declares }, job);
+  if (probe.second) await deep.schedule(`ext.${p}.second`, { every: 60_000, deadline: 30_000, declares }, job);
+  deep.registerAction(ping, {
+    declares: 'read',
+    input: { type: 'object', properties: { count: { type: 'boolean' } }, additionalProperties: false },
+    output: { type: 'object', properties: { heard: { type: 'number' }, pressed: { type: 'number' } }, required: ['heard', 'pressed'], additionalProperties: false },
+  }, async (input: { count?: boolean }) => {
+    if (input.count !== true) seen.pressed++;
+    return { heard: seen.heard, pressed: seen.pressed };
+  });
+  const keys = [{ chord: probe.chord, action: ping }, ...(probe.extraChord ? [{ chord: probe.extraChord, action: ping }] : [])];
+  await deep.registerView(`${p}.board`, 'panel', 'home', { binds: [`reading:${source}`], keys });
+  if (probe.throws) {
+    const mounted = await deep.record.query({ kinds: ['session.start'] }).then(() => true, (e: any) => !String(e?.message ?? e).includes('nothing reaches'));
+    if (mounted) throw Error(`acceptance/${p} fails to mount`);
+  }
+}
