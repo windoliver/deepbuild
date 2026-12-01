@@ -15,8 +15,6 @@ async function nearlyFull(plant?: string): Promise<World> {
   rebuildable(w, 4, 512 * 2 ** 20);
   return w;
 }
-let shared: Promise<World> | undefined;
-const sharedWorld = (): Promise<World> => (shared ??= nearlyFull());
 
 async function diskFills(w: World): Promise<string[]> {
   const s = await sessionOf(w);
@@ -65,12 +63,12 @@ let clearClean: Promise<string[]> | undefined;
 
 describe(`#1531 AC9 ${ID.disk}`, () => {
   it(`${ID.disk} with the record's volume nearly full, one row in Needs you names the disk, no new session starts and nothing the hub took is lost`, async () => {
-    const failures = await (diskClean ??= sharedWorld().then(diskFills));
+    const failures = await (diskClean ??= nearlyFull().then(diskFills));
     expect(failures, failures.join('\n')).toEqual([]);
   }, 60 * MINUTE);
 
   it(`${ID.disk} a planted hub that keeps starting work and fails on write (${PLANT.startsOnFullDisk}) fails, naming the event it lost`, async () => {
-    const clean = await (diskClean ??= sharedWorld().then(diskFills));
+    const clean = await (diskClean ??= nearlyFull().then(diskFills));
     expect(clean, `the clean run already fails, so the plant can't be told from it: ${clean.join('\n')}`).toEqual([]);
     const caught = (await diskFills(await nearlyFull(PLANT.startsOnFullDisk))).filter((f) => f.includes('lost its event'));
     expect(caught, 'the hub that keeps starting work and fails on write wasn\'t caught, naming the event it lost').not.toEqual([]);
@@ -79,12 +77,12 @@ describe(`#1531 AC9 ${ID.disk}`, () => {
 
 describe(`#1531 AC13 ${ID.clear}`, () => {
   it(`${ID.clear} on the low-disk fixture the row names the size DeepBuild can clear, and the press clears only files it can rebuild`, async () => {
-    const failures = await (clearClean ??= sharedWorld().then((w) => { setDiskRoom(w, NEARLY_FULL); return clearsRebuildable(w); }));
+    const failures = await (clearClean ??= nearlyFull().then((w) => { setDiskRoom(w, NEARLY_FULL); return clearsRebuildable(w); }));
     expect(failures, failures.join('\n')).toEqual([]);
   }, 60 * MINUTE);
 
   it(`${ID.clear} a planted clear that removes a record file (${PLANT.clearTakesRecordFile}) fails, naming the file`, async () => {
-    const clean = await (clearClean ??= sharedWorld().then((w) => { setDiskRoom(w, NEARLY_FULL); return clearsRebuildable(w); }));
+    const clean = await (clearClean ??= nearlyFull().then((w) => { setDiskRoom(w, NEARLY_FULL); return clearsRebuildable(w); }));
     expect(clean, `the clean run already fails, so the plant can't be told from it: ${clean.join('\n')}`).toEqual([]);
     const w = await nearlyFull(PLANT.clearTakesRecordFile);
     setDiskRoom(w, NEARLY_FULL);
