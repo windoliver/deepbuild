@@ -97,10 +97,10 @@ function alive(pid: number): boolean {
   try { return !/Z/.test(execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })); } catch { return false; }
 }
 async function stopPids(pids: readonly number[]): Promise<void> {
-  for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ }
+  for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch {}
   const by = Date.now() + 5000;
   while (pids.some(alive) && Date.now() < by) await sleep(50);
-  for (const pid of pids) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+  for (const pid of pids) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch {}
 }
 export function tempDir(): string {
   const dir = realpathSync(mkdtempSync('/tmp/dh1531-'));
@@ -619,7 +619,7 @@ export class AgentProcess {
     const r = await this.send({ op: 'run', argv: [NODE, CALL, w.socket, role, join(w.root, 'control.token'), method, JSON.stringify(params)], cwd: w.work });
     try { return JSON.parse(String(r.stdout)) as Line; } catch { return { unparsed: r.stdout, stderr: r.stderr }; }
   }
-  async stop(): Promise<void> { try { await this.send({ op: 'exit' }, 3000); } catch { /* gone */ } }
+  async stop(): Promise<void> { try { await this.send({ op: 'exit' }, 3000); } catch {} }
 }
 export async function sessionOf(w: World, agent?: AgentProcess): Promise<Session> {
   const s = newSession(w.home, 'claude-code', w.work);
